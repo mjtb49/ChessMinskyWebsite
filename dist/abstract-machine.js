@@ -1,4 +1,4 @@
-import { valueAtCoordinate } from "./guide-math.js";
+import { repeatsValueAcrossSquares, valueAtCoordinate } from "./guide-math.js";
 
 const sameSquare = (first, second) => first && second
   && first[0] === second[0] && first[1] === second[1];
@@ -17,7 +17,7 @@ export function registerGuidesFor(manifest) {
     base: squares[0] ?? null,
     ray: rays[rays.length - 1 - machineIndex] ?? null,
     spacing,
-    continuous: machineIndex === 0,
+    continuous: repeatsValueAcrossSquares(`R${machineIndex + 1}`),
   }));
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, valueAtCoordinate } from "../dist/guide-math.js";
+import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, valueAtCoordinate } from "../dist/guide-math.js";
 
 test("register ray numbering reverses three construction diagonals", () => {
   assert.deepEqual([0, 1, 2].map((index) => registerNumber(index, 3)), [3, 2, 1]);
@@ -13,6 +13,13 @@ test("discrete and continuous register values are derived without finite marker 
   assert.equal(valueAtCoordinate(base, direction, 40, -70, -85), 2);
   assert.equal(valueAtCoordinate(base, direction, 40, -71, -86), null);
   assert.equal(valueAtCoordinate(base, direction, 40, -71, -86, true), 2);
+});
+
+test("R1 and S repeat each value across a full interval", () => {
+  assert.equal(repeatsValueAcrossSquares("R1"), true);
+  assert.equal(repeatsValueAcrossSquares("S"), true);
+  assert.equal(repeatsValueAcrossSquares("R2"), false);
+  assert.equal(repeatsValueAcrossSquares("R3"), false);
 });
 
 test("overview value labels thin by powers of ten", () => {

@@ -2,6 +2,10 @@ export function registerNumber(rayIndex, registerCount) {
   return registerCount - rayIndex;
 }
 
+export function repeatsValueAcrossSquares(name) {
+  return name === "R1" || name === "S";
+}
+
 export function coordinateForValue(base, direction, spacing, value) {
   const distance = spacing * value;
   return [base[0] + direction[0] * distance, base[1] + direction[1] * distance];

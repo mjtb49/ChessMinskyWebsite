@@ -1,7 +1,7 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
-import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, valueAtCoordinate } from "./guide-math.js";
+import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, valueAtCoordinate } from "./guide-math.js";
 import { instructionText, machineSnapshot, programWindow } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
@@ -32,6 +32,7 @@ const programList = document.querySelector("#program-list");
 const DETAIL_SCALE = 1.6;
 const PIECE_RENDER_SCALE = 9;
 const MIN_SCALE = 1e-9;
+const CONTEXT_ONLY_SCALE = .12;
 const pieceImages = new Map();
 const overviewPalette = {
   gray: ["rgba(219, 199, 168, .16)", "rgba(245, 230, 205, .62)"],
@@ -51,6 +52,8 @@ let selectedAnalysis = false;
 let selectedGuide = null;
 let legalMoves = [];
 let legalRays = [];
+let landmarkAttackRays = [];
+let landmarkAttackRequest = 0;
 let legalRequest = 0;
 let longRayRequest = 0;
 let legalRefreshTimer = null;
@@ -164,6 +167,9 @@ function drawBackground(bounds) {
 }
 
 const lineEndpoints = (line) => [[line[1], line[2]], [line[1] + line[5] * line[3], line[2] + line[5] * line[4]]];
+const segmentIntersectsBounds = ([first, second], bounds) => Math.max(first[0], second[0]) >= bounds.minX
+  && Math.min(first[0], second[0]) <= bounds.maxX && Math.max(first[1], second[1]) >= bounds.minY
+  && Math.min(first[1], second[1]) <= bounds.maxY;
 const rayPalette = { S: "#7fa650", A: "#d59120", B: "#3d9be9", JA: "#c77dff", JB: "#e76f91", R: "#e8b04a", C: "#55b6c8" };
 
 function rayContainsPoint(ray, x, y) {
@@ -276,9 +282,13 @@ function drawOverview() {
   context.lineWidth = Math.max(.7, Math.min(2, camera.scale * .7));
   context.beginPath();
   for (const line of store.manifest.lines) {
-    if (line[8] === "pipe" && line[9] !== null && activeState !== null && line[9] !== activeState) continue;
+    const contextOnly = camera.scale < CONTEXT_ONLY_SCALE;
+    if (contextOnly && line[8] === "pipe" && line[9] !== null && line[9] !== activeState) continue;
+    if (contextOnly && line[8] === "transition"
+      && !(line[10] ?? []).some(([from]) => from === activeState)) continue;
     context.strokeStyle = line[8] === "transition" ? "rgba(214, 166, 102, .4)" : "rgba(126, 174, 199, .34)";
     const [a, b] = lineEndpoints(line);
+    if (!segmentIntersectsBounds([a, b], bounds)) continue;
     context.moveTo(...boardToScreen(a[0] + .5, a[1] + .5));
     context.lineTo(...boardToScreen(b[0] + .5, b[1] + .5));
     context.stroke(); context.beginPath();
@@ -307,7 +317,8 @@ function drawGuides() {
     context.strokeStyle = rayPalette[type] ?? "#9dbe60";
     if (camera.scale < PIECE_RENDER_SCALE) context.beginPath();
     rays.forEach((ray) => {
-      if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+      if (camera.scale < CONTEXT_ONLY_SCALE && (type === "JA" || type === "JB")
+        && ray[5] !== null && ray[5] !== activeState) return;
       const range = visibleRayRange(ray);
       if (!range) return;
       if (camera.scale >= PIECE_RENDER_SCALE) {
@@ -326,7 +337,8 @@ function drawGuides() {
     if (camera.scale < PIECE_RENDER_SCALE) context.stroke();
 
     rays.forEach((ray, index) => {
-      if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+      if (camera.scale < CONTEXT_ONLY_SCALE && (type === "JA" || type === "JB")
+        && ray[5] !== null && ray[5] !== activeState) return;
       const range = visibleRayRange(ray);
       if (!range) return;
       const labelDistance = range[0] + Math.min(range[1] - range[0],
@@ -417,6 +429,43 @@ function drawLandmarks() {
   context.restore();
 }
 
+async function refreshLandmarkAttackRays() {
+  const request = ++landmarkAttackRequest;
+  if (!store || !game) { landmarkAttackRays = []; return; }
+  const landmarks = landmarkPositions();
+  const attacks = (await Promise.all(landmarks.map(async (landmark) => {
+    const piece = await game.pieceAt(...landmark.position);
+    if (kindOf(piece) !== "queen") return null;
+    const rays = await game.slidingRayLimits(landmark.position, piece);
+    return { ...landmark, rays: rays.filter((ray) => ray.distance > 0) };
+  }))).filter(Boolean);
+  if (request !== landmarkAttackRequest) return;
+  landmarkAttackRays = attacks;
+  scheduleRender();
+}
+
+function drawLandmarkAttacks() {
+  if (!landmarkAttackRays.length) return;
+  const colors = ["rgba(127,166,80,.52)", "rgba(231,165,55,.42)",
+    "rgba(85,182,200,.4)", "rgba(199,125,255,.38)"];
+  context.save(); context.lineCap = "round"; context.setLineDash([]);
+  context.lineWidth = camera.scale < DETAIL_SCALE ? 1.8 : Math.max(1.5, Math.min(4, camera.scale * .11));
+  landmarkAttackRays.forEach((attack, index) => {
+    context.strokeStyle = colors[index] ?? colors[1]; context.beginPath();
+    for (const ray of attack.rays) {
+      const range = visibleRayRange([attack.position[0], attack.position[1], ray.dx, ray.dy,
+        ray.infinite ? -1 : ray.distance, null]);
+      if (!range) continue;
+      context.moveTo(...boardToScreen(attack.position[0] + ray.dx * range[0] + .5,
+        attack.position[1] + ray.dy * range[0] + .5));
+      context.lineTo(...boardToScreen(attack.position[0] + ray.dx * range[1] + .5,
+        attack.position[1] + ray.dy * range[1] + .5));
+    }
+    context.stroke();
+  });
+  context.restore();
+}
+
 function valueSpacing() {
   const group = store.manifest.markers.registerSquaresByRegister?.find((squares) => squares.length > 1);
   return group ? Math.max(Math.abs(group[1][0] - group[0][0]), Math.abs(group[1][1] - group[0][1])) : 40;
@@ -447,11 +496,12 @@ function valueGuides() {
   groups.forEach((squares, machineIndex) => {
     const ray = rays[rays.length - 1 - machineIndex];
     if (ray && squares[0]) result.push({ name: `R${machineIndex + 1}`, ray, base: squares[0], spacing,
-      continuous: machineIndex === 0 });
+      continuous: repeatsValueAcrossSquares(`R${machineIndex + 1}`) });
   });
   const inputRay = activeInputRay();
   const inputBase = inputRay && inputBaseForRay(inputRay);
-  if (inputRay && inputBase) result.push({ name: "S", ray: inputRay, base: inputBase, spacing, continuous: false });
+  if (inputRay && inputBase) result.push({ name: "S", ray: inputRay, base: inputBase, spacing,
+    continuous: repeatsValueAcrossSquares("S") });
   return result;
 }
 
@@ -655,7 +705,7 @@ function render() {
     for (const [x, y, piece] of visible.pieces) drawPiece(x, y, piece);
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
-  drawGuides(); drawConstructionSquares(); drawLegalMoves(); drawSelection(); drawLandmarks();
+  drawGuides(); drawConstructionSquares(); drawLandmarkAttacks(); drawLegalMoves(); drawSelection(); drawLandmarks();
 }
 
 function fitPosition() {
@@ -737,7 +787,8 @@ function nearestVisibleGuide(px, py) {
     if (distance <= 11 && (!nearest || distance < nearest.distance)) nearest = { ...candidate, distance };
   };
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) rays.forEach((ray, index) => {
-    if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+    if (camera.scale < CONTEXT_ONLY_SCALE && (type === "JA" || type === "JB")
+      && ray[5] !== null && ray[5] !== activeState) return;
     const range = visibleRayRange(ray);
     if (!range) return;
     consider({ kind: "ray", ray, label: semanticRayLabel(type, index, ray, rays, states) }, [[
@@ -745,10 +796,13 @@ function nearestVisibleGuide(px, py) {
     ], [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]]]);
   });
   if (camera.scale < DETAIL_SCALE) {
+    const bounds = viewBounds(camera, .02);
     for (const line of store.manifest.lines) {
-      if (line[8] !== "pipe" || (line[9] !== null && activeState !== null && line[9] !== activeState)) continue;
+      if (line[8] !== "pipe" || (camera.scale < CONTEXT_ONLY_SCALE && line[9] !== activeState)) continue;
       const display = states.get(line[9])?.[1];
-      consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, lineEndpoints(line));
+      const segment = lineEndpoints(line);
+      if (!segmentIntersectsBounds(segment, bounds)) continue;
+      consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, segment);
     }
   }
   if (nearest) delete nearest.distance;
@@ -790,12 +844,17 @@ async function handleSquare(x, y) {
   if (selectedAnalysis) { setStatus("Opponent pieces are shown for analysis only"); return; }
   setStatus("Checking move…");
   const result = await game.move(selected, [x, y]);
-  if (result.ok) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; }
+  if (result.ok) {
+    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = [];
+    legalRequest += 1; longRayRequest += 1;
+    refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+  }
   updateGameUi(result.message); scheduleRender();
 }
 
 async function loadPosition(id) {
-  selectedGuide = null; clearPieceSelection(); setStatus("Opening position…");
+  selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
+  setStatus("Opening position…");
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
@@ -814,7 +873,9 @@ async function loadPosition(id) {
     (manifest.bounds.minY + manifest.bounds.maxY) / 2];
   camera = { x: focus[0], y: focus[1], scale: 20 }; desiredCamera = { ...camera };
   landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
-  updateGameUi(); await requestCamera(camera, true);
+  updateGameUi();
+  await requestCamera(camera, true);
+  refreshLandmarkAttackRays().catch((error) => console.error("Could not resolve landmark attacks", error));
 }
 
 function resize() {
@@ -884,8 +945,16 @@ landmarkButtons.forEach((button) => {
     setStatus(`${landmark.label} queen located`, true);
   };
 });
-undoButton.onclick = () => { if (game.undo()) { clearPieceSelection(); updateGameUi("Move undone"); scheduleRender(); } };
-resetButton.onclick = () => { game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender(); };
+undoButton.onclick = () => {
+  if (game.undo()) {
+    clearPieceSelection(); updateGameUi("Move undone"); scheduleRender();
+    refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+  }
+};
+resetButton.onclick = () => {
+  game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender();
+  refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+};
 valueJumpForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = Number(valueInput.value.replace(/[,_\s]/g, ""));

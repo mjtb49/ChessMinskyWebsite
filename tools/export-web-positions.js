@@ -204,16 +204,20 @@ async function exportPosition(item, library, templates) {
   const chunkManifest = await spooler.finish();
 
   const lines = [];
-  const addLines = (rays, type, anchor, category, stateMap = null) => {
+  const addLines = (rays, type, anchor, category, stateMap = null, connectionMap = null) => {
     const template = templates.index.get(type);
     for (const ray of rays) lines.push([
       template, ray.start[0], ray.start[1], ray.direction[0], ray.direction[1], ray.end,
       anchor[0], anchor[1], category, stateMap?.get(ray) ?? null,
+      connectionMap?.get(ray) ?? null,
     ]);
   };
   addLines(builder.pipes, library.PIPE_VERTICAL_ATOM, library.PIPE_VERTICAL_ATOM.getPath("path")[1], "pipe", builder.pipeStates);
-  addLines([...builder.transitionPaths.values()].flat(), library.DIAGONAL_PIPE_ATOM,
-    library.DIAGONAL_PIPE_ATOM.getPath("path", [-1, 1])[1], "transition");
+  const transitionPaths = [...builder.transitionPaths.values()].flat();
+  const transitionConnections = new Map(transitionPaths.map((ray) => [ray,
+    [...(builder.transitionPathConnections.get(ray) ?? [])].map((connection) => connection.split(",").map(Number))]));
+  addLines(transitionPaths, library.DIAGONAL_PIPE_ATOM,
+    library.DIAGONAL_PIPE_ATOM.getPath("path", [-1, 1])[1], "transition", null, transitionConnections);
 
   const registerRays = {};
   for (const [type, rays] of builder.registerDiagonals) {

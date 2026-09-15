@@ -143,10 +143,16 @@ Castling, en passant, promotion, and repetition tracking are intentionally not i
 Named diagonals and visible state pipes can be selected directly. At piece scale, named
 diagonals use highlighted board squares so they remain visually distinct from move rays.
 Register and S-diagonal values are generated algebraically from their zero square rather than
-from the finite preview-marker list: R1 labels every square in each 40-square value interval,
-while R2, R3, and S label their 40-square-spaced value squares. Overview labels thin to every
+from the finite preview-marker list: R1 and S label every square in each 40-square value interval,
+while R2 and R3 label their 40-square-spaced value squares. Overview labels thin to every
 10th, 100th, 1000th, and so on as the camera zooms out. The value locator can jump directly to
 a nonnegative value such as 117,623,871 without enumerating the intervening squares.
+
+The four distinguished queens show their sparse, blocker-resolved attack rays without requiring
+selection; a selected queen's legal-move rays are drawn more strongly on top. At the broadest
+overview scale, transition routes are limited to outgoing connections from the current state and
+only the current state's pipes and JA/JB guides are shown. Other transition routes, inactive pipes,
+and inactive state diagonals return as the user zooms into the construction.
 
 The abstract-machine panel reads the compact program already stored in each position
 manifest. It follows the four distinguished queens through the sparse move history: the white
