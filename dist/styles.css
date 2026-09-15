@@ -61,6 +61,11 @@ button, select { font: inherit; }
 .turn-dot.black { background: #2c2927; border: 1px solid #aaa7a4; }
 .coordinate-readout { margin: 1rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; background: rgba(0,0,0,.18); }
 .coordinate-readout output { margin-top: .18rem; font-family: "SFMono-Regular", Consolas, monospace; font-size: .92rem; color: var(--cyan); }
+.landmark-heading { margin-bottom: .45rem; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.landmark-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; margin-bottom: 1rem; }
+.landmark-actions button { display: flex; align-items: center; justify-content: center; gap: .3rem; min-width: 0; padding: 0 .3rem; font-size: .72rem; font-weight: 700; }
+.landmark-actions i { width: .48rem; height: .48rem; border-radius: 50%; background: var(--gold); box-shadow: 0 0 7px rgba(213,145,32,.55); }
+.landmark-actions i.start { background: #7fa650; box-shadow: 0 0 7px rgba(127,166,80,.65); }
 .history-heading { display: flex; align-items: center; justify-content: space-between; font-size: .83rem; font-weight: 650; }
 .history-heading b { display: grid; place-items: center; min-width: 1.55rem; height: 1.55rem; border-radius: 999px; background: rgba(61,155,233,.14); color: var(--cyan); }
 .move-list { min-height: 4rem; margin: .6rem 0; padding: 0; overflow: auto; list-style-position: inside; color: #d0cdca; font: .82rem/1.65 "SFMono-Regular", Consolas, monospace; }
@@ -100,7 +105,8 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
   .machine-picker { order: 3; width: 100%; min-width: 0; padding-top: .45rem; border-top: 1px solid var(--line); }
   .stats { font-size: .75rem; }
   .side-panel { top: auto; right: 1rem; bottom: 1rem; width: min(16rem, calc(100% - 9rem)); max-height: 9.5rem; }
-  .coordinate-readout, .move-list, .history-heading, .rules-note { display: none; }
+  .coordinate-readout, .move-list, .history-heading, .rules-note, .landmark-heading { display: none; }
+  .landmark-actions { margin-bottom: .55rem; }
   .turn-row { margin-bottom: .7rem; }
   .viewport-tools { flex-direction: column; }
   .divider { width: 1.5rem; height: 1px; }

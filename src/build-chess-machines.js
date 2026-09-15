@@ -49,7 +49,6 @@ const CASES = Object.freeze([
   { machine: "Collatz true", name: "white_wins_iff_collatz_true", fiftyMoveRule: true },
   { machine: "Collatz false", name: "white_wins_iff_collatz_false" },
   { machine: "Number game", name: "number_game" },
-  { machine: "Game value omega to the omega", name: "omega_to_the_omega", fiftyMoveRule: true },
   { machine: "Universal Minsky Machine", name: "utm", debugMode: false, fiftyMoveRule: true, pipeMode: PipeMode.COUNT, save: false },
 ]);
 

@@ -35,7 +35,6 @@ const countCases = [
   ["Collatz true", true, { pieces: 1792779, width: 8808, height: 10249 }],
   ["Collatz false", false, { pieces: 2676337, width: 11360, height: 13262 }],
   ["Number game", false, { pieces: 997934, width: 6432, height: 7344 }],
-  ["Game value omega to the omega", true, { pieces: 7079376, width: 19353, height: 21728 }],
 ];
 
 for (const [machineName, fiftyMoveRule, expected] of countCases) {
@@ -45,6 +44,13 @@ for (const [machineName, fiftyMoveRule, expected] of countCases) {
   assert.deepEqual({ pieces: pieceCount, width, height }, expected, `${machineName} count summary`);
   console.log(`count ${machineName}: ${pieceCount}, ${width} x ${height}`);
 }
+
+const fourRegisterMachine = await loadMachine(path.join(ROOT, "data", "machines", "Game value omega to the omega.json"));
+assert.throws(
+  () => new StateMachineBuilder(fourRegisterMachine, pieces, quiet),
+  /requires exactly 3 registers/,
+  "four-register constructions must be rejected",
+);
 
 if (process.argv.includes("--full")) {
   const universal = await loadMachine(path.join(ROOT, "data", "machines", "Universal Minsky Machine.json"));

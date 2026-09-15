@@ -22,8 +22,11 @@ A browser-facing `MachineLayout` should contain only:
 - symbolic markers and a sparse game-history overlay; and
 - a spatial interval index over line and state-column bounds.
 
-Loading and relabelling this representation is `O(states + registers)`. It does not enumerate
-wall atoms, pipe atoms, crossing blocks, or leak/no-leak blocks. A viewport query first finds
+Loading and relabelling this representation is `O(states)`: the chess construction now enforces
+exactly three registers, so register setup is constant-sized. Machines with additional virtual
+registers must first use the existing prime-power reduction to three construction registers.
+Initialization does not enumerate wall atoms, pipe atoms, crossing blocks, or leak/no-leak
+blocks. A viewport query first finds
 the state columns and line segments intersecting the requested chunk, then evaluates only
 the relevant local intersections. Its cost is proportional to the geometry visible in that
 chunk, not the size of the complete chess position.

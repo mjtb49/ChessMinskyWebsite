@@ -17,6 +17,7 @@ const DIAGONAL_HEIGHT = 40;
 const PIPE_GAP = 44;
 const PIPE_OFFSET = 22;
 const NUM_REGISTER_SQUARES_TO_DRAW = 100;
+export const REQUIRED_REGISTERS = 3;
 
 export const DiagonalType = Object.freeze({ S: "S", A: "A", B: "B", JA: "JA", JB: "JB", R: "R", C: "C" });
 export const PipeMode = Object.freeze({ NONE: "none", COUNT: "count", BUILD: "build" });
@@ -55,6 +56,9 @@ export class StateMachineBuilder {
       log("Converting Minsky machine to chess compatible format");
       throw new Error("Use makeChessCompatibleMRegisters() before constructing a builder; the legacy three-register conversion is not used by Build Chess Machines.py");
     }
+    if (machine.registers.size !== REQUIRED_REGISTERS) {
+      throw new Error(`The chess construction requires exactly ${REQUIRED_REGISTERS} registers; received ${machine.registers.size}`);
+    }
     this.p = pieceLibrary;
     this.log = log;
     this.onPart = onPart;
@@ -83,7 +87,9 @@ export class StateMachineBuilder {
     this.pipeMode = PipeMode.BUILD;
     this.debugMode = false;
     this.whiteQueenStartPos = null;
+    this.blackQueenStartPositions = [];
     this.smallRegisterValueSquares = [];
+    this.registerValueSquares = Array.from({ length: REQUIRED_REGISTERS }, () => []);
     this.smallInputSquares = [];
   }
 
@@ -701,12 +707,16 @@ export class StateMachineBuilder {
       assert(!illegalX.has(xResidue));
       illegalX.add(xResidue);
       for (let square = 0; square < NUM_REGISTER_SQUARES_TO_DRAW; square += 1) {
-        this.smallRegisterValueSquares.push([queenSpot[0] - DIAGONAL_HEIGHT * square, queenSpot[1] - DIAGONAL_HEIGHT * square]);
+        const registerSquare = [queenSpot[0] - DIAGONAL_HEIGHT * square, queenSpot[1] - DIAGONAL_HEIGHT * square];
+        this.smallRegisterValueSquares.push(registerSquare);
+        this.registerValueSquares[index].push(registerSquare);
       }
-      this.addPiece(this.p.BLACK_QUEEN.make(
+      const blackQueenStart = [
         queenSpot[0] - DIAGONAL_HEIGHT * this.initialRegisters[index],
         queenSpot[1] - DIAGONAL_HEIGHT * this.initialRegisters[index],
-      ));
+      ];
+      this.blackQueenStartPositions.push(blackQueenStart);
+      this.addPiece(this.p.BLACK_QUEEN.make(...blackQueenStart));
       if (index === 0) {
         for (const inputDiagonal of this.registerDiagonals.get(DiagonalType.S)) {
           for (const registerSquare of this.smallRegisterValueSquares) {
@@ -776,7 +786,9 @@ export class StateMachineBuilder {
       fiftyMoveRule: this.fiftyMoveRule,
       markers: {
         whiteQueenStart: this.whiteQueenStartPos,
+        registerQueens: this.blackQueenStartPositions,
         registerSquares: this.smallRegisterValueSquares,
+        registerSquaresByRegister: this.registerValueSquares,
         inputSquares: this.smallInputSquares,
       },
       components: this.parts

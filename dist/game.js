@@ -111,6 +111,102 @@ export class SparseGame {
     return false;
   }
 
+  applySparseMove(from, to, piece, captured) {
+    const fromKey = keyOf(...from);
+    const toKey = keyOf(...to);
+    if (this.dynamic.has(fromKey)) this.dynamic.delete(fromKey);
+    else this.removed.add(fromKey);
+    if (this.dynamic.has(toKey)) this.dynamic.delete(toKey);
+    else if (captured) this.removed.add(toKey);
+    this.dynamic.set(toKey, piece);
+  }
+
+  async legalMovesInBounds(from, bounds) {
+    const piece = await this.pieceAt(...from);
+    if (!piece || colorOf(piece) !== this.turn) return [];
+    if (this.store.ensureBounds) await this.store.ensureBounds(bounds);
+
+    const occupancy = new Map();
+    const hasVisibleIndex = Boolean(this.store.visiblePieces);
+    if (hasVisibleIndex) {
+      const visible = this.store.visiblePieces(bounds, this.removed, this.dynamic);
+      for (const [x, y, occupant] of visible.pieces) occupancy.set(keyOf(x, y), occupant);
+    }
+    const inside = (x, y) => x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
+    const occupantAt = async (x, y) => hasVisibleIndex
+      ? (occupancy.get(keyOf(x, y)) ?? null) : this.pieceAt(x, y);
+    const candidates = [];
+    const add = async (x, y) => {
+      if (!inside(x, y)) return false;
+      const target = await occupantAt(x, y);
+      if (target && colorOf(target) === this.turn) return false;
+      candidates.push({ x, y, capture: Boolean(target) });
+      return !target;
+    };
+
+    const [x, y] = from;
+    const kind = kindOf(piece);
+    if (["bishop", "rook", "queen"].includes(kind)) {
+      const directions = kind === "bishop" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+        : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
+          : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for (const [dx, dy] of directions) {
+        for (let distance = 1; ; distance += 1) {
+          const nx = x + dx * distance;
+          const ny = y + dy * distance;
+          if (!inside(nx, ny) || !await add(nx, ny)) break;
+        }
+      }
+    } else if (kind === "knight") {
+      for (const [dx, dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) await add(x + dx, y + dy);
+    } else if (kind === "king") {
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) await add(x + dx, y + dy);
+    } else if (kind === "pawn") {
+      const direction = colorOf(piece) === "W" ? 1 : -1;
+      const one = await occupantAt(x, y + direction);
+      if (!one && inside(x, y + direction)) candidates.push({ x, y: y + direction, capture: false });
+      const two = await occupantAt(x, y + direction * 2);
+      if (!one && !two && !this.dynamic.has(keyOf(...from)) && inside(x, y + direction * 2)) {
+        candidates.push({ x, y: y + direction * 2, capture: false });
+      }
+      for (const dx of [-1, 1]) {
+        const target = await occupantAt(x + dx, y + direction);
+        if (target && colorOf(target) !== this.turn && inside(x + dx, y + direction)) {
+          candidates.push({ x: x + dx, y: y + direction, capture: true });
+        }
+      }
+    }
+
+    const king = await this.currentKing(this.turn);
+    if (!king) return candidates;
+    const currentlyInCheck = await this.isInCheck(this.turn);
+    if (!currentlyInCheck && kind !== "king") {
+      const kingDx = from[0] - king[0];
+      const kingDy = from[1] - king[1];
+      const alignedWithKing = kingDx === 0 || kingDy === 0 || Math.abs(kingDx) === Math.abs(kingDy);
+      if (!alignedWithKing) return candidates;
+
+      const beforeRemoval = this.snapshot();
+      const fromKey = keyOf(...from);
+      if (this.dynamic.has(fromKey)) this.dynamic.delete(fromKey);
+      else this.removed.add(fromKey);
+      const exposesAttack = await this.isInCheck(this.turn);
+      this.restore(beforeRemoval);
+      if (!exposesAttack) return candidates;
+    }
+    const legal = [];
+    for (const candidate of candidates) {
+      const to = [candidate.x, candidate.y];
+      const captured = await this.pieceAt(...to);
+      const before = this.snapshot();
+      this.applySparseMove(from, to, piece, captured);
+      const inCheck = await this.isInCheck(this.turn);
+      this.restore(before);
+      if (!inCheck) legal.push(candidate);
+    }
+    return legal;
+  }
+
   async move(from, to) {
     const piece = await this.pieceAt(...from);
     if (!piece) return { ok: false, message: "There is no piece on that square." };
@@ -121,13 +217,7 @@ export class SparseGame {
     if (!await this.validatePattern(piece, from, to, captured)) return { ok: false, message: "That piece cannot move there." };
 
     const before = this.snapshot();
-    const fromKey = keyOf(...from);
-    const toKey = keyOf(...to);
-    if (this.dynamic.has(fromKey)) this.dynamic.delete(fromKey);
-    else this.removed.add(fromKey);
-    if (this.dynamic.has(toKey)) this.dynamic.delete(toKey);
-    else if (captured) this.removed.add(toKey);
-    this.dynamic.set(toKey, piece);
+    this.applySparseMove(from, to, piece, captured);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;
     if (await this.isInCheck(this.turn)) {
       this.restore(before);

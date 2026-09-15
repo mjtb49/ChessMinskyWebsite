@@ -22,6 +22,7 @@ const CASES = [
   { id: "nice-small", file: "Nice machine small", label: "Four-state machine", fifty: false },
   { id: "collatz", file: "Collatz true", label: "Collatz machine", fifty: true },
   { id: "universal", file: "Universal Minsky Machine", label: "Universal machine", fifty: true },
+  { id: "game-simulator", file: "Halting game simulator", label: "Game simulator", fifty: true, reduceRegisters: true },
 ];
 
 const floorDiv = (value, divisor) => Math.floor(value / divisor);
@@ -188,7 +189,8 @@ async function exportPosition(item, library, templates) {
   await rm(target, { recursive: true, force: true });
   await mkdir(path.join(target, "chunks"), { recursive: true });
   const spooler = new ChunkSpooler(target, templates, CHUNK_SIZE);
-  const machine = await loadMachine(path.join(MACHINES, `${item.file}.json`));
+  const sourceMachine = await loadMachine(path.join(MACHINES, `${item.file}.json`));
+  const machine = item.reduceRegisters ? sourceMachine.makeChessCompatibleMRegisters() : sourceMachine;
   const builder = new StateMachineBuilder(machine, library, {
     log() {},
     retainParts: false,
@@ -219,6 +221,7 @@ async function exportPosition(item, library, templates) {
     id: item.id,
     label: item.label,
     machine: item.file,
+    registerCount: builder.numRegisters,
     pieceCount: summary.pieces,
     partCount: summary.parts,
     bounds,
@@ -228,7 +231,9 @@ async function exportPosition(item, library, templates) {
     fiftyMoveRule: item.fifty,
     markers: {
       whiteQueenStart: builder.whiteQueenStartPos,
+      registerQueens: builder.blackQueenStartPositions,
       registerSquares: builder.smallRegisterValueSquares,
+      registerSquaresByRegister: builder.registerValueSquares,
       inputSquares: builder.smallInputSquares,
     },
     kings: spooler.kings,

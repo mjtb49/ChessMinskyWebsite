@@ -47,13 +47,20 @@
         <small>Cursor</small>
         <output id="coordinates">0, 0</output>
       </div>
+      <div class="landmark-heading">Key queens</div>
+      <div class="landmark-actions" aria-label="Locate the four machine queens">
+        <button type="button" data-landmark="0" disabled><i class="start"></i>Start</button>
+        <button type="button" data-landmark="1" disabled><i></i>R1</button>
+        <button type="button" data-landmark="2" disabled><i></i>R2</button>
+        <button type="button" data-landmark="3" disabled><i></i>R3</button>
+      </div>
       <div class="history-heading"><span>Move history</span><b id="move-count">0</b></div>
       <ol id="move-list" class="move-list"><li class="empty">Select a piece to begin.</li></ol>
       <div class="history-actions">
         <button id="undo" type="button" disabled>Undo</button>
         <button id="reset-game" type="button" disabled>Reset</button>
       </div>
-      <p class="rules-note">Check enforced when kings are present · no castling, en passant, promotion, or repetition tracking</p>
+      <p class="rules-note">Highlighted rays are legal in the visible field. Gold destinations are named construction squares or diagonals. Check is enforced · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>
 
     <section class="viewport-tools panel" aria-label="Viewport controls">

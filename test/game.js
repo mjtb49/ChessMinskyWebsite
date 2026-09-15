@@ -38,3 +38,14 @@ test("undo restores the sparse base-position overrides", async () => {
   assert.equal(await game.pieceAt(1, 1), "knightsW");
   assert.equal(await game.pieceAt(2, 3), null);
 });
+
+test("legal move highlighting stops sliding rays at the first blocker", async () => {
+  const game = gameWith([["0,0", "queensW"], ["0,2", "pawnsB"], ["2,0", "pawnsW"]]);
+  const moves = await game.legalMovesInBounds([0, 0], { minX: -3, maxX: 3, minY: -3, maxY: 3 });
+  const bySquare = new Map(moves.map((move) => [`${move.x},${move.y}`, move]));
+  assert.equal(bySquare.has("0,1"), true);
+  assert.equal(bySquare.get("0,2").capture, true);
+  assert.equal(bySquare.has("0,3"), false);
+  assert.equal(bySquare.has("1,0"), true);
+  assert.equal(bySquare.has("2,0"), false);
+});

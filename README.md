@@ -52,7 +52,9 @@ larger ordinary examples.
 | Collatz true | count/dimensions | 1,792,779 | 8,808 × 10,249 |
 | Collatz false | count/dimensions | 2,676,337 | 11,360 × 13,262 |
 | Number game | count/dimensions | 997,934 | 6,432 × 7,344 |
-| Game value ω^ω | count/dimensions | 7,079,376 | 19,353 × 21,728 |
+
+The builder now enforces the three-register invariant required by the construction. The
+older four-register `Game value ω^ω` sample is therefore intentionally excluded.
 
 The slower complete count verification includes the universal machine and transformed
 halting-game simulator:
@@ -86,18 +88,21 @@ The ready-to-run browser viewer is in `dist/`. It pans and zooms across each pos
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
 finite ray descriptions, so the 1,321,495,846-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The renderer does not commit a
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,105,142,362-piece
+game simulator is also included, with exactly three construction registers and 174 chunks.
+The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
 pieces from popping into an already-visible view.
 
 At overview scales, the renderer draws merged wall runs and the bounding boxes or convex
-hulls of structural components. The universal machine's overview is 4,886 component
-descriptors plus three merged wall runs, rather than its 1,093,950 detailed parts.
+hulls of structural components. Small pipe and transition crossing gadgets are suppressed,
+while every named diagonal family remains color-coded and visible. The universal machine's
+overview is 4,886 component descriptors plus three merged wall runs, rather than its
+1,093,950 detailed parts.
 
-The board uses a Lichess-inspired brown palette, green selection highlight, and high-contrast
-outlined chess silhouettes. The renderer uses local Unicode silhouettes rather than copying
-Lichess piece assets, so the viewer has no external image dependency or additional artwork
-license requirement.
+The board uses the Lichess brown palette and the Cburnett SVG chess set. The SVGs are
+preloaded and drawn directly, avoiding the spiked joins produced by stroked text glyphs.
+Attribution and licensing are recorded in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Run it locally from the project root:
 
@@ -109,6 +114,10 @@ The viewer also contains a sparse game layer. The generated position remains imm
 only removed starting squares and moved pieces are stored, along with a short undo history.
 It validates ordinary pawn, knight, bishop, rook, queen, and king moves, captures, sliding
 paths, turns, pawn first-move double steps, and checks when the position contains kings.
+Selecting a piece highlights its legal destinations and sliding rays within the visible
+field. The white start queen and black register queens R1–R3 have persistent overview
+beacons and locator buttons; their legal moves onto named construction squares and new
+diagonal families receive a separate gold highlight.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
 
 To regenerate the browser manifests and chunks after changing the builder:
@@ -119,7 +128,8 @@ npm run web:data
 
 The exporter uses the builder's `onPart` sink with `retainParts: false`, so it writes bounded
 spool buffers and assembles one chunk at a time rather than grouping the complete position
-in memory. The remaining work for `O(states + registers)` initialization is described in
+in memory. The fixed three-register setup gives `O(states)` initialization; remaining
+geometry-laziness work is described in
 [`docs/lazy-generation.md`](docs/lazy-generation.md); the legacy geometry builder still
 materializes its collision index and derived wall/intersection components.
 
