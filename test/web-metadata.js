@@ -18,6 +18,9 @@ for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"])
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
     assert.equal(manifest.registerCount, 3);
     assert.equal(manifest.markers.registerQueens.length, 3);
+    assert.ok(manifest.markers.registerQueens.every((queen, index) => rayContains(manifest.registerRays.R[index], queen)));
+    assert.ok(manifest.markers.registerSquaresByRegister.every((squares, index) =>
+      squares.every((square) => rayContains(manifest.registerRays.R[index], square))));
     assert.ok(manifest.states.length > 0);
     assert.ok(manifest.lines.filter((line) => line[8] === "pipe").every((line) => Number.isInteger(line[9])));
     assert.ok([...(manifest.registerRays.JA ?? []), ...(manifest.registerRays.JB ?? [])]

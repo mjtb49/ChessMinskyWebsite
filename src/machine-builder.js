@@ -89,7 +89,7 @@ export class StateMachineBuilder {
     this.pipeMode = PipeMode.BUILD;
     this.debugMode = false;
     this.whiteQueenStartPos = null;
-    this.blackQueenStartPositions = [];
+    this.blackQueenStartPositions = Array(REQUIRED_REGISTERS).fill(null);
     this.smallRegisterValueSquares = [];
     this.registerValueSquares = Array.from({ length: REQUIRED_REGISTERS }, () => []);
     this.smallInputSquares = [];
@@ -710,7 +710,8 @@ export class StateMachineBuilder {
     const illegalX = new Set();
     for (let index = 0; index < this.numRegisters; index += 1) {
       const diagonals = this.registerDiagonals.get(DiagonalType.R);
-      const diagonal = diagonals[this.numRegisters - 1 - index];
+      const diagonalIndex = this.numRegisters - 1 - index;
+      const diagonal = diagonals[diagonalIndex];
       let y = machineBottom - 1;
       while (illegalY.has(((y % DIAGONAL_HEIGHT) + DIAGONAL_HEIGHT) % DIAGONAL_HEIGHT)) y -= 1;
       illegalY.add(((y % DIAGONAL_HEIGHT) + DIAGONAL_HEIGHT) % DIAGONAL_HEIGHT);
@@ -722,13 +723,13 @@ export class StateMachineBuilder {
       for (let square = 0; square < NUM_REGISTER_SQUARES_TO_DRAW; square += 1) {
         const registerSquare = [queenSpot[0] - DIAGONAL_HEIGHT * square, queenSpot[1] - DIAGONAL_HEIGHT * square];
         this.smallRegisterValueSquares.push(registerSquare);
-        this.registerValueSquares[index].push(registerSquare);
+        this.registerValueSquares[diagonalIndex].push(registerSquare);
       }
       const blackQueenStart = [
         queenSpot[0] - DIAGONAL_HEIGHT * this.initialRegisters[index],
         queenSpot[1] - DIAGONAL_HEIGHT * this.initialRegisters[index],
       ];
-      this.blackQueenStartPositions.push(blackQueenStart);
+      this.blackQueenStartPositions[diagonalIndex] = blackQueenStart;
       this.addPiece(this.p.BLACK_QUEEN.make(...blackQueenStart));
       if (index === 0) {
         for (const inputDiagonal of this.registerDiagonals.get(DiagonalType.S)) {

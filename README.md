@@ -120,7 +120,10 @@ paths, turns, pawn first-move double steps, and checks when the position contain
 Selecting a piece of either color highlights its legal destinations and sliding rays within
 the visible field. Highlights persist through panning and overview zooms even when the selected
 piece leaves the screen. Solid segments have been confirmed against loaded position geometry;
-dashed continuations identify directions whose farther geometry has not yet been loaded. The
+dashed continuations identify directions whose farther geometry is still being queried. A
+background sparse-segment pass resolves those continuations by loading only crossed chunks,
+intersecting component templates and generated pipe rays, and caching the result for the
+eventual move. The
 white start queen and black register queens R1–R3 have persistent overview
 beacons and locator buttons; their legal moves onto named construction squares and new
 diagonal families receive a separate gold highlight.

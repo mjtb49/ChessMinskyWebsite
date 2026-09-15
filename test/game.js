@@ -57,3 +57,16 @@ test("analysis highlighting can inspect the side that is not on move", async () 
     [0, 0], { minX: -1, maxX: 1, minY: -1, maxY: 1 }, { analysis: true },
   )).length, 4);
 });
+
+test("resolved sliding rays are reused for long move validation", async () => {
+  let segmentQueries = 0;
+  const game = new SparseGame({
+    manifest: { bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 }, kings: { white: [], black: [] } },
+    staticPieceAt: async (x, y) => x === 0 && y === 0 ? "rooksW" : null,
+    firstOccupiedOnSegment: async () => { segmentQueries += 1; return null; },
+  });
+  await game.slidingRayLimits([0, 0], "rooksW");
+  assert.equal(segmentQueries, 4);
+  assert.equal(await game.validatePattern("rooksW", [0, 0], [900, 0], null), true);
+  assert.equal(segmentQueries, 4);
+});

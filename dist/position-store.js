@@ -30,6 +30,41 @@ function rayContains(line, x, y) {
   return distance >= 0 && distance <= end && distance * dx === offsetX && distance * dy === offsetY;
 }
 
+function distanceOnRay(from, direction, x, y) {
+  const offsetX = x - from[0];
+  const offsetY = y - from[1];
+  const distance = direction[0] === 0 ? offsetY * direction[1] : offsetX * direction[0];
+  return distance >= 0 && from[0] + distance * direction[0] === x
+    && from[1] + distance * direction[1] === y ? distance : null;
+}
+
+function signedDistanceOnLine(from, direction, x, y) {
+  const distance = direction[0] === 0 ? (y - from[1]) * direction[1] : (x - from[0]) * direction[0];
+  return from[0] + distance * direction[0] === x && from[1] + distance * direction[1] === y
+    ? distance : null;
+}
+
+function lineIntersection(firstStart, firstDirection, secondStart, secondDirection) {
+  const determinant = firstDirection[0] * secondDirection[1] - firstDirection[1] * secondDirection[0];
+  if (determinant === 0) return null;
+  const offsetX = secondStart[0] - firstStart[0];
+  const offsetY = secondStart[1] - firstStart[1];
+  const firstDistance = (offsetX * secondDirection[1] - offsetY * secondDirection[0]) / determinant;
+  const secondDistance = (offsetX * firstDirection[1] - offsetY * firstDirection[0]) / determinant;
+  return Number.isInteger(firstDistance) && Number.isInteger(secondDistance)
+    ? [firstDistance, secondDistance] : null;
+}
+
+function rayIntersectsBox(from, direction, distance, minX, minY, maxX, maxY) {
+  let low = 1; let high = distance - 1;
+  for (const [start, step, min, max] of [[from[0], direction[0], minX, maxX], [from[1], direction[1], minY, maxY]]) {
+    if (step === 0) { if (start < min || start > max) return false; }
+    else if (step > 0) { low = Math.max(low, min - start); high = Math.min(high, max - start); }
+    else { low = Math.max(low, start - max); high = Math.min(high, start - min); }
+  }
+  return low <= high;
+}
+
 export class PositionStore {
   constructor(manifest, templates, baseUrl) {
     this.manifest = manifest;
@@ -40,9 +75,132 @@ export class PositionStore {
     this.lineIndex = new Map();
     this.maxCachedChunks = 18;
     this.clock = 0;
+    this.generatedPieceLoci = null;
     for (const template of this.templates) {
       template.pieceMap = new Map(template.pieces.map(([x, y, piece]) => [keyOf(x, y), piece]));
     }
+  }
+
+  segmentChunkKeys(from, direction, distance) {
+    const result = [];
+    const seen = new Set();
+    let travelled = 0;
+    while (travelled <= distance) {
+      const x = from[0] + travelled * direction[0];
+      const y = from[1] + travelled * direction[1];
+      const cx = floorDiv(x, this.manifest.chunkSize);
+      const cy = floorDiv(y, this.manifest.chunkSize);
+      for (const originX of [cx - 1, cx]) for (const originY of [cy - 1, cy]) {
+        const key = `${originX},${originY}`;
+        if (this.manifest.chunks[key] && !seen.has(key)) { seen.add(key); result.push(key); }
+      }
+      const toXBoundary = direction[0] > 0 ? (cx + 1) * this.manifest.chunkSize - x
+        : direction[0] < 0 ? x - cx * this.manifest.chunkSize + 1 : Infinity;
+      const toYBoundary = direction[1] > 0 ? (cy + 1) * this.manifest.chunkSize - y
+        : direction[1] < 0 ? y - cy * this.manifest.chunkSize + 1 : Infinity;
+      const jump = Math.min(toXBoundary, toYBoundary);
+      if (!Number.isFinite(jump) || jump <= 0) break;
+      travelled += jump;
+    }
+    return result;
+  }
+
+  makeGeneratedPieceLoci() {
+    if (this.generatedPieceLoci) return this.generatedPieceLoci;
+    this.generatedPieceLoci = [];
+    for (const line of this.manifest.lines) {
+      const template = this.templates[line[0]];
+      for (const [pieceX, pieceY, piece] of template.pieces) {
+        this.generatedPieceLoci.push({
+          start: [line[1] + pieceX - line[6], line[2] + pieceY - line[7]],
+          direction: [line[3], line[4]], end: line[5], piece, line,
+        });
+      }
+    }
+    return this.generatedPieceLoci;
+  }
+
+  async firstOccupiedOnSegment(from, to, removed = new Set(), dynamic = new Map()) {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const distance = Math.max(Math.abs(dx), Math.abs(dy));
+    const direction = [Math.sign(dx), Math.sign(dy)];
+    if (distance <= 1) return null;
+
+    const quickDistance = Math.min(distance - 1, 8);
+    for (let step = 1; step <= quickDistance; step += 1) {
+      const x = from[0] + step * direction[0];
+      const y = from[1] + step * direction[1];
+      const key = keyOf(x, y);
+      if (dynamic.has(key)) return { x, y, piece: dynamic.get(key), distance: step };
+      if (!removed.has(key)) {
+        const piece = await this.staticPieceAt(x, y);
+        if (piece) return { x, y, piece, distance: step };
+      }
+    }
+
+    let nearest = null;
+    const consider = (x, y, piece) => {
+      const candidateDistance = distanceOnRay(from, direction, x, y);
+      if (candidateDistance === null || candidateDistance <= 0 || candidateDistance >= distance) return;
+      const key = keyOf(x, y);
+      if (removed.has(key) || dynamic.has(key)) return;
+      if (!nearest || candidateDistance < nearest.distance) nearest = { x, y, piece, distance: candidateDistance };
+    };
+
+    for (const [key, piece] of dynamic) {
+      const [x, y] = key.split(",").map(Number);
+      const candidateDistance = distanceOnRay(from, direction, x, y);
+      if (candidateDistance !== null && candidateDistance > 0 && candidateDistance < distance
+        && (!nearest || candidateDistance < nearest.distance)) nearest = { x, y, piece, distance: candidateDistance };
+    }
+
+    const keys = this.segmentChunkKeys(from, direction, distance);
+    const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key)));
+    const components = componentGroups.flat();
+    for (const component of components) {
+      const template = this.templates[component[1]];
+      if (!rayIntersectsBox(from, direction, distance, component[2], component[3],
+        component[2] + template.width - 1, component[3] + template.height - 1)) continue;
+      for (const [pieceX, pieceY, piece] of template.pieces) {
+        consider(component[2] + pieceX, component[3] + pieceY, piece);
+      }
+    }
+
+    for (const locus of this.makeGeneratedPieceLoci()) {
+      const crossing = lineIntersection(from, direction, locus.start, locus.direction);
+      if (crossing) {
+        const [candidateDistance, lineDistance] = crossing;
+        if (candidateDistance <= 0 || candidateDistance >= distance || lineDistance < 0 || lineDistance > locus.end) continue;
+        const anchorX = locus.line[1] + lineDistance * locus.direction[0];
+        const anchorY = locus.line[2] + lineDistance * locus.direction[1];
+        if (!this.componentContainsPoint(components, anchorX, anchorY)) {
+          consider(from[0] + candidateDistance * direction[0], from[1] + candidateDistance * direction[1], locus.piece);
+        }
+        continue;
+      }
+
+      if (direction[0] * locus.direction[1] !== direction[1] * locus.direction[0]) continue;
+      const locusStartDistance = signedDistanceOnLine(from, direction, ...locus.start);
+      const locusEnd = [locus.start[0] + locus.end * locus.direction[0], locus.start[1] + locus.end * locus.direction[1]];
+      const locusEndDistance = signedDistanceOnLine(from, direction, ...locusEnd);
+      if (locusStartDistance === null || locusEndDistance === null) continue;
+      let start = Math.max(1, Math.min(locusStartDistance, locusEndDistance));
+      const end = Math.min(distance - 1, Math.max(locusStartDistance, locusEndDistance));
+      while (start <= end && (!nearest || start < nearest.distance)) {
+        const x = from[0] + start * direction[0];
+        const y = from[1] + start * direction[1];
+        const lineDistance = distanceOnRay(locus.start, locus.direction, x, y);
+        if (lineDistance !== null) {
+          const anchorX = locus.line[1] + lineDistance * locus.direction[0];
+          const anchorY = locus.line[2] + lineDistance * locus.direction[1];
+          if (!this.componentContainsPoint(components, anchorX, anchorY)) { consider(x, y, locus.piece); break; }
+        }
+        start += 1;
+      }
+    }
+    this.evict(new Set(this.originChunkKeys({ minX: to[0] - 4, maxX: to[0] + 4, minY: to[1] - 4, maxY: to[1] + 4 })));
+    return nearest;
   }
 
   chunkKey(x, y) {

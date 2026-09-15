@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PositionStore } from "../dist/position-store.js";
+
+function storeWith({ components = [], lines = [] } = {}) {
+  const templates = [{ width: 1, height: 1, pieces: [[0, 0, "pawnsB"]] }];
+  const manifest = {
+    bounds: { minX: -100, maxX: 100, minY: -100, maxY: 100 },
+    chunkSize: 16,
+    maxComponentWidth: 1,
+    maxComponentHeight: 1,
+    chunks: components.length ? { "0,0": { file: "unused.json" } } : {},
+    lines,
+  };
+  const store = new PositionStore(manifest, templates, ".");
+  if (components.length) store.chunkCache.set("0,0", { components, used: 0 });
+  return store;
+}
+
+test("sparse segment queries find fixed component blockers", async () => {
+  const store = storeWith({ components: [[0, 0, 5, 0]] });
+  assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
+    { x: 5, y: 0, piece: "pawnsB", distance: 5 });
+});
+
+test("sparse segment queries intersect generated pipe loci algebraically", async () => {
+  const store = storeWith({ lines: [[0, 3, -5, 0, 1, 10, 0, 0, "pipe", 0]] });
+  assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
+    { x: 3, y: 0, piece: "pawnsB", distance: 3 });
+});

@@ -54,11 +54,11 @@ future Web Worker provider can implement the same contract directly from a user-
 machine description. Generated chunks may be cached in IndexedDB, but cache population is
 optional and must remain demand-driven.
 
-Long move-ray analysis should use the same provider contract. The current viewer keeps a
-confirmed local segment and renders its still-unqueried continuation with a dashed line. A
-procedural provider can extend that segment chunk by chunk, using a precomputed index of the
-untouched component and generated-line families intersected by each chess direction; it does
-not need to enumerate the intervening empty squares.
+Long move-ray analysis uses the same provider contract. The viewer keeps a confirmed local
+segment and renders its still-unqueried continuation with a dashed line. In the background,
+the HTTP provider loads only chunks crossed by the chess ray, rejects component bounding boxes
+that cannot intersect it, and intersects generated-line families algebraically. The resolved
+blocker is cached for move validation, so intervening empty squares are never enumerated.
 
 ## Exactness requirements
 

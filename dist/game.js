@@ -12,6 +12,7 @@ export class SparseGame {
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
+    this.rayCache = new Map();
   }
 
   async pieceAt(x, y) {
@@ -42,6 +43,7 @@ export class SparseGame {
     const dy = to[1] - from[1];
     const ax = Math.abs(dx);
     const ay = Math.abs(dy);
+    const distance = Math.max(ax, ay);
     const kind = kindOf(piece);
     if (kind === "pawn") {
       const direction = colorOf(piece) === "W" ? 1 : -1;
@@ -60,13 +62,44 @@ export class SparseGame {
     if (kind === "rook" && !cardinal) return false;
     if (kind === "queen" && !(diagonal || cardinal)) return false;
     if (!["bishop", "rook", "queen"].includes(kind)) return false;
+    if (this.store.firstOccupiedOnSegment) {
+      const cacheKey = `${from[0]},${from[1]}:${Math.sign(dx)},${Math.sign(dy)}`;
+      const cached = this.rayCache.get(cacheKey);
+      if (cached) return !cached.blocker || cached.blocker.distance >= distance;
+      return !await this.store.firstOccupiedOnSegment(from, to, this.removed, this.dynamic);
+    }
     const stepX = Math.sign(dx);
     const stepY = Math.sign(dy);
-    const distance = Math.max(ax, ay);
     for (let step = 1; step < distance; step += 1) {
       if (await this.pieceAt(from[0] + stepX * step, from[1] + stepY * step)) return false;
     }
     return true;
+  }
+
+  async slidingRayLimits(from, piece = null) {
+    const movingPiece = piece ?? await this.pieceAt(...from);
+    const kind = kindOf(movingPiece);
+    const directions = kind === "bishop" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+      : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
+        : kind === "queen" ? [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] : [];
+    const bounds = this.store.manifest.bounds;
+    return Promise.all(directions.map(async ([dx, dy]) => {
+      const axisDistances = [];
+      if (dx > 0) axisDistances.push(bounds.maxX - from[0]);
+      if (dx < 0) axisDistances.push(from[0] - bounds.minX);
+      if (dy > 0) axisDistances.push(bounds.maxY - from[1]);
+      if (dy < 0) axisDistances.push(from[1] - bounds.minY);
+      const extent = Math.max(1, Math.min(...axisDistances) + 2);
+      const to = [from[0] + dx * extent, from[1] + dy * extent];
+      const cacheKey = `${from[0]},${from[1]}:${dx},${dy}`;
+      const cached = this.rayCache.get(cacheKey);
+      const blocker = cached ? cached.blocker
+        : await this.store.firstOccupiedOnSegment(from, to, this.removed, this.dynamic);
+      if (!cached) this.rayCache.set(cacheKey, { blocker });
+      const friendly = blocker && colorOf(blocker.piece) === colorOf(movingPiece);
+      return { dx, dy, distance: blocker ? blocker.distance - (friendly ? 1 : 0) : Infinity,
+        capture: Boolean(blocker && !friendly), infinite: !blocker };
+    }));
   }
 
   async currentKing(color) {
@@ -226,6 +259,7 @@ export class SparseGame {
     }
     this.history.push({ from, to, piece, captured, before });
     this.turn = other(this.turn);
+    this.rayCache.clear();
     return { ok: true, message: captured ? "Piece captured." : "Move recorded." };
   }
 
@@ -233,6 +267,7 @@ export class SparseGame {
     const move = this.history.pop();
     if (!move) return false;
     this.restore(move.before);
+    this.rayCache.clear();
     return true;
   }
 
@@ -242,6 +277,7 @@ export class SparseGame {
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
+    this.rayCache.clear();
   }
 }
 

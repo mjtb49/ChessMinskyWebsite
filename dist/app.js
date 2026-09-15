@@ -34,6 +34,7 @@ let selectedAnalysis = false;
 let legalMoves = [];
 let legalRays = [];
 let legalRequest = 0;
+let longRayRequest = 0;
 let legalRefreshTimer = null;
 let specialSquareNames = new Map();
 let guidesVisible = true;
@@ -371,8 +372,9 @@ function drawLegalMoves() {
   const far = Math.max(store.manifest.bounds.maxX - store.manifest.bounds.minX,
     store.manifest.bounds.maxY - store.manifest.bounds.minY) * 2;
   for (const ray of legalRays) {
+    const distance = ray.infinite ? far : ray.distance;
     context.moveTo(...boardToScreen(selected[0] + .5, selected[1] + .5));
-    context.lineTo(...boardToScreen(selected[0] + ray.dx * ray.distance + .5, selected[1] + ray.dy * ray.distance + .5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * distance + .5, selected[1] + ray.dy * distance + .5));
   }
   context.stroke();
   context.setLineDash([7, 7]);
@@ -415,6 +417,16 @@ function updateLegalRays(moves, bounds) {
   });
 }
 
+async function resolveLongRays() {
+  const request = ++longRayRequest;
+  const source = selected ? [...selected] : null;
+  if (!source || !selectedPiece || !["bishop", "rook", "queen"].includes(kindOf(selectedPiece))) return;
+  const rays = await game.slidingRayLimits(source, selectedPiece);
+  if (request !== longRayRequest || !selected || selected[0] !== source[0] || selected[1] !== source[1]) return;
+  legalRays = rays.filter((ray) => ray.distance > 0).map((ray) => ({ ...ray, open: false }));
+  scheduleRender();
+}
+
 function drawSelection() {
   if (!selected) return;
   const [sx, top] = boardToScreen(selected[0], selected[1] + 1);
@@ -450,6 +462,7 @@ async function refreshLegalMoves({ announce = false } = {}) {
   if (request !== legalRequest) return;
   legalMoves = annotateSpecialMoves(moves);
   updateLegalRays(legalMoves, bounds);
+  resolveLongRays().catch((error) => console.error("Could not resolve long move rays", error));
   if (announce) {
     const specialCount = legalMoves.filter((move) => move.specialNames?.length).length;
     setStatus(`${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`, true);
@@ -469,6 +482,7 @@ async function selectPiece(coordinate, piece, message) {
   selectedAnalysis = colorOf(piece) !== game.turn;
   legalMoves = [];
   legalRays = [];
+  longRayRequest += 1;
   setStatus(message);
   scheduleRender();
   await refreshLegalMoves({ announce: true });
@@ -524,12 +538,12 @@ async function handleSquare(x, y) {
   if (selectedAnalysis) { setStatus("Opponent pieces are shown for analysis only"); return; }
   setStatus("Checking move…");
   const result = await game.move(selected, [x, y]);
-  if (result.ok) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; }
+  if (result.ok) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; }
   updateGameUi(result.message); scheduleRender();
 }
 
 async function loadPosition(id) {
-  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; setStatus("Opening position…");
+  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; setStatus("Opening position…");
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
@@ -592,13 +606,13 @@ landmarkButtons.forEach((button) => {
   button.onclick = () => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
     if (!landmark) return;
-    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1;
+    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1;
     requestCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
     setStatus(`${landmark.label} queen located`, true);
   };
 });
-undoButton.onclick = () => { if (game.undo()) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; updateGameUi("Move undone"); scheduleRender(); } };
-resetButton.onclick = () => { game.reset(); selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; updateGameUi("Position reset"); scheduleRender(); };
+undoButton.onclick = () => { if (game.undo()) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; updateGameUi("Move undone"); scheduleRender(); } };
+resetButton.onclick = () => { game.reset(); selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; updateGameUi("Position reset"); scheduleRender(); };
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
 addEventListener("resize", resize);
 
