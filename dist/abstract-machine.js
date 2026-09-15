@@ -81,8 +81,12 @@ export function instructionText(manifest, instruction = []) {
   }
 }
 
+export function programStates(manifest) {
+  return [...(manifest.states ?? [])].sort((first, second) => first[1] - second[1]);
+}
+
 export function programWindow(manifest, activeInternalIndex, radius = 4) {
-  const states = [...(manifest.states ?? [])].sort((first, second) => first[1] - second[1]);
+  const states = programStates(manifest);
   if (!states.length) return [];
   const activePosition = Math.max(0, states.findIndex((state) => state[0] === activeInternalIndex));
   const length = Math.min(states.length, radius * 2 + 1);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { instructionText, machineSnapshot, programWindow, stateAtPosition } from "../dist/abstract-machine.js";
+import { instructionText, machineSnapshot, programStates, programWindow, stateAtPosition } from "../dist/abstract-machine.js";
 
 const manifest = {
   markers: {
@@ -40,4 +40,5 @@ test("program text uses displayed state and register numbering", () => {
   assert.equal(instructionText(manifest, manifest.states[1][6]),
     "if R2 = 0, goto q1 · otherwise R2 ← R2 − 1; goto q0");
   assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [0, 1]);
+  assert.deepEqual(programStates(manifest).map((state) => state[1]), [0, 1]);
 });

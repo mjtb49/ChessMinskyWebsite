@@ -159,8 +159,8 @@ manifest. It follows the four distinguished queens through the sparse move histo
 queen selects the current state when it enters that state's horizontal extent, and each black
 queen updates its register only when it lands on a valid labelled square. R1 therefore accepts
 every square in a 40-square value interval while R2 and R3 accept only their spaced marker
-squares. The active instruction and a bounded program window update after moves, undo, and
-reset; clicking a program row locates its corresponding chess component.
+squares. The active instruction and a scrollable list of every program state update after moves,
+undo, and reset; clicking a program row locates its corresponding chess component.
 
 To regenerate the browser manifests and chunks after changing the builder:
 

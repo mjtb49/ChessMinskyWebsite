@@ -2,7 +2,7 @@ import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
 import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, valueAtCoordinate } from "./guide-math.js";
-import { instructionText, machineSnapshot, programWindow } from "./abstract-machine.js";
+import { instructionText, machineSnapshot, programStates } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
 const context = canvas.getContext("2d", { alpha: false });
@@ -733,7 +733,7 @@ function updateMachineUi() {
     element.title = snapshot.registers[index]?.toLocaleString() ?? "Unknown";
   });
 
-  const visibleStates = programWindow(manifest, snapshot.stateIndex);
+  const visibleStates = programStates(manifest);
   programPosition.textContent = `${manifest.states.length.toLocaleString()} state${manifest.states.length === 1 ? "" : "s"}`;
   const fragment = document.createDocumentFragment();
   for (const state of visibleStates) {
@@ -748,6 +748,7 @@ function updateMachineUi() {
     button.append(name, instruction); item.append(button); fragment.append(item);
   }
   programList.replaceChildren(fragment);
+  programList.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
 }
 
 function updateGameUi(message = null) {

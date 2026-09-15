@@ -60,7 +60,7 @@ button, select { font: inherit; }
 }
 .machine-panel-heading strong { margin-top: .16rem; overflow: hidden; font: 700 .9rem/1.2 Georgia, "Times New Roman", serif; text-overflow: ellipsis; white-space: nowrap; }
 .machine-panel-heading button { min-width: 2rem; min-height: 2rem; padding: 0; color: var(--gold); }
-.machine-panel-body { margin-top: .75rem; }
+.machine-panel-body { min-height: 0; margin-top: .75rem; }
 .machine-panel.collapsed { width: 15rem; }
 .machine-panel.collapsed .machine-panel-body { display: none; }
 .abstract-state-card { padding: .7rem; border: 1px solid rgba(213,145,32,.36); border-radius: .65rem; background: rgba(213,145,32,.08); }
@@ -72,7 +72,10 @@ button, select { font: inherit; }
 .abstract-registers strong { overflow: hidden; color: var(--cyan); font: 750 .86rem/1.1 "SFMono-Regular", Consolas, monospace; text-overflow: ellipsis; }
 .program-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .35rem; color: var(--muted); font-size: .67rem; letter-spacing: .07em; text-transform: uppercase; }
 .program-heading small { font-size: .65rem; letter-spacing: 0; text-transform: none; }
-.program-list { max-height: min(19rem, calc(100vh - 27rem)); margin: 0; padding: 0; overflow: auto; list-style: none; }
+.program-list {
+  max-height: min(19rem, calc(100vh - 27rem)); margin: 0; padding: 0; overflow: auto;
+  overscroll-behavior: contain; scrollbar-gutter: stable; list-style: none;
+}
 .program-list button { width: 100%; min-height: 0; display: grid; grid-template-columns: 2.55rem 1fr; gap: .45rem; margin-bottom: .25rem; padding: .4rem .45rem; text-align: left; }
 .program-list b { color: var(--gold); font: 750 .72rem/1.35 "SFMono-Regular", Consolas, monospace; }
 .program-list span { overflow: hidden; color: #bdb9b3; font: .68rem/1.35 "SFMono-Regular", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }

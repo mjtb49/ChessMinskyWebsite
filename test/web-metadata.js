@@ -13,7 +13,7 @@ function rayContains(ray, [x, y]) {
     && dx === distance * ray[2] && dy === distance * ray[3];
 }
 
-for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"]) {
+for (const id of ["small-black-io", "small-dec", "collatz", "collatz-false", "universal", "game-simulator"]) {
   test(`${id} web metadata preserves centered semantic geometry`, async () => {
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
     assert.equal(manifest.version, 3);

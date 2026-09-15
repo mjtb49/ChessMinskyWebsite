@@ -20,7 +20,8 @@ const CASES = [
   { id: "small-black-io", file: "Simple BLACK_IO", label: "Small · Black input", fifty: true },
   { id: "small-white-io", file: "Simple WHITE_IO", label: "Small · White input", fifty: true },
   { id: "nice-small", file: "Nice machine small", label: "Four-state machine", fifty: false },
-  { id: "collatz", file: "Collatz true", label: "Collatz machine", fifty: true },
+  { id: "collatz", file: "Collatz true", label: "Collatz · true", fifty: true },
+  { id: "collatz-false", file: "Collatz false", label: "Collatz · false", fifty: false },
   { id: "universal", file: "Universal Minsky Machine", label: "Universal machine", fifty: true },
   { id: "game-simulator", file: "Halting game simulator", label: "Game simulator", fifty: true, reduceRegisters: true },
 ];
