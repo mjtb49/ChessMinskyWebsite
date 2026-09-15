@@ -1,0 +1,59 @@
+{
+  "name": "NICE_MACHINE_SMALL",
+  "states": [
+    {
+      "name": "0",
+      "instruction": [
+        "halt"
+      ]
+    },
+    {
+      "name": "1",
+      "instruction": [
+        "readwhite",
+        "1",
+        [
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "2",
+      "instruction": [
+        "jump if zero & decrement",
+        "2",
+        [
+          "0"
+        ],
+        [
+          "3"
+        ]
+      ]
+    },
+    {
+      "name": "3",
+      "instruction": [
+        "readblack",
+        [
+          "1"
+        ]
+      ]
+    }
+  ],
+  "start": "1",
+  "registers": [
+    [
+      "0",
+      0
+    ],
+    [
+      "1",
+      0
+    ],
+    [
+      "2",
+      0
+    ]
+  ],
+  "defaultInputRegister": "0"
+}

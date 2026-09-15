@@ -1,0 +1,197 @@
+{
+  "name": "COLLATZ_FALSE",
+  "states": [
+    {
+      "name": "0",
+      "instruction": [
+        "readblack",
+        [
+          "5"
+        ]
+      ]
+    },
+    {
+      "name": "1",
+      "instruction": [
+        "jump if zero & decrement",
+        "2",
+        [
+          "4"
+        ],
+        [
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "2",
+      "instruction": [
+        "jump if zero & decrement",
+        "2",
+        [
+          "6"
+        ],
+        [
+          "3"
+        ]
+      ]
+    },
+    {
+      "name": "3",
+      "instruction": [
+        "increment",
+        "1",
+        [
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "4",
+      "instruction": [
+        "jump if zero & decrement",
+        "1",
+        [
+          "14"
+        ],
+        [
+          "5"
+        ]
+      ]
+    },
+    {
+      "name": "5",
+      "instruction": [
+        "increment",
+        "2",
+        [
+          "4"
+        ]
+      ]
+    },
+    {
+      "name": "6",
+      "instruction": [
+        "jump if zero & decrement",
+        "1",
+        [
+          "15"
+        ],
+        [
+          "7"
+        ]
+      ]
+    },
+    {
+      "name": "7",
+      "instruction": [
+        "increment",
+        "1",
+        [
+          "8"
+        ]
+      ]
+    },
+    {
+      "name": "8",
+      "instruction": [
+        "increment",
+        "2",
+        [
+          "9"
+        ]
+      ]
+    },
+    {
+      "name": "9",
+      "instruction": [
+        "increment",
+        "2",
+        [
+          "10"
+        ]
+      ]
+    },
+    {
+      "name": "10",
+      "instruction": [
+        "jump if zero & decrement",
+        "1",
+        [
+          "14"
+        ],
+        [
+          "11"
+        ]
+      ]
+    },
+    {
+      "name": "11",
+      "instruction": [
+        "increment",
+        "2",
+        [
+          "8"
+        ]
+      ]
+    },
+    {
+      "name": "12",
+      "instruction": [
+        "halt"
+      ]
+    },
+    {
+      "name": "13",
+      "instruction": [
+        "readwhite",
+        "2",
+        [
+          "0"
+        ]
+      ]
+    },
+    {
+      "name": "14",
+      "instruction": [
+        "jump if zero & decrement",
+        "0",
+        [
+          "12"
+        ],
+        [
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "15",
+      "instruction": [
+        "jump if zero & decrement",
+        "1",
+        [
+          "15"
+        ],
+        [
+          "15"
+        ]
+      ]
+    }
+  ],
+  "start": "13",
+  "registers": [
+    [
+      "0",
+      0
+    ],
+    [
+      "1",
+      0
+    ],
+    [
+      "2",
+      0
+    ]
+  ],
+  "defaultInputRegister": "0"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "infinite-chess-minsky-builder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build-chess-machines.js",
+    "web:data": "node --max-old-space-size=4096 tools/export-web-positions.js",
+    "verify": "node test/verify.js",
+    "verify:full": "node test/verify.js --full",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

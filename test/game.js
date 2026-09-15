@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { SparseGame } from "../dist/game.js";
+
+function gameWith(entries) {
+  const pieces = new Map(entries);
+  return new SparseGame({
+    manifest: {
+      bounds: { minX: -20, maxX: 20, minY: -20, maxY: 20 },
+      kings: { white: [], black: [] },
+    },
+    staticPieceAt: async (x, y) => pieces.get(`${x},${y}`) ?? null,
+  });
+}
+
+test("an unmoved pawn may advance two clear squares only once", async () => {
+  const game = gameWith([["0,0", "pawnsW"], ["8,8", "pawnsB"]]);
+  assert.equal((await game.move([0, 0], [0, 2])).ok, true);
+  assert.equal((await game.move([8, 8], [8, 7])).ok, true);
+  assert.equal((await game.move([0, 2], [0, 4])).ok, false);
+});
+
+test("a sliding piece cannot pass through an occupied square", async () => {
+  const game = gameWith([["0,0", "rooksW"], ["0,2", "pawnsB"]]);
+  assert.equal((await game.move([0, 0], [0, 3])).ok, false);
+  const capture = await game.move([0, 0], [0, 2]);
+  assert.equal(capture.ok, true);
+  assert.equal(capture.message, "Piece captured.");
+  assert.equal(await game.pieceAt(0, 2), "rooksW");
+});
+
+test("undo restores the sparse base-position overrides", async () => {
+  const game = gameWith([["1,1", "knightsW"]]);
+  assert.equal((await game.move([1, 1], [2, 3])).ok, true);
+  assert.equal(await game.pieceAt(1, 1), null);
+  assert.equal(game.undo(), true);
+  assert.equal(await game.pieceAt(1, 1), "knightsW");
+  assert.equal(await game.pieceAt(2, 3), null);
+});

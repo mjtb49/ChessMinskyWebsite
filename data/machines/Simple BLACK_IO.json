@@ -1,0 +1,30 @@
+{
+  "name": "Simple_BLACKIO",
+  "states": [
+    {
+      "name": "0",
+      "instruction": [
+        "readblack",
+        [
+          "0"
+        ]
+      ]
+    }
+  ],
+  "start": "0",
+  "registers": [
+    [
+      "0",
+      0
+    ],
+    [
+      "1",
+      0
+    ],
+    [
+      "2",
+      0
+    ]
+  ],
+  "defaultInputRegister": "0"
+}

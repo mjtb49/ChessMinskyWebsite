@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="Explore enormous infinite-chess positions generated from Minsky machines.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Infinite Chess Machine Explorer">
+  <meta property="og:description" content="Explore billion-piece Minsky machines as playable infinite-chess positions.">
+  <meta property="og:image" content="https://infinite-chess-machine-explorer.mjtb49.chatgpt.site/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Infinite Chess Machine Explorer">
+  <meta name="twitter:description" content="Explore billion-piece Minsky machines as playable infinite-chess positions.">
+  <meta name="twitter:image" content="https://infinite-chess-machine-explorer.mjtb49.chatgpt.site/og.png">
+  <title>Infinite Chess Machine Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d12'/%3E%3Cpath d='M7 25h18M10 22h12l-2-8 3-4-8-3-5 5 4 2-4 8Z' fill='%23e7b85e' stroke='%23f4ead5' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <canvas id="board" aria-label="Interactive infinite chess board"></canvas>
+
+    <header class="topbar panel">
+      <div class="brand" aria-label="Infinite Chess Machine Explorer">
+        <span class="brand-mark">♞</span>
+        <span class="brand-copy"><strong>Machine Explorer</strong><small>Infinite chess</small></span>
+      </div>
+      <label class="machine-picker">
+        <span>Position</span>
+        <select id="machine-select" disabled>
+          <option>Preparing positions…</option>
+        </select>
+      </label>
+      <div class="stats" aria-live="polite">
+        <span><b id="piece-count">63,169</b> pieces</span>
+        <span id="dimensions">550 × 1,227</span>
+      </div>
+    </header>
+
+    <aside class="side-panel panel">
+      <div class="turn-row">
+        <span class="turn-dot white"></span>
+        <div><small>Turn</small><strong id="turn-label">White to move</strong></div>
+      </div>
+      <div class="coordinate-readout">
+        <small>Cursor</small>
+        <output id="coordinates">0, 0</output>
+      </div>
+      <div class="history-heading"><span>Move history</span><b id="move-count">0</b></div>
+      <ol id="move-list" class="move-list"><li class="empty">Select a piece to begin.</li></ol>
+      <div class="history-actions">
+        <button id="undo" type="button" disabled>Undo</button>
+        <button id="reset-game" type="button" disabled>Reset</button>
+      </div>
+      <p class="rules-note">Check enforced when kings are present · no castling, en passant, promotion, or repetition tracking</p>
+    </aside>
+
+    <section class="viewport-tools panel" aria-label="Viewport controls">
+      <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+      <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button id="fit" type="button">Fit</button>
+      <span class="divider"></span>
+      <button id="guides" class="active" type="button">Guides</button>
+    </section>
+
+    <div id="status" class="status-pill" role="status"><span></span><em>Preparing local view</em></div>
+    <div class="hint">Drag to pan · Scroll to zoom · Click a piece to move</div>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

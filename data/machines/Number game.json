@@ -1,0 +1,118 @@
+{
+  "name": "NUMBER_GAME",
+  "states": [
+    {
+      "name": "0",
+      "instruction": [
+        "readwhite",
+        "0",
+        [
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "1",
+      "instruction": [
+        "jump if zero & decrement",
+        "0",
+        [
+          "3"
+        ],
+        [
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "2",
+      "instruction": [
+        "increment",
+        "1",
+        [
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "3",
+      "instruction": [
+        "readblack",
+        [
+          "4"
+        ]
+      ]
+    },
+    {
+      "name": "4",
+      "instruction": [
+        "jump if zero & decrement",
+        "0",
+        [
+          "8"
+        ],
+        [
+          "5"
+        ]
+      ]
+    },
+    {
+      "name": "5",
+      "instruction": [
+        "jump if zero & decrement",
+        "1",
+        [
+          "6"
+        ],
+        [
+          "4"
+        ]
+      ]
+    },
+    {
+      "name": "6",
+      "instruction": [
+        "increment",
+        "2",
+        [
+          "7"
+        ]
+      ]
+    },
+    {
+      "name": "7",
+      "instruction": [
+        "jump if zero & decrement",
+        "2",
+        [
+          "6"
+        ],
+        [
+          "6"
+        ]
+      ]
+    },
+    {
+      "name": "8",
+      "instruction": [
+        "halt"
+      ]
+    }
+  ],
+  "start": "0",
+  "registers": [
+    [
+      "0",
+      0
+    ],
+    [
+      "1",
+      0
+    ],
+    [
+      "2",
+      0
+    ]
+  ],
+  "defaultInputRegister": "0"
+}
