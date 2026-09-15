@@ -95,8 +95,11 @@ new camera view until its required detail chunks have arrived, which prevents ne
 pieces from popping into an already-visible view.
 
 At overview scales, the renderer draws merged wall runs and the bounding boxes or convex
-hulls of structural components. Small pipe and transition crossing gadgets are suppressed,
-while every named diagonal family remains color-coded and visible. The universal machine's
+hulls of structural components. Ordinary pipe and transition crossing gadgets are suppressed,
+but the linearly many leaky pipe crossings remain visible. Every named diagonal is drawn
+through square centers and receives an indexed label; machine states are numbered from right
+to left and sufficiently large components receive labels. Pipes and JA/JB diagonals are
+filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 4,886 component descriptors plus three merged wall runs, rather than its
 1,093,950 detailed parts.
 
@@ -114,8 +117,11 @@ The viewer also contains a sparse game layer. The generated position remains imm
 only removed starting squares and moved pieces are stored, along with a short undo history.
 It validates ordinary pawn, knight, bishop, rook, queen, and king moves, captures, sliding
 paths, turns, pawn first-move double steps, and checks when the position contains kings.
-Selecting a piece highlights its legal destinations and sliding rays within the visible
-field. The white start queen and black register queens R1–R3 have persistent overview
+Selecting a piece of either color highlights its legal destinations and sliding rays within
+the visible field. Highlights persist through panning and overview zooms even when the selected
+piece leaves the screen. Solid segments have been confirmed against loaded position geometry;
+dashed continuations identify directions whose farther geometry has not yet been loaded. The
+white start queen and black register queens R1–R3 have persistent overview
 beacons and locator buttons; their legal moves onto named construction squares and new
 diagonal families receive a separate gold highlight.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.

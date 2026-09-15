@@ -121,9 +121,10 @@ export class SparseGame {
     this.dynamic.set(toKey, piece);
   }
 
-  async legalMovesInBounds(from, bounds) {
+  async legalMovesInBounds(from, bounds, { analysis = false } = {}) {
     const piece = await this.pieceAt(...from);
-    if (!piece || colorOf(piece) !== this.turn) return [];
+    const movingColor = colorOf(piece);
+    if (!piece || (!analysis && movingColor !== this.turn)) return [];
     if (this.store.ensureBounds) await this.store.ensureBounds(bounds);
 
     const occupancy = new Map();
@@ -139,7 +140,7 @@ export class SparseGame {
     const add = async (x, y) => {
       if (!inside(x, y)) return false;
       const target = await occupantAt(x, y);
-      if (target && colorOf(target) === this.turn) return false;
+      if (target && colorOf(target) === movingColor) return false;
       candidates.push({ x, y, capture: Boolean(target) });
       return !target;
     };
@@ -171,15 +172,15 @@ export class SparseGame {
       }
       for (const dx of [-1, 1]) {
         const target = await occupantAt(x + dx, y + direction);
-        if (target && colorOf(target) !== this.turn && inside(x + dx, y + direction)) {
+        if (target && colorOf(target) !== movingColor && inside(x + dx, y + direction)) {
           candidates.push({ x: x + dx, y: y + direction, capture: true });
         }
       }
     }
 
-    const king = await this.currentKing(this.turn);
+    const king = await this.currentKing(movingColor);
     if (!king) return candidates;
-    const currentlyInCheck = await this.isInCheck(this.turn);
+    const currentlyInCheck = await this.isInCheck(movingColor);
     if (!currentlyInCheck && kind !== "king") {
       const kingDx = from[0] - king[0];
       const kingDy = from[1] - king[1];
@@ -190,7 +191,7 @@ export class SparseGame {
       const fromKey = keyOf(...from);
       if (this.dynamic.has(fromKey)) this.dynamic.delete(fromKey);
       else this.removed.add(fromKey);
-      const exposesAttack = await this.isInCheck(this.turn);
+      const exposesAttack = await this.isInCheck(movingColor);
       this.restore(beforeRemoval);
       if (!exposesAttack) return candidates;
     }
@@ -200,7 +201,7 @@ export class SparseGame {
       const captured = await this.pieceAt(...to);
       const before = this.snapshot();
       this.applySparseMove(from, to, piece, captured);
-      const inCheck = await this.isInCheck(this.turn);
+      const inCheck = await this.isInCheck(movingColor);
       this.restore(before);
       if (!inCheck) legal.push(candidate);
     }

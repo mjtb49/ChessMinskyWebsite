@@ -68,6 +68,7 @@ function templateCatalog(library) {
       hasHull: type.hasHull,
       isSmall: type.isSmall,
       isLeak: type.isLeak,
+      leakKind: type.leakKind,
       hull: type.hasHull ? convexHull(pieces.map(([x, y]) => [x, y])) : null,
       pieces,
     };
@@ -141,7 +142,7 @@ class ChunkSpooler {
       } else this.overviewWalls.set(key, [orientation, template, fixed, start, end]);
       return;
     }
-    if (part.type.isSmall || part.type.isLeak || source.startsWith("Single Pieces/")) return;
+    if (part.type.isSmall || part.type.leakKind === "no-leak" || source.startsWith("Single Pieces/")) return;
     this.overviewComponents.push([template, part.minX, part.minY]);
   }
 
@@ -199,21 +200,31 @@ async function exportPosition(item, library, templates) {
   const chunkManifest = await spooler.finish();
 
   const lines = [];
-  const addLines = (rays, type, anchor, category) => {
+  const addLines = (rays, type, anchor, category, stateMap = null) => {
     const template = templates.index.get(type);
     for (const ray of rays) lines.push([
       template, ray.start[0], ray.start[1], ray.direction[0], ray.direction[1], ray.end,
-      anchor[0], anchor[1], category,
+      anchor[0], anchor[1], category, stateMap?.get(ray) ?? null,
     ]);
   };
-  addLines(builder.pipes, library.PIPE_VERTICAL_ATOM, library.PIPE_VERTICAL_ATOM.getPath("path")[1], "pipe");
+  addLines(builder.pipes, library.PIPE_VERTICAL_ATOM, library.PIPE_VERTICAL_ATOM.getPath("path")[1], "pipe", builder.pipeStates);
   addLines([...builder.transitionPaths.values()].flat(), library.DIAGONAL_PIPE_ATOM,
     library.DIAGONAL_PIPE_ATOM.getPath("path", [-1, 1])[1], "transition");
 
   const registerRays = {};
   for (const [type, rays] of builder.registerDiagonals) {
-    registerRays[type] = rays.map((ray) => [ray.start[0], ray.start[1], ray.direction[0], ray.direction[1], ray.end]);
+    registerRays[type] = rays.map((ray) => [
+      ray.start[0], ray.start[1], ray.direction[0], ray.direction[1], ray.end,
+      builder.registerDiagonalStates.get(ray) ?? null,
+    ]);
   }
+  const states = builder.states.map((state, index) => {
+    const parts = [builder.topBlocks.get(index), builder.middleBlocks.get(index), builder.bottomBlocks.get(index)]
+      .filter(Boolean);
+    return [index, builder.states.length - 1 - index,
+      Math.min(...parts.map((part) => part.minX)), Math.max(...parts.map((part) => part.maxX)),
+      Math.min(...parts.map((part) => part.minY)), Math.max(...parts.map((part) => part.maxY)), state[0]];
+  });
   const summary = builder.summary();
   const bounds = { minX: builder.minX, minY: builder.minY, maxX: builder.maxX, maxY: builder.maxY };
   const manifest = {
@@ -239,6 +250,7 @@ async function exportPosition(item, library, templates) {
     kings: spooler.kings,
     lines,
     registerRays,
+    states,
     overview: {
       components: spooler.overviewComponents,
       walls: [...spooler.overviewWalls.values()],

@@ -1,5 +1,5 @@
 import { PositionStore } from "./position-store.js";
-import { SparseGame, colorOf } from "./game.js";
+import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
 
 const canvas = document.querySelector("#board");
@@ -29,7 +29,10 @@ let catalog = [];
 let store = null;
 let game = null;
 let selected = null;
+let selectedPiece = null;
+let selectedAnalysis = false;
 let legalMoves = [];
+let legalRays = [];
 let legalRequest = 0;
 let legalRefreshTimer = null;
 let specialSquareNames = new Map();
@@ -158,19 +161,33 @@ function rayContainsPoint(ray, x, y) {
     && dx === distance * ray[2] && dy === distance * ray[3];
 }
 
-function drawOverview() {
-  const size = store.manifest.chunkSize;
-  const bounds = viewBounds(camera, .08);
-  let maxCount = 1;
-  for (const chunk of Object.values(store.manifest.chunks)) maxCount = Math.max(maxCount, chunk.approximatePieces);
-  for (const [key, chunk] of Object.entries(store.manifest.chunks)) {
-    const [cx, cy] = key.split(",").map(Number);
-    const [sx, top] = boardToScreen(cx * size, (cy + 1) * size);
-    const [right, bottom] = boardToScreen((cx + 1) * size, cy * size);
-    const alpha = .025 + .13 * Math.log1p(chunk.approximatePieces) / Math.log1p(maxCount);
-    context.fillStyle = `rgba(181,136,99,${alpha})`;
-    context.fillRect(sx, top, Math.max(1, right - sx), Math.max(1, bottom - top));
+function visibleRayRange(ray, bounds = viewBounds(camera, .02)) {
+  let low = 0; let high = ray[4] < 0 ? Infinity : ray[4];
+  for (const [start, direction, min, max] of [
+    [ray[0], ray[2], bounds.minX, bounds.maxX],
+    [ray[1], ray[3], bounds.minY, bounds.maxY],
+  ]) {
+    if (direction === 0) { if (start < min || start > max) return null; }
+    else if (direction > 0) { low = Math.max(low, min - start); high = Math.min(high, max - start); }
+    else { low = Math.max(low, start - max); high = Math.min(high, start - min); }
   }
+  return low <= high ? [Math.max(0, low), high] : null;
+}
+
+function currentStateIndex() {
+  const queen = landmarkPositions()[0]?.position;
+  const states = store?.manifest.states ?? [];
+  if (!queen || !states.length) return null;
+  const containing = states.find((state) => queen[0] >= state[2] && queen[0] <= state[3]);
+  if (containing) return containing[0];
+  return states.reduce((closest, state) => {
+    const distance = Math.abs(queen[0] - (state[2] + state[3]) / 2);
+    return !closest || distance < closest.distance ? { index: state[0], distance } : closest;
+  }, null).index;
+}
+
+function drawOverview() {
+  const bounds = viewBounds(camera, .08);
 
   context.lineWidth = Math.max(.65, Math.min(1.8, camera.scale * .65));
   for (const wall of store.manifest.overview?.walls ?? []) {
@@ -205,37 +222,76 @@ function drawOverview() {
       context.rect(left, top, Math.max(.7, right - left), Math.max(.7, bottom - top));
     }
     context.fill(); context.stroke();
+
+    const projectedWidth = template.width * camera.scale;
+    const projectedHeight = template.height * camera.scale;
+    if (Math.max(projectedWidth, projectedHeight) >= 30) {
+      const shortName = (template.source ?? "component").split("/").at(-1).replace(/\.txt$/i, "")
+        .replace(/Transition /i, "").replace(/State Block/i, "state");
+      const [labelX, labelY] = boardToScreen(x + template.width / 2, y + template.height / 2);
+      context.fillStyle = "rgba(247,239,225,.86)"; context.font = "600 9px system-ui, sans-serif";
+      context.textAlign = "center"; context.textBaseline = "middle";
+      context.fillText(shortName, labelX, labelY, Math.max(34, projectedWidth - 5));
+    }
   }
 
+  const activeState = currentStateIndex();
   context.lineWidth = Math.max(.7, Math.min(2, camera.scale * .7));
   context.beginPath();
   for (const line of store.manifest.lines) {
+    if (line[8] === "pipe" && line[9] !== null && activeState !== null && line[9] !== activeState) continue;
     context.strokeStyle = line[8] === "transition" ? "rgba(214, 166, 102, .4)" : "rgba(126, 174, 199, .34)";
-    const [a, b] = lineEndpoints(line); context.moveTo(...boardToScreen(...a)); context.lineTo(...boardToScreen(...b));
+    const [a, b] = lineEndpoints(line);
+    context.moveTo(...boardToScreen(a[0] + .5, a[1] + .5));
+    context.lineTo(...boardToScreen(b[0] + .5, b[1] + .5));
     context.stroke(); context.beginPath();
   }
+
+  context.save(); context.textAlign = "center"; context.textBaseline = "bottom";
+  for (const state of store.manifest.states ?? []) {
+    const [, displayIndex, minX, maxX, , maxY] = state;
+    if (maxX < bounds.minX || minX > bounds.maxX) continue;
+    const [x, y] = boardToScreen((minX + maxX) / 2, maxY + .5);
+    const active = state[0] === activeState;
+    context.fillStyle = active ? "#d59120" : "rgba(244,234,217,.78)";
+    context.font = `${active ? 800 : 650} 11px system-ui, sans-serif`;
+    context.fillText(`${displayIndex}`, x, y - 3);
+  }
+  context.restore();
 }
 
 function drawGuides() {
   if (!guidesVisible) return;
   context.save(); context.setLineDash(camera.scale < DETAIL_SCALE ? [] : [5, 7]);
   context.lineWidth = camera.scale < DETAIL_SCALE ? 1.7 : 1.1;
+  const activeState = currentStateIndex();
+  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
     context.strokeStyle = rayPalette[type] ?? "#9dbe60";
     context.beginPath();
-    for (const ray of rays) {
-      context.moveTo(...boardToScreen(ray[0], ray[1]));
-      context.lineTo(...boardToScreen(...rayEnd(ray)));
-    }
+    rays.forEach((ray) => {
+      if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+      const end = rayEnd(ray);
+      context.moveTo(...boardToScreen(ray[0] + .5, ray[1] + .5));
+      context.lineTo(...boardToScreen(end[0] + .5, end[1] + .5));
+    });
     context.stroke();
 
-    if (camera.scale < DETAIL_SCALE && rays.length) {
-      const [labelX, labelY] = boardToScreen(rays[0][0], rays[0][1]);
-      context.fillStyle = rayPalette[type] ?? "#9dbe60";
-      context.font = "700 11px system-ui, sans-serif";
-      context.textAlign = "center"; context.textBaseline = "middle";
-      context.fillText(type, labelX, labelY);
-    }
+    rays.forEach((ray, index) => {
+      if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+      const range = visibleRayRange(ray);
+      if (!range) return;
+      const labelDistance = range[0] + Math.min(range[1] - range[0], (22 + index * 11) / Math.max(camera.scale, .03));
+      const labelX = ray[0] + labelDistance * ray[2] + .5;
+      const labelY = ray[1] + labelDistance * ray[3] + .5;
+      const stateDisplay = ray[5] === null ? null : states.get(ray[5])?.[1];
+      const label = (type === "JA" || type === "JB") && stateDisplay !== null
+        ? `${type}${stateDisplay}` : rays.length > 1 ? `${type}${index + 1}` : type;
+      const [screenX, screenY] = boardToScreen(labelX, labelY);
+      context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
+      context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
+      context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
+    });
   }
   context.restore();
 }
@@ -307,25 +363,31 @@ function drawConstructionSquares() {
 }
 
 function drawLegalMoves() {
-  if (!selected || !legalMoves.length || camera.scale < DETAIL_SCALE) return;
-  const groups = new Map();
-  for (const move of legalMoves) {
-    const dx = Math.sign(move.x - selected[0]); const dy = Math.sign(move.y - selected[1]);
-    const key = `${dx},${dy}`;
-    const distance = Math.max(Math.abs(move.x - selected[0]), Math.abs(move.y - selected[1]));
-    if (!groups.has(key) || groups.get(key).distance < distance) groups.set(key, { ...move, distance });
-  }
+  if (!selected || !legalRays.length) return;
   context.save(); context.lineCap = "round";
-  context.strokeStyle = "rgba(105,155,45,.48)"; context.lineWidth = Math.max(3, Math.min(11, camera.scale * .24));
+  context.strokeStyle = selectedAnalysis ? "rgba(61,155,233,.64)" : "rgba(105,155,45,.62)";
+  context.lineWidth = camera.scale < DETAIL_SCALE ? 2.2 : Math.max(3, Math.min(11, camera.scale * .24));
   context.beginPath();
-  for (const move of groups.values()) {
+  const far = Math.max(store.manifest.bounds.maxX - store.manifest.bounds.minX,
+    store.manifest.bounds.maxY - store.manifest.bounds.minY) * 2;
+  for (const ray of legalRays) {
     context.moveTo(...boardToScreen(selected[0] + .5, selected[1] + .5));
-    context.lineTo(...boardToScreen(move.x + .5, move.y + .5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * ray.distance + .5, selected[1] + ray.dy * ray.distance + .5));
   }
   context.stroke();
+  context.setLineDash([7, 7]);
+  context.strokeStyle = selectedAnalysis ? "rgba(61,155,233,.42)" : "rgba(105,155,45,.42)";
+  context.lineWidth = camera.scale < DETAIL_SCALE ? 1.8 : Math.max(2, Math.min(7, camera.scale * .16));
+  context.beginPath();
+  for (const ray of legalRays.filter((candidate) => candidate.open)) {
+    context.moveTo(...boardToScreen(selected[0] + ray.dx * ray.distance + .5, selected[1] + ray.dy * ray.distance + .5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * far + .5, selected[1] + ray.dy * far + .5));
+  }
+  context.stroke(); context.setLineDash([]);
   for (const move of legalMoves) {
     const [x, y] = boardToScreen(move.x + .5, move.y + .5);
     const special = move.specialNames?.length;
+    if (camera.scale < DETAIL_SCALE && !special) continue;
     context.fillStyle = special ? "rgba(255,190,65,.94)" : move.capture ? "rgba(190,55,45,.82)" : "rgba(69,112,30,.78)";
     context.beginPath(); context.arc(x, y, special ? Math.max(4, camera.scale * .2) : Math.max(2.2, camera.scale * .1), 0, Math.PI * 2); context.fill();
     if (special) {
@@ -333,6 +395,24 @@ function drawLegalMoves() {
     }
   }
   context.restore();
+}
+
+function updateLegalRays(moves, bounds) {
+  const kind = kindOf(selectedPiece);
+  if (!["bishop", "rook", "queen"].includes(kind)) { legalRays = []; return; }
+  const groups = new Map();
+  for (const move of moves) {
+    const dx = Math.sign(move.x - selected[0]); const dy = Math.sign(move.y - selected[1]);
+    const distance = Math.max(Math.abs(move.x - selected[0]), Math.abs(move.y - selected[1]));
+    const key = `${dx},${dy}`;
+    if (!groups.has(key) || groups.get(key).distance < distance) groups.set(key, { dx, dy, distance, capture: move.capture });
+  }
+  legalRays = [...groups.values()].map((ray) => {
+    const nextX = selected[0] + ray.dx * (ray.distance + 1);
+    const nextY = selected[1] + ray.dy * (ray.distance + 1);
+    const nextOutside = nextX < bounds.minX || nextX > bounds.maxX || nextY < bounds.minY || nextY > bounds.maxY;
+    return { ...ray, open: !ray.capture && nextOutside };
+  });
 }
 
 function drawSelection() {
@@ -362,13 +442,14 @@ function annotateSpecialMoves(moves) {
 
 async function refreshLegalMoves({ announce = false } = {}) {
   const request = ++legalRequest;
-  if (!selected || !game || camera.scale < DETAIL_SCALE) {
-    legalMoves = []; scheduleRender(); return;
-  }
+  if (!selected || !game || camera.scale < DETAIL_SCALE) { scheduleRender(); return; }
+  const bounds = viewBounds(camera, .03);
+  if (selected[0] < bounds.minX || selected[0] > bounds.maxX || selected[1] < bounds.minY || selected[1] > bounds.maxY) return;
   if (announce) setStatus("Finding legal moves…");
-  const moves = await game.legalMovesInBounds(selected, viewBounds(camera, .03));
+  const moves = await game.legalMovesInBounds(selected, bounds, { analysis: selectedAnalysis });
   if (request !== legalRequest) return;
   legalMoves = annotateSpecialMoves(moves);
+  updateLegalRays(legalMoves, bounds);
   if (announce) {
     const specialCount = legalMoves.filter((move) => move.specialNames?.length).length;
     setStatus(`${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`, true);
@@ -382,9 +463,12 @@ function scheduleLegalRefresh() {
   legalRefreshTimer = setTimeout(() => refreshLegalMoves().catch(console.error), 120);
 }
 
-async function selectPiece(coordinate, message) {
+async function selectPiece(coordinate, piece, message) {
   selected = coordinate;
+  selectedPiece = piece;
+  selectedAnalysis = colorOf(piece) !== game.turn;
   legalMoves = [];
+  legalRays = [];
   setStatus(message);
   scheduleRender();
   await refreshLegalMoves({ announce: true });
@@ -395,12 +479,11 @@ function render() {
   if (!store) return;
   if (camera.scale < DETAIL_SCALE) drawOverview();
   else {
-    drawLegalMoves();
     const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
     for (const [x, y, piece] of visible.pieces) drawPiece(x, y, piece);
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
-  drawGuides(); drawConstructionSquares(); drawSelection(); drawLandmarks();
+  drawGuides(); drawConstructionSquares(); drawLegalMoves(); drawSelection(); drawLandmarks();
 }
 
 function fitPosition() {
@@ -430,21 +513,23 @@ async function handleSquare(x, y) {
   if (!store || camera.scale < DETAIL_SCALE) { setStatus("Zoom in to select individual pieces"); return; }
   const piece = await game.pieceAt(x, y);
   if (!selected) {
-    if (piece && colorOf(piece) === game.turn) { await selectPiece([x, y], "Piece selected"); }
-    else setStatus(piece ? "That piece is not on move" : "Empty square");
+    if (piece) await selectPiece([x, y], piece, colorOf(piece) === game.turn ? "Piece selected" : "Opponent move analysis");
+    else setStatus("Empty square");
     scheduleRender(); return;
   }
-  if (piece && colorOf(piece) === game.turn) {
-    await selectPiece([x, y], "Selection changed"); return;
+  if (piece && (colorOf(piece) === colorOf(selectedPiece)
+    || selectedAnalysis || !legalMoves.some((move) => move.x === x && move.y === y))) {
+    await selectPiece([x, y], piece, colorOf(piece) === game.turn ? "Selection changed" : "Opponent move analysis"); return;
   }
+  if (selectedAnalysis) { setStatus("Opponent pieces are shown for analysis only"); return; }
   setStatus("Checking move…");
   const result = await game.move(selected, [x, y]);
-  if (result.ok) { selected = null; legalMoves = []; legalRequest += 1; }
+  if (result.ok) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; }
   updateGameUi(result.message); scheduleRender();
 }
 
 async function loadPosition(id) {
-  selected = null; legalMoves = []; legalRequest += 1; setStatus("Opening position…");
+  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; setStatus("Opening position…");
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
@@ -507,13 +592,13 @@ landmarkButtons.forEach((button) => {
   button.onclick = () => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
     if (!landmark) return;
-    selected = null; legalMoves = []; legalRequest += 1;
+    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1;
     requestCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
     setStatus(`${landmark.label} queen located`, true);
   };
 });
-undoButton.onclick = () => { if (game.undo()) { selected = null; legalMoves = []; legalRequest += 1; updateGameUi("Move undone"); scheduleRender(); } };
-resetButton.onclick = () => { game.reset(); selected = null; legalMoves = []; legalRequest += 1; updateGameUi("Position reset"); scheduleRender(); };
+undoButton.onclick = () => { if (game.undo()) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; updateGameUi("Move undone"); scheduleRender(); } };
+resetButton.onclick = () => { game.reset(); selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; updateGameUi("Position reset"); scheduleRender(); };
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
 addEventListener("resize", resize);
 

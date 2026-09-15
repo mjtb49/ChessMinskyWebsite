@@ -80,8 +80,10 @@ export class StateMachineBuilder {
     this.middleBlocks = new Map();
     this.bottomBlocks = new Map();
     this.pipes = [];
+    this.pipeStates = new Map();
     this.transitionPaths = new Map([[directionKey(NW), []], [directionKey(NE), []], [directionKey(SW), []], [directionKey(SE), []]]);
     this.registerDiagonals = new Map(Object.values(DiagonalType).map((type) => [type, []]));
+    this.registerDiagonalStates = new Map();
     this.pieceCount = 0;
     this.fiftyMoveRule = false;
     this.pipeMode = PipeMode.BUILD;
@@ -157,6 +159,13 @@ export class StateMachineBuilder {
       }
     }
     paths.push(ray);
+  }
+
+  addStatePipes(stateIndex, ...pipes) {
+    for (const pipe of pipes) {
+      this.pipes.push(pipe);
+      this.pipeStates.set(pipe, stateIndex);
+    }
   }
 
   addPiece(piece, preciseIntersectionCheck = false) {
@@ -484,7 +493,9 @@ export class StateMachineBuilder {
     while (index >= 0 && this.states[index][0] === State.BLACK_IO) {
       const bio = this.topBlocks.get(index).attachToPath(this.p.BLACK_IO_STATE_BLOCK, "pathExit", S, -1);
       this.addPiece(bio);
-      this.registerDiagonals.get(DiagonalType.S).push(new ChessRay(SE, bio.getPath("special")[1]));
+      const diagonal = new ChessRay(SE, bio.getPath("special")[1]);
+      this.registerDiagonals.get(DiagonalType.S).push(diagonal);
+      this.registerDiagonalStates.set(diagonal, index);
       index -= 1;
     }
 
@@ -510,6 +521,8 @@ export class StateMachineBuilder {
         middleStart = jb.intersectionPoint(rightEdge)[1];
         this.registerDiagonals.get(DiagonalType.JA).push(ja);
         this.registerDiagonals.get(DiagonalType.JB).push(jb);
+        this.registerDiagonalStates.set(ja, index);
+        this.registerDiagonalStates.set(jb, index);
         index -= 1;
       }
     }
@@ -606,7 +619,7 @@ export class StateMachineBuilder {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
           }
-          this.pipes.push(topPipe, bottomPipe);
+          this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
         } else if (instruction === DiagonalType.JA) {
           const topStart = jzdec.getPath("pathExit", S, 0)[1];
@@ -619,7 +632,7 @@ export class StateMachineBuilder {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
           }
-          this.pipes.push(topPipe, bottomPipe);
+          this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
         } else if (instruction === DiagonalType.JB) {
           const topStart = top.getPath("pathExit", S, downwardIndex - 1)[1];
@@ -635,7 +648,7 @@ export class StateMachineBuilder {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
           }
-          this.pipes.push(topPipe, middlePipe, bottomPipe);
+          this.addStatePipes(index, topPipe, middlePipe, bottomPipe);
           downwardIndex += 1;
         } else if ([DiagonalType.C, DiagonalType.R].includes(instruction)) {
           const topStart = top.getPath("pathEntrance", N, upwardIndex)[1];
@@ -650,7 +663,7 @@ export class StateMachineBuilder {
             point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
           }
-          this.pipes.push(topPipe, bottomPipe);
+          this.addStatePipes(index, topPipe, bottomPipe);
           upwardIndex += 1;
         } else throw new Error(`Unexpected diagonal instruction ${instruction}`);
       }

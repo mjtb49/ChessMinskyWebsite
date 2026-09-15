@@ -49,3 +49,11 @@ test("legal move highlighting stops sliding rays at the first blocker", async ()
   assert.equal(bySquare.has("1,0"), true);
   assert.equal(bySquare.has("2,0"), false);
 });
+
+test("analysis highlighting can inspect the side that is not on move", async () => {
+  const game = gameWith([["0,0", "rooksB"]]);
+  assert.equal((await game.legalMovesInBounds([0, 0], { minX: -1, maxX: 1, minY: -1, maxY: 1 })).length, 0);
+  assert.equal((await game.legalMovesInBounds(
+    [0, 0], { minX: -1, maxX: 1, minY: -1, maxY: 1 }, { analysis: true },
+  )).length, 4);
+});

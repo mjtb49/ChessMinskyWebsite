@@ -31,13 +31,14 @@ export class MachinePieceType {
     this.hasHull = false;
     this.isSmall = false;
     this.isLeak = false;
+    this.leakKind = null;
   }
 
   markPoint(x, y) { this.mark = [x, y]; return this; }
   color(fillColor) { this.fillColor = fillColor; return this; }
   useConvex() { this.hasHull = true; return this; }
   small() { this.isSmall = true; return this; }
-  leak() { this.isLeak = true; return this; }
+  leak(kind = "leak") { this.isLeak = true; this.leakKind = kind; return this; }
 
   setBuildInstructions(pieces) {
     this.pieces = pieces;
@@ -282,10 +283,10 @@ export async function createPieceLibrary(loadJson) {
   library.JZDEC_STATE_BLOCK = (await load("State Blocks/JZ.txt")).useConvex();
   library.GATE_BOTTOM_TOP = (await load("State Blocks/Gate Bottom to Top.txt")).color("yellow");
 
-  library.LEAK_SE_NW = (await load("Misc/Pipe-L (leak).txt")).color("white").leak();
-  library.NO_LEAK_SE_NW = (await load("Misc/Pipe-L (no leak).txt")).color("black").leak();
-  library.LEAK_SW_NE = (await load("Misc/Pipe-R (leak).txt")).color("white").leak();
-  library.NO_LEAK_SW_NE = (await load("Misc/Pipe-R (no leak).txt")).color("black").leak();
+  library.LEAK_SE_NW = (await load("Misc/Pipe-L (leak).txt")).color("white").leak("leak");
+  library.NO_LEAK_SE_NW = (await load("Misc/Pipe-L (no leak).txt")).color("black").leak("no-leak");
+  library.LEAK_SW_NE = (await load("Misc/Pipe-R (leak).txt")).color("white").leak("leak");
+  library.NO_LEAK_SW_NE = (await load("Misc/Pipe-R (no leak).txt")).color("black").leak("no-leak");
   library.PIPE_VERTICAL_ATOM = (await load("Misc/Pipe Quantum.txt")).small();
   library.WHITE_PAWN = await load("Single Pieces/White Pawn.txt");
   library.BLACK_PAWN = await load("Single Pieces/Black Pawn.txt");

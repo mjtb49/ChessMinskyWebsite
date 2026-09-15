@@ -60,7 +60,7 @@
         <button id="undo" type="button" disabled>Undo</button>
         <button id="reset-game" type="button" disabled>Reset</button>
       </div>
-      <p class="rules-note">Highlighted rays are legal in the visible field. Gold destinations are named construction squares or diagonals. Check is enforced · no castling, en passant, promotion, or repetition tracking.</p>
+      <p class="rules-note">Green rays show the side on move; blue rays show opponent analysis. Solid segments are confirmed from loaded geometry and dashed continuations remain visible while unexplored. Gold destinations are named construction squares or diagonals. Check is enforced · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>
 
     <section class="viewport-tools panel" aria-label="Viewport controls">
@@ -72,7 +72,7 @@
     </section>
 
     <div id="status" class="status-pill" role="status"><span></span><em>Preparing local view</em></div>
-    <div class="hint">Drag to pan · Scroll to zoom · Click a piece to move</div>
+    <div class="hint">Drag to pan · Scroll to zoom · Click either color to inspect moves</div>
   </main>
   <script type="module" src="./app.js"></script>
 </body>
