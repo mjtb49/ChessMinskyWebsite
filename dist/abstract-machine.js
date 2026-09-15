@@ -1,0 +1,91 @@
+import { valueAtCoordinate } from "./guide-math.js";
+
+const sameSquare = (first, second) => first && second
+  && first[0] === second[0] && first[1] === second[1];
+
+function registerSpacing(manifest) {
+  const group = manifest.markers.registerSquaresByRegister?.find((squares) => squares.length > 1);
+  return group ? Math.max(Math.abs(group[1][0] - group[0][0]),
+    Math.abs(group[1][1] - group[0][1])) : 40;
+}
+
+export function registerGuidesFor(manifest) {
+  const rays = manifest.registerRays.R ?? [];
+  const groups = manifest.markers.registerSquaresByRegister ?? [];
+  const spacing = registerSpacing(manifest);
+  return groups.map((squares, machineIndex) => ({
+    base: squares[0] ?? null,
+    ray: rays[rays.length - 1 - machineIndex] ?? null,
+    spacing,
+    continuous: machineIndex === 0,
+  }));
+}
+
+export function stateAtPosition(states, position) {
+  if (!position) return null;
+  return states.find((state) => position[0] >= state[2] && position[0] <= state[3])?.[0] ?? null;
+}
+
+function valueForGuide(guide, position) {
+  if (!guide?.base || !guide.ray || !position) return null;
+  return valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
+    position[0], position[1], guide.continuous);
+}
+
+export function machineSnapshot(manifest, history = []) {
+  const positions = [manifest.markers.whiteQueenStart, ...(manifest.markers.registerQueens ?? [])]
+    .map((position) => position ? [...position] : null);
+  const guides = registerGuidesFor(manifest);
+  const registers = guides.map((guide, index) => valueForGuide(guide, positions[index + 1]) ?? 0);
+  let stateIndex = stateAtPosition(manifest.states ?? [], positions[0]);
+
+  for (const move of history) {
+    const movingLandmark = positions.findIndex((position) => sameSquare(position, move.from));
+    positions.forEach((position, index) => {
+      if (index !== movingLandmark && sameSquare(position, move.to)) positions[index] = null;
+    });
+    if (movingLandmark < 0) continue;
+    positions[movingLandmark] = [...move.to];
+    if (movingLandmark === 0) {
+      const enteredState = stateAtPosition(manifest.states ?? [], move.to);
+      if (enteredState !== null) stateIndex = enteredState;
+    } else {
+      const registerIndex = movingLandmark - 1;
+      const value = valueForGuide(guides[registerIndex], move.to);
+      if (value !== null) registers[registerIndex] = value;
+    }
+  }
+  return { positions, registers, stateIndex };
+}
+
+export function displayState(manifest, internalIndex) {
+  return manifest.states?.find((state) => state[0] === internalIndex)?.[1] ?? internalIndex;
+}
+
+const destination = (manifest, link) => `q${displayState(manifest, link?.[0])}`;
+
+export function instructionText(manifest, instruction = []) {
+  switch (instruction[0]) {
+    case "halt":
+      return "HALT";
+    case "increment":
+      return `R${instruction[1] + 1} ← R${instruction[1] + 1} + 1 · goto ${destination(manifest, instruction[2])}`;
+    case "jump if zero & decrement":
+      return `if R${instruction[1] + 1} = 0, goto ${destination(manifest, instruction[2])} · otherwise R${instruction[1] + 1} ← R${instruction[1] + 1} − 1; goto ${destination(manifest, instruction[3])}`;
+    case "readwhite":
+      return `R${instruction[1] + 1} ← White input · goto ${destination(manifest, instruction[2])}`;
+    case "readblack":
+      return `read Black input · goto ${destination(manifest, instruction[1])}`;
+    default:
+      return instruction.length ? instruction.join(" ") : "Unknown instruction";
+  }
+}
+
+export function programWindow(manifest, activeInternalIndex, radius = 4) {
+  const states = [...(manifest.states ?? [])].sort((first, second) => first[1] - second[1]);
+  if (!states.length) return [];
+  const activePosition = Math.max(0, states.findIndex((state) => state[0] === activeInternalIndex));
+  const length = Math.min(states.length, radius * 2 + 1);
+  const start = Math.max(0, Math.min(states.length - length, activePosition - radius));
+  return states.slice(start, start + length);
+}

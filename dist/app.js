@@ -2,6 +2,7 @@ import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
 import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, valueAtCoordinate } from "./guide-math.js";
+import { instructionText, machineSnapshot, programWindow } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
 const context = canvas.getContext("2d", { alpha: false });
@@ -20,6 +21,14 @@ const landmarkButtons = [...document.querySelectorAll("[data-landmark]")];
 const valueJumpForm = document.querySelector("#value-jump");
 const valueDiagonal = document.querySelector("#value-diagonal");
 const valueInput = document.querySelector("#value-input");
+const machinePanel = document.querySelector("#machine-panel");
+const machinePanelToggle = document.querySelector("#machine-panel-toggle");
+const abstractMachineName = document.querySelector("#abstract-machine-name");
+const abstractState = document.querySelector("#abstract-state");
+const abstractInstruction = document.querySelector("#abstract-instruction");
+const abstractRegisters = [...document.querySelectorAll("#abstract-registers strong")];
+const programPosition = document.querySelector("#program-position");
+const programList = document.querySelector("#program-list");
 const DETAIL_SCALE = 1.6;
 const PIECE_RENDER_SCALE = 9;
 const MIN_SCALE = 1e-9;
@@ -178,15 +187,7 @@ function visibleRayRange(ray, bounds = viewBounds(camera, .02)) {
 }
 
 function currentStateIndex() {
-  const queen = landmarkPositions()[0]?.position;
-  const states = store?.manifest.states ?? [];
-  if (!queen || !states.length) return null;
-  const containing = states.find((state) => queen[0] >= state[2] && queen[0] <= state[3]);
-  if (containing) return containing[0];
-  return states.reduce((closest, state) => {
-    const distance = Math.abs(queen[0] - (state[2] + state[3]) / 2);
-    return !closest || distance < closest.distance ? { index: state[0], distance } : closest;
-  }, null).index;
+  return store && game ? machineSnapshot(store.manifest, game.history).stateIndex : null;
 }
 
 function overviewLabelLines(template, stateIds, connections, diagonals, stateInfo, showKind) {
@@ -395,15 +396,10 @@ function drawPiece(x, y, piece) {
 }
 
 function landmarkPositions() {
-  if (!store) return [];
-  const starts = [store.manifest.markers.whiteQueenStart, ...(store.manifest.markers.registerQueens ?? [])];
-  return starts.filter(Boolean).map((start, index) => {
-    let position = start;
-    for (const move of game.history) {
-      if (move.from[0] === position[0] && move.from[1] === position[1]) position = move.to;
-    }
-    return { position, label: index === 0 ? "S" : `R${index}`, white: index === 0 };
-  });
+  if (!store || !game) return [];
+  return machineSnapshot(store.manifest, game.history).positions
+    .map((position, index) => position && ({ position, label: index === 0 ? "S" : `R${index}`, white: index === 0 }))
+    .filter(Boolean);
 }
 
 function drawLandmarks() {
@@ -673,6 +669,37 @@ function fitPosition() {
   });
 }
 
+function updateMachineUi() {
+  if (!store || !game) return;
+  const manifest = store.manifest;
+  const snapshot = machineSnapshot(manifest, game.history);
+  const active = manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
+  abstractMachineName.textContent = manifest.machine ?? manifest.label ?? "Minsky program";
+  abstractState.textContent = active ? `q${active[1]}` : "in transit";
+  abstractInstruction.textContent = active
+    ? instructionText(manifest, active[6]) : "The state queen has not entered a state block yet.";
+  abstractRegisters.forEach((element, index) => {
+    element.textContent = snapshot.registers[index]?.toLocaleString() ?? "—";
+    element.title = snapshot.registers[index]?.toLocaleString() ?? "Unknown";
+  });
+
+  const visibleStates = programWindow(manifest, snapshot.stateIndex);
+  programPosition.textContent = `${manifest.states.length.toLocaleString()} state${manifest.states.length === 1 ? "" : "s"}`;
+  const fragment = document.createDocumentFragment();
+  for (const state of visibleStates) {
+    const item = document.createElement("li");
+    item.classList.toggle("active", state[0] === snapshot.stateIndex);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.state = state[0];
+    button.title = `Locate state q${state[1]}`;
+    const name = document.createElement("b"); name.textContent = `q${state[1]}`;
+    const instruction = document.createElement("span"); instruction.textContent = instructionText(manifest, state[6]);
+    button.append(name, instruction); item.append(button); fragment.append(item);
+  }
+  programList.replaceChildren(fragment);
+}
+
 function updateGameUi(message = null) {
   const white = game.turn === "W";
   const drawn = game.outcome?.reason === "fifty-move";
@@ -686,6 +713,7 @@ function updateGameUi(message = null) {
   moveList.innerHTML = !game.history.length ? '<li class="empty">Select a piece to begin.</li>'
     : game.history.map((move) => `<li>${move.from[0]},${move.from[1]} → ${move.to[0]},${move.to[1]}${move.captured ? " ×" : ""}</li>`).join("");
   moveList.scrollTop = moveList.scrollHeight;
+  updateMachineUi();
   if (message) setStatus(message, true);
 }
 
@@ -829,6 +857,24 @@ document.querySelector("#fit").onclick = fitPosition;
 document.querySelector("#guides").onclick = (event) => {
   guidesVisible = !guidesVisible; event.currentTarget.classList.toggle("active", guidesVisible); scheduleRender();
 };
+machinePanelToggle.onclick = () => {
+  const collapsed = machinePanel.classList.toggle("collapsed");
+  machinePanelToggle.textContent = collapsed ? "+" : "−";
+  machinePanelToggle.setAttribute("aria-expanded", String(!collapsed));
+  machinePanelToggle.setAttribute("aria-label", collapsed ? "Expand abstract machine" : "Collapse abstract machine");
+};
+programList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-state]");
+  if (!button || !store) return;
+  const state = store.manifest.states.find((candidate) => candidate[0] === Number(button.dataset.state));
+  if (!state) return;
+  const { width, height } = viewportSize();
+  const stateWidth = Math.max(1, state[3] - state[2]);
+  const stateHeight = Math.max(1, state[5] - state[4]);
+  const scale = Math.max(.12, Math.min(4, (width - 500) / stateWidth, (height - 180) / stateHeight) * .82);
+  requestCamera({ x: (state[2] + state[3]) / 2, y: (state[4] + state[5]) / 2, scale });
+  setStatus(`State q${state[1]} located`, true);
+});
 landmarkButtons.forEach((button) => {
   button.onclick = () => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
@@ -855,6 +901,12 @@ machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) =
 addEventListener("resize", resize);
 
 async function start() {
+  if (matchMedia("(max-width: 760px)").matches) {
+    machinePanel.classList.add("collapsed");
+    machinePanelToggle.textContent = "+";
+    machinePanelToggle.setAttribute("aria-expanded", "false");
+    machinePanelToggle.setAttribute("aria-label", "Expand abstract machine");
+  }
   const [templateResponse, catalogResponse] = await Promise.all([
     fetch("./data/templates.json"), fetch("./data/positions.json"), loadPieceImages(),
   ]);

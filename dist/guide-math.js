@@ -14,7 +14,8 @@ export function valueAtCoordinate(base, direction, spacing, x, y, continuous = f
   if (distance < 0 || base[0] + direction[0] * distance !== x
     || base[1] + direction[1] * distance !== y) return null;
   if (!continuous && distance % spacing !== 0) return null;
-  return Math.floor(distance / spacing);
+  const value = Math.floor(distance / spacing);
+  return value === 0 ? 0 : value;
 }
 
 export function powerOfTenStride(scale, spacing, targetPixels = 86) {

@@ -49,6 +49,38 @@ button, select { font: inherit; }
 .stats { display: flex; gap: 1.1rem; margin-left: auto; color: var(--muted); font-size: .86rem; }
 .stats b { color: var(--text); font-weight: 650; }
 
+.machine-panel {
+  position: absolute; z-index: 3; top: 6.2rem; left: 1rem; width: 22rem; max-height: calc(100% - 11rem);
+  padding: .9rem; border-radius: .9rem; overflow: hidden;
+}
+.machine-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.machine-panel-heading > div { display: grid; min-width: 0; }
+.machine-panel-heading small, .abstract-state-card small, .abstract-registers small {
+  color: var(--muted); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase;
+}
+.machine-panel-heading strong { margin-top: .16rem; overflow: hidden; font: 700 .9rem/1.2 Georgia, "Times New Roman", serif; text-overflow: ellipsis; white-space: nowrap; }
+.machine-panel-heading button { min-width: 2rem; min-height: 2rem; padding: 0; color: var(--gold); }
+.machine-panel-body { margin-top: .75rem; }
+.machine-panel.collapsed { width: 15rem; }
+.machine-panel.collapsed .machine-panel-body { display: none; }
+.abstract-state-card { padding: .7rem; border: 1px solid rgba(213,145,32,.36); border-radius: .65rem; background: rgba(213,145,32,.08); }
+.abstract-state-card > div { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; }
+.abstract-state-card strong { color: #ffd98b; font: 800 1.05rem/1 "SFMono-Regular", Consolas, monospace; }
+.abstract-state-card p { margin: .55rem 0 0; color: #ebe5da; font: .76rem/1.42 "SFMono-Regular", Consolas, monospace; }
+.abstract-registers { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: .55rem 0 .75rem; }
+.abstract-registers > div { display: grid; gap: .18rem; padding: .5rem; border: 1px solid var(--line); border-radius: .55rem; background: rgba(0,0,0,.18); }
+.abstract-registers strong { overflow: hidden; color: var(--cyan); font: 750 .86rem/1.1 "SFMono-Regular", Consolas, monospace; text-overflow: ellipsis; }
+.program-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .35rem; color: var(--muted); font-size: .67rem; letter-spacing: .07em; text-transform: uppercase; }
+.program-heading small { font-size: .65rem; letter-spacing: 0; text-transform: none; }
+.program-list { max-height: min(19rem, calc(100vh - 27rem)); margin: 0; padding: 0; overflow: auto; list-style: none; }
+.program-list button { width: 100%; min-height: 0; display: grid; grid-template-columns: 2.55rem 1fr; gap: .45rem; margin-bottom: .25rem; padding: .4rem .45rem; text-align: left; }
+.program-list b { color: var(--gold); font: 750 .72rem/1.35 "SFMono-Regular", Consolas, monospace; }
+.program-list span { overflow: hidden; color: #bdb9b3; font: .68rem/1.35 "SFMono-Regular", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.program-list li.active button { border-color: rgba(127,166,80,.7); background: rgba(127,166,80,.14); }
+.program-list li.active b { color: #b7d788; }
+.program-list li.active span { color: var(--text); }
+.machine-note { margin: .55rem 0 0; color: #8b8987; font-size: .65rem; line-height: 1.4; }
+
 .side-panel {
   position: absolute; z-index: 3; top: 6.2rem; right: 1rem; width: 17.5rem; max-height: calc(100% - 10.8rem);
   display: flex; flex-direction: column; padding: 1rem; border-radius: .9rem;
@@ -115,6 +147,9 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
   .machine-picker { order: 3; width: 100%; min-width: 0; padding-top: .45rem; border-top: 1px solid var(--line); }
   .stats { font-size: .75rem; }
   .side-panel { top: auto; right: 1rem; bottom: 1rem; width: min(16rem, calc(100% - 9rem)); max-height: 9.5rem; }
+  .machine-panel { top: 8.9rem; left: .75rem; width: calc(100% - 1.5rem); max-height: calc(100% - 10rem); }
+  .machine-panel.collapsed { width: 12.5rem; }
+  .program-list { max-height: 12rem; }
   .coordinate-readout, .move-list, .history-heading, .rules-note, .landmark-heading, .value-jump { display: none; }
   .landmark-actions { margin-bottom: .55rem; }
   .turn-row { margin-bottom: .7rem; }

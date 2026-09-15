@@ -38,6 +38,27 @@
       </div>
     </header>
 
+    <aside id="machine-panel" class="machine-panel panel" aria-label="Abstract Minsky machine">
+      <div class="machine-panel-heading">
+        <div><small>Abstract machine</small><strong id="abstract-machine-name">Minsky program</strong></div>
+        <button id="machine-panel-toggle" type="button" aria-expanded="true" aria-label="Collapse abstract machine">−</button>
+      </div>
+      <div class="machine-panel-body">
+        <div class="abstract-state-card">
+          <div><small>Current state</small><strong id="abstract-state">q0</strong></div>
+          <p id="abstract-instruction">Preparing program…</p>
+        </div>
+        <div id="abstract-registers" class="abstract-registers" aria-label="Minsky register values">
+          <div><small>R1</small><strong>0</strong></div>
+          <div><small>R2</small><strong>0</strong></div>
+          <div><small>R3</small><strong>0</strong></div>
+        </div>
+        <div class="program-heading"><span>Program window</span><small id="program-position">0 states</small></div>
+        <ol id="program-list" class="program-list"></ol>
+        <p class="machine-note">The display follows the four distinguished queens. A register changes only when its black queen lands on a labelled value square.</p>
+      </div>
+    </aside>
+
     <aside class="side-panel panel">
       <div class="turn-row">
         <span class="turn-dot white"></span>

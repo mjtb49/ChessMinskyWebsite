@@ -148,6 +148,14 @@ while R2, R3, and S label their 40-square-spaced value squares. Overview labels 
 10th, 100th, 1000th, and so on as the camera zooms out. The value locator can jump directly to
 a nonnegative value such as 117,623,871 without enumerating the intervening squares.
 
+The abstract-machine panel reads the compact program already stored in each position
+manifest. It follows the four distinguished queens through the sparse move history: the white
+queen selects the current state when it enters that state's horizontal extent, and each black
+queen updates its register only when it lands on a valid labelled square. R1 therefore accepts
+every square in a 40-square value interval while R2 and R3 accept only their spaced marker
+squares. The active instruction and a bounded program window update after moves, undo, and
+reset; clicking a program row locates its corresponding chess component.
+
 To regenerate the browser manifests and chunks after changing the builder:
 
 ```powershell
