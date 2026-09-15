@@ -90,6 +90,15 @@ finite ray descriptions, so the 1,321,495,846-piece universal position is repres
 new camera view until its required detail chunks have arrived, which prevents newly fetched
 pieces from popping into an already-visible view.
 
+At overview scales, the renderer draws merged wall runs and the bounding boxes or convex
+hulls of structural components. The universal machine's overview is 4,886 component
+descriptors plus three merged wall runs, rather than its 1,093,950 detailed parts.
+
+The board uses a Lichess-inspired brown palette, green selection highlight, and high-contrast
+outlined chess silhouettes. The renderer uses local Unicode silhouettes rather than copying
+Lichess piece assets, so the viewer has no external image dependency or additional artwork
+license requirement.
+
 Run it locally from the project root:
 
 ```powershell
@@ -107,6 +116,12 @@ To regenerate the browser manifests and chunks after changing the builder:
 ```powershell
 npm run web:data
 ```
+
+The exporter uses the builder's `onPart` sink with `retainParts: false`, so it writes bounded
+spool buffers and assembles one chunk at a time rather than grouping the complete position
+in memory. The remaining work for `O(states + registers)` initialization is described in
+[`docs/lazy-generation.md`](docs/lazy-generation.md); the legacy geometry builder still
+materializes its collision index and derived wall/intersection components.
 
 ```js
 import {

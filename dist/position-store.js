@@ -49,6 +49,19 @@ export class PositionStore {
     return `${floorDiv(x, this.manifest.chunkSize)},${floorDiv(y, this.manifest.chunkSize)}`;
   }
 
+  async describe() {
+    return this.manifest;
+  }
+
+  async componentsFor(bounds) {
+    await this.ensureBounds(bounds);
+    return this.loadedComponents(bounds);
+  }
+
+  async pieceAt(x, y) {
+    return this.staticPieceAt(x, y);
+  }
+
   originChunkKeys(bounds) {
     const expanded = {
       minX: bounds.minX - this.manifest.maxComponentWidth,

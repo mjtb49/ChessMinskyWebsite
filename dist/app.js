@@ -14,8 +14,15 @@ const undoButton = document.querySelector("#undo");
 const resetButton = document.querySelector("#reset-game");
 const DETAIL_SCALE = 1.6;
 const glyphs = {
-  pawnsW: "♙", bishopsW: "♗", knightsW: "♘", rooksW: "♖", queensW: "♕", kingsW: "♔",
+  pawnsW: "♟", bishopsW: "♝", knightsW: "♞", rooksW: "♜", queensW: "♛", kingsW: "♚",
   pawnsB: "♟", bishopsB: "♝", knightsB: "♞", rooksB: "♜", queensB: "♛", kingsB: "♚",
+};
+const overviewPalette = {
+  gray: ["rgba(219, 199, 168, .16)", "rgba(245, 230, 205, .62)"],
+  white: ["rgba(240, 217, 181, .2)", "rgba(250, 240, 222, .72)"],
+  black: ["rgba(38, 36, 33, .44)", "rgba(128, 116, 102, .65)"],
+  yellow: ["rgba(214, 174, 55, .24)", "rgba(239, 199, 79, .78)"],
+  orange: ["rgba(208, 119, 49, .3)", "rgba(239, 148, 72, .85)"],
 };
 
 let templates = [];
@@ -96,21 +103,21 @@ async function requestCamera(next, force = false) {
 
 function drawBackground(bounds) {
   const { width, height } = viewportSize();
-  context.fillStyle = "#090d12";
+  context.fillStyle = "#262421";
   context.fillRect(0, 0, width, height);
   if (camera.scale >= 7) {
     for (let x = bounds.minX; x <= bounds.maxX; x += 1) for (let y = bounds.minY; y <= bounds.maxY; y += 1) {
       const [sx, sy] = boardToScreen(x, y + 1);
-      context.fillStyle = ((x + y) & 1) ? "#101820" : "#151f28";
+      context.fillStyle = ((x + y) & 1) ? "#b58863" : "#f0d9b5";
       context.fillRect(sx, sy, camera.scale + .5, camera.scale + .5);
     }
   } else {
     const gradient = context.createRadialGradient(width * .48, height * .44, 0, width * .48, height * .44, Math.max(width, height) * .8);
-    gradient.addColorStop(0, "#101923"); gradient.addColorStop(1, "#080c11");
+    gradient.addColorStop(0, "#4a4037"); gradient.addColorStop(1, "#262421");
     context.fillStyle = gradient; context.fillRect(0, 0, width, height);
   }
   if (camera.scale >= 18) {
-    context.strokeStyle = "rgba(183,205,216,.09)"; context.lineWidth = 1; context.beginPath();
+    context.strokeStyle = "rgba(55,42,31,.12)"; context.lineWidth = 1; context.beginPath();
     for (let x = bounds.minX; x <= bounds.maxX + 1; x += 1) {
       const [sx] = boardToScreen(x, 0); context.moveTo(Math.round(sx) + .5, 0); context.lineTo(Math.round(sx) + .5, height);
     }
@@ -125,27 +132,65 @@ const lineEndpoints = (line) => [[line[1], line[2]], [line[1] + line[5] * line[3
 
 function drawOverview() {
   const size = store.manifest.chunkSize;
+  const bounds = viewBounds(camera, .08);
   let maxCount = 1;
   for (const chunk of Object.values(store.manifest.chunks)) maxCount = Math.max(maxCount, chunk.approximatePieces);
   for (const [key, chunk] of Object.entries(store.manifest.chunks)) {
     const [cx, cy] = key.split(",").map(Number);
     const [sx, top] = boardToScreen(cx * size, (cy + 1) * size);
     const [right, bottom] = boardToScreen((cx + 1) * size, cy * size);
-    const alpha = .08 + .42 * Math.log1p(chunk.approximatePieces) / Math.log1p(maxCount);
-    context.fillStyle = `rgba(231,184,94,${alpha})`;
+    const alpha = .025 + .13 * Math.log1p(chunk.approximatePieces) / Math.log1p(maxCount);
+    context.fillStyle = `rgba(181,136,99,${alpha})`;
     context.fillRect(sx, top, Math.max(1, right - sx), Math.max(1, bottom - top));
   }
-  context.strokeStyle = "rgba(101,213,208,.2)";
-  context.lineWidth = Math.max(.7, Math.min(2, camera.scale * .7)); context.beginPath();
-  for (const line of store.manifest.lines) {
-    const [a, b] = lineEndpoints(line); context.moveTo(...boardToScreen(...a)); context.lineTo(...boardToScreen(...b));
+
+  context.lineWidth = Math.max(.65, Math.min(1.8, camera.scale * .65));
+  for (const wall of store.manifest.overview?.walls ?? []) {
+    const [orientation, , fixed, start, end] = wall;
+    context.strokeStyle = "rgba(227, 211, 187, .42)";
+    context.beginPath();
+    if (orientation === "v") {
+      context.moveTo(...boardToScreen(fixed, start)); context.lineTo(...boardToScreen(fixed, end));
+    } else {
+      context.moveTo(...boardToScreen(start, fixed)); context.lineTo(...boardToScreen(end, fixed));
+    }
+    context.stroke();
   }
-  context.stroke();
+
+  for (const [templateIndex, x, y] of store.manifest.overview?.components ?? []) {
+    const template = templates[templateIndex];
+    if (x > bounds.maxX || x + template.width < bounds.minX
+      || y > bounds.maxY || y + template.height < bounds.minY) continue;
+    const [fill, stroke] = overviewPalette[template.fillColor] ?? overviewPalette.gray;
+    context.fillStyle = fill; context.strokeStyle = stroke;
+    context.lineWidth = template.hasHull ? 1.15 : .7;
+    context.beginPath();
+    if (template.hasHull && template.hull?.length > 2) {
+      template.hull.forEach(([pointX, pointY], index) => {
+        const screen = boardToScreen(x + pointX, y + pointY);
+        if (index === 0) context.moveTo(...screen); else context.lineTo(...screen);
+      });
+      context.closePath();
+    } else {
+      const [left, top] = boardToScreen(x, y + template.height);
+      const [right, bottom] = boardToScreen(x + template.width, y);
+      context.rect(left, top, Math.max(.7, right - left), Math.max(.7, bottom - top));
+    }
+    context.fill(); context.stroke();
+  }
+
+  context.lineWidth = Math.max(.7, Math.min(2, camera.scale * .7));
+  context.beginPath();
+  for (const line of store.manifest.lines) {
+    context.strokeStyle = line[8] === "transition" ? "rgba(214, 166, 102, .4)" : "rgba(126, 174, 199, .34)";
+    const [a, b] = lineEndpoints(line); context.moveTo(...boardToScreen(...a)); context.lineTo(...boardToScreen(...b));
+    context.stroke(); context.beginPath();
+  }
 }
 
 function drawGuides() {
   if (!guidesVisible) return;
-  context.save(); context.setLineDash([5, 7]); context.strokeStyle = "rgba(101,213,208,.34)"; context.lineWidth = 1;
+  context.save(); context.setLineDash([5, 7]); context.strokeStyle = "rgba(157, 190, 96, .55)"; context.lineWidth = 1;
   const far = Math.max(store.manifest.bounds.maxX - store.manifest.bounds.minX,
     store.manifest.bounds.maxY - store.manifest.bounds.minY) * 1.5;
   context.beginPath();
@@ -162,24 +207,27 @@ function drawPiece(x, y, piece) {
   const centerX = sx + camera.scale / 2; const centerY = top + camera.scale / 2;
   const white = colorOf(piece) === "W";
   if (camera.scale < 9) {
-    context.fillStyle = white ? "#e9dfca" : "#202a34";
+    context.fillStyle = white ? "#f4f4f4" : "#2c2927";
     const inset = Math.max(.2, camera.scale * .12);
     context.fillRect(sx + inset, top + inset, Math.max(.8, camera.scale - inset * 2), Math.max(.8, camera.scale - inset * 2));
     return;
   }
-  context.font = `${Math.max(11, camera.scale * .86)}px Georgia, serif`;
+  context.font = `700 ${Math.max(11, camera.scale * .91)}px "DejaVu Sans", "Segoe UI Symbol", Georgia, serif`;
   context.textAlign = "center"; context.textBaseline = "middle";
-  context.lineWidth = Math.max(1, camera.scale * .055);
-  context.strokeStyle = white ? "#26313b" : "#cad7dc"; context.fillStyle = white ? "#f3ead7" : "#10171e";
+  context.lineWidth = Math.max(1.1, camera.scale * .075);
+  context.shadowColor = "rgba(0,0,0,.32)"; context.shadowBlur = Math.max(1, camera.scale * .08);
+  context.shadowOffsetY = Math.max(1, camera.scale * .055);
+  context.strokeStyle = white ? "#4a4742" : "#d1cbc2"; context.fillStyle = white ? "#f0f0f0" : "#2c2927";
   context.strokeText(glyphs[piece] ?? "•", centerX, centerY + camera.scale * .025);
   context.fillText(glyphs[piece] ?? "•", centerX, centerY + camera.scale * .025);
+  context.shadowColor = "transparent";
 }
 
 function drawSelection() {
   if (!selected) return;
   const [sx, top] = boardToScreen(selected[0], selected[1] + 1);
-  context.fillStyle = "rgba(101,213,208,.2)"; context.fillRect(sx, top, camera.scale, camera.scale);
-  context.strokeStyle = "#65d5d0"; context.lineWidth = Math.max(1.5, camera.scale * .07);
+  context.fillStyle = "rgba(155,199,0,.34)"; context.fillRect(sx, top, camera.scale, camera.scale);
+  context.strokeStyle = "#baca44"; context.lineWidth = Math.max(1.5, camera.scale * .07);
   context.strokeRect(sx + 1, top + 1, camera.scale - 2, camera.scale - 2);
 }
 

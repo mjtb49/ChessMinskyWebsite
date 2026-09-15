@@ -50,13 +50,15 @@ export function formatStates(states) {
 }
 
 export class StateMachineBuilder {
-  constructor(machine, pieceLibrary, { log = console.log } = {}) {
+  constructor(machine, pieceLibrary, { log = console.log, onPart = null, retainParts = true } = {}) {
     if (!machine.isChessCompatible) {
       log("Converting Minsky machine to chess compatible format");
       throw new Error("Use makeChessCompatibleMRegisters() before constructing a builder; the legacy three-register conversion is not used by Build Chess Machines.py");
     }
     this.p = pieceLibrary;
     this.log = log;
+    this.onPart = onPart;
+    this.retainParts = retainParts;
     this.numRegisters = machine.registers.size;
     [this.states, this.startIndex, this.initialRegisters] = StateMachineBuilder.relabelMachine(machine);
     this.machine = new MinskyMachine(
@@ -66,6 +68,7 @@ export class StateMachineBuilder {
     );
 
     this.parts = [];
+    this.totalParts = 0;
     this.chunks = new Map();
     this.minX = 0; this.maxX = 0; this.minY = 0; this.maxY = 0;
     this.topBlocks = new Map();
@@ -155,7 +158,9 @@ export class StateMachineBuilder {
     this.minY = Math.min(piece.minY, this.minY);
     this.maxX = Math.max(piece.maxX, this.maxX);
     this.maxY = Math.max(piece.maxY, this.maxY);
-    this.parts.push(piece);
+    const partId = this.totalParts++;
+    if (this.retainParts) this.parts.push(piece);
+    if (this.onPart) this.onPart(piece, partId);
     this.pieceCount += piece.type.pieceCount;
     for (let x = floorDiv(piece.minX, CHUNK_SIZE); x <= floorDiv(piece.maxX, CHUNK_SIZE); x += 1) {
       for (let y = floorDiv(piece.minY, CHUNK_SIZE); y <= floorDiv(piece.maxY, CHUNK_SIZE); y += 1) {
@@ -720,6 +725,7 @@ export class StateMachineBuilder {
   }
 
   toNaviaryString({ onWarning = console.warn } = {}) {
+    assert(this.retainParts, "Naviary output requires retainParts: true");
     const positions = this.parts.map((part) => part.toNaviaryString()).join("|");
     const rays = `Rays:${[...this.registerDiagonals.values()].flat().map((ray) => ray.toNaviaryString(onWarning)).join("|")}`;
     const fifty = this.fiftyMoveRule ? "0/100" : "";
@@ -742,7 +748,7 @@ export class StateMachineBuilder {
     this.buildTransitionPaths();
     const width = this.maxX - this.minX;
     const height = this.maxY - this.minY;
-    if (this.pipeMode === PipeMode.BUILD) this.log(`Placed ${this.parts.length} parts including pipes. The machine uses ${this.pieceCount} chess pieces with a final width of ${width} and height of ${height}`);
+    if (this.pipeMode === PipeMode.BUILD) this.log(`Placed ${this.totalParts} parts including pipes. The machine uses ${this.pieceCount} chess pieces with a final width of ${width} and height of ${height}`);
     else if (this.pipeMode === PipeMode.COUNT) this.log(`The machine uses ${this.pieceCount} chess pieces with a final width of ${width} and height of ${height}`);
     else this.log(`The machine has a final width of ${width} and height of ${height}`);
     if (this.debugMode) this.debugPaths();
@@ -751,7 +757,7 @@ export class StateMachineBuilder {
 
   summary() {
     return {
-      parts: this.parts.length,
+      parts: this.totalParts,
       pieces: this.pieceCount,
       width: this.maxX - this.minX,
       height: this.maxY - this.minY,
@@ -761,6 +767,7 @@ export class StateMachineBuilder {
   // High-level representation intended for spatial queries and future game logic.
   // In COUNT mode, pipe atoms are never allocated; their rays remain available here.
   toCompactPosition() {
+    assert(this.retainParts, "Compact in-memory output requires retainParts: true; use an onPart sink for streaming output");
     const atomTypes = new Set([this.p.PIPE_VERTICAL_ATOM, this.p.DIAGONAL_PIPE_ATOM]);
     const rayData = (ray) => ({ start: [...ray.start], direction: [...ray.direction], end: ray.end });
     return {
