@@ -1,6 +1,7 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
+import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, valueAtCoordinate } from "./guide-math.js";
 
 const canvas = document.querySelector("#board");
 const context = canvas.getContext("2d", { alpha: false });
@@ -16,7 +17,12 @@ const moveCount = document.querySelector("#move-count");
 const undoButton = document.querySelector("#undo");
 const resetButton = document.querySelector("#reset-game");
 const landmarkButtons = [...document.querySelectorAll("[data-landmark]")];
+const valueJumpForm = document.querySelector("#value-jump");
+const valueDiagonal = document.querySelector("#value-diagonal");
+const valueInput = document.querySelector("#value-input");
 const DETAIL_SCALE = 1.6;
+const PIECE_RENDER_SCALE = 9;
+const MIN_SCALE = 1e-9;
 const pieceImages = new Map();
 const overviewPalette = {
   gray: ["rgba(219, 199, 168, .16)", "rgba(245, 230, 205, .62)"],
@@ -33,6 +39,7 @@ let game = null;
 let selected = null;
 let selectedPiece = null;
 let selectedAnalysis = false;
+let selectedGuide = null;
 let legalMoves = [];
 let legalRays = [];
 let legalRequest = 0;
@@ -96,7 +103,7 @@ function scheduleRender() {
 }
 
 async function requestCamera(next, force = false) {
-  desiredCamera = { x: next.x, y: next.y, scale: Math.min(84, Math.max(.0015, next.scale)) };
+  desiredCamera = { x: next.x, y: next.y, scale: Math.min(84, Math.max(MIN_SCALE, next.scale)) };
   const request = ++viewRequest;
   if (!store || desiredCamera.scale < DETAIL_SCALE) {
     camera = { ...desiredCamera };
@@ -150,13 +157,6 @@ function drawBackground(bounds) {
 const lineEndpoints = (line) => [[line[1], line[2]], [line[1] + line[5] * line[3], line[2] + line[5] * line[4]]];
 const rayPalette = { S: "#7fa650", A: "#d59120", B: "#3d9be9", JA: "#c77dff", JB: "#e76f91", R: "#e8b04a", C: "#55b6c8" };
 
-function rayEnd(ray) {
-  const bounds = store.manifest.bounds;
-  if (ray[4] >= 0) return [ray[0] + ray[4] * ray[2], ray[1] + ray[4] * ray[3]];
-  const distance = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) * 1.5;
-  return [ray[0] + distance * ray[2], ray[1] + distance * ray[3]];
-}
-
 function rayContainsPoint(ray, x, y) {
   const dx = x - ray[0]; const dy = y - ray[1];
   const distance = Math.max(Math.abs(dx), Math.abs(dy));
@@ -189,28 +189,17 @@ function currentStateIndex() {
   }, null).index;
 }
 
-function componentKind(source = "component") {
-  return source.split("/").at(-1).replace(/\.txt$/i, "")
-    .replace(/^Transition /i, "")
-    .replace(/^Diagonal /i, "")
-    .replace(/Merger/i, "merge")
-    .replace(/Pipe-[LR] \(leak\)/i, "leaky crossing")
-    .replace(/State Block/i, "state")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function overviewLabelLines(template, stateIds, connections, diagonals, stateInfo, showKind) {
   const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
   const lines = [];
   if (displays.length) lines.push(`${displays.length === 1 ? "State" : "States"} ${displays.join(", ")}`);
-  if (showKind || connections?.length || diagonals?.length) lines.push(componentKind(template.source));
+  if (showKind || connections?.length || diagonals?.length) lines.push(componentDisplayName(template.source));
   if (connections?.length) {
     lines.push(connections.map(([from, to]) =>
       `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`).join(" · "));
   }
   if (diagonals?.length) lines.push(`crosses ${diagonals.join(", ")}`);
-  if (!lines.length && showKind) lines.push(componentKind(template.source));
+  if (!lines.length && showKind) lines.push(componentDisplayName(template.source));
   return lines;
 }
 
@@ -315,20 +304,32 @@ function drawGuides() {
   const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
     context.strokeStyle = rayPalette[type] ?? "#9dbe60";
-    context.beginPath();
+    if (camera.scale < PIECE_RENDER_SCALE) context.beginPath();
     rays.forEach((ray) => {
       if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
-      const end = rayEnd(ray);
-      context.moveTo(...boardToScreen(ray[0] + .5, ray[1] + .5));
-      context.lineTo(...boardToScreen(end[0] + .5, end[1] + .5));
+      const range = visibleRayRange(ray);
+      if (!range) return;
+      if (camera.scale >= PIECE_RENDER_SCALE) {
+        context.save(); context.globalAlpha = .18; context.fillStyle = rayPalette[type] ?? "#9dbe60";
+        for (let distance = Math.ceil(range[0]); distance <= Math.floor(range[1]); distance += 1) {
+          const x = ray[0] + distance * ray[2]; const y = ray[1] + distance * ray[3];
+          const [left, top] = boardToScreen(x, y + 1);
+          context.fillRect(left, top, camera.scale, camera.scale);
+        }
+        context.restore();
+      } else {
+        context.moveTo(...boardToScreen(ray[0] + range[0] * ray[2] + .5, ray[1] + range[0] * ray[3] + .5));
+        context.lineTo(...boardToScreen(ray[0] + range[1] * ray[2] + .5, ray[1] + range[1] * ray[3] + .5));
+      }
     });
-    context.stroke();
+    if (camera.scale < PIECE_RENDER_SCALE) context.stroke();
 
     rays.forEach((ray, index) => {
       if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
       const range = visibleRayRange(ray);
       if (!range) return;
-      const labelDistance = range[0] + Math.min(range[1] - range[0], (22 + index * 11) / Math.max(camera.scale, .03));
+      const labelDistance = range[0] + Math.min(range[1] - range[0],
+        (22 + index * 11) / Math.max(camera.scale, MIN_SCALE));
       const labelX = ray[0] + labelDistance * ray[2] + .5;
       const labelY = ray[1] + labelDistance * ray[3] + .5;
       const label = semanticRayLabel(type, index, ray, rays, states);
@@ -339,13 +340,41 @@ function drawGuides() {
     });
   }
   context.restore();
+  drawSelectedGuide();
 }
 
 function semanticRayLabel(type, index, ray, rays, states = null) {
   const stateDisplay = ray[5] === null ? null : states?.get(ray[5])?.[1];
   if ((type === "JA" || type === "JB") && stateDisplay !== null) return `${type}${stateDisplay}`;
-  if (type === "R" || type === "C") return `${type}${index + 1}`;
+  if (type === "R" || type === "C") return `${type}${registerNumber(index, rays.length)}`;
   return rays.length > 1 ? `${type}${index + 1}` : type;
+}
+
+function selectedGuideSegment() {
+  if (!selectedGuide) return null;
+  if (selectedGuide.kind === "ray") {
+    const range = visibleRayRange(selectedGuide.ray);
+    if (!range) return null;
+    return [
+      [selectedGuide.ray[0] + range[0] * selectedGuide.ray[2], selectedGuide.ray[1] + range[0] * selectedGuide.ray[3]],
+      [selectedGuide.ray[0] + range[1] * selectedGuide.ray[2], selectedGuide.ray[1] + range[1] * selectedGuide.ray[3]],
+    ];
+  }
+  return lineEndpoints(selectedGuide.line);
+}
+
+function drawSelectedGuide() {
+  const segment = selectedGuideSegment();
+  if (!segment) return;
+  context.save(); context.strokeStyle = "rgba(255,220,112,.96)"; context.lineWidth = 4;
+  context.setLineDash([]); context.beginPath();
+  context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
+  context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+  context.stroke();
+  const [labelX, labelY] = boardToScreen((segment[0][0] + segment[1][0]) / 2 + .5,
+    (segment[0][1] + segment[1][1]) / 2 + .5);
+  drawOverviewLabel([selectedGuide.label], labelX, labelY, true);
+  context.restore();
 }
 
 function drawPiece(x, y, piece) {
@@ -392,25 +421,92 @@ function drawLandmarks() {
   context.restore();
 }
 
+function valueSpacing() {
+  const group = store.manifest.markers.registerSquaresByRegister?.find((squares) => squares.length > 1);
+  return group ? Math.max(Math.abs(group[1][0] - group[0][0]), Math.abs(group[1][1] - group[0][1])) : 40;
+}
+
+function activeInputRay() {
+  const rays = store.manifest.registerRays.S ?? [];
+  const activeState = currentStateIndex();
+  return rays.find((ray) => ray[5] === activeState) ?? rays[0] ?? null;
+}
+
+function inputBaseForRay(ray) {
+  let result = null;
+  for (const square of store.manifest.markers.inputSquares ?? []) {
+    if (!rayContainsPoint(ray, ...square)) continue;
+    const distance = Math.max(Math.abs(square[0] - ray[0]), Math.abs(square[1] - ray[1]));
+    if (!result || distance < result.distance) result = { coordinate: square, distance };
+  }
+  return result?.coordinate ?? null;
+}
+
+function valueGuides() {
+  if (!store) return [];
+  const result = [];
+  const rays = store.manifest.registerRays.R ?? [];
+  const groups = store.manifest.markers.registerSquaresByRegister ?? [];
+  const spacing = valueSpacing();
+  groups.forEach((squares, machineIndex) => {
+    const ray = rays[rays.length - 1 - machineIndex];
+    if (ray && squares[0]) result.push({ name: `R${machineIndex + 1}`, ray, base: squares[0], spacing,
+      continuous: machineIndex === 0 });
+  });
+  const inputRay = activeInputRay();
+  const inputBase = inputRay && inputBaseForRay(inputRay);
+  if (inputRay && inputBase) result.push({ name: "S", ray: inputRay, base: inputBase, spacing, continuous: false });
+  return result;
+}
+
+function visibleValueRange(guide, bounds = viewBounds(camera, .02)) {
+  const ray = [guide.base[0], guide.base[1], guide.ray[2], guide.ray[3], -1, guide.ray[5]];
+  const range = visibleRayRange(ray, bounds);
+  if (!range) return null;
+  return [Math.max(0, Math.ceil(range[0] / guide.spacing)), Math.floor(range[1] / guide.spacing), range];
+}
+
 function drawConstructionSquares() {
   if (!guidesVisible) return;
   const bounds = viewBounds(camera, .02);
-  const groups = store.manifest.markers.registerSquaresByRegister ?? [];
+  const palette = ["#e7a537", "#55b6c8", "#c77dff", "#7fa650"];
   context.save(); context.lineWidth = 1;
-  groups.forEach((squares, index) => {
-    context.fillStyle = ["rgba(231,165,55,.72)", "rgba(85,182,200,.72)", "rgba(199,125,255,.72)"][index];
-    for (const [x, y] of squares) {
-      if (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY) continue;
-      const screen = boardToScreen(x + .5, y + .5);
-      context.beginPath(); context.arc(...screen, camera.scale < DETAIL_SCALE ? 2.2 : Math.max(2, camera.scale * .09), 0, Math.PI * 2); context.fill();
+  valueGuides().forEach((guide, guideIndex) => {
+    const valueRange = visibleValueRange(guide, bounds);
+    if (!valueRange) return;
+    const [minimum, maximum, rayRange] = valueRange;
+    const color = palette[guideIndex] ?? "#e7a537";
+    if (camera.scale >= PIECE_RENDER_SCALE && guide.continuous) {
+      for (let distance = Math.ceil(rayRange[0]); distance <= Math.floor(rayRange[1]); distance += 1) {
+        const x = guide.base[0] + guide.ray[2] * distance;
+        const y = guide.base[1] + guide.ray[3] * distance;
+        const value = Math.floor(distance / guide.spacing);
+        const [left, top] = boardToScreen(x, y + 1);
+        context.fillStyle = `${color}38`; context.fillRect(left, top, camera.scale, camera.scale);
+        context.strokeStyle = `${color}a8`; context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
+        if (camera.scale >= 16) {
+          context.fillStyle = "rgba(24,22,20,.88)"; context.font = `700 ${Math.min(12, camera.scale * .42)}px "Segoe UI", sans-serif`;
+          context.textAlign = "center"; context.textBaseline = "middle";
+          context.fillText(String(value), left + camera.scale / 2, top + camera.scale / 2);
+        }
+      }
+      return;
+    }
+    const stride = powerOfTenStride(camera.scale, guide.spacing);
+    const first = Math.ceil(minimum / stride) * stride;
+    for (let value = first; value <= maximum; value += stride) {
+      const [x, y] = coordinateForValue(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing, value);
+      const [screenX, screenY] = boardToScreen(x + .5, y + .5);
+      if (camera.scale >= PIECE_RENDER_SCALE) {
+        const [left, top] = boardToScreen(x, y + 1);
+        context.fillStyle = `${color}48`; context.fillRect(left, top, camera.scale, camera.scale);
+        context.strokeStyle = color; context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
+      } else {
+        context.fillStyle = color; context.beginPath(); context.arc(screenX, screenY, 3.2, 0, Math.PI * 2); context.fill();
+      }
+      drawOverviewLabel([`${guide.name} ${value.toLocaleString()}`], screenX, screenY - 12, false);
     }
   });
-  context.strokeStyle = "rgba(127,166,80,.78)";
-  for (const [x, y] of store.manifest.markers.inputSquares ?? []) {
-    if (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY) continue;
-    const screen = boardToScreen(x + .5, y + .5);
-    context.beginPath(); context.arc(...screen, camera.scale < DETAIL_SCALE ? 2.5 : Math.max(2.5, camera.scale * .1), 0, Math.PI * 2); context.stroke();
-  }
   context.restore();
 }
 
@@ -420,10 +516,11 @@ function drawLegalMoves() {
   context.strokeStyle = selectedAnalysis ? "rgba(61,155,233,.64)" : "rgba(105,155,45,.62)";
   context.lineWidth = camera.scale < DETAIL_SCALE ? 2.2 : Math.max(3, Math.min(11, camera.scale * .24));
   context.beginPath();
-  const far = Math.max(store.manifest.bounds.maxX - store.manifest.bounds.minX,
-    store.manifest.bounds.maxY - store.manifest.bounds.minY) * 2;
   for (const ray of legalRays) {
-    const distance = ray.infinite ? far : ray.distance;
+    const visibleRange = visibleRayRange([selected[0], selected[1], ray.dx, ray.dy,
+      ray.infinite ? -1 : ray.distance, null]);
+    if (!visibleRange) continue;
+    const distance = ray.infinite ? visibleRange[1] : ray.distance;
     context.moveTo(...boardToScreen(selected[0] + .5, selected[1] + .5));
     context.lineTo(...boardToScreen(selected[0] + ray.dx * distance + .5, selected[1] + ray.dy * distance + .5));
   }
@@ -433,8 +530,11 @@ function drawLegalMoves() {
   context.lineWidth = camera.scale < DETAIL_SCALE ? 1.8 : Math.max(2, Math.min(7, camera.scale * .16));
   context.beginPath();
   for (const ray of legalRays.filter((candidate) => candidate.open)) {
+    const visibleRange = visibleRayRange([selected[0], selected[1], ray.dx, ray.dy, -1, null]);
+    if (!visibleRange) continue;
     context.moveTo(...boardToScreen(selected[0] + ray.dx * ray.distance + .5, selected[1] + ray.dy * ray.distance + .5));
-    context.lineTo(...boardToScreen(selected[0] + ray.dx * far + .5, selected[1] + ray.dy * far + .5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * visibleRange[1] + .5,
+      selected[1] + ray.dy * visibleRange[1] + .5));
   }
   context.stroke(); context.setLineDash([]);
   for (const move of legalMoves) {
@@ -495,6 +595,11 @@ function annotateSpecialMoves(moves) {
   const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   return moves.map((move) => {
     const names = new Set(specialSquareNames.get(`${move.x},${move.y}`) ?? []);
+    for (const guide of valueGuides()) {
+      const value = valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
+        move.x, move.y, guide.continuous);
+      if (value !== null) names.add(`${guide.name} value ${value.toLocaleString()}`);
+    }
     for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
       rays.forEach((ray, index) => {
         const destinationOnRay = rayContainsPoint(ray, move.x, move.y);
@@ -533,6 +638,7 @@ function scheduleLegalRefresh() {
 }
 
 async function selectPiece(coordinate, piece, message) {
+  selectedGuide = null;
   selected = coordinate;
   selectedPiece = piece;
   selectedAnalysis = Boolean(game.outcome) || colorOf(piece) !== game.turn;
@@ -562,7 +668,7 @@ function fitPosition() {
   requestCamera({
     x: (bounds.minX + bounds.maxX) / 2,
     y: (bounds.minY + bounds.maxY) / 2,
-    scale: Math.max(.0015, Math.min((width - 70) / (bounds.maxX - bounds.minX),
+    scale: Math.max(MIN_SCALE, Math.min((width - 70) / (bounds.maxX - bounds.minX),
       (height - 110) / (bounds.maxY - bounds.minY)) * .9),
   });
 }
@@ -583,8 +689,66 @@ function updateGameUi(message = null) {
   if (message) setStatus(message, true);
 }
 
+function screenDistanceToSegment(px, py, start, end) {
+  const dx = end[0] - start[0]; const dy = end[1] - start[1];
+  const lengthSquared = dx * dx + dy * dy;
+  const amount = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
+    ((px - start[0]) * dx + (py - start[1]) * dy) / lengthSquared));
+  return Math.hypot(px - (start[0] + amount * dx), py - (start[1] + amount * dy));
+}
+
+function nearestVisibleGuide(px, py) {
+  if (!guidesVisible) return null;
+  const activeState = currentStateIndex();
+  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
+  let nearest = null;
+  const consider = (candidate, segment) => {
+    const start = boardToScreen(segment[0][0] + .5, segment[0][1] + .5);
+    const end = boardToScreen(segment[1][0] + .5, segment[1][1] + .5);
+    const distance = screenDistanceToSegment(px, py, start, end);
+    if (distance <= 11 && (!nearest || distance < nearest.distance)) nearest = { ...candidate, distance };
+  };
+  for (const [type, rays] of Object.entries(store.manifest.registerRays)) rays.forEach((ray, index) => {
+    if ((type === "JA" || type === "JB") && ray[5] !== null && activeState !== null && ray[5] !== activeState) return;
+    const range = visibleRayRange(ray);
+    if (!range) return;
+    consider({ kind: "ray", ray, label: semanticRayLabel(type, index, ray, rays, states) }, [[
+      ray[0] + range[0] * ray[2], ray[1] + range[0] * ray[3],
+    ], [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]]]);
+  });
+  if (camera.scale < DETAIL_SCALE) {
+    for (const line of store.manifest.lines) {
+      if (line[8] !== "pipe" || (line[9] !== null && activeState !== null && line[9] !== activeState)) continue;
+      const display = states.get(line[9])?.[1];
+      consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, lineEndpoints(line));
+    }
+  }
+  if (nearest) delete nearest.distance;
+  return nearest;
+}
+
+function clearPieceSelection() {
+  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = [];
+  legalRequest += 1; longRayRequest += 1;
+}
+
+async function handleCanvasClick(px, py) {
+  const [x, y] = screenToBoard(px, py, camera).map(Math.floor);
+  if (camera.scale >= PIECE_RENDER_SCALE) {
+    const piece = await game.pieceAt(x, y);
+    if (selected || piece) { await handleSquare(x, y); return; }
+  }
+  const guide = nearestVisibleGuide(px, py);
+  if (guide) {
+    clearPieceSelection(); selectedGuide = guide;
+    setStatus(`${guide.label} selected`, true); scheduleRender(); return;
+  }
+  if (camera.scale < PIECE_RENDER_SCALE) setStatus("Zoom in until piece symbols appear to select a piece");
+  else setStatus("Empty square");
+}
+
 async function handleSquare(x, y) {
-  if (!store || camera.scale < DETAIL_SCALE) { setStatus("Zoom in to select individual pieces"); return; }
+  if (!store || camera.scale < PIECE_RENDER_SCALE) { setStatus("Zoom in until piece symbols appear to select a piece"); return; }
   const piece = await game.pieceAt(x, y);
   if (!selected) {
     if (piece) await selectPiece([x, y], piece, colorOf(piece) === game.turn ? "Piece selected" : "Opponent move analysis");
@@ -603,7 +767,7 @@ async function handleSquare(x, y) {
 }
 
 async function loadPosition(id) {
-  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; setStatus("Opening position…");
+  selectedGuide = null; clearPieceSelection(); setStatus("Opening position…");
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
@@ -645,7 +809,10 @@ canvas.addEventListener("pointermove", (event) => {
 });
 canvas.addEventListener("pointerup", (event) => {
   const wasClick = drag && !drag.moved; drag = null; canvas.classList.remove("dragging");
-  if (wasClick) handleSquare(...screenToBoard(event.clientX, event.clientY, camera).map(Math.floor));
+  if (wasClick) {
+    const rect = canvas.getBoundingClientRect();
+    handleCanvasClick(event.clientX - rect.left, event.clientY - rect.top).catch(console.error);
+  }
 });
 canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("dragging"); });
 canvas.addEventListener("wheel", (event) => {
@@ -666,13 +833,24 @@ landmarkButtons.forEach((button) => {
   button.onclick = () => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
     if (!landmark) return;
-    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1;
+    selectedGuide = null; clearPieceSelection();
     requestCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
     setStatus(`${landmark.label} queen located`, true);
   };
 });
-undoButton.onclick = () => { if (game.undo()) { selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; updateGameUi("Move undone"); scheduleRender(); } };
-resetButton.onclick = () => { game.reset(); selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = []; legalRequest += 1; longRayRequest += 1; updateGameUi("Position reset"); scheduleRender(); };
+undoButton.onclick = () => { if (game.undo()) { clearPieceSelection(); updateGameUi("Move undone"); scheduleRender(); } };
+resetButton.onclick = () => { game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender(); };
+valueJumpForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const value = Number(valueInput.value.replace(/[,_\s]/g, ""));
+  if (!Number.isSafeInteger(value) || value < 0) { setStatus("Enter a nonnegative whole-number register value"); return; }
+  const guide = valueGuides().find((candidate) => candidate.name === valueDiagonal.value);
+  if (!guide) { setStatus(`${valueDiagonal.value} is not available in this machine state`); return; }
+  const target = coordinateForValue(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing, value);
+  if (!target.every(Number.isSafeInteger)) { setStatus("That value is beyond exact browser coordinates"); return; }
+  requestCamera({ x: target[0] + .5, y: target[1] + .5, scale: Math.max(18, desiredCamera.scale) });
+  setStatus(`${guide.name} value ${value.toLocaleString()} located`, true);
+});
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
 addEventListener("resize", resize);
 

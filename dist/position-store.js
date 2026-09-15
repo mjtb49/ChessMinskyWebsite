@@ -76,12 +76,24 @@ export class PositionStore {
     this.maxCachedChunks = 18;
     this.clock = 0;
     this.generatedPieceLoci = null;
+    this.availableChunkKeys = Object.keys(this.manifest.chunks);
     for (const template of this.templates) {
       template.pieceMap = new Map(template.pieces.map(([x, y, piece]) => [keyOf(x, y), piece]));
     }
   }
 
   segmentChunkKeys(from, direction, distance) {
+    const estimatedCrossings = Math.ceil(distance / this.manifest.chunkSize);
+    if (estimatedCrossings > this.availableChunkKeys.length * 4) {
+      const size = this.manifest.chunkSize;
+      return this.availableChunkKeys.filter((key) => {
+        const [cx, cy] = key.split(",").map(Number);
+        return rayIntersectsBox(from, direction, distance,
+          cx * size, cy * size,
+          (cx + 1) * size - 1 + this.manifest.maxComponentWidth,
+          (cy + 1) * size - 1 + this.manifest.maxComponentHeight);
+      });
+    }
     const result = [];
     const seen = new Set();
     let travelled = 0;

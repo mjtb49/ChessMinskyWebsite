@@ -638,7 +638,7 @@ export class StateMachineBuilder {
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
-              { states: [index], diagonals: [`R${x + 1}`] });
+              { states: [index], diagonals: [`R${this.numRegisters - x}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
@@ -652,7 +652,7 @@ export class StateMachineBuilder {
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
-              { states: [index], diagonals: [`R${x + 1}`] });
+              { states: [index], diagonals: [`R${this.numRegisters - x}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
@@ -669,7 +669,7 @@ export class StateMachineBuilder {
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
-              { states: [index], diagonals: [`R${x + 1}`] });
+              { states: [index], diagonals: [`R${this.numRegisters - x}`] });
           }
           this.addStatePipes(index, topPipe, middlePipe, bottomPipe);
           downwardIndex += 1;
@@ -682,11 +682,11 @@ export class StateMachineBuilder {
           const bottomPipe = segment(bottomStop, middleBottom);
           let point = bottomPipe.intersectionPoint(this.registerDiagonals.get(instruction)[register]);
           this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
-            { states: [index], diagonals: [`${instruction}${register + 1}`] });
+            { states: [index], diagonals: [`${instruction}${this.numRegisters - register}`] });
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
-              { states: [index], diagonals: [`R${x + 1}`] });
+              { states: [index], diagonals: [`R${this.numRegisters - x}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           upwardIndex += 1;
@@ -748,13 +748,13 @@ export class StateMachineBuilder {
       for (let square = 0; square < NUM_REGISTER_SQUARES_TO_DRAW; square += 1) {
         const registerSquare = [queenSpot[0] - DIAGONAL_HEIGHT * square, queenSpot[1] - DIAGONAL_HEIGHT * square];
         this.smallRegisterValueSquares.push(registerSquare);
-        this.registerValueSquares[diagonalIndex].push(registerSquare);
+        this.registerValueSquares[index].push(registerSquare);
       }
       const blackQueenStart = [
         queenSpot[0] - DIAGONAL_HEIGHT * this.initialRegisters[index],
         queenSpot[1] - DIAGONAL_HEIGHT * this.initialRegisters[index],
       ];
-      this.blackQueenStartPositions[diagonalIndex] = blackQueenStart;
+      this.blackQueenStartPositions[index] = blackQueenStart;
       this.addPiece(this.p.BLACK_QUEEN.make(...blackQueenStart));
       if (index === 0) {
         for (const inputDiagonal of this.registerDiagonals.get(DiagonalType.S)) {

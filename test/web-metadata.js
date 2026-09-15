@@ -19,9 +19,10 @@ for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"])
     assert.equal(manifest.version, 3);
     assert.equal(manifest.registerCount, 3);
     assert.equal(manifest.markers.registerQueens.length, 3);
-    assert.ok(manifest.markers.registerQueens.every((queen, index) => rayContains(manifest.registerRays.R[index], queen)));
+    assert.ok(manifest.markers.registerQueens.every((queen, index) =>
+      rayContains(manifest.registerRays.R[manifest.registerCount - 1 - index], queen)));
     assert.ok(manifest.markers.registerSquaresByRegister.every((squares, index) =>
-      squares.every((square) => rayContains(manifest.registerRays.R[index], square))));
+      squares.every((square) => rayContains(manifest.registerRays.R[manifest.registerCount - 1 - index], square))));
     assert.equal(manifest.registerRays.C.length, manifest.registerRays.R.length);
     assert.ok(manifest.registerRays.C.every((ray, index) =>
       ray[2] === manifest.registerRays.R[index][2] && ray[3] === manifest.registerRays.R[index][3]));

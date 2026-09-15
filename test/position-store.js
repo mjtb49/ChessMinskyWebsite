@@ -29,3 +29,13 @@ test("sparse segment queries intersect generated pipe loci algebraically", async
   assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
     { x: 3, y: 0, piece: "pawnsB", distance: 3 });
 });
+
+test("very long segment queries scan sparse chunk metadata instead of empty space", () => {
+  const templates = [{ width: 1, height: 1, pieces: [] }];
+  const manifest = {
+    chunkSize: 16, maxComponentWidth: 1, maxComponentHeight: 1, lines: [],
+    chunks: { "0,0": {}, "1000,0": {}, "1000,1000": {} },
+  };
+  const store = new PositionStore(manifest, templates, ".");
+  assert.deepEqual(store.segmentChunkKeys([0, 0], [1, 0], 1_000_000), ["0,0", "1000,0"]);
+});

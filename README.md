@@ -98,7 +98,7 @@ At overview scales, the renderer draws merged wall runs and the bounding boxes o
 hulls of structural components. Ordinary pipe and transition crossing gadgets are suppressed,
 but the linearly many leaky pipe crossings remain visible. Every named diagonal is drawn
 through square centers and receives an indexed label; paired register diagonals use matching
-`C1`/`R1` through `C3`/`R3` labels, and machine states are numbered from right
+`C1`/`R1` through `C3`/`R3` labels in the machine's reversed geometric order, and machine states are numbered from right
 to left and sufficiently large components receive labels. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 10,346 component descriptors plus three merged wall runs, rather than its
@@ -108,6 +108,8 @@ Every overview component belonging to a machine state carries that state's displ
 Transition turns and merges also show their directed state connections, while leaky pipe
 crossings show both their owning state and the named diagonal they interact with. Labels use
 unscaled multiline text plates rather than horizontally compressing text to fit a component.
+The historically named transition “entrance” and “exit” templates are presented by queen
+flow as state exits and state entries, respectively.
 
 The board uses the Lichess brown palette and the Cburnett SVG chess set. The SVGs are
 preloaded and drawn directly, avoiding the spiked joins produced by stroked text glyphs.
@@ -124,7 +126,8 @@ only removed starting squares and moved pieces are stored, along with a short un
 It validates ordinary pawn, knight, bishop, rook, queen, and king moves, captures, sliding
 paths, turns, pawn first-move double steps, and checks when the position contains kings.
 Selecting a piece of either color highlights its legal destinations and sliding rays within
-the visible field. Highlights persist through panning and overview zooms even when the selected
+the visible field, but piece selection is enabled only once actual piece symbols replace the
+low-zoom square proxies. Highlights persist through panning and overview zooms even when the selected
 piece leaves the screen. Solid segments have been confirmed against loaded position geometry;
 dashed continuations identify directions whose farther geometry is still being queried. A
 background sparse-segment pass resolves those continuations by loading only crossed chunks,
@@ -136,6 +139,14 @@ diagonal families receive a separate gold highlight. Positions generated with th
 components expose a 100-halfmove clock and automatically end in a draw when it expires;
 positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
+
+Named diagonals and visible state pipes can be selected directly. At piece scale, named
+diagonals use highlighted board squares so they remain visually distinct from move rays.
+Register and S-diagonal values are generated algebraically from their zero square rather than
+from the finite preview-marker list: R1 labels every square in each 40-square value interval,
+while R2, R3, and S label their 40-square-spaced value squares. Overview labels thin to every
+10th, 100th, 1000th, and so on as the camera zooms out. The value locator can jump directly to
+a nonnegative value such as 117,623,871 without enumerating the intervening squares.
 
 To regenerate the browser manifests and chunks after changing the builder:
 

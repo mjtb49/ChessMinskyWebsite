@@ -57,13 +57,23 @@
         <button type="button" data-landmark="2" disabled><i></i>R2</button>
         <button type="button" data-landmark="3" disabled><i></i>R3</button>
       </div>
+      <form id="value-jump" class="value-jump">
+        <label for="value-input">Locate register value</label>
+        <div>
+          <select id="value-diagonal" aria-label="Numbered diagonal">
+            <option value="R1">R1</option><option value="R2">R2</option><option value="R3">R3</option><option value="S">S</option>
+          </select>
+          <input id="value-input" inputmode="numeric" autocomplete="off" value="0" aria-label="Nonnegative register value">
+          <button type="submit">Go</button>
+        </div>
+      </form>
       <div class="history-heading"><span>Move history</span><b id="move-count">0</b></div>
       <ol id="move-list" class="move-list"><li class="empty">Select a piece to begin.</li></ol>
       <div class="history-actions">
         <button id="undo" type="button" disabled>Undo</button>
         <button id="reset-game" type="button" disabled>Reset</button>
       </div>
-      <p class="rules-note">Green rays show the side on move; blue rays show opponent analysis. Solid segments are confirmed from loaded geometry and dashed continuations remain visible while unexplored. Gold destinations are named construction squares or diagonals. Check is enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
+      <p class="rules-note">Green rays show the side on move; blue rays show opponent analysis. Click a visible named diagonal or state pipe to select it. At piece scale, construction diagonals highlight squares while move rays remain lines. Check is enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>
 
     <section class="viewport-tools panel" aria-label="Viewport controls">
@@ -75,7 +85,7 @@
     </section>
 
     <div id="status" class="status-pill" role="status"><span></span><em>Preparing local view</em></div>
-    <div class="hint">Drag to pan · Scroll to zoom · Click either color to inspect moves</div>
+    <div class="hint">Drag to pan · Scroll to zoom · Click guides at any scale · Pieces select only when their symbols are visible</div>
   </main>
   <script type="module" src="./app.js"></script>
 </body>
