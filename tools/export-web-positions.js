@@ -93,7 +93,7 @@ class ChunkSpooler {
     this.maxComponentHeight = 0;
   }
 
-  add(part, id) {
+  add(part, id, semantic = null) {
     const template = this.templates.index.get(part.type);
     const key = `${floorDiv(part.minX, this.chunkSize)},${floorDiv(part.minY, this.chunkSize)}`;
     const tuple = [id, template, part.minX, part.minY];
@@ -113,7 +113,7 @@ class ChunkSpooler {
       const [x, y] = coordinate.split(",").map(Number);
       this.kings[piece === "kingsW" ? "white" : "black"].push([part.minX + x, part.minY + y]);
     }
-    this.addOverview(part, template);
+    this.addOverview(part, template, semantic);
 
     if (this.buffers.get(key).length >= 1024) this.flush(key);
     while (this.buffered > 8192) {
@@ -125,7 +125,7 @@ class ChunkSpooler {
     }
   }
 
-  addOverview(part, template) {
+  addOverview(part, template, semantic) {
     const source = part.type.source ?? "";
     const verticalWall = source.endsWith("Wall vertical.txt");
     const horizontalWall = source.endsWith("Wall horizontal.txt");
@@ -143,7 +143,11 @@ class ChunkSpooler {
       return;
     }
     if (part.type.isSmall || part.type.leakKind === "no-leak" || source.startsWith("Single Pieces/")) return;
-    this.overviewComponents.push([template, part.minX, part.minY]);
+    const states = semantic?.states?.length ? [...new Set(semantic.states)].sort((a, b) => a - b) : null;
+    const connections = semantic?.connections?.length
+      ? [...new Map(semantic.connections.map((edge) => [edge.join(","), edge])).values()] : null;
+    const diagonals = semantic?.diagonals?.length ? [...new Set(semantic.diagonals)] : null;
+    this.overviewComponents.push([template, part.minX, part.minY, states, connections, diagonals]);
   }
 
   spoolPath(key) {
@@ -195,7 +199,7 @@ async function exportPosition(item, library, templates) {
   const builder = new StateMachineBuilder(machine, library, {
     log() {},
     retainParts: false,
-    onPart: (part, id) => spooler.add(part, id),
+    onPart: (part, id, semantic) => spooler.add(part, id, semantic),
   }).build({ pipeMode: PipeMode.COUNT, fiftyMoveRule: item.fifty });
   const chunkManifest = await spooler.finish();
 
@@ -223,12 +227,12 @@ async function exportPosition(item, library, templates) {
       .filter(Boolean);
     return [index, builder.states.length - 1 - index,
       Math.min(...parts.map((part) => part.minX)), Math.max(...parts.map((part) => part.maxX)),
-      Math.min(...parts.map((part) => part.minY)), Math.max(...parts.map((part) => part.maxY)), state[0]];
+      Math.min(...parts.map((part) => part.minY)), Math.max(...parts.map((part) => part.maxY)), state];
   });
   const summary = builder.summary();
   const bounds = { minX: builder.minX, minY: builder.minY, maxX: builder.maxX, maxY: builder.maxY };
   const manifest = {
-    version: 2,
+    version: 3,
     id: item.id,
     label: item.label,
     machine: item.file,

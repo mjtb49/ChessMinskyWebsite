@@ -82,6 +82,7 @@ export class StateMachineBuilder {
     this.pipes = [];
     this.pipeStates = new Map();
     this.transitionPaths = new Map([[directionKey(NW), []], [directionKey(NE), []], [directionKey(SW), []], [directionKey(SE), []]]);
+    this.transitionPathConnections = new Map();
     this.registerDiagonals = new Map(Object.values(DiagonalType).map((type) => [type, []]));
     this.registerDiagonalStates = new Map();
     this.pieceCount = 0;
@@ -147,18 +148,27 @@ export class StateMachineBuilder {
     return [result, oldToNew.get(startIndex), initialRegisters];
   }
 
-  addTransitionPath(ray) {
+  addTransitionPath(ray, connection) {
     const paths = this.transitionPaths.get(directionKey(ray.direction));
+    const connectionKey = connection.join(",");
     for (let index = 0; index < paths.length; index += 1) {
       const path = paths[index];
       assert(!path.isUnbounded());
-      if (path.containsPoint(ray.start) && path.containsPoint(ray.getEnd())) return;
+      if (path.containsPoint(ray.start) && path.containsPoint(ray.getEnd())) {
+        this.transitionPathConnections.get(path).add(connectionKey);
+        return;
+      }
       if (ray.containsPoint(path.start) && ray.containsPoint(path.getEnd())) {
+        const connections = this.transitionPathConnections.get(path);
+        connections.add(connectionKey);
+        this.transitionPathConnections.delete(path);
         paths[index] = ray;
+        this.transitionPathConnections.set(ray, connections);
         return;
       }
     }
     paths.push(ray);
+    this.transitionPathConnections.set(ray, new Set([connectionKey]));
   }
 
   addStatePipes(stateIndex, ...pipes) {
@@ -168,14 +178,14 @@ export class StateMachineBuilder {
     }
   }
 
-  addPiece(piece, preciseIntersectionCheck = false) {
+  addPiece(piece, preciseIntersectionCheck = false, metadata = null) {
     this.minX = Math.min(piece.minX, this.minX);
     this.minY = Math.min(piece.minY, this.minY);
     this.maxX = Math.max(piece.maxX, this.maxX);
     this.maxY = Math.max(piece.maxY, this.maxY);
     const partId = this.totalParts++;
     if (this.retainParts) this.parts.push(piece);
-    if (this.onPart) this.onPart(piece, partId);
+    if (this.onPart) this.onPart(piece, partId, metadata);
     this.pieceCount += piece.type.pieceCount;
     for (let x = floorDiv(piece.minX, CHUNK_SIZE); x <= floorDiv(piece.maxX, CHUNK_SIZE); x += 1) {
       for (let y = floorDiv(piece.minY, CHUNK_SIZE); y <= floorDiv(piece.maxY, CHUNK_SIZE); y += 1) {
@@ -235,11 +245,11 @@ export class StateMachineBuilder {
 
   buildTop() {
     let last = this.p.TOPS.get(this.states[0][0]).make(0, 0);
-    this.addPiece(last);
+    this.addPiece(last, false, { states: [0] });
     this.topBlocks.set(0, last);
     for (let index = 1; index < this.states.length; index += 1) {
       last = last.attachToPath(this.p.TOPS.get(this.states[index][0]), "wall", E);
-      this.addPiece(last);
+      this.addPiece(last, false, { states: [index] });
       this.topBlocks.set(index, last);
     }
   }
@@ -257,8 +267,8 @@ export class StateMachineBuilder {
         assert(intersection !== null, "Transition entrance and exit did not intersect");
         entrancePath.setEndpoint(intersection);
         const exitPath = segment(intersection, ex[1]);
-        this.addTransitionPath(entrancePath);
-        this.addTransitionPath(exitPath);
+        this.addTransitionPath(entrancePath, [index, target]);
+        this.addTransitionPath(exitPath, [index, target]);
         if (this.pipeMode === PipeMode.NONE) this.placeTransitionBlock(...intersection);
       }
     }
@@ -281,16 +291,20 @@ export class StateMachineBuilder {
     assert(paths.length === 2, `Expected two paths at ${x},${y}; got ${paths.length}`);
     const firstEnds = paths[0][1].hasEndpoint([x, y]);
     const secondEnds = paths[1][1].hasEndpoint([x, y]);
+    const connectionKeys = new Set(paths.flatMap(([, path]) => [...this.transitionPathConnections.get(path)]));
+    const connections = [...connectionKeys].map((key) => key.split(",").map(Number));
+    const states = [...new Set(connections.flat())];
+    const metadata = { states, connections };
     if (firstEnds && secondEnds) {
       const type = directionKey(paths[0][0]) === directionKey(SE) || directionKey(paths[0][0]) === directionKey(NE)
         ? this.p.TURN_RIGHT : this.p.TURN_LEFT;
-      this.addPiece(type.makeWithMarkAtPoint(x, y));
+      this.addPiece(type.makeWithMarkAtPoint(x, y), false, metadata);
     } else if (!firstEnds && !secondEnds) {
-      if (this.pipeMode !== PipeMode.NONE) this.addPiece(this.p.CROSSING.makeWithMarkAtPoint(x, y));
+      if (this.pipeMode !== PipeMode.NONE) this.addPiece(this.p.CROSSING.makeWithMarkAtPoint(x, y), false, metadata);
     } else {
       const mergeDirection = firstEnds ? paths[0][0] : paths[1][0];
-      if (directionKey(mergeDirection) === directionKey(NW)) this.addPiece(this.p.MERGE_LEFT.makeWithMarkAtPoint(x, y));
-      else if (directionKey(mergeDirection) === directionKey(NE)) this.addPiece(this.p.MERGE_RIGHT.makeWithMarkAtPoint(x, y));
+      if (directionKey(mergeDirection) === directionKey(NW)) this.addPiece(this.p.MERGE_LEFT.makeWithMarkAtPoint(x, y), false, metadata);
+      else if (directionKey(mergeDirection) === directionKey(NE)) this.addPiece(this.p.MERGE_RIGHT.makeWithMarkAtPoint(x, y), false, metadata);
       else throw new Error("Illegal merge");
     }
     return true;
@@ -328,7 +342,7 @@ export class StateMachineBuilder {
           this.whiteQueenStartPos = exitPipe.getMark();
         } else exitPipe = top.attachToPath(this.p.FIFTY_MOVE_RULE, "pathEntrance", S);
       } else exitPipe = top.attachToPath(this.p.NO_FIFTY_MOVE_RULE, "pathEntrance", S);
-      this.addPiece(exitPipe);
+      this.addPiece(exitPipe, false, { states: [index] });
 
       const state = this.states[index];
       let output;
@@ -337,17 +351,18 @@ export class StateMachineBuilder {
           const next = state[2][0];
           output = exitPipe.attachToPath(this.p.TRANSITION_EXITS_WHITE_IO.get(exitTypes[index]), "pathEntrance", S);
           const input = top.attachToPath(this.p.TRANSITION_ENTRANCES_WHITE_IO.get(next >= index), "pathExit", N);
-          this.addPiece(output); this.addPiece(input);
+          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
+          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
           const h1 = input.attachToPath(this.p.TRANSITION_HORIZONTAL_WHITE_IO, "pathExit", E);
           const h2 = h1.attachToPath(this.p.TRANSITION_HORIZONTAL_WHITE_IO, "pathExit", E);
-          this.addPiece(h1); this.addPiece(h2);
+          this.addPiece(h1, false, { states: [index] }); this.addPiece(h2, false, { states: [index] });
           transitionEntrances.push([[input, next, next >= index]]);
           transitionExits.push(output);
           break;
         }
         case State.HALT:
           output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
-          this.addPiece(output);
+          this.addPiece(output, false, { states: [index] });
           transitionEntrances.push([]);
           transitionExits.push(output);
           break;
@@ -357,7 +372,9 @@ export class StateMachineBuilder {
           output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
           const input2 = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(otherwise >= index), "pathExit", N, 0);
           const input1 = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(ifZero > index), "pathExit", N, 1);
-          this.addPiece(output); this.addPiece(input1); this.addPiece(input2);
+          this.addPiece(output, false, { states: [index], connections: [[index, ifZero], [index, otherwise]] });
+          this.addPiece(input1, false, { states: [index], connections: [[index, ifZero]] });
+          this.addPiece(input2, false, { states: [index], connections: [[index, otherwise]] });
           transitionEntrances.push([[input1, ifZero, ifZero > index], [input2, otherwise, otherwise >= index]]);
           transitionExits.push(output);
           break;
@@ -366,7 +383,8 @@ export class StateMachineBuilder {
           const next = state[2][0];
           output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
           const input = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(next >= index), "pathExit", N);
-          this.addPiece(output); this.addPiece(input);
+          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
+          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
           transitionEntrances.push([[input, next, next >= index]]);
           transitionExits.push(output);
           break;
@@ -375,7 +393,8 @@ export class StateMachineBuilder {
           const next = state[1][0];
           output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
           const input = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(next >= index), "pathExit", N);
-          this.addPiece(output); this.addPiece(input);
+          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
+          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
           transitionEntrances.push([[input, next, next >= index]]);
           transitionExits.push(output);
           break;
@@ -444,12 +463,12 @@ export class StateMachineBuilder {
       if (last !== null) {
         last = last.attachToPath(this.p.BOTTOMS.get(this.states[index][0]), "wall", E);
         this.bottomBlocks.set(index, last);
-        this.addPiece(last);
+        this.addPiece(last, false, { states: [index] });
       } else {
         last = this.p.BOTTOMS.get(this.states[index][0]).make(this.topBlocks.get(index).minX,
           height - this.p.BOTTOMS.get(this.states[index][0]).height);
         const leftCorner = last.attachToPath(this.p.WALL_BOTTOM_LEFT, "wall", W);
-        this.addPiece(last); this.bottomBlocks.set(index, last); this.addPiece(leftCorner);
+        this.addPiece(last, false, { states: [index] }); this.bottomBlocks.set(index, last); this.addPiece(leftCorner);
         const leftWallX = leftCorner.minX + PIPE_OFFSET;
         const leftWall = segment([leftWallX, leftCorner.maxY], [leftWallX, this.maxY - 1]);
         for (const [type, diagonals] of this.registerDiagonals) if (leftGoing.has(type)) {
@@ -492,7 +511,7 @@ export class StateMachineBuilder {
     let index = this.states.length - 1;
     while (index >= 0 && this.states[index][0] === State.BLACK_IO) {
       const bio = this.topBlocks.get(index).attachToPath(this.p.BLACK_IO_STATE_BLOCK, "pathExit", S, -1);
-      this.addPiece(bio);
+      this.addPiece(bio, false, { states: [index] });
       const diagonal = new ChessRay(SE, bio.getPath("special")[1]);
       this.registerDiagonals.get(DiagonalType.S).push(diagonal);
       this.registerDiagonalStates.set(diagonal, index);
@@ -514,7 +533,7 @@ export class StateMachineBuilder {
       while (index >= 0 && this.states[index][0] === State.JZ_DEC) {
         const topExitX = this.topBlocks.get(index).getPath("pathExit", S, -1)[1][0];
         const block = this.p.JZDEC_STATE_BLOCK.makeWithPathAtPoint(topExitX, jzdecHeight, "pathEntrance");
-        this.addPiece(block);
+        this.addPiece(block, false, { states: [index] });
         this.jzdecBricks.set(index, block);
         const jb = new ChessRay(SE, block.getPath("special", SE)[1]);
         const ja = new ChessRay(NW, block.getPath("special", NW)[1]);
@@ -537,7 +556,7 @@ export class StateMachineBuilder {
         middle = this.p.MIDDLES.get(this.states[middleIndex][0]).makeWithPathAtPoint(entranceX, middleStart, "pathExit", N, 0);
         middleBottomHeight = middle.minY;
       }
-      this.addPiece(middle);
+      this.addPiece(middle, false, { states: [middleIndex] });
       this.middleBlocks.set(middleIndex, middle);
       if (this.fiftyMoveRule) {
         let delayExit = 0;
@@ -545,7 +564,7 @@ export class StateMachineBuilder {
           let temporary = middle;
           for (let count = 0; count < delay; count += 1) {
             temporary = temporary.attachToPath(this.p.GATE_BOTTOM_TOP, "pathEntrance", N, delayExit);
-            this.addPiece(temporary);
+            this.addPiece(temporary, false, { states: [middleIndex] });
           }
           delayExit -= 1;
         }
@@ -614,10 +633,12 @@ export class StateMachineBuilder {
           const topPipe = segment(topStart, middleTop);
           const bottomPipe = segment(middleBottom, bottomStop);
           const intersection = topPipe.intersectionPoint(this.registerDiagonals.get(instruction)[0]);
-          if (intersection !== null) this.addPiece(leak.get(directionKey(NW)).makeWithMarkAtPoint(...intersection));
+          if (intersection !== null) this.addPiece(leak.get(directionKey(NW)).makeWithMarkAtPoint(...intersection), false,
+            { states: [index], diagonals: [instruction] });
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
-            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
+            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
+              { states: [index], diagonals: [`R${x + 1}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
@@ -630,7 +651,8 @@ export class StateMachineBuilder {
           const bottomPipe = segment(middleBottom, bottomStop);
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
-            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
+            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
+              { states: [index], diagonals: [`R${x + 1}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           downwardIndex += 1;
@@ -646,7 +668,8 @@ export class StateMachineBuilder {
           const bottomPipe = segment(middleBottom, bottomStop);
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             const point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
-            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
+            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
+              { states: [index], diagonals: [`R${x + 1}`] });
           }
           this.addStatePipes(index, topPipe, middlePipe, bottomPipe);
           downwardIndex += 1;
@@ -658,10 +681,12 @@ export class StateMachineBuilder {
           const topPipe = segment(middleTop, topStart);
           const bottomPipe = segment(bottomStop, middleBottom);
           let point = bottomPipe.intersectionPoint(this.registerDiagonals.get(instruction)[register]);
-          this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
+          this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
+            { states: [index], diagonals: [`${instruction}${register + 1}`] });
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
             point = bottomPipe.intersectionPoint(this.registerDiagonals.get(DiagonalType.R)[x]);
-            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point));
+            this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
+              { states: [index], diagonals: [`R${x + 1}`] });
           }
           this.addStatePipes(index, topPipe, bottomPipe);
           upwardIndex += 1;

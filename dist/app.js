@@ -189,8 +189,53 @@ function currentStateIndex() {
   }, null).index;
 }
 
+function componentKind(source = "component") {
+  return source.split("/").at(-1).replace(/\.txt$/i, "")
+    .replace(/^Transition /i, "")
+    .replace(/^Diagonal /i, "")
+    .replace(/Merger/i, "merge")
+    .replace(/Pipe-[LR] \(leak\)/i, "leaky crossing")
+    .replace(/State Block/i, "state")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function overviewLabelLines(template, stateIds, connections, diagonals, stateInfo, showKind) {
+  const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
+  const lines = [];
+  if (displays.length) lines.push(`${displays.length === 1 ? "State" : "States"} ${displays.join(", ")}`);
+  if (showKind || connections?.length || diagonals?.length) lines.push(componentKind(template.source));
+  if (connections?.length) {
+    lines.push(connections.map(([from, to]) =>
+      `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`).join(" · "));
+  }
+  if (diagonals?.length) lines.push(`crosses ${diagonals.join(", ")}`);
+  if (!lines.length && showKind) lines.push(componentKind(template.source));
+  return lines;
+}
+
+function drawOverviewLabel(lines, x, y, active) {
+  if (!lines.length) return;
+  const fontSize = lines.length === 1 ? 10 : 9;
+  const lineHeight = fontSize + 3;
+  context.font = `${active ? 750 : 650} ${fontSize}px "Segoe UI", Arial, sans-serif`;
+  const width = Math.max(...lines.map((line) => context.measureText(line).width)) + 10;
+  const height = lines.length * lineHeight + 5;
+  context.fillStyle = active ? "rgba(66,44,13,.9)" : "rgba(27,25,23,.86)";
+  context.strokeStyle = active ? "rgba(229,167,55,.92)" : "rgba(245,230,205,.42)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.roundRect(x - width / 2, y - height / 2, width, height, 4);
+  context.fill(); context.stroke();
+  context.fillStyle = active ? "#ffd98b" : "#f7efe1";
+  context.textAlign = "center"; context.textBaseline = "middle";
+  lines.forEach((line, index) => context.fillText(line, x, y + (index - (lines.length - 1) / 2) * lineHeight));
+}
+
 function drawOverview() {
   const bounds = viewBounds(camera, .08);
+  const activeState = currentStateIndex();
+  const stateInfo = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
 
   context.lineWidth = Math.max(.65, Math.min(1.8, camera.scale * .65));
   for (const wall of store.manifest.overview?.walls ?? []) {
@@ -205,7 +250,7 @@ function drawOverview() {
     context.stroke();
   }
 
-  for (const [templateIndex, x, y] of store.manifest.overview?.components ?? []) {
+  for (const [templateIndex, x, y, stateIds, connections, diagonals] of store.manifest.overview?.components ?? []) {
     const template = templates[templateIndex];
     if (x > bounds.maxX || x + template.width < bounds.minX
       || y > bounds.maxY || y + template.height < bounds.minY) continue;
@@ -228,17 +273,16 @@ function drawOverview() {
 
     const projectedWidth = template.width * camera.scale;
     const projectedHeight = template.height * camera.scale;
-    if (Math.max(projectedWidth, projectedHeight) >= 30) {
-      const shortName = (template.source ?? "component").split("/").at(-1).replace(/\.txt$/i, "")
-        .replace(/Transition /i, "").replace(/State Block/i, "state");
+    const semantic = stateIds?.length || connections?.length || diagonals?.length;
+    const projectedExtent = Math.max(projectedWidth, projectedHeight);
+    if ((semantic && projectedExtent >= 10) || projectedExtent >= 30) {
       const [labelX, labelY] = boardToScreen(x + template.width / 2, y + template.height / 2);
-      context.fillStyle = "rgba(247,239,225,.86)"; context.font = "600 9px system-ui, sans-serif";
-      context.textAlign = "center"; context.textBaseline = "middle";
-      context.fillText(shortName, labelX, labelY, Math.max(34, projectedWidth - 5));
+      const lines = overviewLabelLines(template, stateIds, connections, diagonals, stateInfo,
+        projectedExtent >= 30);
+      drawOverviewLabel(lines, labelX, labelY, stateIds?.includes(activeState));
     }
   }
 
-  const activeState = currentStateIndex();
   context.lineWidth = Math.max(.7, Math.min(2, camera.scale * .7));
   context.beginPath();
   for (const line of store.manifest.lines) {

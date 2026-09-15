@@ -101,8 +101,13 @@ through square centers and receives an indexed label; paired register diagonals 
 `C1`/`R1` through `C3`/`R3` labels, and machine states are numbered from right
 to left and sufficiently large components receive labels. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
-overview is 4,886 component descriptors plus three merged wall runs, rather than its
+overview is 10,346 component descriptors plus three merged wall runs, rather than its
 1,093,950 detailed parts.
+
+Every overview component belonging to a machine state carries that state's displayed ID.
+Transition turns and merges also show their directed state connections, while leaky pipe
+crossings show both their owning state and the named diagonal they interact with. Labels use
+unscaled multiline text plates rather than horizontally compressing text to fit a component.
 
 The board uses the Lichess brown palette and the Cburnett SVG chess set. The SVGs are
 preloaded and drawn directly, avoiding the spiked joins produced by stroked text glyphs.

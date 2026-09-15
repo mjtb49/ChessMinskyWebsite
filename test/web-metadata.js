@@ -16,6 +16,7 @@ function rayContains(ray, [x, y]) {
 for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"]) {
   test(`${id} web metadata preserves centered semantic geometry`, async () => {
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
+    assert.equal(manifest.version, 3);
     assert.equal(manifest.registerCount, 3);
     assert.equal(manifest.markers.registerQueens.length, 3);
     assert.ok(manifest.markers.registerQueens.every((queen, index) => rayContains(manifest.registerRays.R[index], queen)));
@@ -31,5 +32,19 @@ for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"])
     assert.ok((manifest.markers.inputSquares ?? []).every((square) =>
       (manifest.registerRays.S ?? []).some((ray) => rayContains(ray, square))));
     assert.ok(manifest.overview.components.some(([template]) => templates[template].leakKind === "leak"));
+    assert.ok(manifest.states.every((state) => Array.isArray(state[6])));
+    assert.ok(manifest.overview.components.every((component) =>
+      component[3]?.length || /Wall/i.test(templates[component[0]].source)));
+    const stateComponents = manifest.overview.components.filter(([template]) =>
+      /State (Top|Middle|Bottom)|State Blocks\/|Transitions\/(50-Move-Rule|Transition Entrance|Transition Exit)/i
+        .test(templates[template].source));
+    assert.ok(stateComponents.length > 0);
+    assert.ok(stateComponents.every((component) => component[3]?.length));
+    const routedComponents = manifest.overview.components.filter(([template]) =>
+      /Diagonal (Turn|Merger)/i.test(templates[template].source));
+    assert.ok(routedComponents.length > 0);
+    assert.ok(routedComponents.every((component) => component[3]?.length && component[4]?.length));
+    const leakyCrossings = manifest.overview.components.filter(([template]) => templates[template].leakKind === "leak");
+    assert.ok(leakyCrossings.every((component) => component[3]?.length && component[5]?.length));
   });
 }
