@@ -9,6 +9,8 @@ const coordinateOutput = document.querySelector("#coordinates");
 const status = document.querySelector("#status");
 const turnLabel = document.querySelector("#turn-label");
 const turnDot = document.querySelector(".turn-dot");
+const fiftyMoveClock = document.querySelector("#fifty-move-clock");
+const fiftyMoveCount = document.querySelector("#fifty-move-count");
 const moveList = document.querySelector("#move-list");
 const moveCount = document.querySelector("#move-count");
 const undoButton = document.querySelector("#undo");
@@ -285,9 +287,7 @@ function drawGuides() {
       const labelDistance = range[0] + Math.min(range[1] - range[0], (22 + index * 11) / Math.max(camera.scale, .03));
       const labelX = ray[0] + labelDistance * ray[2] + .5;
       const labelY = ray[1] + labelDistance * ray[3] + .5;
-      const stateDisplay = ray[5] === null ? null : states.get(ray[5])?.[1];
-      const label = (type === "JA" || type === "JB") && stateDisplay !== null
-        ? `${type}${stateDisplay}` : rays.length > 1 ? `${type}${index + 1}` : type;
+      const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
       context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
       context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
@@ -295,6 +295,13 @@ function drawGuides() {
     });
   }
   context.restore();
+}
+
+function semanticRayLabel(type, index, ray, rays, states = null) {
+  const stateDisplay = ray[5] === null ? null : states?.get(ray[5])?.[1];
+  if ((type === "JA" || type === "JB") && stateDisplay !== null) return `${type}${stateDisplay}`;
+  if (type === "R" || type === "C") return `${type}${index + 1}`;
+  return rays.length > 1 ? `${type}${index + 1}` : type;
 }
 
 function drawPiece(x, y, piece) {
@@ -441,12 +448,17 @@ function isSelectedLandmark() {
 
 function annotateSpecialMoves(moves) {
   if (!isSelectedLandmark()) return moves;
+  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   return moves.map((move) => {
     const names = new Set(specialSquareNames.get(`${move.x},${move.y}`) ?? []);
     for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
-      const destinationOnRay = rays.some((ray) => rayContainsPoint(ray, move.x, move.y));
-      const sourceOnRay = rays.some((ray) => rayContainsPoint(ray, selected[0], selected[1]));
-      if (destinationOnRay && !sourceOnRay) names.add(`${type} diagonal`);
+      rays.forEach((ray, index) => {
+        const destinationOnRay = rayContainsPoint(ray, move.x, move.y);
+        const sourceOnRay = rayContainsPoint(ray, selected[0], selected[1]);
+        if (destinationOnRay && !sourceOnRay) {
+          names.add(`${semanticRayLabel(type, index, ray, rays, states)} diagonal`);
+        }
+      });
     }
     return { ...move, specialNames: [...names] };
   });
@@ -479,7 +491,7 @@ function scheduleLegalRefresh() {
 async function selectPiece(coordinate, piece, message) {
   selected = coordinate;
   selectedPiece = piece;
-  selectedAnalysis = colorOf(piece) !== game.turn;
+  selectedAnalysis = Boolean(game.outcome) || colorOf(piece) !== game.turn;
   legalMoves = [];
   legalRays = [];
   longRayRequest += 1;
@@ -513,8 +525,12 @@ function fitPosition() {
 
 function updateGameUi(message = null) {
   const white = game.turn === "W";
-  turnLabel.textContent = `${white ? "White" : "Black"} to move`;
-  turnDot.classList.toggle("white", white); turnDot.classList.toggle("black", !white);
+  const drawn = game.outcome?.reason === "fifty-move";
+  turnLabel.textContent = drawn ? "Draw · 50-move rule" : `${white ? "White" : "Black"} to move`;
+  turnDot.classList.toggle("white", !drawn && white); turnDot.classList.toggle("black", !drawn && !white);
+  turnDot.classList.toggle("draw", drawn);
+  fiftyMoveClock.hidden = store.manifest.fiftyMoveRule !== true;
+  fiftyMoveCount.textContent = `${game.halfmoves} / 100`;
   moveCount.textContent = game.history.length;
   undoButton.disabled = game.history.length === 0; resetButton.disabled = game.history.length === 0;
   moveList.innerHTML = !game.history.length ? '<li class="empty">Select a piece to begin.</li>'

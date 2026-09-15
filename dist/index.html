@@ -43,6 +43,9 @@
         <span class="turn-dot white"></span>
         <div><small>Turn</small><strong id="turn-label">White to move</strong></div>
       </div>
+      <div id="fifty-move-clock" class="rule-clock" hidden>
+        <small>50-move clock</small><strong id="fifty-move-count">0 / 100</strong>
+      </div>
       <div class="coordinate-readout">
         <small>Cursor</small>
         <output id="coordinates">0, 0</output>
@@ -60,7 +63,7 @@
         <button id="undo" type="button" disabled>Undo</button>
         <button id="reset-game" type="button" disabled>Reset</button>
       </div>
-      <p class="rules-note">Green rays show the side on move; blue rays show opponent analysis. Solid segments are confirmed from loaded geometry and dashed continuations remain visible while unexplored. Gold destinations are named construction squares or diagonals. Check is enforced · no castling, en passant, promotion, or repetition tracking.</p>
+      <p class="rules-note">Green rays show the side on move; blue rays show opponent analysis. Solid segments are confirmed from loaded geometry and dashed continuations remain visible while unexplored. Gold destinations are named construction squares or diagonals. Check is enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>
 
     <section class="viewport-tools panel" aria-label="Viewport controls">

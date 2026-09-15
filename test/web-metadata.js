@@ -21,6 +21,9 @@ for (const id of ["small-black-io", "small-dec", "universal", "game-simulator"])
     assert.ok(manifest.markers.registerQueens.every((queen, index) => rayContains(manifest.registerRays.R[index], queen)));
     assert.ok(manifest.markers.registerSquaresByRegister.every((squares, index) =>
       squares.every((square) => rayContains(manifest.registerRays.R[index], square))));
+    assert.equal(manifest.registerRays.C.length, manifest.registerRays.R.length);
+    assert.ok(manifest.registerRays.C.every((ray, index) =>
+      ray[2] === manifest.registerRays.R[index][2] && ray[3] === manifest.registerRays.R[index][3]));
     assert.ok(manifest.states.length > 0);
     assert.ok(manifest.lines.filter((line) => line[8] === "pipe").every((line) => Number.isInteger(line[9])));
     assert.ok([...(manifest.registerRays.JA ?? []), ...(manifest.registerRays.JB ?? [])]

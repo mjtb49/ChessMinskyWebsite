@@ -97,7 +97,8 @@ pieces from popping into an already-visible view.
 At overview scales, the renderer draws merged wall runs and the bounding boxes or convex
 hulls of structural components. Ordinary pipe and transition crossing gadgets are suppressed,
 but the linearly many leaky pipe crossings remain visible. Every named diagonal is drawn
-through square centers and receives an indexed label; machine states are numbered from right
+through square centers and receives an indexed label; paired register diagonals use matching
+`C1`/`R1` through `C3`/`R3` labels, and machine states are numbered from right
 to left and sufficiently large components receive labels. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 4,886 component descriptors plus three merged wall runs, rather than its
@@ -126,7 +127,9 @@ intersecting component templates and generated pipe rays, and caching the result
 eventual move. The
 white start queen and black register queens R1–R3 have persistent overview
 beacons and locator buttons; their legal moves onto named construction squares and new
-diagonal families receive a separate gold highlight.
+diagonal families receive a separate gold highlight. Positions generated with the 50-move
+components expose a 100-halfmove clock and automatically end in a draw when it expires;
+positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
 
 To regenerate the browser manifests and chunks after changing the builder:

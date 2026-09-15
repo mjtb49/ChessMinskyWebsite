@@ -12,6 +12,7 @@ export class SparseGame {
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
+    this.outcome = null;
     this.rayCache = new Map();
   }
 
@@ -28,6 +29,7 @@ export class SparseGame {
       dynamic: new Map(this.dynamic),
       turn: this.turn,
       halfmoves: this.halfmoves,
+      outcome: this.outcome,
     };
   }
 
@@ -36,6 +38,7 @@ export class SparseGame {
     this.dynamic = snapshot.dynamic;
     this.turn = snapshot.turn;
     this.halfmoves = snapshot.halfmoves;
+    this.outcome = snapshot.outcome;
   }
 
   async validatePattern(piece, from, to, target) {
@@ -157,7 +160,7 @@ export class SparseGame {
   async legalMovesInBounds(from, bounds, { analysis = false } = {}) {
     const piece = await this.pieceAt(...from);
     const movingColor = colorOf(piece);
-    if (!piece || (!analysis && movingColor !== this.turn)) return [];
+    if (!piece || (!analysis && (this.outcome || movingColor !== this.turn))) return [];
     if (this.store.ensureBounds) await this.store.ensureBounds(bounds);
 
     const occupancy = new Map();
@@ -242,6 +245,7 @@ export class SparseGame {
   }
 
   async move(from, to) {
+    if (this.outcome) return { ok: false, gameOver: true, message: "The game is already drawn by the 50-move rule." };
     const piece = await this.pieceAt(...from);
     if (!piece) return { ok: false, message: "There is no piece on that square." };
     if (colorOf(piece) !== this.turn) return { ok: false, message: `${this.turn === "W" ? "White" : "Black"} is to move.` };
@@ -259,8 +263,14 @@ export class SparseGame {
     }
     this.history.push({ from, to, piece, captured, before });
     this.turn = other(this.turn);
+    if (this.store.manifest.fiftyMoveRule === true && this.halfmoves >= 100) {
+      this.outcome = { result: "draw", reason: "fifty-move" };
+    }
     this.rayCache.clear();
-    return { ok: true, message: captured ? "Piece captured." : "Move recorded." };
+    if (this.outcome) {
+      return { ok: true, draw: true, gameOver: true, message: "Draw by the 50-move rule (100 halfmoves without a pawn move or capture)." };
+    }
+    return { ok: true, draw: false, gameOver: false, message: captured ? "Piece captured." : "Move recorded." };
   }
 
   undo() {
@@ -277,6 +287,7 @@ export class SparseGame {
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
+    this.outcome = null;
     this.rayCache.clear();
   }
 }

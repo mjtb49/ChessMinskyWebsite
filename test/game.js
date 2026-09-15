@@ -3,15 +3,29 @@ import test from "node:test";
 
 import { SparseGame } from "../dist/game.js";
 
-function gameWith(entries) {
+function gameWith(entries, { fiftyMoveRule = false } = {}) {
   const pieces = new Map(entries);
   return new SparseGame({
     manifest: {
       bounds: { minX: -20, maxX: 20, minY: -20, maxY: 20 },
       kings: { white: [], black: [] },
+      fiftyMoveRule,
     },
     staticPieceAt: async (x, y) => pieces.get(`${x},${y}`) ?? null,
   });
+}
+
+async function playKnightClock(game, count) {
+  const positions = { W: [0, 0], B: [10, 10] };
+  for (let index = 0; index < count; index += 1) {
+    const color = game.turn;
+    const from = positions[color];
+    const to = from[0] % 2 === 0 ? [from[0] + 1, from[1] + 2] : [from[0] - 1, from[1] - 2];
+    const result = await game.move(from, to);
+    assert.equal(result.ok, true);
+    positions[color] = to;
+  }
+  return positions;
 }
 
 test("an unmoved pawn may advance two clear squares only once", async () => {
@@ -69,4 +83,30 @@ test("resolved sliding rays are reused for long move validation", async () => {
   assert.equal(segmentQueries, 4);
   assert.equal(await game.validatePattern("rooksW", [0, 0], [900, 0], null), true);
   assert.equal(segmentQueries, 4);
+});
+
+test("the 50-move rule draws enabled machines after 100 quiet halfmoves", async () => {
+  const game = gameWith([["0,0", "knightsW"], ["10,10", "knightsB"]], { fiftyMoveRule: true });
+  const positions = await playKnightClock(game, 100);
+  assert.deepEqual(game.outcome, { result: "draw", reason: "fifty-move" });
+  assert.equal(game.halfmoves, 100);
+  assert.equal((await game.move(positions.W, [1, 2])).ok, false);
+  assert.equal(game.undo(), true);
+  assert.equal(game.outcome, null);
+  assert.equal(game.halfmoves, 99);
+});
+
+test("the 50-move clock has no effect when the machine omits its components", async () => {
+  const game = gameWith([["0,0", "knightsW"], ["10,10", "knightsB"]]);
+  await playKnightClock(game, 102);
+  assert.equal(game.outcome, null);
+  assert.equal(game.halfmoves, 102);
+});
+
+test("pawn moves reset an enabled 50-move clock", async () => {
+  const game = gameWith([["0,0", "pawnsW"]], { fiftyMoveRule: true });
+  game.halfmoves = 99;
+  assert.equal((await game.move([0, 0], [0, 1])).ok, true);
+  assert.equal(game.halfmoves, 0);
+  assert.equal(game.outcome, null);
 });

@@ -59,6 +59,10 @@ button, select { font: inherit; }
 .turn-dot { width: .78rem; height: .78rem; border-radius: 50%; box-shadow: 0 0 0 4px rgba(255,255,255,.07); }
 .turn-dot.white { background: #f5eedf; }
 .turn-dot.black { background: #2c2927; border: 1px solid #aaa7a4; }
+.turn-dot.draw { background: #d59120; }
+.rule-clock { display: flex; align-items: baseline; justify-content: space-between; margin-top: .65rem; color: #a8a5a1; font-size: .72rem; }
+.rule-clock[hidden] { display: none; }
+.rule-clock strong { color: var(--gold); font-family: "SFMono-Regular", Consolas, monospace; font-size: .75rem; }
 .coordinate-readout { margin: 1rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; background: rgba(0,0,0,.18); }
 .coordinate-readout output { margin-top: .18rem; font-family: "SFMono-Regular", Consolas, monospace; font-size: .92rem; color: var(--cyan); }
 .landmark-heading { margin-bottom: .45rem; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
