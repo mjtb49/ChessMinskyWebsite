@@ -92,7 +92,9 @@ finite ray descriptions, so the 1,321,495,846-piece universal position is repres
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
-pieces from popping into an already-visible view.
+pieces from popping into an already-visible view. Cached pans and zooms commit synchronously,
+pointer input is coalesced to animation frames, and overview geometry is painted in batches so
+interaction does not queue redundant loading or thousands of individual canvas strokes.
 
 At overview scales, the renderer draws merged wall runs and the bounding boxes or convex
 hulls of structural components. Ordinary pipe and transition crossing gadgets are suppressed,

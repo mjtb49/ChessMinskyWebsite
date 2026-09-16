@@ -5,7 +5,13 @@ import { componentDisplayName, componentVisibleInOverview, coordinateForValue, g
 import { instructionText, machineSnapshot, programStates } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
-const context = canvas.getContext("2d", { alpha: false });
+const context = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const boardTile = document.createElement("canvas");
+boardTile.width = 2; boardTile.height = 2;
+const boardTileContext = boardTile.getContext("2d");
+boardTileContext.fillStyle = "#f0d9b5"; boardTileContext.fillRect(0, 0, 2, 2);
+boardTileContext.fillStyle = "#b58863"; boardTileContext.fillRect(1, 0, 1, 1); boardTileContext.fillRect(0, 1, 1, 1);
+const boardPattern = context.createPattern(boardTile, "repeat");
 const machineSelect = document.querySelector("#machine-select");
 const coordinateOutput = document.querySelector("#coordinates");
 const status = document.querySelector("#status");
@@ -62,6 +68,10 @@ let desiredCamera = { ...camera };
 let drag = null;
 let viewRequest = 0;
 let renderPending = false;
+let cameraFrame = null;
+let queuedCamera = null;
+let coordinateFrame = null;
+let queuedCoordinate = null;
 
 function loadPieceImages() {
   return Promise.all(Object.entries(pieceSources).map(([piece, source]) => new Promise((resolve) => {
@@ -112,24 +122,59 @@ function scheduleRender() {
   });
 }
 
-async function requestCamera(next, force = false) {
-  desiredCamera = { x: next.x, y: next.y, scale: Math.min(84, Math.max(MIN_SCALE, next.scale)) };
+const normalizeCamera = (next) => ({
+  x: next.x, y: next.y, scale: Math.min(84, Math.max(MIN_SCALE, next.scale)),
+});
+
+function queueCamera(next) {
+  desiredCamera = normalizeCamera(next);
+  queuedCamera = { ...desiredCamera };
+  if (cameraFrame !== null) return;
+  cameraFrame = requestAnimationFrame(() => {
+    cameraFrame = null;
+    const target = queuedCamera;
+    queuedCamera = null;
+    requestCamera(target).catch((error) => console.error("Could not update the camera", error));
+  });
+}
+
+function queueCoordinateReadout(board) {
+  queuedCoordinate = board;
+  if (coordinateFrame !== null) return;
+  coordinateFrame = requestAnimationFrame(() => {
+    coordinateFrame = null;
+    const [x, y] = queuedCoordinate;
+    coordinateOutput.value = `${Math.floor(x).toLocaleString()}, ${Math.floor(y).toLocaleString()}`;
+  });
+}
+
+async function requestCamera(next) {
+  const target = normalizeCamera(next);
+  desiredCamera = { ...target };
   const request = ++viewRequest;
-  if (!store || desiredCamera.scale < DETAIL_SCALE) {
+  if (!store || target.scale < DETAIL_SCALE) {
     store?.pinBounds();
-    camera = { ...desiredCamera };
+    camera = { ...target };
     scheduleRender();
     return;
   }
-  const needed = viewBounds(desiredCamera, 1.25);
+  const needed = viewBounds(target, 1.25);
   store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null, needed);
   const keys = store.originChunkKeys(needed);
   const missing = keys.some((key) => !store.chunkCache.has(key));
+  if (!missing) {
+    camera = { ...target };
+    store.pinBounds(needed);
+    store.evict();
+    scheduleRender();
+    scheduleLegalRefresh();
+    return;
+  }
   if (missing) setStatus(`Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`);
   try {
     await store.ensureBounds(needed);
-    if (request !== viewRequest && !force) return;
-    camera = { ...desiredCamera };
+    if (request !== viewRequest) return;
+    camera = { ...target };
     store.pinBounds(needed);
     store.evict();
     setStatus("Local field ready", true);
@@ -146,11 +191,15 @@ function drawBackground(bounds) {
   context.fillStyle = "#262421";
   context.fillRect(0, 0, width, height);
   if (camera.scale >= 7) {
-    for (let x = bounds.minX; x <= bounds.maxX; x += 1) for (let y = bounds.minY; y <= bounds.maxY; y += 1) {
-      const [sx, sy] = boardToScreen(x, y + 1);
-      context.fillStyle = ((x + y) & 1) ? "#b58863" : "#f0d9b5";
-      context.fillRect(sx, sy, camera.scale + .5, camera.scale + .5);
-    }
+    const [originX, originY] = boardToScreen(0, 1);
+    const patternPeriod = camera.scale * 2;
+    const offsetX = ((originX % patternPeriod) + patternPeriod) % patternPeriod;
+    const offsetY = ((originY % patternPeriod) + patternPeriod) % patternPeriod;
+    boardPattern.setTransform(new DOMMatrix([camera.scale, 0, 0, camera.scale, offsetX, offsetY]));
+    context.save(); context.imageSmoothingEnabled = false;
+    context.fillStyle = boardPattern;
+    context.fillRect(0, 0, width, height);
+    context.restore();
   } else {
     const gradient = context.createRadialGradient(width * .48, height * .44, 0, width * .48, height * .44, Math.max(width, height) * .8);
     gradient.addColorStop(0, "#4a4037"); gradient.addColorStop(1, "#262421");
@@ -231,71 +280,97 @@ function drawOverviewLabel(lines, x, y, active) {
   lines.forEach((line, index) => context.fillText(line, x, y + (index - (lines.length - 1) / 2) * lineHeight));
 }
 
+function appendOverviewComponentPath(template, x, y) {
+  if (template.hasHull && template.hull?.length > 2) {
+    template.hull.forEach(([pointX, pointY], index) => {
+      const screen = boardToScreen(x + pointX, y + pointY);
+      if (index === 0) context.moveTo(...screen); else context.lineTo(...screen);
+    });
+    context.closePath();
+    return;
+  }
+  const [left, top] = boardToScreen(x, y + template.height);
+  const [right, bottom] = boardToScreen(x + template.width, y);
+  context.rect(left, top, Math.max(.7, right - left), Math.max(.7, bottom - top));
+}
+
 function drawOverview() {
   const bounds = viewBounds(camera, .08);
   const activeState = currentStateIndex();
   const stateInfo = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
 
+  context.strokeStyle = "rgba(227, 211, 187, .42)";
   context.lineWidth = Math.max(.65, Math.min(1.8, camera.scale * .65));
+  context.beginPath();
   for (const wall of store.manifest.overview?.walls ?? []) {
     const [orientation, , fixed, start, end] = wall;
-    context.strokeStyle = "rgba(227, 211, 187, .42)";
-    context.beginPath();
     if (orientation === "v") {
       context.moveTo(...boardToScreen(fixed, start)); context.lineTo(...boardToScreen(fixed, end));
     } else {
       context.moveTo(...boardToScreen(start, fixed)); context.lineTo(...boardToScreen(end, fixed));
     }
-    context.stroke();
   }
+  context.stroke();
 
+  const componentGroups = new Map();
+  const componentLabels = [];
   for (const [templateIndex, x, y, stateIds, connections, diagonals] of store.manifest.overview?.components ?? []) {
     const template = templates[templateIndex];
     if (!componentVisibleInOverview(template.source)) continue;
     if (x > bounds.maxX || x + template.width < bounds.minX
       || y > bounds.maxY || y + template.height < bounds.minY) continue;
     const [fill, stroke] = overviewPalette[template.fillColor] ?? overviewPalette.gray;
-    context.fillStyle = fill; context.strokeStyle = stroke;
-    context.lineWidth = template.hasHull ? 1.15 : .7;
-    context.beginPath();
-    if (template.hasHull && template.hull?.length > 2) {
-      template.hull.forEach(([pointX, pointY], index) => {
-        const screen = boardToScreen(x + pointX, y + pointY);
-        if (index === 0) context.moveTo(...screen); else context.lineTo(...screen);
-      });
-      context.closePath();
-    } else {
-      const [left, top] = boardToScreen(x, y + template.height);
-      const [right, bottom] = boardToScreen(x + template.width, y);
-      context.rect(left, top, Math.max(.7, right - left), Math.max(.7, bottom - top));
-    }
-    context.fill(); context.stroke();
+    const groupKey = `${template.fillColor}:${template.hasHull ? "hull" : "box"}`;
+    if (!componentGroups.has(groupKey)) componentGroups.set(groupKey,
+      { fill, stroke, lineWidth: template.hasHull ? 1.15 : .7, components: [] });
+    componentGroups.get(groupKey).components.push({ template, x, y });
 
     const projectedWidth = template.width * camera.scale;
     const projectedHeight = template.height * camera.scale;
     const semantic = stateIds?.length || connections?.length || diagonals?.length;
     const projectedExtent = Math.max(projectedWidth, projectedHeight);
     if ((semantic && projectedExtent >= 10) || projectedExtent >= 30) {
-      const [labelX, labelY] = boardToScreen(x + template.width / 2, y + template.height / 2);
-      const lines = overviewLabelLines(template, stateIds, connections, diagonals, stateInfo,
-        projectedExtent >= 30);
-      drawOverviewLabel(lines, labelX, labelY, stateIds?.includes(activeState));
+      componentLabels.push({ template, x, y, stateIds, connections, diagonals, projectedExtent });
     }
   }
 
+  for (const group of componentGroups.values()) {
+    context.fillStyle = group.fill; context.strokeStyle = group.stroke; context.lineWidth = group.lineWidth;
+    context.beginPath();
+    for (const component of group.components) {
+      appendOverviewComponentPath(component.template, component.x, component.y);
+    }
+    context.fill(); context.stroke();
+  }
+
+  for (const { template, x, y, stateIds, connections, diagonals, projectedExtent } of componentLabels) {
+    const [labelX, labelY] = boardToScreen(x + template.width / 2, y + template.height / 2);
+    const lines = overviewLabelLines(template, stateIds, connections, diagonals, stateInfo,
+      projectedExtent >= 30);
+    drawOverviewLabel(lines, labelX, labelY, stateIds?.includes(activeState));
+  }
+
+  const routeGroups = new Map();
   for (const line of store.manifest.lines) {
     const [a, b] = lineEndpoints(line);
     if (!segmentIntersectsBounds([a, b], bounds)) continue;
     const relevant = structuralLineIsActive(line, activeState);
-    context.strokeStyle = line[8] === "transition"
-      ? (relevant ? "rgba(231,165,55,.82)" : "rgba(214,166,102,.13)")
-      : (relevant ? "rgba(85,182,200,.82)" : "rgba(126,174,199,.13)");
-    context.lineWidth = relevant
+    const key = `${line[8]}:${relevant}`;
+    if (!routeGroups.has(key)) routeGroups.set(key, { category: line[8], relevant, segments: [] });
+    routeGroups.get(key).segments.push([a, b]);
+  }
+  for (const group of routeGroups.values()) {
+    context.strokeStyle = group.category === "transition"
+      ? (group.relevant ? "rgba(231,165,55,.82)" : "rgba(214,166,102,.13)")
+      : (group.relevant ? "rgba(85,182,200,.82)" : "rgba(126,174,199,.13)");
+    context.lineWidth = group.relevant
       ? Math.max(1.7, Math.min(3.2, camera.scale * 1.15))
       : Math.max(.45, Math.min(.9, camera.scale * .35));
     context.beginPath();
-    context.moveTo(...boardToScreen(a[0] + .5, a[1] + .5));
-    context.lineTo(...boardToScreen(b[0] + .5, b[1] + .5));
+    for (const [a, b] of group.segments) {
+      context.moveTo(...boardToScreen(a[0] + .5, a[1] + .5));
+      context.lineTo(...boardToScreen(b[0] + .5, b[1] + .5));
+    }
     context.stroke();
   }
 
@@ -317,28 +392,38 @@ function drawStructuralGuides() {
   const bounds = viewBounds(camera, .03);
   const activeState = currentStateIndex();
   context.save(); context.lineCap = "round";
+  const groups = new Map();
   for (const line of store.manifest.lines) {
     if (line[8] !== "pipe" && line[8] !== "transition") continue;
     const segment = lineEndpoints(line);
     if (!segmentIntersectsBounds(segment, bounds)) continue;
     const active = structuralLineIsActive(line, activeState);
     const pipe = line[8] === "pipe";
-    context.strokeStyle = pipe
-      ? (active ? "rgba(85,182,200,.82)" : "rgba(85,182,200,.13)")
-      : (active ? "rgba(231,165,55,.78)" : "rgba(231,165,55,.12)");
-    context.lineWidth = active
+    const key = `${pipe ? "pipe" : "transition"}:${active}`;
+    if (!groups.has(key)) groups.set(key, { pipe, active, segments: [] });
+    groups.get(key).segments.push(segment);
+  }
+  for (const group of groups.values()) {
+    context.strokeStyle = group.pipe
+      ? (group.active ? "rgba(85,182,200,.82)" : "rgba(85,182,200,.13)")
+      : (group.active ? "rgba(231,165,55,.78)" : "rgba(231,165,55,.12)");
+    context.lineWidth = group.active
       ? Math.max(3, Math.min(7, camera.scale * .22))
       : Math.max(.8, Math.min(1.5, camera.scale * .05));
-    context.setLineDash(active ? [] : [4, 7]);
+    context.setLineDash(group.active ? [] : [4, 7]);
     context.beginPath();
-    context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
-    context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
-    context.stroke();
-    if (active) {
-      context.strokeStyle = pipe ? "rgba(218,247,252,.72)" : "rgba(255,231,188,.7)";
-      context.lineWidth = 1; context.beginPath();
+    for (const segment of group.segments) {
       context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
       context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+    }
+    context.stroke();
+    if (group.active) {
+      context.strokeStyle = group.pipe ? "rgba(218,247,252,.72)" : "rgba(255,231,188,.7)";
+      context.lineWidth = 1; context.beginPath();
+      for (const segment of group.segments) {
+        context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
+        context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+      }
       context.stroke();
     }
   }
@@ -352,6 +437,8 @@ function drawGuides() {
   const activeState = currentStateIndex();
   const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   const activeInstruction = states.get(activeState)?.[6] ?? [];
+  const guideLineGroups = new Map();
+  const guideLabels = [];
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
     rays.forEach((ray, index) => {
       const range = visibleRayRange(ray);
@@ -368,14 +455,12 @@ function drawGuides() {
         context.restore();
       } else {
         const close = camera.scale >= DETAIL_SCALE;
-        context.save(); context.globalAlpha = relevant ? .96 : (close ? .18 : .14);
-        context.strokeStyle = rayPalette[type] ?? "#9dbe60";
-        context.lineWidth = relevant ? (close ? 2.7 : 2.1) : (close ? 1 : .7);
-        context.setLineDash(close ? (relevant ? [7, 5] : [3, 9]) : []);
-        context.beginPath();
-        context.moveTo(...boardToScreen(ray[0] + range[0] * ray[2] + .5, ray[1] + range[0] * ray[3] + .5));
-        context.lineTo(...boardToScreen(ray[0] + range[1] * ray[2] + .5, ray[1] + range[1] * ray[3] + .5));
-        context.stroke(); context.restore();
+        const key = `${type}:${relevant}:${close}`;
+        if (!guideLineGroups.has(key)) guideLineGroups.set(key, { type, relevant, close, segments: [] });
+        guideLineGroups.get(key).segments.push([
+          [ray[0] + range[0] * ray[2] + .5, ray[1] + range[0] * ray[3] + .5],
+          [ray[0] + range[1] * ray[2] + .5, ray[1] + range[1] * ray[3] + .5],
+        ]);
       }
     });
 
@@ -389,12 +474,26 @@ function drawGuides() {
       const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
       const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
-      context.save(); context.globalAlpha = relevant ? 1 : .28;
-      context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
-      context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
-      context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
-      context.restore();
+      guideLabels.push({ type, label, screenX, screenY, relevant });
     });
+  }
+  for (const group of guideLineGroups.values()) {
+    context.save(); context.globalAlpha = group.relevant ? .96 : (group.close ? .18 : .14);
+    context.strokeStyle = rayPalette[group.type] ?? "#9dbe60";
+    context.lineWidth = group.relevant ? (group.close ? 2.7 : 2.1) : (group.close ? 1 : .7);
+    context.setLineDash(group.close ? (group.relevant ? [7, 5] : [3, 9]) : []);
+    context.beginPath();
+    for (const [start, end] of group.segments) {
+      context.moveTo(...boardToScreen(...start)); context.lineTo(...boardToScreen(...end));
+    }
+    context.stroke(); context.restore();
+  }
+  for (const { type, label, screenX, screenY, relevant } of guideLabels) {
+    context.save(); context.globalAlpha = relevant ? 1 : .28;
+    context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
+    context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
+    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
+    context.restore();
   }
   context.restore();
   drawSelectedGuide();
@@ -784,7 +883,7 @@ function render() {
 function fitPosition() {
   if (!store) return;
   const bounds = store.manifest.bounds; const { width, height } = viewportSize();
-  requestCamera({
+  queueCamera({
     x: (bounds.minX + bounds.maxX) / 2,
     y: (bounds.minY + bounds.maxY) / 2,
     scale: Math.max(MIN_SCALE, Math.min((width - 70) / (bounds.maxX - bounds.minX),
@@ -940,7 +1039,7 @@ async function loadPosition(id) {
   camera = { x: focus[0], y: focus[1], scale: 20 }; desiredCamera = { ...camera };
   landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
   updateGameUi();
-  await requestCamera(camera, true);
+  await requestCamera(camera);
   refreshLandmarkAttackRays().catch((error) => console.error("Could not resolve landmark attacks", error));
 }
 
@@ -949,7 +1048,7 @@ function resize() {
   canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (store) render();
-  requestCamera(desiredCamera, true);
+  requestCamera(desiredCamera);
 }
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -958,11 +1057,11 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 canvas.addEventListener("pointermove", (event) => {
   const board = screenToBoard(event.clientX, event.clientY, desiredCamera);
-  coordinateOutput.value = `${Math.floor(board[0]).toLocaleString()}, ${Math.floor(board[1]).toLocaleString()}`;
+  queueCoordinateReadout(board);
   if (!drag) return;
   const dx = event.clientX - drag.px; const dy = event.clientY - drag.py;
   drag.moved ||= Math.hypot(dx, dy) > 5;
-  requestCamera({ x: drag.x - dx / desiredCamera.scale, y: drag.y + dy / desiredCamera.scale, scale: desiredCamera.scale });
+  queueCamera({ x: drag.x - dx / desiredCamera.scale, y: drag.y + dy / desiredCamera.scale, scale: desiredCamera.scale });
 });
 canvas.addEventListener("pointerup", (event) => {
   const wasClick = drag && !drag.moved; drag = null; canvas.classList.remove("dragging");
@@ -977,11 +1076,11 @@ canvas.addEventListener("wheel", (event) => {
   const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
   const next = { ...desiredCamera, scale: desiredCamera.scale * Math.exp(-event.deltaY * .00135) };
   const after = screenToBoard(event.clientX, event.clientY, next);
-  next.x += before[0] - after[0]; next.y += before[1] - after[1]; requestCamera(next);
+  next.x += before[0] - after[0]; next.y += before[1] - after[1]; queueCamera(next);
 }, { passive: false });
 
-document.querySelector("#zoom-in").onclick = () => requestCamera({ ...desiredCamera, scale: desiredCamera.scale * 1.6 });
-document.querySelector("#zoom-out").onclick = () => requestCamera({ ...desiredCamera, scale: desiredCamera.scale / 1.6 });
+document.querySelector("#zoom-in").onclick = () => queueCamera({ ...desiredCamera, scale: desiredCamera.scale * 1.6 });
+document.querySelector("#zoom-out").onclick = () => queueCamera({ ...desiredCamera, scale: desiredCamera.scale / 1.6 });
 document.querySelector("#fit").onclick = fitPosition;
 document.querySelector("#guides").onclick = (event) => {
   guidesVisible = !guidesVisible; event.currentTarget.classList.toggle("active", guidesVisible); scheduleRender();
@@ -1001,7 +1100,7 @@ programList.addEventListener("click", (event) => {
   const stateWidth = Math.max(1, state[3] - state[2]);
   const stateHeight = Math.max(1, state[5] - state[4]);
   const scale = Math.max(.12, Math.min(4, (width - 500) / stateWidth, (height - 180) / stateHeight) * .82);
-  requestCamera({ x: (state[2] + state[3]) / 2, y: (state[4] + state[5]) / 2, scale });
+  queueCamera({ x: (state[2] + state[3]) / 2, y: (state[4] + state[5]) / 2, scale });
   setStatus(`State q${state[1]} located`, true);
 });
 landmarkButtons.forEach((button) => {
@@ -1009,7 +1108,7 @@ landmarkButtons.forEach((button) => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
     if (!landmark) return;
     selectedGuide = null; clearPieceSelection();
-    requestCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
+    queueCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
     setStatus(`${landmark.label} queen located`, true);
   };
 });
@@ -1031,7 +1130,7 @@ valueJumpForm.addEventListener("submit", (event) => {
   if (!guide) { setStatus(`${valueDiagonal.value} is not available in this machine state`); return; }
   const target = coordinateForValue(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing, value);
   if (!target.every(Number.isSafeInteger)) { setStatus("That value is beyond exact browser coordinates"); return; }
-  requestCamera({ x: target[0] + .5, y: target[1] + .5, scale: Math.max(18, desiredCamera.scale) });
+  queueCamera({ x: target[0] + .5, y: target[1] + .5, scale: Math.max(18, desiredCamera.scale) });
   setStatus(`${guide.name} value ${value.toLocaleString()} located`, true);
 });
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
