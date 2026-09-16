@@ -288,8 +288,8 @@ function drawOverview() {
     if (!segmentIntersectsBounds([a, b], bounds)) continue;
     const relevant = structuralLineIsActive(line, activeState);
     context.strokeStyle = line[8] === "transition"
-      ? (relevant ? "rgba(231,165,55,.82)" : "rgba(214,166,102,.07)")
-      : (relevant ? "rgba(85,182,200,.82)" : "rgba(126,174,199,.07)");
+      ? (relevant ? "rgba(231,165,55,.82)" : "rgba(214,166,102,.13)")
+      : (relevant ? "rgba(85,182,200,.82)" : "rgba(126,174,199,.13)");
     context.lineWidth = relevant
       ? Math.max(1.7, Math.min(3.2, camera.scale * 1.15))
       : Math.max(.45, Math.min(.9, camera.scale * .35));
@@ -324,8 +324,8 @@ function drawStructuralGuides() {
     const active = structuralLineIsActive(line, activeState);
     const pipe = line[8] === "pipe";
     context.strokeStyle = pipe
-      ? (active ? "rgba(85,182,200,.82)" : "rgba(85,182,200,.07)")
-      : (active ? "rgba(231,165,55,.78)" : "rgba(231,165,55,.06)");
+      ? (active ? "rgba(85,182,200,.82)" : "rgba(85,182,200,.13)")
+      : (active ? "rgba(231,165,55,.78)" : "rgba(231,165,55,.12)");
     context.lineWidth = active
       ? Math.max(3, Math.min(7, camera.scale * .22))
       : Math.max(.8, Math.min(1.5, camera.scale * .05));
@@ -358,7 +358,7 @@ function drawGuides() {
       if (!range) return;
       const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
       if (camera.scale >= PIECE_RENDER_SCALE) {
-        context.save(); context.globalAlpha = relevant ? .28 : .035;
+        context.save(); context.globalAlpha = relevant ? .28 : .08;
         context.fillStyle = rayPalette[type] ?? "#9dbe60";
         for (let distance = Math.ceil(range[0]); distance <= Math.floor(range[1]); distance += 1) {
           const x = ray[0] + distance * ray[2]; const y = ray[1] + distance * ray[3];
@@ -368,7 +368,7 @@ function drawGuides() {
         context.restore();
       } else {
         const close = camera.scale >= DETAIL_SCALE;
-        context.save(); context.globalAlpha = relevant ? .96 : (close ? .09 : .065);
+        context.save(); context.globalAlpha = relevant ? .96 : (close ? .18 : .14);
         context.strokeStyle = rayPalette[type] ?? "#9dbe60";
         context.lineWidth = relevant ? (close ? 2.7 : 2.1) : (close ? 1 : .7);
         context.setLineDash(close ? (relevant ? [7, 5] : [3, 9]) : []);
@@ -389,7 +389,7 @@ function drawGuides() {
       const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
       const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
-      context.save(); context.globalAlpha = relevant ? 1 : .16;
+      context.save(); context.globalAlpha = relevant ? 1 : .28;
       context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
       context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
       context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
@@ -577,12 +577,12 @@ function drawConstructionSquares() {
         const y = guide.base[1] + guide.ray[3] * distance;
         const value = Math.floor(distance / guide.spacing);
         const [left, top] = boardToScreen(x, y + 1);
-        context.fillStyle = `${color}${guide.relevant ? "38" : "0d"}`;
+        context.fillStyle = `${color}${guide.relevant ? "38" : "18"}`;
         context.fillRect(left, top, camera.scale, camera.scale);
-        context.strokeStyle = `${color}${guide.relevant ? "a8" : "2a"}`;
+        context.strokeStyle = `${color}${guide.relevant ? "a8" : "4a"}`;
         context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
         if (camera.scale >= 16) {
-          context.fillStyle = guide.relevant ? "rgba(24,22,20,.88)" : "rgba(24,22,20,.28)";
+          context.fillStyle = guide.relevant ? "rgba(24,22,20,.88)" : "rgba(24,22,20,.4)";
           context.font = `700 ${Math.min(12, camera.scale * .42)}px "Segoe UI", sans-serif`;
           context.textAlign = "center"; context.textBaseline = "middle";
           context.fillText(String(value), left + camera.scale / 2, top + camera.scale / 2);
@@ -597,16 +597,16 @@ function drawConstructionSquares() {
       const [screenX, screenY] = boardToScreen(x + .5, y + .5);
       if (camera.scale >= PIECE_RENDER_SCALE) {
         const [left, top] = boardToScreen(x, y + 1);
-        context.fillStyle = `${color}${guide.relevant ? "48" : "0d"}`;
+        context.fillStyle = `${color}${guide.relevant ? "48" : "18"}`;
         context.fillRect(left, top, camera.scale, camera.scale);
-        context.strokeStyle = `${color}${guide.relevant ? "ff" : "2a"}`;
+        context.strokeStyle = `${color}${guide.relevant ? "ff" : "4a"}`;
         context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
       } else {
-        context.save(); context.globalAlpha = guide.relevant ? 1 : .12;
+        context.save(); context.globalAlpha = guide.relevant ? 1 : .22;
         context.fillStyle = color; context.beginPath(); context.arc(screenX, screenY, 3.2, 0, Math.PI * 2); context.fill();
         context.restore();
       }
-      context.save(); context.globalAlpha = guide.relevant ? 1 : .2;
+      context.save(); context.globalAlpha = guide.relevant ? 1 : .32;
       drawOverviewLabel([`${guide.name} ${value.toLocaleString()}`], screenX, screenY - 12, false);
       context.restore();
     }
