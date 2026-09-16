@@ -45,7 +45,7 @@
       </div>
       <div class="machine-panel-body">
         <div class="abstract-state-card">
-          <div><small>Current state</small><strong id="abstract-state">q0</strong></div>
+          <div><small>Current state</small><strong id="abstract-state">q1</strong></div>
           <p id="abstract-instruction">Preparing program…</p>
         </div>
         <div id="abstract-registers" class="abstract-registers" aria-label="Minsky register values">
@@ -93,6 +93,10 @@
       <div class="history-actions">
         <button id="undo" type="button" disabled>Undo</button>
         <button id="reset-game" type="button" disabled>Reset</button>
+      </div>
+      <div id="copy-controls" class="copy-controls" hidden>
+        <button id="copy-position" type="button" aria-describedby="copy-status">Copy position to clipboard</button>
+        <p id="copy-status" role="status" aria-live="polite"></p>
       </div>
       <p class="rules-note">Faint colored rays show the four machine queens’ attacks by default; green rays show the selected side on move and blue rays show opponent analysis. Click a visible named diagonal or state pipe to select it. At piece scale, construction diagonals highlight squares while move rays remain lines. Victory is by king capture; check and checkmate are not enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>

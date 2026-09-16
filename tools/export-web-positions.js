@@ -230,7 +230,7 @@ async function exportPosition(item, library, templates) {
   const states = builder.states.map((state, index) => {
     const parts = [builder.topBlocks.get(index), builder.middleBlocks.get(index), builder.bottomBlocks.get(index)]
       .filter(Boolean);
-    return [index, builder.states.length - 1 - index,
+    return [index, index + 1,
       Math.min(...parts.map((part) => part.minX)), Math.max(...parts.map((part) => part.maxX)),
       Math.min(...parts.map((part) => part.minY)), Math.max(...parts.map((part) => part.maxY)), state];
   });

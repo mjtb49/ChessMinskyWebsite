@@ -2,6 +2,10 @@ export function registerNumber(rayIndex, registerCount) {
   return registerCount - rayIndex;
 }
 
+export function diagonalDisplayName(name) {
+  return name.replace(/^C(\d*)$/, "R'$1");
+}
+
 export function repeatsValueAcrossSquares(name) {
   return name === "R1" || name === "S";
 }

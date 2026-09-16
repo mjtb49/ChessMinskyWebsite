@@ -89,8 +89,9 @@ button, select { font: inherit; }
 
 .side-panel {
   position: absolute; z-index: 3; top: 6.2rem; right: 1rem; width: 17.5rem; max-height: calc(100% - 10.8rem);
-  display: flex; flex-direction: column; padding: 1rem; border-radius: .9rem;
+  display: flex; flex-direction: column; padding: 1rem; border-radius: .9rem; overflow-y: auto;
 }
+.side-panel > * { flex-shrink: 0; }
 .turn-row { display: flex; align-items: center; gap: .7rem; }
 .turn-row > div, .coordinate-readout { display: grid; }
 .turn-row strong { margin-top: .15rem; font-size: .95rem; }
@@ -120,14 +121,18 @@ button, select { font: inherit; }
 .move-list { min-height: 4rem; margin: .6rem 0; padding: 0; overflow: auto; list-style-position: inside; color: #d0cdca; font: .82rem/1.65 "SFMono-Regular", Consolas, monospace; }
 .move-list .empty { list-style: none; color: var(--muted); font-family: inherit; }
 .history-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: auto; }
+.copy-controls { margin-top: .6rem; }
+.copy-controls button { width: 100%; font-size: .85rem; }
+.copy-controls p { margin: .35rem 0 0; color: var(--muted); font-size: .8rem; }
+.copy-controls p:empty { display: none; }
 .rules-note { margin: .65rem 0 0; color: #8b8987; font-size: .68rem; line-height: 1.45; }
 button {
   min-height: 2.35rem; padding: 0 .75rem; color: var(--text); border: 1px solid var(--line); border-radius: .55rem;
   background: rgba(255,255,255,.045); cursor: pointer; transition: background .15s, border-color .15s, color .15s;
 }
-button:hover:not(:disabled) { border-color: rgba(61,155,233,.58); background: rgba(61,155,233,.12); }
+button:hover:not(:disabled):not([aria-disabled="true"]) { border-color: rgba(61,155,233,.58); background: rgba(61,155,233,.12); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-button:disabled, select:disabled { opacity: .45; cursor: default; }
+button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; cursor: default; }
 
 .viewport-tools {
   position: absolute; z-index: 3; left: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .35rem;
@@ -153,7 +158,7 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
   .brand-copy small { display: none; }
   .machine-picker { order: 3; width: 100%; min-width: 0; padding-top: .45rem; border-top: 1px solid var(--line); }
   .stats { font-size: .75rem; }
-  .side-panel { top: auto; right: 1rem; bottom: 1rem; width: min(16rem, calc(100% - 9rem)); max-height: 9.5rem; }
+  .side-panel { top: auto; right: 1rem; bottom: 1rem; width: min(16rem, calc(100% - 9rem)); max-height: calc(100% - 10rem); }
   .machine-panel { top: 8.9rem; left: .75rem; width: calc(100% - 1.5rem); max-height: calc(100% - 10rem); }
   .machine-panel.collapsed { width: 12.5rem; }
   .program-list { max-height: 12rem; }

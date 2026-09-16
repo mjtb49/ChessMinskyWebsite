@@ -1,8 +1,9 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
-import { instructionText, machineSnapshot, programStates } from "./abstract-machine.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
+import { instructionText, machineSnapshot, programStates, stateTopCamera } from "./abstract-machine.js";
+import { canCopyPosition, positionClipboardBlob } from "./position-export.js";
 
 const canvas = document.querySelector("#board");
 const context = canvas.getContext("2d", { alpha: false, desynchronized: true });
@@ -23,6 +24,9 @@ const moveList = document.querySelector("#move-list");
 const moveCount = document.querySelector("#move-count");
 const undoButton = document.querySelector("#undo");
 const resetButton = document.querySelector("#reset-game");
+const copyControls = document.querySelector("#copy-controls");
+const copyButton = document.querySelector("#copy-position");
+const copyStatus = document.querySelector("#copy-status");
 const landmarkButtons = [...document.querySelectorAll("[data-landmark]")];
 const valueJumpForm = document.querySelector("#value-jump");
 const valueDiagonal = document.querySelector("#value-diagonal");
@@ -257,7 +261,7 @@ function overviewLabelLines(template, stateIds, connections, diagonals, stateInf
     lines.push(connections.map(([from, to]) =>
       `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`).join(" · "));
   }
-  if (diagonals?.length) lines.push(`crosses ${diagonals.join(", ")}`);
+  if (diagonals?.length) lines.push(`crosses ${diagonals.map(diagonalDisplayName).join(", ")}`);
   if (!lines.length && showKind) lines.push(componentDisplayName(template.source));
   return lines;
 }
@@ -502,7 +506,7 @@ function drawGuides() {
 function semanticRayLabel(type, index, ray, rays, states = null) {
   const stateDisplay = ray[5] === null ? null : states?.get(ray[5])?.[1];
   if ((type === "JA" || type === "JB") && stateDisplay !== null) return `${type}${stateDisplay}`;
-  if (type === "R" || type === "C") return `${type}${registerNumber(index, rays.length)}`;
+  if (type === "R" || type === "C") return diagonalDisplayName(`${type}${registerNumber(index, rays.length)}`);
   return rays.length > 1 ? `${type}${index + 1}` : type;
 }
 
@@ -1026,12 +1030,18 @@ async function handleSquare(x, y) {
 }
 
 async function loadPosition(id) {
+  copyControls.hidden = true;
+  copyStatus.textContent = "";
   selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
   setStatus("Opening position…");
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
   store = new PositionStore(manifest, templates, `./data/positions/${id}`); game = new SparseGame(store);
+  copyControls.hidden = false;
+  copyButton.setAttribute("aria-disabled", String(!canCopyPosition(manifest)));
+  copyStatus.textContent = "";
+  copyButton.disabled = false;
   document.querySelector("#piece-count").textContent = manifest.pieceCount.toLocaleString();
   document.querySelector("#dimensions").textContent = `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
   const focus = manifest.markers.whiteQueenStart ?? [(manifest.bounds.minX + manifest.bounds.maxX) / 2,
@@ -1096,11 +1106,7 @@ programList.addEventListener("click", (event) => {
   if (!button || !store) return;
   const state = store.manifest.states.find((candidate) => candidate[0] === Number(button.dataset.state));
   if (!state) return;
-  const { width, height } = viewportSize();
-  const stateWidth = Math.max(1, state[3] - state[2]);
-  const stateHeight = Math.max(1, state[5] - state[4]);
-  const scale = Math.max(.12, Math.min(4, (width - 500) / stateWidth, (height - 180) / stateHeight) * .82);
-  queueCamera({ x: (state[2] + state[3]) / 2, y: (state[4] + state[5]) / 2, scale });
+  queueCamera(stateTopCamera(state, viewportSize().width));
   setStatus(`State q${state[1]} located`, true);
 });
 landmarkButtons.forEach((button) => {
@@ -1121,6 +1127,41 @@ undoButton.onclick = () => {
 resetButton.onclick = () => {
   game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender();
   refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+};
+copyButton.onclick = async () => {
+  if (!store || !game || copyButton.disabled || !canCopyPosition(store.manifest)) return;
+  const source = store;
+  const snapshot = game.snapshot();
+  const controller = new AbortController();
+  copyButton.disabled = true;
+  copyStatus.textContent = "Copying…";
+  try {
+    if (!navigator.clipboard) {
+      copyStatus.textContent = "Open the viewer on localhost or HTTPS to copy positions.";
+      return;
+    }
+    const blob = positionClipboardBlob(source, snapshot, controller.signal);
+    // Clipboard denial can precede worker completion; consume cancellation even
+    // if the browser has already stopped waiting for the promised Blob.
+    blob.catch(() => {});
+    if (navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
+      // Start the clipboard write during the click, retaining user activation
+      // even in browsers that require it while the chunks are still loading.
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": blob,
+      })]);
+    } else {
+      await navigator.clipboard.writeText(await (await blob).text());
+    }
+    if (store === source) copyStatus.textContent = "Position copied.";
+  } catch (error) {
+    console.error("Could not copy position", error);
+    if (store === source) copyStatus.textContent = error.name === "NotAllowedError"
+      ? "Allow clipboard access, then try again." : "Could not copy the position. Try again.";
+  } finally {
+    controller.abort();
+    if (store === source) copyButton.disabled = false;
+  }
 };
 valueJumpForm.addEventListener("submit", (event) => {
   event.preventDefault();

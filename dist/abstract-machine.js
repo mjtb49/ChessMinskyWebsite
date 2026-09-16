@@ -96,6 +96,17 @@ export function programStates(manifest) {
   return [...(manifest.states ?? [])].sort((first, second) => first[1] - second[1]);
 }
 
+export function stateTopCamera(state, viewportWidth) {
+  const width = Math.max(1, state[3] - state[2]);
+  const availableWidth = Math.max(160, viewportWidth - 500);
+  return {
+    x: (state[2] + state[3]) / 2,
+    y: state[5],
+    // Stay below the viewer's 1.6 detail threshold to show the component overview.
+    scale: Math.max(.12, Math.min(1.3, availableWidth / width * .82)),
+  };
+}
+
 export function programWindow(manifest, activeInternalIndex, radius = 4) {
   const states = programStates(manifest);
   if (!states.length) return [];

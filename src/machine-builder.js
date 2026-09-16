@@ -293,7 +293,12 @@ export class StateMachineBuilder {
     assert(paths.length === 2, `Expected two paths at ${x},${y}; got ${paths.length}`);
     const firstEnds = paths[0][1].hasEndpoint([x, y]);
     const secondEnds = paths[1][1].hasEndpoint([x, y]);
-    const connectionKeys = new Set(paths.flatMap(([, path]) => [...this.transitionPathConnections.get(path)]));
+    const pathConnections = paths.map(([, path]) => this.transitionPathConnections.get(path));
+    // Shared pipe segments also carry routes that merge farther along. A turn
+    // or merger connects only the route present on both incident segments.
+    const connectionKeys = firstEnds || secondEnds
+      ? new Set([...pathConnections[0]].filter((key) => pathConnections[1].has(key)))
+      : new Set(pathConnections.flatMap((connections) => [...connections]));
     const connections = [...connectionKeys].map((key) => key.split(",").map(Number));
     const states = [...new Set(connections.flat())];
     const metadata = { states, connections };

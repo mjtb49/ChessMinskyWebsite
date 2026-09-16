@@ -13,7 +13,7 @@ function rayContains(ray, [x, y]) {
     && dx === distance * ray[2] && dy === distance * ray[3];
 }
 
-for (const id of ["small-black-io", "small-dec", "collatz", "collatz-false", "universal", "game-simulator"]) {
+for (const id of ["small-inc", "small-black-io", "small-white-io", "small-dec", "nice-small", "collatz", "collatz-false", "universal", "game-simulator"]) {
   test(`${id} web metadata preserves centered semantic geometry`, async () => {
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
     assert.equal(manifest.version, 3);
@@ -32,6 +32,8 @@ for (const id of ["small-black-io", "small-dec", "collatz", "collatz-false", "un
     assert.ok(manifest.registerRays.C.every((ray, index) =>
       ray[2] === manifest.registerRays.R[index][2] && ray[3] === manifest.registerRays.R[index][3]));
     assert.ok(manifest.states.length > 0);
+    const leftToRight = [...manifest.states].sort((a, b) => a[2] - b[2]);
+    assert.deepEqual(leftToRight.map((state) => state[1]), leftToRight.map((_, index) => index + 1));
     assert.ok(manifest.lines.filter((line) => line[8] === "pipe").every((line) => Number.isInteger(line[9])));
     assert.ok(manifest.lines.filter((line) => line[8] === "transition")
       .every((line) => line[10]?.length && line[10].every(([from, to]) => Number.isInteger(from) && Number.isInteger(to))));
@@ -52,6 +54,13 @@ for (const id of ["small-black-io", "small-dec", "collatz", "collatz-false", "un
       /Diagonal (Turn|Merger)/i.test(templates[template].source));
     assert.ok(routedComponents.length > 0);
     assert.ok(routedComponents.every((component) => component[3]?.length && component[4]?.length));
+    for (const component of routedComponents) {
+      assert.equal(component[4].length, 1, "junction labels contain only their direct connection");
+      assert.deepEqual(new Set(component[3]), new Set(component[4][0]));
+      const [from, to] = component[4][0];
+      const instruction = manifest.states.find((state) => state[0] === from)[6];
+      assert.ok(instruction.some((argument) => Array.isArray(argument) && argument[0] === to));
+    }
     const leakyCrossings = manifest.overview.components.filter(([template]) => templates[template].leakKind === "leak");
     assert.ok(leakyCrossings.every((component) => component[3]?.length && component[5]?.length));
   });

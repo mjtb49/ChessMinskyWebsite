@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../dist/guide-math.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../dist/guide-math.js";
 
 test("register ray numbering reverses three construction diagonals", () => {
   assert.deepEqual([0, 1, 2].map((index) => registerNumber(index, 3)), [3, 2, 1]);
+  assert.deepEqual(["C1", "C2", "C3"].map(diagonalDisplayName), ["R'1", "R'2", "R'3"]);
+  assert.deepEqual(["R1", "R2", "R3", "JA2", "S"].map(diagonalDisplayName), ["R1", "R2", "R3", "JA2", "S"]);
 });
 
 test("discrete and continuous register values are derived without finite marker lists", () => {

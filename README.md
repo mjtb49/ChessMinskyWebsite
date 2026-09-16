@@ -84,7 +84,14 @@ sparse overrides to this immutable base position.
 
 ## Browser use
 
-The ready-to-run browser viewer can be run locally from the project root with the command:
+The generated browser manifests are excluded from Git. After cloning, generate them from
+the project root before opening the viewer or running `npm test`:
+
+```powershell
+npm run web:data
+```
+
+Then start the browser viewer locally:
 
 ```powershell
 npm run web
@@ -110,8 +117,8 @@ At overview scales, the renderer draws merged wall runs and the bounding boxes o
 hulls of structural components. Ordinary pipe and transition crossing gadgets are suppressed,
 but the linearly many leaky pipe crossings remain visible. Every named diagonal is drawn
 through square centers and receives an indexed label; paired register diagonals use matching
-`C1`/`R1` through `C3`/`R3` labels in the machine's reversed geometric order, and machine states are numbered from right
-to left and sufficiently large components receive labels. Pipes and JA/JB diagonals are
+`R'1`/`R1` through `R'3`/`R3` labels in the machine's reversed geometric order. Machine states are numbered
+1, 2, 3, ... from left to right, and sufficiently large components receive labels, including wall corners and Ts. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 10,346 component descriptors plus three merged wall runs, rather than its
 1,093,950 detailed parts.
@@ -147,6 +154,19 @@ components expose a 100-halfmove clock and automatically end in a draw when it e
 positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
 
+Use **Copy position to clipboard** below the Undo and Reset buttons to export the current
+piece placement, including moves and captures, in the builder's Naviary text format. The
+export also includes construction-square and diagonal annotations, plus the current 50-move
+counter when enabled. The format does not encode whose turn it is; set the side to move
+separately when importing a position after moves.
+
+Copying is available for positions with fewer than **3,000,000 starting pieces**. At or above
+that limit, the button remains visible but grayed out and clicking it does nothing. Export
+generation runs in a Web Worker and writes text in batches, keeping the viewer responsive
+while preparing large positions. Clipboard access requires localhost or HTTPS; allow
+clipboard access if your browser prompts for permission. A successful copy shows
+**Position copied.** below the button.
+
 Named diagonals and visible state pipes can be selected directly. At piece scale, named
 diagonals use highlighted board squares so they remain visually distinct from move rays.
 Register and S-diagonal values are generated algebraically from their zero square rather than
@@ -159,7 +179,7 @@ The four distinguished queens show their sparse, blocker-resolved attack rays wi
 selection; a selected queen's legal-move rays are drawn more strongly on top. At every scale,
 the current instruction's pipes, S/JA/JB diagonals, and outgoing transition routes receive a strong
 solid highlight while unrelated state-specific routes remain visible as faint context. The shared
-R, C, A, and B diagonal families always remain prominent. At close range, the same color coding
+R, R', A, and B diagonal families always remain prominent. At close range, the same color coding
 continues over the piece field. Gold destination circles mark crossings with important guides,
 not every square where the queen simply travels along one of those guides. Plain
 transition crossings and wall-crossing holes are omitted from the abstract overview but reappear
@@ -172,7 +192,8 @@ the previous state remains active while the queen crosses the transition block. 
 queen updates its register only when it lands on a valid labelled square. R1 therefore accepts
 every square in a 40-square value interval while R2 and R3 accept only their spaced marker
 squares. The active instruction and a scrollable list of every program state update after moves,
-undo, and reset; clicking a program row locates its corresponding chess component.
+undo, and reset; clicking a program row snaps to the top of its state at a zoom based on
+the state's width, so tall machines remain easy to navigate.
 
 To regenerate the browser manifests and chunks after changing the builder:
 

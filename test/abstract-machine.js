@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  instructionText, machineSnapshot, programStates, programWindow, stateAtPosition, stateEntryAtPosition,
+  instructionText, machineSnapshot, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
 } from "../dist/abstract-machine.js";
 
 const manifest = {
@@ -18,7 +18,7 @@ const manifest = {
   registerRays: { R: [[0, -2, -1, -1, -1, null], [0, -1, -1, -1, -1, null], [0, 0, -1, -1, -1, null]] },
   states: [
     [0, 1, 100, 109, 0, 20, ["increment", 0, [1]]],
-    [1, 0, 200, 209, 0, 20, ["jump if zero & decrement", 1, [0], [1]]],
+    [1, 2, 200, 209, 0, 20, ["jump if zero & decrement", 1, [0], [1]]],
   ],
 };
 
@@ -52,9 +52,19 @@ test("the active state remains unchanged while the white queen is in transit", (
 });
 
 test("program text uses displayed state and register numbering", () => {
-  assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto q0");
+  assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto q2");
   assert.equal(instructionText(manifest, manifest.states[1][6]),
-    "if R2 = 0, goto q1 · otherwise R2 ← R2 - 1; goto q0");
-  assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [0, 1]);
-  assert.deepEqual(programStates(manifest).map((state) => state[1]), [0, 1]);
+    "if R2 = 0, goto q1 · otherwise R2 ← R2 - 1; goto q2");
+  assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [1, 2]);
+  assert.deepEqual(programStates(manifest).map((state) => state[1]), [1, 2]);
+});
+
+test("state navigation focuses the top in overview regardless of pipe length", () => {
+  const state = [0, 1, 100, 400, -300_000, 59];
+  const camera = stateTopCamera(state, 1440);
+  assert.equal(camera.x, 250);
+  assert.equal(camera.y, 59);
+  assert.ok(camera.scale > 1 && camera.scale < 1.6);
+  assert.deepEqual(camera, stateTopCamera([0, 1, 100, 400, -100, 59], 1440));
+  assert.ok(stateTopCamera(state, 375).scale > 0);
 });
