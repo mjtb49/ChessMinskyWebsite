@@ -52,9 +52,9 @@ test("the active state remains unchanged while the white queen is in transit", (
 });
 
 test("program text uses displayed state and register numbering", () => {
-  assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto q2");
+  assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto Z2");
   assert.equal(instructionText(manifest, manifest.states[1][6]),
-    "if R2 = 0, goto q1 · otherwise R2 ← R2 - 1; goto q2");
+    "if R2 = 0, goto Z1 · otherwise R2 ← R2 - 1; goto Z2");
   assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [1, 2]);
   assert.deepEqual(programStates(manifest).map((state) => state[1]), [1, 2]);
 });

@@ -901,7 +901,7 @@ function updateMachineUi() {
   const snapshot = machineSnapshot(manifest, game.history);
   const active = manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
   abstractMachineName.textContent = manifest.machine ?? manifest.label ?? "Minsky program";
-  abstractState.textContent = active ? `q${active[1]}` : "in transit";
+  abstractState.textContent = active ? `Z${active[1]}` : "in transit";
   abstractInstruction.textContent = active
     ? instructionText(manifest, active[6]) : "The state queen has not entered a state block yet.";
   abstractRegisters.forEach((element, index) => {
@@ -918,8 +918,8 @@ function updateMachineUi() {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.state = state[0];
-    button.title = `Locate state q${state[1]}`;
-    const name = document.createElement("b"); name.textContent = `q${state[1]}`;
+    button.title = `Locate state Z${state[1]}`;
+    const name = document.createElement("b"); name.textContent = `Z${state[1]}`;
     const instruction = document.createElement("span"); instruction.textContent = instructionText(manifest, state[6]);
     button.append(name, instruction); item.append(button); fragment.append(item);
   }
@@ -1107,7 +1107,7 @@ programList.addEventListener("click", (event) => {
   const state = store.manifest.states.find((candidate) => candidate[0] === Number(button.dataset.state));
   if (!state) return;
   queueCamera(stateTopCamera(state, viewportSize().width));
-  setStatus(`State q${state[1]} located`, true);
+  setStatus(`State Z${state[1]} located`, true);
 });
 landmarkButtons.forEach((button) => {
   button.onclick = () => {
