@@ -827,9 +827,13 @@ function updateMachineUi() {
 function updateGameUi(message = null) {
   const white = game.turn === "W";
   const drawn = game.outcome?.reason === "fifty-move";
-  turnLabel.textContent = drawn ? "Draw · 50-move rule" : `${white ? "White" : "Black"} to move`;
-  turnDot.classList.toggle("white", !drawn && white); turnDot.classList.toggle("black", !drawn && !white);
+  const winner = game.outcome?.reason === "king-capture" ? game.outcome.winner : null;
+  turnLabel.textContent = winner ? `${winner === "W" ? "White" : "Black"} wins · king captured`
+    : drawn ? "Draw · 50-move rule" : `${white ? "White" : "Black"} to move`;
+  turnDot.classList.toggle("white", !winner && !drawn && white);
+  turnDot.classList.toggle("black", !winner && !drawn && !white);
   turnDot.classList.toggle("draw", drawn);
+  turnDot.classList.toggle("win", Boolean(winner));
   fiftyMoveClock.hidden = store.manifest.fiftyMoveRule !== true;
   fiftyMoveCount.textContent = `${game.halfmoves} / 100`;
   moveCount.textContent = game.history.length;

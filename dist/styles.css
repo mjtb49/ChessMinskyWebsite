@@ -98,6 +98,7 @@ button, select { font: inherit; }
 .turn-dot.white { background: #f5eedf; }
 .turn-dot.black { background: #2c2927; border: 1px solid #aaa7a4; }
 .turn-dot.draw { background: #d59120; }
+.turn-dot.win { background: #7fa650; box-shadow: 0 0 0 4px rgba(127,166,80,.16), 0 0 12px rgba(127,166,80,.55); }
 .rule-clock { display: flex; align-items: baseline; justify-content: space-between; margin-top: .65rem; color: #a8a5a1; font-size: .72rem; }
 .rule-clock[hidden] { display: none; }
 .rule-clock strong { color: var(--gold); font-family: "SFMono-Regular", Consolas, monospace; font-size: .75rem; }

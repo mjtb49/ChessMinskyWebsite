@@ -105,48 +105,6 @@ export class SparseGame {
     }));
   }
 
-  async currentKing(color) {
-    for (const [key, piece] of this.dynamic) if (piece === `kings${color}`) return key.split(",").map(Number);
-    const candidates = this.store.manifest.kings[color === "W" ? "white" : "black"] ?? [];
-    for (const coordinate of candidates) if (await this.pieceAt(...coordinate) === `kings${color}`) return coordinate;
-    return null;
-  }
-
-  async isInCheck(color) {
-    const king = await this.currentKing(color);
-    if (!king) return false;
-    const enemy = other(color);
-    const enemyPawnDirection = enemy === "W" ? 1 : -1;
-    for (const dx of [-1, 1]) {
-      const piece = await this.pieceAt(king[0] - dx, king[1] - enemyPawnDirection);
-      if (piece === `pawns${enemy}`) return true;
-    }
-    for (const [dx, dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) {
-      if (await this.pieceAt(king[0] + dx, king[1] + dy) === `knights${enemy}`) return true;
-    }
-    const bounds = this.store.manifest.bounds;
-    const directions = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-    for (const [dx, dy] of directions) {
-      let x = king[0] + dx;
-      let y = king[1] + dy;
-      let distance = 1;
-      while (x >= bounds.minX - 2 && x <= bounds.maxX + 2 && y >= bounds.minY - 2 && y <= bounds.maxY + 2) {
-        const piece = await this.pieceAt(x, y);
-        if (piece) {
-          if (colorOf(piece) === enemy) {
-            const kind = kindOf(piece);
-            if (distance === 1 && kind === "king") return true;
-            if ((dx === 0 || dy === 0) && (kind === "rook" || kind === "queen")) return true;
-            if (dx !== 0 && dy !== 0 && (kind === "bishop" || kind === "queen")) return true;
-          }
-          break;
-        }
-        x += dx; y += dy; distance += 1;
-      }
-    }
-    return false;
-  }
-
   applySparseMove(from, to, piece, captured) {
     const fromKey = keyOf(...from);
     const toKey = keyOf(...to);
@@ -214,38 +172,16 @@ export class SparseGame {
       }
     }
 
-    const king = await this.currentKing(movingColor);
-    if (!king) return candidates;
-    const currentlyInCheck = await this.isInCheck(movingColor);
-    if (!currentlyInCheck && kind !== "king") {
-      const kingDx = from[0] - king[0];
-      const kingDy = from[1] - king[1];
-      const alignedWithKing = kingDx === 0 || kingDy === 0 || Math.abs(kingDx) === Math.abs(kingDy);
-      if (!alignedWithKing) return candidates;
-
-      const beforeRemoval = this.snapshot();
-      const fromKey = keyOf(...from);
-      if (this.dynamic.has(fromKey)) this.dynamic.delete(fromKey);
-      else this.removed.add(fromKey);
-      const exposesAttack = await this.isInCheck(movingColor);
-      this.restore(beforeRemoval);
-      if (!exposesAttack) return candidates;
-    }
-    const legal = [];
-    for (const candidate of candidates) {
-      const to = [candidate.x, candidate.y];
-      const captured = await this.pieceAt(...to);
-      const before = this.snapshot();
-      this.applySparseMove(from, to, piece, captured);
-      const inCheck = await this.isInCheck(movingColor);
-      this.restore(before);
-      if (!inCheck) legal.push(candidate);
-    }
-    return legal;
+    return candidates;
   }
 
   async move(from, to) {
-    if (this.outcome) return { ok: false, gameOver: true, message: "The game is already drawn by the 50-move rule." };
+    if (this.outcome) {
+      const message = this.outcome.reason === "king-capture"
+        ? `The game is over: ${this.outcome.winner === "W" ? "White" : "Black"} captured the king.`
+        : "The game is already drawn by the 50-move rule.";
+      return { ok: false, gameOver: true, message };
+    }
     const piece = await this.pieceAt(...from);
     if (!piece) return { ok: false, message: "There is no piece on that square." };
     if (colorOf(piece) !== this.turn) return { ok: false, message: `${this.turn === "W" ? "White" : "Black"} is to move.` };
@@ -257,17 +193,20 @@ export class SparseGame {
     const before = this.snapshot();
     this.applySparseMove(from, to, piece, captured);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;
-    if (await this.isInCheck(this.turn)) {
-      this.restore(before);
-      return { ok: false, message: "That move leaves the king in check." };
-    }
+    const movingColor = this.turn;
     this.history.push({ from, to, piece, captured, before });
     this.turn = other(this.turn);
-    if (this.store.manifest.fiftyMoveRule === true && this.halfmoves >= 100) {
+    if (kindOf(captured) === "king") {
+      this.outcome = { result: "win", winner: movingColor, reason: "king-capture" };
+    } else if (this.store.manifest.fiftyMoveRule === true && this.halfmoves >= 100) {
       this.outcome = { result: "draw", reason: "fifty-move" };
     }
     this.rayCache.clear();
-    if (this.outcome) {
+    if (this.outcome?.reason === "king-capture") {
+      return { ok: true, win: true, winner: movingColor, gameOver: true,
+        message: `${movingColor === "W" ? "White" : "Black"} wins by king capture.` };
+    }
+    if (this.outcome?.reason === "fifty-move") {
       return { ok: true, draw: true, gameOver: true, message: "Draw by the 50-move rule (100 halfmoves without a pawn move or capture)." };
     }
     return { ok: true, draw: false, gameOver: false, message: captured ? "Piece captured." : "Move recorded." };

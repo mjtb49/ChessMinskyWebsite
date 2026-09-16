@@ -5,10 +5,15 @@ import { SparseGame } from "../dist/game.js";
 
 function gameWith(entries, { fiftyMoveRule = false } = {}) {
   const pieces = new Map(entries);
+  const kings = { white: [], black: [] };
+  for (const [key, piece] of entries) {
+    if (piece === "kingsW") kings.white.push(key.split(",").map(Number));
+    if (piece === "kingsB") kings.black.push(key.split(",").map(Number));
+  }
   return new SparseGame({
     manifest: {
       bounds: { minX: -20, maxX: 20, minY: -20, maxY: 20 },
-      kings: { white: [], black: [] },
+      kings,
       fiftyMoveRule,
     },
     staticPieceAt: async (x, y) => pieces.get(`${x},${y}`) ?? null,
@@ -70,6 +75,27 @@ test("analysis highlighting can inspect the side that is not on move", async () 
   assert.equal((await game.legalMovesInBounds(
     [0, 0], { minX: -1, maxX: 1, minY: -1, maxY: 1 }, { analysis: true },
   )).length, 4);
+});
+
+test("capturing the opposing king wins and undo restores play", async () => {
+  const game = gameWith([["0,0", "rooksW"], ["0,3", "kingsB"]]);
+  const result = await game.move([0, 0], [0, 3]);
+  assert.deepEqual(game.outcome, { result: "win", winner: "W", reason: "king-capture" });
+  assert.equal(result.ok, true);
+  assert.equal(result.win, true);
+  assert.equal(result.gameOver, true);
+  assert.equal(result.message, "White wins by king capture.");
+  assert.equal((await game.move([0, 3], [0, 2])).ok, false);
+  assert.equal(game.undo(), true);
+  assert.equal(game.outcome, null);
+  assert.equal(await game.pieceAt(0, 3), "kingsB");
+});
+
+test("capture-the-king play permits moving into check", async () => {
+  const game = gameWith([["0,0", "kingsW"], ["0,4", "rooksB"]]);
+  const result = await game.move([0, 0], [0, 1]);
+  assert.equal(result.ok, true);
+  assert.equal(await game.pieceAt(0, 1), "kingsW");
 });
 
 test("resolved sliding rays are reused for long move validation", async () => {

@@ -124,7 +124,8 @@ python -m http.server 4173 --directory dist
 The viewer also contains a sparse game layer. The generated position remains immutable;
 only removed starting squares and moved pieces are stored, along with a short undo history.
 It validates ordinary pawn, knight, bishop, rook, queen, and king moves, captures, sliding
-paths, turns, pawn first-move double steps, and checks when the position contains kings.
+paths, turns, and pawn first-move double steps. Victory is by capturing the opposing king;
+check and checkmate are deliberately not enforced, avoiding a global mate search.
 Selecting a piece of either color highlights its legal destinations and sliding rays within
 the visible field, but piece selection is enabled only once actual piece symbols replace the
 low-zoom square proxies. Highlights persist through panning and overview zooms even when the selected
