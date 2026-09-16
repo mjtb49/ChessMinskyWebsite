@@ -38,7 +38,7 @@ test("distinguished queen moves update only marked machine values", () => {
 test("program text uses displayed state and register numbering", () => {
   assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto q0");
   assert.equal(instructionText(manifest, manifest.states[1][6]),
-    "if R2 = 0, goto q1 · otherwise R2 ← R2 − 1; goto q0");
+    "if R2 = 0, goto q1 · otherwise R2 ← R2 - 1; goto q0");
   assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [0, 1]);
   assert.deepEqual(programStates(manifest).map((state) => state[1]), [0, 1]);
 });
