@@ -255,6 +255,7 @@ async function exportPosition(item, library, templates) {
     ]),
     markers: {
       whiteQueenStart: builder.whiteQueenStartPos,
+      clockPawnStart: builder.clockPawnStart ?? null,
       registerQueens: builder.blackQueenStartPositions,
       registerSquares: builder.smallRegisterValueSquares,
       registerSquaresByRegister: builder.registerValueSquares,

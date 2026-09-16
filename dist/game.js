@@ -50,11 +50,7 @@ export class SparseGame {
     const kind = kindOf(piece);
     if (kind === "pawn") {
       const direction = colorOf(piece) === "W" ? 1 : -1;
-      const unmoved = !this.dynamic.has(keyOf(...from));
-      const clearDoubleStep = dx === 0 && dy === direction * 2 && unmoved
-        && !target && !await this.pieceAt(from[0], from[1] + direction);
       return (dx === 0 && dy === direction && !target)
-        || clearDoubleStep
         || (ax === 1 && dy === direction && target && colorOf(target) !== colorOf(piece));
     }
     if (kind === "knight") return (ax === 1 && ay === 2) || (ax === 2 && ay === 1);
@@ -160,10 +156,6 @@ export class SparseGame {
       const direction = colorOf(piece) === "W" ? 1 : -1;
       const one = await occupantAt(x, y + direction);
       if (!one && inside(x, y + direction)) candidates.push({ x, y: y + direction, capture: false });
-      const two = await occupantAt(x, y + direction * 2);
-      if (!one && !two && !this.dynamic.has(keyOf(...from)) && inside(x, y + direction * 2)) {
-        candidates.push({ x, y: y + direction * 2, capture: false });
-      }
       for (const dx of [-1, 1]) {
         const target = await occupantAt(x + dx, y + direction);
         if (target && colorOf(target) !== movingColor && inside(x + dx, y + direction)) {

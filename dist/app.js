@@ -4,9 +4,16 @@ import { pieceSources } from "./cburnett-pieces.js";
 import { componentDisplayName, componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
 import { instructionText, machineSnapshot, programStates, stateTopCamera } from "./abstract-machine.js";
 import { canCopyPosition, positionClipboardBlob } from "./position-export.js";
+import { ComponentPlayback, componentLineBindings, linesForComponents } from "./component-lines.js";
+import { componentFrame, visibleMovePath, motionPoint, queenMoveTour, runQueenMoveTour } from "./move-visuals.js";
+import { createGateDemo, createInstructionDemo } from "./component-demo.js";
+import { instructionLines } from "./instruction-lines.js";
+import { MachinePlayback, clockPawnPosition } from "./machine-line.js";
+import { PlaybackControls, playbackTiming, keyboardPlaybackAction } from "./playback-controls.js";
+import { registerGuidesFor } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
-const context = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const context = canvas.getContext("2d", { alpha: false });
 const boardTile = document.createElement("canvas");
 boardTile.width = 2; boardTile.height = 2;
 const boardTileContext = boardTile.getContext("2d");
@@ -39,6 +46,31 @@ const abstractInstruction = document.querySelector("#abstract-instruction");
 const abstractRegisters = [...document.querySelectorAll("#abstract-registers strong")];
 const programPosition = document.querySelector("#program-position");
 const programList = document.querySelector("#program-list");
+const componentLineSelect = document.querySelector("#component-line");
+const attachLineButton = document.querySelector("#attach-line");
+const machineLineButton = document.querySelector("#machine-line");
+const demoLineButton = document.querySelector("#demo-line");
+const incDemoButton = document.querySelector("#inc-demo");
+const demoComponentSelect = document.querySelector("#demo-component");
+const animateMoves = document.querySelector("#animate-moves");
+const previousLineButton = document.querySelector("#line-previous");
+const nextLineButton = document.querySelector("#line-next");
+const detachLineButton = document.querySelector("#detach-line");
+const returnGameButton = document.querySelector("#return-game");
+const lineFollow = document.querySelector("#line-follow");
+const lineProgress = document.querySelector("#line-progress");
+const lineExplanation = document.querySelector("#line-explanation");
+const lineChoiceControls = document.querySelector("#line-choice-controls");
+const lineChoice = document.querySelector("#line-choice");
+const lineInputControls = document.querySelector("#line-input-controls");
+const lineInput = document.querySelector("#line-input");
+const inputSquareOffset=document.querySelector("#input-square-offset");
+const whiteInputControls=document.querySelector("#white-input-controls");
+const whiteIterations=document.querySelector("#white-iterations");
+const speedSelect=document.querySelector("#playback-speed");
+const playButton=document.querySelector("#line-play");
+const nextStateButton=document.querySelector("#state-next");
+const previousStateButton=document.querySelector("#state-previous");
 const DETAIL_SCALE = 1.6;
 const PIECE_RENDER_SCALE = 9;
 const MIN_SCALE = 1e-9;
@@ -76,6 +108,29 @@ let cameraFrame = null;
 let queuedCamera = null;
 let coordinateFrame = null;
 let queuedCoordinate = null;
+let componentCandidates = [];
+let componentPlayback = null;
+let followedBlock = null;
+let moveAnimation = null;
+let renderHold=false;
+
+for (const [value,label] of [["increment","Full INC instruction"],["zero","Full JZDEC · zero branch"],["nonzero","Full JZDEC · decrement branch"],["readwhite","Full WHITE input increment"],["readblack","Full BLACK input (choose a value)"]]) {
+  const option=document.createElement("option"); option.value=`instruction:${value}`; option.textContent=label;
+  demoComponentSelect.append(option);
+}
+for (const binding of componentLineBindings) {
+  const option = document.createElement("option"); option.value = binding.id;
+  option.textContent = binding.source.startsWith("Transitions/") ? binding.label : `${binding.label} · ${binding.line.title}`;
+  demoComponentSelect.append(option);
+}
+let resumeMachine = null;
+let lineUiBusy = false;
+let lineNotice = "";
+let lineRequest = 0;
+const playbackControls=new PlaybackControls({step:()=>stepNextMove(),previous:()=>stepPreviousMove(),
+  canAdvance:()=>Boolean(componentPlayback && !componentPlayback.paused && !componentPlayback.complete && !componentPlayback.needsInput
+    && (componentPlayback.choices.length<2 || componentPlayback.automaticWhiteChoice?.() || lineChoice.value)),
+  visit:()=>componentPlayback?.visit ?? 0,delay:()=>playbackTiming(speedSelect.value).delay,onChange:()=>updatePlaybackUi()});
 
 function loadPieceImages() {
   return Promise.all(Object.entries(pieceSources).map(([piece, source]) => new Promise((resolve) => {
@@ -159,6 +214,7 @@ async function requestCamera(next) {
   if (!store || target.scale < DETAIL_SCALE) {
     store?.pinBounds();
     camera = { ...target };
+    refreshComponentChoices();
     scheduleRender();
     return;
   }
@@ -170,6 +226,7 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
+    refreshComponentChoices();
     scheduleRender();
     scheduleLegalRefresh();
     return;
@@ -181,6 +238,7 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
+    refreshComponentChoices();
     setStatus("Local field ready", true);
     scheduleRender();
     scheduleLegalRefresh();
@@ -564,6 +622,7 @@ function landmarkPositions() {
 function drawLandmarks() {
   context.save(); context.textAlign = "center"; context.textBaseline = "middle";
   for (const { position, label, white } of landmarkPositions()) {
+    if (moveAnimation?.game === game && position[0] === moveAnimation.move.to[0] && position[1] === moveAnimation.move.to[1]) continue;
     const [x, y] = boardToScreen(position[0] + .5, position[1] + .5);
     const radius = camera.scale < DETAIL_SCALE ? 9 : Math.min(10, Math.max(4, camera.scale * .24));
     context.fillStyle = white ? "rgba(127,166,80,.94)" : "rgba(213,145,32,.94)";
@@ -873,15 +932,231 @@ async function selectPiece(coordinate, piece, message) {
 }
 
 function render() {
+  if(renderHold)return;
   const bounds = viewBounds(camera, .05); drawBackground(bounds);
   if (!store) return;
   if (camera.scale < DETAIL_SCALE) drawOverview();
   else {
     const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
-    for (const [x, y, piece] of visible.pieces) drawPiece(x, y, piece);
+    for (const [x, y, piece] of visible.pieces) {
+      if (moveAnimation?.game === game && x === moveAnimation.move.to[0] && y === moveAnimation.move.to[1] && piece === moveAnimation.move.piece) continue;
+      drawPiece(x, y, piece);
+    }
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
   drawGuides(); drawConstructionSquares(); drawLandmarkAttacks(); drawLegalMoves(); drawSelection(); drawLandmarks();
+  drawComponentPlayback();
+  drawMoveAnimation();
+}
+
+function finishMoveAnimation() {
+  const animation = moveAnimation; moveAnimation = null;
+  animation?.phaseDone?.();
+  animation?.resolve?.(); scheduleRender();
+}
+
+async function showMoveAnimation(move, follow = false) {
+  finishMoveAnimation();
+  const enabled = animateMoves.checked && !matchMedia("(prefers-reduced-motion: reduce)").matches && !document.hidden;
+  let done;
+  const finished = enabled ? new Promise((resolve) => { done = resolve; }) : null;
+  const timing=playbackTiming(speedSelect.value);
+  const animation = enabled ? { move, game, started: null, path: null, duration: timing.duration, resolve: done } : null;
+  moveAnimation = animation;
+  renderHold=false;
+  scheduleRender(); updatePlaybackUi();
+  try {
+    if (follow) await focusComponentLine(false, move.edge);
+    if (!animation || moveAnimation !== animation || animation.game !== game) return;
+    const white = machineSnapshot(store.manifest,game.history).positions[0];
+    const home = componentPlayback && !componentPlayback.paused ? componentFrame(move.edge?.instance ?? componentPlayback.instance,move.edge??componentPlayback.lastEdge,viewportSize()).camera
+      : white ? { x: white[0]+.5, y: white[1]+.5, scale: 20 } : { ...camera };
+    const tour = lineFollow.checked ? queenMoveTour(move,viewBounds(camera,.02),home,viewportSize()) : null;
+    if (tour) {
+      animation.touring = true;
+      await runQueenMoveTour(tour, {
+        setCamera: requestCamera,
+        isActive: () => moveAnimation === animation && animation.game === game,
+        isCurrent: () => animation.game === game,
+        animate: async (path, phase) => {
+          setStatus(phase==="pawn" ? "50-move prevention pawn" : `Black queen · ${phase}`);
+          animation.path = path; animation.phase = phase; animation.phaseComplete = false;
+          animation.started = performance.now();
+          animation.lead = phase === "departure" || phase === "pawn" ? timing.lead : 0;
+          animation.tail = phase === "arrival" || phase === "pawn" ? timing.tail : 0;
+          const done = new Promise(resolve => { animation.phaseDone = resolve; });
+          scheduleRender(); await done;
+        },
+      });
+      if (moveAnimation === animation) finishMoveAnimation();
+      if (animation.game === game) setStatus("Back at White's component");
+      return;
+    }
+  } catch (error) {
+    if (moveAnimation === animation) finishMoveAnimation();
+    throw error;
+  }
+  if (!animation || moveAnimation !== animation || animation.game !== game) return;
+  animation.path = visibleMovePath(move.from, move.to, viewBounds(camera,.02));
+  animation.started = performance.now(); scheduleRender();
+  await finished;
+}
+
+function drawMoveAnimation() {
+  const animation = moveAnimation;
+  if (!animation || animation.game !== game) return;
+  const elapsed = animation.started === null ? 0 : performance.now()-animation.started;
+  const progress = animation.started === null ? 0 : Math.max(0,(elapsed-(animation.lead??0))/animation.duration);
+  if (!animation.touring && progress >= 1) { drawPiece(...animation.move.to,animation.move.piece); finishMoveAnimation(); return; }
+  const path = animation.path;
+  const point = path ? motionPoint(path,progress) : animation.started === null ? animation.move.from : null;
+  context.save();
+  if (path) {
+    context.strokeStyle = "rgba(255,211,92,.9)"; context.lineWidth = 2.5; context.setLineDash([]);
+    context.beginPath(); context.moveTo(...boardToScreen(path.from[0]+.5,path.from[1]+.5));
+    context.lineTo(...boardToScreen(point[0]+.5,point[1]+.5)); context.stroke();
+  }
+  if (point) drawPiece(...point,animation.move.piece);
+  else {
+    const { from,to } = animation.move;
+    const label = `Offscreen move: ${from.join(", ")} → ${to.join(", ")}`;
+    context.textAlign = "center"; context.font = "700 13px system-ui"; context.lineWidth = 4;
+    context.strokeStyle = "#262421"; context.strokeText(label,viewportSize().width/2,135);
+    context.fillStyle = "#ffe5a0"; context.fillText(label,viewportSize().width/2,135);
+  }
+  context.restore();
+  if (animation.touring && animation.started !== null && elapsed >= (animation.lead??0)+animation.duration+(animation.tail??0)) {
+    if (!animation.phaseComplete) {
+      animation.phaseComplete = true;
+      const done = animation.phaseDone; animation.phaseDone = null; done?.();
+    }
+  } else scheduleRender();
+}
+
+function refreshComponentChoices() {
+  if (!store) return;
+  const selectedKey = componentLineSelect.value;
+  const bounds = viewBounds(camera, .1);
+  const local = [...instructionLines(store.manifest, store.templates), ...linesForComponents(store.loadedComponents(bounds), store.templates)].filter(({ origin, line }) =>
+    origin[0] + line.bounds.maxX >= bounds.minX && origin[0] + line.bounds.minX <= bounds.maxX
+    && origin[1] + line.bounds.maxY >= bounds.minY && origin[1] + line.bounds.minY <= bounds.maxY);
+  if (componentPlayback) local.push(componentPlayback.instance);
+  componentCandidates = [...new Map(local.map((candidate) => [candidate.key, candidate])).values()];
+  componentLineSelect.replaceChildren();
+  for (const candidate of componentCandidates) {
+    const option = document.createElement("option");
+    option.value = candidate.key;
+    const state = store.manifest.states.find((entry) => candidate.component[2] >= entry[2] && candidate.component[2] <= entry[3]);
+    option.textContent = `${state ? `Z${state[1]} · ` : ""}${candidate.binding.label} · ${candidate.origin.join(", ")}`;
+    componentLineSelect.append(option);
+  }
+  if (!componentCandidates.length) {
+    const option = document.createElement("option");
+    option.textContent = "No recorded line in the local view"; option.value = "";
+    componentLineSelect.append(option);
+  } else if (resumeMachine && componentPlayback) componentLineSelect.value = componentPlayback.instance.key;
+  else if (componentCandidates.some(({ key }) => key === selectedKey)) componentLineSelect.value = selectedKey;
+  updatePlaybackUi();
+}
+
+function updatePlaybackUi() {
+  const busy = lineUiBusy || Boolean(moveAnimation) || playbackControls.busy;
+  componentPlayback?.sync();
+  if(componentPlayback?.machine)componentPlayback.whiteIterations=/^[1-9]\d*$/.test(whiteIterations.value.trim()) && Number.isSafeInteger(Number(whiteIterations.value)) ? Number(whiteIterations.value) : null;
+  const choices=componentPlayback?.choices ?? [];
+  const branching=choices.length>1;
+  const choiceKey=branching ? `${componentPlayback.active?.instance.key ?? componentPlayback.instance.key}:${componentPlayback.active?.node ?? componentPlayback.node}` : "";
+  if (lineChoice.dataset.node!==choiceKey) {
+    lineChoice.dataset.node=choiceKey;
+    lineChoice.replaceChildren(new Option("Choose a continuation…",""),...choices.map(move=>new Option(move.edge.branch==="repeat"?"Repeat WHITE state (+1)":move.edge.branch==="continue"?"Continue to next state":move.edge.text,move.edge.id)));
+  }
+  lineChoiceControls.hidden=!branching || Boolean(componentPlayback?.automaticWhiteChoice?.()); lineChoice.disabled=busy;
+  lineInputControls.hidden=!componentPlayback?.needsInput; lineInput.disabled=busy;
+  inputSquareOffset.disabled=busy;
+  const spacing=store?registerGuidesFor(store.manifest)[0]?.spacing ?? 40:40;
+  inputSquareOffset.max=spacing-1;
+  document.querySelector('label[for="input-square-offset"]').textContent=`Square within the S value interval (0–${spacing-1})`;
+  whiteInputControls.hidden=!componentPlayback?.machine || store.manifest.states.find(state=>state[0]===currentStateIndex())?.[6]?.[0]!=="readwhite";
+  playButton.textContent=playbackControls.running?"❚❚ Pause":"▶ Play";
+  playButton.setAttribute("aria-pressed",String(playbackControls.running));
+  playButton.disabled=!playbackControls.running && (busy || !playbackControls.canAdvance());
+  componentLineSelect.disabled = busy || Boolean(resumeMachine) || !componentCandidates.length;
+  demoComponentSelect.disabled = busy || Boolean(resumeMachine);
+  attachLineButton.disabled = busy || Boolean(resumeMachine) || !componentLineSelect.value;
+  machineLineButton.disabled = busy || Boolean(resumeMachine) || !game;
+  demoLineButton.disabled = busy || Boolean(resumeMachine) || !templates.length;
+  incDemoButton.disabled = busy || Boolean(resumeMachine) || !store || !templates.length;
+  previousLineButton.disabled = busy || !componentPlayback || !componentPlayback.steps;
+  nextLineButton.disabled = busy || !componentPlayback || Boolean(componentPlayback.paused) || componentPlayback.complete || (branching && !lineChoice.value && !componentPlayback.automaticWhiteChoice?.());
+  nextStateButton.disabled=busy || !componentPlayback?.machine || Boolean(componentPlayback.paused) || componentPlayback.complete || componentPlayback.needsInput;
+  previousStateButton.disabled=busy || !componentPlayback?.machine || !componentPlayback.steps;
+  detachLineButton.disabled = busy || !componentPlayback;
+  returnGameButton.hidden = !resumeMachine; returnGameButton.disabled = busy;
+  machineSelect.disabled = busy || Boolean(resumeMachine) || !catalog.length;
+  if (game) {
+    undoButton.disabled = busy || !game.history.length;
+    resetButton.disabled = busy || !game.history.length;
+  }
+  if (componentPlayback) {
+    const line = componentPlayback.instance.line;
+    lineProgress.textContent = `${resumeMachine ? "Separate demo" : componentPlayback.machine ? "Machine main line" : "Live line"} · ${line.title} · ${componentPlayback.steps}${!componentPlayback.machine && line.sequenceLength ? `/${line.sequenceLength}` : ""} half-moves${componentPlayback.complete ? componentPlayback.machine ? " · stopped" : " · complete" : componentPlayback.paused ? " · paused" : ""}`;
+    lineExplanation.textContent = lineNotice || componentPlayback.explanation;
+  } else {
+    lineProgress.textContent = resumeMachine ? "Separate demo · line detached" : "No line attached.";
+    lineExplanation.textContent = lineNotice || "The demo leaves your machine position and history untouched. Follow in game requires the designated queens and a restored recorded component.";
+  }
+}
+
+async function focusComponentLine(force = false, edge = null) {
+  const instance = edge?.instance ?? componentPlayback?.instance;
+  if (!instance || (!force && !lineFollow.checked)) return;
+  const frame = componentFrame(instance, edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge, viewportSize());
+  if (!force && frame.key === followedBlock) return;
+  followedBlock = frame.key;
+  await requestCamera(frame.camera);
+}
+
+function drawComponentPlayback() {
+  if (!componentPlayback) return;
+  const instance = componentPlayback.instance;
+  context.save();
+  if (instance.line.passThrough) {
+    const route = instance.line.passThrough;
+    const world = point => point.map((value,axis)=>value+instance.origin[axis]);
+    const path = visibleMovePath(world(route.from),world(route.to),viewBounds(camera,.02));
+    if (path) {
+      context.strokeStyle = "rgba(115,215,232,.7)"; context.lineWidth = 2; context.setLineDash([3,6]);
+      context.beginPath(); context.moveTo(...boardToScreen(path.from[0]+.5,path.from[1]+.5));
+      context.lineTo(...boardToScreen(path.to[0]+.5,path.to[1]+.5)); context.stroke();
+      context.setLineDash([]);
+    }
+  }
+  if (!moveAnimation && !componentPlayback.paused && !componentPlayback.complete && componentPlayback.choices.length) {
+    const choices=componentPlayback.choices;
+    const move=choices.find(move=>move.edge.id===(componentPlayback.automaticWhiteChoice?.() ?? lineChoice.value)) ?? choices[0];
+    const from = boardToScreen(move.from[0] + .5, move.from[1] + .5);
+    const to = boardToScreen(move.to[0] + .5, move.to[1] + .5);
+    context.strokeStyle = "#f3c95c"; context.lineWidth = 3; context.setLineDash([7, 5]);
+    context.beginPath(); context.moveTo(...from); context.lineTo(...to); context.stroke();
+    context.setLineDash([]); context.beginPath(); context.arc(...to, Math.max(5, Math.min(12, camera.scale * .38)), 0, Math.PI * 2); context.stroke();
+  }
+  if (camera.scale >= PIECE_RENDER_SCALE) {
+    context.textAlign = "left"; context.textBaseline = "bottom";
+    context.font = "700 13px system-ui, sans-serif";
+    const labels = ["increment","instruction"].includes(instance.line.entry)
+      ? Object.keys(instance.line.squares).filter(name=>name!=="entrance").map((name) => [name, instance.line.labels?.[name] ?? (name.endsWith("-alpha") ? "α" : name.endsWith("-beta") ? "β" : name.endsWith("-1") ? "1" : name.endsWith("-2") ? "2" : name.replace("-tempo", ""))])
+      : Object.keys(instance.line.squares).filter((name) => !["entrance","exit"].includes(name)).map((name) => [name, instance.line.labels?.[name] ?? ({alpha:"α",beta:"β",gamma:"γ",delta:"δ",epsilon:"ε",zeta:"ζ"})[name] ?? name]);
+    for (const [name, label] of labels) {
+      const square = instance.square(name);
+      const [x, y] = boardToScreen(square[0], square[1] + 1);
+      context.strokeStyle = "rgba(243,201,92,.8)"; context.lineWidth = 1.5;
+      context.strokeRect(x + 1, y + 1, camera.scale - 2, camera.scale - 2);
+      context.strokeStyle = "#262421"; context.lineWidth = 4;
+      context.strokeText(label, x + 2, y - 2);
+      context.fillStyle = "#ffe5a0"; context.fillText(label, x + 2, y - 2);
+    }
+  }
+  context.restore();
 }
 
 function fitPosition() {
@@ -945,6 +1220,7 @@ function updateGameUi(message = null) {
     : game.history.map((move) => `<li>${move.from[0]},${move.from[1]} → ${move.to[0]},${move.to[1]}${move.captured ? " ×" : ""}</li>`).join("");
   moveList.scrollTop = moveList.scrollHeight;
   updateMachineUi();
+  updatePlaybackUi();
   if (message) setStatus(message, true);
 }
 
@@ -1007,6 +1283,8 @@ async function handleCanvasClick(px, py) {
 }
 
 async function handleSquare(x, y) {
+  playbackControls.pause();
+  if (lineUiBusy || moveAnimation) { setStatus("Wait for the move to finish."); return; }
   if (!store || camera.scale < PIECE_RENDER_SCALE) { setStatus("Zoom in until piece symbols appear to select a piece"); return; }
   const piece = await game.pieceAt(x, y);
   if (!selected) {
@@ -1020,6 +1298,8 @@ async function handleSquare(x, y) {
   }
   if (selectedAnalysis) { setStatus("Opponent pieces are shown for analysis only"); return; }
   setStatus("Checking move…");
+  renderHold=true;
+  try {
   const result = await game.move(selected, [x, y]);
   if (result.ok) {
     selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = [];
@@ -1027,9 +1307,38 @@ async function handleSquare(x, y) {
     refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
   }
   updateGameUi(result.message); scheduleRender();
+  if (result.ok) {
+    if (componentPlayback?.machine) await componentPlayback.prepare();
+    const move = game.history.at(-1);
+    await showMoveAnimation({ ...move, edge: componentPlayback?.paused ? null : componentPlayback?.lastEdge }, Boolean(componentPlayback && !componentPlayback.paused));
+    updatePlaybackUi();
+  }
+  } finally {renderHold=false;scheduleRender();updatePlaybackUi();}
+}
+
+function updatePositionControls() {
+  const manifest = store.manifest;
+  let demoOption = machineSelect.querySelector('option[value="component-demo"]');
+  if (manifest.tutorial && !demoOption) {
+    demoOption = document.createElement("option"); demoOption.value = "component-demo";
+    machineSelect.append(demoOption);
+  } else if (!manifest.tutorial) demoOption?.remove();
+  if (manifest.tutorial) demoOption.textContent = manifest.label;
+  machineSelect.value = manifest.id;
+  machinePanel.hidden = Boolean(manifest.tutorial) && manifest.tutorialKind !== "increment";
+  copyControls.hidden = Boolean(manifest.tutorial);
+  copyButton.setAttribute("aria-disabled", String(!canCopyPosition(manifest)));
+  copyStatus.textContent = ""; copyButton.disabled = false;
+  document.querySelector("#piece-count").textContent = manifest.pieceCount.toLocaleString();
+  document.querySelector("#dimensions").textContent = `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
+  landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
 }
 
 async function loadPosition(id) {
+  playbackControls.pause();renderHold=false;
+  finishMoveAnimation(); followedBlock = null;
+  const request = ++lineRequest;
+  viewRequest += 1; componentPlayback = null; resumeMachine = null; componentCandidates = []; lineNotice = "";
   copyControls.hidden = true;
   copyStatus.textContent = "";
   selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
@@ -1037,19 +1346,23 @@ async function loadPosition(id) {
   const response = await fetch(`./data/positions/${id}/manifest.json`);
   if (!response.ok) throw new Error(`Could not load position ${id}`);
   const manifest = await response.json();
+  if (request !== lineRequest) return;
   store = new PositionStore(manifest, templates, `./data/positions/${id}`); game = new SparseGame(store);
-  copyControls.hidden = false;
-  copyButton.setAttribute("aria-disabled", String(!canCopyPosition(manifest)));
-  copyStatus.textContent = "";
-  copyButton.disabled = false;
-  document.querySelector("#piece-count").textContent = manifest.pieceCount.toLocaleString();
-  document.querySelector("#dimensions").textContent = `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
+  updatePositionControls();
   const focus = manifest.markers.whiteQueenStart ?? [(manifest.bounds.minX + manifest.bounds.maxX) / 2,
     (manifest.bounds.minY + manifest.bounds.maxY) / 2];
   camera = { x: focus[0], y: focus[1], scale: 20 }; desiredCamera = { ...camera };
   landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
   updateGameUi();
   await requestCamera(camera);
+  try {
+    const playback = await MachinePlayback.attach(game);
+    if (request !== lineRequest) return;
+    componentPlayback = playback; lineNotice = ""; updatePlaybackUi(); scheduleRender();
+  } catch (error) {
+    if (request !== lineRequest) return;
+    lineNotice = error.message; updatePlaybackUi();
+  }
   refreshLandmarkAttackRays().catch((error) => console.error("Could not resolve landmark attacks", error));
 }
 
@@ -1119,14 +1432,165 @@ landmarkButtons.forEach((button) => {
   };
 });
 undoButton.onclick = () => {
+  playbackControls.pause();
+  if (lineUiBusy || moveAnimation) return;
   if (game.undo()) {
     clearPieceSelection(); updateGameUi("Move undone"); scheduleRender();
     refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
   }
 };
-resetButton.onclick = () => {
+resetButton.onclick = async () => {
+  playbackControls.pause();
+  if (lineUiBusy || moveAnimation) return;
+  finishMoveAnimation(); followedBlock = null;
+  const previousPlayback = componentPlayback;
+  componentPlayback = null; lineNotice = "";
   game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender();
+  if (!resumeMachine) await followMachineLine();
+  else if (previousPlayback) {
+    lineUiBusy = true; updatePlaybackUi();
+    try {
+      componentPlayback = await ComponentPlayback.attach(game,previousPlayback.instance,previousPlayback.initialActors);
+      updatePlaybackUi(); await focusComponentLine(true); scheduleRender();
+    } catch (error) { lineNotice = error.message; }
+    finally { lineUiBusy = false; updatePlaybackUi(); }
+  }
   refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+};
+componentLineSelect.onchange = () => updatePlaybackUi();
+async function followMachineLine() {
+  playbackControls.pause();
+  if (lineUiBusy || resumeMachine) return;
+  const sourceGame = game; const request = ++lineRequest;
+  lineUiBusy = true; lineNotice = "Checking the machine's main-line entry…"; updatePlaybackUi();
+  try {
+    const playback = await MachinePlayback.attach(sourceGame);
+    if (request !== lineRequest || game !== sourceGame) return;
+    componentPlayback = playback; lineNotice = ""; followedBlock = null; clearPieceSelection();
+    await focusComponentLine(true); scheduleRender();
+  } catch (error) { lineNotice = error.message; }
+  finally { lineUiBusy = false; updatePlaybackUi(); }
+}
+machineLineButton.onclick = followMachineLine;
+attachLineButton.onclick = async () => {
+  const candidate = componentCandidates.find(({ key }) => key === componentLineSelect.value);
+  if (!candidate || lineUiBusy) return;
+  const sourceGame = game; const request = ++lineRequest;
+  lineUiBusy = true; lineNotice = "Checking this line's entry conditions…"; updatePlaybackUi();
+  try {
+    if(!sourceGame.store.manifest.tutorial)await MachinePlayback.attach(sourceGame);
+    const snapshot = machineSnapshot(store.manifest, game.history);
+    const playback = await ComponentPlayback.attach(sourceGame, candidate, {
+      stateQueen: snapshot.positions[0], registerQueen: snapshot.positions[candidate.line.registerIndex + 1],
+      clockPawn: clockPawnPosition(store.manifest,game.history),
+    });
+    if (request !== lineRequest || game !== sourceGame) return;
+    componentPlayback = playback; followedBlock = null; lineNotice = ""; clearPieceSelection(); await focusComponentLine(true); scheduleRender();
+  } catch (error) { lineNotice = error.message; }
+  finally { lineUiBusy = false; updatePlaybackUi(); }
+};
+async function openComponentDemo(forceIncrement = false) {
+  playbackControls.pause();
+  if (lineUiBusy || resumeMachine) return;
+  const candidate = componentCandidates.find(({ key }) => key === componentLineSelect.value);
+  const demoBinding = componentLineBindings.find(({ id }) => id === demoComponentSelect.value);
+  const requested=forceIncrement?"increment":demoComponentSelect.value.startsWith("instruction:")?demoComponentSelect.value.slice(12):null;
+  const request = ++lineRequest;
+  lineUiBusy = true; lineNotice = "Opening a separate demonstration…"; updatePlaybackUi();
+  try {
+    const kind=requested ?? (!demoBinding && ["increment","instruction"].includes(candidate?.line.entry) ? candidate.state[6][0] : null);
+    const wanted=["zero","nonzero"].includes(kind)?"jump if zero & decrement":kind;
+    let source = store;
+    if (wanted && !instructionLines(source.manifest, source.templates).some(instance=>instance.state[6][0]===wanted)) {
+      const examples={increment:"small-inc","jump if zero & decrement":"small-dec",readwhite:"small-white-io",readblack:"small-black-io"};
+      const base = `./data/positions/${examples[wanted]}`;
+      const response = await fetch(`${base}/manifest.json`);
+      if (!response.ok) throw new Error("Could not load the example instruction position.");
+      source = new PositionStore(await response.json(), templates, base);
+    }
+    const active = source === store ? machineSnapshot(source.manifest, game.history).stateIndex : source.manifest.startState;
+    const candidates=wanted?instructionLines(source.manifest,source.templates).filter(instance=>instance.state[6][0]===wanted):[];
+    const selected=candidates.find(instance=>instance.state[0]===candidate?.state?.[0]) ?? candidates.find(instance=>instance.state[0]===active) ?? candidates[0];
+    const values=machineSnapshot(source.manifest).registers;
+    if (selected && ["zero","nonzero"].includes(kind)) values[selected.line.registerIndex]=kind==="zero"?0:Math.max(1,values[selected.line.registerIndex]);
+    const demo = wanted ? await createInstructionDemo(source,selected.state[0],values,candidates)
+      : await createGateDemo(templates, demoBinding ?? candidate?.binding);
+    if (request !== lineRequest) return;
+    resumeMachine = { store, game, playback: componentPlayback, camera: { ...desiredCamera } };
+    viewRequest += 1;
+    finishMoveAnimation(); followedBlock = null;
+    store = demo.store; game = demo.game; componentPlayback = demo.playback;
+    selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
+    lineNotice = ""; updatePositionControls(); updateGameUi("Separate component demonstration opened");
+    await focusComponentLine(true); refreshComponentChoices(); scheduleRender();
+    refreshLandmarkAttackRays().catch(console.error);
+  } catch (error) { lineNotice = error.message; }
+  finally { lineUiBusy = false; updatePlaybackUi(); }
+}
+demoLineButton.onclick = () => openComponentDemo();
+incDemoButton.onclick = () => openComponentDemo(true);
+async function stepNextMove() {
+  if (!componentPlayback || lineUiBusy) return;
+  const playback = componentPlayback;
+  lineUiBusy = true; lineNotice = ""; updatePlaybackUi();
+  try {
+    if(!whiteInputControls.hidden && playback.whiteIterations===null)throw new Error("WHITE iterations must be a positive exact integer.");
+    renderHold=true;
+    const result = await playback.next(lineChoiceControls.hidden?null:lineChoice.value || null,playback.needsInput ? {value:lineInput.value.trim(),squareOffset:inputSquareOffset.value} : null);
+    if (!result.ok) lineNotice = result.message;
+    clearPieceSelection(); updateGameUi(result.message); scheduleRender();
+    if (result.ok && !playbackControls.stateJump) await showMoveAnimation(result.move, true);
+    if(!playbackControls.stateJump)refreshLandmarkAttackRays().catch(console.error);
+    return result;
+  } catch (error) { lineNotice = error.message;return {ok:false,message:error.message}; }
+  finally { renderHold=false;lineUiBusy = false; updatePlaybackUi();scheduleRender(); }
+}
+nextLineButton.onclick=()=>playbackControls.next();
+lineChoice.onchange=()=>{lineNotice="";updatePlaybackUi();scheduleRender();};
+whiteIterations.oninput=()=>{lineNotice="";updatePlaybackUi();};
+playButton.onclick=()=>playbackControls.running?playbackControls.pause():playbackControls.play();
+nextStateButton.onclick=async()=>{await playbackControls.nextState();await focusComponentLine(true);refreshLandmarkAttackRays().catch(console.error);};
+previousStateButton.onclick=()=>playbackControls.run(async()=>{
+  if(!componentPlayback?.machine || lineUiBusy)return;
+  const target=componentPlayback.stateBoundaries.filter(boundary=>boundary<game.history.length).at(-1) ?? componentPlayback.baseLength;
+  renderHold=true;
+  try {while(game.history.length>target)if(!componentPlayback.previous())break;
+    clearPieceSelection();updateGameUi("Returned to state entry");
+  } finally {renderHold=false;}
+  await focusComponentLine(true);scheduleRender();refreshLandmarkAttackRays().catch(console.error);
+});
+async function stepPreviousMove() {
+  if (lineUiBusy || moveAnimation || !componentPlayback) return;
+  const move = game.history.at(-1);
+  renderHold=true;
+  if (!componentPlayback.previous()) {renderHold=false;return;}
+  const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
+  lineUiBusy = true;
+  try {
+    lineNotice = ""; clearPieceSelection(); updateGameUi("Playback move undone"); scheduleRender();
+    await showMoveAnimation({ from: move.to, to: move.from, piece: move.piece, edge }, true);
+    refreshLandmarkAttackRays().catch(console.error);
+  } catch (error) { lineNotice = error.message; }
+  finally {renderHold=false;lineUiBusy = false; updatePlaybackUi();scheduleRender(); }
+}
+previousLineButton.onclick=()=>playbackControls.back();
+detachLineButton.onclick = () => {
+  playbackControls.pause();
+  if (lineUiBusy) return;
+  lineRequest += 1; componentPlayback = null; followedBlock = null; lineNotice = ""; updatePlaybackUi(); scheduleRender();
+};
+returnGameButton.onclick = () => {
+  playbackControls.pause();
+  if (lineUiBusy || !resumeMachine) return;
+  lineRequest += 1;
+  const saved = resumeMachine; resumeMachine = null;
+  viewRequest += 1;
+  finishMoveAnimation(); followedBlock = null;
+  store = saved.store; game = saved.game; componentPlayback = saved.playback;
+  lineNotice = ""; selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
+  updatePositionControls(); updateGameUi("Returned to your unchanged machine game");
+  queueCamera(saved.camera); refreshComponentChoices(); scheduleRender();
+  refreshLandmarkAttackRays().catch(console.error);
 };
 copyButton.onclick = async () => {
   if (!store || !game || copyButton.disabled || !canCopyPosition(store.manifest)) return;
@@ -1177,8 +1641,24 @@ valueJumpForm.addEventListener("submit", (event) => {
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
 addEventListener("resize", resize);
 addEventListener("focus", () => requestAnimationFrame(render));
+animateMoves.onchange = () => { if (!animateMoves.checked) { finishMoveAnimation(); updatePlaybackUi(); } };
+lineFollow.onchange = () => {
+  if (!lineFollow.checked && moveAnimation?.touring) { finishMoveAnimation(); updatePlaybackUi(); }
+  if (lineFollow.checked && !moveAnimation) focusComponentLine(true).catch(console.error);
+};
 document.addEventListener("visibilitychange", () => {
+  if(document.hidden)playbackControls.pause();
+  if (document.hidden) finishMoveAnimation();
   if (!document.hidden) requestAnimationFrame(render);
+});
+document.addEventListener("keydown",event=>{
+  const action=keyboardPlaybackAction(event);if(!action || !componentPlayback)return;
+  event.preventDefault();
+  if(action==="toggle")playButton.click();
+  else if(action==="next")nextLineButton.click();
+  else if(action==="back")previousLineButton.click();
+  else if(action==="nextState")nextStateButton.click();
+  else if(action==="previousState")previousStateButton.click();
 });
 
 async function start() {

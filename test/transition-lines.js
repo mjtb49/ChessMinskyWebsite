@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { componentLineBindings, bindComponentLine, ComponentPlayback } from "../dist/component-lines.js";
+import { createGateDemo } from "../dist/component-demo.js";
+import { PositionStore } from "../dist/position-store.js";
+import { SparseGame } from "../dist/game.js";
+
+const { templates }=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+const bindings=componentLineBindings.filter(binding=>binding.source.startsWith("Transitions/") && !binding.id.startsWith("fifty-"));
+
+test("each transition bishop reply newly guards a black pawn attacked by the state queen",async()=>{
+  for(const binding of bindings) for(const repeat of binding.id.startsWith("transition-depart-white-")?[false,true]:[false]) {
+    const {game,playback}=await createGateDemo(templates,binding,[117623871,-117623871]);
+    const pawns=templates[playback.instance.component[1]].pieces.filter(piece=>piece[2]==="pawnsB")
+      .map(([x,y])=>[x+playback.instance.component[2],y+playback.instance.component[3]]);
+    while(!playback.complete) {
+      const move=playback.choices.length>1?playback.choices.find(c=>c.edge.branch===(repeat?"repeat":"continue")):playback.choices[0];
+      if(move.piece==="bishopsB") {
+        let guarded=false;
+        for(const pawn of pawns) {
+          if(await game.validatePattern("queensW",playback.actors.stateQueen,pawn,"pawnsB")
+            && !await game.validatePattern("bishopsB",move.from,pawn,"pawnsB")
+            && await game.validatePattern("bishopsB",move.to,pawn,"pawnsB")) {guarded=true;break;}
+        }
+        assert.equal(guarded,true,`${binding.id}: ${move.edge.id} must answer a new pawn threat`);
+      }
+      const result=await playback.next(move.edge.id);
+      assert.equal(result.ok,true,`${binding.id}: ${result.message}`);
+    }
+    assert.equal(playback.steps,repeat?8:4);
+    assert.equal(game.turn,"W");
+    if(playback.instance.line.passThrough) {
+      const route=playback.instance.line.passThrough;
+      assert.equal(await game.store.firstOccupiedOnSegment(route.from.map((n,i)=>n+playback.instance.origin[i]),
+        route.to.map((n,i)=>n+playback.instance.origin[i])),null,"The merger's other diagonal is an unobstructed through route");
+    }
+  }
+});
+
+test("transition lines attach to real small and universal components without expanding the full board",async(t)=>{
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  for(const id of ["nice-small","universal"]) {
+    const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
+    const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
+    const store=new PositionStore(manifest,templates,root.href.replace(/\/$/,""));
+    let checked=0;
+    for(const binding of bindings) {
+      const part=manifest.overview.components.find(([index])=>templates[index].source===binding.source);
+      if(!part) continue;
+      const game=new SparseGame(store), instance=bindComponentLine([0,...part.slice(0,3)],templates,binding);
+      const queen=instance.square("entrance");
+      assert.equal(await game.pieceAt(...queen),null);
+      game.removed.add(manifest.markers.whiteQueenStart.join(","));
+      game.dynamic.set(queen.join(","),"queensW");
+      const before=game.snapshot();
+      const playback=await ComponentPlayback.attach(game,instance,{stateQueen:queen});
+      for(let i=0;i<4;i++) assert.equal((await playback.next(playback.choices[0].edge.id)).ok,true,`${id}: ${binding.id}`);
+      for(const register of manifest.markers.registerQueens) assert.equal(await game.pieceAt(...register),"queensB");
+      for(let i=0;i<4;i++) assert.equal(playback.previous(),true);
+      assert.deepEqual(game.snapshot(),before);
+      checked++;
+    }
+    assert.ok(checked>=4,`${id} must exercise several real transition components`);
+    if(id==="universal") assert.ok(store.chunkCache.size<Object.keys(manifest.chunks).length/2);
+  }
+});

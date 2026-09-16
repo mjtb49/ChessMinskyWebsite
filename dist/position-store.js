@@ -360,6 +360,12 @@ export class PositionStore {
 
   visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000) {
     const result = [];
+    // Moved/restored pieces must not disappear behind a dense static draw limit.
+    for (const [key,piece] of dynamic) {
+      const [x,y]=key.split(",").map(Number);
+      if(x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY)result.push([x,y,piece]);
+      if(result.length>=limit)return {pieces:result,truncated:true};
+    }
     const components = this.loadedComponents(bounds);
     for (const component of components) {
       const template = this.templates[component[1]];
@@ -406,10 +412,6 @@ export class PositionStore {
           if (result.length >= limit) return { pieces: result, truncated: true };
         }
       }
-    }
-    for (const [key, piece] of dynamic) {
-      const [x, y] = key.split(",").map(Number);
-      if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY) result.push([x, y, piece]);
     }
     return { pieces: result, truncated: false };
   }

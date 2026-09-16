@@ -1,0 +1,185 @@
+import { incrementLines, registerDestination, validateRegisterEntry } from "./inc-line.js";
+import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
+import { valueAtCoordinate } from "./guide-math.js";
+
+const cache = new WeakMap();
+const DELAY = "State Blocks/Gate Bottom to Top.txt";
+// Only linear-size semantic components participate in discovery. No pipe atoms,
+// occupancy queries, or hypothetical input destinations are enumerated here.
+export function instructionLines(manifest, templates) {
+  const old = cache.get(manifest);
+  if (old?.templates === templates) return old.lines;
+  const byState = new Map();
+  for (const [tpl,x,y,states] of manifest.overview?.components ?? []) {
+    for (const state of states ?? []) {
+      if (!byState.has(state)) byState.set(state,[]);
+      byState.get(state).push([0,tpl,x,y]);
+    }
+  }
+  const lines = [...incrementLines(manifest,templates)];
+  for (const state of manifest.states ?? []) {
+    const kind = state[6]?.[0];
+    if (!["jump if zero & decrement","readblack"].includes(kind)) continue;
+    const parts = byState.get(state[0]) ?? [];
+    const source = name => parts.find(p=>templates[p[1]].source===name);
+    const stem = kind==="readblack" ? "Black Input" : "JZDEC";
+    const top=source(`State Caps/${stem} State Top.txt`), middle=source(`Misc/${stem} State Middle.txt`), bottom=source(`State Caps/${stem} State Bottom.txt`);
+    const core=source(kind==="readblack" ? "State Blocks/Black input gate.txt" : "State Blocks/JZ.txt");
+    if (!top || !middle || !bottom || !core) continue;
+    const delays=parts.filter(p=>templates[p[1]].source===DELAY).sort((a,b)=>a[3]-b[3]);
+    for (const branch of kind==="readblack" ? [null] : ["zero","nonzero"]) {
+      lines.push(build(manifest,templates,state,top,middle,bottom,core,delays,branch));
+    }
+  }
+  cache.set(manifest,{templates,lines});
+  return lines;
+}
+
+function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
+  const origin=top.slice(2), squares={}, blocks={}, sequence=[];
+  const registerIndex=branch===null ? 0 : state[6][1], name=`R${registerIndex+1}`;
+  const actors={stateQueen:{piece:"queensW",external:true},registerQueen:{piece:"queensB",external:true}};
+  const put=(id,p,[x,y])=>(squares[id]=[p[2]+x-origin[0],p[3]+y-origin[1]],id);
+  const block=(id,p,[a,b,c,d])=>blocks[id]={minX:p[2]+a-origin[0],maxX:p[2]+b-origin[0],minY:p[3]+c-origin[1],maxY:p[3]+d-origin[1]};
+  const move=(actor,to,text,id)=>sequence.push({actor,to,text,block:id,phase:id});
+  const gate=(id,p,q1,q2,b,a,camera=id)=>{
+    block(camera,p,[Math.min(q1[0],q2[0])-4,Math.max(q1[0],q2[0])+4,Math.min(q1[1],q2[1])-8,Math.max(q1[1],q2[1])+8]);
+    actors[id]={piece:"bishopsB",start:put(`${id}-beta`,p,b)};
+    move("stateQueen",put(`${id}-1`,p,q1),"Enter the gate and threaten its first critical pawn.",camera);
+    move(id,put(`${id}-alpha`,p,a),"Black defends the critical pawn and opens the crossing.",camera);
+    move("stateQueen",put(`${id}-2`,p,q2),"Cross the gate and threaten its second critical pawn.",camera);
+    move(id,`${id}-beta`,"Black restores the local bishop.",camera);
+  };
+  const tempo=(id,p,q,ray,text)=>{
+    const camera=sequence.at(-1).block;
+    const point=put(id,p,q), bounds=blocks[camera], local=squares[point];
+    bounds.minX=Math.min(bounds.minX,local[0]-2);bounds.maxX=Math.max(bounds.maxX,local[0]+2);
+    bounds.minY=Math.min(bounds.minY,local[1]-2);bounds.maxY=Math.max(bounds.maxY,local[1]+2);
+    move("stateQueen",point,text,camera);
+    move("registerQueen",{ray,horizontal:["S","JB","B","R"].includes(ray)},`Move the ${name} queen onto ${ray=== "C" ? `C${registerIndex+1}` : ray=== "R" ? name : ray} to guard the critical crossing.`,camera);
+  };
+  const delay=(p,i)=>{
+    gate(`delay-${i}-lower`,p,[22,21],[8,21],[14,21],[18,17],`delay-${i}`);
+    gate(`delay-${i}-upper`,p,[8,37],[22,37],[16,37],[12,33],`delay-${i}`);
+    block(`delay-${i}`,p,[0,29,0,51]);
+  };
+  if (branch===null) {
+    put("entrance",top,[110,51]);
+    gate("entry-upper",top,[110,37],[96,37],[102,37],[106,33],"entry");
+    gate("entry-lower",top,[96,21],[110,21],[104,21],[100,17],"entry");
+    block("entry",top,[88,114,10,51]);
+    gate("input-entry",core,[22,110],[8,110],[14,110],[18,106],"input");
+    gate("input-upper",core,[8,92],[22,92],[16,92],[12,88],"input");
+    tempo("S-entry",core,[22,82],"S","Threaten the S crossing: Black brings the R1 queen onto S.");
+    move("stateQueen",put("4",core,[26,82]),"Approach the black input gate.","input");
+    move("registerQueen",put("X",core,[32,50]),"Black moves the input queen from S to X.","input");
+    gate("input-middle",core,[26,68],[8,68],[18,68],[22,64],"input");
+    gate("input-lower",core,[8,52],[26,52],[16,52],[12,48],"input");
+    move("stateQueen",put("9",core,[30,48]),"Threaten the input queen on X. Black must choose its new value by retreating along S.","input");
+    move("registerQueen",{input:"black"},"Choose a nonnegative Black input. Move the queen from X to the corresponding square on S.","input");
+    gate("input-final",core,[30,36],[12,36],[22,36],[26,32],"input");
+    gate("input-exit",core,[12,20],[22,20],[16,20],[14,18],"input");
+    block("input",core,[0,42,0,125]);
+    gate("down",middle,[110,21],[96,21],[102,21],[106,17]);
+    gate("bottom-first",bottom,[96,50],[78,50],[88,50],[92,46],"bottom");
+    gate("bottom-second",bottom,[78,34],[60,34],[70,34],[74,30],"bottom");
+    gate("bottom-third",bottom,[60,16],[42,16],[52,16],[56,12],"bottom");
+    tempo("R-return",bottom,[8,50],"R","Turn onto the return pipe. Black transfers the chosen input from S to R1.");
+    block("bottom",bottom,[4,100,8,64]);
+    delays.forEach(delay);
+    gate("up",middle,[8,21],[22,21],[16,21],[12,17]);
+    gate("exit-lower",top,[22,21],[8,21],[14,21],[18,17],"exit");
+    gate("exit-upper",top,[8,37],[22,37],[16,37],[12,33],"exit");
+    block("exit",top,[4,26,10,51]);
+  } else {
+    const zero=branch==="zero";
+    put("entrance",top,[198,58]);
+    gate("entry-upper",top,[198,44],[184,44],[190,44],[194,40],"entry");
+    gate("entry-lower",top,[184,28],[198,28],[192,28],[188,24],"entry");
+    block("entry",top,[176,202,14,58]);
+    gate("jz-entry",core,[66,80],[48,80],[58,80],[62,76],"jz");
+    gate("dual",core,[48,64],zero?[70,64]:[34,64],zero?[64,64]:[40,64],zero?[56,56]:[51,53],"jz");
+    tempo("branch-tempo",core,zero?[74,60]:[30,60],zero?"JB":"JA",`The register is ${zero?"zero":"positive"}: follow the ${zero?"JB (zero)":"JA (decrement)"} route.`);
+    gate("jz-lower",core,zero?[74,42]:[30,42],zero?[56,42]:[48,42],zero?[66,42]:[38,42],zero?[70,38]:[34,38],"jz");
+    gate("jz-exit",core,zero?[56,24]:[48,24],zero?[66,24]:[22,24],zero?[60,24]:[36,24],zero?[58,22]:[42,18],"jz");
+    block("jz",core,[0,89,0,95]);
+    if (zero) {
+      gate("down-zero",middle,[198,21],[184,21],[190,21],[194,17]);
+      for (const [i,x,y] of [[0,184,64],[1,202,48],[2,220,32],[3,238,16]])
+        gate(`bottom-zero-${i}`,bottom,[x,y],[x+18,y],[x+8,y],[x+4,y-4],"bottom-zero");
+      tempo("R-return",bottom,[272,32],"R","Finish the long U-turn. Black returns JB → Ri without changing the zero register.");
+      block("bottom-zero",bottom,[180,276,8,78]);
+      delays.filter(p=>p[2]>middle[2]+200).forEach(delay);
+      gate("up-zero",middle,[272,21],[286,21],[280,21],[276,17]);
+      gate("exit-lower",top,[286,28],[272,28],[278,28],[282,24],"exit");
+      gate("exit-upper",top,[272,44],[286,44],[280,44],[276,40],"exit");
+      block("exit",top,[268,290,14,58]);
+    } else {
+      gate("down-right",middle,[154,21],[140,21],[146,21],[150,17]);
+      gate("bottom-right",bottom,[140,16],[122,16],[132,16],[136,12]);
+      tempo("C-tempo",bottom,[96,42],"C","Turn upwards. Black moves JA → Ci.");
+      gate("up-right",middle,[96,21],[110,21],[104,21],[100,17]);
+      gate("top-turn",top,[110,44],[92,44],[102,44],[106,40]);
+      tempo("B-tempo",top,[66,18],"B","Turn downwards. Black moves Ci → B.");
+      gate("down-left",middle,[66,21],[52,21],[58,21],[62,17]);
+      gate("bottom-left",bottom,[52,16],[34,16],[44,16],[48,12]);
+      tempo("R-return",bottom,[8,42],"R","Turn upwards. Black moves B → Ri, decrementing the register by one.");
+      delays.filter(p=>p[2]<middle[2]+100).forEach(delay);
+      gate("up-left",middle,[8,21],[22,21],[16,21],[12,17]);
+      gate("exit-lower",top,[22,28],[8,28],[14,28],[18,24],"exit");
+      gate("exit-upper",top,[8,44],[22,44],[16,44],[12,40],"exit");
+      block("exit",top,[4,26,14,58]);
+    }
+  }
+  const id=branch===null ? "black-input-traversal" : `jzdec-${branch}-traversal`;
+  const nodes=Object.fromEntries(sequence.map((edge,i)=>[`step-${i}`,{edges:[{...edge,id:`${id}-${i}`,next:i+1===sequence.length?"complete":`step-${i+1}`}]}]));
+  nodes.complete={edges:[],text:branch===null ? "Black input is on R1. All local bishops are restored; continue to the next state." : `${name} ${branch==="zero"?"remains zero":"has decreased by one"}. All local bishops are restored; continue along the matching transition.`};
+  const line={id,title:branch===null ? "BLACK input" : `JZDEC ${name} · ${branch}`,entry:"instruction",registerIndex,branch,firstSquare:"entry-upper-1",squares,blocks,actors,nodes,start:"step-0",sequenceLength:sequence.length,
+    labels:branch===null ? {"input-upper-1":"1","input-upper-2":"2","S-entry":"3","input-middle-1":"5","input-middle-2":"6","input-lower-1":"7","input-lower-2":"8","input-final-1":"10","input-final-2":"11"}
+      : {"dual-1":"1","dual-2":branch==="zero"?"2′":"2","branch-tempo":branch==="zero"?"3′":"3","jz-lower-1":branch==="zero"?"4′":"4","jz-lower-2":branch==="zero"?"5′":"5"},
+    bounds:{minX:0,maxX:templates[top[1]].width-1,minY:bottom[3]-origin[1],maxY:templates[top[1]].height-1}};
+  return {key:`${id}:${state[0]}:${origin}`,component:top,origin,manifest,state,line,binding:{id,source:templates[top[1]].source,label:`Complete ${line.title} traversal`,line},square(name){
+    const point=squares[name]; if (!point) throw new Error(`Unknown instruction square ${name}.`);
+    const world=point.map((n,i)=>n+origin[i]); if (!world.every(Number.isSafeInteger)) throw new Error("Instruction coordinates are outside the exact integer range."); return world;
+  }};
+}
+
+export function validateInstructionEntry(instance,actors,history) {
+  validateRegisterEntry(instance,actors,history);
+  if (!instance.line.branch) return;
+  const value=machineSnapshot(instance.manifest,history).registers[instance.line.registerIndex];
+  if ((value===0)!==(instance.line.branch==="zero")) throw new Error("Choose the JZDEC continuation matching the active register's value.");
+  const guide=registerGuidesFor(instance.manifest)[instance.line.registerIndex];
+  let to=actors.registerQueen;
+  for (const ray of instance.line.branch==="zero" ? ["JB","R"] : ["JA","C","B","R"]) to=registerDestination(instance,to,ray,["JB","B","R"].includes(ray));
+  const expected=actors.registerQueen.map((n,i)=>n-(value===0?0:guide.spacing*guide.ray[i+2]));
+  if (to.some((n,i)=>n!==expected[i])) throw new Error("This position's diagonals do not implement the recorded decrement.");
+}
+
+// A canonical, lazily computed S square preserves the original within-value
+// R1 residue. It avoids changing what residue the register queen encodes.
+export function blackInputDestination(instance,value) {
+  let squareOffset=null;
+  if(value && typeof value==="object")({value,squareOffset}=value);
+  if (typeof value === "string" && !/^\d+$/.test(value.trim())) throw new Error("Black input must be a nonnegative exact integer.");
+  value=Number(value);
+  if (!Number.isSafeInteger(value) || value<0) throw new Error("Black input must be a nonnegative exact integer.");
+  const guide=registerGuidesFor(instance.manifest)[0];
+  const start=instance.manifest.markers.registerQueens[0];
+  const t=(start[1]-guide.base[1])/guide.ray[3];
+  const residue=squareOffset===null || squareOffset===undefined ? ((t%guide.spacing)+guide.spacing)%guide.spacing : Number(squareOffset);
+  if(!Number.isSafeInteger(residue) || residue<0 || residue>=guide.spacing)throw new Error(`Choose an S-square offset from 0 to ${guide.spacing-1}.`);
+  const r=guide.base.map((n,i)=>n+(value*guide.spacing+residue)*guide.ray[i+2]);
+  if (!r.every(Number.isSafeInteger)) throw new Error("Black input coordinates are outside the exact integer range.");
+  return registerDestination(instance,r,"S");
+}
+
+export function isBlackInputSquare(instance,point) {
+  const ray=instance.manifest.registerRays.S?.[0];
+  const t=ray && (point[0]-ray[0])/ray[2];
+  if (!Number.isSafeInteger(t) || t<=0 || point[1]!==ray[1]+t*ray[3]) return false;
+  try {
+    const r=registerDestination(instance,point,"R",true),guide=registerGuidesFor(instance.manifest)[0];
+    return valueAtCoordinate(guide.base,guide.ray.slice(2,4),guide.spacing,...r,guide.continuous)!==null;
+  } catch { return false; }
+}

@@ -732,7 +732,10 @@ export class StateMachineBuilder {
   }
 
   placeOutlyingParts() {
-    if (this.fiftyMoveRule) this.addPiece(this.p.WHITE_PAWN.make(this.maxX, this.maxY));
+    if (this.fiftyMoveRule) {
+      this.clockPawnStart = [this.maxX,this.maxY];
+      this.addPiece(this.p.WHITE_PAWN.make(...this.clockPawnStart));
+    }
     const machineBottom = this.minY + 1;
     const barrierTopY = machineBottom - DIAGONAL_HEIGHT + 1;
     const barrierTop = new ChessRay(E, [this.minX, barrierTopY]);
@@ -839,6 +842,7 @@ export class StateMachineBuilder {
       fiftyMoveRule: this.fiftyMoveRule,
       markers: {
         whiteQueenStart: this.whiteQueenStartPos,
+        clockPawnStart: this.clockPawnStart ?? null,
         registerQueens: this.blackQueenStartPositions,
         registerSquares: this.smallRegisterValueSquares,
         registerSquaresByRegister: this.registerValueSquares,

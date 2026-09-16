@@ -137,7 +137,8 @@ Attribution and licensing are recorded in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY
 The viewer also contains a sparse game layer. The generated position remains immutable;
 only removed starting squares and moved pieces are stored, along with a short undo history.
 It validates ordinary pawn, knight, bishop, rook, queen, and king moves, captures, sliding
-paths, turns, and pawn first-move double steps. Victory is by capturing the opposing king;
+paths, and turns. Pawns always advance one square, including on their first move;
+diagonal captures are unchanged. Victory is by capturing the opposing king;
 check and checkmate are deliberately not enforced, avoiding a global mate search.
 Selecting a piece of either color highlights its legal destinations and sliding rays within
 the visible field, but piece selection is enabled only once actual piece symbols replace the
@@ -153,6 +154,150 @@ diagonal families receive a separate gold highlight. Positions generated with th
 components expose a 100-halfmove clock and automatically end in a draw when it expires;
 positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
+
+### Machine main-line playback
+
+The sidebar's primary playback bar offers **Play/Pause**, previous/next move,
+previous/next state entry, and speeds from 0.5× to 8×. Left/Right arrows step moves,
+Up/Down step state entries, and Space toggles autoplay (except while editing a field).
+State stepping skips intermediate animations and ends at the next state entrance;
+a repeat of the same WHITE state counts as another entry. Previous state returns to
+the current visit's entrance, or the preceding entrance when already at a boundary.
+Autoplay pauses for BLACK input, unsupported continuations, or a main-line deviation.
+
+**Debugging tools & component demos** is collapsed by default. Select a nearby gate or
+complete instruction and use **Separate demo**, or use **INC demo** to demonstrate an
+INC state even if none is currently visible (falling back to the small example when
+the current machine has no INC). Your machine, moves, clock, and camera are retained;
+**Return to machine game** restores them without resetting the position. Clipboard
+export is hidden in demos; the INC demo keeps the abstract machine panel visible.
+The **Demo component** selector opens full INC, both JZDEC branches, WHITE increments,
+and BLACK input traversals, as well as local gates, U-turns, and transition components.
+Instruction demos use a matching state in the chosen machine or a small example if
+that instruction is absent. The zero/decrement demo choices initialize the active
+register to zero or a positive value; they never relocate pieces in your live game.
+
+Full machines automatically attach **Machine main line** when their initial continuation
+is recorded. Press **Next** immediately: no queen relocation or preliminary move is needed.
+**Follow machine** reattaches only after verifying the complete history against the
+recorded main line. Detaching and reattaching cannot bypass an unrecorded deviation.
+Playback prepares one local successor at a time and continues across the instruction,
+state departure, transition turns/mergers, destination arrival, and next clock gate.
+There are no added connector moves or invented Black replies. Straight-through mergers
+and ordinary crossings are passed in a single queen move to the next forcing component.
+**Previous** and ordinary Undo work across chapter boundaries; Reset restores ready-to-step
+machine playback (and restores the current recorded demo at its actual entry).
+
+**Next** and **Previous** step individual half-moves through `Q1, Bα, Q2, Bβ`.
+Gold dashed previews indicate the next move, and labelled squares correspond to the
+draft's gate notation. **Follow camera** centers the active component and leaves the
+camera alone until playback enters a different block. The four-halfmove gate line
+ends with the bishop restored and the state queen on
+square 2, ready to continue down its outgoing pipe. No following component is
+automatically played by an isolated local demo; **Follow machine** joins supported chapters.
+
+An INC traversal joins the top cap, four middle-wall passages, two bottom U-turns,
+the top U-turn, and the final exit gates. Where present, its clock-delay gates are
+included. It records 52 half-moves without delays or 76 with the three existing
+delay components. The active register queen follows `Ri -> B -> R'i -> A -> Ri`;
+destinations are exact diagonal/corridor intersections, not assignments or teleports.
+This preserves R1's within-value residue and increases the encoded register by one.
+All local bishops return to their starting squares and the other registers stay put.
+The isolated INC line starts at the top-cap entrance and ends at its exit; machine
+playback joins it to the separate 50-move gate and transition to the next state.
+Register-queen replies return to the current local
+component after the camera tour described below. The INC sandbox uses the chosen machine's geometry and initial input,
+fetching only needed chunks, with four private immutable landmark starting positions.
+
+JZDEC selects its continuation from the active register's value at instruction entry.
+The zero route is `Ri -> JB -> Ri` and leaves the register unchanged. The positive
+route is `Ri -> JA -> Ci -> B -> Ri` and subtracts one, preserving R1's within-value
+residue. Both restore their local bishops. Without delay components these contain
+60 and 68 half-moves respectively; with the construction's delays both contain 76.
+
+WHITE reuses the increment core. **WHITE iterations** chooses how many increments
+to perform during this visit, including the first increment, before continuing.
+The repeat/continue decision is automatic in full-machine playback; isolated local
+demos still expose explicit branch choices for debugging.
+Repeating follows the horizontal corridor into the same state's entrance and its
+50-move gate, when present. Each traversal adds one, and a new visit starts its
+iteration count afresh. An isolated full WHITE demo covers one increment; the
+local WHITE departure demo exposes its repeat/continue branches.
+
+BLACK follows `R1 -> S -> X`, then waits for a nonnegative integer in the input field.
+Next moves its queen `X -> S` at the chosen value, then later `S -> R1` as the state
+queen traverses the remaining gates. The destination is computed directly, including
+the selected within-value square offset (0–39 on S), and every move still goes
+through chess legality checks. Legacy scalar input calls preserve the R1 residue.
+Inputs must fit the exact coordinate range; e.g. 117,623,871 is supported without
+enumerating intervening squares. Its core contains 68 half-moves without the delay
+component or 76 with it. Undo allows revising the input before leaving X.
+
+As you explore, nearby gates and complete instructions appear in the selector.
+**Follow this component** attaches the recorded line to that actual instance only if the
+state queen approaches from the appropriate side, White is to move, and the gadget is in its required
+entry configuration. Failed attachment does not change the game. Manually playing a
+recorded move advances the tutorial; another legal move pauses it. Undo the deviation
+to resume, or **Detach** to continue freely. Playback Previous cannot undo moves made
+before attachment; ordinary Undo remains available.
+
+**Animate moves** enables brief piece motion for Next, Previous, and normal board moves.
+Long paths are clipped to the viewport; animation never enumerates intervening squares
+or loads pieces along the path. With **Follow camera** enabled, an offscreen Black queen
+move temporarily centers its starting square, shows its departure, centers its destination,
+shows its arrival, then returns to White's component (or White's queen when no line is
+attached). Only those local endpoint views are loaded, never the intervening board.
+The designated 50-move-prevention pawn also gets a local camera visit showing its
+single-square advance before returning to White. Default movement animations last
+220 ms; playback speed scales movement and camera-tour timings together.
+Turning off animation or camera follow cancels a tour and restores White's view.
+Other offscreen moves display a brief coordinate caption.
+Animations also respect the system's reduced-motion preference and finish when the tab
+is hidden.
+
+Move commits are held offscreen until their animation is staged, preventing a flash
+at the destination. View changes retain loaded local chunks, and moved/restored
+pieces take priority over static pieces when a dense view reaches its drawing limit.
+
+Recorded local lines cover all four gates inside `Misc/INC State Middle.txt`
+(also used for WHITE states), both bottom U-turns, the top U-turn, and the INC entrance,
+as well as full INC core traversals for all three registers. Isolated U-turn demos
+contain five half-moves and the entrance contains nine; these end with Black to move,
+before the outside register-queen reply supplied by the full INC traversal.
+Transition-block local demos also cover both mirrored 90-degree turns, the turning
+routes of both mergers, non-WHITE left/right state departures, and left/right arrivals
+in one-sided and two-sided state-entrance blocks. They each contain four half-moves and
+restore the local bishop. Names describe the queen's state flow: legacy `Transition
+Entrance` templates **leave a state**, and `Transition Exit` templates **enter a state**.
+Merger demos show their other, straight-through diagonal in dotted cyan. It has no local
+stopping square or bishop reply; a joined transition must carry that single queen move
+through to the next forcing component. Plain diagonal crossings likewise have no local
+stop. Machine playback also joins WHITE's repeat corridor and diagonal state departures.
+
+The ordinary 50-move gate contains 12 half-moves, including the outside white clock
+pawn advancing exactly one square after Bα. Every local bishop is restored. The START
+template already has White's queen on square 1 and the upper/right bishops on α/γ:
+its initial line is the remaining eight half-moves, starting with Q2. Later visits to
+that same component use the ordinary sequence and its restored sparse bishop configuration.
+The outside pawn's location is tracked through game history; it is never reset or teleported.
+New exports include `markers.clockPawnStart`; the viewer has explicit compatibility
+coordinates for the unchanged bundled manifests, so no board scan is needed.
+Side lines and winning/drawing continuations are not recorded yet. Reaching HALT
+stops playback explicitly without pretending that White has already captured a king.
+
+Authoring is in `dist/component-lines.js`: gadget-local named squares, semantic actors,
+and directed variation nodes are shared by template bindings with local offsets.
+Gate instances are discovered in locally loaded chunks. `dist/inc-line.js` binds INC
+traversals from the linear-size component overview once per manifest and caches them;
+it never enumerates pipe atoms or expands the board. `dist/instruction-lines.js` does
+the same for JZDEC and BLACK, using constant-size authored sequences per state and
+algebraic input destinations. Every playback move goes through
+`SparseGame.move()` and its ordinary undo
+history. `dist/component-demo.js` constructs the small in-memory sandbox, without
+generating machine manifests or expanding pipes. `dist/machine-line.js` indexes semantic
+state/connection metadata and attaches only the next local continuation. INC, JZDEC,
+BLACK, and WHITE are recorded; HALT/winning continuations still need recording.
+Playback stops with an explicit explanation at HALT rather than skipping it.
 
 Use **Copy position to clipboard** below the Undo and Reset buttons to export the current
 piece placement, including moves and captures, in the builder's Naviary text format. The

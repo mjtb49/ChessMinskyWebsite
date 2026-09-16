@@ -33,11 +33,27 @@ async function playKnightClock(game, count) {
   return positions;
 }
 
-test("an unmoved pawn may advance two clear squares only once", async () => {
+test("both colors of pawn advance only one square, including on their first move", async () => {
   const game = gameWith([["0,0", "pawnsW"], ["8,8", "pawnsB"]]);
-  assert.equal((await game.move([0, 0], [0, 2])).ok, true);
+  assert.equal((await game.move([0, 0], [0, 2])).ok, false);
+  assert.equal(game.history.length, 0);
+  assert.equal((await game.move([0, 0], [0, 1])).ok, true);
+  assert.equal((await game.move([8, 8], [8, 6])).ok, false);
   assert.equal((await game.move([8, 8], [8, 7])).ok, true);
-  assert.equal((await game.move([0, 2], [0, 4])).ok, false);
+  assert.equal((await game.move([0, 1], [0, 3])).ok, false);
+  assert.equal((await game.move([0, 1], [0, 2])).ok, true);
+});
+
+test("pawn highlighting excludes double steps and retains diagonal captures", async () => {
+  const game = gameWith([["0,0", "pawnsW"], ["1,1", "pawnsB"], ["8,8", "pawnsB"], ["7,7", "pawnsW"]]);
+  const bounds = game.store.manifest.bounds;
+  for (const [from, expected] of [[[0, 0], ["0,1", "1,1"]], [[8, 8], ["7,7", "8,7"]]]) {
+    const moves = await game.legalMovesInBounds(from, bounds, { analysis: true });
+    assert.deepEqual(moves.map(({ x, y }) => `${x},${y}`).sort(), expected);
+    assert.equal(moves.find((move) => move.x !== from[0]).capture, true);
+  }
+  assert.equal((await game.move([0, 0], [1, 1])).ok, true);
+  assert.equal((await game.move([8, 8], [7, 7])).ok, true);
 });
 
 test("a sliding piece cannot pass through an occupied square", async () => {

@@ -88,6 +88,57 @@
           <button type="submit">Go</button>
         </div>
       </form>
+      <section class="component-playback" aria-label="Component main-line playback">
+        <div class="history-heading">Machine playback</div>
+        <div class="playback-bar" role="toolbar" aria-label="Machine playback controls">
+          <button id="line-previous" type="button" disabled title="Previous move (Left arrow)">← Move</button>
+          <button id="line-play" type="button" disabled aria-pressed="false">▶ Play</button>
+          <button id="line-next" type="button" disabled title="Next move (Right arrow)">Move →</button>
+        </div>
+        <div class="playback-actions">
+          <button id="state-previous" type="button" disabled title="Previous state entry (Up arrow)">← State</button>
+          <button id="state-next" type="button" disabled title="Next state entry (Down arrow)">State →</button>
+        </div>
+        <label class="playback-speed" for="playback-speed">Speed
+          <select id="playback-speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        </label>
+        <p id="line-progress" class="playback-progress" role="status" aria-live="polite">No line attached.</p>
+        <p id="line-explanation" class="playback-note">The demo leaves your machine position and history untouched.</p>
+        <div id="white-input-controls" class="playback-input" hidden>
+          <label for="white-iterations">WHITE iterations (including this first increment)</label>
+          <input id="white-iterations" type="text" inputmode="numeric" value="1" autocomplete="off">
+          <p class="playback-note">Perform this many increments, then leave the WHITE state. Each new WHITE visit starts again at iteration 1.</p>
+        </div>
+        <div id="line-choice-controls" class="playback-input" hidden>
+          <label for="line-choice">Recorded continuation</label>
+          <select id="line-choice"><option value="">Choose a continuation…</option></select>
+        </div>
+        <div id="line-input-controls" class="playback-input" hidden>
+          <label for="line-input">Black input (nonnegative integer)</label>
+          <input id="line-input" type="text" inputmode="numeric" value="0" autocomplete="off">
+          <label for="input-square-offset">Square within the S value interval (0–39)</label>
+          <input id="input-square-offset" type="number" min="0" max="39" value="0">
+          <p class="playback-note">Computed directly on S; no intervening squares are loaded. Next moves the queen, then returns through the rest of the instruction.</p>
+        </div>
+        <div class="playback-options">
+          <label><input id="line-follow" type="checkbox" checked> Follow camera</label>
+          <label><input id="animate-moves" type="checkbox" checked> Animate moves</label>
+        </div>
+        <p class="playback-note">←/→ step moves · ↑/↓ step state entries · Space plays/pauses. Playback stops on an unrecorded deviation.</p>
+        <details id="playback-debug">
+          <summary>Debugging tools &amp; component demos</summary>
+          <select id="component-line" aria-label="Nearby recorded main line" disabled><option>No recorded line in the local view</option></select>
+          <select id="demo-component" aria-label="Demo component"><option value="">Selected nearby line (or downward gate)</option></select>
+          <div class="playback-actions">
+            <button id="machine-line" type="button" disabled>Follow machine</button>
+            <button id="attach-line" type="button" disabled>Follow this component</button>
+            <button id="demo-line" type="button" disabled>Separate demo</button>
+            <button id="inc-demo" type="button" disabled>INC demo</button>
+            <button id="detach-line" type="button" disabled>Detach</button>
+          </div>
+        </details>
+        <button id="return-game" type="button" hidden>Return to machine game</button>
+      </section>
       <div class="history-heading"><span>Move history</span><b id="move-count">0</b></div>
       <ol id="move-list" class="move-list"><li class="empty">Select a piece to begin.</li></ol>
       <div class="history-actions">
@@ -98,7 +149,7 @@
         <button id="copy-position" type="button" aria-describedby="copy-status">Copy position to clipboard</button>
         <p id="copy-status" role="status" aria-live="polite"></p>
       </div>
-      <p class="rules-note">Faint colored rays show the four machine queens’ attacks by default; green rays show the selected side on move and blue rays show opponent analysis. Click a visible named diagonal or state pipe to select it. At piece scale, construction diagonals highlight squares while move rays remain lines. Victory is by king capture; check and checkmate are not enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
+      <p class="rules-note">Faint colored rays show the four machine queens’ attacks by default; green rays show the selected side on move and blue rays show opponent analysis. Click a visible named diagonal or state pipe to select it. At piece scale, construction diagonals highlight squares while move rays remain lines. Pawns always advance one square, including their first move. Victory is by king capture; check and checkmate are not enforced · the 50-move rule is enabled only where its construction is present · no castling, en passant, promotion, or repetition tracking.</p>
     </aside>
 
     <section class="viewport-tools panel" aria-label="Viewport controls">

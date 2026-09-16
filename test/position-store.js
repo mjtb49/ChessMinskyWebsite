@@ -54,3 +54,12 @@ test("cache eviction preserves chunks pinned by the visible field", () => {
   assert.equal(store.chunkCache.has("0,0"), true);
   assert.equal(store.chunkCache.has("1,0"), true);
 });
+
+test("moved and restored pieces remain visible when static drawing reaches its limit", () => {
+  const store = storeWith({ components: [[0, 0, 5, 0]] });
+  const bounds = { minX: 0, maxX: 10, minY: 0, maxY: 0 };
+  const dynamic = new Map([["9,0", "bishopsB"]]);
+  const visible = store.visiblePieces(bounds, new Set(), dynamic, 1);
+  assert.deepEqual(visible.pieces, [[9, 0, "bishopsB"]]);
+  assert.equal(visible.truncated, true);
+});
