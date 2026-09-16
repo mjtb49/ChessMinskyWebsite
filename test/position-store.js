@@ -39,3 +39,18 @@ test("very long segment queries scan sparse chunk metadata instead of empty spac
   const store = new PositionStore(manifest, templates, ".");
   assert.deepEqual(store.segmentChunkKeys([0, 0], [1, 0], 1_000_000), ["0,0", "1000,0"]);
 });
+
+test("cache eviction preserves chunks pinned by the visible field", () => {
+  const templates = [{ width: 1, height: 1, pieces: [] }];
+  const manifest = {
+    chunkSize: 16, maxComponentWidth: 1, maxComponentHeight: 1, lines: [],
+    chunks: { "0,0": {}, "1,0": {}, "2,0": {} },
+  };
+  const store = new PositionStore(manifest, templates, ".");
+  store.maxCachedChunks = 2;
+  for (const key of Object.keys(manifest.chunks)) store.chunkCache.set(key, { components: [], used: 0 });
+  store.pinBounds({ minX: 0, maxX: 31, minY: 0, maxY: 0 });
+  store.evict(new Set(["2,0"]));
+  assert.equal(store.chunkCache.has("0,0"), true);
+  assert.equal(store.chunkCache.has("1,0"), true);
+});

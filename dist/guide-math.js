@@ -19,16 +19,16 @@ export function structuralLineIsActive(line, activeState) {
 
 export function guideIsRelevant(type, rayIndex, ray, rayCount, activeState, instruction = []) {
   const operation = instruction[0];
-  const register = Number.isInteger(instruction[1]) ? instruction[1] + 1 : 1;
+  if (["R", "C", "A", "B"].includes(type)) return true;
   if ((type === "S" || type === "JA" || type === "JB") && ray[5] !== activeState) return false;
-  if (type === "R") return registerNumber(rayIndex, rayCount) === register && operation !== "halt";
-  if (type === "C") return registerNumber(rayIndex, rayCount) === register
-    && ["increment", "jump if zero & decrement", "readwhite"].includes(operation);
-  if (type === "A") return operation === "increment" || operation === "readwhite";
-  if (type === "B") return ["increment", "jump if zero & decrement", "readwhite"].includes(operation);
   if (type === "S") return operation === "readblack";
   if (type === "JA" || type === "JB") return operation === "jump if zero & decrement";
   return false;
+}
+
+export function guideCrossesMove(from, to, guideDirection) {
+  const moveDirection = [Math.sign(to[0] - from[0]), Math.sign(to[1] - from[1])];
+  return moveDirection[0] * guideDirection[1] !== moveDirection[1] * guideDirection[0];
 }
 
 export function coordinateForValue(base, direction, spacing, value) {

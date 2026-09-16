@@ -150,9 +150,11 @@ a nonnegative value such as 117,623,871 without enumerating the intervening squa
 
 The four distinguished queens show their sparse, blocker-resolved attack rays without requiring
 selection; a selected queen's legal-move rays are drawn more strongly on top. At every scale,
-the current instruction's pipes, named diagonals, and outgoing transition routes receive a strong
-solid highlight while unrelated routes remain visible as faint context. At close range, the same
-color coding continues over the piece field. Plain
+the current instruction's pipes, S/JA/JB diagonals, and outgoing transition routes receive a strong
+solid highlight while unrelated state-specific routes remain visible as faint context. The shared
+R, C, A, and B diagonal families always remain prominent. At close range, the same color coding
+continues over the piece field. Gold destination circles mark crossings with important guides,
+not every square where the queen simply travels along one of those guides. Plain
 transition crossings and wall-crossing holes are omitted from the abstract overview but reappear
 as pieces at close zoom.
 

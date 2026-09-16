@@ -1,7 +1,7 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
 import { instructionText, machineSnapshot, programStates } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
@@ -116,11 +116,13 @@ async function requestCamera(next, force = false) {
   desiredCamera = { x: next.x, y: next.y, scale: Math.min(84, Math.max(MIN_SCALE, next.scale)) };
   const request = ++viewRequest;
   if (!store || desiredCamera.scale < DETAIL_SCALE) {
+    store?.pinBounds();
     camera = { ...desiredCamera };
     scheduleRender();
     return;
   }
   const needed = viewBounds(desiredCamera, 1.25);
+  store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null, needed);
   const keys = store.originChunkKeys(needed);
   const missing = keys.some((key) => !store.chunkCache.has(key));
   if (missing) setStatus(`Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`);
@@ -128,6 +130,8 @@ async function requestCamera(next, force = false) {
     await store.ensureBounds(needed);
     if (request !== viewRequest && !force) return;
     camera = { ...desiredCamera };
+    store.pinBounds(needed);
+    store.evict();
     setStatus("Local field ready", true);
     scheduleRender();
     scheduleLegalRefresh();
@@ -704,7 +708,8 @@ function annotateSpecialMoves(moves) {
       const value = valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
         move.x, move.y, guide.continuous);
       const eligible = guide.name.startsWith("R") || guide.relevant;
-      if (eligible && value !== null && !rayContainsPoint(guide.ray, selected[0], selected[1])) {
+      if (eligible && value !== null && guideCrossesMove(selected, [move.x, move.y],
+        [guide.ray[2], guide.ray[3]])) {
         names.add(`${guide.name} value ${value.toLocaleString()}`);
       }
     }
@@ -714,15 +719,14 @@ function annotateSpecialMoves(moves) {
         const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
         if (!alwaysSpecial && !relevant) return;
         const destinationOnRay = rayContainsPoint(ray, move.x, move.y);
-        const sourceOnRay = rayContainsPoint(ray, selected[0], selected[1]);
-        if (destinationOnRay && !sourceOnRay) {
+        if (destinationOnRay && guideCrossesMove(selected, [move.x, move.y], [ray[2], ray[3]])) {
           names.add(`${semanticRayLabel(type, index, ray, rays, states)} diagonal`);
         }
       });
     }
     for (const line of relevantPipes) {
       if (lineContainsPoint(line, move.x, move.y)
-        && !lineContainsPoint(line, selected[0], selected[1])) names.add("current-state pipe");
+        && guideCrossesMove(selected, [move.x, move.y], [line[3], line[4]])) names.add("current-state pipe");
     }
     return { ...move, specialNames: [...names] };
   });
@@ -939,7 +943,9 @@ async function loadPosition(id) {
 function resize() {
   const ratio = Math.min(devicePixelRatio || 1, 2); const { width, height } = viewportSize();
   canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0); requestCamera(desiredCamera, true);
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (store) render();
+  requestCamera(desiredCamera, true);
 }
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -1026,6 +1032,10 @@ valueJumpForm.addEventListener("submit", (event) => {
 });
 machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
 addEventListener("resize", resize);
+addEventListener("focus", () => requestAnimationFrame(render));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) requestAnimationFrame(render);
+});
 
 async function start() {
   if (matchMedia("(max-width: 760px)").matches) {

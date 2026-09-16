@@ -75,6 +75,7 @@ export class PositionStore {
     this.lineIndex = new Map();
     this.maxCachedChunks = 18;
     this.clock = 0;
+    this.pinnedChunkKeys = new Set();
     this.generatedPieceLoci = null;
     this.availableChunkKeys = Object.keys(this.manifest.chunks);
     for (const template of this.templates) {
@@ -249,6 +250,10 @@ export class PositionStore {
     return keys;
   }
 
+  pinBounds(...boundsList) {
+    this.pinnedChunkKeys = new Set(boundsList.flatMap((bounds) => bounds ? this.originChunkKeys(bounds) : []));
+  }
+
   async loadChunk(key) {
     const cached = this.chunkCache.get(key);
     if (cached) {
@@ -278,10 +283,11 @@ export class PositionStore {
     this.evict(new Set(keys));
   }
 
-  evict(protectedKeys) {
+  evict(protectedKeys = new Set()) {
     if (this.chunkCache.size <= this.maxCachedChunks) return;
+    const retained = new Set([...this.pinnedChunkKeys, ...protectedKeys]);
     const candidates = [...this.chunkCache]
-      .filter(([key]) => !protectedKeys.has(key))
+      .filter(([key]) => !retained.has(key))
       .sort((a, b) => a[1].used - b[1].used);
     while (this.chunkCache.size > this.maxCachedChunks && candidates.length) {
       this.chunkCache.delete(candidates.shift()[0]);

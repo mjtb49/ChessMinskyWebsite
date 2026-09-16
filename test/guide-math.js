@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../dist/guide-math.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../dist/guide-math.js";
 
 test("register ray numbering reverses three construction diagonals", () => {
   assert.deepEqual([0, 1, 2].map((index) => registerNumber(index, 3)), [3, 2, 1]);
@@ -48,17 +48,24 @@ test("structural routes identify the current state's pipes and outgoing transiti
   assert.equal(structuralLineIsActive([0, 0, 0, 1, 1, 5, 0, 0, "transition", null, [[2, 7]]], 7), false);
 });
 
-test("guide relevance follows the active instruction and displayed register numbering", () => {
+test("shared guides stay prominent while state-specific guides follow the active instruction", () => {
   const unbound = [0, 0, -1, -1, -1, null];
   const stateSeven = [0, 0, -1, -1, -1, 7];
   assert.equal(guideIsRelevant("R", 2, unbound, 3, 7, ["increment", 0, [2]]), true);
-  assert.equal(guideIsRelevant("R", 0, unbound, 3, 7, ["increment", 0, [2]]), false);
+  assert.equal(guideIsRelevant("R", 0, unbound, 3, 7, ["increment", 0, [2]]), true);
   assert.equal(guideIsRelevant("C", 2, unbound, 3, 7, ["increment", 0, [2]]), true);
-  assert.equal(guideIsRelevant("A", 0, unbound, 1, 7, ["jump if zero & decrement", 0, [2], [3]]), false);
+  assert.equal(guideIsRelevant("A", 0, unbound, 1, 7, ["jump if zero & decrement", 0, [2], [3]]), true);
   assert.equal(guideIsRelevant("B", 0, unbound, 1, 7, ["jump if zero & decrement", 0, [2], [3]]), true);
   assert.equal(guideIsRelevant("JA", 0, stateSeven, 1, 7,
     ["jump if zero & decrement", 0, [2], [3]]), true);
   assert.equal(guideIsRelevant("JA", 0, [...stateSeven.slice(0, 5), 8], 1, 7,
     ["jump if zero & decrement", 0, [2], [3]]), false);
   assert.equal(guideIsRelevant("S", 0, stateSeven, 1, 7, ["readblack", [2]]), true);
+});
+
+test("special guide markers appear only where a guide crosses the queen's move ray", () => {
+  assert.equal(guideCrossesMove([0, 0], [8, 8], [1, 1]), false);
+  assert.equal(guideCrossesMove([0, 0], [8, 8], [-1, -1]), false);
+  assert.equal(guideCrossesMove([0, 0], [8, 8], [1, -1]), true);
+  assert.equal(guideCrossesMove([0, 0], [0, 8], [1, 0]), true);
 });
