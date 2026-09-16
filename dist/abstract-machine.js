@@ -26,6 +26,12 @@ export function stateAtPosition(states, position) {
   return states.find((state) => position[0] >= state[2] && position[0] <= state[3])?.[0] ?? null;
 }
 
+export function stateEntryAtPosition(entries, position) {
+  if (!position) return null;
+  return entries?.find((entry) => position[0] >= entry[1] && position[0] < entry[2]
+    && position[1] >= entry[3] && position[1] < entry[4])?.[0] ?? null;
+}
+
 function valueForGuide(guide, position) {
   if (!guide?.base || !guide.ray || !position) return null;
   return valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
@@ -37,7 +43,10 @@ export function machineSnapshot(manifest, history = []) {
     .map((position) => position ? [...position] : null);
   const guides = registerGuidesFor(manifest);
   const registers = guides.map((guide, index) => valueForGuide(guide, positions[index + 1]) ?? 0);
-  let stateIndex = stateAtPosition(manifest.states ?? [], positions[0]);
+  const hasStateEntries = Array.isArray(manifest.stateEntries);
+  let stateIndex = manifest.startState
+    ?? stateEntryAtPosition(manifest.stateEntries, positions[0])
+    ?? stateAtPosition(manifest.states ?? [], positions[0]);
 
   for (const move of history) {
     const movingLandmark = positions.findIndex((position) => sameSquare(position, move.from));
@@ -47,7 +56,9 @@ export function machineSnapshot(manifest, history = []) {
     if (movingLandmark < 0) continue;
     positions[movingLandmark] = [...move.to];
     if (movingLandmark === 0) {
-      const enteredState = stateAtPosition(manifest.states ?? [], move.to);
+      const enteredState = hasStateEntries
+        ? stateEntryAtPosition(manifest.stateEntries, move.to)
+        : stateAtPosition(manifest.states ?? [], move.to);
       if (enteredState !== null) stateIndex = enteredState;
     } else {
       const registerIndex = movingLandmark - 1;

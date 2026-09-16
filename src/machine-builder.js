@@ -77,6 +77,8 @@ export class StateMachineBuilder {
     this.minX = 0; this.maxX = 0; this.minY = 0; this.maxY = 0;
     this.topBlocks = new Map();
     this.jzdecBricks = new Map();
+    this.blackInputBlocks = new Map();
+    this.stateEntries = new Map();
     this.middleBlocks = new Map();
     this.bottomBlocks = new Map();
     this.pipes = [];
@@ -402,6 +404,7 @@ export class StateMachineBuilder {
         default:
           throw new Error(`Unexpected state ${state[0]}`);
       }
+      this.stateEntries.set(index, output);
     }
     if (!this.fiftyMoveRule) {
       this.whiteQueenStartPos = transitionExits[this.startIndex].getMark();
@@ -512,6 +515,7 @@ export class StateMachineBuilder {
     while (index >= 0 && this.states[index][0] === State.BLACK_IO) {
       const bio = this.topBlocks.get(index).attachToPath(this.p.BLACK_IO_STATE_BLOCK, "pathExit", S, -1);
       this.addPiece(bio, false, { states: [index] });
+      this.blackInputBlocks.set(index, bio);
       const diagonal = new ChessRay(SE, bio.getPath("special")[1]);
       this.registerDiagonals.get(DiagonalType.S).push(diagonal);
       this.registerDiagonalStates.set(diagonal, index);
@@ -630,9 +634,14 @@ export class StateMachineBuilder {
           const middleTop = middle.getPath("pathEntrance", S, downwardIndex)[1];
           const middleBottom = middle.getPath("pathExit", S, downwardIndex)[1];
           const bottomStop = bottom.getPath("pathEntrance", S, downwardIndex)[1];
-          const topPipe = segment(topStart, middleTop);
+          const blackInput = instruction === DiagonalType.S ? this.blackInputBlocks.get(index) : null;
+          const topPipes = blackInput ? [
+            segment(topStart, blackInput.getPath("pathEntrance", S)[1]),
+            segment(blackInput.getPath("pathExit", S)[1], middleTop),
+          ] : [segment(topStart, middleTop)];
           const bottomPipe = segment(middleBottom, bottomStop);
-          const intersection = topPipe.intersectionPoint(this.registerDiagonals.get(instruction)[0]);
+          const intersection = topPipes.map((pipe) =>
+            pipe.intersectionPoint(this.registerDiagonals.get(instruction)[0])).find((point) => point !== null) ?? null;
           if (intersection !== null) this.addPiece(leak.get(directionKey(NW)).makeWithMarkAtPoint(...intersection), false,
             { states: [index], diagonals: [instruction] });
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {
@@ -640,7 +649,7 @@ export class StateMachineBuilder {
             this.addPiece(leak.get(directionKey(SW)).makeWithMarkAtPoint(...point), false,
               { states: [index], diagonals: [`R${this.numRegisters - x}`] });
           }
-          this.addStatePipes(index, topPipe, bottomPipe);
+          this.addStatePipes(index, ...topPipes, bottomPipe);
           downwardIndex += 1;
         } else if (instruction === DiagonalType.JA) {
           const topStart = jzdec.getPath("pathExit", S, 0)[1];

@@ -249,6 +249,10 @@ async function exportPosition(item, library, templates) {
     maxComponentWidth: spooler.maxComponentWidth,
     maxComponentHeight: spooler.maxComponentHeight,
     fiftyMoveRule: item.fifty,
+    startState: builder.startIndex,
+    stateEntries: [...builder.stateEntries].map(([index, entry]) => [
+      index, entry.minX, entry.maxX, entry.minY, entry.maxY,
+    ]),
     markers: {
       whiteQueenStart: builder.whiteQueenStartPos,
       registerQueens: builder.blackQueenStartPositions,

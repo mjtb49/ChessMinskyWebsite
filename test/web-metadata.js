@@ -18,6 +18,11 @@ for (const id of ["small-black-io", "small-dec", "collatz", "collatz-false", "un
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
     assert.equal(manifest.version, 3);
     assert.equal(manifest.registerCount, 3);
+    assert.ok(Number.isInteger(manifest.startState));
+    assert.equal(manifest.stateEntries.length, manifest.states.length);
+    assert.deepEqual(new Set(manifest.stateEntries.map((entry) => entry[0])).size, manifest.states.length);
+    assert.ok(manifest.stateEntries.every((entry) => entry.length === 5
+      && entry.slice(1).every(Number.isInteger) && entry[1] < entry[2] && entry[3] < entry[4]));
     assert.equal(manifest.markers.registerQueens.length, 3);
     assert.ok(manifest.markers.registerQueens.every((queen, index) =>
       rayContains(manifest.registerRays.R[manifest.registerCount - 1 - index], queen)));

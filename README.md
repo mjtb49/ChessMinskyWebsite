@@ -149,18 +149,17 @@ while R2 and R3 label their 40-square-spaced value squares. Overview labels thin
 a nonnegative value such as 117,623,871 without enumerating the intervening squares.
 
 The four distinguished queens show their sparse, blocker-resolved attack rays without requiring
-selection; a selected queen's legal-move rays are drawn more strongly on top. At the broadest
-overview scale, transition routes are limited to outgoing connections from the current state and
-only the current state's pipes and JA/JB guides are shown. Other transition routes, inactive pipes,
-and inactive state diagonals return as the user zooms into the construction.
-At close range, named diagonals and route pipes remain color-coded over the piece field;
-the current state's pipes and outgoing transitions receive a stronger solid highlight. Plain
+selection; a selected queen's legal-move rays are drawn more strongly on top. At every scale,
+the current instruction's pipes, named diagonals, and outgoing transition routes receive a strong
+solid highlight while unrelated routes remain visible as faint context. At close range, the same
+color coding continues over the piece field. Plain
 transition crossings and wall-crossing holes are omitted from the abstract overview but reappear
 as pieces at close zoom.
 
 The abstract-machine panel reads the compact program already stored in each position
 manifest. It follows the four distinguished queens through the sparse move history: the white
-queen selects the current state when it enters that state's horizontal extent, and each black
+queen changes the current state only when it enters the destination state's entry component, so
+the previous state remains active while the queen crosses the transition block. Each black
 queen updates its register only when it lands on a valid labelled square. R1 therefore accepts
 every square in a 40-square value interval while R2 and R3 accept only their spaced marker
 squares. The active instruction and a scrollable list of every program state update after moves,

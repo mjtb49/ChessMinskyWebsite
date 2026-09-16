@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { instructionText, machineSnapshot, programStates, programWindow, stateAtPosition } from "../dist/abstract-machine.js";
+import {
+  instructionText, machineSnapshot, programStates, programWindow, stateAtPosition, stateEntryAtPosition,
+} from "../dist/abstract-machine.js";
 
 const manifest = {
+  startState: 0,
+  stateEntries: [[0, 100, 110, 0, 21], [1, 200, 210, 0, 21]],
   markers: {
     whiteQueenStart: [105, 10],
     registerQueens: [[0, 0], [0, -1], [0, -2]],
@@ -23,16 +27,28 @@ test("state positions use the board state's horizontal extent", () => {
   assert.equal(stateAtPosition(manifest.states, [150, 10]), null);
 });
 
+test("state entry detection excludes the transition block", () => {
+  assert.equal(stateEntryAtPosition(manifest.stateEntries, [205, 100]), null);
+  assert.equal(stateEntryAtPosition(manifest.stateEntries, [205, 10]), 1);
+});
+
 test("distinguished queen moves update only marked machine values", () => {
   const snapshot = machineSnapshot(manifest, [
     { from: [0, 0], to: [-79, -79] },
     { from: [0, -1], to: [-40, -41] },
     { from: [-40, -41], to: [-41, -42] },
-    { from: [105, 10], to: [150, 30] },
-    { from: [150, 30], to: [205, 30] },
+    { from: [105, 10], to: [205, 100] },
+    { from: [205, 100], to: [205, 10] },
   ]);
   assert.deepEqual(snapshot.registers, [1, 1, 0]);
   assert.equal(snapshot.stateIndex, 1);
+});
+
+test("the active state remains unchanged while the white queen is in transit", () => {
+  const snapshot = machineSnapshot(manifest, [
+    { from: [105, 10], to: [205, 100] },
+  ]);
+  assert.equal(snapshot.stateIndex, 0);
 });
 
 test("program text uses displayed state and register numbering", () => {
