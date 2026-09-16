@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, valueAtCoordinate } from "../dist/guide-math.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../dist/guide-math.js";
 
 test("register ray numbering reverses three construction diagonals", () => {
   assert.deepEqual([0, 1, 2].map((index) => registerNumber(index, 3)), [3, 2, 1]);
@@ -32,4 +32,18 @@ test("transition component labels describe the white queen's state flow", () => 
   assert.equal(componentDisplayName("Transitions/Transition Entrance-R.txt"), "state exit");
   assert.equal(componentDisplayName("Transitions/Transition Exit-L with White Input.txt"), "state entry");
   assert.equal(componentDisplayName("Transitions/Diagonal Merger-R.txt"), "merge-R");
+});
+
+test("plain transition and wall crossings are omitted only from the abstract overview", () => {
+  assert.equal(componentVisibleInOverview("Transitions/Crossing.txt"), false);
+  assert.equal(componentVisibleInOverview("Misc/Wall Hole-L.txt"), false);
+  assert.equal(componentVisibleInOverview("Misc/Wall Hole-R.txt"), false);
+  assert.equal(componentVisibleInOverview("Pipes/Pipe-L (leak).txt"), true);
+  assert.equal(componentVisibleInOverview("Transitions/Diagonal Turn-L.txt"), true);
+});
+
+test("structural routes identify the current state's pipes and outgoing transitions", () => {
+  assert.equal(structuralLineIsActive([0, 0, 0, 0, 1, 5, 0, 0, "pipe", 7, null], 7), true);
+  assert.equal(structuralLineIsActive([0, 0, 0, 1, 1, 5, 0, 0, "transition", null, [[7, 2]]], 7), true);
+  assert.equal(structuralLineIsActive([0, 0, 0, 1, 1, 5, 0, 0, "transition", null, [[2, 7]]], 7), false);
 });

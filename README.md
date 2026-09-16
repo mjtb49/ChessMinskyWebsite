@@ -153,6 +153,10 @@ selection; a selected queen's legal-move rays are drawn more strongly on top. At
 overview scale, transition routes are limited to outgoing connections from the current state and
 only the current state's pipes and JA/JB guides are shown. Other transition routes, inactive pipes,
 and inactive state diagonals return as the user zooms into the construction.
+At close range, named diagonals and route pipes remain color-coded over the piece field;
+the current state's pipes and outgoing transitions receive a stronger solid highlight. Plain
+transition crossings and wall-crossing holes are omitted from the abstract overview but reappear
+as pieces at close zoom.
 
 The abstract-machine panel reads the compact program already stored in each position
 manifest. It follows the four distinguished queens through the sparse move history: the white

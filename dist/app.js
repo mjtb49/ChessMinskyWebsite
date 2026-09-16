@@ -1,7 +1,7 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
-import { componentDisplayName, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, valueAtCoordinate } from "./guide-math.js";
+import { componentDisplayName, componentVisibleInOverview, coordinateForValue, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
 import { instructionText, machineSnapshot, programStates } from "./abstract-machine.js";
 
 const canvas = document.querySelector("#board");
@@ -248,6 +248,7 @@ function drawOverview() {
 
   for (const [templateIndex, x, y, stateIds, connections, diagonals] of store.manifest.overview?.components ?? []) {
     const template = templates[templateIndex];
+    if (!componentVisibleInOverview(template.source)) continue;
     if (x > bounds.maxX || x + template.width < bounds.minX
       || y > bounds.maxY || y + template.height < bounds.minY) continue;
     const [fill, stroke] = overviewPalette[template.fillColor] ?? overviewPalette.gray;
@@ -307,22 +308,55 @@ function drawOverview() {
   context.restore();
 }
 
+function drawStructuralGuides() {
+  if (!guidesVisible || camera.scale < DETAIL_SCALE) return;
+  const bounds = viewBounds(camera, .03);
+  const activeState = currentStateIndex();
+  context.save(); context.lineCap = "round";
+  for (const line of store.manifest.lines) {
+    if (line[8] !== "pipe" && line[8] !== "transition") continue;
+    const segment = lineEndpoints(line);
+    if (!segmentIntersectsBounds(segment, bounds)) continue;
+    const active = structuralLineIsActive(line, activeState);
+    const pipe = line[8] === "pipe";
+    context.strokeStyle = pipe
+      ? (active ? "rgba(85,182,200,.74)" : "rgba(85,182,200,.2)")
+      : (active ? "rgba(231,165,55,.7)" : "rgba(231,165,55,.16)");
+    context.lineWidth = active
+      ? Math.max(3, Math.min(7, camera.scale * .22))
+      : Math.max(1.2, Math.min(2.4, camera.scale * .08));
+    context.setLineDash(active ? [] : [4, 7]);
+    context.beginPath();
+    context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
+    context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+    context.stroke();
+    if (active) {
+      context.strokeStyle = pipe ? "rgba(218,247,252,.72)" : "rgba(255,231,188,.7)";
+      context.lineWidth = 1; context.beginPath();
+      context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
+      context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+      context.stroke();
+    }
+  }
+  context.restore();
+}
+
 function drawGuides() {
   if (!guidesVisible) return;
-  context.save(); context.setLineDash(camera.scale < DETAIL_SCALE ? [] : [5, 7]);
-  context.lineWidth = camera.scale < DETAIL_SCALE ? 1.7 : 1.1;
+  drawStructuralGuides();
+  context.save();
   const activeState = currentStateIndex();
   const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
-    context.strokeStyle = rayPalette[type] ?? "#9dbe60";
-    if (camera.scale < PIECE_RENDER_SCALE) context.beginPath();
     rays.forEach((ray) => {
       if (camera.scale < CONTEXT_ONLY_SCALE && (type === "JA" || type === "JB")
         && ray[5] !== null && ray[5] !== activeState) return;
       const range = visibleRayRange(ray);
       if (!range) return;
+      const active = ray[5] === null || ray[5] === activeState;
       if (camera.scale >= PIECE_RENDER_SCALE) {
-        context.save(); context.globalAlpha = .18; context.fillStyle = rayPalette[type] ?? "#9dbe60";
+        context.save(); context.globalAlpha = active ? .24 : .08;
+        context.fillStyle = rayPalette[type] ?? "#9dbe60";
         for (let distance = Math.ceil(range[0]); distance <= Math.floor(range[1]); distance += 1) {
           const x = ray[0] + distance * ray[2]; const y = ray[1] + distance * ray[3];
           const [left, top] = boardToScreen(x, y + 1);
@@ -330,11 +364,17 @@ function drawGuides() {
         }
         context.restore();
       } else {
+        const close = camera.scale >= DETAIL_SCALE;
+        context.save(); context.globalAlpha = close ? (active ? .9 : .26) : 1;
+        context.strokeStyle = rayPalette[type] ?? "#9dbe60";
+        context.lineWidth = close ? (active ? 2.4 : 1.1) : 1.7;
+        context.setLineDash(close ? (active ? [7, 5] : [3, 8]) : []);
+        context.beginPath();
         context.moveTo(...boardToScreen(ray[0] + range[0] * ray[2] + .5, ray[1] + range[0] * ray[3] + .5));
         context.lineTo(...boardToScreen(ray[0] + range[1] * ray[2] + .5, ray[1] + range[1] * ray[3] + .5));
+        context.stroke(); context.restore();
       }
     });
-    if (camera.scale < PIECE_RENDER_SCALE) context.stroke();
 
     rays.forEach((ray, index) => {
       if (camera.scale < CONTEXT_ONLY_SCALE && (type === "JA" || type === "JB")
@@ -347,9 +387,12 @@ function drawGuides() {
       const labelY = ray[1] + labelDistance * ray[3] + .5;
       const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
+      const active = ray[5] === null || ray[5] === activeState;
+      context.save(); context.globalAlpha = camera.scale >= DETAIL_SCALE && !active ? .42 : 1;
       context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
       context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
       context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
+      context.restore();
     });
   }
   context.restore();
@@ -796,15 +839,13 @@ function nearestVisibleGuide(px, py) {
       ray[0] + range[0] * ray[2], ray[1] + range[0] * ray[3],
     ], [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]]]);
   });
-  if (camera.scale < DETAIL_SCALE) {
-    const bounds = viewBounds(camera, .02);
-    for (const line of store.manifest.lines) {
-      if (line[8] !== "pipe" || (camera.scale < CONTEXT_ONLY_SCALE && line[9] !== activeState)) continue;
-      const display = states.get(line[9])?.[1];
-      const segment = lineEndpoints(line);
-      if (!segmentIntersectsBounds(segment, bounds)) continue;
-      consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, segment);
-    }
+  const bounds = viewBounds(camera, .02);
+  for (const line of store.manifest.lines) {
+    if (line[8] !== "pipe" || (camera.scale < CONTEXT_ONLY_SCALE && line[9] !== activeState)) continue;
+    const display = states.get(line[9])?.[1];
+    const segment = lineEndpoints(line);
+    if (!segmentIntersectsBounds(segment, bounds)) continue;
+    consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, segment);
   }
   if (nearest) delete nearest.distance;
   return nearest;
