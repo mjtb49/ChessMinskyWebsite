@@ -76,9 +76,9 @@ button, select { font: inherit; }
   max-height: min(19rem, calc(100vh - 27rem)); margin: 0; padding: 0; overflow: auto;
   overscroll-behavior: contain; scrollbar-gutter: stable; list-style: none;
 }
-.program-list button { width: 100%; min-height: 0; display: grid; grid-template-columns: 2.55rem 1fr; gap: .45rem; margin-bottom: .25rem; padding: .4rem .45rem; text-align: left; }
+.program-list button { width: 100%; min-height: 0; display: grid; grid-template-columns: 2.55rem minmax(0, 1fr); align-items: start; gap: .45rem; margin-bottom: .25rem; padding: .4rem .45rem; text-align: left; }
 .program-list b { color: var(--gold); font: 750 .72rem/1.35 "SFMono-Regular", Consolas, monospace; }
-.program-list span { overflow: hidden; color: #bdb9b3; font: .68rem/1.35 "SFMono-Regular", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.program-list span { min-width: 0; color: #bdb9b3; font: .68rem/1.45 "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; white-space: normal; }
 .program-list li.active button { border-color: rgba(127,166,80,.7); background: rgba(127,166,80,.14); }
 .program-list li.active b { color: #b7d788; }
 .program-list li.active span { color: var(--text); }
