@@ -144,6 +144,7 @@ test("the concise clock-reset deviation gives way to the actual draw and recover
   playback.sync();assert.equal(playbackStatus(playback).text,"White deviated from the main line at half-move 3, moving outside the recorded continuation. Undo to before the deviation to resume the main line, or continue manually.");
   assert.equal((await game.move(playback.actors.rightBishop,playback.instance.square("gamma"))).ok,true);
   playback.sync();assert.match(playbackStatus(playback,{notice:"Old notice"}).text,/^Draw:/);
+  assert.equal(playbackStatus(playback).title,"Game over");
   assert.equal(playback.previous(),true);assert.match(playbackStatus(playback).text,/White deviated/);
   assert.equal(playback.previous(),true);assert.equal(playbackStatus(playback).kind,"ready");
 });
@@ -154,7 +155,26 @@ test("HALT outcome takes precedence and Undo restores the next capture",async t=
   const {playback}=await createInstructionDemo(store,state);
   assert.match(playbackStatus(playback).text,/manuscript.*viewer.*king-capture/);
   while(!playback.complete)assert.equal((await playback.next()).ok,true);
+  assert.equal(playbackStatus(playback).title,"Game over");
   assert.equal(playbackStatus(playback,{notice:"Old notice"}).text,"White wins: the opposing king was captured.");
   assert.equal(playback.previous(),true);
   assert.match(playbackStatus(playback).text,/Next — White: Capture the black king/);
+});
+
+test("either king capture ends narration even without a main line, and Undo restores it",async()=>{
+  for(const winner of ["W","B"]) {
+    const victim=winner==="W"?"B":"W";
+    const pieces=new Map([["0,0",`rooks${winner}`],["0,1",`kings${victim}`]]);
+    const game=new SparseGame({manifest:{},staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`)??null});
+    game.turn=winner;
+    assert.equal((await game.move([0,0],[0,1])).ok,true);
+    for(const playback of [null,{game,paused:"Outside the main line"},{game,paused:null}]) {
+      const status=playbackStatus(playback,{game,notice:"Old notice",prompt:{message:"Choose input"}});
+      assert.equal(status.title,"Game over");
+      assert.equal(status.text,`${winner==="W"?"White":"Black"} wins: the opposing king was captured.`);
+      assert.equal(status.kind,"complete");
+    }
+    assert.equal(game.undo(),true);
+    assert.equal(playbackStatus(null,{game}).kind,"detached");
+  }
 });

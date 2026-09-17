@@ -54,7 +54,7 @@ import {
   blackInputReservedOffsets,
   blackInputBlockedOffsets,
 } from "./instruction-lines.js";
-import { MachinePlayback, clockPawnPosition } from "./machine-line.js";
+import { MachinePlayback, clockPawnPosition, clockPawnTarget } from "./machine-line.js";
 import {
   PlaybackClock,
   PlaybackControls,
@@ -92,6 +92,7 @@ const turnLabel = document.querySelector("#turn-label");
 const turnDot = document.querySelector(".turn-dot");
 const fiftyMoveClock = document.querySelector("#fifty-move-clock");
 const fiftyMoveCount = document.querySelector("#fifty-move-count");
+const jumpClockPawnButton = document.querySelector("#jump-clock-pawn");
 const moveList = document.querySelector("#move-list");
 const moveCount = document.querySelector("#move-count");
 const undoButton = document.querySelector("#undo");
@@ -1280,7 +1281,7 @@ function drawConstructionSquares() {
 }
 
 function isOpponentSelection() {
-  return Boolean(selectedPiece && game && colorOf(selectedPiece) !== game.turn);
+  return Boolean(selectedPiece && game && (game.outcome || colorOf(selectedPiece) !== game.turn));
 }
 
 function drawLegalMoves() {
@@ -1544,7 +1545,7 @@ async function refreshLegalMoves({ announce = false } = {}) {
     return;
   if (announce) {
     const opponent = isOpponentSelection();
-    setStatus(opponent ? "Opponent's move" : "Finding legal moves…", false, opponent);
+    setStatus(game.outcome ? "Game ended." : opponent ? "Opponent's move" : "Finding legal moves…", false, opponent);
   }
   const moves = await game.legalMovesInBounds(selected, bounds, {
     analysis: selectedAnalysis,
@@ -1561,9 +1562,11 @@ async function refreshLegalMoves({ announce = false } = {}) {
       (move) => move.specialNames?.length,
     ).length;
     setStatus(
-      opponent
-        ? "Opponent's move"
-        : `${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`,
+      game.outcome
+        ? "Game ended."
+        : opponent
+          ? "Opponent's move"
+          : `${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`,
       !opponent,
       opponent,
     );
@@ -1589,7 +1592,7 @@ async function selectPiece(coordinate, piece, message) {
   legalRays = [];
   longRayRequest += 1;
   const opponent = isOpponentSelection();
-  setStatus(opponent ? "Opponent's move" : message, false, opponent);
+  setStatus(game.outcome ? "Game ended." : opponent ? "Opponent's move" : message, false, opponent);
   scheduleRender();
   await refreshLegalMoves({ announce: true });
 }
@@ -1632,7 +1635,7 @@ function finishMoveAnimation() {
   scheduleRender();
 }
 
-async function showMoveAnimation(move, follow = false) {
+async function showMoveAnimation(move, follow = false, cameraEdge = move.edge) {
   finishMoveAnimation();
   const enabled =
     animateMoves.checked &&
@@ -1660,15 +1663,15 @@ async function showMoveAnimation(move, follow = false) {
   scheduleRender();
   updatePlaybackUi();
   try {
-    if (follow) await focusComponentLine(false, move.edge);
+    if (follow) await focusComponentLine(false, cameraEdge);
     if (!animation || moveAnimation !== animation || animation.game !== game)
       return;
     const white = machineSnapshot(store.manifest, game.history).positions[0];
     const home =
       componentPlayback && !componentPlayback.paused
         ? componentFrame(
-            move.edge?.instance ?? componentPlayback.instance,
-            move.edge ?? componentPlayback.lastEdge,
+            cameraEdge?.instance ?? componentPlayback.instance,
+            cameraEdge ?? componentPlayback.lastEdge,
             viewportSize(),
           ).camera
         : white
@@ -2024,6 +2027,7 @@ function updatePlaybackUi() {
     resetButton.disabled = busy || !game.history.length;
   }
   const narration = playbackStatus(componentPlayback, {
+    game,
     demo: Boolean(resumeMachine),
     prompt,
     notice: lineNotice,
@@ -2294,6 +2298,7 @@ function updateGameUi(message = null) {
   turnDot.classList.toggle("win", Boolean(winner));
   fiftyMoveClock.hidden = store.manifest.fiftyMoveRule !== true;
   fiftyMoveCount.textContent = `${game.halfmoves} / 100`;
+  jumpClockPawnButton.disabled = !clockPawnTarget(store.manifest, game.history);
   moveCount.textContent = game.history.length;
   undoButton.disabled = game.history.length === 0;
   resetButton.disabled = game.history.length === 0;
@@ -2753,18 +2758,42 @@ landmarkButtons.forEach((button) => {
     );
   };
 });
-undoButton.onclick = () => {
-  playbackControls.pause();
-  if (lineUiBusy || moveAnimation) return;
-  if (game.undo()) {
+jumpClockPawnButton.onclick = jumpToClockPawn;
+function jumpToClockPawn() {
+  if (!store || !game || store.manifest.fiftyMoveRule !== true) return;
+  const target = clockPawnTarget(store.manifest, game.history);
+  if (!target) return;
+  selectedGuide = null;
+  clearPieceSelection();
+  queueCamera({
+    x: target.position[0] + 0.5,
+    y: target.position[1] + 0.5,
+    scale: Math.max(20, desiredCamera.scale),
+  });
+  setStatus(`50-move prevention pawn${target.captured ? " capture square" : ""} located`, true);
+}
+undoButton.onclick = () => playbackControls.run(undoMove);
+async function undoMove() {
+  if (positionLoading || lineUiBusy || moveAnimation || !game) return;
+  if (!game.undo()) return;
+  lineUiBusy = true;
+  try {
     clearPieceSelection();
     updateGameUi("Move undone");
     scheduleRender();
     refreshLandmarkAttackRays().catch((error) =>
       console.error("Could not refresh landmark attacks", error),
     );
+    followedBlock = null;
+    await focusComponentLine();
+  } catch (error) {
+    lineNotice = error.message;
+  } finally {
+    lineUiBusy = false;
+    updatePlaybackUi();
+    scheduleRender();
   }
-};
+}
 resetButton.onclick = async () => {
   playbackControls.pause();
   if (lineUiBusy || moveAnimation) return;
@@ -3082,7 +3111,8 @@ nextStateButton.onclick = async () => {
     const result = await playbackControls.nextState();
     clearPieceSelection();
     updateGameUi(game.history.length > historyLength ? "Playback move done" : null);
-    await focusComponentLine(true);
+    followedBlock = null;
+    await focusComponentLine();
     refreshLandmarkAttackRays().catch(console.error);
   } catch (error) {
     lineNotice = error.message;
@@ -3108,7 +3138,8 @@ previousStateButton.onclick = () =>
     } finally {
       renderHold = false;
     }
-    await focusComponentLine(true);
+    followedBlock = null;
+    await focusComponentLine();
     scheduleRender();
     refreshLandmarkAttackRays().catch(console.error);
   });
@@ -3116,12 +3147,14 @@ async function stepPreviousMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !componentPlayback)
     return;
   const move = game.history.at(-1);
+  const undoneEdge = componentPlayback.paused ? null : componentPlayback.lastEdge;
   renderHold = true;
   if (!componentPlayback.previous()) {
     renderHold = false;
     return;
   }
   const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
+  followedBlock = null;
   lineUiBusy = true;
   try {
     lineNotice = "";
@@ -3129,8 +3162,9 @@ async function stepPreviousMove() {
     updateGameUi("Playback move undone");
     scheduleRender();
     await showMoveAnimation(
-      { from: move.to, to: move.from, piece: move.piece, edge },
+      { from: move.to, to: move.from, piece: move.piece, edge: undoneEdge },
       true,
+      edge,
     );
     refreshLandmarkAttackRays().catch(console.error);
   } catch (error) {

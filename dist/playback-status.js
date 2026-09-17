@@ -49,17 +49,16 @@ function currentComponentName(playback) {
 
 export function playbackStatus(
   playback,
-  { demo = false, prompt = null, notice = "", choice = "" } = {},
+  { game = playback?.game, demo = false, prompt = null, notice = "", choice = "" } = {},
 ) {
+  const ended = outcomeText(game?.outcome);
+  if (ended) return { title: "Game over", text: ended, kind: "complete" };
   if (!playback)
     return {
       title: demo ? "Separate demo · line detached" : "No main line attached",
       text: notice || "Attach a recorded line to follow its next move.",
       kind: "detached",
     };
-  const ended = outcomeText(playback.game.outcome);
-  if (ended && playback.paused)
-    return { title: "Game over", text: ended, kind: "complete" };
   if (playback.paused)
     return {
       title: playback.deviation
@@ -74,7 +73,6 @@ export function playbackStatus(
     displayed.instance.line.id === "fifty-start" &&
     playback.game.history.length === 0;
   const title = `${demo ? "Separate demo" : playback.machine ? "Machine main line" : "Component line"} · ${currentComponentName(displayed)}${initial ? " · initial position" : ""} · ${playback.steps} half-moves`;
-  if (ended) return { title, text: ended, kind: "complete" };
   if (playback.stopped)
     return { title, text: playback.stopped, kind: "stopped" };
   if (playback.complete)

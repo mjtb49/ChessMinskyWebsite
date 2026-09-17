@@ -4,14 +4,14 @@ import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
-import {MachinePlayback} from "../dist/machine-line.js";
+import {MachinePlayback,clockPawnPosition,clockPawnTarget} from "../dist/machine-line.js";
 import {componentLineBindings} from "../dist/component-lines.js";
 import {createGateDemo,createInstructionDemo} from "../dist/component-demo.js";
-import {PlaybackControls,playbackInputPrompt} from "../dist/playback-controls.js";
+import {PlaybackControls,playbackInputPrompt,playbackTiming} from "../dist/playback-controls.js";
 import {playbackStatus} from "../dist/playback-status.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
-import {visibleMovePath} from "../dist/move-visuals.js";
+import {componentFrame,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
 import {canCopyPosition} from "../dist/position-export.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
@@ -179,6 +179,79 @@ test("forward playback replaces undone status only when it actually plays a move
   assert.equal(messages.at(-1),null);
 });
 
+test("Undo follows the restored component, waits for its camera, and respects Follow camera",async t=>{
+  for(const follow of [true,false]) {
+    const {ui,game,playback}=await machineUi(t,"small-inc");
+    const viewport={width:1280,height:720},frames=[];
+    while(frames.length<2 || frames.at(-1).key===frames.at(-2).key) {
+      assert.equal((await playback.next()).ok,true);
+      frames.push(componentFrame(playback.instance,playback.lastEdge,viewport));
+      assert.ok(frames.length<100,"Playback must cross a component boundary");
+    }
+    const before=game.history.length,cameras=[];
+    let release;
+    Object.assign(ui,{lineFollow:{checked:follow},followedBlock:frames.at(-1).key,componentFrame,
+      viewportSize:()=>viewport,undoButton:{},console,
+      updateGameUi:()=>playback.sync(),
+      requestCamera:async camera=>{cameras.push({...camera});await new Promise(resolve=>{release=resolve;});}});
+    loadFunctions(ui,["undoMove","focusComponentLine"]);
+    const handler=app.indexOf("undoButton.onclick =");
+    vm.runInContext(app.slice(handler,app.indexOf("\n",handler)),ui);
+    const pending=ui.undoButton.onclick();
+    assert.equal(game.history.length,before-1);
+    if(follow) {
+      assert.deepEqual(cameras,[frames.at(-2).camera]);
+      assert.equal(ui.lineUiBusy,true);
+      await ui.undoButton.onclick();
+      assert.equal(game.history.length,before-1,"A camera load must not admit another Undo");
+      release();
+    } else assert.deepEqual(cameras,[]);
+    await pending;
+    assert.equal(ui.lineUiBusy,false);
+    assert.equal(ui.playbackControls.busy,false);
+
+    // Previous move also recenters after a manual pan within the same block.
+    cameras.length=0;
+    ui.requestCamera=async camera=>cameras.push({...camera});
+    Object.assign(ui,{animateMoves:{checked:false},finishMoveAnimation:noop,playbackTiming});
+    loadFunctions(ui,["showMoveAnimation"]);
+    await ui.stepPreviousMove();
+    const edge=playback.lastEdge??playback.choices[0]?.edge;
+    assert.equal(ui.lineNotice,"");
+    assert.deepEqual(cameras,follow?[componentFrame(playback.instance,edge,viewport).camera]:[]);
+
+    cameras.length=0;
+    ui.previousStateButton={};
+    const stateHandler=app.indexOf("previousStateButton.onclick =");
+    vm.runInContext(app.slice(stateHandler,app.indexOf("\nasync function stepPreviousMove",stateHandler)),ui);
+    await ui.previousStateButton.onclick();
+    assert.equal(game.history.length,0);
+    assert.deepEqual(cameras,follow?[componentFrame(playback.instance,playback.choices[0]?.edge,viewport).camera]:[]);
+  }
+});
+
+test("reversing a clock-pawn move retains its pawn camera tour and restored component",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const {game,playback}=await createGateDemo(templates,componentLineBindings.find(b=>b.id==="fifty-gate"));
+  while(game.history.at(-1)?.piece!=="pawnsW")assert.equal((await playback.next()).ok,true);
+  const move=game.history.at(-1),animations=[];
+  const ui=loadFunctions({game,componentPlayback:playback,positionLoading:false,lineUiBusy:false,moveAnimation:null,
+    renderHold:false,lineNotice:"",followedBlock:null,clearPieceSelection:noop,updateGameUi:noop,
+    updatePlaybackUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},
+    showMoveAnimation:async(...args)=>animations.push(args)},["stepPreviousMove"]);
+  await ui.stepPreviousMove();
+  const [reverse,follow,cameraEdge]=animations[0];
+  assert.equal(follow,true);
+  assert.deepEqual(reverse.from,move.to);
+  assert.deepEqual(reverse.to,move.from);
+  assert.equal(reverse.edge.actor,"clockPawn");
+  assert.equal(cameraEdge,playback.lastEdge);
+  const frame=componentFrame(playback.instance,cameraEdge,{width:1280,height:720});
+  const tour=queenMoveTour(reverse,{minX:0,maxX:0,minY:0,maxY:0},frame.camera,{width:1280,height:720});
+  assert.ok(tour.local,"Undo must visit the outside pawn before returning to the component");
+  assert.deepEqual(tour.home,frame.camera);
+});
+
 function clipboardUi(clipboard) {
   const button=()=>({disabled:false,setAttribute:noop});
   const ui=loadFunctions({store:{manifest:{pieceCount:2_999_999}},game:{snapshot:()=>"current"},
@@ -261,7 +334,7 @@ test("Key queens keep their capture squares and identities, then track restored 
       ["landmarkTargets","landmarkPositions","isSelectedLandmark","refreshLandmarkAttackRays"]);
     const handlerStart=app.indexOf("\nlandmarkButtons.forEach((button) => {");
     assert.notEqual(handlerStart,-1);
-    vm.runInContext(app.slice(handlerStart,app.indexOf("\nundoButton.onclick",handlerStart)),ui);
+    vm.runInContext(app.slice(handlerStart,app.indexOf("\njumpClockPawnButton.onclick",handlerStart)),ui);
     const focus=(index,point)=>{
       buttons[index].onclick();
       assert.deepEqual({...cameras.at(-1)},{x:point[0]+.5,y:point[1]+.5,scale:20});
@@ -290,6 +363,39 @@ test("Key queens keep their capture squares and identities, then track restored 
     focus(capturedIndex,[from[0],2]);
     assert.equal(ui.landmarkPositions().length,4);
   }
+});
+
+test("Jump to pawn follows moves, retains its capture square, and recovers through Undo and Reset",async()=>{
+  const pieces=new Map([["10,10","pawnsW"],["14,11","rooksB"],["0,0","pawnsW"]]);
+  const store={manifest:{fiftyMoveRule:true,markers:{clockPawnStart:[10,10]}},
+    staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`)??null};
+  const game=new SparseGame(store),cameras=[],messages=[];
+  const ui=loadFunctions({store,game,clockPawnTarget,selectedGuide:{},clearPieceSelection:noop,
+    desiredCamera:{scale:10},queueCamera:camera=>cameras.push({...camera}),
+    setStatus:message=>messages.push(message)},["jumpToClockPawn"]);
+  const jump=(point,captured=false)=>{
+    ui.jumpToClockPawn();
+    assert.deepEqual(cameras.at(-1),{x:point[0]+.5,y:point[1]+.5,scale:Math.max(20,ui.desiredCamera.scale)});
+    assert.equal(ui.selectedGuide,null);
+    assert.equal(messages.at(-1),`50-move prevention pawn${captured?" capture square":""} located`);
+  };
+  jump([10,10]);
+  assert.equal((await game.move([10,10],[10,11])).ok,true);
+  jump([10,11]);
+  assert.equal((await game.move([14,11],[10,11])).ok,true);
+  jump([10,11],true);
+  assert.equal(clockPawnPosition(store.manifest,game.history),null,"Playback must not reuse a captured pawn");
+  assert.equal((await game.move([0,0],[0,1])).ok,true);
+  assert.equal((await game.move([10,11],[14,11])).ok,true);
+  ui.desiredCamera.scale=40;
+  jump([10,11],true);
+  for(let i=0;i<3;i++)assert.equal(game.undo(),true);
+  jump([10,11]);
+  game.reset();jump([10,10]);
+  store.manifest.fiftyMoveRule=false;
+  const count=cameras.length;
+  ui.jumpToClockPawn();
+  assert.equal(cameras.length,count);
 });
 
 test("the occupied component labels every named square, with no entrance or exit destinations",async t=>{
