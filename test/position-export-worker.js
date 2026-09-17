@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Worker as NodeWorker } from "node:worker_threads";
 import test from "node:test";
-import { positionClipboardBlob, positionClipboardText } from "../dist/position-export.js";
+import { gameClipboardBlob, positionClipboardBlob, positionClipboardText } from "../dist/position-export.js";
+import { SparseGame } from "../dist/game.js";
 
 // Run the real browser worker module on a separate Node thread. Only the small
 // browser messaging surface and local-file fetch transport need adaptation.
@@ -26,7 +27,7 @@ class BrowserWorker {
     this.worker.on("error", (error) => this.onerror?.(error));
     this.worker.on("messageerror", () => this.onmessageerror?.());
   }
-  postMessage(data) { this.worker.postMessage(data); }
+  postMessage(data) { this.sent = data; this.worker.postMessage(data); }
   terminate() { this.terminated = true; this.worker.terminate(); }
 }
 
@@ -78,6 +79,55 @@ test("cancelling a clipboard operation stops its export worker", async (t) => {
   installWorker(t);
   const controller = new AbortController();
   const pending = positionClipboardBlob(await fixture(), snapshot, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(BrowserWorker.instances.at(-1).terminated, true);
+});
+
+test("game worker exports the initial board and frozen moves, with capture, undo, and reset", async (t) => {
+  installWorker(t);
+  const pieces = [[0, 0, "queensW"], [0, 2, "pawnsB"], [10, 10, "queensB"]];
+  const store = {
+    manifest: { pieceCount: 3, fiftyMoveRule: true, bounds: { minX: -100, minY: -100, maxX: 100, maxY: 100 },
+      chunks: { "0,0": { file: "unused.json" } }, lines: [], markers: {}, registerRays: {} },
+    chunks: { "0,0": [[0, 0, 0, 0]] },
+    templates: [{ width: 11, height: 11, pieces }], baseUrl: ".",
+    staticPieceAt: async (x, y) => pieces.find(piece => piece[0] === x && piece[1] === y)?.[2] ?? null,
+  };
+  const game = new SparseGame(store);
+  game.halfmoves = 7;
+  const initial = await positionClipboardText(store, game.snapshot());
+  for (const [from, to] of [[[0, 0], [0, 2]], [[10, 10], [10, -10]], [[0, 2], [-23, 2]]])
+    assert.equal((await game.move(from, to)).ok, true);
+  const current = await positionClipboardText(store, game.snapshot());
+  assert.notEqual(current, initial);
+  const before = game.snapshot();
+  const pending = gameClipboardBlob(store, game);
+  assert.deepEqual(game.snapshot(), before, "Export must leave the live board alone");
+  const worker = BrowserWorker.instances.at(-1);
+  assert.deepEqual(worker.sent.moves, [[[0, 0], [0, 2]], [[10, 10], [10, -10]], [[0, 2], [-23, 2]]]);
+  assert.equal(game.undo(), true);
+  const afterUndo = gameClipboardBlob(store, game);
+  game.reset();
+  assert.equal(await (await pending).text(), `${initial} 0,0>0,2|10,10>10,-10|0,2>-23,2`);
+  assert.equal(await (await afterUndo).text(), `${initial} 0,0>0,2|10,10>10,-10`);
+  assert.equal(await (await gameClipboardBlob(store, game)).text(), `${initial.replace("7/100", "0/100")} `);
+  assert.ok(BrowserWorker.instances.every(worker => worker.terminated));
+});
+
+test("game copy rejects large positions before inspecting history or starting a worker", (t) => {
+  installWorker(t);
+  for (const pieceCount of [3_000_000, 3_000_001]) {
+    assert.throws(() => gameClipboardBlob({ manifest: { pieceCount } }, {}), /below 3,000,000/);
+    assert.equal(BrowserWorker.instances.length, 0);
+  }
+});
+
+test("game export cancellation terminates its worker", async (t) => {
+  installWorker(t);
+  const controller = new AbortController();
+  const store = await fixture();
+  const pending = gameClipboardBlob(store, new SparseGame(store), controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(BrowserWorker.instances.at(-1).terminated, true);

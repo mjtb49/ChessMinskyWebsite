@@ -12,6 +12,7 @@ import {playbackStatus} from "../dist/playback-status.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
 import {visibleMovePath} from "../dist/move-visuals.js";
+import {canCopyPosition} from "../dist/position-export.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
 // surface; the chess rules and machine playback still run their production code.
@@ -122,16 +123,124 @@ async function machineUi(t,id) {
   const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
   const store=new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
   const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
-  const animations=[];
-  const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,
+  const animations=[],messages=[];
+  const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,moveAnimation:null,
     whiteInputControls:{hidden:id!=="small-white-io"},whiteIterations:{value:"1"},lineChoiceControls:{hidden:true},
     lineInput:{value:"0"},inputSquareOffset:{value:"0"},updatePlaybackUi:noop,clearPieceSelection:noop,
-    updateGameUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove"]);
+    updateGameUi:message=>messages.push(message),scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove","stepPreviousMove"]);
   ui.playbackControls=new PlaybackControls({step:()=>ui.stepNextMove(),previous:noop,
     canAdvance:()=>!playback.needsInput&&!playback.needsWhiteInput});
   playback.whiteIterations=1;
-  return {ui,playback,game,animations};
+  return {ui,playback,game,animations,messages};
 }
+
+test("wheel zoom stays still at both limits and preserves the cursor anchor when reaching a limit",()=>{
+  let wheel;
+  const queued=[];
+  const ui=loadFunctions({MIN_SCALE:1e-9,desiredCamera:{x:123,y:-456,scale:84},
+    viewportSize:()=>({width:1200,height:800}),
+    canvas:{addEventListener:(type,handler)=>{assert.equal(type,"wheel");wheel=handler;}},
+    queueCamera:next=>queued.push(next)},["screenToBoard"]);
+  const normalizeStart=app.indexOf("const normalizeCamera =");
+  vm.runInContext(app.slice(normalizeStart,app.indexOf("\nfunction queueCamera",normalizeStart)),ui);
+  const wheelStart=app.indexOf('canvas.addEventListener(\n  "wheel",');
+  assert.notEqual(wheelStart,-1);
+  vm.runInContext(app.slice(wheelStart,app.indexOf('\ndocument.querySelector("#zoom-in")',wheelStart)),ui);
+  let prevented=0;
+  const scroll=deltaY=>wheel({clientX:973,clientY:157,deltaY,preventDefault:()=>prevented++});
+  for(const [scale,delta] of [[84,-100],[84,0],[1e-9,100]]) {
+    ui.desiredCamera.scale=scale;
+    scroll(delta);
+    assert.equal(queued.length,0,"A clamped scroll must not queue a camera update");
+    assert.equal(ui.desiredCamera.x,123);
+    assert.equal(ui.desiredCamera.y,-456);
+  }
+  for(const [scale,delta,expectedScale] of [[80,-100,84],[2e-9,1000,1e-9],[84,100,84*Math.exp(-.135)]]) {
+    ui.desiredCamera.scale=scale;
+    const before=ui.screenToBoard(973,157,ui.desiredCamera);
+    scroll(delta);
+    const next=queued.at(-1),after=ui.screenToBoard(973,157,next);
+    assert.equal(next.scale,expectedScale);
+    for(let axis=0;axis<2;axis++) assert.ok(Math.abs(before[axis]-after[axis])<=Math.abs(before[axis])*1e-14);
+  }
+  assert.equal(prevented,6);
+});
+
+test("forward playback replaces undone status only when it actually plays a move",async t=>{
+  const {ui,messages}=await machineUi(t,"small-inc");
+  assert.equal((await ui.stepNextMove()).ok,true);
+  assert.equal(messages.at(-1),"Playback move done");
+  await ui.stepPreviousMove();
+  assert.equal(messages.at(-1),"Playback move undone");
+  assert.equal((await ui.stepNextMove()).ok,true);
+  assert.equal(messages.at(-1),"Playback move done");
+  ui.componentPlayback.next=async()=>({ok:false,message:"Stopped"});
+  assert.equal((await ui.stepNextMove()).ok,false);
+  assert.equal(messages.at(-1),null);
+});
+
+function clipboardUi(clipboard) {
+  const button=()=>({disabled:false,setAttribute:noop});
+  const ui=loadFunctions({store:{manifest:{pieceCount:2_999_999}},game:{snapshot:()=>"current"},
+    copyButton:button(),copyGameButton:button(),copyStatus:{textContent:""},copyInProgress:false,
+    canCopyPosition,AbortController,navigator:{clipboard},console:{error:noop},
+    ClipboardItem:class {constructor(data){this.data=data;}}},["updateCopyButtons","copyToClipboard"]);
+  ui.updateCopyButtons();
+  return ui;
+}
+
+test("both copy buttons share strict eligibility and busy state with activation-safe writes",async()=>{
+  let resolve,blobPromise;
+  const writes=[],exports=[];
+  const ui=clipboardUi({write:async items=>{writes.push(items);blobPromise=items[0].data["text/plain"];await blobPromise;}});
+  ui.gameClipboardBlob=(store,game,signal)=>{exports.push({store,game,signal});return new Promise(done=>{resolve=done;});};
+  ui.positionClipboardBlob=()=>{throw new Error("Wrong exporter");};
+  const pending=ui.copyToClipboard(true);
+  assert.equal(writes.length,1,"Clipboard write starts synchronously during the click");
+  assert.equal(exports[0].game,ui.game);
+  assert.equal(ui.copyButton.disabled,true);
+  assert.equal(ui.copyGameButton.disabled,true);
+  await ui.copyToClipboard();
+  assert.equal(writes.length,1,"A second copy cannot run concurrently");
+  resolve(new Blob(["game"]));await pending;
+  assert.equal(ui.copyStatus.textContent,"Game copied.");
+  assert.equal(exports[0].signal.aborted,true);
+  assert.equal(ui.copyButton.disabled,false);
+  assert.equal(ui.copyGameButton.disabled,false);
+  for(const count of [3_000_000,3_000_001]) {
+    ui.store.manifest.pieceCount=count;
+    ui.updateCopyButtons();
+    assert.equal(ui.copyButton.disabled,true);
+    assert.equal(ui.copyGameButton.disabled,true);
+    await ui.copyToClipboard(true);
+    assert.equal(writes.length,1);
+  }
+});
+
+test("shared clipboard fallback handles both exports, denial, and a changed position",async()=>{
+  const writes=[];
+  const ui=clipboardUi({writeText:async text=>writes.push(text)});
+  ui.positionClipboardBlob=async(store,snapshot)=>{assert.equal(snapshot,"current");return new Blob(["position"]);};
+  ui.gameClipboardBlob=async()=>new Blob(["game"]);
+  await ui.copyToClipboard();
+  assert.equal(ui.copyStatus.textContent,"Position copied.");
+  await ui.copyToClipboard(true);
+  assert.deepEqual(writes,["position","game"]);
+  ui.navigator.clipboard.writeText=async()=>{throw new DOMException("Denied","NotAllowedError");};
+  await ui.copyToClipboard(true);
+  assert.match(ui.copyStatus.textContent,/Allow clipboard access/);
+  assert.equal(ui.copyGameButton.disabled,false);
+  let resolve;
+  ui.navigator.clipboard.writeText=async()=>new Promise(done=>{resolve=done;});
+  const pending=ui.copyToClipboard(true);
+  while(!resolve) await new Promise(done=>setImmediate(done));
+  ui.store={manifest:{pieceCount:3_000_000}};
+  ui.copyStatus.textContent="";
+  resolve();await pending;
+  assert.equal(ui.copyStatus.textContent,"");
+  assert.equal(ui.copyGameButton.disabled,true);
+  assert.equal(ui.copyButton.disabled,true);
+});
 
 test("Key queens keep their capture squares and identities, then track restored queens after Undo",async()=>{
   for(let capturedIndex=0;capturedIndex<4;capturedIndex++) {

@@ -146,3 +146,19 @@ test("the 2.7-million-piece export has the complete expected piece count in boun
   assert.equal(count, 2_676_337);
   assert.equal(new Blob(parts, { type: "text/plain" }).type, "text/plain");
 });
+
+test("game moves use exact coordinate syntax and bounded batches", async () => {
+  const store = { manifest: { pieceCount: 1, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    chunks: { "0,0": {} }, markers: {}, registerRays: {}, lines: [] },
+    chunks: { "0,0": [[0, 0, 0, 0]] }, templates: [{ width: 1, height: 1, pieces: [[0, 0, "kingsW"]] }] };
+  const snapshot = new SparseGame(store).snapshot();
+  const moves = [[[242, 95], [242, 23]], [[432, 9], [432, 10]], [[3, 6], [2, -23]]];
+  const initial = await positionClipboardText(store, snapshot);
+  assert.equal((await positionClipboardParts(store, snapshot, moves)).join(""),
+    `${initial} 242,95>242,23|432,9>432,10|3,6>2,-23`);
+  const many = Array.from({ length: 20_000 }, (_, index) => [[index, -index], [index + 1, -index - 1]]);
+  const parts = await positionClipboardParts(store, snapshot, many);
+  assert.equal(parts[2], " ");
+  assert.ok(parts.slice(3).every(part => part.replace(/^\|/, "").split("|").length <= 8192));
+  assert.equal(parts.slice(3).join(""), many.map(([from, to]) => `${from}>${to}`).join("|"));
+});

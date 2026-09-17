@@ -31,7 +31,11 @@ import {
   positionOptionLabel,
 } from "./custom-machines.js";
 import { setupPositionEditor } from "./position-editor.js";
-import { canCopyPosition, positionClipboardBlob } from "./position-export.js";
+import {
+  canCopyPosition,
+  positionClipboardBlob,
+  gameClipboardBlob,
+} from "./position-export.js";
 import {
   ComponentPlayback,
   componentLineBindings,
@@ -93,7 +97,9 @@ const undoButton = document.querySelector("#undo");
 const resetButton = document.querySelector("#reset-game");
 const copyControls = document.querySelector("#copy-controls");
 const copyButton = document.querySelector("#copy-position");
+const copyGameButton = document.querySelector("#copy-game");
 const copyStatus = document.querySelector("#copy-status");
+let copyInProgress = false;
 const landmarkButtons = [...document.querySelectorAll("[data-landmark]")];
 const valueJumpForm = document.querySelector("#value-jump");
 const valueDiagonal = document.querySelector("#value-diagonal");
@@ -1828,7 +1834,7 @@ function updatePlaybackUi() {
     lineUiBusy ||
     Boolean(moveAnimation) ||
     playbackControls.busy;
-  validatePlayback.disabled = busy;
+  validatePlayback.disabled = busy || playbackControls.running;
   validationNote.hidden = validatePlayback.checked;
   if (componentPlayback)
     componentPlayback.validateMoves = validatePlayback.checked;
@@ -1967,13 +1973,14 @@ function updatePlaybackUi() {
   demoLineButton.disabled = busy || Boolean(resumeMachine) || !templates.length;
   incDemoButton.disabled =
     busy || Boolean(resumeMachine) || !store || !templates.length;
+  const navigationBusy = busy || playbackControls.running;
   previousLineButton.disabled =
-    busy ||
+    navigationBusy ||
     !componentPlayback ||
     game.history.length <= componentPlayback.baseLength ||
     Boolean(componentPlayback.paused && !componentPlayback.deviation);
   nextLineButton.disabled =
-    busy ||
+    navigationBusy ||
     !componentPlayback ||
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
@@ -1983,14 +1990,14 @@ function updatePlaybackUi() {
         !lineChoice.value &&
         !componentPlayback.automaticWhiteChoice?.());
   nextStateButton.disabled =
-    busy ||
+    navigationBusy ||
     !componentPlayback?.machine ||
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
     componentPlayback.needsInput ||
     componentPlayback.needsWhiteInput;
   previousStateButton.disabled =
-    busy || !componentPlayback?.machine || !componentPlayback.steps;
+    navigationBusy || !componentPlayback?.machine || !componentPlayback.steps;
   detachLineButton.disabled = busy || !componentPlayback;
   returnGameButton.hidden = !resumeMachine;
   returnGameButton.disabled = busy;
@@ -2486,6 +2493,14 @@ async function handleSquare(x, y, piece) {
   }
 }
 
+function updateCopyButtons() {
+  const available = canCopyPosition(store?.manifest);
+  for (const button of [copyButton, copyGameButton]) {
+    button.disabled = !available || copyInProgress;
+    button.setAttribute("aria-disabled", String(button.disabled));
+  }
+}
+
 function updatePositionControls() {
   const manifest = store.manifest;
   let demoOption = machineSelect.querySelector(
@@ -2505,9 +2520,8 @@ function updatePositionControls() {
   machinePanel.hidden =
     Boolean(manifest.tutorial) && manifest.tutorialKind !== "increment";
   copyControls.hidden = Boolean(manifest.tutorial);
-  copyButton.setAttribute("aria-disabled", String(!canCopyPosition(manifest)));
+  updateCopyButtons();
   copyStatus.textContent = "";
-  copyButton.disabled = false;
   document.querySelector("#piece-count").textContent =
     manifest.pieceCount.toLocaleString();
   document.querySelector("#dimensions").textContent =
@@ -2676,11 +2690,12 @@ canvas.addEventListener(
   "wheel",
   (event) => {
     event.preventDefault();
-    const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
-    const next = {
+    const next = normalizeCamera({
       ...desiredCamera,
       scale: desiredCamera.scale * Math.exp(-event.deltaY * 0.00135),
-    };
+    });
+    if (next.scale === desiredCamera.scale) return;
+    const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
     const after = screenToBoard(event.clientX, event.clientY, next);
     next.x += before[0] - after[0];
     next.y += before[1] - after[1];
@@ -2998,7 +3013,7 @@ async function stepNextMove() {
     if (!result.ok) lineNotice = result.message;
     if (!jumping) {
       clearPieceSelection();
-      updateGameUi();
+      updateGameUi(result.ok ? "Playback move done" : null);
       scheduleRender();
     }
     if (result.ok && !playbackControls.stateJump)
@@ -3060,9 +3075,10 @@ validatePlayback.onchange = () => {
 nextStateButton.onclick = async () => {
   renderHold = true;
   try {
+    const historyLength = game.history.length;
     const result = await playbackControls.nextState();
     clearPieceSelection();
-    updateGameUi();
+    updateGameUi(game.history.length > historyLength ? "Playback move done" : null);
     await focusComponentLine(true);
     refreshLandmarkAttackRays().catch(console.error);
   } catch (error) {
@@ -3158,26 +3174,29 @@ returnGameButton.onclick = () => {
   scheduleRender();
   refreshLandmarkAttackRays().catch(console.error);
 };
-copyButton.onclick = async () => {
+async function copyToClipboard(includeGame = false) {
   if (
     !store ||
     !game ||
-    copyButton.disabled ||
+    copyInProgress ||
     !canCopyPosition(store.manifest)
   )
     return;
   const source = store;
-  const snapshot = game.snapshot();
+  const label = includeGame ? "Game" : "Position";
   const controller = new AbortController();
-  copyButton.disabled = true;
+  copyInProgress = true;
+  updateCopyButtons();
   copyStatus.textContent = "Copying…";
   try {
     if (!navigator.clipboard) {
       copyStatus.textContent =
-        "Open the viewer on localhost or HTTPS to copy positions.";
+        "Open the viewer on localhost or HTTPS to copy positions or games.";
       return;
     }
-    const blob = positionClipboardBlob(source, snapshot, controller.signal);
+    const blob = includeGame
+      ? gameClipboardBlob(source, game, controller.signal)
+      : positionClipboardBlob(source, game.snapshot(), controller.signal);
     // Clipboard denial can precede worker completion; consume cancellation even
     // if the browser has already stopped waiting for the promised Blob.
     blob.catch(() => {});
@@ -3192,19 +3211,22 @@ copyButton.onclick = async () => {
     } else {
       await navigator.clipboard.writeText(await (await blob).text());
     }
-    if (store === source) copyStatus.textContent = "Position copied.";
+    if (store === source) copyStatus.textContent = `${label} copied.`;
   } catch (error) {
-    console.error("Could not copy position", error);
+    console.error(`Could not copy ${label.toLowerCase()}`, error);
     if (store === source)
       copyStatus.textContent =
         error.name === "NotAllowedError"
           ? "Allow clipboard access, then try again."
-          : "Could not copy the position. Try again.";
+          : `Could not copy the ${label.toLowerCase()}. Try again.`;
   } finally {
     controller.abort();
-    if (store === source) copyButton.disabled = false;
+    copyInProgress = false;
+    updateCopyButtons();
   }
-};
+}
+copyButton.onclick = () => copyToClipboard();
+copyGameButton.onclick = () => copyToClipboard(true);
 valueJumpForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = Number(valueInput.value.replace(/[,_\s]/g, ""));

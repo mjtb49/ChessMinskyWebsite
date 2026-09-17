@@ -55,7 +55,7 @@ function lineBoxRange(line, minX, minY, maxX, maxY) {
 
 // Text batches keep memory proportional to the final output rather than holding
 // millions of [x, y, piece] arrays and individual strings at the same time.
-export async function positionClipboardParts(store, snapshot) {
+export async function positionClipboardParts(store, snapshot, moves = null) {
   const { manifest } = store;
   checkCopyLimit(manifest);
   const templates = store.templates.map((template) => ({
@@ -157,6 +157,14 @@ export async function positionClipboardParts(store, snapshot) {
     append(x, y, code);
   }
   flush();
+  if (moves !== null) {
+    parts.push(" ");
+    for (let start = 0; start < moves.length; start += BATCH_SIZE) {
+      const batch = moves.slice(start, start + BATCH_SIZE)
+        .map(([from, to]) => `${from[0]},${from[1]}>${to[0]},${to[1]}`);
+      parts.push((start ? "|" : "") + batch.join("|"));
+    }
+  }
   return parts;
 }
 
@@ -167,6 +175,19 @@ export async function positionClipboardText(store, snapshot) {
 // Fetching, expansion, serialization, and Blob construction all run off the UI
 // thread. Returning a Blob also avoids copying a giant string back to the page.
 export function positionClipboardBlob(store, snapshot, signal) {
+  return clipboardBlob(store, snapshot, signal);
+}
+
+export function gameClipboardBlob(store, game, signal) {
+  checkCopyLimit(store.manifest);
+  // Each history entry also contains a board snapshot. Send only coordinates,
+  // keeping the move payload linear in the number of moves.
+  const snapshot = game.history[0]?.before ?? game.snapshot();
+  const moves = game.history.map(({ from, to }) => [from, to]);
+  return clipboardBlob(store, snapshot, signal, moves);
+}
+
+function clipboardBlob(store, snapshot, signal, moves = null) {
   checkCopyLimit(store.manifest);
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./position-export-worker.js", import.meta.url), { type: "module" });
@@ -188,6 +209,7 @@ export function positionClipboardBlob(store, snapshot, signal) {
         templates: store.templates.map(({ width, height, pieces }) => ({ width, height, pieces })),
         baseUrl: new URL(store.baseUrl, globalThis.location?.href ?? import.meta.url).href,
         snapshot,
+        moves,
       });
     } catch (error) { finish(error); }
   });

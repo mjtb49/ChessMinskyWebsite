@@ -166,6 +166,7 @@ button, select { font: inherit; }
 .history-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: auto; }
 .copy-controls { margin-top: .6rem; }
 .copy-controls button { width: 100%; font-size: .85rem; }
+.copy-controls button + button { margin-top: .35rem; }
 .copy-controls p { margin: .35rem 0 0; color: var(--muted); font-size: .8rem; }
 .copy-controls p:empty { display: none; }
 .rules-note { margin: .65rem 0 0; color: #8b8987; font-size: .68rem; line-height: 1.45; }
