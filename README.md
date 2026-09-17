@@ -84,14 +84,7 @@ sparse overrides to this immutable base position.
 
 ## Browser use
 
-The generated browser manifests are excluded from Git. After cloning, generate them from
-the project root before opening the viewer or running `npm test`:
-
-```powershell
-npm run web:data
-```
-
-Then start the browser viewer locally:
+The ready-to-run browser viewer can be run locally from the project root with the command:
 
 ```powershell
 npm run web
@@ -148,17 +141,58 @@ dashed continuations identify directions whose farther geometry is still being q
 background sparse-segment pass resolves those continuations by loading only crossed chunks,
 intersecting component templates and generated pipe rays, and caching the result for the
 eventual move. The
-white start queen and black register queens R1–R3 have persistent overview
+white state queen and black register queens R1–R3 have persistent overview
 beacons and locator buttons; their legal moves onto named construction squares and new
 diagonal families receive a separate gold highlight. Positions generated with the 50-move
 components expose a 100-halfmove clock and automatically end in a draw when it expires;
 positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
 
+The **INC state**, **JZDEC state**, **BLACK state**, and **WHITE state** examples
+include the 50-move rule and its clock components. **Four-state machine** omits them.
+
+### Create a browser position
+
+Click **Create New Position** beside the position dropdown. Name the position, add
+or remove named states, and choose INC, JZDEC, WHITE, BLACK, or HALT instructions
+and their destinations. Select the initial state, the three initial register
+values, and whether the 50-move rule is active. BLACK writes to R1. The editor
+supports up to 1,024 states and nonnegative whole-number register values up to
+1,000,000,000,000.
+
+**Build chess position** runs the same construction as the examples in a background
+worker, then opens the result and adds it under **Your positions · this browser**.
+Custom state names are retained in the abstract program panel; board numbering
+still follows the construction's left-to-right order. Cancel stops an in-progress
+build without replacing the current game.
+
+Each dropdown entry shows **50 on** or **50 off**. The **•••** position actions
+menu offers **Copy position** for every example and custom position, opening an
+independent copy of its initial machine in the editor. Custom positions also offer
+**Edit position** to save and rebuild under the same entry, and **Delete position**
+with confirmation. Editing starts a fresh game; copying never changes the original.
+Examples cannot be edited or deleted. The register locator offers R1, R2, and R3.
+
+Only the machine definitions are saved in this browser's local storage; generated
+chess geometry stays in memory and is rebuilt when a saved position is selected.
+No user definitions or generated positions are written to the repository, exported
+into the example catalog, uploaded, or added to Git. These positions remain local
+to the browser and site address; clearing browser data removes them. Storage errors
+are shown in the editor without discarding the design.
+
+After modifying the shared builder under `src/`, run `npm run web:builder` to refresh
+its static browser modules and construction pieces. `npm run web:data` also refreshes
+these assets. The test suite checks that the copied modules remain synchronized.
+To regenerate selected bundled examples, use, for example,
+`npm run web:data -- --only small-inc,small-dec,small-black-io,small-white-io,nice-small`.
+If construction templates change, regenerate the full catalog instead.
+
 ### Machine main-line playback
 
 The sidebar's primary playback bar offers **Play/Pause**, previous/next move,
-previous/next state entry, and speeds from 0.5× to 8×. Left/Right arrows step moves,
+previous/next state entry, and speeds from 0.5× to 8×. Speed changes apply immediately
+to animations and autoplay pauses, and the selected speed is retained when switching
+machines or opening a component demonstration. Left/Right arrows step moves,
 Up/Down step state entries, and Space toggles autoplay (except while editing a field).
 State stepping skips intermediate animations and ends at the next state entrance;
 Next state completes the entire chosen WHITE loop before stopping at the next

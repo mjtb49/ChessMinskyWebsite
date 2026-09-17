@@ -47,7 +47,7 @@ async function restored(demo) {
   }
 }
 
-test("INC traverses all gates and existing delay components, increments once, and restores the position", async (t) => {
+test("INC traverses its gates and clock delays, increments once, and restores the position", async (t) => {
   const { store } = await source(t);
   const demo = await createIncrementDemo(store);
   const initial = machineSnapshot(demo.store.manifest);
@@ -78,7 +78,7 @@ test("INC Previous reverses the whole traversal including register updates, and 
   const demo = await createIncrementDemo(store, null, [37, 8, 9]);
   const initial = demo.game.snapshot();
   await run(demo.playback);
-  for (let i = 75; i >= 0; i--) { assert.equal(demo.playback.previous(), true); assert.equal(demo.playback.steps, i); }
+  for (let i = demo.playback.steps - 1; i >= 0; i--) { assert.equal(demo.playback.previous(), true); assert.equal(demo.playback.steps, i); }
   assert.deepEqual(demo.game.snapshot(), initial);
   assert.deepEqual(machineSnapshot(demo.store.manifest, demo.game.history).registers, [37, 8, 9]);
   await demo.playback.next(); demo.game.reset(); demo.playback.sync();

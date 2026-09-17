@@ -66,10 +66,11 @@ function rayIntersectsBox(from, direction, distance, minX, minY, maxX, maxY) {
 }
 
 export class PositionStore {
-  constructor(manifest, templates, baseUrl) {
+  constructor(manifest, templates, baseUrl, chunks = null) {
     this.manifest = manifest;
     this.templates = templates;
     this.baseUrl = baseUrl;
+    this.chunks = chunks;
     this.chunkCache = new Map();
     this.chunkPromises = new Map();
     this.lineIndex = new Map();
@@ -263,7 +264,9 @@ export class PositionStore {
     if (this.chunkPromises.has(key)) return this.chunkPromises.get(key);
     const metadata = this.manifest.chunks[key];
     if (!metadata) return [];
-    const promise = fetch(`${this.baseUrl}/${metadata.file}`)
+    const promise = (this.chunks
+      ? Promise.resolve({ ok: Object.hasOwn(this.chunks, key), json: () => this.chunks[key] })
+      : fetch(`${this.baseUrl}/${metadata.file}`))
       .then((response) => {
         if (!response.ok) throw new Error(`Could not load position chunk ${key}`);
         return response.json();
@@ -272,6 +275,9 @@ export class PositionStore {
         this.chunkPromises.delete(key);
         this.chunkCache.set(key, { components, used: ++this.clock });
         return components;
+      }).catch((error) => {
+        this.chunkPromises.delete(key);
+        throw error;
       });
     this.chunkPromises.set(key, promise);
     return promise;

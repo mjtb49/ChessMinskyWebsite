@@ -71,7 +71,7 @@ test("recorded JZDEC follows both real branches and restores all bishops",async 
       const choice=demo.playback.choices[0], result=await demo.playback.next();
       assert.equal(result.ok,true,`${value}, ${demo.playback.steps}: ${result.message}; ${JSON.stringify(choice)}`);
     }
-    assert.equal(demo.playback.steps,76);
+    assert.equal(demo.playback.steps,store.manifest.fiftyMoveRule?76:value===0?60:68);
     assert.deepEqual(machineSnapshot(demo.store.manifest,demo.game.history).registers,[Math.max(0,value-1),2,3]);
     for(const actor of Object.values(demo.playback.instance.line.actors)) if(!actor.external)
       assert.equal(await demo.game.pieceAt(...demo.playback.instance.square(actor.start)),actor.piece);
@@ -226,6 +226,6 @@ test("BLACK input performs its real queen route and lazily chooses a large value
     const choice=demo.playback.choices[0], result=await demo.playback.next(null,demo.playback.needsInput?117623871:null);
     assert.equal(result.ok,true,`${demo.playback.steps}: ${result.message}; ${JSON.stringify(choice)}`);
   }
-  assert.equal(demo.playback.steps,76);
+  assert.equal(demo.playback.steps,store.manifest.fiftyMoveRule?76:68);
   assert.deepEqual(machineSnapshot(demo.store.manifest,demo.game.history).registers,[117623871,2,3]);
 });

@@ -115,7 +115,9 @@ export async function createInstructionDemo(sourceStore, stateIndex = null, valu
       const promise = (async () => {
         let parts = [];
         if (original.chunks[key]) {
-          const response = await fetch(`${this.baseUrl}/${original.chunks[key].file}`);
+          const response = sourceStore.chunks
+            ? { ok: Object.hasOwn(sourceStore.chunks, key), json: async () => sourceStore.chunks[key] }
+            : await fetch(`${this.baseUrl}/${original.chunks[key].file}`);
           if (!response.ok) throw new Error(`Could not load demo chunk ${key}.`);
           parts = (await response.json()).map((part) => replacements.has(signature(part))
             ? [part[0], replacements.get(signature(part)), part[2], part[3]] : part);

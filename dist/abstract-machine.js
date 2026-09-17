@@ -73,7 +73,8 @@ export function displayState(manifest, internalIndex) {
   return manifest.states?.find((state) => state[0] === internalIndex)?.[1] ?? internalIndex;
 }
 
-const destination = (manifest, link) => `Z${displayState(manifest, link?.[0])}`;
+export const stateLabel = (manifest, internalIndex) => manifest.stateNames?.[internalIndex] ?? `Z${displayState(manifest, internalIndex)}`;
+const destination = (manifest, link) => stateLabel(manifest, link?.[0]);
 
 export function instructionText(manifest, instruction = []) {
   switch (instruction[0]) {

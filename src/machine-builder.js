@@ -561,8 +561,14 @@ export class StateMachineBuilder {
     while (middleIndex >= 0) {
       if (middle !== null) middle = middle.attachToPath(this.p.MIDDLES.get(this.states[middleIndex][0]), "wall", W);
       else {
-        const entranceX = this.topBlocks.get(middleIndex).getPath("pathEntrance", N, 0)[1][0];
-        middle = this.p.MIDDLES.get(this.states[middleIndex][0]).makeWithPathAtPoint(entranceX, middleStart, "pathExit", N, 0);
+        if (this.states[middleIndex][0] === State.HALT) {
+          // A HALT-only machine has no north instruction path to align against.
+          middle = this.p.HALT_MIDDLE.make(this.topBlocks.get(middleIndex).minX,
+            middleStart - this.p.HALT_MIDDLE.height + 1);
+        } else {
+          const entranceX = this.topBlocks.get(middleIndex).getPath("pathEntrance", N, 0)[1][0];
+          middle = this.p.MIDDLES.get(this.states[middleIndex][0]).makeWithPathAtPoint(entranceX, middleStart, "pathExit", N, 0);
+        }
         middleBottomHeight = middle.minY;
       }
       this.addPiece(middle, false, { states: [middleIndex] });

@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PositionStore } from "../dist/position-store.js";
 import { SparseGame } from "../dist/game.js";
+import { loadPieceLibrary } from "../src/build-chess-machines.js";
+import { loadMachine } from "../src/node-machine-data.js";
+import { StateMachineBuilder } from "../src/machine-builder.js";
 import {
   canCopyPosition,
   positionClipboardParts,
@@ -25,26 +28,26 @@ async function loadStore(id, t) {
 }
 
 const cases = [
-  ["small-inc", "small_example_inc"],
-  ["small-dec", "small_example_dec"],
-  ["small-black-io", "small_example_black_io"],
-  ["small-white-io", "small_example_white_io"],
-  ["nice-small", "nice_machine_small"],
+  ["small-inc", "Simple INC"],
+  ["small-dec", "Simple JZDEC"],
+  ["small-black-io", "Simple BLACK_IO"],
+  ["small-white-io", "Simple WHITE_IO"],
+  ["nice-small", "Nice machine small"],
 ];
+const library = await loadPieceLibrary();
 
-for (const [id, referenceName] of cases) {
-  test(`${id} clipboard export matches all reference pieces and construction annotations`, async (t) => {
+for (const [id, machineName] of cases) {
+  test(`${id} clipboard export matches the materialized construction with its current rule setting`, async (t) => {
     const store = await loadStore(id, t);
     const game = new SparseGame(store);
     const actual = (await positionClipboardText(store, game.snapshot())).split(
       " ",
     );
-    const reference = (
-      await readFile(
-        new URL(`reference/${referenceName}.txt`, import.meta.url),
-        "utf8",
-      )
-    ).split(" ");
+    // Historical Python references retain their original rule settings in verify.js.
+    const machine = await loadMachine(new URL(`../data/machines/${machineName}.json`, import.meta.url));
+    const builder = new StateMachineBuilder(machine, library, { log() {} })
+      .build({ fiftyMoveRule: store.manifest.fiftyMoveRule });
+    const reference = builder.toNaviaryString({ onWarning() {} }).split(" ");
     assert.deepEqual(actual.slice(0, 3), reference.slice(0, 3));
     const pieces = actual[3].split("|");
     assert.equal(pieces.length, store.manifest.pieceCount);
@@ -58,8 +61,8 @@ for (const [id, referenceName] of cases) {
   });
 }
 
-test("clipboard export preserves a move snapshot, captures, and pieces outside the original bounds", async (t) => {
-  const store = await loadStore("small-inc", t);
+for (const id of ["small-inc", "nice-small"]) test(`${id} clipboard export preserves a move snapshot, captures, and pieces outside the original bounds`, async (t) => {
+  const store = await loadStore(id, t);
   const game = new SparseGame(store);
   const from = store.manifest.markers.whiteQueenStart.join(",");
   const captured = store.manifest.markers.registerQueens[0].join(",");
@@ -70,7 +73,7 @@ test("clipboard export preserves a move snapshot, captures, and pieces outside t
   const pending = positionClipboardText(store, game.snapshot());
   game.reset();
   const actual = (await pending).split(" ");
-  assert.equal(actual[0], "7/100");
+  assert.equal(actual[0], store.manifest.fiftyMoveRule ? "7/100" : "");
   const pieces = new Set(actual[3].split("|"));
   assert.equal(pieces.size, store.manifest.pieceCount - 1);
   assert.ok(pieces.has(`Q${far}`));

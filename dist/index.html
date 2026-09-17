@@ -26,15 +26,26 @@
         <span class="brand-mark">♞</span>
         <span class="brand-copy"><strong>Machine Explorer</strong><small>Infinite chess</small></span>
       </div>
-      <label class="machine-picker">
-        <span>Position</span>
-        <select id="machine-select" disabled>
-          <option>Preparing positions…</option>
-        </select>
-      </label>
+      <div class="position-controls">
+        <label class="machine-picker">
+          <span>Position</span>
+          <select id="machine-select" disabled>
+            <option>Preparing positions…</option>
+          </select>
+        </label>
+        <details id="position-actions" class="position-actions">
+          <summary aria-label="Position actions" title="Position actions">•••</summary>
+          <div class="position-actions-menu">
+            <button id="duplicate-position" type="button" disabled>Copy position</button>
+            <button id="edit-position" type="button" hidden>Edit position</button>
+            <button id="delete-position" type="button" hidden>Delete position</button>
+          </div>
+        </details>
+        <button id="create-position" type="button" disabled>Create New Position</button>
+      </div>
       <div class="stats" aria-live="polite">
-        <span><b id="piece-count">63,169</b> pieces</span>
-        <span id="dimensions">550 × 1,227</span>
+        <span><b id="piece-count">…</b> pieces</span>
+        <span id="dimensions">…</span>
       </div>
     </header>
 
@@ -73,7 +84,7 @@
       </div>
       <div class="landmark-heading">Key queens</div>
       <div class="landmark-actions" aria-label="Locate the four machine queens">
-        <button type="button" data-landmark="0" disabled><i class="start"></i>Start</button>
+        <button type="button" data-landmark="0" disabled><i class="start"></i>State</button>
         <button type="button" data-landmark="1" disabled><i></i>R1</button>
         <button type="button" data-landmark="2" disabled><i></i>R2</button>
         <button type="button" data-landmark="3" disabled><i></i>R3</button>
@@ -82,7 +93,7 @@
         <label for="value-input">Locate register value</label>
         <div>
           <select id="value-diagonal" aria-label="Numbered diagonal">
-            <option value="R1">R1</option><option value="R2">R2</option><option value="R3">R3</option><option value="S">S</option>
+            <option value="R1">R1</option><option value="R2">R2</option><option value="R3">R3</option>
           </select>
           <input id="value-input" inputmode="numeric" autocomplete="off" value="0" aria-label="Nonnegative register value">
           <button type="submit">Go</button>
@@ -174,5 +185,41 @@
     <div class="hint">Drag to pan · Scroll to zoom · Click guides at any scale · Pieces select only when their symbols are visible</div>
   </main>
   <script type="module" src="./app.js"></script>
+  <dialog id="position-editor" class="position-editor" aria-labelledby="position-editor-title" aria-describedby="position-editor-note">
+    <form id="position-editor-form">
+      <header class="editor-heading">
+        <div><small>Build a Minsky machine</small><h1 id="position-editor-title">Create New Position</h1></div>
+        <button id="editor-close" type="button" aria-label="Close position editor">×</button>
+      </header>
+      <p id="position-editor-note" class="editor-note">Saved only in this browser. Clearing browser data removes your positions.</p>
+      <fieldset id="editor-fields">
+        <div class="editor-settings">
+          <label>Position name<input id="editor-name" required maxlength="80" value="My machine" autocomplete="off"></label>
+          <label>Initial state<select id="editor-start" required></select></label>
+        </div>
+        <section aria-labelledby="editor-registers-title">
+          <h2 id="editor-registers-title">Initial registers</h2>
+          <div class="editor-registers">
+            <label>R1 <small>Black input register</small><input name="register-0" type="number" min="0" max="1000000000000" step="1" value="0" required></label>
+            <label>R2<input name="register-1" type="number" min="0" max="1000000000000" step="1" value="0" required></label>
+            <label>R3<input name="register-2" type="number" min="0" max="1000000000000" step="1" value="0" required></label>
+          </div>
+        </section>
+        <label class="editor-rule"><input id="editor-fifty" type="checkbox" checked><span>50-move rule active<small>Include the clock components and draw after 100 half-moves without a pawn move or capture.</small></span></label>
+        <section aria-labelledby="editor-states-title">
+          <div class="editor-state-heading"><h2 id="editor-states-title">Machine states</h2><button id="editor-add" type="button">+ Add state</button></div>
+          <div id="editor-states" class="editor-states"></div>
+        </section>
+      </fieldset>
+      <p id="editor-error" class="editor-error" role="alert" hidden></p>
+      <footer class="editor-footer"><span id="editor-progress" role="status" aria-live="polite"></span><button id="editor-cancel" type="button">Cancel</button><button id="editor-build" type="submit">Build chess position</button></footer>
+    </form>
+  </dialog>
+  <dialog id="delete-position-dialog" class="position-editor delete-position-dialog" aria-labelledby="delete-position-title" aria-describedby="delete-position-description">
+    <h1 id="delete-position-title">Delete custom position?</h1>
+    <p id="delete-position-description"></p>
+    <p id="delete-position-error" class="editor-error" role="alert" hidden></p>
+    <div class="editor-footer"><button id="cancel-delete-position" type="button" autofocus>Cancel</button><button id="confirm-delete-position" type="button">Delete position</button></div>
+  </dialog>
 </body>
 </html>

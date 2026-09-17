@@ -10,7 +10,9 @@ const same=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 const bundledClockPawns = {"small-inc":[246,196],"small-dec":[378,218],"small-black-io":[202,167],
   "small-white-io":[246,196],collatz:[3370,1473],universal:[111302,43075],"game-simulator":[143378,65669]};
 export function clockPawnPosition(manifest, history = []) {
-  let point = manifest.markers.clockPawnStart ?? bundledClockPawns[manifest.id];
+  if (manifest.fiftyMoveRule === false) return null;
+  let point = Object.hasOwn(manifest.markers, "clockPawnStart")
+    ? manifest.markers.clockPawnStart : bundledClockPawns[manifest.id];
   if (!point) return null;
   point = [...point];
   for (const move of history) {

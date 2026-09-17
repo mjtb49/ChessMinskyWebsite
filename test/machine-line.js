@@ -9,6 +9,7 @@ import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {PlaybackControls} from "../dist/playback-controls.js";
+import {createCustomPosition} from "../dist/custom-position.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 async function fullGame(t,id) {
@@ -16,6 +17,13 @@ async function fullGame(t,id) {
   const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
   const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
   return new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
+}
+
+async function builtGame(file,fiftyMoveRule=true) {
+  const definition=JSON.parse(await readFile(new URL(`../data/machines/${file}.json`,import.meta.url)));
+  const pieces=JSON.parse(await readFile(new URL("../dist/data/builder-pieces.json",import.meta.url)));
+  const position=await createCustomPosition({...definition,fiftyMoveRule},"custom-test",pieces);
+  return new SparseGame(new PositionStore(position.manifest,position.templates,"./",position.chunks));
 }
 
 test("50-move gate demos use the actual START setup and a one-square outside pawn reset",async()=>{
@@ -44,8 +52,8 @@ test("50-move gate demos use the actual START setup and a one-square outside paw
   }
 });
 
-test("full small INC starts inside its 50 gate, joins transitions, revisits START normally, and keeps playing",async(t)=>{
-  const game=await fullGame(t,"small-inc"), before=game.snapshot();
+test("clock-enabled INC starts inside its 50 gate, joins transitions, revisits START normally, and keeps playing",async()=>{
+  const game=await builtGame("Simple INC"), before=game.snapshot();
   const playback=await MachinePlayback.attach(game);
   assert.equal(playback.instance.line.id,"fifty-start");
   const pawn=clockPawnPosition(game.store.manifest);
@@ -86,7 +94,7 @@ test("all bundled machines can follow their real initial position without reloca
     if(game.store.manifest.fiftyMoveRule) {
       assert.equal(playback.steps,8);
       assert.equal(await game.pieceAt(...clockPawnPosition(game.store.manifest)),"pawnsW");
-    }
+    } else assert.equal(clockPawnPosition(game.store.manifest),null);
     if(id==="universal" || id==="game-simulator") assert.ok(game.store.chunkCache.size<10,"Only local chunks are loaded");
   }
 });
@@ -143,8 +151,8 @@ test("HALT joins its normal 50-move gate and ends in king capture without expand
   }
 });
 
-test("WHITE repeats through its horizontal corridor, reuses START, and then exits on the ordinary transition",async t=>{
-  const game=await fullGame(t,"small-white-io"),before=game.snapshot();
+for(const fiftyMoveRule of [false,true]) test(`WHITE repeats through its horizontal corridor and ordinary transition with 50-move rule ${fiftyMoveRule}`,async t=>{
+  const game=fiftyMoveRule?await fullGame(t,"small-white-io"):await builtGame("Simple WHITE_IO",false),before=game.snapshot();
   const playback=await MachinePlayback.attach(game);
   let branches=0,repeatEntrances=0,pawnMoves=0;
   for(let i=0;i<310;i++){
@@ -159,7 +167,8 @@ test("WHITE repeats through its horizontal corridor, reuses START, and then exit
     if(result.move.piece==="pawnsW") pawnMoves++;
     assert.equal(game.outcome,null);
   }
-  assert.ok(branches>=2);assert.equal(repeatEntrances,4);assert.ok(pawnMoves>=3);
+  assert.ok(branches>=2);assert.equal(repeatEntrances,4);
+  if(fiftyMoveRule)assert.ok(pawnMoves>=3);else assert.equal(pawnMoves,0);
   assert.ok(machineSnapshot(game.store.manifest,game.history).registers[0]>=3);
   while(playback.steps) assert.equal(playback.previous(),true);
   assert.deepEqual(game.snapshot(),before);
@@ -169,12 +178,13 @@ test("BLACK input runs continuously from the real starting position and accepts 
   const game=await fullGame(t,"small-black-io"),playback=await MachinePlayback.attach(game),before=game.snapshot();
   let inputs=0;
   const values=[0,117623871,4];
-  for(let i=0;i<305;i++){
+  for(let i=0;i<400 && playback.visit<3;i++){
     const input=playback.needsInput?values[inputs++]:null;
     const result=await playback.next(null,input);
     assert.equal(result.ok,true,`${i}: ${result.message}; ${playback.explanation}`);
     assert.equal(game.outcome,null);
   }
+  assert.equal(playback.visit,3);
   assert.equal(inputs,3);
   assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],4);
   while(playback.steps) assert.equal(playback.previous(),true);

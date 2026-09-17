@@ -66,7 +66,11 @@ export async function positionClipboardParts(store, snapshot) {
       return [x, y, code];
     }),
   }));
-  const groups = await Promise.all(Object.values(manifest.chunks).map(async ({ file }) => {
+  const groups = await Promise.all(Object.entries(manifest.chunks).map(async ([key, { file }]) => {
+    if (store.chunks) {
+      if (!Object.hasOwn(store.chunks, key)) throw new Error(`Could not load position chunk ${key}`);
+      return store.chunks[key];
+    }
     const response = await fetch(`${store.baseUrl}/${file}`);
     if (!response.ok) throw new Error(`Could not load position chunk ${file}`);
     return response.json();
@@ -180,6 +184,7 @@ export function positionClipboardBlob(store, snapshot, signal) {
     try {
       worker.postMessage({
         manifest: store.manifest,
+        chunks: store.chunks,
         templates: store.templates.map(({ width, height, pieces }) => ({ width, height, pieces })),
         baseUrl: new URL(store.baseUrl, globalThis.location?.href ?? import.meta.url).href,
         snapshot,

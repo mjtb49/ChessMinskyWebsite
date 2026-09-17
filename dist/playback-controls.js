@@ -1,16 +1,50 @@
+const playbackSpeed = speed => Math.max(.25,Math.min(8,Number(speed)||1));
+
+// Animation timestamps and autoplay waits share this clock across positions.
+// Changing speed preserves elapsed progress and retimes only the remaining wait.
+export class PlaybackClock {
+  constructor(speed=1,now=()=>performance.now()) {
+    this.readTime=now;this.speed=playbackSpeed(speed);
+    this.wallTime=now();this.elapsed=0;this.timers=new Set();
+  }
+  now() { return this.elapsed+(this.readTime()-this.wallTime)*this.speed; }
+  setSpeed(speed) {
+    this.elapsed=this.now();this.wallTime=this.readTime();this.speed=playbackSpeed(speed);
+    for(const timer of this.timers) {
+      clearTimeout(timer.id);this.schedule(timer);
+    }
+    return this.speed;
+  }
+  setTimeout(callback,delay) {
+    const timer={callback,due:this.now()+delay,id:null};
+    this.timers.add(timer);this.schedule(timer);return timer;
+  }
+  schedule(timer) {
+    timer.id=setTimeout(()=>{
+      if(!this.timers.delete(timer))return;
+      timer.callback();
+    },Math.max(0,(timer.due-this.now())/this.speed));
+  }
+  clearTimeout(timer) {
+    if(!timer)return;
+    clearTimeout(timer.id);this.timers.delete(timer);
+  }
+}
+
 // One awaited move/animation at a time. Pause invalidates scheduled successors,
 // never interrupts an in-flight legality check or commits an extra move.
 export class PlaybackControls {
-  constructor({step,previous,canAdvance,visit,delay=()=>100,onChange=()=>{}}) {
-    Object.assign(this,{step,previous,canAdvance,visit,delay,onChange});
+  constructor({step,previous,canAdvance,visit,delay=()=>100,onChange=()=>{},clock=new PlaybackClock()}) {
+    Object.assign(this,{step,previous,canAdvance,visit,delay,onChange,clock});
     this.running=false;this.busy=false;this.generation=0;this.timer=null;
   }
-  pause() { this.running=false;this.generation++;clearTimeout(this.timer);this.timer=null;this.onChange(); }
+  pause() { this.running=false;this.generation++;this.clock.clearTimeout(this.timer);this.timer=null;this.onChange(); }
   async play() {
     if(this.running || this.busy || !this.canAdvance())return false;
     this.running=true;const generation=++this.generation;this.onChange();
     const tick=async()=>{
       if(!this.running || generation!==this.generation)return;
+      this.timer=null;
       if(!this.canAdvance()){this.pause();return;}
       this.busy=true;this.onChange();
       let result;
@@ -18,7 +52,7 @@ export class PlaybackControls {
       finally {this.busy=false;this.onChange();}
       if(generation!==this.generation)return;
       if(!result?.ok || !this.canAdvance()){this.pause();return;}
-      this.timer=setTimeout(tick,this.delay());
+      this.timer=this.clock.setTimeout(tick,this.delay());
     };
     await tick();return true;
   }
@@ -43,7 +77,7 @@ export class PlaybackControls {
 }
 
 export function playbackTiming(speed) {
-  const multiplier=Math.max(.25,Math.min(8,Number(speed)||1));
+  const multiplier=playbackSpeed(speed);
   return {duration:220/multiplier,lead:70/multiplier,tail:80/multiplier,delay:110/multiplier};
 }
 

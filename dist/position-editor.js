@@ -1,0 +1,172 @@
+import { buildCustomMachine, INSTRUCTIONS, MAX_STATES, validateMachine } from "./custom-machines.js";
+
+export function setupPositionEditor({ onOpen, onSave }) {
+  const dialog = document.querySelector("#position-editor");
+  const form = document.querySelector("#position-editor-form");
+  const fields = document.querySelector("#editor-fields");
+  const list = document.querySelector("#editor-states");
+  const initial = document.querySelector("#editor-start");
+  const add = document.querySelector("#editor-add");
+  const build = document.querySelector("#editor-build");
+  const error = document.querySelector("#editor-error");
+  const progress = document.querySelector("#editor-progress");
+  let sequence = 0;
+  let rows = [];
+  let controller = null;
+  let opening = false;
+  let editingId = null;
+  let populating = false;
+  const closeButton = document.querySelector("#editor-close");
+  const cancelButton = document.querySelector("#editor-cancel");
+
+  function label(text, control) {
+    const element = document.createElement("label");
+    element.append(document.createTextNode(text), control);
+    return element;
+  }
+  function select(options, value) {
+    const element = document.createElement("select");
+    element.required = true;
+    element.replaceChildren(...options.map(([id, name]) => new Option(name, id)));
+    element.value = value;
+    return element;
+  }
+  function fillTarget(target, expanded = document.activeElement === target) {
+    const previous = target.value;
+    const candidates = expanded ? rows : rows.filter(({ id }) => id === previous);
+    target.replaceChildren(new Option("Choose state…", ""), ...candidates.map((row) => new Option(row.name.value.trim() || "Unnamed state", row.id)));
+    target.value = rows.some(({ id }) => id === previous) ? previous : "";
+  }
+  function watchTarget(target) {
+    // Keep large programs light: expand destinations only for the active control.
+    target.addEventListener("focus", () => fillTarget(target, true));
+    target.addEventListener("pointerdown", () => fillTarget(target, true));
+    target.addEventListener("blur", () => fillTarget(target, false));
+  }
+  watchTarget(initial);
+  function updateTargets() {
+    if (populating) return;
+    for (const target of [initial, ...rows.flatMap((row) => row.targets)]) fillTarget(target);
+    rows.forEach((row) => { row.remove.disabled = rows.length === 1; });
+    add.disabled = rows.length >= MAX_STATES;
+  }
+  function renderInstruction(row) {
+    const type = row.type.value;
+    const previous = row.targets.map((target) => target.value);
+    row.targets = [];
+    row.arguments.replaceChildren();
+    if (type !== "halt" && type !== "readblack") row.arguments.append(label("Register", row.register));
+    const branches = type === "halt" ? [] : type === "jump if zero & decrement" ? ["If zero →", "Otherwise, decrement →"] : ["Next state →"];
+    branches.forEach((text, index) => {
+      const value = previous[index] ?? row.id;
+      const name = rows.find(({ id }) => id === value)?.name.value ?? "Choose state…";
+      const target = select([[value, name]], value);
+      watchTarget(target);
+      row.targets.push(target);
+      row.arguments.append(label(text, target));
+    });
+    row.help.textContent = INSTRUCTIONS.find(([value]) => value === type)[2];
+    updateTargets();
+  }
+  function addState(state = null) {
+    const id = String(++sequence);
+    const element = document.createElement("div"); element.className = "editor-state";
+    const heading = document.createElement("div"); heading.className = "editor-state-controls";
+    let defaultName = `Z${id}`;
+    while (rows.some((row) => row.name.value === defaultName)) defaultName = `Z${++sequence}`;
+    const name = document.createElement("input"); name.value = state?.name ?? defaultName; name.required = true; name.maxLength = 40;
+    const type = select(INSTRUCTIONS.map(([value, title]) => [value, title]), state?.instruction[0] ?? "increment");
+    const register = select([["0", "R1"], ["1", "R2"], ["2", "R3"]], state?.instruction.length >= 3 ? state.instruction[1] : "0");
+    const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Remove";
+    const args = document.createElement("div"); args.className = "editor-state-arguments";
+    const help = document.createElement("p"); help.className = "editor-note";
+    const row = { id, element, name, type, register, remove, arguments: args, help, targets: [] };
+    heading.append(label("State name", name), label("Instruction", type), remove);
+    element.append(heading, args, help);
+    rows.push(row); list.append(element); renderInstruction(row);
+    if (rows.length === 1) { initial.replaceChildren(new Option(name.value, id)); initial.value = id; }
+    name.addEventListener("input", updateTargets);
+    type.addEventListener("change", () => renderInstruction(row));
+    remove.addEventListener("click", () => {
+      rows = rows.filter((candidate) => candidate !== row); element.remove(); updateTargets(); add.focus();
+    });
+    return row;
+  }
+  function reset() {
+    form.reset(); sequence = 0; rows = []; list.replaceChildren(); addState();
+    error.hidden = true; progress.textContent = "";
+  }
+  function show({ definition = null, id = null, copy = false } = {}) {
+    if (controller || opening) return;
+    if (definition) definition = validateMachine(definition);
+    reset(); editingId = id;
+    if (definition) {
+      populating = true;
+      try {
+        sequence = 0; rows = []; list.replaceChildren();
+        for (const state of definition.states) addState(state);
+        const ids = new Map(rows.map((row) => [row.name.value, row.id]));
+        rows.forEach((row, index) => {
+          const instruction = definition.states[index].instruction;
+          const links = instruction.slice(instruction[0] === "readblack" ? 1 : 2);
+          row.targets.forEach((target, branch) => {
+            const name = links[branch][0];
+            target.replaceChildren(new Option(name, ids.get(name))); target.value = ids.get(name);
+          });
+        });
+        initial.replaceChildren(new Option(definition.start, ids.get(definition.start))); initial.value = ids.get(definition.start);
+        document.querySelector("#editor-name").value = copy ? `${definition.name.slice(0, 73)} (copy)` : definition.name;
+        document.querySelector("#editor-fifty").checked = definition.fiftyMoveRule;
+        definition.registers.forEach(([, value], index) => { form.elements[`register-${index}`].value = String(value); });
+      } finally { populating = false; }
+      updateTargets();
+    }
+    document.querySelector("#position-editor-title").textContent = id ? "Edit Position" : copy ? "Copy Position" : "Create New Position";
+    document.querySelector("#position-editor-note").textContent = id
+      ? "Saving rebuilds this position with your changes and starts a new game. Saved only in this browser."
+      : copy ? "Make an independent copy of the initial position. The original stays unchanged. Saved only in this browser."
+        : "Saved only in this browser. Clearing browser data removes your positions.";
+    build.textContent = id ? "Save & rebuild position" : copy ? "Build copied position" : "Build chess position";
+    onOpen(); dialog.showModal(); dialog.scrollTop = 0;
+    document.querySelector("#editor-name").focus();
+  }
+  function close() { if (opening) return; controller?.abort(); dialog.close(); }
+  add.addEventListener("click", () => addState().name.focus());
+  closeButton.addEventListener("click", close);
+  cancelButton.addEventListener("click", close);
+  dialog.addEventListener("cancel", (event) => { if (opening) event.preventDefault(); else controller?.abort(); });
+  document.querySelector("#create-position").addEventListener("click", () => show());
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (controller) return;
+    error.hidden = true;
+    const stateName = (id) => rows.find((row) => row.id === id)?.name.value.trim();
+    try {
+      const definition = validateMachine({
+        name: document.querySelector("#editor-name").value,
+        start: stateName(initial.value),
+        registers: [0, 1, 2].map((index) => [String(index), Number(form.elements[`register-${index}`].value)]),
+        fiftyMoveRule: document.querySelector("#editor-fifty").checked,
+        states: rows.map((row) => ({ name: row.name.value.trim(), instruction: [row.type.value,
+          ...(!["halt", "readblack"].includes(row.type.value) ? [row.register.value] : []),
+          ...row.targets.map((target) => [stateName(target.value)])] })),
+      });
+      controller = new AbortController();
+      fields.disabled = true; build.disabled = true;
+      progress.textContent = "Building chess position…";
+      const id = editingId ?? `custom-${crypto.randomUUID()}`;
+      const position = await buildCustomMachine(definition, id, controller.signal);
+      opening = true; closeButton.disabled = true; cancelButton.disabled = true;
+      progress.textContent = "Opening position…";
+      await onSave({ id, definition }, position, { editing: editingId !== null });
+      dialog.close(); reset();
+    } catch (failure) {
+      if (failure.name !== "AbortError") { error.textContent = failure.message; error.hidden = false; }
+    } finally {
+      controller = null; fields.disabled = false; build.disabled = false; progress.textContent = "";
+      opening = false; closeButton.disabled = false; cancelButton.disabled = false;
+    }
+  });
+  reset();
+  return { get open() { return dialog.open; }, show };
+}
