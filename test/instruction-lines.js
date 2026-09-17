@@ -5,7 +5,7 @@ import {PositionStore} from "../dist/position-store.js";
 import {createInstructionDemo} from "../dist/component-demo.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
-import {blackInputDestination,blackInputReservedOffsets,isBlackInputSquare} from "../dist/instruction-lines.js";
+import {blackInputDestination,blackInputReservedOffsets,blackInputBlockedOffsets,isBlackInputSquare} from "../dist/instruction-lines.js";
 import {registerGuidesFor} from "../dist/abstract-machine.js";
 import {registerDestination} from "../dist/inc-line.js";
 import {MachinePlayback} from "../dist/machine-line.js";
@@ -70,6 +70,8 @@ test("recorded JZDEC follows both real branches and restores all bishops",async 
     while(!demo.playback.complete){
       const choice=demo.playback.choices[0], result=await demo.playback.next();
       assert.equal(result.ok,true,`${value}, ${demo.playback.steps}: ${result.message}; ${JSON.stringify(choice)}`);
+      if(choice.edge.actor==="dual" && choice.edge.to==="dual-alpha")
+        assert.match(result.message,value===0?/right bishop: R1 is zero.*JB but not JA/:/left bishop: R1 is positive.*JA but not JB/);
     }
     assert.equal(demo.playback.steps,store.manifest.fiftyMoveRule?76:value===0?60:68);
     assert.deepEqual(machineSnapshot(demo.store.manifest,demo.game.history).registers,[Math.max(0,value-1),2,3]);
@@ -144,13 +146,15 @@ test("S reservations come from the R2/R3 value-zero rows without loading pieces"
   for(const id of ["small-black-io","nice-small","collatz","collatz-false","universal","game-simulator"]){
     const store=await source(t,id);
     assert.deepEqual(blackInputReservedOffsets(store.manifest),[1,2],id);
+    const blocked = id==="small-black-io" ? [] : [38,39];
+    assert.deepEqual(blackInputBlockedOffsets(store.manifest),blocked,id);
     assert.equal(store.chunkCache.size,0);
     const instance=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="black-input-traversal");
     if(!instance){assert.equal(id,"universal");continue;}
     const ray=store.manifest.registerRays.S[0],base=store.manifest.markers.inputSquares[0];
-    for(const value of [0,117623871])for(const offset of [0,1,2,3,39]){
+    for(const value of [0,117623871])for(const offset of [0,1,2,3,37,38,39]){
       const point=base.map((n,i)=>n+(value*40+offset)*ray[i+2]);
-      assert.equal(isBlackInputSquare(instance,point),![1,2].includes(offset),`${id}, ${value}, ${offset}`);
+      assert.equal(isBlackInputSquare(instance,point),![1,2,...blocked].includes(offset),`${id}, ${value}, ${offset}`);
     }
     // Alter the value-zero row families to ensure the policy is not hardcoded
     // to a particular board origin, initial register value, or numeric residue.
@@ -185,6 +189,34 @@ test("checked and trusted BLACK playback reject reserved choices, manual inputs,
       assert.equal(p.previous(),true);assert.deepEqual(game.snapshot(),before);
     }
     assert.equal((await p.next(null,{value:117623871,squareOffset:3})).ok,true);
+    assert.equal((await MachinePlayback.attach(game,{validateMoves})).paused,null);
+  }
+});
+
+test("JB barrier offsets reject checked, trusted, and manual BLACK inputs only in machines with JZDEC",async t=>{
+  for(const validateMoves of [true,false]) {
+    const store=await source(t,"nice-small");
+    const state=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="black-input-traversal").state[0];
+    const demo=await createInstructionDemo(store,state,[0,2,3]);
+    demo.store.manifest.tutorial=false;
+    const {game}=demo,playback=await MachinePlayback.attach(game,{validateMoves});
+    while(!playback.needsInput)assert.equal((await playback.next()).ok,true);
+    const before=game.snapshot(),length=game.history.length;
+    for(const value of [0,117623871])for(const squareOffset of [38,39]) {
+      await assert.rejects(playback.next(null,{value,squareOffset}),/blocked by the JB barrier pawns/);
+      assert.deepEqual(game.snapshot(),before);assert.equal(game.history.length,length);
+      const instance=playback.active.instance;
+      const noJz={...instance,manifest:{...instance.manifest,states:instance.manifest.states.filter(state=>state[6]?.[0]!=="jump if zero & decrement")}};
+      assert.deepEqual(blackInputBlockedOffsets(noJz.manifest),[]);
+      const point=blackInputDestination(noJz,{value,squareOffset});
+      assert.equal(isBlackInputSquare(noJz,point),true);
+      assert.equal(isBlackInputSquare(instance,point),false);
+      assert.equal((await game.move(playback.choices[0].from,point)).ok,true);
+      playback.sync();assert.match(playback.paused,/outside the recorded/);
+      await assert.rejects(MachinePlayback.attach(game,{validateMoves}),/deviates/);
+      assert.equal(playback.previous(),true);assert.deepEqual(game.snapshot(),before);
+    }
+    assert.equal((await playback.next(null,{value:117623871,squareOffset:37})).ok,true);
     assert.equal((await MachinePlayback.attach(game,{validateMoves})).paused,null);
   }
 });

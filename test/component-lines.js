@@ -66,7 +66,7 @@ test("manual main-line moves and ordinary Undo synchronize with the variation cu
   assert.equal(playback.steps, 2);
 });
 
-test("a legal deviation pauses playback without rejecting the game move, and Undo resumes", async () => {
+test("a legal deviation stops playback without rejecting the game move, and Previous resumes", async () => {
   const { game, playback } = await createGateDemo(templates);
   const from = playback.actors.stateQueen;
   const to = [from[0], from[1] - 1];
@@ -74,9 +74,8 @@ test("a legal deviation pauses playback without rejecting the game move, and Und
   playback.sync();
   assert.match(playback.paused, /outside the recorded/);
   assert.equal((await playback.next()).ok, false);
-  assert.equal(playback.previous(), false, "tutorial rewind must not discard a user's unrecorded move");
-  assert.equal(game.history.length, 1);
-  game.undo(); playback.sync();
+  assert.equal(playback.previous(), true, "Previous explicitly undoes the unrecorded move");
+  assert.equal(game.history.length, 0);
   assert.equal(playback.paused, null);
   assert.equal((await playback.next()).ok, true);
 });

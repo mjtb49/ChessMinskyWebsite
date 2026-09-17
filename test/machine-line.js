@@ -196,7 +196,7 @@ test("the game simulator, universal machine, and both Collatz variants join thei
     const game=await fullGame(t,id),before=game.snapshot(),playback=await MachinePlayback.attach(game);
     const instructions=new Set();let departures=0;
     for(let i=0;i<230 && !playback.complete;i++){
-      const result=await playback.next(playback.choices.length>1?"white-continue":null,playback.needsInput?3:null);
+      const result=await playback.next(playback.choices.some(move=>move.edge.id==="white-continue")?"white-continue":null,playback.needsInput?3:null);
       assert.equal(result.ok,true,`${id}, ${i}: ${result.message}; ${playback.explanation}`);
       if(result.move.edge.instance.state) instructions.add(result.move.edge.instance.state[0]);
       if(result.move.edge.id==="white-continue") departures++;
@@ -254,11 +254,40 @@ test("interactive WHITE asks at the initial state and once per fresh visit, neve
     assert.equal(p.needsWhiteInput,true,"Ordinary re-entry is a fresh input, unlike a repeat");
     assert.notEqual(p.whiteInputKey,key);
     const waiting=game.snapshot();assert.equal((await p.next()).ok,false);assert.deepEqual(game.snapshot(),waiting);
+    // Rewind a later input all the way into its arrival, then replay the entry.
+    assert.equal(p.confirmWhiteInput("1").advance,true);
+    assert.equal((await p.next()).ok,true);
+    assert.equal(p.previous(),true);
+    assert.equal(p.needsWhiteInput,true);
+    assert.equal(p.whiteInputMovePending,true);
+    const entryMove=game.history.at(-1);
+    assert.equal(p.previous(),true);
+    assert.equal(p.whiteInputEntry,undefined);
+    assert.equal((await game.move(entryMove.from,entryMove.to)).ok,true);
+    await p.prepare();
+    assert.equal(p.needsWhiteInput,true);
+    assert.equal(p.whiteInputMovePending,true,"Replayed entry has a new history identity");
     while(p.steps)assert.equal(p.previous(),true);
-    assert.equal(p.whiteInputKey,key);assert.equal(p.needsWhiteInput,false,"Undo retains the choice for the original visit");
-    assert.equal(p.whiteInputCount,3);
+    assert.equal(p.whiteInputKey,key);assert.equal(p.needsWhiteInput,true,"Undoing the prompted move requests the choice again");
+    assert.equal(p.whiteInputCount,null);
+    assert.equal(p.whiteInputMovePending,true);
+    assert.equal(p.confirmWhiteInput("2").ok,true);
+    assert.equal(p.whiteInputCount,2);
     assert.deepEqual(game.snapshot(),before);
   }
+});
+
+test("WHITE without a clock gate reprompts when its first instruction move is undone",async()=>{
+  const game=await builtGame("Simple WHITE_IO",false),p=await MachinePlayback.attach(game,{requireWhiteInput:true});
+  assert.equal(p.needsWhiteInput,true);
+  assert.equal(p.whiteInputMovePending,true);
+  assert.equal(p.confirmWhiteInput("2").advance,true);
+  assert.equal((await p.next()).ok,true);
+  assert.equal(p.previous(),true);
+  assert.equal(p.needsWhiteInput,true);
+  assert.equal(p.confirmWhiteInput("3").advance,true);
+  assert.equal((await p.next()).ok,true);
+  assert.equal(p.whiteInputCount,3);
 });
 
 test("Next state completes the entire chosen WHITE loop, including when started mid-loop",async t=>{

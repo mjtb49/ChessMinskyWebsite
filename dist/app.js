@@ -1,26 +1,77 @@
 import { PositionStore } from "./position-store.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "./guide-math.js";
-import { instructionText, machineSnapshot, programStates, stateTopCamera, stateLabel } from "./abstract-machine.js";
-import { buildCustomMachine, readCustomMachines, saveCustomMachine, updateCustomMachine, deleteCustomMachine, machineDefinitionFromManifest, positionOptionLabel } from "./custom-machines.js";
+import {
+  componentDisplayName,
+  componentVisibleInOverview,
+  coordinateForValue,
+  diagonalDisplayName,
+  guideCrossesMove,
+  guideIsRelevant,
+  powerOfTenStride,
+  registerNumber,
+  repeatsValueAcrossSquares,
+  structuralLineIsActive,
+  valueAtCoordinate,
+} from "./guide-math.js";
+import {
+  instructionText,
+  machineSnapshot,
+  programStates,
+  stateTopCamera,
+  stateLabel,
+} from "./abstract-machine.js";
+import {
+  buildCustomMachine,
+  readCustomMachines,
+  saveCustomMachine,
+  updateCustomMachine,
+  deleteCustomMachine,
+  machineDefinitionFromManifest,
+  positionOptionLabel,
+} from "./custom-machines.js";
 import { setupPositionEditor } from "./position-editor.js";
 import { canCopyPosition, positionClipboardBlob } from "./position-export.js";
-import { ComponentPlayback, componentLineBindings, linesForComponents } from "./component-lines.js";
-import { componentFrame, visibleMovePath, motionPoint, queenMoveTour, runQueenMoveTour } from "./move-visuals.js";
+import {
+  ComponentPlayback,
+  componentLineBindings,
+  linesForComponents,
+} from "./component-lines.js";
+import {
+  componentFrame,
+  visibleMovePath,
+  motionPoint,
+  queenMoveTour,
+  runQueenMoveTour,
+} from "./move-visuals.js";
 import { createGateDemo, createInstructionDemo } from "./component-demo.js";
-import { instructionLines, blackInputReservedOffsets } from "./instruction-lines.js";
+import {
+  instructionLines,
+  blackInputReservedOffsets,
+  blackInputBlockedOffsets,
+} from "./instruction-lines.js";
 import { MachinePlayback, clockPawnPosition } from "./machine-line.js";
-import { PlaybackClock, PlaybackControls, playbackTiming, keyboardPlaybackAction, playbackInputPrompt } from "./playback-controls.js";
+import {
+  PlaybackClock,
+  PlaybackControls,
+  playbackTiming,
+  keyboardPlaybackAction,
+  playbackInputPrompt,
+} from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
+import { playbackStatus } from "./playback-status.js";
 
 const canvas = document.querySelector("#board");
 const context = canvas.getContext("2d", { alpha: false });
 const boardTile = document.createElement("canvas");
-boardTile.width = 2; boardTile.height = 2;
+boardTile.width = 2;
+boardTile.height = 2;
 const boardTileContext = boardTile.getContext("2d");
-boardTileContext.fillStyle = "#f0d9b5"; boardTileContext.fillRect(0, 0, 2, 2);
-boardTileContext.fillStyle = "#b58863"; boardTileContext.fillRect(1, 0, 1, 1); boardTileContext.fillRect(0, 1, 1, 1);
+boardTileContext.fillStyle = "#f0d9b5";
+boardTileContext.fillRect(0, 0, 2, 2);
+boardTileContext.fillStyle = "#b58863";
+boardTileContext.fillRect(1, 0, 1, 1);
+boardTileContext.fillRect(0, 1, 1, 1);
 const boardPattern = context.createPattern(boardTile, "repeat");
 const machineSelect = document.querySelector("#machine-select");
 const createPositionButton = document.querySelector("#create-position");
@@ -31,6 +82,7 @@ const deletePositionButton = document.querySelector("#delete-position");
 const deletePositionDialog = document.querySelector("#delete-position-dialog");
 const coordinateOutput = document.querySelector("#coordinates");
 const status = document.querySelector("#status");
+const mainLineStatus = document.querySelector("#main-line-status");
 const turnLabel = document.querySelector("#turn-label");
 const turnDot = document.querySelector(".turn-dot");
 const fiftyMoveClock = document.querySelector("#fifty-move-clock");
@@ -51,7 +103,9 @@ const machinePanelToggle = document.querySelector("#machine-panel-toggle");
 const abstractMachineName = document.querySelector("#abstract-machine-name");
 const abstractState = document.querySelector("#abstract-state");
 const abstractInstruction = document.querySelector("#abstract-instruction");
-const abstractRegisters = [...document.querySelectorAll("#abstract-registers strong")];
+const abstractRegisters = [
+  ...document.querySelectorAll("#abstract-registers strong"),
+];
 const programPosition = document.querySelector("#program-position");
 const programList = document.querySelector("#program-list");
 const componentLineSelect = document.querySelector("#component-line");
@@ -61,33 +115,27 @@ const demoLineButton = document.querySelector("#demo-line");
 const incDemoButton = document.querySelector("#inc-demo");
 const demoComponentSelect = document.querySelector("#demo-component");
 const animateMoves = document.querySelector("#animate-moves");
-const validatePlayback=document.querySelector("#validate-playback");
-const validationNote=document.querySelector("#validation-note");
+const validatePlayback = document.querySelector("#validate-playback");
+const validationNote = document.querySelector("#validation-note");
 const previousLineButton = document.querySelector("#line-previous");
 const nextLineButton = document.querySelector("#line-next");
 const detachLineButton = document.querySelector("#detach-line");
 const returnGameButton = document.querySelector("#return-game");
 const lineFollow = document.querySelector("#line-follow");
-const lineProgress = document.querySelector("#line-progress");
-const lineExplanation = document.querySelector("#line-explanation");
 const lineChoiceControls = document.querySelector("#line-choice-controls");
 const lineChoice = document.querySelector("#line-choice");
 const lineInputControls = document.querySelector("#line-input-controls");
 const lineInput = document.querySelector("#line-input");
-const inputPrompt=document.querySelector("#playback-input-prompt");
-const inputPromptTitle=document.querySelector("#playback-input-title");
-const inputPromptMessage=document.querySelector("#playback-input-message");
-const inputPromptFocus=document.querySelector("#playback-input-focus");
-const confirmInputButton=document.querySelector("#line-submit-input");
-const inputSquareOffset=document.querySelector("#input-square-offset");
-const whiteInputControls=document.querySelector("#white-input-controls");
-const whiteIterations=document.querySelector("#white-iterations");
-const confirmWhiteButton=document.querySelector("#white-submit-input");
-let whiteInputVisit=null;
-const speedSelect=document.querySelector("#playback-speed");
-const playButton=document.querySelector("#line-play");
-const nextStateButton=document.querySelector("#state-next");
-const previousStateButton=document.querySelector("#state-previous");
+const confirmInputButton = document.querySelector("#line-submit-input");
+const inputSquareOffset = document.querySelector("#input-square-offset");
+const whiteInputControls = document.querySelector("#white-input-controls");
+const whiteIterations = document.querySelector("#white-iterations");
+const confirmWhiteButton = document.querySelector("#white-submit-input");
+let whiteInputVisit = null;
+const speedSelect = document.querySelector("#playback-speed");
+const playButton = document.querySelector("#line-play");
+const nextStateButton = document.querySelector("#state-next");
+const previousStateButton = document.querySelector("#state-previous");
 const DETAIL_SCALE = 1.6;
 const PIECE_RENDER_SCALE = 9;
 const MIN_SCALE = 1e-9;
@@ -117,6 +165,7 @@ let legalRays = [];
 let landmarkAttackRays = [];
 let landmarkAttackRequest = 0;
 let legalRequest = 0;
+let boardClickRequest = 0;
 let longRayRequest = 0;
 let legalRefreshTimer = null;
 let guidesVisible = true;
@@ -133,35 +182,73 @@ let componentCandidates = [];
 let componentPlayback = null;
 let followedBlock = null;
 let moveAnimation = null;
-let renderHold=false;
+let renderHold = false;
 
-for (const [value,label] of [["increment","Full INC instruction"],["zero","Full JZDEC · zero branch"],["nonzero","Full JZDEC · decrement branch"],["readwhite","Full WHITE input increment"],["readblack","Full BLACK input (choose a value)"],["halt","HALT · capture the king"]]) {
-  const option=document.createElement("option"); option.value=`instruction:${value}`; option.textContent=label;
+for (const [value, label] of [
+  ["increment", "Full INC instruction"],
+  ["zero", "Full JZDEC · zero branch"],
+  ["nonzero", "Full JZDEC · decrement branch"],
+  ["readwhite", "Full WHITE input increment"],
+  ["readblack", "Full BLACK input (choose a value)"],
+  ["halt", "HALT · capture the king"],
+]) {
+  const option = document.createElement("option");
+  option.value = `instruction:${value}`;
+  option.textContent = label;
   demoComponentSelect.append(option);
 }
 for (const binding of componentLineBindings) {
-  const option = document.createElement("option"); option.value = binding.id;
-  option.textContent = binding.source.startsWith("Transitions/") ? binding.label : `${binding.label} · ${binding.line.title}`;
+  const option = document.createElement("option");
+  option.value = binding.id;
+  option.textContent = binding.source.startsWith("Transitions/")
+    ? binding.label
+    : `${binding.label} · ${binding.line.title}`;
   demoComponentSelect.append(option);
 }
 let resumeMachine = null;
 let lineUiBusy = false;
 let lineNotice = "";
+let noticeHistoryTail = null;
 let lineRequest = 0;
-const playbackClock=new PlaybackClock(speedSelect.value);
-const playbackControls=new PlaybackControls({step:()=>stepNextMove(),previous:()=>stepPreviousMove(),
-  canAdvance:()=>Boolean(!positionLoading && componentPlayback && !componentPlayback.paused && !componentPlayback.complete && !componentPlayback.needsInput && !componentPlayback.needsWhiteInput
-    && (componentPlayback.choices.length<2 || componentPlayback.automaticWhiteChoice?.() || lineChoice.value)),
-  visit:()=>componentPlayback?.stateJumpVisit ?? componentPlayback?.visit ?? 0,clock:playbackClock,
-  delay:()=>playbackTiming(1).delay,onChange:()=>updatePlaybackUi()});
+const playbackClock = new PlaybackClock(speedSelect.value);
+const playbackControls = new PlaybackControls({
+  step: () => stepNextMove(),
+  previous: () => stepPreviousMove(),
+  canAdvance: () =>
+    Boolean(
+      !positionLoading &&
+      componentPlayback &&
+      !componentPlayback.paused &&
+      !componentPlayback.complete &&
+      !componentPlayback.needsInput &&
+      !componentPlayback.needsWhiteInput &&
+      (componentPlayback.choices.length < 2 ||
+        componentPlayback.choices.every((move) => move.edge.equivalent) ||
+        componentPlayback.automaticWhiteChoice?.() ||
+        lineChoice.value),
+    ),
+  visit: () =>
+    componentPlayback?.stateJumpVisit ?? componentPlayback?.visit ?? 0,
+  clock: playbackClock,
+  delay: () => playbackTiming(1).delay,
+  onChange: () => updatePlaybackUi(),
+});
 
 function loadPieceImages() {
-  return Promise.all(Object.entries(pieceSources).map(([piece, source]) => new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => { pieceImages.set(piece, image); resolve(); };
-    image.onerror = resolve;
-    image.src = source;
-  })));
+  return Promise.all(
+    Object.entries(pieceSources).map(
+      ([piece, source]) =>
+        new Promise((resolve) => {
+          const image = new Image();
+          image.onload = () => {
+            pieceImages.set(piece, image);
+            resolve();
+          };
+          image.onerror = resolve;
+          image.src = source;
+        }),
+    ),
+  );
 }
 
 function setStatus(message, ready = false) {
@@ -170,17 +257,26 @@ function setStatus(message, ready = false) {
 }
 
 function viewportSize() {
-  return { width: canvas.clientWidth || innerWidth, height: canvas.clientHeight || innerHeight };
+  return {
+    width: canvas.clientWidth || innerWidth,
+    height: canvas.clientHeight || innerHeight,
+  };
 }
 
 function screenToBoard(px, py, view = camera) {
   const { width, height } = viewportSize();
-  return [view.x + (px - width / 2) / view.scale, view.y - (py - height / 2) / view.scale];
+  return [
+    view.x + (px - width / 2) / view.scale,
+    view.y - (py - height / 2) / view.scale,
+  ];
 }
 
 function boardToScreen(x, y, view = camera) {
   const { width, height } = viewportSize();
-  return [width / 2 + (x - view.x) * view.scale, height / 2 - (y - view.y) * view.scale];
+  return [
+    width / 2 + (x - view.x) * view.scale,
+    height / 2 - (y - view.y) * view.scale,
+  ];
 }
 
 function viewBounds(view = camera, overscan = 0) {
@@ -205,7 +301,9 @@ function scheduleRender() {
 }
 
 const normalizeCamera = (next) => ({
-  x: next.x, y: next.y, scale: Math.min(84, Math.max(MIN_SCALE, next.scale)),
+  x: next.x,
+  y: next.y,
+  scale: Math.min(84, Math.max(MIN_SCALE, next.scale)),
 });
 
 function queueCamera(next) {
@@ -216,7 +314,9 @@ function queueCamera(next) {
     cameraFrame = null;
     const target = queuedCamera;
     queuedCamera = null;
-    requestCamera(target).catch((error) => console.error("Could not update the camera", error));
+    requestCamera(target).catch((error) =>
+      console.error("Could not update the camera", error),
+    );
   });
 }
 
@@ -242,7 +342,10 @@ async function requestCamera(next) {
     return;
   }
   const needed = viewBounds(target, 1.25);
-  store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null, needed);
+  store.pinBounds(
+    camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null,
+    needed,
+  );
   const keys = store.originChunkKeys(needed);
   const missing = keys.some((key) => !store.chunkCache.has(key));
   if (!missing) {
@@ -254,7 +357,10 @@ async function requestCamera(next) {
     scheduleLegalRefresh();
     return;
   }
-  if (missing) setStatus(`Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`);
+  if (missing)
+    setStatus(
+      `Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`,
+    );
   try {
     await store.ensureBounds(needed);
     if (request !== viewRequest) return;
@@ -280,70 +386,135 @@ function drawBackground(bounds) {
     const patternPeriod = camera.scale * 2;
     const offsetX = ((originX % patternPeriod) + patternPeriod) % patternPeriod;
     const offsetY = ((originY % patternPeriod) + patternPeriod) % patternPeriod;
-    boardPattern.setTransform(new DOMMatrix([camera.scale, 0, 0, camera.scale, offsetX, offsetY]));
-    context.save(); context.imageSmoothingEnabled = false;
+    boardPattern.setTransform(
+      new DOMMatrix([camera.scale, 0, 0, camera.scale, offsetX, offsetY]),
+    );
+    context.save();
+    context.imageSmoothingEnabled = false;
     context.fillStyle = boardPattern;
     context.fillRect(0, 0, width, height);
     context.restore();
   } else {
-    const gradient = context.createRadialGradient(width * .48, height * .44, 0, width * .48, height * .44, Math.max(width, height) * .8);
-    gradient.addColorStop(0, "#4a4037"); gradient.addColorStop(1, "#262421");
-    context.fillStyle = gradient; context.fillRect(0, 0, width, height);
+    const gradient = context.createRadialGradient(
+      width * 0.48,
+      height * 0.44,
+      0,
+      width * 0.48,
+      height * 0.44,
+      Math.max(width, height) * 0.8,
+    );
+    gradient.addColorStop(0, "#4a4037");
+    gradient.addColorStop(1, "#262421");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
   }
   if (camera.scale >= 18) {
-    context.strokeStyle = "rgba(55,42,31,.12)"; context.lineWidth = 1; context.beginPath();
+    context.strokeStyle = "rgba(55,42,31,.12)";
+    context.lineWidth = 1;
+    context.beginPath();
     for (let x = bounds.minX; x <= bounds.maxX + 1; x += 1) {
-      const [sx] = boardToScreen(x, 0); context.moveTo(Math.round(sx) + .5, 0); context.lineTo(Math.round(sx) + .5, height);
+      const [sx] = boardToScreen(x, 0);
+      context.moveTo(Math.round(sx) + 0.5, 0);
+      context.lineTo(Math.round(sx) + 0.5, height);
     }
     for (let y = bounds.minY; y <= bounds.maxY + 1; y += 1) {
-      const [, sy] = boardToScreen(0, y); context.moveTo(0, Math.round(sy) + .5); context.lineTo(width, Math.round(sy) + .5);
+      const [, sy] = boardToScreen(0, y);
+      context.moveTo(0, Math.round(sy) + 0.5);
+      context.lineTo(width, Math.round(sy) + 0.5);
     }
     context.stroke();
   }
 }
 
-const lineEndpoints = (line) => [[line[1], line[2]], [line[1] + line[5] * line[3], line[2] + line[5] * line[4]]];
-const lineContainsPoint = (line, x, y) => rayContainsPoint([line[1], line[2], line[3], line[4], line[5]], x, y);
-const segmentIntersectsBounds = ([first, second], bounds) => Math.max(first[0], second[0]) >= bounds.minX
-  && Math.min(first[0], second[0]) <= bounds.maxX && Math.max(first[1], second[1]) >= bounds.minY
-  && Math.min(first[1], second[1]) <= bounds.maxY;
-const rayPalette = { S: "#7fa650", A: "#d59120", B: "#3d9be9", JA: "#c77dff", JB: "#e76f91", R: "#e8b04a", C: "#55b6c8" };
+const lineEndpoints = (line) => [
+  [line[1], line[2]],
+  [line[1] + line[5] * line[3], line[2] + line[5] * line[4]],
+];
+const lineContainsPoint = (line, x, y) =>
+  rayContainsPoint([line[1], line[2], line[3], line[4], line[5]], x, y);
+const segmentIntersectsBounds = ([first, second], bounds) =>
+  Math.max(first[0], second[0]) >= bounds.minX &&
+  Math.min(first[0], second[0]) <= bounds.maxX &&
+  Math.max(first[1], second[1]) >= bounds.minY &&
+  Math.min(first[1], second[1]) <= bounds.maxY;
+const rayPalette = {
+  S: "#7fa650",
+  A: "#d59120",
+  B: "#3d9be9",
+  JA: "#c77dff",
+  JB: "#e76f91",
+  R: "#e8b04a",
+  C: "#55b6c8",
+};
 
 function rayContainsPoint(ray, x, y) {
-  const dx = x - ray[0]; const dy = y - ray[1];
+  const dx = x - ray[0];
+  const dy = y - ray[1];
   const distance = Math.max(Math.abs(dx), Math.abs(dy));
-  return distance >= 0 && (ray[4] < 0 || distance <= ray[4])
-    && dx === distance * ray[2] && dy === distance * ray[3];
+  return (
+    distance >= 0 &&
+    (ray[4] < 0 || distance <= ray[4]) &&
+    dx === distance * ray[2] &&
+    dy === distance * ray[3]
+  );
 }
 
-function visibleRayRange(ray, bounds = viewBounds(camera, .02)) {
-  let low = 0; let high = ray[4] < 0 ? Infinity : ray[4];
+function visibleRayRange(ray, bounds = viewBounds(camera, 0.02)) {
+  let low = 0;
+  let high = ray[4] < 0 ? Infinity : ray[4];
   for (const [start, direction, min, max] of [
     [ray[0], ray[2], bounds.minX, bounds.maxX],
     [ray[1], ray[3], bounds.minY, bounds.maxY],
   ]) {
-    if (direction === 0) { if (start < min || start > max) return null; }
-    else if (direction > 0) { low = Math.max(low, min - start); high = Math.min(high, max - start); }
-    else { low = Math.max(low, start - max); high = Math.min(high, start - min); }
+    if (direction === 0) {
+      if (start < min || start > max) return null;
+    } else if (direction > 0) {
+      low = Math.max(low, min - start);
+      high = Math.min(high, max - start);
+    } else {
+      low = Math.max(low, start - max);
+      high = Math.min(high, start - min);
+    }
   }
   return low <= high ? [Math.max(0, low), high] : null;
 }
 
 function currentStateIndex() {
-  return store && game ? machineSnapshot(store.manifest, game.history).stateIndex : null;
+  return store && game
+    ? machineSnapshot(store.manifest, game.history).stateIndex
+    : null;
 }
 
-function overviewLabelLines(template, stateIds, connections, diagonals, stateInfo, showKind) {
+function overviewLabelLines(
+  template,
+  stateIds,
+  connections,
+  diagonals,
+  stateInfo,
+  showKind,
+) {
   const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
   const lines = [];
-  if (displays.length) lines.push(`${displays.length === 1 ? "State" : "States"} ${displays.join(", ")}`);
-  if (showKind || connections?.length || diagonals?.length) lines.push(componentDisplayName(template.source));
+  if (displays.length)
+    lines.push(
+      `${displays.length === 1 ? "State" : "States"} ${displays.join(", ")}`,
+    );
+  if (showKind || connections?.length || diagonals?.length)
+    lines.push(componentDisplayName(template.source));
   if (connections?.length) {
-    lines.push(connections.map(([from, to]) =>
-      `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`).join(" · "));
+    lines.push(
+      connections
+        .map(
+          ([from, to]) =>
+            `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`,
+        )
+        .join(" · "),
+    );
   }
-  if (diagonals?.length) lines.push(`crosses ${diagonals.map(diagonalDisplayName).join(", ")}`);
-  if (!lines.length && showKind) lines.push(componentDisplayName(template.source));
+  if (diagonals?.length)
+    lines.push(`crosses ${diagonals.map(diagonalDisplayName).join(", ")}`);
+  if (!lines.length && showKind)
+    lines.push(componentDisplayName(template.source));
   return lines;
 }
 
@@ -352,86 +523,148 @@ function drawOverviewLabel(lines, x, y, active) {
   const fontSize = lines.length === 1 ? 10 : 9;
   const lineHeight = fontSize + 3;
   context.font = `${active ? 750 : 650} ${fontSize}px "Segoe UI", Arial, sans-serif`;
-  const width = Math.max(...lines.map((line) => context.measureText(line).width)) + 10;
+  const width =
+    Math.max(...lines.map((line) => context.measureText(line).width)) + 10;
   const height = lines.length * lineHeight + 5;
   context.fillStyle = active ? "rgba(66,44,13,.9)" : "rgba(27,25,23,.86)";
-  context.strokeStyle = active ? "rgba(229,167,55,.92)" : "rgba(245,230,205,.42)";
+  context.strokeStyle = active
+    ? "rgba(229,167,55,.92)"
+    : "rgba(245,230,205,.42)";
   context.lineWidth = 1;
   context.beginPath();
   context.roundRect(x - width / 2, y - height / 2, width, height, 4);
-  context.fill(); context.stroke();
+  context.fill();
+  context.stroke();
   context.fillStyle = active ? "#ffd98b" : "#f7efe1";
-  context.textAlign = "center"; context.textBaseline = "middle";
-  lines.forEach((line, index) => context.fillText(line, x, y + (index - (lines.length - 1) / 2) * lineHeight));
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  lines.forEach((line, index) =>
+    context.fillText(
+      line,
+      x,
+      y + (index - (lines.length - 1) / 2) * lineHeight,
+    ),
+  );
 }
 
 function appendOverviewComponentPath(template, x, y) {
   if (template.hasHull && template.hull?.length > 2) {
     template.hull.forEach(([pointX, pointY], index) => {
       const screen = boardToScreen(x + pointX, y + pointY);
-      if (index === 0) context.moveTo(...screen); else context.lineTo(...screen);
+      if (index === 0) context.moveTo(...screen);
+      else context.lineTo(...screen);
     });
     context.closePath();
     return;
   }
   const [left, top] = boardToScreen(x, y + template.height);
   const [right, bottom] = boardToScreen(x + template.width, y);
-  context.rect(left, top, Math.max(.7, right - left), Math.max(.7, bottom - top));
+  context.rect(
+    left,
+    top,
+    Math.max(0.7, right - left),
+    Math.max(0.7, bottom - top),
+  );
 }
 
 function drawOverview() {
-  const bounds = viewBounds(camera, .08);
+  const bounds = viewBounds(camera, 0.08);
   const activeState = currentStateIndex();
-  const stateInfo = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
+  const stateInfo = new Map(
+    (store.manifest.states ?? []).map((state) => [state[0], state]),
+  );
 
   context.strokeStyle = "rgba(227, 211, 187, .42)";
-  context.lineWidth = Math.max(.65, Math.min(1.8, camera.scale * .65));
+  context.lineWidth = Math.max(0.65, Math.min(1.8, camera.scale * 0.65));
   context.beginPath();
   for (const wall of store.manifest.overview?.walls ?? []) {
     const [orientation, , fixed, start, end] = wall;
     if (orientation === "v") {
-      context.moveTo(...boardToScreen(fixed, start)); context.lineTo(...boardToScreen(fixed, end));
+      context.moveTo(...boardToScreen(fixed, start));
+      context.lineTo(...boardToScreen(fixed, end));
     } else {
-      context.moveTo(...boardToScreen(start, fixed)); context.lineTo(...boardToScreen(end, fixed));
+      context.moveTo(...boardToScreen(start, fixed));
+      context.lineTo(...boardToScreen(end, fixed));
     }
   }
   context.stroke();
 
   const componentGroups = new Map();
   const componentLabels = [];
-  for (const [templateIndex, x, y, stateIds, connections, diagonals] of store.manifest.overview?.components ?? []) {
+  for (const [templateIndex, x, y, stateIds, connections, diagonals] of store
+    .manifest.overview?.components ?? []) {
     const template = templates[templateIndex];
     if (!componentVisibleInOverview(template.source)) continue;
-    if (x > bounds.maxX || x + template.width < bounds.minX
-      || y > bounds.maxY || y + template.height < bounds.minY) continue;
-    const [fill, stroke] = overviewPalette[template.fillColor] ?? overviewPalette.gray;
+    if (
+      x > bounds.maxX ||
+      x + template.width < bounds.minX ||
+      y > bounds.maxY ||
+      y + template.height < bounds.minY
+    )
+      continue;
+    const [fill, stroke] =
+      overviewPalette[template.fillColor] ?? overviewPalette.gray;
     const groupKey = `${template.fillColor}:${template.hasHull ? "hull" : "box"}`;
-    if (!componentGroups.has(groupKey)) componentGroups.set(groupKey,
-      { fill, stroke, lineWidth: template.hasHull ? 1.15 : .7, components: [] });
+    if (!componentGroups.has(groupKey))
+      componentGroups.set(groupKey, {
+        fill,
+        stroke,
+        lineWidth: template.hasHull ? 1.15 : 0.7,
+        components: [],
+      });
     componentGroups.get(groupKey).components.push({ template, x, y });
 
     const projectedWidth = template.width * camera.scale;
     const projectedHeight = template.height * camera.scale;
-    const semantic = stateIds?.length || connections?.length || diagonals?.length;
+    const semantic =
+      stateIds?.length || connections?.length || diagonals?.length;
     const projectedExtent = Math.max(projectedWidth, projectedHeight);
     if ((semantic && projectedExtent >= 10) || projectedExtent >= 30) {
-      componentLabels.push({ template, x, y, stateIds, connections, diagonals, projectedExtent });
+      componentLabels.push({
+        template,
+        x,
+        y,
+        stateIds,
+        connections,
+        diagonals,
+        projectedExtent,
+      });
     }
   }
 
   for (const group of componentGroups.values()) {
-    context.fillStyle = group.fill; context.strokeStyle = group.stroke; context.lineWidth = group.lineWidth;
+    context.fillStyle = group.fill;
+    context.strokeStyle = group.stroke;
+    context.lineWidth = group.lineWidth;
     context.beginPath();
     for (const component of group.components) {
       appendOverviewComponentPath(component.template, component.x, component.y);
     }
-    context.fill(); context.stroke();
+    context.fill();
+    context.stroke();
   }
 
-  for (const { template, x, y, stateIds, connections, diagonals, projectedExtent } of componentLabels) {
-    const [labelX, labelY] = boardToScreen(x + template.width / 2, y + template.height / 2);
-    const lines = overviewLabelLines(template, stateIds, connections, diagonals, stateInfo,
-      projectedExtent >= 30);
+  for (const {
+    template,
+    x,
+    y,
+    stateIds,
+    connections,
+    diagonals,
+    projectedExtent,
+  } of componentLabels) {
+    const [labelX, labelY] = boardToScreen(
+      x + template.width / 2,
+      y + template.height / 2,
+    );
+    const lines = overviewLabelLines(
+      template,
+      stateIds,
+      connections,
+      diagonals,
+      stateInfo,
+      projectedExtent >= 30,
+    );
     drawOverviewLabel(lines, labelX, labelY, stateIds?.includes(activeState));
   }
 
@@ -441,29 +674,37 @@ function drawOverview() {
     if (!segmentIntersectsBounds([a, b], bounds)) continue;
     const relevant = structuralLineIsActive(line, activeState);
     const key = `${line[8]}:${relevant}`;
-    if (!routeGroups.has(key)) routeGroups.set(key, { category: line[8], relevant, segments: [] });
+    if (!routeGroups.has(key))
+      routeGroups.set(key, { category: line[8], relevant, segments: [] });
     routeGroups.get(key).segments.push([a, b]);
   }
   for (const group of routeGroups.values()) {
-    context.strokeStyle = group.category === "transition"
-      ? (group.relevant ? "rgba(231,165,55,.82)" : "rgba(214,166,102,.13)")
-      : (group.relevant ? "rgba(85,182,200,.82)" : "rgba(126,174,199,.13)");
+    context.strokeStyle =
+      group.category === "transition"
+        ? group.relevant
+          ? "rgba(231,165,55,.82)"
+          : "rgba(214,166,102,.13)"
+        : group.relevant
+          ? "rgba(85,182,200,.82)"
+          : "rgba(126,174,199,.13)";
     context.lineWidth = group.relevant
       ? Math.max(1.7, Math.min(3.2, camera.scale * 1.15))
-      : Math.max(.45, Math.min(.9, camera.scale * .35));
+      : Math.max(0.45, Math.min(0.9, camera.scale * 0.35));
     context.beginPath();
     for (const [a, b] of group.segments) {
-      context.moveTo(...boardToScreen(a[0] + .5, a[1] + .5));
-      context.lineTo(...boardToScreen(b[0] + .5, b[1] + .5));
+      context.moveTo(...boardToScreen(a[0] + 0.5, a[1] + 0.5));
+      context.lineTo(...boardToScreen(b[0] + 0.5, b[1] + 0.5));
     }
     context.stroke();
   }
 
-  context.save(); context.textAlign = "center"; context.textBaseline = "bottom";
+  context.save();
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
   for (const state of store.manifest.states ?? []) {
     const [, displayIndex, minX, maxX, , maxY] = state;
     if (maxX < bounds.minX || minX > bounds.maxX) continue;
-    const [x, y] = boardToScreen((minX + maxX) / 2, maxY + .5);
+    const [x, y] = boardToScreen((minX + maxX) / 2, maxY + 0.5);
     const active = state[0] === activeState;
     context.fillStyle = active ? "#d59120" : "rgba(244,234,217,.78)";
     context.font = `${active ? 800 : 650} 11px system-ui, sans-serif`;
@@ -474,9 +715,10 @@ function drawOverview() {
 
 function drawStructuralGuides() {
   if (!guidesVisible || camera.scale < DETAIL_SCALE) return;
-  const bounds = viewBounds(camera, .03);
+  const bounds = viewBounds(camera, 0.03);
   const activeState = currentStateIndex();
-  context.save(); context.lineCap = "round";
+  context.save();
+  context.lineCap = "round";
   const groups = new Map();
   for (const line of store.manifest.lines) {
     if (line[8] !== "pipe" && line[8] !== "transition") continue;
@@ -490,24 +732,39 @@ function drawStructuralGuides() {
   }
   for (const group of groups.values()) {
     context.strokeStyle = group.pipe
-      ? (group.active ? "rgba(85,182,200,.82)" : "rgba(85,182,200,.13)")
-      : (group.active ? "rgba(231,165,55,.78)" : "rgba(231,165,55,.12)");
+      ? group.active
+        ? "rgba(85,182,200,.82)"
+        : "rgba(85,182,200,.13)"
+      : group.active
+        ? "rgba(231,165,55,.78)"
+        : "rgba(231,165,55,.12)";
     context.lineWidth = group.active
-      ? Math.max(3, Math.min(7, camera.scale * .22))
-      : Math.max(.8, Math.min(1.5, camera.scale * .05));
+      ? Math.max(3, Math.min(7, camera.scale * 0.22))
+      : Math.max(0.8, Math.min(1.5, camera.scale * 0.05));
     context.setLineDash(group.active ? [] : [4, 7]);
     context.beginPath();
     for (const segment of group.segments) {
-      context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
-      context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+      context.moveTo(
+        ...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5),
+      );
+      context.lineTo(
+        ...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5),
+      );
     }
     context.stroke();
     if (group.active) {
-      context.strokeStyle = group.pipe ? "rgba(218,247,252,.72)" : "rgba(255,231,188,.7)";
-      context.lineWidth = 1; context.beginPath();
+      context.strokeStyle = group.pipe
+        ? "rgba(218,247,252,.72)"
+        : "rgba(255,231,188,.7)";
+      context.lineWidth = 1;
+      context.beginPath();
       for (const segment of group.segments) {
-        context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
-        context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+        context.moveTo(
+          ...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5),
+        );
+        context.lineTo(
+          ...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5),
+        );
       }
       context.stroke();
     }
@@ -520,7 +777,9 @@ function drawGuides() {
   drawStructuralGuides();
   context.save();
   const activeState = currentStateIndex();
-  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
+  const states = new Map(
+    (store.manifest.states ?? []).map((state) => [state[0], state]),
+  );
   const activeInstruction = states.get(activeState)?.[6] ?? [];
   const guideLineGroups = new Map();
   const guideLabels = [];
@@ -528,12 +787,25 @@ function drawGuides() {
     rays.forEach((ray, index) => {
       const range = visibleRayRange(ray);
       if (!range) return;
-      const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
+      const relevant = guideIsRelevant(
+        type,
+        index,
+        ray,
+        rays.length,
+        activeState,
+        activeInstruction,
+      );
       if (camera.scale >= PIECE_RENDER_SCALE) {
-        context.save(); context.globalAlpha = relevant ? .28 : .08;
+        context.save();
+        context.globalAlpha = relevant ? 0.28 : 0.08;
         context.fillStyle = rayPalette[type] ?? "#9dbe60";
-        for (let distance = Math.ceil(range[0]); distance <= Math.floor(range[1]); distance += 1) {
-          const x = ray[0] + distance * ray[2]; const y = ray[1] + distance * ray[3];
+        for (
+          let distance = Math.ceil(range[0]);
+          distance <= Math.floor(range[1]);
+          distance += 1
+        ) {
+          const x = ray[0] + distance * ray[2];
+          const y = ray[1] + distance * ray[3];
           const [left, top] = boardToScreen(x, y + 1);
           context.fillRect(left, top, camera.scale, camera.scale);
         }
@@ -541,10 +813,11 @@ function drawGuides() {
       } else {
         const close = camera.scale >= DETAIL_SCALE;
         const key = `${type}:${relevant}:${close}`;
-        if (!guideLineGroups.has(key)) guideLineGroups.set(key, { type, relevant, close, segments: [] });
+        if (!guideLineGroups.has(key))
+          guideLineGroups.set(key, { type, relevant, close, segments: [] });
         guideLineGroups.get(key).segments.push([
-          [ray[0] + range[0] * ray[2] + .5, ray[1] + range[0] * ray[3] + .5],
-          [ray[0] + range[1] * ray[2] + .5, ray[1] + range[1] * ray[3] + .5],
+          [ray[0] + range[0] * ray[2] + 0.5, ray[1] + range[0] * ray[3] + 0.5],
+          [ray[0] + range[1] * ray[2] + 0.5, ray[1] + range[1] * ray[3] + 0.5],
         ]);
       }
     });
@@ -552,32 +825,59 @@ function drawGuides() {
     rays.forEach((ray, index) => {
       const range = visibleRayRange(ray);
       if (!range) return;
-      const labelDistance = range[0] + Math.min(range[1] - range[0],
-        (22 + index * 11) / Math.max(camera.scale, MIN_SCALE));
-      const labelX = ray[0] + labelDistance * ray[2] + .5;
-      const labelY = ray[1] + labelDistance * ray[3] + .5;
+      const labelDistance =
+        range[0] +
+        Math.min(
+          range[1] - range[0],
+          (22 + index * 11) / Math.max(camera.scale, MIN_SCALE),
+        );
+      const labelX = ray[0] + labelDistance * ray[2] + 0.5;
+      const labelY = ray[1] + labelDistance * ray[3] + 0.5;
       const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
-      const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
+      const relevant = guideIsRelevant(
+        type,
+        index,
+        ray,
+        rays.length,
+        activeState,
+        activeInstruction,
+      );
       guideLabels.push({ type, label, screenX, screenY, relevant });
     });
   }
   for (const group of guideLineGroups.values()) {
-    context.save(); context.globalAlpha = group.relevant ? .96 : (group.close ? .18 : .14);
+    context.save();
+    context.globalAlpha = group.relevant ? 0.96 : group.close ? 0.18 : 0.14;
     context.strokeStyle = rayPalette[group.type] ?? "#9dbe60";
-    context.lineWidth = group.relevant ? (group.close ? 2.7 : 2.1) : (group.close ? 1 : .7);
+    context.lineWidth = group.relevant
+      ? group.close
+        ? 2.7
+        : 2.1
+      : group.close
+        ? 1
+        : 0.7;
     context.setLineDash(group.close ? (group.relevant ? [7, 5] : [3, 9]) : []);
     context.beginPath();
     for (const [start, end] of group.segments) {
-      context.moveTo(...boardToScreen(...start)); context.lineTo(...boardToScreen(...end));
+      context.moveTo(...boardToScreen(...start));
+      context.lineTo(...boardToScreen(...end));
     }
-    context.stroke(); context.restore();
+    context.stroke();
+    context.restore();
   }
   for (const { type, label, screenX, screenY, relevant } of guideLabels) {
-    context.save(); context.globalAlpha = relevant ? 1 : .28;
-    context.fillStyle = "rgba(38,36,33,.82)"; context.beginPath(); context.arc(screenX, screenY, 9, 0, Math.PI * 2); context.fill();
-    context.fillStyle = rayPalette[type] ?? "#9dbe60"; context.font = "800 9px system-ui, sans-serif";
-    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(label, screenX, screenY + .5);
+    context.save();
+    context.globalAlpha = relevant ? 1 : 0.28;
+    context.fillStyle = "rgba(38,36,33,.82)";
+    context.beginPath();
+    context.arc(screenX, screenY, 9, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = rayPalette[type] ?? "#9dbe60";
+    context.font = "800 9px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(label, screenX, screenY + 0.5);
     context.restore();
   }
   context.restore();
@@ -586,8 +886,10 @@ function drawGuides() {
 
 function semanticRayLabel(type, index, ray, rays, states = null) {
   const stateDisplay = ray[5] === null ? null : states?.get(ray[5])?.[1];
-  if ((type === "JA" || type === "JB") && stateDisplay !== null) return `${type}${stateDisplay}`;
-  if (type === "R" || type === "C") return diagonalDisplayName(`${type}${registerNumber(index, rays.length)}`);
+  if ((type === "JA" || type === "JB") && stateDisplay !== null)
+    return `${type}${stateDisplay}`;
+  if (type === "R" || type === "C")
+    return diagonalDisplayName(`${type}${registerNumber(index, rays.length)}`);
   return rays.length > 1 ? `${type}${index + 1}` : type;
 }
 
@@ -597,8 +899,14 @@ function selectedGuideSegment() {
     const range = visibleRayRange(selectedGuide.ray);
     if (!range) return null;
     return [
-      [selectedGuide.ray[0] + range[0] * selectedGuide.ray[2], selectedGuide.ray[1] + range[0] * selectedGuide.ray[3]],
-      [selectedGuide.ray[0] + range[1] * selectedGuide.ray[2], selectedGuide.ray[1] + range[1] * selectedGuide.ray[3]],
+      [
+        selectedGuide.ray[0] + range[0] * selectedGuide.ray[2],
+        selectedGuide.ray[1] + range[0] * selectedGuide.ray[3],
+      ],
+      [
+        selectedGuide.ray[0] + range[1] * selectedGuide.ray[2],
+        selectedGuide.ray[1] + range[1] * selectedGuide.ray[3],
+      ],
     ];
   }
   return lineEndpoints(selectedGuide.line);
@@ -607,13 +915,18 @@ function selectedGuideSegment() {
 function drawSelectedGuide() {
   const segment = selectedGuideSegment();
   if (!segment) return;
-  context.save(); context.strokeStyle = "rgba(255,220,112,.96)"; context.lineWidth = 4;
-  context.setLineDash([]); context.beginPath();
-  context.moveTo(...boardToScreen(segment[0][0] + .5, segment[0][1] + .5));
-  context.lineTo(...boardToScreen(segment[1][0] + .5, segment[1][1] + .5));
+  context.save();
+  context.strokeStyle = "rgba(255,220,112,.96)";
+  context.lineWidth = 4;
+  context.setLineDash([]);
+  context.beginPath();
+  context.moveTo(...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5));
+  context.lineTo(...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5));
   context.stroke();
-  const [labelX, labelY] = boardToScreen((segment[0][0] + segment[1][0]) / 2 + .5,
-    (segment[0][1] + segment[1][1]) / 2 + .5);
+  const [labelX, labelY] = boardToScreen(
+    (segment[0][0] + segment[1][0]) / 2 + 0.5,
+    (segment[0][1] + segment[1][1]) / 2 + 0.5,
+  );
   drawOverviewLabel([selectedGuide.label], labelX, labelY, true);
   context.restore();
 }
@@ -623,36 +936,72 @@ function drawPiece(x, y, piece) {
   const white = colorOf(piece) === "W";
   if (camera.scale < 9) {
     context.fillStyle = white ? "#f4f4f4" : "#2c2927";
-    const inset = Math.max(.2, camera.scale * .12);
-    context.fillRect(sx + inset, top + inset, Math.max(.8, camera.scale - inset * 2), Math.max(.8, camera.scale - inset * 2));
+    const inset = Math.max(0.2, camera.scale * 0.12);
+    context.fillRect(
+      sx + inset,
+      top + inset,
+      Math.max(0.8, camera.scale - inset * 2),
+      Math.max(0.8, camera.scale - inset * 2),
+    );
     return;
   }
   const image = pieceImages.get(piece);
   if (image) context.drawImage(image, sx, top, camera.scale, camera.scale);
   else {
     context.fillStyle = white ? "#f4f4f4" : "#2c2927";
-    context.beginPath(); context.arc(sx + camera.scale / 2, top + camera.scale / 2, camera.scale * .34, 0, Math.PI * 2); context.fill();
+    context.beginPath();
+    context.arc(
+      sx + camera.scale / 2,
+      top + camera.scale / 2,
+      camera.scale * 0.34,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
   }
 }
 
 function landmarkPositions() {
   if (!store || !game) return [];
-  return machineSnapshot(store.manifest, game.history).positions
-    .map((position, index) => position && ({ position, label: index === 0 ? "S" : `R${index}`, white: index === 0 }))
+  return machineSnapshot(store.manifest, game.history)
+    .positions.map(
+      (position, index) =>
+        position && {
+          position,
+          label: index === 0 ? "S" : `R${index}`,
+          white: index === 0,
+        },
+    )
     .filter(Boolean);
 }
 
 function drawLandmarks() {
-  context.save(); context.textAlign = "center"; context.textBaseline = "middle";
+  context.save();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
   for (const { position, label, white } of landmarkPositions()) {
-    if (moveAnimation?.game === game && position[0] === moveAnimation.move.to[0] && position[1] === moveAnimation.move.to[1]) continue;
-    const [x, y] = boardToScreen(position[0] + .5, position[1] + .5);
-    const radius = camera.scale < DETAIL_SCALE ? 9 : Math.min(10, Math.max(4, camera.scale * .24));
+    if (
+      moveAnimation?.game === game &&
+      position[0] === moveAnimation.move.to[0] &&
+      position[1] === moveAnimation.move.to[1]
+    )
+      continue;
+    const [x, y] = boardToScreen(position[0] + 0.5, position[1] + 0.5);
+    const radius =
+      camera.scale < DETAIL_SCALE
+        ? 9
+        : Math.min(10, Math.max(4, camera.scale * 0.24));
     context.fillStyle = white ? "rgba(127,166,80,.94)" : "rgba(213,145,32,.94)";
-    context.strokeStyle = white ? "#e8f0dc" : "#fff0c9"; context.lineWidth = 1.5;
-    context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2); context.fill(); context.stroke();
+    context.strokeStyle = white ? "#e8f0dc" : "#fff0c9";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
     if (camera.scale < 12) {
-      context.fillStyle = "#171513"; context.font = "800 9px system-ui, sans-serif"; context.fillText(label, x, y + .5);
+      context.fillStyle = "#171513";
+      context.font = "800 9px system-ui, sans-serif";
+      context.fillText(label, x, y + 0.5);
     }
   }
   context.restore();
@@ -660,14 +1009,21 @@ function drawLandmarks() {
 
 async function refreshLandmarkAttackRays() {
   const request = ++landmarkAttackRequest;
-  if (!store || !game) { landmarkAttackRays = []; return; }
+  if (!store || !game) {
+    landmarkAttackRays = [];
+    return;
+  }
   const landmarks = landmarkPositions();
-  const attacks = (await Promise.all(landmarks.map(async (landmark) => {
-    const piece = await game.pieceAt(...landmark.position);
-    if (kindOf(piece) !== "queen") return null;
-    const rays = await game.slidingRayLimits(landmark.position, piece);
-    return { ...landmark, rays: rays.filter((ray) => ray.distance > 0) };
-  }))).filter(Boolean);
+  const attacks = (
+    await Promise.all(
+      landmarks.map(async (landmark) => {
+        const piece = await game.pieceAt(...landmark.position);
+        if (kindOf(piece) !== "queen") return null;
+        const rays = await game.slidingRayLimits(landmark.position, piece);
+        return { ...landmark, rays: rays.filter((ray) => ray.distance > 0) };
+      }),
+    )
+  ).filter(Boolean);
   if (request !== landmarkAttackRequest) return;
   landmarkAttackRays = attacks;
   scheduleRender();
@@ -675,20 +1031,44 @@ async function refreshLandmarkAttackRays() {
 
 function drawLandmarkAttacks() {
   if (!landmarkAttackRays.length) return;
-  const colors = ["rgba(127,166,80,.52)", "rgba(231,165,55,.42)",
-    "rgba(85,182,200,.4)", "rgba(199,125,255,.38)"];
-  context.save(); context.lineCap = "round"; context.setLineDash([]);
-  context.lineWidth = camera.scale < DETAIL_SCALE ? 1.8 : Math.max(1.5, Math.min(4, camera.scale * .11));
+  const colors = [
+    "rgba(127,166,80,.52)",
+    "rgba(231,165,55,.42)",
+    "rgba(85,182,200,.4)",
+    "rgba(199,125,255,.38)",
+  ];
+  context.save();
+  context.lineCap = "round";
+  context.setLineDash([]);
+  context.lineWidth =
+    camera.scale < DETAIL_SCALE
+      ? 1.8
+      : Math.max(1.5, Math.min(4, camera.scale * 0.11));
   landmarkAttackRays.forEach((attack, index) => {
-    context.strokeStyle = colors[index] ?? colors[1]; context.beginPath();
+    context.strokeStyle = colors[index] ?? colors[1];
+    context.beginPath();
     for (const ray of attack.rays) {
-      const range = visibleRayRange([attack.position[0], attack.position[1], ray.dx, ray.dy,
-        ray.infinite ? -1 : ray.distance, null]);
+      const range = visibleRayRange([
+        attack.position[0],
+        attack.position[1],
+        ray.dx,
+        ray.dy,
+        ray.infinite ? -1 : ray.distance,
+        null,
+      ]);
       if (!range) continue;
-      context.moveTo(...boardToScreen(attack.position[0] + ray.dx * range[0] + .5,
-        attack.position[1] + ray.dy * range[0] + .5));
-      context.lineTo(...boardToScreen(attack.position[0] + ray.dx * range[1] + .5,
-        attack.position[1] + ray.dy * range[1] + .5));
+      context.moveTo(
+        ...boardToScreen(
+          attack.position[0] + ray.dx * range[0] + 0.5,
+          attack.position[1] + ray.dy * range[0] + 0.5,
+        ),
+      );
+      context.lineTo(
+        ...boardToScreen(
+          attack.position[0] + ray.dx * range[1] + 0.5,
+          attack.position[1] + ray.dy * range[1] + 0.5,
+        ),
+      );
     }
     context.stroke();
   });
@@ -696,8 +1076,15 @@ function drawLandmarkAttacks() {
 }
 
 function valueSpacing() {
-  const group = store.manifest.markers.registerSquaresByRegister?.find((squares) => squares.length > 1);
-  return group ? Math.max(Math.abs(group[1][0] - group[0][0]), Math.abs(group[1][1] - group[0][1])) : 40;
+  const group = store.manifest.markers.registerSquaresByRegister?.find(
+    (squares) => squares.length > 1,
+  );
+  return group
+    ? Math.max(
+        Math.abs(group[1][0] - group[0][0]),
+        Math.abs(group[1][1] - group[0][1]),
+      )
+    : 40;
 }
 
 function activeInputRay() {
@@ -710,8 +1097,12 @@ function inputBaseForRay(ray) {
   let result = null;
   for (const square of store.manifest.markers.inputSquares ?? []) {
     if (!rayContainsPoint(ray, ...square)) continue;
-    const distance = Math.max(Math.abs(square[0] - ray[0]), Math.abs(square[1] - ray[1]));
-    if (!result || distance < result.distance) result = { coordinate: square, distance };
+    const distance = Math.max(
+      Math.abs(square[0] - ray[0]),
+      Math.abs(square[1] - ray[1]),
+    );
+    if (!result || distance < result.distance)
+      result = { coordinate: square, distance };
   }
   return result?.coordinate ?? null;
 }
@@ -723,41 +1114,84 @@ function valueGuides() {
   const groups = store.manifest.markers.registerSquaresByRegister ?? [];
   const spacing = valueSpacing();
   const activeState = currentStateIndex();
-  const activeInstruction = store.manifest.states.find((state) => state[0] === activeState)?.[6] ?? [];
+  const activeInstruction =
+    store.manifest.states.find((state) => state[0] === activeState)?.[6] ?? [];
   groups.forEach((squares, machineIndex) => {
     const rayIndex = rays.length - 1 - machineIndex;
     const ray = rays[rayIndex];
-    if (ray && squares[0]) result.push({ name: `R${machineIndex + 1}`, ray, base: squares[0], spacing,
-      continuous: repeatsValueAcrossSquares(`R${machineIndex + 1}`),
-      relevant: guideIsRelevant("R", rayIndex, ray, rays.length, activeState, activeInstruction) });
+    if (ray && squares[0])
+      result.push({
+        name: `R${machineIndex + 1}`,
+        ray,
+        base: squares[0],
+        spacing,
+        continuous: repeatsValueAcrossSquares(`R${machineIndex + 1}`),
+        relevant: guideIsRelevant(
+          "R",
+          rayIndex,
+          ray,
+          rays.length,
+          activeState,
+          activeInstruction,
+        ),
+      });
   });
   const inputRay = activeInputRay();
   const inputBase = inputRay && inputBaseForRay(inputRay);
-  if (inputRay && inputBase) result.push({ name: "S", ray: inputRay, base: inputBase, spacing,
-    continuous: repeatsValueAcrossSquares("S"), relevant: guideIsRelevant("S", 0, inputRay,
-      store.manifest.registerRays.S?.length ?? 1, activeState, activeInstruction) });
+  if (inputRay && inputBase)
+    result.push({
+      name: "S",
+      ray: inputRay,
+      base: inputBase,
+      spacing,
+      continuous: repeatsValueAcrossSquares("S"),
+      relevant: guideIsRelevant(
+        "S",
+        0,
+        inputRay,
+        store.manifest.registerRays.S?.length ?? 1,
+        activeState,
+        activeInstruction,
+      ),
+    });
   return result;
 }
 
-function visibleValueRange(guide, bounds = viewBounds(camera, .02)) {
-  const ray = [guide.base[0], guide.base[1], guide.ray[2], guide.ray[3], -1, guide.ray[5]];
+function visibleValueRange(guide, bounds = viewBounds(camera, 0.02)) {
+  const ray = [
+    guide.base[0],
+    guide.base[1],
+    guide.ray[2],
+    guide.ray[3],
+    -1,
+    guide.ray[5],
+  ];
   const range = visibleRayRange(ray, bounds);
   if (!range) return null;
-  return [Math.max(0, Math.ceil(range[0] / guide.spacing)), Math.floor(range[1] / guide.spacing), range];
+  return [
+    Math.max(0, Math.ceil(range[0] / guide.spacing)),
+    Math.floor(range[1] / guide.spacing),
+    range,
+  ];
 }
 
 function drawConstructionSquares() {
   if (!guidesVisible) return;
-  const bounds = viewBounds(camera, .02);
+  const bounds = viewBounds(camera, 0.02);
   const palette = ["#e7a537", "#55b6c8", "#c77dff", "#7fa650"];
-  context.save(); context.lineWidth = 1;
+  context.save();
+  context.lineWidth = 1;
   valueGuides().forEach((guide, guideIndex) => {
     const valueRange = visibleValueRange(guide, bounds);
     if (!valueRange) return;
     const [minimum, maximum, rayRange] = valueRange;
     const color = palette[guideIndex] ?? "#e7a537";
     if (camera.scale >= PIECE_RENDER_SCALE && guide.continuous) {
-      for (let distance = Math.ceil(rayRange[0]); distance <= Math.floor(rayRange[1]); distance += 1) {
+      for (
+        let distance = Math.ceil(rayRange[0]);
+        distance <= Math.floor(rayRange[1]);
+        distance += 1
+      ) {
         const x = guide.base[0] + guide.ray[2] * distance;
         const y = guide.base[1] + guide.ray[3] * distance;
         const value = Math.floor(distance / guide.spacing);
@@ -765,12 +1199,24 @@ function drawConstructionSquares() {
         context.fillStyle = `${color}${guide.relevant ? "38" : "18"}`;
         context.fillRect(left, top, camera.scale, camera.scale);
         context.strokeStyle = `${color}${guide.relevant ? "a8" : "4a"}`;
-        context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
+        context.strokeRect(
+          left + 0.5,
+          top + 0.5,
+          camera.scale - 1,
+          camera.scale - 1,
+        );
         if (camera.scale >= 16) {
-          context.fillStyle = guide.relevant ? "rgba(24,22,20,.88)" : "rgba(24,22,20,.4)";
-          context.font = `700 ${Math.min(12, camera.scale * .42)}px "Segoe UI", sans-serif`;
-          context.textAlign = "center"; context.textBaseline = "middle";
-          context.fillText(String(value), left + camera.scale / 2, top + camera.scale / 2);
+          context.fillStyle = guide.relevant
+            ? "rgba(24,22,20,.88)"
+            : "rgba(24,22,20,.4)";
+          context.font = `700 ${Math.min(12, camera.scale * 0.42)}px "Segoe UI", sans-serif`;
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(
+            String(value),
+            left + camera.scale / 2,
+            top + camera.scale / 2,
+          );
         }
       }
       return;
@@ -778,21 +1224,41 @@ function drawConstructionSquares() {
     const stride = powerOfTenStride(camera.scale, guide.spacing);
     const first = Math.ceil(minimum / stride) * stride;
     for (let value = first; value <= maximum; value += stride) {
-      const [x, y] = coordinateForValue(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing, value);
-      const [screenX, screenY] = boardToScreen(x + .5, y + .5);
+      const [x, y] = coordinateForValue(
+        guide.base,
+        [guide.ray[2], guide.ray[3]],
+        guide.spacing,
+        value,
+      );
+      const [screenX, screenY] = boardToScreen(x + 0.5, y + 0.5);
       if (camera.scale >= PIECE_RENDER_SCALE) {
         const [left, top] = boardToScreen(x, y + 1);
         context.fillStyle = `${color}${guide.relevant ? "48" : "18"}`;
         context.fillRect(left, top, camera.scale, camera.scale);
         context.strokeStyle = `${color}${guide.relevant ? "ff" : "4a"}`;
-        context.strokeRect(left + .5, top + .5, camera.scale - 1, camera.scale - 1);
+        context.strokeRect(
+          left + 0.5,
+          top + 0.5,
+          camera.scale - 1,
+          camera.scale - 1,
+        );
       } else {
-        context.save(); context.globalAlpha = guide.relevant ? 1 : .22;
-        context.fillStyle = color; context.beginPath(); context.arc(screenX, screenY, 3.2, 0, Math.PI * 2); context.fill();
+        context.save();
+        context.globalAlpha = guide.relevant ? 1 : 0.22;
+        context.fillStyle = color;
+        context.beginPath();
+        context.arc(screenX, screenY, 3.2, 0, Math.PI * 2);
+        context.fill();
         context.restore();
       }
-      context.save(); context.globalAlpha = guide.relevant ? 1 : .32;
-      drawOverviewLabel([`${guide.name} ${value.toLocaleString()}`], screenX, screenY - 12, false);
+      context.save();
+      context.globalAlpha = guide.relevant ? 1 : 0.32;
+      drawOverviewLabel(
+        [`${guide.name} ${value.toLocaleString()}`],
+        screenX,
+        screenY - 12,
+        false,
+      );
       context.restore();
     }
   });
@@ -800,40 +1266,95 @@ function drawConstructionSquares() {
 }
 
 function drawLegalMoves() {
-  if (!selected || !legalRays.length) return;
-  context.save(); context.lineCap = "round";
-  context.strokeStyle = selectedAnalysis ? "rgba(61,155,233,.64)" : "rgba(105,155,45,.62)";
-  context.lineWidth = camera.scale < DETAIL_SCALE ? 2.2 : Math.max(3, Math.min(11, camera.scale * .24));
+  if (!selected || (!legalRays.length && !legalMoves.length)) return;
+  context.save();
+  context.lineCap = "round";
+  context.strokeStyle = selectedAnalysis
+    ? "rgba(61,155,233,.64)"
+    : "rgba(105,155,45,.62)";
+  context.lineWidth =
+    camera.scale < DETAIL_SCALE
+      ? 2.2
+      : Math.max(3, Math.min(11, camera.scale * 0.24));
   context.beginPath();
   for (const ray of legalRays) {
-    const visibleRange = visibleRayRange([selected[0], selected[1], ray.dx, ray.dy,
-      ray.infinite ? -1 : ray.distance, null]);
+    const visibleRange = visibleRayRange([
+      selected[0],
+      selected[1],
+      ray.dx,
+      ray.dy,
+      ray.infinite ? -1 : ray.distance,
+      null,
+    ]);
     if (!visibleRange) continue;
     const distance = ray.infinite ? visibleRange[1] : ray.distance;
-    context.moveTo(...boardToScreen(selected[0] + .5, selected[1] + .5));
-    context.lineTo(...boardToScreen(selected[0] + ray.dx * distance + .5, selected[1] + ray.dy * distance + .5));
+    context.moveTo(...boardToScreen(selected[0] + 0.5, selected[1] + 0.5));
+    context.lineTo(
+      ...boardToScreen(
+        selected[0] + ray.dx * distance + 0.5,
+        selected[1] + ray.dy * distance + 0.5,
+      ),
+    );
   }
   context.stroke();
   context.setLineDash([7, 7]);
-  context.strokeStyle = selectedAnalysis ? "rgba(61,155,233,.42)" : "rgba(105,155,45,.42)";
-  context.lineWidth = camera.scale < DETAIL_SCALE ? 1.8 : Math.max(2, Math.min(7, camera.scale * .16));
+  context.strokeStyle = selectedAnalysis
+    ? "rgba(61,155,233,.42)"
+    : "rgba(105,155,45,.42)";
+  context.lineWidth =
+    camera.scale < DETAIL_SCALE
+      ? 1.8
+      : Math.max(2, Math.min(7, camera.scale * 0.16));
   context.beginPath();
   for (const ray of legalRays.filter((candidate) => candidate.open)) {
-    const visibleRange = visibleRayRange([selected[0], selected[1], ray.dx, ray.dy, -1, null]);
+    const visibleRange = visibleRayRange([
+      selected[0],
+      selected[1],
+      ray.dx,
+      ray.dy,
+      -1,
+      null,
+    ]);
     if (!visibleRange) continue;
-    context.moveTo(...boardToScreen(selected[0] + ray.dx * ray.distance + .5, selected[1] + ray.dy * ray.distance + .5));
-    context.lineTo(...boardToScreen(selected[0] + ray.dx * visibleRange[1] + .5,
-      selected[1] + ray.dy * visibleRange[1] + .5));
+    context.moveTo(
+      ...boardToScreen(
+        selected[0] + ray.dx * ray.distance + 0.5,
+        selected[1] + ray.dy * ray.distance + 0.5,
+      ),
+    );
+    context.lineTo(
+      ...boardToScreen(
+        selected[0] + ray.dx * visibleRange[1] + 0.5,
+        selected[1] + ray.dy * visibleRange[1] + 0.5,
+      ),
+    );
   }
-  context.stroke(); context.setLineDash([]);
+  context.stroke();
+  context.setLineDash([]);
   for (const move of legalMoves) {
-    const [x, y] = boardToScreen(move.x + .5, move.y + .5);
+    const [x, y] = boardToScreen(move.x + 0.5, move.y + 0.5);
     const special = move.specialNames?.length;
     if (camera.scale < DETAIL_SCALE && !special) continue;
-    context.fillStyle = special ? "rgba(255,190,65,.94)" : move.capture ? "rgba(190,55,45,.82)" : "rgba(69,112,30,.78)";
-    context.beginPath(); context.arc(x, y, special ? Math.max(4, camera.scale * .2) : Math.max(2.2, camera.scale * .1), 0, Math.PI * 2); context.fill();
+    context.fillStyle = special
+      ? "rgba(255,190,65,.94)"
+      : move.capture
+        ? "rgba(190,55,45,.82)"
+        : "rgba(69,112,30,.78)";
+    context.beginPath();
+    context.arc(
+      x,
+      y,
+      special
+        ? Math.max(4, camera.scale * 0.2)
+        : Math.max(2.2, camera.scale * 0.1),
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
     if (special) {
-      context.strokeStyle = "#fff0b0"; context.lineWidth = 1.5; context.stroke();
+      context.strokeStyle = "#fff0b0";
+      context.lineWidth = 1.5;
+      context.stroke();
     }
   }
   context.restore();
@@ -841,18 +1362,30 @@ function drawLegalMoves() {
 
 function updateLegalRays(moves, bounds) {
   const kind = kindOf(selectedPiece);
-  if (!["bishop", "rook", "queen"].includes(kind)) { legalRays = []; return; }
+  if (!["bishop", "rook", "queen"].includes(kind)) {
+    legalRays = [];
+    return;
+  }
   const groups = new Map();
   for (const move of moves) {
-    const dx = Math.sign(move.x - selected[0]); const dy = Math.sign(move.y - selected[1]);
-    const distance = Math.max(Math.abs(move.x - selected[0]), Math.abs(move.y - selected[1]));
+    const dx = Math.sign(move.x - selected[0]);
+    const dy = Math.sign(move.y - selected[1]);
+    const distance = Math.max(
+      Math.abs(move.x - selected[0]),
+      Math.abs(move.y - selected[1]),
+    );
     const key = `${dx},${dy}`;
-    if (!groups.has(key) || groups.get(key).distance < distance) groups.set(key, { dx, dy, distance, capture: move.capture });
+    if (!groups.has(key) || groups.get(key).distance < distance)
+      groups.set(key, { dx, dy, distance, capture: move.capture });
   }
   legalRays = [...groups.values()].map((ray) => {
     const nextX = selected[0] + ray.dx * (ray.distance + 1);
     const nextY = selected[1] + ray.dy * (ray.distance + 1);
-    const nextOutside = nextX < bounds.minX || nextX > bounds.maxX || nextY < bounds.minY || nextY > bounds.maxY;
+    const nextOutside =
+      nextX < bounds.minX ||
+      nextX > bounds.maxX ||
+      nextY < bounds.minY ||
+      nextY > bounds.maxY;
     return { ...ray, open: !ray.capture && nextOutside };
   });
 }
@@ -860,58 +1393,110 @@ function updateLegalRays(moves, bounds) {
 async function resolveLongRays() {
   const request = ++longRayRequest;
   const source = selected ? [...selected] : null;
-  if (!source || !selectedPiece || !["bishop", "rook", "queen"].includes(kindOf(selectedPiece))) return;
+  if (
+    !source ||
+    !selectedPiece ||
+    !["bishop", "rook", "queen"].includes(kindOf(selectedPiece))
+  )
+    return;
   const rays = await game.slidingRayLimits(source, selectedPiece);
-  if (request !== longRayRequest || !selected || selected[0] !== source[0] || selected[1] !== source[1]) return;
-  legalRays = rays.filter((ray) => ray.distance > 0).map((ray) => ({ ...ray, open: false }));
+  if (
+    request !== longRayRequest ||
+    !selected ||
+    selected[0] !== source[0] ||
+    selected[1] !== source[1]
+  )
+    return;
+  legalRays = rays
+    .filter((ray) => ray.distance > 0)
+    .map((ray) => ({ ...ray, open: false }));
   scheduleRender();
 }
 
 function drawSelection() {
   if (!selected) return;
   const [sx, top] = boardToScreen(selected[0], selected[1] + 1);
-  context.fillStyle = "rgba(155,199,0,.34)"; context.fillRect(sx, top, camera.scale, camera.scale);
-  context.strokeStyle = "#baca44"; context.lineWidth = Math.max(1.5, camera.scale * .07);
+  context.fillStyle = "rgba(155,199,0,.34)";
+  context.fillRect(sx, top, camera.scale, camera.scale);
+  context.strokeStyle = "#baca44";
+  context.lineWidth = Math.max(1.5, camera.scale * 0.07);
   context.strokeRect(sx + 1, top + 1, camera.scale - 2, camera.scale - 2);
 }
 
 function isSelectedLandmark() {
-  return selected && landmarkPositions().some(({ position }) => position[0] === selected[0] && position[1] === selected[1]);
+  return (
+    selected &&
+    landmarkPositions().some(
+      ({ position }) =>
+        position[0] === selected[0] && position[1] === selected[1],
+    )
+  );
 }
 
 function annotateSpecialMoves(moves) {
   if (!isSelectedLandmark()) return moves;
-  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
+  const states = new Map(
+    (store.manifest.states ?? []).map((state) => [state[0], state]),
+  );
   const activeState = currentStateIndex();
   const activeInstruction = states.get(activeState)?.[6] ?? [];
   const numberedGuides = valueGuides();
-  const relevantPipes = store.manifest.lines.filter((line) => line[8] === "pipe"
-    && structuralLineIsActive(line, activeState));
+  const relevantPipes = store.manifest.lines.filter(
+    (line) => line[8] === "pipe" && structuralLineIsActive(line, activeState),
+  );
   return moves.map((move) => {
     const names = new Set();
     for (const guide of numberedGuides) {
-      const value = valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
-        move.x, move.y, guide.continuous);
+      const value = valueAtCoordinate(
+        guide.base,
+        [guide.ray[2], guide.ray[3]],
+        guide.spacing,
+        move.x,
+        move.y,
+        guide.continuous,
+      );
       const eligible = guide.name.startsWith("R") || guide.relevant;
-      if (eligible && value !== null && guideCrossesMove(selected, [move.x, move.y],
-        [guide.ray[2], guide.ray[3]])) {
+      if (
+        eligible &&
+        value !== null &&
+        guideCrossesMove(
+          selected,
+          [move.x, move.y],
+          [guide.ray[2], guide.ray[3]],
+        )
+      ) {
         names.add(`${guide.name} value ${value.toLocaleString()}`);
       }
     }
     for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
       rays.forEach((ray, index) => {
         const alwaysSpecial = ["R", "C", "A", "B"].includes(type);
-        const relevant = guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction);
+        const relevant = guideIsRelevant(
+          type,
+          index,
+          ray,
+          rays.length,
+          activeState,
+          activeInstruction,
+        );
         if (!alwaysSpecial && !relevant) return;
         const destinationOnRay = rayContainsPoint(ray, move.x, move.y);
-        if (destinationOnRay && guideCrossesMove(selected, [move.x, move.y], [ray[2], ray[3]])) {
-          names.add(`${semanticRayLabel(type, index, ray, rays, states)} diagonal`);
+        if (
+          destinationOnRay &&
+          guideCrossesMove(selected, [move.x, move.y], [ray[2], ray[3]])
+        ) {
+          names.add(
+            `${semanticRayLabel(type, index, ray, rays, states)} diagonal`,
+          );
         }
       });
     }
     for (const line of relevantPipes) {
-      if (lineContainsPoint(line, move.x, move.y)
-        && guideCrossesMove(selected, [move.x, move.y], [line[3], line[4]])) names.add("current-state pipe");
+      if (
+        lineContainsPoint(line, move.x, move.y) &&
+        guideCrossesMove(selected, [move.x, move.y], [line[3], line[4]])
+      )
+        names.add("current-state pipe");
     }
     return { ...move, specialNames: [...names] };
   });
@@ -919,18 +1504,36 @@ function annotateSpecialMoves(moves) {
 
 async function refreshLegalMoves({ announce = false } = {}) {
   const request = ++legalRequest;
-  if (!selected || !game || camera.scale < DETAIL_SCALE) { scheduleRender(); return; }
-  const bounds = viewBounds(camera, .03);
-  if (selected[0] < bounds.minX || selected[0] > bounds.maxX || selected[1] < bounds.minY || selected[1] > bounds.maxY) return;
+  if (!selected || !game || camera.scale < DETAIL_SCALE) {
+    scheduleRender();
+    return;
+  }
+  const bounds = viewBounds(camera, 0.03);
+  if (
+    selected[0] < bounds.minX ||
+    selected[0] > bounds.maxX ||
+    selected[1] < bounds.minY ||
+    selected[1] > bounds.maxY
+  )
+    return;
   if (announce) setStatus("Finding legal moves…");
-  const moves = await game.legalMovesInBounds(selected, bounds, { analysis: selectedAnalysis });
+  const moves = await game.legalMovesInBounds(selected, bounds, {
+    analysis: selectedAnalysis,
+  });
   if (request !== legalRequest) return;
   legalMoves = annotateSpecialMoves(moves);
   updateLegalRays(legalMoves, bounds);
-  resolveLongRays().catch((error) => console.error("Could not resolve long move rays", error));
+  resolveLongRays().catch((error) =>
+    console.error("Could not resolve long move rays", error),
+  );
   if (announce) {
-    const specialCount = legalMoves.filter((move) => move.specialNames?.length).length;
-    setStatus(`${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`, true);
+    const specialCount = legalMoves.filter(
+      (move) => move.specialNames?.length,
+    ).length;
+    setStatus(
+      `${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`,
+      true,
+    );
   }
   scheduleRender();
 }
@@ -938,7 +1541,10 @@ async function refreshLegalMoves({ announce = false } = {}) {
 function scheduleLegalRefresh() {
   if (!selected || camera.scale < DETAIL_SCALE) return;
   clearTimeout(legalRefreshTimer);
-  legalRefreshTimer = setTimeout(() => refreshLegalMoves().catch(console.error), 120);
+  legalRefreshTimer = setTimeout(
+    () => refreshLegalMoves().catch(console.error),
+    120,
+  );
 }
 
 async function selectPiece(coordinate, piece, message) {
@@ -955,46 +1561,89 @@ async function selectPiece(coordinate, piece, message) {
 }
 
 function render() {
-  if(renderHold)return;
-  const bounds = viewBounds(camera, .05); drawBackground(bounds);
+  if (renderHold) return;
+  const bounds = viewBounds(camera, 0.05);
+  drawBackground(bounds);
   if (!store) return;
   if (camera.scale < DETAIL_SCALE) drawOverview();
   else {
     const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
     for (const [x, y, piece] of visible.pieces) {
-      if (moveAnimation?.game === game && x === moveAnimation.move.to[0] && y === moveAnimation.move.to[1] && piece === moveAnimation.move.piece) continue;
+      if (
+        moveAnimation?.game === game &&
+        x === moveAnimation.move.to[0] &&
+        y === moveAnimation.move.to[1] &&
+        piece === moveAnimation.move.piece
+      )
+        continue;
       drawPiece(x, y, piece);
     }
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
-  drawGuides(); drawConstructionSquares(); drawLandmarkAttacks(); drawLegalMoves(); drawSelection(); drawLandmarks();
+  drawGuides();
+  drawConstructionSquares();
+  drawLandmarkAttacks();
+  drawLegalMoves();
+  drawSelection();
+  drawLandmarks();
   drawComponentPlayback();
   drawMoveAnimation();
 }
 
 function finishMoveAnimation() {
-  const animation = moveAnimation; moveAnimation = null;
+  const animation = moveAnimation;
+  moveAnimation = null;
   animation?.phaseDone?.();
-  animation?.resolve?.(); scheduleRender();
+  animation?.resolve?.();
+  scheduleRender();
 }
 
 async function showMoveAnimation(move, follow = false) {
   finishMoveAnimation();
-  const enabled = animateMoves.checked && !matchMedia("(prefers-reduced-motion: reduce)").matches && !document.hidden;
+  const enabled =
+    animateMoves.checked &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !document.hidden;
   let done;
-  const finished = enabled ? new Promise((resolve) => { done = resolve; }) : null;
-  const timing=playbackTiming(1);
-  const animation = enabled ? { move, game, started: null, path: null, duration: timing.duration, resolve: done } : null;
+  const finished = enabled
+    ? new Promise((resolve) => {
+        done = resolve;
+      })
+    : null;
+  const timing = playbackTiming(1);
+  const animation = enabled
+    ? {
+        move,
+        game,
+        started: null,
+        path: null,
+        duration: timing.duration,
+        resolve: done,
+      }
+    : null;
   moveAnimation = animation;
-  renderHold=false;
-  scheduleRender(); updatePlaybackUi();
+  renderHold = false;
+  scheduleRender();
+  updatePlaybackUi();
   try {
     if (follow) await focusComponentLine(false, move.edge);
-    if (!animation || moveAnimation !== animation || animation.game !== game) return;
-    const white = machineSnapshot(store.manifest,game.history).positions[0];
-    const home = componentPlayback && !componentPlayback.paused ? componentFrame(move.edge?.instance ?? componentPlayback.instance,move.edge??componentPlayback.lastEdge,viewportSize()).camera
-      : white ? { x: white[0]+.5, y: white[1]+.5, scale: 20 } : { ...camera };
-    const tour = lineFollow.checked ? queenMoveTour(move,viewBounds(camera,.02),home,viewportSize()) : null;
+    if (!animation || moveAnimation !== animation || animation.game !== game)
+      return;
+    const white = machineSnapshot(store.manifest, game.history).positions[0];
+    const home =
+      componentPlayback && !componentPlayback.paused
+        ? componentFrame(
+            move.edge?.instance ?? componentPlayback.instance,
+            move.edge ?? componentPlayback.lastEdge,
+            viewportSize(),
+          ).camera
+        : white
+          ? { x: white[0] + 0.5, y: white[1] + 0.5, scale: 20 }
+          : { ...camera };
+    const tour =
+      lineFollow.checked && !componentPlayback?.paused && !game?.outcome
+        ? queenMoveTour(move, viewBounds(camera, 0.02), home, viewportSize())
+        : null;
     if (tour) {
       animation.touring = true;
       await runQueenMoveTour(tour, {
@@ -1002,56 +1651,100 @@ async function showMoveAnimation(move, follow = false) {
         isActive: () => moveAnimation === animation && animation.game === game,
         isCurrent: () => animation.game === game,
         animate: async (path, phase) => {
-          setStatus(phase==="pawn" ? "50-move prevention pawn" : `Black queen · ${phase}`);
-          animation.path = path; animation.phase = phase; animation.phaseComplete = false;
+          setStatus(
+            phase === "pawn"
+              ? "50-move prevention pawn"
+              : `Black queen · ${phase}`,
+          );
+          animation.path = path;
+          animation.phase = phase;
+          animation.phaseComplete = false;
           animation.started = playbackClock.now();
-          animation.lead = phase === "departure" || phase === "pawn" ? timing.lead : 0;
-          animation.tail = phase === "arrival" || phase === "pawn" ? timing.tail : 0;
-          const done = new Promise(resolve => { animation.phaseDone = resolve; });
-          scheduleRender(); await done;
+          animation.lead =
+            phase === "departure" || phase === "pawn" ? timing.lead : 0;
+          animation.tail =
+            phase === "arrival" || phase === "pawn" ? timing.tail : 0;
+          const done = new Promise((resolve) => {
+            animation.phaseDone = resolve;
+          });
+          scheduleRender();
+          await done;
         },
       });
       if (moveAnimation === animation) finishMoveAnimation();
-      if (animation.game === game) setStatus("Back at White's component");
+      if (animation.game === game) setStatus("Back at White's state queen");
       return;
     }
   } catch (error) {
     if (moveAnimation === animation) finishMoveAnimation();
     throw error;
   }
-  if (!animation || moveAnimation !== animation || animation.game !== game) return;
-  animation.path = visibleMovePath(move.from, move.to, viewBounds(camera,.02));
-  animation.started = playbackClock.now(); scheduleRender();
+  if (!animation || moveAnimation !== animation || animation.game !== game)
+    return;
+  animation.path = visibleMovePath(
+    move.from,
+    move.to,
+    viewBounds(camera, 0.02),
+  );
+  animation.started = playbackClock.now();
+  scheduleRender();
   await finished;
 }
 
 function drawMoveAnimation() {
   const animation = moveAnimation;
   if (!animation || animation.game !== game) return;
-  const elapsed = animation.started === null ? 0 : playbackClock.now()-animation.started;
-  const progress = animation.started === null ? 0 : Math.max(0,(elapsed-(animation.lead??0))/animation.duration);
-  if (!animation.touring && progress >= 1) { drawPiece(...animation.move.to,animation.move.piece); finishMoveAnimation(); return; }
+  const elapsed =
+    animation.started === null ? 0 : playbackClock.now() - animation.started;
+  const progress =
+    animation.started === null
+      ? 0
+      : Math.max(0, (elapsed - (animation.lead ?? 0)) / animation.duration);
+  if (!animation.touring && progress >= 1) {
+    drawPiece(...animation.move.to, animation.move.piece);
+    finishMoveAnimation();
+    return;
+  }
   const path = animation.path;
-  const point = path ? motionPoint(path,progress) : animation.started === null ? animation.move.from : null;
+  const point = path
+    ? motionPoint(path, progress)
+    : animation.started === null
+      ? animation.move.from
+      : null;
   context.save();
   if (path) {
-    context.strokeStyle = "rgba(255,211,92,.9)"; context.lineWidth = 2.5; context.setLineDash([]);
-    context.beginPath(); context.moveTo(...boardToScreen(path.from[0]+.5,path.from[1]+.5));
-    context.lineTo(...boardToScreen(point[0]+.5,point[1]+.5)); context.stroke();
+    context.strokeStyle = "rgba(255,211,92,.9)";
+    context.lineWidth = 2.5;
+    context.setLineDash([]);
+    context.beginPath();
+    context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
+    context.lineTo(...boardToScreen(point[0] + 0.5, point[1] + 0.5));
+    context.stroke();
   }
-  if (point) drawPiece(...point,animation.move.piece);
+  if (point) drawPiece(...point, animation.move.piece);
   else {
-    const { from,to } = animation.move;
+    const { from, to } = animation.move;
     const label = `Offscreen move: ${from.join(", ")} → ${to.join(", ")}`;
-    context.textAlign = "center"; context.font = "700 13px system-ui"; context.lineWidth = 4;
-    context.strokeStyle = "#262421"; context.strokeText(label,viewportSize().width/2,135);
-    context.fillStyle = "#ffe5a0"; context.fillText(label,viewportSize().width/2,135);
+    context.textAlign = "center";
+    context.font = "700 13px system-ui";
+    context.lineWidth = 4;
+    context.strokeStyle = "#262421";
+    context.strokeText(label, viewportSize().width / 2, 135);
+    context.fillStyle = "#ffe5a0";
+    context.fillText(label, viewportSize().width / 2, 135);
   }
   context.restore();
-  if (animation.touring && animation.started !== null && elapsed >= (animation.lead??0)+animation.duration+(animation.tail??0)) {
+  if (
+    animation.touring &&
+    animation.started !== null &&
+    elapsed >=
+      (animation.lead ?? 0) + animation.duration + (animation.tail ?? 0)
+  ) {
     if (!animation.phaseComplete) {
       animation.phaseComplete = true;
-      const done = animation.phaseDone; animation.phaseDone = null; done?.();
+      const done = animation.phaseDone;
+      animation.phaseDone = null;
+      done?.();
     }
   } else scheduleRender();
 }
@@ -1059,168 +1752,380 @@ function drawMoveAnimation() {
 function refreshComponentChoices() {
   if (!store) return;
   const selectedKey = componentLineSelect.value;
-  const bounds = viewBounds(camera, .1);
-  const local = [...instructionLines(store.manifest, store.templates), ...linesForComponents(store.loadedComponents(bounds), store.templates)].filter(({ origin, line }) =>
-    origin[0] + line.bounds.maxX >= bounds.minX && origin[0] + line.bounds.minX <= bounds.maxX
-    && origin[1] + line.bounds.maxY >= bounds.minY && origin[1] + line.bounds.minY <= bounds.maxY);
+  const bounds = viewBounds(camera, 0.1);
+  const local = [
+    ...instructionLines(store.manifest, store.templates),
+    ...linesForComponents(store.loadedComponents(bounds), store.templates),
+  ].filter(
+    ({ origin, line }) =>
+      origin[0] + line.bounds.maxX >= bounds.minX &&
+      origin[0] + line.bounds.minX <= bounds.maxX &&
+      origin[1] + line.bounds.maxY >= bounds.minY &&
+      origin[1] + line.bounds.minY <= bounds.maxY,
+  );
   if (componentPlayback) local.push(componentPlayback.instance);
-  componentCandidates = [...new Map(local.map((candidate) => [candidate.key, candidate])).values()];
+  componentCandidates = [
+    ...new Map(local.map((candidate) => [candidate.key, candidate])).values(),
+  ];
   componentLineSelect.replaceChildren();
   for (const candidate of componentCandidates) {
     const option = document.createElement("option");
     option.value = candidate.key;
-    const state = store.manifest.states.find((entry) => candidate.component[2] >= entry[2] && candidate.component[2] <= entry[3]);
+    const state = store.manifest.states.find(
+      (entry) =>
+        candidate.component[2] >= entry[2] &&
+        candidate.component[2] <= entry[3],
+    );
     option.textContent = `${state ? `Z${state[1]} · ` : ""}${candidate.binding.label} · ${candidate.origin.join(", ")}`;
     componentLineSelect.append(option);
   }
   if (!componentCandidates.length) {
     const option = document.createElement("option");
-    option.textContent = "No recorded line in the local view"; option.value = "";
+    option.textContent = "No recorded line in the local view";
+    option.value = "";
     componentLineSelect.append(option);
-  } else if (resumeMachine && componentPlayback) componentLineSelect.value = componentPlayback.instance.key;
-  else if (componentCandidates.some(({ key }) => key === selectedKey)) componentLineSelect.value = selectedKey;
+  } else if (resumeMachine && componentPlayback)
+    componentLineSelect.value = componentPlayback.instance.key;
+  else if (componentCandidates.some(({ key }) => key === selectedKey))
+    componentLineSelect.value = selectedKey;
   updatePlaybackUi();
 }
 
 function updatePlaybackUi() {
-  const busy = positionLoading || renderHold || lineUiBusy || Boolean(moveAnimation) || playbackControls.busy;
-  validatePlayback.disabled=busy;
-  validationNote.hidden=validatePlayback.checked;
-  if(componentPlayback)componentPlayback.validateMoves=validatePlayback.checked;
+  const historyTail = game?.history.at(-1) ?? null;
+  if (historyTail !== noticeHistoryTail) {
+    lineNotice = "";
+    noticeHistoryTail = historyTail;
+  }
+  const busy =
+    positionLoading ||
+    renderHold ||
+    lineUiBusy ||
+    Boolean(moveAnimation) ||
+    playbackControls.busy;
+  validatePlayback.disabled = busy;
+  validationNote.hidden = validatePlayback.checked;
+  if (componentPlayback)
+    componentPlayback.validateMoves = validatePlayback.checked;
   componentPlayback?.sync();
-  if(componentPlayback?.needsWhiteInput && whiteInputVisit!==componentPlayback.whiteInputKey) {
-    whiteInputVisit=componentPlayback.whiteInputKey;whiteIterations.value="";
+  if (
+    componentPlayback?.needsWhiteInput &&
+    whiteInputVisit !== componentPlayback.whiteInputKey
+  ) {
+    whiteInputVisit = componentPlayback.whiteInputKey;
+    whiteIterations.value = "1";
   }
-  if(componentPlayback?.whiteInputCount!=null)whiteIterations.value=String(componentPlayback.whiteInputCount);
-  if(componentPlayback?.machine)componentPlayback.whiteIterations=/^[1-9]\d*$/.test(whiteIterations.value.trim()) && Number.isSafeInteger(Number(whiteIterations.value)) ? Number(whiteIterations.value) : null;
-  const choices=componentPlayback?.choices ?? [];
-  const branching=choices.length>1;
-  const choiceKey=branching ? `${componentPlayback.active?.instance.key ?? componentPlayback.instance.key}:${componentPlayback.active?.node ?? componentPlayback.node}` : "";
-  if (lineChoice.dataset.node!==choiceKey) {
-    lineChoice.dataset.node=choiceKey;
-    lineChoice.replaceChildren(new Option("Choose a continuation…",""),...choices.map(move=>new Option(move.edge.branch==="repeat"?"Repeat WHITE state (+1)":move.edge.branch==="continue"?"Continue to next state":move.edge.text,move.edge.id)));
+  if (componentPlayback?.whiteInputCount != null)
+    whiteIterations.value = String(componentPlayback.whiteInputCount);
+  if (componentPlayback?.machine)
+    componentPlayback.whiteIterations =
+      /^[1-9]\d*$/.test(whiteIterations.value.trim()) &&
+      Number.isSafeInteger(Number(whiteIterations.value))
+        ? Number(whiteIterations.value)
+        : null;
+  const choices = componentPlayback?.choices ?? [];
+  const branching =
+    choices.length > 1 && !choices.every((move) => move.edge.equivalent);
+  const choiceKey = branching
+    ? `${componentPlayback.active?.instance.key ?? componentPlayback.instance.key}:${componentPlayback.active?.node ?? componentPlayback.node}`
+    : "";
+  if (lineChoice.dataset.node !== choiceKey) {
+    lineChoice.dataset.node = choiceKey;
+    lineChoice.replaceChildren(
+      new Option("Choose a continuation…", ""),
+      ...choices.map(
+        (move) =>
+          new Option(
+            move.edge.branch === "repeat"
+              ? "Repeat WHITE state (+1)"
+              : move.edge.branch === "continue"
+                ? "Continue to next state"
+                : move.edge.text,
+            move.edge.id,
+          ),
+      ),
+    );
   }
-  lineChoiceControls.hidden=!branching || Boolean(componentPlayback?.automaticWhiteChoice?.()); lineChoice.disabled=busy;
-  lineInputControls.hidden=!componentPlayback?.needsInput; lineInput.disabled=busy;
-  inputSquareOffset.disabled=busy;
-  const spacing=store?registerGuidesFor(store.manifest)[0]?.spacing ?? 40:40;
-  const reserved=store?blackInputReservedOffsets(store.manifest):[];
-  const offsetKey=`${spacing}:${reserved}`;
-  if(inputSquareOffset.dataset.offsets!==offsetKey){
-    const selected=inputSquareOffset.value;
-    const options=Array.from({length:spacing},(_,offset)=>{
-      const option=new Option(`${offset}${reserved.includes(offset)?" (reserved)":""}`,String(offset));
-      option.disabled=reserved.includes(offset);return option;
+  lineChoiceControls.hidden =
+    !branching || Boolean(componentPlayback?.automaticWhiteChoice?.());
+  lineChoice.disabled = busy;
+  lineInputControls.hidden = !componentPlayback?.needsInput;
+  lineInput.disabled = busy;
+  inputSquareOffset.disabled = busy;
+  const spacing = store
+    ? (registerGuidesFor(store.manifest)[0]?.spacing ?? 40)
+    : 40;
+  const reserved = store ? blackInputReservedOffsets(store.manifest) : [];
+  const blocked = store ? blackInputBlockedOffsets(store.manifest) : [];
+  const offsetKey = `${spacing}:${reserved}:${blocked}`;
+  if (inputSquareOffset.dataset.offsets !== offsetKey) {
+    const selected = inputSquareOffset.value;
+    const options = Array.from({ length: spacing }, (_, offset) => {
+      const option = new Option(
+        `${offset}${blocked.includes(offset) ? " (blocked)" : reserved.includes(offset) ? " (reserved)" : ""}`,
+        String(offset),
+      );
+      option.disabled = reserved.includes(offset) || blocked.includes(offset);
+      return option;
     });
     inputSquareOffset.replaceChildren(...options);
-    inputSquareOffset.value=options.some(option=>option.value===selected&&!option.disabled)?selected:options.find(option=>!option.disabled)?.value ?? "";
-    inputSquareOffset.dataset.offsets=offsetKey;
+    inputSquareOffset.value = options.some(
+      (option) => option.value === selected && !option.disabled,
+    )
+      ? selected
+      : (options.find((option) => !option.disabled)?.value ?? "");
+    inputSquareOffset.dataset.offsets = offsetKey;
   }
-  document.querySelector("#input-offset-note").textContent=reserved.length?`Offsets ${reserved.join(" and ")} are reserved for R2/R3 and cannot be chosen.`:"Choose a square within this value interval.";
-  document.querySelector('label[for="input-square-offset"]').textContent=`Square within the S value interval (0–${spacing-1})`;
-  whiteInputControls.hidden=!componentPlayback?.machine || (!componentPlayback.needsWhiteInput && store.manifest.states.find(state=>state[0]===currentStateIndex())?.[6]?.[0]!=="readwhite");
-  whiteIterations.disabled=busy;
-  whiteIterations.readOnly=Boolean(componentPlayback?.requireWhiteInput && !componentPlayback.needsWhiteInput);
-  confirmWhiteButton.hidden=!componentPlayback?.needsWhiteInput;
-  confirmWhiteButton.disabled=busy || !componentPlayback?.needsWhiteInput || componentPlayback.whiteIterations===null;
-  const prompt=playbackInputPrompt(componentPlayback,{choice:lineChoice.value,whiteIterationsVisible:!whiteInputControls.hidden});
-  inputPrompt.hidden=!prompt;
-  inputPromptTitle.textContent=prompt?.title ?? "";
-  inputPromptMessage.textContent=prompt?.message ?? "";
-  inputPrompt.dataset.field=prompt?.field ?? "";
-  inputPromptFocus.disabled=busy;
-  for(const controls of [lineInputControls,lineChoiceControls,whiteInputControls])
-    controls.classList.toggle("needs-input",Boolean(prompt && controls.querySelector(`#${prompt.field}`)));
-  confirmInputButton.disabled=busy || !componentPlayback?.needsInput || Boolean(componentPlayback.paused) || componentPlayback.complete;
-  nextLineButton.textContent=componentPlayback?.needsInput?"Submit input →":"Move →";
-  playButton.textContent=playbackControls.running?"❚❚ Pause":"▶ Play";
-  playButton.setAttribute("aria-pressed",String(playbackControls.running));
-  playButton.disabled=!playbackControls.running && (busy || !playbackControls.canAdvance());
-  componentLineSelect.disabled = busy || Boolean(resumeMachine) || !componentCandidates.length;
+  document.querySelector("#input-offset-note").textContent = reserved.length
+    ? `Offsets ${reserved.join(" and ")} are reserved for R2/R3 and cannot be chosen.`
+    : "Choose a square within this value interval.";
+  const blockedOffsetNote = document.querySelector("#input-blocked-offset-note");
+  blockedOffsetNote.hidden = !blocked.length;
+  blockedOffsetNote.textContent = blocked.length
+    ? `Offsets ${blocked.join(" and ")} are blocked by the JB barrier pawns because this machine contains a JZDEC state.`
+    : "";
+  document.querySelector('label[for="input-square-offset"]').textContent =
+    `Square within the S value interval (0–${spacing - 1})`;
+  whiteInputControls.hidden =
+    !componentPlayback?.machine ||
+    Boolean(componentPlayback.paused) ||
+    componentPlayback.complete ||
+    (!componentPlayback.needsWhiteInput &&
+      store.manifest.states.find(
+        (state) => state[0] === currentStateIndex(),
+      )?.[6]?.[0] !== "readwhite");
+  whiteIterations.disabled = busy;
+  whiteIterations.readOnly = Boolean(
+    componentPlayback?.requireWhiteInput && !componentPlayback.needsWhiteInput,
+  );
+  confirmWhiteButton.hidden = !componentPlayback?.needsWhiteInput;
+  confirmWhiteButton.textContent = componentPlayback?.whiteInputMovePending
+    ? "Confirm input & next move"
+    : "Confirm input";
+  confirmWhiteButton.disabled =
+    busy ||
+    !componentPlayback?.needsWhiteInput ||
+    componentPlayback.whiteIterations === null;
+  const prompt = playbackInputPrompt(componentPlayback, {
+    choice: lineChoice.value,
+    whiteIterationsVisible: !whiteInputControls.hidden,
+  });
+  for (const controls of [
+    lineInputControls,
+    lineChoiceControls,
+    whiteInputControls,
+  ])
+    controls.classList.toggle(
+      "needs-input",
+      Boolean(prompt && controls.querySelector(`#${prompt.field}`)),
+    );
+  confirmInputButton.disabled =
+    busy ||
+    !componentPlayback?.needsInput ||
+    Boolean(componentPlayback.paused) ||
+    componentPlayback.complete;
+  nextLineButton.textContent =
+    componentPlayback?.needsInput || componentPlayback?.needsWhiteInput
+      ? "Submit input →"
+      : "Move →";
+  playButton.textContent = playbackControls.running ? "❚❚ Pause" : "▶ Play";
+  playButton.setAttribute("aria-pressed", String(playbackControls.running));
+  playButton.disabled =
+    !playbackControls.running && (busy || !playbackControls.canAdvance());
+  componentLineSelect.disabled =
+    busy || Boolean(resumeMachine) || !componentCandidates.length;
   demoComponentSelect.disabled = busy || Boolean(resumeMachine);
-  attachLineButton.disabled = busy || Boolean(resumeMachine) || !componentLineSelect.value;
+  attachLineButton.disabled =
+    busy || Boolean(resumeMachine) || !componentLineSelect.value;
   machineLineButton.disabled = busy || Boolean(resumeMachine) || !game;
   demoLineButton.disabled = busy || Boolean(resumeMachine) || !templates.length;
-  incDemoButton.disabled = busy || Boolean(resumeMachine) || !store || !templates.length;
-  previousLineButton.disabled = busy || !componentPlayback || !componentPlayback.steps;
-  nextLineButton.disabled = busy || !componentPlayback || Boolean(componentPlayback.paused) || componentPlayback.complete || componentPlayback.needsWhiteInput || (branching && !lineChoice.value && !componentPlayback.automaticWhiteChoice?.());
-  nextStateButton.disabled=busy || !componentPlayback?.machine || Boolean(componentPlayback.paused) || componentPlayback.complete || componentPlayback.needsInput || componentPlayback.needsWhiteInput;
-  previousStateButton.disabled=busy || !componentPlayback?.machine || !componentPlayback.steps;
+  incDemoButton.disabled =
+    busy || Boolean(resumeMachine) || !store || !templates.length;
+  previousLineButton.disabled =
+    busy ||
+    !componentPlayback ||
+    game.history.length <= componentPlayback.baseLength ||
+    Boolean(componentPlayback.paused && !componentPlayback.deviation);
+  nextLineButton.disabled =
+    busy ||
+    !componentPlayback ||
+    Boolean(componentPlayback.paused) ||
+    componentPlayback.complete ||
+    (componentPlayback.needsWhiteInput
+      ? componentPlayback.whiteIterations === null
+      : branching &&
+        !lineChoice.value &&
+        !componentPlayback.automaticWhiteChoice?.());
+  nextStateButton.disabled =
+    busy ||
+    !componentPlayback?.machine ||
+    Boolean(componentPlayback.paused) ||
+    componentPlayback.complete ||
+    componentPlayback.needsInput ||
+    componentPlayback.needsWhiteInput;
+  previousStateButton.disabled =
+    busy || !componentPlayback?.machine || !componentPlayback.steps;
   detachLineButton.disabled = busy || !componentPlayback;
-  returnGameButton.hidden = !resumeMachine; returnGameButton.disabled = busy;
+  returnGameButton.hidden = !resumeMachine;
+  returnGameButton.disabled = busy;
   machineSelect.disabled = busy || Boolean(resumeMachine) || !catalog.length;
-  createPositionButton.disabled = busy || Boolean(resumeMachine) || !catalog.length;
-  const customPosition = customMachines.some(({ id }) => id === store?.manifest.id);
-  duplicatePositionButton.disabled = busy || Boolean(resumeMachine) || !store || Boolean(store.manifest.tutorial);
-  editPositionButton.hidden = !customPosition; deletePositionButton.hidden = !customPosition;
+  createPositionButton.disabled =
+    busy || Boolean(resumeMachine) || !catalog.length;
+  const customPosition = customMachines.some(
+    ({ id }) => id === store?.manifest.id,
+  );
+  duplicatePositionButton.disabled =
+    busy ||
+    Boolean(resumeMachine) ||
+    !store ||
+    Boolean(store.manifest.tutorial);
+  editPositionButton.hidden = !customPosition;
+  deletePositionButton.hidden = !customPosition;
   editPositionButton.disabled = busy || !customPosition;
   deletePositionButton.disabled = busy || !customPosition;
   if (game) {
     undoButton.disabled = busy || !game.history.length;
     resetButton.disabled = busy || !game.history.length;
   }
-  if (componentPlayback) {
-    const line = componentPlayback.instance.line;
-    lineProgress.textContent = `${resumeMachine ? "Separate demo" : componentPlayback.machine ? "Machine main line" : "Live line"} · ${line.title} · ${componentPlayback.steps}${!componentPlayback.machine && line.sequenceLength ? `/${line.sequenceLength}` : ""} half-moves${componentPlayback.complete ? componentPlayback.machine ? " · stopped" : " · complete" : componentPlayback.paused ? " · paused" : prompt ? " · waiting for input" : ""}`;
-    lineExplanation.textContent = lineNotice || componentPlayback.explanation;
-  } else {
-    lineProgress.textContent = resumeMachine ? "Separate demo · line detached" : "No line attached.";
-    lineExplanation.textContent = lineNotice || "The demo leaves your machine position and history untouched. Follow in game requires the designated queens and a restored recorded component.";
-  }
-  if(!prompt)delete inputPrompt.dataset.presented;
-  else if(!busy && inputPrompt.dataset.presented!==prompt.field) {
-    inputPrompt.dataset.presented=prompt.field;
-    inputPrompt.scrollIntoView({block:"nearest"});
+  const narration = playbackStatus(componentPlayback, {
+    demo: Boolean(resumeMachine),
+    prompt,
+    notice: lineNotice,
+    choice: lineChoice.value,
+  });
+  mainLineStatus.querySelector("strong").textContent = narration.title;
+  mainLineStatus.querySelector("em").textContent = narration.text;
+  mainLineStatus.dataset.kind = narration.kind;
+  lineFollow.disabled =
+    Boolean(componentPlayback?.paused) || Boolean(game?.outcome);
+  if (!prompt) delete mainLineStatus.dataset.presented;
+  else if (!busy && mainLineStatus.dataset.presented !== prompt.field) {
+    mainLineStatus.dataset.presented = prompt.field;
+    document.getElementById(prompt.field)?.scrollIntoView({ block: "nearest" });
   }
 }
 
 async function focusComponentLine(force = false, edge = null) {
   const instance = edge?.instance ?? componentPlayback?.instance;
-  if (!instance || (!force && !lineFollow.checked)) return;
-  const frame = componentFrame(instance, edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge, viewportSize());
+  if (
+    !instance ||
+    componentPlayback?.paused ||
+    game?.outcome ||
+    (!force && !lineFollow.checked)
+  )
+    return;
+  const frame = componentFrame(
+    instance,
+    edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge,
+    viewportSize(),
+  );
   if (!force && frame.key === followedBlock) return;
   followedBlock = frame.key;
   await requestCamera(frame.camera);
 }
 
 function drawComponentPlayback() {
-  if (!componentPlayback) return;
+  if (!componentPlayback || componentPlayback.paused || game?.outcome) return;
   const instance = componentPlayback.instance;
   context.save();
   if (instance.line.passThrough) {
     const route = instance.line.passThrough;
-    const world = point => point.map((value,axis)=>value+instance.origin[axis]);
-    const path = visibleMovePath(world(route.from),world(route.to),viewBounds(camera,.02));
+    const world = (point) =>
+      point.map((value, axis) => value + instance.origin[axis]);
+    const path = visibleMovePath(
+      world(route.from),
+      world(route.to),
+      viewBounds(camera, 0.02),
+    );
     if (path) {
-      context.strokeStyle = "rgba(115,215,232,.7)"; context.lineWidth = 2; context.setLineDash([3,6]);
-      context.beginPath(); context.moveTo(...boardToScreen(path.from[0]+.5,path.from[1]+.5));
-      context.lineTo(...boardToScreen(path.to[0]+.5,path.to[1]+.5)); context.stroke();
+      context.strokeStyle = "rgba(115,215,232,.7)";
+      context.lineWidth = 2;
+      context.setLineDash([3, 6]);
+      context.beginPath();
+      context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
+      context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
+      context.stroke();
       context.setLineDash([]);
     }
   }
-  if (!moveAnimation && !componentPlayback.paused && !componentPlayback.complete && componentPlayback.choices.length) {
-    const choices=componentPlayback.choices;
-    const move=choices.find(move=>move.edge.id===(componentPlayback.automaticWhiteChoice?.() ?? lineChoice.value)) ?? choices[0];
-    const from = boardToScreen(move.from[0] + .5, move.from[1] + .5);
-    const to = boardToScreen(move.to[0] + .5, move.to[1] + .5);
-    context.strokeStyle = "#f3c95c"; context.lineWidth = 3; context.setLineDash([7, 5]);
-    context.beginPath(); context.moveTo(...from); context.lineTo(...to); context.stroke();
-    context.setLineDash([]); context.beginPath(); context.arc(...to, Math.max(5, Math.min(12, camera.scale * .38)), 0, Math.PI * 2); context.stroke();
+  if (
+    !moveAnimation &&
+    !componentPlayback.paused &&
+    !componentPlayback.complete &&
+    componentPlayback.choices.length
+  ) {
+    const choices = componentPlayback.choices;
+    const move =
+      choices.find(
+        (move) =>
+          move.edge.id ===
+          (componentPlayback.automaticWhiteChoice?.() ?? lineChoice.value),
+      ) ?? choices[0];
+    const from = boardToScreen(move.from[0] + 0.5, move.from[1] + 0.5);
+    const to = boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5);
+    context.strokeStyle = "#f3c95c";
+    context.lineWidth = 3;
+    context.setLineDash([7, 5]);
+    context.beginPath();
+    context.moveTo(...from);
+    context.lineTo(...to);
+    context.stroke();
+    context.setLineDash([]);
+    context.beginPath();
+    context.arc(
+      ...to,
+      Math.max(5, Math.min(12, camera.scale * 0.38)),
+      0,
+      Math.PI * 2,
+    );
+    context.stroke();
   }
   if (camera.scale >= PIECE_RENDER_SCALE) {
-    context.textAlign = "left"; context.textBaseline = "bottom";
+    context.textAlign = "left";
+    context.textBaseline = "bottom";
     context.font = "700 13px system-ui, sans-serif";
-    const labels = ["increment","instruction"].includes(instance.line.entry)
-      ? Object.keys(instance.line.squares).filter(name=>name!=="entrance").map((name) => [name, instance.line.labels?.[name] ?? (name.endsWith("-alpha") ? "α" : name.endsWith("-beta") ? "β" : name.endsWith("-1") ? "1" : name.endsWith("-2") ? "2" : name.replace("-tempo", ""))])
-      : Object.keys(instance.line.squares).filter((name) => !["entrance","exit"].includes(name)).map((name) => [name, instance.line.labels?.[name] ?? ({alpha:"α",beta:"β",gamma:"γ",delta:"δ",epsilon:"ε",zeta:"ζ"})[name] ?? name]);
+    const labels = ["increment", "instruction"].includes(instance.line.entry)
+      ? Object.keys(instance.line.squares)
+          .filter((name) => name !== "entrance")
+          .map((name) => [
+            name,
+            instance.line.labels?.[name] ??
+              (name.endsWith("-alpha")
+                ? "α"
+                : name.endsWith("-beta")
+                  ? "β"
+                  : name.endsWith("-1")
+                    ? "1"
+                    : name.endsWith("-2")
+                      ? "2"
+                      : name.replace("-tempo", "")),
+          ])
+      : Object.keys(instance.line.squares)
+          .filter((name) => !["entrance", "exit"].includes(name))
+          .map((name) => [
+            name,
+            instance.line.labels?.[name] ??
+              {
+                alpha: "α",
+                beta: "β",
+                gamma: "γ",
+                delta: "δ",
+                epsilon: "ε",
+                zeta: "ζ",
+              }[name] ??
+              name,
+          ]);
     for (const [name, label] of labels) {
       const square = instance.square(name);
       const [x, y] = boardToScreen(square[0], square[1] + 1);
-      context.strokeStyle = "rgba(243,201,92,.8)"; context.lineWidth = 1.5;
+      context.strokeStyle = "rgba(243,201,92,.8)";
+      context.lineWidth = 1.5;
       context.strokeRect(x + 1, y + 1, camera.scale - 2, camera.scale - 2);
-      context.strokeStyle = "#262421"; context.lineWidth = 4;
+      context.strokeStyle = "#262421";
+      context.lineWidth = 4;
       context.strokeText(label, x + 2, y - 2);
-      context.fillStyle = "#ffe5a0"; context.fillText(label, x + 2, y - 2);
+      context.fillStyle = "#ffe5a0";
+      context.fillText(label, x + 2, y - 2);
     }
   }
   context.restore();
@@ -1228,12 +2133,18 @@ function drawComponentPlayback() {
 
 function fitPosition() {
   if (!store) return;
-  const bounds = store.manifest.bounds; const { width, height } = viewportSize();
+  const bounds = store.manifest.bounds;
+  const { width, height } = viewportSize();
   queueCamera({
     x: (bounds.minX + bounds.maxX) / 2,
     y: (bounds.minY + bounds.maxY) / 2,
-    scale: Math.max(MIN_SCALE, Math.min((width - 70) / (bounds.maxX - bounds.minX),
-      (height - 110) / (bounds.maxY - bounds.minY)) * .9),
+    scale: Math.max(
+      MIN_SCALE,
+      Math.min(
+        (width - 70) / (bounds.maxX - bounds.minX),
+        (height - 110) / (bounds.maxY - bounds.minY),
+      ) * 0.9,
+    ),
   });
 }
 
@@ -1241,14 +2152,55 @@ function updateMachineUi() {
   if (!store || !game) return;
   const manifest = store.manifest;
   const snapshot = machineSnapshot(manifest, game.history);
-  const active = manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
-  abstractMachineName.textContent = manifest.label ?? manifest.machine ?? "Minsky program";
-  abstractState.textContent = active ? stateLabel(manifest, active[0]) : "in transit";
-  abstractInstruction.textContent = active
-    ? instructionText(manifest, active[6]) : "The state queen has not entered a state block yet.";
+  componentPlayback?.sync();
+  const offLine = Boolean(componentPlayback?.paused) || !componentPlayback;
+  const shownChapter = componentPlayback?.machine
+    ? componentPlayback.chapters.at(
+        componentPlayback.active?.steps === 0 &&
+          componentPlayback.chapters.length > 1
+          ? -2
+          : -1,
+      )
+    : null;
+  const chapter = shownChapter?.context;
+  const inTransition =
+    chapter && ["departure", "transition", "arrival"].includes(chapter.phase);
+  const active =
+    manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
+  abstractMachineName.textContent =
+    manifest.label ?? manifest.machine ?? "Minsky program";
+  abstractState.textContent = offLine
+    ? "Not following main line"
+    : inTransition
+      ? `In transition · ${active ? stateLabel(manifest, active[0]) : "state entry"}`
+      : active
+        ? stateLabel(manifest, active[0])
+        : "in transit";
+  abstractInstruction.textContent = offLine
+    ? "The board is in manual play; its decoded values are not a verified machine execution."
+    : chapter?.phase === "arrival"
+      ? `Approaching ${stateLabel(manifest, chapter.state)}. The program state changes on entry.`
+      : chapter?.phase === "departure" &&
+          manifest.states.find(
+            (state) => state[0] === chapter.state,
+          )?.[6]?.[0] === "readwhite"
+        ? shownChapter.playback.selectedBranch === "repeat"
+          ? `Returning to ${stateLabel(manifest, chapter.state)} for another increment.`
+          : shownChapter.playback.selectedBranch === "continue"
+            ? `Leaving for ${stateLabel(manifest, chapter.target)}.`
+            : "White can choose to repeat this state or continue to the next state."
+        : inTransition
+          ? `Travelling from ${stateLabel(manifest, chapter.state)} to ${stateLabel(manifest, chapter.target)}.`
+          : active
+            ? instructionText(manifest, active[6])
+            : "The state queen has not entered a state block yet.";
   abstractRegisters.forEach((element, index) => {
-    element.textContent = snapshot.registers[index]?.toLocaleString() ?? "—";
-    element.title = snapshot.registers[index]?.toLocaleString() ?? "Unknown";
+    element.textContent = offLine
+      ? "—"
+      : (snapshot.registers[index]?.toLocaleString() ?? "—");
+    element.title = offLine
+      ? "Machine execution is not being followed"
+      : `Last value on R${index + 1}: ${snapshot.registers[index]?.toLocaleString() ?? "unknown"}`;
   });
 
   const visibleStates = programStates(manifest);
@@ -1256,14 +2208,21 @@ function updateMachineUi() {
   const fragment = document.createDocumentFragment();
   for (const state of visibleStates) {
     const item = document.createElement("li");
-    item.classList.toggle("active", state[0] === snapshot.stateIndex);
+    item.classList.toggle(
+      "active",
+      !offLine && state[0] === snapshot.stateIndex,
+    );
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.state = state[0];
     button.title = `Locate state ${stateLabel(manifest, state[0])} (Z${state[1]} on board)`;
-    const name = document.createElement("b"); name.textContent = stateLabel(manifest, state[0]);
-    const instruction = document.createElement("span"); instruction.textContent = instructionText(manifest, state[6]);
-    button.append(name, instruction); item.append(button); fragment.append(item);
+    const name = document.createElement("b");
+    name.textContent = stateLabel(manifest, state[0]);
+    const instruction = document.createElement("span");
+    instruction.textContent = instructionText(manifest, state[6]);
+    button.append(name, instruction);
+    item.append(button);
+    fragment.append(item);
   }
   programList.replaceChildren(fragment);
   programList.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
@@ -1272,9 +2231,13 @@ function updateMachineUi() {
 function updateGameUi(message = null) {
   const white = game.turn === "W";
   const drawn = game.outcome?.reason === "fifty-move";
-  const winner = game.outcome?.reason === "king-capture" ? game.outcome.winner : null;
-  turnLabel.textContent = winner ? `${winner === "W" ? "White" : "Black"} wins · king captured`
-    : drawn ? "Draw · 50-move rule" : `${white ? "White" : "Black"} to move`;
+  const winner =
+    game.outcome?.reason === "king-capture" ? game.outcome.winner : null;
+  turnLabel.textContent = winner
+    ? `${winner === "W" ? "White" : "Black"} wins · king captured`
+    : drawn
+      ? "Draw · 50-move rule"
+      : `${white ? "White" : "Black"} to move`;
   turnDot.classList.toggle("white", !winner && !drawn && white);
   turnDot.classList.toggle("black", !winner && !drawn && !white);
   turnDot.classList.toggle("draw", drawn);
@@ -1282,9 +2245,16 @@ function updateGameUi(message = null) {
   fiftyMoveClock.hidden = store.manifest.fiftyMoveRule !== true;
   fiftyMoveCount.textContent = `${game.halfmoves} / 100`;
   moveCount.textContent = game.history.length;
-  undoButton.disabled = game.history.length === 0; resetButton.disabled = game.history.length === 0;
-  moveList.innerHTML = !game.history.length ? '<li class="empty">Select a piece to begin.</li>'
-    : game.history.map((move) => `<li>${move.from[0]},${move.from[1]} → ${move.to[0]},${move.to[1]}${move.captured ? " ×" : ""}</li>`).join("");
+  undoButton.disabled = game.history.length === 0;
+  resetButton.disabled = game.history.length === 0;
+  moveList.innerHTML = !game.history.length
+    ? '<li class="empty">Select a piece to begin.</li>'
+    : game.history
+        .map(
+          (move) =>
+            `<li>${move.from[0]},${move.from[1]} → ${move.to[0]},${move.to[1]}${move.captured ? " ×" : ""}</li>`,
+        )
+        .join("");
   moveList.scrollTop = moveList.scrollHeight;
   updateMachineUi();
   updatePlaybackUi();
@@ -1292,227 +2262,422 @@ function updateGameUi(message = null) {
 }
 
 function screenDistanceToSegment(px, py, start, end) {
-  const dx = end[0] - start[0]; const dy = end[1] - start[1];
+  const dx = end[0] - start[0];
+  const dy = end[1] - start[1];
   const lengthSquared = dx * dx + dy * dy;
-  const amount = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
-    ((px - start[0]) * dx + (py - start[1]) * dy) / lengthSquared));
-  return Math.hypot(px - (start[0] + amount * dx), py - (start[1] + amount * dy));
+  const amount =
+    lengthSquared === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            1,
+            ((px - start[0]) * dx + (py - start[1]) * dy) / lengthSquared,
+          ),
+        );
+  return Math.hypot(
+    px - (start[0] + amount * dx),
+    py - (start[1] + amount * dy),
+  );
 }
 
 function nearestVisibleGuide(px, py) {
   if (!guidesVisible) return null;
   const activeState = currentStateIndex();
-  const states = new Map((store.manifest.states ?? []).map((state) => [state[0], state]));
+  const states = new Map(
+    (store.manifest.states ?? []).map((state) => [state[0], state]),
+  );
   let nearest = null;
   const consider = (candidate, segment) => {
-    const start = boardToScreen(segment[0][0] + .5, segment[0][1] + .5);
-    const end = boardToScreen(segment[1][0] + .5, segment[1][1] + .5);
+    const start = boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5);
+    const end = boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5);
     const distance = screenDistanceToSegment(px, py, start, end);
-    if (distance <= 11 && (!nearest || distance < nearest.distance)) nearest = { ...candidate, distance };
+    if (distance <= 11 && (!nearest || distance < nearest.distance))
+      nearest = { ...candidate, distance };
   };
-  for (const [type, rays] of Object.entries(store.manifest.registerRays)) rays.forEach((ray, index) => {
-    const range = visibleRayRange(ray);
-    if (!range) return;
-    consider({ kind: "ray", ray, label: semanticRayLabel(type, index, ray, rays, states) }, [[
-      ray[0] + range[0] * ray[2], ray[1] + range[0] * ray[3],
-    ], [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]]]);
-  });
-  const bounds = viewBounds(camera, .02);
+  for (const [type, rays] of Object.entries(store.manifest.registerRays))
+    rays.forEach((ray, index) => {
+      const range = visibleRayRange(ray);
+      if (!range) return;
+      consider(
+        {
+          kind: "ray",
+          ray,
+          label: semanticRayLabel(type, index, ray, rays, states),
+        },
+        [
+          [ray[0] + range[0] * ray[2], ray[1] + range[0] * ray[3]],
+          [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]],
+        ],
+      );
+    });
+  const bounds = viewBounds(camera, 0.02);
   for (const line of store.manifest.lines) {
     if (line[8] !== "pipe") continue;
     const display = states.get(line[9])?.[1];
     const segment = lineEndpoints(line);
     if (!segmentIntersectsBounds(segment, bounds)) continue;
-    consider({ kind: "line", line, label: display === undefined ? "pipe" : `State ${display} pipe` }, segment);
+    consider(
+      {
+        kind: "line",
+        line,
+        label: display === undefined ? "pipe" : `State ${display} pipe`,
+      },
+      segment,
+    );
   }
   if (nearest) delete nearest.distance;
   return nearest;
 }
 
 function clearPieceSelection() {
-  selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = [];
-  legalRequest += 1; longRayRequest += 1;
+  selected = null;
+  selectedPiece = null;
+  selectedAnalysis = false;
+  legalMoves = [];
+  legalRays = [];
+  legalRequest += 1;
+  longRayRequest += 1;
+  boardClickRequest += 1;
+  clearTimeout(legalRefreshTimer);
+}
+
+function deselectPiece() {
+  clearPieceSelection();
+  setStatus("Local field ready", true);
+  scheduleRender();
 }
 
 async function handleCanvasClick(px, py) {
   if (positionLoading || !game) return;
+  playbackControls.pause();
+  if (lineUiBusy || moveAnimation || renderHold) return;
+  const request = ++boardClickRequest;
   const activeGame = game;
   const [x, y] = screenToBoard(px, py, camera).map(Math.floor);
   if (camera.scale >= PIECE_RENDER_SCALE) {
     const piece = await activeGame.pieceAt(x, y);
-    if (game !== activeGame || positionLoading) return;
-    if (selected || piece) { await handleSquare(x, y); return; }
+    if (game !== activeGame || positionLoading || request !== boardClickRequest) return;
+    if (selected || piece) {
+      await handleSquare(x, y, piece);
+      return;
+    }
   }
   const guide = nearestVisibleGuide(px, py);
   if (guide) {
-    clearPieceSelection(); selectedGuide = guide;
-    setStatus(`${guide.label} selected`, true); scheduleRender(); return;
+    clearPieceSelection();
+    selectedGuide = guide;
+    setStatus(`${guide.label} selected`, true);
+    scheduleRender();
+    return;
   }
-  if (camera.scale < PIECE_RENDER_SCALE) setStatus("Zoom in until piece symbols appear to select a piece");
-  else setStatus("Empty square");
+  deselectPiece();
 }
 
-async function handleSquare(x, y) {
-  playbackControls.pause();
-  if (positionLoading || lineUiBusy || moveAnimation) { setStatus("Wait for the position or move to finish."); return; }
-  if (!store || camera.scale < PIECE_RENDER_SCALE) { setStatus("Zoom in until piece symbols appear to select a piece"); return; }
+async function handleSquare(x, y, piece) {
+  if (positionLoading || lineUiBusy || moveAnimation || renderHold) return;
+  if (!store || camera.scale < PIECE_RENDER_SCALE) {
+    deselectPiece();
+    return;
+  }
   const activeGame = game;
-  const piece = await activeGame.pieceAt(x, y);
-  if (game !== activeGame || positionLoading) return;
   if (!selected) {
-    if (piece) await selectPiece([x, y], piece, colorOf(piece) === game.turn ? "Piece selected" : "Opponent move analysis");
-    else setStatus("Empty square");
-    scheduleRender(); return;
+    if (piece)
+      await selectPiece(
+        [x, y],
+        piece,
+        colorOf(piece) === game.turn
+          ? "Piece selected"
+          : "Opponent move analysis",
+      );
+    else deselectPiece();
+    scheduleRender();
+    return;
   }
-  if (piece && (colorOf(piece) === colorOf(selectedPiece)
-    || selectedAnalysis || !legalMoves.some((move) => move.x === x && move.y === y))) {
-    await selectPiece([x, y], piece, colorOf(piece) === game.turn ? "Selection changed" : "Opponent move analysis"); return;
+  if (selected[0] === x && selected[1] === y) {
+    deselectPiece();
+    return;
   }
-  if (selectedAnalysis) { setStatus("Opponent pieces are shown for analysis only"); return; }
-  setStatus("Checking move…");
-  renderHold=true; updatePlaybackUi();
+  if (
+    piece &&
+    (colorOf(piece) === colorOf(selectedPiece) ||
+      selectedAnalysis)
+  ) {
+    await selectPiece(
+      [x, y],
+      piece,
+      colorOf(piece) === game.turn
+        ? "Selection changed"
+        : "Opponent move analysis",
+    );
+    return;
+  }
+  if (selectedAnalysis) {
+    deselectPiece();
+    return;
+  }
+  const from = [...selected];
+  deselectPiece();
+  renderHold = true;
+  updatePlaybackUi();
   try {
-  const result = await game.move(selected, [x, y]);
-  if (result.ok) {
-    selected = null; selectedPiece = null; selectedAnalysis = false; legalMoves = []; legalRays = [];
-    legalRequest += 1; longRayRequest += 1;
-    refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
-  }
-  updateGameUi(result.message); scheduleRender();
-  if (result.ok) {
-    if (componentPlayback?.machine) await componentPlayback.prepare();
-    const move = game.history.at(-1);
-    await showMoveAnimation({ ...move, edge: componentPlayback?.paused ? null : componentPlayback?.lastEdge }, Boolean(componentPlayback && !componentPlayback.paused));
+    const result = await activeGame.move(from, [x, y]);
+    if (game !== activeGame) return;
+    if (result.ok) {
+      refreshLandmarkAttackRays().catch((error) =>
+        console.error("Could not refresh landmark attacks", error),
+      );
+    }
+    updateGameUi();
+    scheduleRender();
+    if (result.ok) {
+      if (componentPlayback?.machine) await componentPlayback.prepare();
+      updateMachineUi();
+      const move = game.history.at(-1);
+      await showMoveAnimation(
+        {
+          ...move,
+          edge: componentPlayback?.paused ? null : componentPlayback?.lastEdge,
+        },
+        Boolean(componentPlayback && !componentPlayback.paused),
+      );
+      updatePlaybackUi();
+    }
+  } finally {
+    renderHold = false;
+    scheduleRender();
     updatePlaybackUi();
   }
-  } finally {renderHold=false;scheduleRender();updatePlaybackUi();}
 }
 
 function updatePositionControls() {
   const manifest = store.manifest;
-  let demoOption = machineSelect.querySelector('option[value="component-demo"]');
+  let demoOption = machineSelect.querySelector(
+    'option[value="component-demo"]',
+  );
   if (manifest.tutorial && !demoOption) {
-    demoOption = document.createElement("option"); demoOption.value = "component-demo";
+    demoOption = document.createElement("option");
+    demoOption.value = "component-demo";
     machineSelect.append(demoOption);
   } else if (!manifest.tutorial) demoOption?.remove();
-  if (manifest.tutorial) demoOption.textContent = positionOptionLabel(manifest.label, manifest.fiftyMoveRule);
+  if (manifest.tutorial)
+    demoOption.textContent = positionOptionLabel(
+      manifest.label,
+      manifest.fiftyMoveRule,
+    );
   machineSelect.value = manifest.id;
-  machinePanel.hidden = Boolean(manifest.tutorial) && manifest.tutorialKind !== "increment";
+  machinePanel.hidden =
+    Boolean(manifest.tutorial) && manifest.tutorialKind !== "increment";
   copyControls.hidden = Boolean(manifest.tutorial);
   copyButton.setAttribute("aria-disabled", String(!canCopyPosition(manifest)));
-  copyStatus.textContent = ""; copyButton.disabled = false;
-  document.querySelector("#piece-count").textContent = manifest.pieceCount.toLocaleString();
-  document.querySelector("#dimensions").textContent = `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
-  landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
+  copyStatus.textContent = "";
+  copyButton.disabled = false;
+  document.querySelector("#piece-count").textContent =
+    manifest.pieceCount.toLocaleString();
+  document.querySelector("#dimensions").textContent =
+    `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
+  landmarkButtons.forEach((button, index) => {
+    button.disabled = !landmarkPositions()[index];
+  });
 }
 
 async function loadPosition(id, builtPosition = null) {
   positionLoadController?.abort();
-  const controller = new AbortController(); positionLoadController = controller;
+  lineRequest += 1;
+  lineUiBusy = false;
+  const controller = new AbortController();
+  positionLoadController = controller;
   positionLoading = true;
-  playbackControls.pause(); updatePlaybackUi();
+  playbackControls.pause();
+  updatePlaybackUi();
   try {
     let nextStore;
     const custom = customMachines.find((record) => record.id === id);
     if (builtPosition) {
-      nextStore = new PositionStore(builtPosition.manifest, builtPosition.templates,
-        custom ? "./" : `./data/positions/${id}`, builtPosition.chunks ?? null);
+      nextStore = new PositionStore(
+        builtPosition.manifest,
+        builtPosition.templates,
+        custom ? "./" : `./data/positions/${id}`,
+        builtPosition.chunks ?? null,
+      );
     } else if (custom) {
       setStatus("Building saved position…");
-      const position = await buildCustomMachine(custom.definition, id, controller.signal);
-      nextStore = new PositionStore(position.manifest, position.templates, "./", position.chunks);
+      const position = await buildCustomMachine(
+        custom.definition,
+        id,
+        controller.signal,
+      );
+      nextStore = new PositionStore(
+        position.manifest,
+        position.templates,
+        "./",
+        position.chunks,
+      );
     } else {
-      const response = await fetch(`./data/positions/${id}/manifest.json`, { signal: controller.signal });
+      const response = await fetch(`./data/positions/${id}/manifest.json`, {
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error(`Could not load position ${id}`);
-      nextStore = new PositionStore(await response.json(), builtinTemplates, `./data/positions/${id}`);
+      nextStore = new PositionStore(
+        await response.json(),
+        builtinTemplates,
+        `./data/positions/${id}`,
+      );
     }
     if (controller.signal.aborted) return;
-    playbackControls.pause();renderHold=false;
-    finishMoveAnimation(); followedBlock = null;
+    playbackControls.pause();
+    renderHold = false;
+    finishMoveAnimation();
+    followedBlock = null;
     const request = ++lineRequest;
-    viewRequest += 1; componentPlayback = null; resumeMachine = null; componentCandidates = []; lineNotice = "";
+    viewRequest += 1;
+    componentPlayback = null;
+    resumeMachine = null;
+    componentCandidates = [];
+    lineNotice = "";
     copyControls.hidden = true;
     copyStatus.textContent = "";
-    selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
+    selectedGuide = null;
+    clearPieceSelection();
+    landmarkAttackRays = [];
+    landmarkAttackRequest += 1;
     setStatus("Opening position…");
     const manifest = nextStore.manifest;
-    store = nextStore; templates = store.templates; game = new SparseGame(store);
+    store = nextStore;
+    templates = store.templates;
+    game = new SparseGame(store);
     updatePositionControls();
-    const focus = manifest.markers.whiteQueenStart ?? [(manifest.bounds.minX + manifest.bounds.maxX) / 2,
-      (manifest.bounds.minY + manifest.bounds.maxY) / 2];
-    camera = { x: focus[0], y: focus[1], scale: 20 }; desiredCamera = { ...camera };
-    landmarkButtons.forEach((button, index) => { button.disabled = !landmarkPositions()[index]; });
+    const focus = manifest.markers.whiteQueenStart ?? [
+      (manifest.bounds.minX + manifest.bounds.maxX) / 2,
+      (manifest.bounds.minY + manifest.bounds.maxY) / 2,
+    ];
+    camera = { x: focus[0], y: focus[1], scale: 20 };
+    desiredCamera = { ...camera };
+    landmarkButtons.forEach((button, index) => {
+      button.disabled = !landmarkPositions()[index];
+    });
     updateGameUi();
     await requestCamera(camera);
     try {
-      const playback = await MachinePlayback.attach(game,{validateMoves:validatePlayback.checked,requireWhiteInput:true});
+      const playback = await MachinePlayback.attach(game, {
+        validateMoves: validatePlayback.checked,
+        requireWhiteInput: true,
+      });
       if (request !== lineRequest) return;
-      componentPlayback = playback; lineNotice = ""; updatePlaybackUi(); scheduleRender();
+      componentPlayback = playback;
+      lineNotice = "";
+      updateGameUi();
+      scheduleRender();
     } catch (error) {
       if (request !== lineRequest) return;
-      lineNotice = error.message; updatePlaybackUi();
+      lineNotice = error.message;
+      updatePlaybackUi();
     }
-    refreshLandmarkAttackRays().catch((error) => console.error("Could not resolve landmark attacks", error));
+    refreshLandmarkAttackRays().catch((error) =>
+      console.error("Could not resolve landmark attacks", error),
+    );
   } finally {
     if (positionLoadController === controller) {
-      positionLoading = false; positionLoadController = null; updatePlaybackUi();
+      positionLoading = false;
+      positionLoadController = null;
+      updatePlaybackUi();
       if (store) machineSelect.value = store.manifest.id;
     }
   }
 }
 
 function resize() {
-  const ratio = Math.min(devicePixelRatio || 1, 2); const { width, height } = viewportSize();
-  canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const { width, height } = viewportSize();
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (store) render();
   requestCamera(desiredCamera);
 }
 
 canvas.addEventListener("pointerdown", (event) => {
-  drag = { px: event.clientX, py: event.clientY, x: desiredCamera.x, y: desiredCamera.y, moved: false };
-  canvas.setPointerCapture(event.pointerId); canvas.classList.add("dragging");
+  drag = {
+    px: event.clientX,
+    py: event.clientY,
+    x: desiredCamera.x,
+    y: desiredCamera.y,
+    moved: false,
+  };
+  canvas.setPointerCapture(event.pointerId);
+  canvas.classList.add("dragging");
 });
 canvas.addEventListener("pointermove", (event) => {
   const board = screenToBoard(event.clientX, event.clientY, desiredCamera);
   queueCoordinateReadout(board);
   if (!drag) return;
-  const dx = event.clientX - drag.px; const dy = event.clientY - drag.py;
+  const dx = event.clientX - drag.px;
+  const dy = event.clientY - drag.py;
   drag.moved ||= Math.hypot(dx, dy) > 5;
-  queueCamera({ x: drag.x - dx / desiredCamera.scale, y: drag.y + dy / desiredCamera.scale, scale: desiredCamera.scale });
+  queueCamera({
+    x: drag.x - dx / desiredCamera.scale,
+    y: drag.y + dy / desiredCamera.scale,
+    scale: desiredCamera.scale,
+  });
 });
 canvas.addEventListener("pointerup", (event) => {
-  const wasClick = drag && !drag.moved; drag = null; canvas.classList.remove("dragging");
+  const wasClick = drag && !drag.moved;
+  drag = null;
+  canvas.classList.remove("dragging");
   if (wasClick) {
     const rect = canvas.getBoundingClientRect();
-    handleCanvasClick(event.clientX - rect.left, event.clientY - rect.top).catch(console.error);
+    handleCanvasClick(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+    ).catch(console.error);
   }
 });
-canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("dragging"); });
-canvas.addEventListener("wheel", (event) => {
-  event.preventDefault();
-  const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
-  const next = { ...desiredCamera, scale: desiredCamera.scale * Math.exp(-event.deltaY * .00135) };
-  const after = screenToBoard(event.clientX, event.clientY, next);
-  next.x += before[0] - after[0]; next.y += before[1] - after[1]; queueCamera(next);
-}, { passive: false });
+canvas.addEventListener("pointercancel", () => {
+  drag = null;
+  canvas.classList.remove("dragging");
+});
+canvas.addEventListener(
+  "wheel",
+  (event) => {
+    event.preventDefault();
+    const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
+    const next = {
+      ...desiredCamera,
+      scale: desiredCamera.scale * Math.exp(-event.deltaY * 0.00135),
+    };
+    const after = screenToBoard(event.clientX, event.clientY, next);
+    next.x += before[0] - after[0];
+    next.y += before[1] - after[1];
+    queueCamera(next);
+  },
+  { passive: false },
+);
 
-document.querySelector("#zoom-in").onclick = () => queueCamera({ ...desiredCamera, scale: desiredCamera.scale * 1.6 });
-document.querySelector("#zoom-out").onclick = () => queueCamera({ ...desiredCamera, scale: desiredCamera.scale / 1.6 });
+document.querySelector("#zoom-in").onclick = () =>
+  queueCamera({ ...desiredCamera, scale: desiredCamera.scale * 1.6 });
+document.querySelector("#zoom-out").onclick = () =>
+  queueCamera({ ...desiredCamera, scale: desiredCamera.scale / 1.6 });
 document.querySelector("#fit").onclick = fitPosition;
 document.querySelector("#guides").onclick = (event) => {
-  guidesVisible = !guidesVisible; event.currentTarget.classList.toggle("active", guidesVisible); scheduleRender();
+  guidesVisible = !guidesVisible;
+  event.currentTarget.classList.toggle("active", guidesVisible);
+  scheduleRender();
 };
 machinePanelToggle.onclick = () => {
   const collapsed = machinePanel.classList.toggle("collapsed");
   machinePanelToggle.textContent = collapsed ? "+" : "−";
   machinePanelToggle.setAttribute("aria-expanded", String(!collapsed));
-  machinePanelToggle.setAttribute("aria-label", collapsed ? "Expand abstract machine" : "Collapse abstract machine");
+  machinePanelToggle.setAttribute(
+    "aria-label",
+    collapsed ? "Expand abstract machine" : "Collapse abstract machine",
+  );
 };
 programList.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-state]");
   if (!button || !store) return;
-  const state = store.manifest.states.find((candidate) => candidate[0] === Number(button.dataset.state));
+  const state = store.manifest.states.find(
+    (candidate) => candidate[0] === Number(button.dataset.state),
+  );
   if (!state) return;
   queueCamera(stateTopCamera(state, viewportSize().width));
   setStatus(`State Z${state[1]} located`, true);
@@ -1521,201 +2686,450 @@ landmarkButtons.forEach((button) => {
   button.onclick = () => {
     const landmark = landmarkPositions()[Number(button.dataset.landmark)];
     if (!landmark) return;
-    selectedGuide = null; clearPieceSelection();
-    queueCamera({ x: landmark.position[0] + .5, y: landmark.position[1] + .5, scale: Math.max(20, desiredCamera.scale) });
-    setStatus(`${landmark.white ? "State" : landmark.label} queen located`, true);
+    selectedGuide = null;
+    clearPieceSelection();
+    queueCamera({
+      x: landmark.position[0] + 0.5,
+      y: landmark.position[1] + 0.5,
+      scale: Math.max(20, desiredCamera.scale),
+    });
+    setStatus(
+      `${landmark.white ? "State" : landmark.label} queen located`,
+      true,
+    );
   };
 });
 undoButton.onclick = () => {
   playbackControls.pause();
   if (lineUiBusy || moveAnimation) return;
   if (game.undo()) {
-    clearPieceSelection(); updateGameUi("Move undone"); scheduleRender();
-    refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+    clearPieceSelection();
+    updateGameUi("Move undone");
+    scheduleRender();
+    refreshLandmarkAttackRays().catch((error) =>
+      console.error("Could not refresh landmark attacks", error),
+    );
   }
 };
 resetButton.onclick = async () => {
   playbackControls.pause();
   if (lineUiBusy || moveAnimation) return;
-  finishMoveAnimation(); followedBlock = null;
+  finishMoveAnimation();
+  followedBlock = null;
   const previousPlayback = componentPlayback;
-  componentPlayback = null; lineNotice = "";
-  game.reset(); selectedGuide = null; clearPieceSelection(); updateGameUi("Position reset"); scheduleRender();
+  componentPlayback = null;
+  lineNotice = "";
+  game.reset();
+  selectedGuide = null;
+  clearPieceSelection();
+  updateGameUi("Position reset");
+  scheduleRender();
   if (!resumeMachine) await followMachineLine();
   else if (previousPlayback) {
-    lineUiBusy = true; updatePlaybackUi();
+    lineUiBusy = true;
+    updatePlaybackUi();
     try {
-      componentPlayback = await ComponentPlayback.attach(game,previousPlayback.instance,previousPlayback.initialActors,{validateMoves:validatePlayback.checked});
-      updatePlaybackUi(); await focusComponentLine(true); scheduleRender();
-    } catch (error) { lineNotice = error.message; }
-    finally { lineUiBusy = false; updatePlaybackUi(); }
+      componentPlayback = await ComponentPlayback.attach(
+        game,
+        previousPlayback.instance,
+        previousPlayback.initialActors,
+        { validateMoves: validatePlayback.checked },
+      );
+      updatePlaybackUi();
+      await focusComponentLine(true);
+      scheduleRender();
+    } catch (error) {
+      lineNotice = error.message;
+    } finally {
+      lineUiBusy = false;
+      updatePlaybackUi();
+    }
   }
-  refreshLandmarkAttackRays().catch((error) => console.error("Could not refresh landmark attacks", error));
+  refreshLandmarkAttackRays().catch((error) =>
+    console.error("Could not refresh landmark attacks", error),
+  );
 };
 componentLineSelect.onchange = () => updatePlaybackUi();
 async function followMachineLine() {
   playbackControls.pause();
   if (lineUiBusy || resumeMachine) return;
-  const sourceGame = game; const request = ++lineRequest;
-  lineUiBusy = true; lineNotice = "Checking the machine's main-line entry…"; updatePlaybackUi();
+  const sourceGame = game;
+  const request = ++lineRequest;
+  lineUiBusy = true;
+  lineNotice = "Checking the machine's main-line entry…";
+  updatePlaybackUi();
   try {
-    const playback = await MachinePlayback.attach(sourceGame,{validateMoves:validatePlayback.checked,requireWhiteInput:true});
+    const playback = await MachinePlayback.attach(sourceGame, {
+      validateMoves: validatePlayback.checked,
+      requireWhiteInput: true,
+    });
     if (request !== lineRequest || game !== sourceGame) return;
-    componentPlayback = playback; lineNotice = ""; followedBlock = null; clearPieceSelection();
-    await focusComponentLine(true); scheduleRender();
-  } catch (error) { lineNotice = error.message; }
-  finally { lineUiBusy = false; updatePlaybackUi(); }
+    componentPlayback = playback;
+    lineNotice = "";
+    followedBlock = null;
+    clearPieceSelection();
+    updateMachineUi();
+    await focusComponentLine(true);
+    scheduleRender();
+  } catch (error) {
+    if (request === lineRequest && game === sourceGame)
+      lineNotice = error.message;
+  } finally {
+    if (request === lineRequest && game === sourceGame) {
+      lineUiBusy = false;
+      updatePlaybackUi();
+    }
+  }
 }
 machineLineButton.onclick = followMachineLine;
 attachLineButton.onclick = async () => {
-  const candidate = componentCandidates.find(({ key }) => key === componentLineSelect.value);
+  const candidate = componentCandidates.find(
+    ({ key }) => key === componentLineSelect.value,
+  );
   if (!candidate || lineUiBusy) return;
-  const sourceGame = game; const request = ++lineRequest;
-  lineUiBusy = true; lineNotice = "Checking this line's entry conditions…"; updatePlaybackUi();
+  const sourceGame = game;
+  const request = ++lineRequest;
+  lineUiBusy = true;
+  lineNotice = "Checking this line's entry conditions…";
+  updatePlaybackUi();
   try {
-    if(!sourceGame.store.manifest.tutorial)await MachinePlayback.attach(sourceGame,{validateMoves:validatePlayback.checked});
+    if (!sourceGame.store.manifest.tutorial)
+      await MachinePlayback.attach(sourceGame, {
+        validateMoves: validatePlayback.checked,
+      });
     const snapshot = machineSnapshot(store.manifest, game.history);
-    const playback = await ComponentPlayback.attach(sourceGame, candidate, {
-      stateQueen: snapshot.positions[0], registerQueen: snapshot.positions[candidate.line.registerIndex + 1],
-      clockPawn: clockPawnPosition(store.manifest,game.history),
-    },{validateMoves:validatePlayback.checked});
+    const playback = await ComponentPlayback.attach(
+      sourceGame,
+      candidate,
+      {
+        stateQueen: snapshot.positions[0],
+        registerQueen: snapshot.positions[candidate.line.registerIndex + 1],
+        clockPawn: clockPawnPosition(store.manifest, game.history),
+      },
+      { validateMoves: validatePlayback.checked },
+    );
     if (request !== lineRequest || game !== sourceGame) return;
-    componentPlayback = playback; followedBlock = null; lineNotice = ""; clearPieceSelection(); await focusComponentLine(true); scheduleRender();
-  } catch (error) { lineNotice = error.message; }
-  finally { lineUiBusy = false; updatePlaybackUi(); }
+    componentPlayback = playback;
+    followedBlock = null;
+    lineNotice = "";
+    clearPieceSelection();
+    updateMachineUi();
+    await focusComponentLine(true);
+    scheduleRender();
+  } catch (error) {
+    if (request === lineRequest && game === sourceGame)
+      lineNotice = error.message;
+  } finally {
+    if (request === lineRequest && game === sourceGame) {
+      lineUiBusy = false;
+      updatePlaybackUi();
+    }
+  }
 };
 async function openComponentDemo(forceIncrement = false) {
   playbackControls.pause();
   if (lineUiBusy || resumeMachine) return;
-  const candidate = componentCandidates.find(({ key }) => key === componentLineSelect.value);
-  const demoBinding = componentLineBindings.find(({ id }) => id === demoComponentSelect.value);
-  const requested=forceIncrement?"increment":demoComponentSelect.value.startsWith("instruction:")?demoComponentSelect.value.slice(12):null;
+  const candidate = componentCandidates.find(
+    ({ key }) => key === componentLineSelect.value,
+  );
+  const demoBinding = componentLineBindings.find(
+    ({ id }) => id === demoComponentSelect.value,
+  );
+  const requested = forceIncrement
+    ? "increment"
+    : demoComponentSelect.value.startsWith("instruction:")
+      ? demoComponentSelect.value.slice(12)
+      : null;
   const request = ++lineRequest;
-  lineUiBusy = true; lineNotice = "Opening a separate demonstration…"; updatePlaybackUi();
+  lineUiBusy = true;
+  lineNotice = "Opening a separate demonstration…";
+  updatePlaybackUi();
   try {
-    const kind=requested ?? (!demoBinding && ["increment","instruction"].includes(candidate?.line.entry) ? candidate.state[6][0] : null);
-    const wanted=["zero","nonzero"].includes(kind)?"jump if zero & decrement":kind;
+    const kind =
+      requested ??
+      (!demoBinding &&
+      ["increment", "instruction"].includes(candidate?.line.entry)
+        ? candidate.state[6][0]
+        : null);
+    const wanted = ["zero", "nonzero"].includes(kind)
+      ? "jump if zero & decrement"
+      : kind;
     let source = store;
-    if (wanted && !instructionLines(source.manifest, source.templates).some(instance=>instance.state[6][0]===wanted)) {
-      const examples={increment:"small-inc","jump if zero & decrement":"small-dec",readwhite:"small-white-io",readblack:"small-black-io",halt:"nice-small"};
+    if (
+      wanted &&
+      !instructionLines(source.manifest, source.templates).some(
+        (instance) => instance.state[6][0] === wanted,
+      )
+    ) {
+      const examples = {
+        increment: "small-inc",
+        "jump if zero & decrement": "small-dec",
+        readwhite: "small-white-io",
+        readblack: "small-black-io",
+        halt: "nice-small",
+      };
       const base = `./data/positions/${examples[wanted]}`;
       const response = await fetch(`${base}/manifest.json`);
-      if (!response.ok) throw new Error("Could not load the example instruction position.");
+      if (!response.ok)
+        throw new Error("Could not load the example instruction position.");
       source = new PositionStore(await response.json(), templates, base);
     }
-    const active = source === store ? machineSnapshot(source.manifest, game.history).stateIndex : source.manifest.startState;
-    const candidates=wanted?instructionLines(source.manifest,source.templates).filter(instance=>instance.state[6][0]===wanted):[];
-    const selected=candidates.find(instance=>instance.state[0]===candidate?.state?.[0]) ?? candidates.find(instance=>instance.state[0]===active) ?? candidates[0];
-    const values=machineSnapshot(source.manifest).registers;
-    if (selected && ["zero","nonzero"].includes(kind)) values[selected.line.registerIndex]=kind==="zero"?0:Math.max(1,values[selected.line.registerIndex]);
-    const demo = wanted ? await createInstructionDemo(source,selected.state[0],values,candidates)
+    const active =
+      source === store
+        ? machineSnapshot(source.manifest, game.history).stateIndex
+        : source.manifest.startState;
+    const candidates = wanted
+      ? instructionLines(source.manifest, source.templates).filter(
+          (instance) => instance.state[6][0] === wanted,
+        )
+      : [];
+    const selected =
+      candidates.find(
+        (instance) => instance.state[0] === candidate?.state?.[0],
+      ) ??
+      candidates.find((instance) => instance.state[0] === active) ??
+      candidates[0];
+    const values = machineSnapshot(source.manifest).registers;
+    if (selected && ["zero", "nonzero"].includes(kind))
+      values[selected.line.registerIndex] =
+        kind === "zero" ? 0 : Math.max(1, values[selected.line.registerIndex]);
+    const demo = wanted
+      ? await createInstructionDemo(
+          source,
+          selected.state[0],
+          values,
+          candidates,
+        )
       : await createGateDemo(templates, demoBinding ?? candidate?.binding);
     if (request !== lineRequest) return;
-    resumeMachine = { store, game, playback: componentPlayback, camera: { ...desiredCamera } };
+    resumeMachine = {
+      store,
+      game,
+      playback: componentPlayback,
+      camera: { ...desiredCamera },
+    };
     viewRequest += 1;
-    finishMoveAnimation(); followedBlock = null;
-    store = demo.store; game = demo.game; componentPlayback = demo.playback;
-    selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
-    lineNotice = ""; updatePositionControls(); updateGameUi("Separate component demonstration opened");
-    await focusComponentLine(true); refreshComponentChoices(); scheduleRender();
+    finishMoveAnimation();
+    followedBlock = null;
+    store = demo.store;
+    game = demo.game;
+    componentPlayback = demo.playback;
+    selectedGuide = null;
+    clearPieceSelection();
+    landmarkAttackRays = [];
+    landmarkAttackRequest += 1;
+    lineNotice = "";
+    updatePositionControls();
+    updateGameUi("Separate component demonstration opened");
+    await focusComponentLine(true);
+    refreshComponentChoices();
+    scheduleRender();
     refreshLandmarkAttackRays().catch(console.error);
-  } catch (error) { lineNotice = error.message; }
-  finally { lineUiBusy = false; updatePlaybackUi(); }
+  } catch (error) {
+    lineNotice = error.message;
+  } finally {
+    lineUiBusy = false;
+    updatePlaybackUi();
+  }
 }
 demoLineButton.onclick = () => openComponentDemo();
 incDemoButton.onclick = () => openComponentDemo(true);
 async function stepNextMove() {
   if (positionLoading || !componentPlayback || lineUiBusy) return;
   const playback = componentPlayback;
-  const jumping=playbackControls.stateJump;
-  lineUiBusy = true; lineNotice = ""; if(!jumping)updatePlaybackUi();
+  const jumping = playbackControls.stateJump;
+  lineUiBusy = true;
+  lineNotice = "";
+  if (!jumping) updatePlaybackUi();
   try {
-    if(!whiteInputControls.hidden && playback.whiteIterations===null)throw new Error("WHITE iterations must be a positive exact integer.");
-    renderHold=true;
-    const result = await playback.next(lineChoiceControls.hidden?null:lineChoice.value || null,playback.needsInput ? {value:lineInput.value.trim(),squareOffset:inputSquareOffset.value} : null);
+    if (!whiteInputControls.hidden && playback.whiteIterations === null)
+      throw new Error("WHITE iterations must be a positive exact integer.");
+    if (playback.needsWhiteInput) {
+      const confirmation = playback.confirmWhiteInput(whiteIterations.value);
+      if (!confirmation.ok) throw new Error(confirmation.message);
+      if (!confirmation.advance) return confirmation;
+    }
+    renderHold = true;
+    const result = await playback.next(
+      lineChoiceControls.hidden ? null : lineChoice.value || null,
+      playback.needsInput
+        ? {
+            value: lineInput.value.trim(),
+            squareOffset: inputSquareOffset.value,
+          }
+        : null,
+    );
     if (!result.ok) lineNotice = result.message;
-    if(!jumping){clearPieceSelection(); updateGameUi(result.message); scheduleRender();}
-    if (result.ok && !playbackControls.stateJump) await showMoveAnimation(result.move, true);
-    if(!playbackControls.stateJump)refreshLandmarkAttackRays().catch(console.error);
+    if (!jumping) {
+      clearPieceSelection();
+      updateGameUi();
+      scheduleRender();
+    }
+    if (result.ok && !playbackControls.stateJump)
+      await showMoveAnimation(result.move, true);
+    if (!playbackControls.stateJump)
+      refreshLandmarkAttackRays().catch(console.error);
     return result;
-  } catch (error) { lineNotice = error.message;return {ok:false,message:error.message}; }
-  finally {lineUiBusy = false;if(!jumping){renderHold=false;updatePlaybackUi();scheduleRender();} }
+  } catch (error) {
+    lineNotice = error.message;
+    return { ok: false, message: error.message };
+  } finally {
+    lineUiBusy = false;
+    if (!jumping) {
+      renderHold = false;
+      updatePlaybackUi();
+      scheduleRender();
+    }
+  }
 }
-nextLineButton.onclick=()=>playbackControls.next();
-confirmInputButton.onclick=()=>playbackControls.next();
-inputPromptFocus.onclick=()=>{
-  const field=document.getElementById(inputPrompt.dataset.field);
-  field?.scrollIntoView({block:"nearest"});field?.focus({preventScroll:true});
+nextLineButton.onclick = () => playbackControls.next();
+confirmInputButton.onclick = () => playbackControls.next();
+lineInput.oninput = () => {
+  lineNotice = "";
+  updatePlaybackUi();
 };
-lineInput.oninput=()=>{lineNotice="";updatePlaybackUi();};
-inputSquareOffset.onchange=()=>{lineNotice="";updatePlaybackUi();};
-lineChoice.onchange=()=>{lineNotice="";updatePlaybackUi();scheduleRender();};
-whiteIterations.oninput=()=>{lineNotice="";updatePlaybackUi();};
-confirmWhiteButton.onclick=()=>{
-  if(!componentPlayback?.needsWhiteInput || lineUiBusy || playbackControls.busy)return;
-  const result=componentPlayback.confirmWhiteInput(whiteIterations.value);
-  lineNotice=result.ok?"Loop count confirmed. Use Play or Next state to continue.":result.message;
-  updatePlaybackUi();scheduleRender();
+inputSquareOffset.onchange = () => {
+  lineNotice = "";
+  updatePlaybackUi();
 };
-playButton.onclick=()=>playbackControls.running?playbackControls.pause():playbackControls.play();
-speedSelect.onchange=()=>{
+lineChoice.onchange = () => {
+  lineNotice = "";
+  updatePlaybackUi();
+  scheduleRender();
+};
+whiteIterations.oninput = () => {
+  lineNotice = "";
+  updatePlaybackUi();
+};
+confirmWhiteButton.onclick = () => {
+  if (
+    !componentPlayback?.needsWhiteInput ||
+    lineUiBusy ||
+    playbackControls.busy
+  )
+    return;
+  return playbackControls.next();
+};
+playButton.onclick = () =>
+  playbackControls.running ? playbackControls.pause() : playbackControls.play();
+speedSelect.onchange = () => {
   playbackClock.setSpeed(speedSelect.value);
   scheduleRender();
 };
-validatePlayback.onchange=()=>{playbackControls.pause();lineNotice="";updatePlaybackUi();};
-nextStateButton.onclick=async()=>{
-  renderHold=true;
-  try {
-    const result=await playbackControls.nextState();
-    clearPieceSelection();updateGameUi(result?.message);
-    await focusComponentLine(true);refreshLandmarkAttackRays().catch(console.error);
-  } catch(error){lineNotice=error.message;}
-  finally {renderHold=false;updatePlaybackUi();scheduleRender();}
+validatePlayback.onchange = () => {
+  playbackControls.pause();
+  lineNotice = "";
+  updatePlaybackUi();
 };
-previousStateButton.onclick=()=>playbackControls.run(async()=>{
-  if(!componentPlayback?.machine || lineUiBusy)return;
-  const target=componentPlayback.stateBoundaries.filter(boundary=>boundary<game.history.length).at(-1) ?? componentPlayback.baseLength;
-  renderHold=true;
-  try {while(game.history.length>target)if(!componentPlayback.previous())break;
-    clearPieceSelection();updateGameUi("Returned to state entry");
-  } finally {renderHold=false;}
-  await focusComponentLine(true);scheduleRender();refreshLandmarkAttackRays().catch(console.error);
-});
+nextStateButton.onclick = async () => {
+  renderHold = true;
+  try {
+    const result = await playbackControls.nextState();
+    clearPieceSelection();
+    updateGameUi();
+    await focusComponentLine(true);
+    refreshLandmarkAttackRays().catch(console.error);
+  } catch (error) {
+    lineNotice = error.message;
+  } finally {
+    renderHold = false;
+    updatePlaybackUi();
+    scheduleRender();
+  }
+};
+previousStateButton.onclick = () =>
+  playbackControls.run(async () => {
+    if (!componentPlayback?.machine || lineUiBusy) return;
+    const target =
+      componentPlayback.stateBoundaries
+        .filter((boundary) => boundary < game.history.length)
+        .at(-1) ?? componentPlayback.baseLength;
+    renderHold = true;
+    try {
+      while (game.history.length > target)
+        if (!componentPlayback.previous()) break;
+      clearPieceSelection();
+      updateGameUi("Returned to state entry");
+    } finally {
+      renderHold = false;
+    }
+    await focusComponentLine(true);
+    scheduleRender();
+    refreshLandmarkAttackRays().catch(console.error);
+  });
 async function stepPreviousMove() {
-  if (positionLoading || lineUiBusy || moveAnimation || !componentPlayback) return;
+  if (positionLoading || lineUiBusy || moveAnimation || !componentPlayback)
+    return;
   const move = game.history.at(-1);
-  renderHold=true;
-  if (!componentPlayback.previous()) {renderHold=false;return;}
+  renderHold = true;
+  if (!componentPlayback.previous()) {
+    renderHold = false;
+    return;
+  }
   const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
   lineUiBusy = true;
   try {
-    lineNotice = ""; clearPieceSelection(); updateGameUi("Playback move undone"); scheduleRender();
-    await showMoveAnimation({ from: move.to, to: move.from, piece: move.piece, edge }, true);
+    lineNotice = "";
+    clearPieceSelection();
+    updateGameUi("Playback move undone");
+    scheduleRender();
+    await showMoveAnimation(
+      { from: move.to, to: move.from, piece: move.piece, edge },
+      true,
+    );
     refreshLandmarkAttackRays().catch(console.error);
-  } catch (error) { lineNotice = error.message; }
-  finally {renderHold=false;lineUiBusy = false; updatePlaybackUi();scheduleRender(); }
+  } catch (error) {
+    lineNotice = error.message;
+  } finally {
+    renderHold = false;
+    lineUiBusy = false;
+    updatePlaybackUi();
+    scheduleRender();
+  }
 }
-previousLineButton.onclick=()=>playbackControls.back();
+previousLineButton.onclick = () => playbackControls.back();
 detachLineButton.onclick = () => {
   playbackControls.pause();
   if (lineUiBusy) return;
-  lineRequest += 1; componentPlayback = null; followedBlock = null; lineNotice = ""; updatePlaybackUi(); scheduleRender();
+  lineRequest += 1;
+  componentPlayback = null;
+  followedBlock = null;
+  lineNotice = "";
+  updateGameUi();
+  scheduleRender();
 };
 returnGameButton.onclick = () => {
   playbackControls.pause();
   if (lineUiBusy || !resumeMachine) return;
   lineRequest += 1;
-  const saved = resumeMachine; resumeMachine = null;
+  const saved = resumeMachine;
+  resumeMachine = null;
   viewRequest += 1;
-  finishMoveAnimation(); followedBlock = null;
-  store = saved.store; game = saved.game; componentPlayback = saved.playback;
-  lineNotice = ""; selectedGuide = null; clearPieceSelection(); landmarkAttackRays = []; landmarkAttackRequest += 1;
-  updatePositionControls(); updateGameUi("Returned to your unchanged machine game");
-  queueCamera(saved.camera); refreshComponentChoices(); scheduleRender();
+  finishMoveAnimation();
+  followedBlock = null;
+  store = saved.store;
+  game = saved.game;
+  componentPlayback = saved.playback;
+  lineNotice = "";
+  selectedGuide = null;
+  clearPieceSelection();
+  landmarkAttackRays = [];
+  landmarkAttackRequest += 1;
+  updatePositionControls();
+  updateGameUi("Returned to your unchanged machine game");
+  queueCamera(saved.camera);
+  refreshComponentChoices();
+  scheduleRender();
   refreshLandmarkAttackRays().catch(console.error);
 };
 copyButton.onclick = async () => {
-  if (!store || !game || copyButton.disabled || !canCopyPosition(store.manifest)) return;
+  if (
+    !store ||
+    !game ||
+    copyButton.disabled ||
+    !canCopyPosition(store.manifest)
+  )
+    return;
   const source = store;
   const snapshot = game.snapshot();
   const controller = new AbortController();
@@ -1723,7 +3137,8 @@ copyButton.onclick = async () => {
   copyStatus.textContent = "Copying…";
   try {
     if (!navigator.clipboard) {
-      copyStatus.textContent = "Open the viewer on localhost or HTTPS to copy positions.";
+      copyStatus.textContent =
+        "Open the viewer on localhost or HTTPS to copy positions.";
       return;
     }
     const blob = positionClipboardBlob(source, snapshot, controller.signal);
@@ -1733,17 +3148,22 @@ copyButton.onclick = async () => {
     if (navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
       // Start the clipboard write during the click, retaining user activation
       // even in browsers that require it while the chunks are still loading.
-      await navigator.clipboard.write([new ClipboardItem({
-        "text/plain": blob,
-      })]);
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/plain": blob,
+        }),
+      ]);
     } else {
       await navigator.clipboard.writeText(await (await blob).text());
     }
     if (store === source) copyStatus.textContent = "Position copied.";
   } catch (error) {
     console.error("Could not copy position", error);
-    if (store === source) copyStatus.textContent = error.name === "NotAllowedError"
-      ? "Allow clipboard access, then try again." : "Could not copy the position. Try again.";
+    if (store === source)
+      copyStatus.textContent =
+        error.name === "NotAllowedError"
+          ? "Allow clipboard access, then try again."
+          : "Could not copy the position. Try again.";
   } finally {
     controller.abort();
     if (store === source) copyButton.disabled = false;
@@ -1752,59 +3172,118 @@ copyButton.onclick = async () => {
 valueJumpForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = Number(valueInput.value.replace(/[,_\s]/g, ""));
-  if (!Number.isSafeInteger(value) || value < 0) { setStatus("Enter a nonnegative whole-number register value"); return; }
-  const guide = valueGuides().find((candidate) => candidate.name === valueDiagonal.value);
-  if (!guide) { setStatus(`${valueDiagonal.value} is not available in this machine state`); return; }
-  const target = coordinateForValue(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing, value);
-  if (!target.every(Number.isSafeInteger)) { setStatus("That value is beyond exact browser coordinates"); return; }
-  queueCamera({ x: target[0] + .5, y: target[1] + .5, scale: Math.max(18, desiredCamera.scale) });
+  if (!Number.isSafeInteger(value) || value < 0) {
+    setStatus("Enter a nonnegative whole-number register value");
+    return;
+  }
+  const guide = valueGuides().find(
+    (candidate) => candidate.name === valueDiagonal.value,
+  );
+  if (!guide) {
+    setStatus(`${valueDiagonal.value} is not available in this machine state`);
+    return;
+  }
+  const target = coordinateForValue(
+    guide.base,
+    [guide.ray[2], guide.ray[3]],
+    guide.spacing,
+    value,
+  );
+  if (!target.every(Number.isSafeInteger)) {
+    setStatus("That value is beyond exact browser coordinates");
+    return;
+  }
+  queueCamera({
+    x: target[0] + 0.5,
+    y: target[1] + 0.5,
+    scale: Math.max(18, desiredCamera.scale),
+  });
   setStatus(`${guide.name} value ${value.toLocaleString()} located`, true);
 });
-machineSelect.onchange = () => loadPosition(machineSelect.value).catch((error) => { console.error(error); setStatus("Could not open that position"); });
+machineSelect.onchange = () =>
+  loadPosition(machineSelect.value).catch((error) => {
+    console.error(error);
+    setStatus("Could not open that position");
+  });
 addEventListener("resize", resize);
 addEventListener("focus", () => requestAnimationFrame(render));
-animateMoves.onchange = () => { if (!animateMoves.checked) { finishMoveAnimation(); updatePlaybackUi(); } };
+animateMoves.onchange = () => {
+  if (!animateMoves.checked) {
+    finishMoveAnimation();
+    updatePlaybackUi();
+  }
+};
 lineFollow.onchange = () => {
-  if (!lineFollow.checked && moveAnimation?.touring) { finishMoveAnimation(); updatePlaybackUi(); }
-  if (lineFollow.checked && !moveAnimation) focusComponentLine(true).catch(console.error);
+  if (!lineFollow.checked && moveAnimation?.touring) {
+    finishMoveAnimation();
+    updatePlaybackUi();
+  }
+  if (lineFollow.checked && !moveAnimation)
+    focusComponentLine(true).catch(console.error);
 };
 document.addEventListener("visibilitychange", () => {
-  if(document.hidden)playbackControls.pause();
+  if (document.hidden) playbackControls.pause();
   if (document.hidden) finishMoveAnimation();
   if (!document.hidden) requestAnimationFrame(render);
 });
-document.addEventListener("keydown",event=>{
+document.addEventListener("keydown", (event) => {
   if (positionEditor.open || deletePositionDialog.open) return;
   if (positionActions.open) {
     if (event.key === "Escape") positionActions.open = false;
     return;
   }
-  const action=keyboardPlaybackAction(event);if(!action || !componentPlayback)return;
+  const action = keyboardPlaybackAction(event);
+  if (!action || !componentPlayback) return;
   event.preventDefault();
-  if(action==="toggle")playButton.click();
-  else if(action==="next")nextLineButton.click();
-  else if(action==="back")previousLineButton.click();
-  else if(action==="nextState")nextStateButton.click();
-  else if(action==="previousState")previousStateButton.click();
+  if (action === "toggle") playButton.click();
+  else if (action === "next") nextLineButton.click();
+  else if (action === "back") previousLineButton.click();
+  else if (action === "nextState") nextStateButton.click();
+  else if (action === "previousState") previousStateButton.click();
 });
 
 function populateMachinePicker() {
-  const examples = document.createElement("optgroup"); examples.label = "Example positions";
-  examples.append(...catalog.map(({ id, label, fiftyMoveRule }) => new Option(positionOptionLabel(label, fiftyMoveRule), id)));
-  const custom = document.createElement("optgroup"); custom.label = "Your positions · this browser";
-  custom.append(...customMachines.map(({ id, definition }) => new Option(positionOptionLabel(definition.name, definition.fiftyMoveRule), id)));
-  machineSelect.replaceChildren(examples, ...(customMachines.length ? [custom] : []));
+  const examples = document.createElement("optgroup");
+  examples.label = "Example positions";
+  examples.append(
+    ...catalog.map(
+      ({ id, label, fiftyMoveRule }) =>
+        new Option(positionOptionLabel(label, fiftyMoveRule), id),
+    ),
+  );
+  const custom = document.createElement("optgroup");
+  custom.label = "Your positions · this browser";
+  custom.append(
+    ...customMachines.map(
+      ({ id, definition }) =>
+        new Option(
+          positionOptionLabel(definition.name, definition.fiftyMoveRule),
+          id,
+        ),
+    ),
+  );
+  machineSelect.replaceChildren(
+    examples,
+    ...(customMachines.length ? [custom] : []),
+  );
 }
 
 const positionEditor = setupPositionEditor({
-  onOpen: () => { positionActions.open = false; playbackControls.pause(); finishMoveAnimation(); },
+  onOpen: () => {
+    positionActions.open = false;
+    playbackControls.pause();
+    finishMoveAnimation();
+  },
   onSave: async (record, position, { editing }) => {
     try {
       if (editing) updateCustomMachine(localStorage, record);
       else saveCustomMachine(localStorage, record);
       customMachines = readCustomMachines(localStorage);
+    } catch (error) {
+      throw new Error(
+        `Could not save in this browser: ${error.message}. Your design is still in the editor.`,
+      );
     }
-    catch (error) { throw new Error(`Could not save in this browser: ${error.message}. Your design is still in the editor.`); }
     populateMachinePicker();
     await loadPosition(record.id, position);
   },
@@ -1813,14 +3292,20 @@ const positionEditor = setupPositionEditor({
 duplicatePositionButton.onclick = () => {
   if (duplicatePositionButton.disabled) return;
   const custom = customMachines.find(({ id }) => id === store.manifest.id);
-  positionEditor.show({ definition: custom?.definition ?? machineDefinitionFromManifest(store.manifest), copy: true });
+  positionEditor.show({
+    definition:
+      custom?.definition ?? machineDefinitionFromManifest(store.manifest),
+    copy: true,
+  });
 };
 editPositionButton.onclick = () => {
   const custom = customMachines.find(({ id }) => id === store?.manifest.id);
   if (!custom || editPositionButton.disabled) return;
   positionEditor.show({ definition: custom.definition, id: custom.id });
 };
-document.addEventListener("click", (event) => { if (!positionActions.contains(event.target)) positionActions.open = false; });
+document.addEventListener("click", (event) => {
+  if (!positionActions.contains(event.target)) positionActions.open = false;
+});
 
 let pendingDeleteId = null;
 let deletingPosition = false;
@@ -1830,31 +3315,50 @@ const deleteError = document.querySelector("#delete-position-error");
 deletePositionButton.onclick = () => {
   const custom = customMachines.find(({ id }) => id === store?.manifest.id);
   if (!custom || deletePositionButton.disabled) return;
-  positionActions.open = false; playbackControls.pause();
-  pendingDeleteId = custom.id; deleteError.hidden = true;
-  document.querySelector("#delete-position-description").textContent = `Delete “${custom.definition.name}” from this browser? This cannot be undone.`;
+  positionActions.open = false;
+  playbackControls.pause();
+  pendingDeleteId = custom.id;
+  deleteError.hidden = true;
+  document.querySelector("#delete-position-description").textContent =
+    `Delete “${custom.definition.name}” from this browser? This cannot be undone.`;
   deletePositionDialog.showModal();
 };
 cancelDeleteButton.onclick = () => deletePositionDialog.close();
-deletePositionDialog.addEventListener("cancel", (event) => { if (deletingPosition) event.preventDefault(); });
+deletePositionDialog.addEventListener("cancel", (event) => {
+  if (deletingPosition) event.preventDefault();
+});
 confirmDeleteButton.onclick = async () => {
   if (deletingPosition || !pendingDeleteId) return;
-  deletingPosition = true; positionLoading = true;
-  confirmDeleteButton.disabled = true; cancelDeleteButton.disabled = true; deleteError.hidden = true; updatePlaybackUi();
+  deletingPosition = true;
+  positionLoading = true;
+  confirmDeleteButton.disabled = true;
+  cancelDeleteButton.disabled = true;
+  deleteError.hidden = true;
+  updatePlaybackUi();
   try {
     // Prepare the replacement before deleting, so a fetch failure leaves the saved position intact.
     const fallback = catalog[0].id;
     const response = await fetch(`./data/positions/${fallback}/manifest.json`);
-    if (!response.ok) throw new Error("Could not open the example position. Try deleting again.");
+    if (!response.ok)
+      throw new Error(
+        "Could not open the example position. Try deleting again.",
+      );
     const manifest = await response.json();
     deleteCustomMachine(localStorage, pendingDeleteId);
-    customMachines = readCustomMachines(localStorage); populateMachinePicker();
+    customMachines = readCustomMachines(localStorage);
+    populateMachinePicker();
     await loadPosition(fallback, { manifest, templates: builtinTemplates });
-    deletePositionDialog.close(); pendingDeleteId = null;
-  } catch (error) { deleteError.textContent = error.message; deleteError.hidden = false; }
-  finally {
-    deletingPosition = false; positionLoading = false;
-    confirmDeleteButton.disabled = false; cancelDeleteButton.disabled = false; updatePlaybackUi();
+    deletePositionDialog.close();
+    pendingDeleteId = null;
+  } catch (error) {
+    deleteError.textContent = error.message;
+    deleteError.hidden = false;
+  } finally {
+    deletingPosition = false;
+    positionLoading = false;
+    confirmDeleteButton.disabled = false;
+    cancelDeleteButton.disabled = false;
+    updatePlaybackUi();
   }
 };
 
@@ -1866,16 +3370,30 @@ async function start() {
     machinePanelToggle.setAttribute("aria-label", "Expand abstract machine");
   }
   const [templateResponse, catalogResponse] = await Promise.all([
-    fetch("./data/templates.json"), fetch("./data/positions.json"), loadPieceImages(),
+    fetch("./data/templates.json"),
+    fetch("./data/positions.json"),
+    loadPieceImages(),
   ]);
-  if (!templateResponse.ok || !catalogResponse.ok) throw new Error("Position data is unavailable");
-  templates = (await templateResponse.json()).templates; catalog = (await catalogResponse.json()).positions;
+  if (!templateResponse.ok || !catalogResponse.ok)
+    throw new Error("Position data is unavailable");
+  templates = (await templateResponse.json()).templates;
+  catalog = (await catalogResponse.json()).positions;
   builtinTemplates = templates;
   let storageError = null;
-  try { customMachines = readCustomMachines(localStorage); } catch (error) { storageError = error; }
+  try {
+    customMachines = readCustomMachines(localStorage);
+  } catch (error) {
+    storageError = error;
+  }
   populateMachinePicker();
-  machineSelect.disabled = false; resize(); await loadPosition(catalog[0].id);
-  if (storageError) setStatus(`Saved positions unavailable: ${storageError.message}`);
+  machineSelect.disabled = false;
+  resize();
+  await loadPosition(catalog[0].id);
+  if (storageError)
+    setStatus(`Saved positions unavailable: ${storageError.message}`);
 }
 
-start().catch((error) => { console.error(error); setStatus("Viewer could not start"); });
+start().catch((error) => {
+  console.error(error);
+  setStatus("Viewer could not start");
+});

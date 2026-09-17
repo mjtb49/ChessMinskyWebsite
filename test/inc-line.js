@@ -148,8 +148,8 @@ test("manual INC main-line moves and deviations reconcile with playback", async 
   const from = demo.playback.actors.stateQueen;
   assert.equal((await demo.game.move(from, [from[0],from[1]-1])).ok, true);
   demo.playback.sync(); assert.match(demo.playback.paused, /outside the recorded/);
-  assert.equal(demo.playback.previous(), false);
-  demo.game.undo(); demo.playback.sync(); assert.equal(demo.playback.paused, null);
+  assert.equal(demo.playback.previous(), true);
+  assert.equal(demo.playback.paused, null);
   await run(demo.playback);
 });
 

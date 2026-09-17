@@ -66,7 +66,7 @@
         </div>
         <div class="program-heading"><span>Program window</span><small id="program-position">0 states</small></div>
         <ol id="program-list" class="program-list"></ol>
-        <p class="machine-note">The display follows the four distinguished queens. A register changes only when its black queen lands on a labelled value square.</p>
+        <p class="machine-note">Registers show their last decoded values on R1–R3 while the queens travel along other diagonals. The state changes when the state queen enters the next state. These indicators are suspended outside the recorded line.</p>
       </div>
     </aside>
 
@@ -100,6 +100,22 @@
         </div>
       </form>
       <section class="component-playback" aria-label="Component main-line playback">
+        <div id="white-input-controls" class="playback-input" hidden>
+          <label for="white-iterations">WHITE iterations (including this first increment)</label>
+          <input id="white-iterations" type="text" inputmode="numeric" value="1" placeholder="Enter a loop count" autocomplete="off" aria-describedby="main-line-message">
+          <button id="white-submit-input" type="button" hidden>Confirm input &amp; next move</button>
+          <p class="playback-note">Choose a positive amount to add to the register once per new WHITE visit. All chosen increments run automatically; repeats do not ask again.</p>
+        </div>
+        <div id="line-input-controls" class="playback-input" hidden>
+          <label for="line-input">Black input (nonnegative integer)</label>
+          <input id="line-input" type="text" inputmode="numeric" value="0" autocomplete="off" aria-describedby="main-line-message">
+          <label for="input-square-offset">Square within the S value interval (0–39)</label>
+          <select id="input-square-offset" aria-describedby="input-offset-note input-blocked-offset-note"><option value="0">0</option></select>
+          <p id="input-offset-note" class="playback-note">Offsets 1 and 2 are reserved for R2/R3 and cannot be chosen.</p>
+          <p id="input-blocked-offset-note" class="playback-note" hidden></p>
+          <button id="line-submit-input" type="button">Confirm input &amp; next move</button>
+          <p class="playback-note">Confirmation chooses the new R1 value by moving its queen onto S. The assignment finishes when the queen returns to R1. Then use Play or Next state to continue.</p>
+        </div>
         <div class="history-heading">Machine playback</div>
         <div class="playback-bar" role="toolbar" aria-label="Machine playback controls">
           <button id="line-previous" type="button" disabled title="Previous move (Left arrow)">← Move</button>
@@ -113,31 +129,9 @@
         <label class="playback-speed" for="playback-speed">Speed
           <select id="playback-speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
         </label>
-        <p id="line-progress" class="playback-progress" role="status" aria-live="polite">No line attached.</p>
-        <p id="line-explanation" class="playback-note">The demo leaves your machine position and history untouched.</p>
-        <div id="playback-input-prompt" class="playback-input-prompt" role="status" aria-live="polite" hidden>
-          <strong id="playback-input-title"></strong>
-          <p id="playback-input-message"></p>
-          <button id="playback-input-focus" type="button">Go to input ↓</button>
-        </div>
-        <div id="white-input-controls" class="playback-input" hidden>
-          <label for="white-iterations">WHITE iterations (including this first increment)</label>
-          <input id="white-iterations" type="text" inputmode="numeric" value="" placeholder="Enter a loop count" autocomplete="off" aria-describedby="playback-input-message">
-          <button id="white-submit-input" type="button" hidden>Confirm loop count</button>
-          <p class="playback-note">Choose once per new WHITE visit. All chosen increments run automatically; repeats do not ask again.</p>
-        </div>
         <div id="line-choice-controls" class="playback-input" hidden>
           <label for="line-choice">Recorded continuation</label>
           <select id="line-choice"><option value="">Choose a continuation…</option></select>
-        </div>
-        <div id="line-input-controls" class="playback-input" hidden>
-          <label for="line-input">Black input (nonnegative integer)</label>
-          <input id="line-input" type="text" inputmode="numeric" value="0" autocomplete="off" aria-describedby="playback-input-message">
-          <label for="input-square-offset">Square within the S value interval (0–39)</label>
-          <select id="input-square-offset"><option value="0">0</option></select>
-          <p id="input-offset-note" class="playback-note">Offsets 1 and 2 are reserved for R2/R3 and cannot be chosen.</p>
-          <button id="line-submit-input" type="button">Confirm input &amp; next move</button>
-          <p class="playback-note">Confirmation moves the queen onto S. Then use Play or Next state to resume the main line. No intervening squares are loaded.</p>
         </div>
         <div class="playback-options">
           <label><input id="line-follow" type="checkbox" checked> Follow camera</label>
@@ -181,7 +175,10 @@
       <button id="guides" class="active" type="button">Guides</button>
     </section>
 
-    <div id="status" class="status-pill" role="status"><span></span><em>Preparing local view</em></div>
+    <div class="status-windows">
+      <div id="status" class="status-pill" role="status" aria-label="Camera and loading status"><span></span><em>Preparing local view</em></div>
+      <div id="main-line-status" class="main-line-status panel" role="status" aria-live="polite" aria-label="Main-line status"><strong>No main line attached</strong><em id="main-line-message">Preparing main line…</em></div>
+    </div>
     <div class="hint">Drag to pan · Scroll to zoom · Click guides at any scale · Pieces select only when their symbols are visible</div>
   </main>
   <script type="module" src="./app.js"></script>

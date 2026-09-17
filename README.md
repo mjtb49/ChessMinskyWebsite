@@ -189,6 +189,18 @@ If construction templates change, regenerate the full catalog instead.
 
 ### Machine main-line playback
 
+Camera/loading feedback and main-line narration have separate status windows, with
+the main-line window at the bottom. Main-line narration appears only in that bottom
+window; the sidebar holds playback controls and input fields. The narration describes
+the next move from the current board, including the correct player and active component,
+and prioritizes actual game outcomes, deviations, and input stops over temporary notices.
+The initial gate's “initial position” label appears only while the move history is empty.
+
+Outside the main line, the short message identifies the first deviating player and
+half-move, then offers Undo or continued manual play. This attribution stays unchanged
+through subsequent manual moves. Main-line previews, automatic camera following, and
+abstract-machine indicators stop until Undo restores the recorded line.
+
 The sidebar's primary playback bar offers **Play/Pause**, previous/next move,
 previous/next state entry, and speeds from 0.5× to 8×. Speed changes apply immediately
 to animations and autoplay pauses, and the selected speed is retained when switching
@@ -200,7 +212,7 @@ fresh state entrance. Previous state still includes individual WHITE repeat
 entries and returns to
 the current visit's entrance, or the preceding entrance when already at a boundary.
 Autoplay pauses for BLACK input, unsupported continuations, or a main-line deviation.
-At BLACK input, an amber waiting notice and highlighted fields explain the stop.
+At BLACK input, the bottom status and highlighted fields explain the stop.
 Choose the value and S-square offset, then click **Confirm input & next move**
 (or **Submit input →** in the playback bar). Zero is a valid input, but still
 requires confirmation. Use Play or Next state afterward to resume playback.
@@ -260,44 +272,66 @@ fetching only needed chunks, with four private immutable landmark starting posit
 
 JZDEC selects its continuation from the active register's value at instruction entry.
 The zero route is `Ri -> JB -> Ri` and leaves the register unchanged. The positive
-route is `Ri -> JA -> Ci -> B -> Ri` and subtracts one, preserving R1's within-value
+route is `Ri -> JA -> R'i -> B -> Ri` and subtracts one, preserving R1's within-value
 residue. Both restore their local bishops. Without delay components these contain
 60 and 68 half-moves respectively; with the construction's delays both contain 76.
+Black may guard the branch pawn and the lower gate pawn in either order, as in the
+manuscript; both defenses must be completed before White crosses the lower gate.
 
 WHITE reuses the increment core. **WHITE iterations** chooses how many increments
 to perform during this visit, including the first increment, before continuing.
+This adds a positive amount to the existing register value; it is not an assignment.
 The repeat/continue decision is automatic in full-machine playback; isolated local
 demos still expose explicit branch choices for debugging.
 Interactive playback requests and confirms a positive loop count once per fresh
-WHITE visit, including when WHITE is the initial state. Confirm it, then use Play
-or Next state; all chosen repeats use that count without further input stops.
-The field is read-only until the next fresh visit. Undo retains the confirmed
-choice for the restored visit. Reattaching a detached line requests confirmation
+WHITE visit, including when WHITE is the initial state. Submitting the count also
+plays the prompted White move if it is still pending. If that move was already
+played manually, **Confirm input** only saves the count. Then use Play or Next
+state; all chosen repeats use that count without further input stops.
+The loop count starts prefilled with 1 on each fresh visit and still requires confirmation.
+While waiting, the playback bar shows **Submit input →**, with the same action as
+**Confirm input & next move** (or **Confirm input** after manual progress) in the
+right panel. After submission, it returns to
+**Move →**. The bottom status describes the upcoming **Next — White:** or
+**Next — Black:** move alongside the input instructions.
+The field is read-only while its choice remains confirmed. Undoing the prompted
+move reopens the choice for editing and submission; rewinding later moves keeps
+the choice. Reattaching a detached line requests confirmation
 again for an in-progress WHITE visit.
 Repeating follows the horizontal corridor into the same state's entrance and its
 50-move gate, when present. Each traversal adds one, and a new visit starts its
 iteration count afresh. An isolated full WHITE demo covers one increment; the
 local WHITE departure demo exposes its repeat/continue branches.
+The horizontal repeat arrival also accepts the manuscript's alternative first
+queen squares i23 and k23. Choosing to repeat describes a future increment, which
+is only completed during the next traversal.
 
 BLACK follows `R1 -> S -> X`, then waits for a nonnegative integer in the input field.
 Next moves its queen `X -> S` at the chosen value, then later `S -> R1` as the state
 queen traverses the remaining gates. The destination is computed directly, including
 the selected within-value square offset (0–39 on S). Offsets 1 and 2 are reserved
 for R2/R3's value rows and cannot be chosen, even with playback legality checks
-disabled. The reserved offsets are derived from register value-zero metadata,
+disabled. When the machine contains any JZDEC state, offsets 38 and 39 are also
+disabled and labelled **(blocked)** because of the JB barrier pawns. Their explanation
+appears below the R2/R3 reservation note. Machines without JZDEC may still choose
+these offsets. The reserved offsets are derived from register value-zero metadata,
 without querying pieces. The selector shows these choices disabled; recorded
 manual inputs and history reattachment enforce the same restriction.
+The JB barrier restriction is also enforced for trusted playback, manual input
+reconciliation, and history reattachment.
 Checked playback still applies chess legality checks. Legacy scalar input calls
 preserve the R1 residue, provided that residue is not reserved.
 Inputs must fit the exact coordinate range; e.g. 117,623,871 is supported without
 enumerating intervening squares. Its core contains 68 half-moves without the delay
 component or 76 with it. Undo allows revising the input before leaving X.
+BLACK assigns the chosen value to R1; the displayed register updates when its queen
+returns to R1, rather than when the choice is made on S.
 
 As you explore, nearby gates and complete instructions appear in the selector.
 **Follow this component** attaches the recorded line to that actual instance only if the
 state queen approaches from the appropriate side, White is to move, and the gadget is in its required
 entry configuration. Failed attachment does not change the game. Manually playing a
-recorded move advances the tutorial; another legal move pauses it. Undo the deviation
+recorded move advances the tutorial; an unrecorded move stops it with an explanation. Undo the deviation
 to resume, or **Detach** to continue freely. Playback Previous cannot undo moves made
 before attachment; ordinary Undo remains available.
 
@@ -339,16 +373,20 @@ pawn advancing exactly one square after Bα. Every local bishop is restored. The
 template already has White's queen on square 1 and the upper/right bishops on α/γ:
 its initial line is the remaining eight half-moves, starting with Q2. Later visits to
 that same component use the ordinary sequence and its restored sparse bishop configuration.
+Both Q4 and Q4′ are accepted without leaving the main line.
 The outside pawn's location is tracked through game history; it is never reset or teleported.
 New exports include `markers.clockPawnStart`; the viewer has explicit compatibility
 coordinates for the unchanged bundled manifests, so no board scan is needed.
-HALT's seven-half-move main line descends to the lowest black pawn's row, captures
-that pawn, enters the central file to check, then captures the black king after
-its final shuffle. The king alternates between its two enclosure squares.
+HALT's seven-half-move recorded continuation uses the viewer's king-capture rules,
+whereas the manuscript ends by checkmate. It descends to the lowest black pawn's row,
+captures that pawn, attacks the king from the central file, then captures the king after
+its final shuffle. The king alternates between its two enclosure squares; its final
+move while attacked is permitted by the viewer, which does not enforce check.
 Only the explicitly recorded pawn/king captures are accepted as main-line moves;
 Undo restores the captures and game outcome. The HALT demo is available in the
 debugging selector, and full machines join this line after their entrance/clock gate.
 Other side lines and winning/drawing continuations still need recording.
+An unrecorded HALT move is not automatically labelled a losing deviation.
 
 Authoring is in `dist/component-lines.js`: gadget-local named squares, semantic actors,
 and directed variation nodes are shared by template bindings with local offsets.
@@ -400,7 +438,9 @@ queen changes the current state only when it enters the destination state's entr
 the previous state remains active while the queen crosses the transition block. Each black
 queen updates its register only when it lands on a valid labelled square. R1 therefore accepts
 every square in a 40-square value interval while R2 and R3 accept only their spaced marker
-squares. The active instruction and a scrollable list of every program state update after moves,
+squares. Off those register diagonals, the display retains each last decoded value.
+The panel identifies transition travel and suspends execution indicators outside the
+recorded line. The active instruction and a scrollable list of every program state update after moves,
 undo, and reset; clicking a program row snaps to the top of its state at a zoom based on
 the state's width, so tall machines remain easy to navigate.
 

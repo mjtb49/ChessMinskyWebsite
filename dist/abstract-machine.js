@@ -85,9 +85,9 @@ export function instructionText(manifest, instruction = []) {
     case "jump if zero & decrement":
       return `if R${instruction[1] + 1} = 0, goto ${destination(manifest, instruction[2])} · otherwise R${instruction[1] + 1} ← R${instruction[1] + 1} - 1; goto ${destination(manifest, instruction[3])}`;
     case "readwhite":
-      return `R${instruction[1] + 1} ← White input · goto ${destination(manifest, instruction[2])}`;
+      return `R${instruction[1] + 1} ← R${instruction[1] + 1} + White input (> 0) · goto ${destination(manifest, instruction[2])}`;
     case "readblack":
-      return `read Black input · goto ${destination(manifest, instruction[1])}`;
+      return `R1 ← Black input (≥ 0) · goto ${destination(manifest, instruction[1])}`;
     default:
       return instruction.length ? instruction.join(" ") : "Unknown instruction";
   }

@@ -2,6 +2,7 @@
 // positions or relying on displayed state numbers / template array indices.
 import { registerDestination, validateIncrementEntry } from "./inc-line.js";
 import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } from "./instruction-lines.js";
+import { deviationText, outcomeText } from "./playback-status.js";
 export const downwardGate = {
   id: "ordinary-downward-gate",
   title: "Ordinary downward one-way gate",
@@ -19,7 +20,7 @@ export const downwardGate = {
       text: "Move the state queen to square 2. It now threatens the critical pawn on the left." }] },
     "defend-left": { edges: [{ id: "bishop-beta", actor: "bishop", to: "beta", next: "complete",
       text: "Black returns the bishop to beta to defend the left-hand pawn. The gate is restored." }] },
-    complete: { edges: [], text: "Gate complete: the bishop is back on beta and the queen is on square 2. It can continue down the outgoing pipe; the next component is not recorded yet." },
+    complete: { edges: [], text: "Gate complete: the bishop is back on beta and the queen is on square 2. The next move down the outgoing pipe belongs to the enclosing instruction." },
   },
 };
 
@@ -123,20 +124,23 @@ function whiteDeparture(right) {
     actors:{...queen,repeatBishop:{piece:"bishopsB",start:"delta"}},nodes:structuredClone(base.nodes)};
   line.nodes["step-2"].edges=[
     {...line.nodes["step-2"].edges[0],id:"white-continue",branch:"continue",text:"Finish WHITE input and leave for the next state."},
-    {id:"white-repeat",actor:"stateQueen",to:"repeat",branch:"repeat",next:"repeat-restore",block:"component",text:"Repeat this WHITE state, adding one more to the register."},
+    {id:"white-repeat",actor:"stateQueen",to:"repeat",branch:"repeat",next:"repeat-restore",block:"component",text:"Choose to repeat this WHITE state. The next traversal will add one more to the register."},
   ];
   line.nodes["repeat-restore"]={edges:[{id:"repeat-beta",actor:"bishop",to:"beta",next:"repeat-enter",block:"component",text:"Black restores the first bishop."}]};
   line.nodes["repeat-enter"]={edges:[{id:"repeat-3",actor:"stateQueen",to:"3",next:"repeat-gamma",block:"corridor",text:"Enter the horizontal repeat corridor's gate."}]};
   line.nodes["repeat-gamma"]={edges:[{id:"repeat-gamma",actor:"repeatBishop",to:"gamma",next:"repeat-cross",block:"corridor",text:"Black defends the corridor's first pawn."}]};
   line.nodes["repeat-cross"]={edges:[{id:"repeat-4",actor:"stateQueen",to:"4",next:"repeat-delta",block:"corridor",text:"Cross the gate onto the horizontal corridor returning to this state."}]};
-  line.nodes["repeat-delta"]={edges:[{id:"repeat-delta",actor:"repeatBishop",to:"delta",next:"complete",block:"corridor",text:"Black restores the corridor bishop. Continue horizontally to the same state's entrance."}]};
+  line.nodes["repeat-delta"]={edges:[{id:"repeat-delta",actor:"repeatBishop",to:"delta",next:"repeat-complete",block:"corridor",text:"Black restores the corridor bishop. Continue horizontally to the same state's entrance."}]};
+  line.nodes.complete.text="The bishop is restored. White has chosen to finish this input and can continue along the upward diagonal toward the next state.";
+  line.nodes["repeat-complete"]={edges:[],text:"Both bishops are restored. White has chosen another increment and can return along the horizontal corridor to the same state; that increment has not happened yet."};
   line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:45,maxY:71}};
   line.labels={...base.labels,repeat:"2"};
   line.sequenceLength=null;
   return line;
 }
 
-const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",squares:{...transitionArriveLeft.squares,entrance:[0,22]},approachDirection:[1,0],approach:"left"};
+const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",squares:{...transitionArriveLeft.squares,entrance:[0,22],i23:[8,22],k23:[10,22]},nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
+whiteRepeatArrival.nodes["step-0"].edges[0].alternatives=["i23","k23"];
 
 const fiftySquares = { "1":[4,33], "2":[22,33], "3":[22,21], "4":[18,21], "4′":[12,21], "5":[4,21],
   alpha:[8,29], beta:[12,33], gamma:[30,25], delta:[24,19], epsilon:[14,17], zeta:[10,21], entrance:[4,43] };
@@ -164,6 +168,11 @@ fiftyStart.approachDirection = [1,0];
 fiftyStart.requiredQueenStart = "1";
 fiftyStart.initialQueenSquare = "1";
 fiftyStart.restoredActors = {upperBishop:"beta",rightBishop:"delta",lowerBishop:"zeta"};
+for (const line of [fiftyGate,fiftyStart]) {
+  const edge=Object.values(line.nodes).flatMap(node=>node.edges).find(edge=>edge.to==="4");
+  edge.alternatives=["4′"];
+  edge.text="Move to square 4 (or 4′), threatening the lower gate's critical pawn.";
+}
 // START's static template has shifted bishops. After its first traversal the
 // ordinary, restored configuration is represented by sparse overrides instead.
 export const fiftyRevisit = {...fiftyGate,id:"fifty-revisit",entryChanges:{alpha:null,beta:"bishopsB",gamma:null,delta:"bishopsB"}};
@@ -306,6 +315,7 @@ export class ComponentPlayback {
     this.steps = 0;
     this.lastEdge = null;
     this.paused = null;
+    this.deviation = null;
     this.selectedBranch = null;
     if (this.game.history.length < this.baseLength || (this.baseLength && this.game.history[this.baseLength - 1] !== this.baseTail)) {
       this.paused = "The game was rewound before this line's entry. Attach again.";
@@ -319,10 +329,13 @@ export class ComponentPlayback {
           return move.piece===expected.piece && same(move.from,expected.from) && !move.captured
             && isBlackInputSquare(this.instance,move.to);
         }
-        return same(move.from, expected.from) && same(move.to, expected.to) && move.piece === expected.piece
+        return same(move.from, expected.from) && (same(move.to, expected.to) || candidate.alternatives?.some(name=>same(move.to,this.instance.square(name)))) && move.piece === expected.piece
           && (move.captured ?? null)===(candidate.capture ?? null);
       });
-      if (!edge) { this.paused = "Playback paused: this move is outside the recorded continuation. Undo it to resume, or detach and keep playing."; return; }
+      if (!edge) {
+        this.deviation={move,index:this.baseLength+this.steps,node:this.node,expected:this.instance.line.nodes[this.node].edges};
+        this.paused=deviationText(this); return;
+      }
       this.actors[edge.actor] = [...move.to];
       if (edge.branch) this.selectedBranch = edge.branch;
       this.node = edge.next;
@@ -331,11 +344,11 @@ export class ComponentPlayback {
     }
   }
 
-  get choices() { return this.instance.line.nodes[this.node].edges.map((edge) => this.resolve(edge)); }
+  get choices() { return this.paused || this.game.outcome ? [] : this.instance.line.nodes[this.node].edges.map((edge) => this.resolve(edge)); }
   get complete() { return !this.paused && this.choices.length === 0; }
-  get explanation() { return this.paused ?? this.instance.line.nodes[this.node].text ?? this.choices[0]?.edge.text; }
+  get explanation() { return outcomeText(this.game.outcome) ?? this.paused ?? this.instance.line.nodes[this.node].text ?? this.choices[0]?.edge.text; }
 
-  get needsInput() { return !this.paused && this.instance.line.nodes[this.node].edges.some(edge=>edge.to?.input); }
+  get needsInput() { return !this.paused && !this.game.outcome && this.instance.line.nodes[this.node].edges.some(edge=>edge.to?.input); }
 
   async next(edgeId = null, input = null) {
     if (this.busy) return { ok: false, message: "A playback move is already being checked." };
@@ -343,7 +356,7 @@ export class ComponentPlayback {
     if (this.paused || this.complete) return { ok: false, message: this.explanation };
     if (this.needsInput && input === null) return {ok:false,message:"Choose a nonnegative Black input before continuing."};
     const choices = this.instance.line.nodes[this.node].edges.map(edge=>this.resolve(edge,input ?? this.inputValue));
-    const choice = edgeId ? choices.find(({ edge }) => edge.id === edgeId) : choices.length === 1 ? choices[0] : null;
+    const choice = edgeId ? choices.find(({ edge }) => edge.id === edgeId) : choices.length === 1 || choices.every(move=>move.edge.equivalent) ? choices[0] : null;
     if (!choice) return { ok: false, message: "Choose a recorded continuation." };
     this.busy = true;
     try {
@@ -359,7 +372,7 @@ export class ComponentPlayback {
   previous() {
     if (this.busy) return false;
     this.sync();
-    if (this.paused || !this.steps) return false;
+    if (this.game.history.length<=this.baseLength || (this.baseLength && this.game.history[this.baseLength-1]!==this.baseTail)) return false;
     this.game.undo();
     this.sync();
     return true;

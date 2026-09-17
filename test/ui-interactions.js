@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFile} from "node:fs/promises";
+import vm from "node:vm";
+import {SparseGame} from "../dist/game.js";
+import {PositionStore} from "../dist/position-store.js";
+import {MachinePlayback} from "../dist/machine-line.js";
+import {PlaybackControls,playbackInputPrompt} from "../dist/playback-controls.js";
+import {playbackStatus} from "../dist/playback-status.js";
+
+// Exercise the actual canvas handlers and playback action with a lightweight UI
+// surface; the chess rules and machine playback still run their production code.
+const app=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8")).replaceAll("\r\n","\n");
+function loadFunctions(scope,names) {
+  vm.createContext(scope);
+  for(const name of names) {
+    const start=app.search(new RegExp(`^(?:async )?function ${name}\\(`,"m"));
+    assert.notEqual(start,-1,`${name} must exist`);
+    vm.runInContext(app.slice(start,app.indexOf("\n}",start)+2),scope);
+  }
+  return scope;
+}
+const noop=()=>{};
+function board() {
+  const pieces=new Map([["0,0","pawnsW"],["0,2","pawnsB"],["1,1","pawnsB"],["3,0","rooksW"]]);
+  const game=new SparseGame({manifest:{bounds:{minX:-5,maxX:5,minY:-5,maxY:5},kings:{white:[],black:[]}},
+    staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`) ?? null});
+  const messages=[],animations=[];
+  const scope={game,store:game.store,selected:[0,0],selectedPiece:"pawnsW",selectedAnalysis:false,selectedGuide:null,
+    legalMoves:[],legalRays:[],legalRequest:0,longRayRequest:0,boardClickRequest:0,legalRefreshTimer:null,
+    clearTimeout,positionLoading:false,lineUiBusy:false,moveAnimation:null,renderHold:false,
+    camera:{scale:20},PIECE_RENDER_SCALE:9,DETAIL_SCALE:1.6,componentPlayback:null,
+    playbackControls:{pause:noop},screenToBoard:(x,y)=>[x,y],nearestVisibleGuide:()=>null,
+    colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
+    updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
+    showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
+  return loadFunctions(scope,["clearPieceSelection","deselectPiece","selectPiece","handleSquare","handleCanvasClick"]);
+}
+
+test("selected-piece clicks and invalid empty/capture moves quietly clear selection",async()=>{
+  for(const destination of [[0,0],[4,4],[0,2]]) {
+    const ui=board();
+    await ui.handleCanvasClick(...destination);
+    assert.equal(ui.selected,null);
+    assert.equal(ui.selectedPiece,null);
+    assert.equal(ui.legalMoves.length,0);
+    assert.equal(ui.game.history.length,0);
+    assert.deepEqual(ui.messages,[["Local field ready",true]]);
+    assert.equal(ui.renderHold,false);
+  }
+  const ui=board();ui.selected=null;ui.selectedPiece=null;
+  await ui.handleCanvasClick(4,4);
+  assert.equal(ui.selected,null);
+  assert.deepEqual(ui.messages,[["Local field ready",true]]);
+});
+
+test("valid empty-square moves and captures still execute and animate without cached move options",async()=>{
+  for(const destination of [[0,1],[1,1]]) {
+    const ui=board();
+    await ui.handleCanvasClick(...destination);
+    assert.equal(ui.selected,null);
+    assert.equal(ui.game.history.length,1);
+    assert.equal(await ui.game.pieceAt(...destination),"pawnsW");
+    assert.equal(ui.animations.length,1);
+    assert.equal(ui.animations[0].piece,"pawnsW");
+  }
+});
+
+test("friendly-piece reselection remains available and an analysis selection clears quietly",async()=>{
+  const ui=board();
+  await ui.handleCanvasClick(3,0);
+  assert.equal(ui.selectedPiece,"rooksW");
+  assert.equal(ui.game.history.length,0);
+  ui.selectedAnalysis=true;ui.messages.length=0;
+  await ui.handleCanvasClick(4,4);
+  assert.equal(ui.selected,null);
+  assert.deepEqual(ui.messages,[["Local field ready",true]]);
+});
+
+test("a stale square lookup cannot restore selection after a newer empty-square click",async()=>{
+  const ui=board();ui.selected=null;ui.selectedPiece=null;
+  let resolve;
+  ui.game.pieceAt=(x)=>x===0?new Promise(done=>{resolve=done;}):Promise.resolve(null);
+  const oldClick=ui.handleCanvasClick(0,0);
+  await ui.handleCanvasClick(4,4);
+  resolve("pawnsW");await oldClick;
+  assert.equal(ui.selected,null);
+  assert.deepEqual(ui.messages,[["Local field ready",true]]);
+});
+
+test("clicking during an animation pauses autoplay without starting another board action",async()=>{
+  const ui=board();let pauses=0;
+  ui.playbackControls.pause=()=>{pauses++;};ui.moveAnimation={};
+  await ui.handleCanvasClick(0,1);
+  assert.equal(pauses,1);
+  assert.equal(ui.game.history.length,0);
+  assert.deepEqual(ui.messages,[]);
+});
+
+test("pawn forward and capture options reach the highlight renderer without sliding rays",async()=>{
+  const ui=board(),dots=[];
+  ui.legalMoves=await ui.game.legalMovesInBounds([0,0],ui.store.manifest.bounds);
+  assert.equal(ui.legalMoves.length,2);
+  ui.context={save:noop,restore:noop,beginPath:noop,stroke:noop,setLineDash:noop,fill:noop,
+    arc:(x,y)=>dots.push([x,y])};
+  ui.boardToScreen=(x,y)=>[x,y];
+  loadFunctions(ui,["drawLegalMoves"]);
+  ui.drawLegalMoves();
+  assert.deepEqual(dots,[[.5,1.5],[1.5,1.5]]);
+  ui.clearPieceSelection();dots.length=0;ui.drawLegalMoves();
+  assert.deepEqual(dots,[]);
+});
+
+async function machineUi(t,id) {
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
+  const store=new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
+  const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
+  const animations=[];
+  const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,
+    whiteInputControls:{hidden:id!=="small-white-io"},whiteIterations:{value:"1"},lineChoiceControls:{hidden:true},
+    lineInput:{value:"0"},inputSquareOffset:{value:"0"},updatePlaybackUi:noop,clearPieceSelection:noop,
+    updateGameUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove"]);
+  ui.playbackControls=new PlaybackControls({step:()=>ui.stepNextMove(),previous:noop,
+    canAdvance:()=>!playback.needsInput&&!playback.needsWhiteInput});
+  playback.whiteIterations=1;
+  return {ui,playback,game,animations};
+}
+
+test("submitting WHITE input confirms its count and executes exactly the advertised White move",async t=>{
+  const {ui,playback,game,animations}=await machineUi(t,"small-white-io");
+  const next=playback.choices[0];
+  assert.equal(playback.needsWhiteInput,true);
+  const status=playbackStatus(playback,{prompt:playbackInputPrompt(playback)});
+  assert.equal(status.kind,"input");
+  assert.ok(status.text.startsWith(`Next — White: ${next.edge.text}`));
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(playback.needsWhiteInput,false);
+  assert.equal(playback.whiteInputCount,1);
+  assert.equal(game.history.length,1);
+  assert.deepEqual(game.history[0].from,next.from);
+  assert.deepEqual(game.history[0].to,next.to);
+  assert.equal(animations.length,1);
+  assert.equal(playbackStatus(playback).kind,"ready");
+});
+
+test("invalid WHITE input neither confirms a count nor plays a move",async t=>{
+  const {ui,playback,game}=await machineUi(t,"small-white-io");
+  ui.whiteIterations.value="0";playback.whiteIterations=null;
+  assert.equal((await ui.playbackControls.next()).ok,false);
+  assert.equal(playback.needsWhiteInput,true);
+  assert.equal(game.history.length,0);
+});
+
+test("confirming WHITE after manual progress saves the count without making another move",async t=>{
+  for(const moves of [1,2,9]) {
+    const {ui,playback,game,animations}=await machineUi(t,"small-white-io");
+    for(let i=0;i<moves;i++) {
+      const next=playback.choices[0];
+      assert.equal((await game.move(next.from,next.to)).ok,true);
+      await playback.prepare();
+    }
+    assert.equal(playback.needsWhiteInput,true);
+    assert.equal(playback.whiteInputMovePending,false);
+    const prompt=playbackInputPrompt(playback);
+    assert.match(prompt.message,/prompted move has already been played/);
+    assert.doesNotMatch(prompt.message,/plays this move/);
+    const before=game.snapshot();ui.whiteIterations.value="3";
+    assert.equal((await ui.playbackControls.next()).ok,true);
+    assert.equal(playback.whiteInputCount,3);
+    assert.equal(playback.needsWhiteInput,false);
+    assert.deepEqual(game.snapshot(),before);
+    assert.equal(animations.length,0);
+    while(game.history.length)assert.equal(playback.previous(),true);
+    assert.equal(playback.needsWhiteInput,true);
+    assert.equal(playback.whiteInputCount,null);
+    ui.whiteIterations.value="2";
+    assert.equal((await ui.playbackControls.next()).ok,true);
+    assert.equal(game.history.length,1);
+    assert.equal(playback.whiteInputCount,2);
+  }
+});
+
+test("Undo preserves later WHITE moves' choice but reopens it before the prompted move",async t=>{
+  const {ui,playback,game}=await machineUi(t,"small-white-io");
+  ui.whiteIterations.value="3";
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(playback.previous(),true);
+  assert.equal(playback.whiteInputCount,3);
+  assert.equal(playback.needsWhiteInput,false);
+  assert.equal(playback.previous(),true);
+  assert.equal(playback.whiteInputCount,null);
+  assert.equal(playback.needsWhiteInput,true);
+  assert.equal(playback.whiteInputMovePending,true);
+  ui.whiteIterations.value="2";
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(game.history.length,1);
+  assert.equal(playback.whiteInputCount,2);
+});
+
+test("replacing the prompted move at the same history length invalidates the old choice",async t=>{
+  const {ui,playback,game}=await machineUi(t,"small-white-io");
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  const move=game.history[0];
+  game.undo();
+  assert.equal((await game.move(move.from,move.to)).ok,true);
+  await playback.prepare();
+  assert.equal(playback.needsWhiteInput,true);
+  assert.equal(playback.whiteInputMovePending,false);
+  ui.whiteIterations.value="4";
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(playback.whiteInputCount,4);
+  assert.equal(game.history.length,1);
+});
+
+test("BLACK input status advertises its X-to-S move and submission executes it",async t=>{
+  const {ui,playback,game,animations}=await machineUi(t,"small-black-io");
+  while(!playback.needsInput)assert.equal((await playback.next()).ok,true);
+  const before=game.history.length,next=playback.choices[0];
+  const status=playbackStatus(playback,{prompt:playbackInputPrompt(playback)});
+  assert.equal(status.kind,"input");
+  assert.ok(status.text.startsWith(`Next — Black: ${next.edge.text}`));
+  assert.match(status.text,/queen from X onto S/);
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(game.history.length,before+1);
+  assert.equal(game.history.at(-1).piece,"queensB");
+  assert.equal(playback.needsInput,false);
+  assert.equal(animations.length,1);
+  assert.equal(playback.previous(),true);
+  assert.equal(playback.needsInput,true);
+  ui.lineInput.value="2";
+  assert.equal((await ui.playbackControls.next()).ok,true);
+  assert.equal(game.history.length,before+1);
+  assert.equal(playback.needsInput,false);
+});

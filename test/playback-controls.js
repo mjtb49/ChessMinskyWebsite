@@ -127,12 +127,15 @@ test("input notices distinguish BLACK confirmation, local choices, and automatic
   const p={machine:true,choices:[],whiteIterations:3};
   assert.equal(playbackInputPrompt(null),null);
   assert.equal(playbackInputPrompt(p,{whiteIterationsVisible:true}),null);
-  const white={...p,needsWhiteInput:true};
+  const white={...p,needsWhiteInput:true,whiteInputMovePending:true};
   assert.equal(playbackInputPrompt(white).field,"white-iterations");
   assert.equal(playbackInputPrompt(white).title,"Waiting for White input");
   assert.match(playbackInputPrompt(white).message,/without another input stop/);
+  assert.match(playbackInputPrompt(white).message,/confirms it and plays this move/);
+  assert.match(playbackInputPrompt({...white,whiteInputMovePending:false}).message,/prompted move has already been played/);
   const black={...p,needsInput:true};
   assert.equal(playbackInputPrompt(black).field,"line-input");
+  assert.match(playbackInputPrompt(black).message,/Submit input → plays this move/);
   assert.match(playbackInputPrompt(black).message,/0 is also a valid choice/);
   assert.equal(playbackInputPrompt({...black,paused:"Deviation"}),null);
   assert.equal(playbackInputPrompt({...black,complete:true}),null);

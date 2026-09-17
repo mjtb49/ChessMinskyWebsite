@@ -46,12 +46,12 @@ function buildHalt(manifest,templates,state,top) {
   const squares={entrance:[22,38],"pawn-row":[22,16],"lowest-pawn":[24,16],
     "check-square":[25,15],"king-upper":[25,19],"king-lower":[25,18]};
   const sequence=[
-    {actor:"stateQueen",to:"pawn-row",text:"HALT: descend to the row of the lowest pawn in Black's king enclosure."},
+    {actor:"stateQueen",to:"pawn-row",text:"HALT gives White a forced checkmate in the manuscript. In this viewer's king-capture continuation, descend to the lowest pawn's row."},
     {actor:"blackKing",to:"king-lower",text:"Black shuffles the king down inside its two-square cell."},
     {actor:"stateQueen",to:"lowest-pawn",capture:"pawnsB",text:"Capture the lowest black pawn to open the enclosure."},
     {actor:"blackKing",to:"king-upper",text:"Black shuffles the king back up."},
-    {actor:"stateQueen",to:"check-square",text:"Enter the enclosure's central file, checking the black king."},
-    {actor:"blackKing",to:"king-lower",text:"Black makes one final king shuffle."},
+    {actor:"stateQueen",to:"check-square",text:"Enter the enclosure's central file and attack the black king. The viewer continues to king capture rather than stopping at checkmate."},
+    {actor:"blackKing",to:"king-lower",text:"Under the viewer's king-capture rules, Black makes one final king shuffle while attacked."},
     {actor:"stateQueen",to:{actor:"blackKing"},capture:"kingsB",text:"Capture the black king. White wins."},
   ];
   const id="halt-traversal",origin=top.slice(2);
@@ -81,7 +81,9 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block(camera,p,[Math.min(q1[0],q2[0])-4,Math.max(q1[0],q2[0])+4,Math.min(q1[1],q2[1])-8,Math.max(q1[1],q2[1])+8]);
     actors[id]={piece:"bishopsB",start:put(`${id}-beta`,p,b)};
     move("stateQueen",put(`${id}-1`,p,q1),"Enter the gate and threaten its first critical pawn.",camera);
-    move(id,put(`${id}-alpha`,p,a),"Black defends the critical pawn and opens the crossing.",camera);
+    move(id,put(`${id}-alpha`,p,a),id==="dual"
+      ? `Move the ${branch==="zero"?"right":"left"} bishop: ${name} is ${branch==="zero"?"zero":"positive"}, so its queen can guard ${branch==="zero"?"JB but not JA":"JA but not JB"}.`
+      : "Black defends the critical pawn and opens the crossing.",camera);
     move("stateQueen",put(`${id}-2`,p,q2),"Cross the gate and threaten its second critical pawn.",camera);
     move(id,`${id}-beta`,"Black restores the local bishop.",camera);
   };
@@ -91,7 +93,9 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     bounds.minX=Math.min(bounds.minX,local[0]-2);bounds.maxX=Math.max(bounds.maxX,local[0]+2);
     bounds.minY=Math.min(bounds.minY,local[1]-2);bounds.maxY=Math.max(bounds.maxY,local[1]+2);
     move("stateQueen",point,text,camera);
-    move("registerQueen",{ray,horizontal:["S","JB","B","R"].includes(ray)},`Move the ${name} queen onto ${ray=== "C" ? `C${registerIndex+1}` : ray=== "R" ? name : ray} to guard the critical crossing.`,camera);
+    move("registerQueen",{ray,horizontal:["S","JB","B","R"].includes(ray)},ray==="S"
+      ? "Move the R1 queen onto S, preparing to enter X and defend the input block's critical pawn."
+      : `Move the ${name} queen onto ${ray==="C" ? `R'${registerIndex+1}` : ray==="R" ? name : ray} to guard ${["JA","JB"].includes(ray)?"the branch's critical pawn":"the critical crossing"}.`,camera);
   };
   const delay=(p,i)=>{
     gate(`delay-${i}-lower`,p,[22,21],[8,21],[14,21],[18,17],`delay-${i}`);
@@ -105,13 +109,13 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block("entry",top,[88,114,10,51]);
     gate("input-entry",core,[22,110],[8,110],[14,110],[18,106],"input");
     gate("input-upper",core,[8,92],[22,92],[16,92],[12,88],"input");
-    tempo("S-entry",core,[22,82],"S","Threaten the S crossing: Black brings the R1 queen onto S.");
-    move("stateQueen",put("4",core,[26,82]),"Approach the black input gate.","input");
+    tempo("S-entry",core,[22,82],"S","Begin the approach to the input block's critical pawn. Black brings the R1 queen toward X via S.");
+    move("stateQueen",put("4",core,[26,82]),"Approach the critical pawn; Black must now occupy X to defend it.","input");
     move("registerQueen",put("X",core,[32,50]),"Black moves the input queen from S to X.","input");
     gate("input-middle",core,[26,68],[8,68],[18,68],[22,64],"input");
     gate("input-lower",core,[8,52],[26,52],[16,52],[12,48],"input");
     move("stateQueen",put("9",core,[30,48]),"Threaten the input queen on X. Black must choose its new value by retreating along S.","input");
-    move("registerQueen",{input:"black"},"Choose a nonnegative Black input. Move the queen from X to the corresponding square on S.","input");
+    move("registerQueen",{input:"black"},"Choose the new nonnegative R1 value by moving the queen from X onto S. The assignment finishes when it returns to R1.","input");
     gate("input-final",core,[30,36],[12,36],[22,36],[26,32],"input");
     gate("input-exit",core,[12,20],[22,20],[16,20],[14,18],"input");
     block("input",core,[0,42,0,125]);
@@ -134,7 +138,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block("entry",top,[176,202,14,58]);
     gate("jz-entry",core,[66,80],[48,80],[58,80],[62,76],"jz");
     gate("dual",core,[48,64],zero?[70,64]:[34,64],zero?[64,64]:[40,64],zero?[56,56]:[51,53],"jz");
-    tempo("branch-tempo",core,zero?[74,60]:[30,60],zero?"JB":"JA",`The register is ${zero?"zero":"positive"}: follow the ${zero?"JB (zero)":"JA (decrement)"} route.`);
+    tempo("branch-tempo",core,zero?[74,60]:[30,60],zero?"JB":"JA",`The register was ${zero?"zero":"positive"} on entry: follow the ${zero?"JB (zero)":"JA (decrement)"} route. Black may guard the branch pawn and the lower gate pawn in either order.`);
     gate("jz-lower",core,zero?[74,42]:[30,42],zero?[56,42]:[48,42],zero?[66,42]:[38,42],zero?[70,38]:[34,38],"jz");
     gate("jz-exit",core,zero?[56,24]:[48,24],zero?[66,24]:[22,24],zero?[60,24]:[36,24],zero?[58,22]:[42,18],"jz");
     block("jz",core,[0,89,0,95]);
@@ -142,7 +146,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
       gate("down-zero",middle,[198,21],[184,21],[190,21],[194,17]);
       for (const [i,x,y] of [[0,184,64],[1,202,48],[2,220,32],[3,238,16]])
         gate(`bottom-zero-${i}`,bottom,[x,y],[x+18,y],[x+8,y],[x+4,y-4],"bottom-zero");
-      tempo("R-return",bottom,[272,32],"R","Finish the long U-turn. Black returns JB → Ri without changing the zero register.");
+      tempo("R-return",bottom,[272,32],"R",`Finish the long U-turn. Black next returns JB → ${name} without changing the zero register.`);
       block("bottom-zero",bottom,[180,276,8,78]);
       delays.filter(p=>p[2]>middle[2]+200).forEach(delay);
       gate("up-zero",middle,[272,21],[286,21],[280,21],[276,17]);
@@ -152,13 +156,13 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     } else {
       gate("down-right",middle,[154,21],[140,21],[146,21],[150,17]);
       gate("bottom-right",bottom,[140,16],[122,16],[132,16],[136,12]);
-      tempo("C-tempo",bottom,[96,42],"C","Turn upwards. Black moves JA → Ci.");
+      tempo("C-tempo",bottom,[96,42],"C",`Turn upwards. Black next moves JA → R'${registerIndex+1}.`);
       gate("up-right",middle,[96,21],[110,21],[104,21],[100,17]);
       gate("top-turn",top,[110,44],[92,44],[102,44],[106,40]);
-      tempo("B-tempo",top,[66,18],"B","Turn downwards. Black moves Ci → B.");
+      tempo("B-tempo",top,[66,18],"B",`Turn downwards. Black next moves R'${registerIndex+1} → B.`);
       gate("down-left",middle,[66,21],[52,21],[58,21],[62,17]);
       gate("bottom-left",bottom,[52,16],[34,16],[44,16],[48,12]);
-      tempo("R-return",bottom,[8,42],"R","Turn upwards. Black moves B → Ri, decrementing the register by one.");
+      tempo("R-return",bottom,[8,42],"R",`Turn upwards. Black next moves B → ${name}, completing the decrement by one.`);
       delays.filter(p=>p[2]<middle[2]+100).forEach(delay);
       gate("up-left",middle,[8,21],[22,21],[16,21],[12,17]);
       gate("exit-lower",top,[22,28],[8,28],[14,28],[18,24],"exit");
@@ -168,6 +172,19 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
   }
   const id=branch===null ? "black-input-traversal" : `jzdec-${branch}-traversal`;
   const nodes=Object.fromEntries(sequence.map((edge,i)=>[`step-${i}`,{edges:[{...edge,id:`${id}-${i}`,next:i+1===sequence.length?"complete":`step-${i+1}`}]}]));
+  if (branch!==null) {
+    // The manuscript permits Black's responses to Q3 and Q4 in either order.
+    // Both defenses must be in place before Q5; the alternate path rejoins there.
+    const index=sequence.findIndex(edge=>edge.to==="branch-tempo")+1;
+    const register=nodes[`step-${index}`].edges[0];
+    const queen=nodes[`step-${index+1}`].edges[0];
+    const bishop=nodes[`step-${index+2}`].edges[0];
+    nodes[`step-${index}`].edges.push({...bishop,id:`${id}-bishop-first`,next:"bishop-first-queen",equivalent:true,
+      text:"Guard the lower gate pawn first. After White enters that gate, move the register queen to defend the branch pawn."});
+    register.equivalent=true;
+    nodes["bishop-first-queen"]={edges:[{...queen,id:`${id}-bishop-first-enter`,next:"bishop-first-register",text:"Enter the lower gate. Its pawn is already guarded; Black must now defend the branch pawn with the register queen."}]};
+    nodes["bishop-first-register"]={edges:[{...register,id:`${id}-register-second`,next:bishop.next}]};
+  }
   nodes.complete={edges:[],text:branch===null ? "Black input is on R1. All local bishops are restored; continue to the next state." : `${name} ${branch==="zero"?"remains zero":"has decreased by one"}. All local bishops are restored; continue along the matching transition.`};
   const line={id,title:branch===null ? "BLACK input" : `JZDEC ${name} · ${branch}`,entry:"instruction",registerIndex,branch,firstSquare:"entry-upper-1",squares,blocks,actors,nodes,start:"step-0",sequenceLength:sequence.length,
     labels:branch===null ? {"input-upper-1":"1","input-upper-2":"2","S-entry":"3","input-middle-1":"5","input-middle-2":"6","input-lower-1":"7","input-lower-2":"8","input-final-1":"10","input-final-2":"11"}
@@ -208,6 +225,12 @@ export function blackInputReservedOffsets(manifest) {
   return [...new Set(offsets)].sort((a,b)=>a-b);
 }
 
+// JB barrier pawns are present only when the machine includes a JZDEC state.
+// Keep blocked offsets distinct from the rows reserved for the other registers.
+export function blackInputBlockedOffsets(manifest) {
+  return (manifest.states ?? []).some(state=>state[6]?.[0]==="jump if zero & decrement") ? [38,39] : [];
+}
+
 // A lazily computed S square preserves the original within-value R1 residue
 // for legacy scalar calls, unless the caller explicitly selects another one.
 export function blackInputDestination(instance,value) {
@@ -223,6 +246,8 @@ export function blackInputDestination(instance,value) {
   if(!Number.isSafeInteger(residue) || residue<0 || residue>=guide.spacing)throw new Error(`Choose an S-square offset from 0 to ${guide.spacing-1}.`);
   if(blackInputReservedOffsets(instance.manifest).includes(residue))
     throw new Error("This S-square offset is reserved for R2/R3. Choose another offset.");
+  if(blackInputBlockedOffsets(instance.manifest).includes(residue))
+    throw new Error("This S-square offset is blocked by the JB barrier pawns because the machine contains a JZDEC state. Choose another offset.");
   const r=guide.base.map((n,i)=>n+(value*guide.spacing+residue)*guide.ray[i+2]);
   if (!r.every(Number.isSafeInteger)) throw new Error("Black input coordinates are outside the exact integer range.");
   return registerDestination(instance,r,"S");
@@ -237,6 +262,7 @@ export function isBlackInputSquare(instance,point) {
     const t=(r[1]-guide.base[1])/guide.ray[3];
     const offset=((t%guide.spacing)+guide.spacing)%guide.spacing;
     if(blackInputReservedOffsets(instance.manifest).includes(offset))return false;
+    if(blackInputBlockedOffsets(instance.manifest).includes(offset))return false;
     return valueAtCoordinate(guide.base,guide.ray.slice(2,4),guide.spacing,...r,guide.continuous)!==null;
   } catch { return false; }
 }
