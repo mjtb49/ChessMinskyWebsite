@@ -5,15 +5,63 @@ import {PositionStore} from "../dist/position-store.js";
 import {createInstructionDemo} from "../dist/component-demo.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
-import {blackInputDestination} from "../dist/instruction-lines.js";
+import {blackInputDestination,blackInputReservedOffsets,isBlackInputSquare} from "../dist/instruction-lines.js";
 import {registerGuidesFor} from "../dist/abstract-machine.js";
 import {registerDestination} from "../dist/inc-line.js";
+import {MachinePlayback} from "../dist/machine-line.js";
+import {SparseGame} from "../dist/game.js";
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 async function source(t,id){
   t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
   const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
   return new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
 }
+
+test("HALT matches the authored queen entry, pawn capture, checking move, and king capture with or without clock gates",async t=>{
+  for(const id of ["collatz","collatz-false","game-simulator","universal","nice-small"]){
+    const store=await source(t,id);
+    const candidate=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
+    assert.ok(candidate,`${id} must expose its HALT instruction`);
+    const d=await createInstructionDemo(store,candidate.state[0],[117623871,2,3]);
+    const {game,playback}=d,before=game.snapshot(),moves=[];
+    while(!playback.complete){
+      const result=await playback.next();assert.equal(result.ok,true,`${id}: ${result.message}`);
+      assert.equal(playback.paused,null);moves.push(result.move);
+    }
+    assert.equal(playback.steps,7);
+    assert.deepEqual(moves.map(move=>move.to.map((n,i)=>n-playback.instance.origin[i])),
+      [[22,16],[25,18],[24,16],[25,19],[25,15],[25,18],[25,18]]);
+    assert.deepEqual(game.history.map(move=>move.captured),[null,null,"pawnsB",null,null,null,"kingsB"]);
+    assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+    assert.deepEqual(machineSnapshot(d.store.manifest,game.history).registers,[117623871,2,3]);
+    while(playback.steps)assert.equal(playback.previous(),true);
+    assert.deepEqual(game.snapshot(),before);
+    assert.equal(await game.pieceAt(...playback.instance.square("lowest-pawn")),"pawnsB");
+    assert.equal(await game.pieceAt(...playback.instance.square("king-upper")),"kingsB");
+    assert.ok(store.chunkCache.size<=store.maxCachedChunks);
+  }
+});
+
+test("HALT accepts manual recorded captures but refuses an unrecorded king reply or a missing capture target",async t=>{
+  const store=await source(t,"nice-small");
+  const candidate=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
+  const {game,playback}=await createInstructionDemo(store,candidate.state[0]);
+  for(let i=0;i<3;i++){
+    const {from,to}=playback.choices[0];assert.equal((await game.move(from,to)).ok,true);playback.sync();
+    assert.equal(playback.paused,null);
+  }
+  const king=playback.actors.blackKing;
+  assert.equal((await game.move(king,[king[0],king[1]-1])).ok,true);
+  playback.sync();assert.match(playback.paused,/outside the recorded/);
+  assert.equal((await playback.next()).ok,false);
+  game.undo();playback.sync();assert.equal(playback.paused,null);
+  while(playback.steps)assert.equal(playback.previous(),true);
+  for(let i=0;i<2;i++)assert.equal((await playback.next()).ok,true);
+  game.removed.add(playback.instance.square("lowest-pawn").join(","));
+  const before=game.snapshot(),length=game.history.length;
+  assert.equal((await playback.next()).ok,false);
+  assert.equal(game.history.length,length);assert.deepEqual(game.snapshot(),before);
+});
 test("recorded JZDEC follows both real branches and restores all bishops",async t=>{
   const store=await source(t,"small-dec");
   for(const value of [0,1,117623871]){
@@ -75,10 +123,13 @@ test("BLACK input validates choices without modifying history and Undo permits a
   assert.deepEqual(machineSnapshot(d.store.manifest,d.game.history).registers,[0,2,3]);
 });
 
-test("BLACK can select every S square labelled n, including interval endpoints",async t=>{
+test("BLACK can select unreserved S squares labelled n, including interval endpoints",async t=>{
   const store=await source(t,"small-black-io"),d=await createInstructionDemo(store,0,[7,2,3]);
   const guide=registerGuidesFor(store.manifest)[0],ray=store.manifest.registerRays.S[0],base=store.manifest.markers.inputSquares[0];
   for(const value of [0,117623871])for(let offset=0;offset<guide.spacing;offset++){
+    if(blackInputReservedOffsets(store.manifest).includes(offset)){
+      assert.throws(()=>blackInputDestination(d.playback.instance,{value,squareOffset:offset}),/reserved/);continue;
+    }
     const to=blackInputDestination(d.playback.instance,{value,squareOffset:offset});
     assert.deepEqual(to,base.map((n,i)=>n+(value*guide.spacing+offset)*ray[i+2]));
   }
@@ -87,6 +138,55 @@ test("BLACK can select every S square labelled n, including interval endpoints",
   while(!d.playback.complete)assert.equal((await d.playback.next()).ok,true);
   assert.equal(machineSnapshot(d.store.manifest,d.game.history).registers[0],117623871);
   for(const offset of [-1,40,1.5])assert.throws(()=>blackInputDestination(d.playback.instance,{value:0,squareOffset:offset}));
+});
+
+test("S reservations come from the R2/R3 value-zero rows without loading pieces",async t=>{
+  for(const id of ["small-black-io","nice-small","collatz","collatz-false","universal","game-simulator"]){
+    const store=await source(t,id);
+    assert.deepEqual(blackInputReservedOffsets(store.manifest),[1,2],id);
+    assert.equal(store.chunkCache.size,0);
+    const instance=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="black-input-traversal");
+    if(!instance){assert.equal(id,"universal");continue;}
+    const ray=store.manifest.registerRays.S[0],base=store.manifest.markers.inputSquares[0];
+    for(const value of [0,117623871])for(const offset of [0,1,2,3,39]){
+      const point=base.map((n,i)=>n+(value*40+offset)*ray[i+2]);
+      assert.equal(isBlackInputSquare(instance,point),![1,2].includes(offset),`${id}, ${value}, ${offset}`);
+    }
+    // Alter the value-zero row families to ensure the policy is not hardcoded
+    // to a particular board origin, initial register value, or numeric residue.
+    const guides=registerGuidesFor(store.manifest);
+    const custom={...store.manifest,markers:{...store.manifest.markers,registerSquaresByRegister:
+      store.manifest.markers.registerSquaresByRegister.map((group,index)=>group.map(point=>
+        point.map((n,axis)=>n+(index?4*guides[index].ray[axis+2]:0))))}};
+    assert.deepEqual(blackInputReservedOffsets(custom),[5,6]);
+    const altered={...instance,manifest:custom};
+    assert.throws(()=>blackInputDestination(altered,{value:0,squareOffset:5}),/reserved/);
+    assert.doesNotThrow(()=>blackInputDestination(altered,{value:0,squareOffset:1}));
+  }
+});
+
+test("checked and trusted BLACK playback reject reserved choices, manual inputs, and reattachment without changing the game",async t=>{
+  for(const validateMoves of [true,false]){
+    const store=await source(t,"small-black-io"),game=new SparseGame(store);
+    const p=await MachinePlayback.attach(game,{validateMoves});
+    while(!p.needsInput)assert.equal((await p.next()).ok,true,p.explanation);
+    const before=game.snapshot(),length=game.history.length;
+    for(const value of [0,117623871])for(const offset of [1,2]){
+      await assert.rejects(p.next(null,{value,squareOffset:offset}),/reserved/);
+      assert.deepEqual(game.snapshot(),before);assert.equal(game.history.length,length);
+    }
+    const base=store.manifest.markers.inputSquares[0],ray=store.manifest.registerRays.S[0];
+    for(const offset of [1,2]){
+      const point=base.map((n,i)=>n+offset*ray[i+2]);
+      assert.equal((await game.move(p.choices[0].from,point)).ok,true,"This is a construction/main-line constraint, not a new chess rule");
+      p.sync();assert.match(p.paused,/outside the recorded/);
+      assert.equal((await p.next()).ok,false);
+      await assert.rejects(MachinePlayback.attach(game,{validateMoves}),/deviates/);
+      assert.equal(p.previous(),true);assert.deepEqual(game.snapshot(),before);
+    }
+    assert.equal((await p.next(null,{value:117623871,squareOffset:3})).ok,true);
+    assert.equal((await MachinePlayback.attach(game,{validateMoves})).paused,null);
+  }
 });
 
 test("instruction discovery is cached and requires no chunk or occupancy queries",async t=>{

@@ -47,6 +47,20 @@ export function playbackTiming(speed) {
   return {duration:220/multiplier,lead:70/multiplier,tail:80/multiplier,delay:110/multiplier};
 }
 
+// Describe only actionable input stops, not ordinary WHITE loop-count settings.
+export function playbackInputPrompt(playback,{choice="",whiteIterationsVisible=false}={}) {
+  if(!playback || playback.paused || playback.complete)return null;
+  if(playback.needsWhiteInput)return {title:"Waiting for White input",field:"white-iterations",
+    message:"Enter a positive loop count below and confirm it, then use Play or Next state. All iterations run automatically, without another input stop between repeats."};
+  if(playback.needsInput)return {title:"Waiting for Black input",field:"line-input",
+    message:"Choose a nonnegative integer and an S-square offset below, then click Confirm input & next move. Play and Next state wait until you confirm; 0 is also a valid choice."};
+  if(playback.machine && whiteIterationsVisible && playback.whiteIterations===null)
+    return {title:"Check WHITE iteration count",field:"white-iterations",message:"Enter a positive exact integer below. Playback will use that many increments automatically."};
+  if(playback.choices.length>1 && !playback.automaticWhiteChoice?.() && !choice)
+    return {title:"Choose a continuation",field:"line-choice",message:"Select a recorded continuation below, then click Next move or Play."};
+  return null;
+}
+
 export function keyboardPlaybackAction(event) {
   if(event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)return null;
   if(event.target?.closest?.("input,select,textarea,[contenteditable='true']"))return null;

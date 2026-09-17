@@ -228,12 +228,12 @@ export function linesForComponents(components, templates) {
 }
 
 export class ComponentPlayback {
-  static async attach(game, instance, externalActors) {
+  static async attach(game, instance, externalActors, {validateMoves=true}={}) {
     if (game.outcome || game.turn !== "W") throw new Error("This line starts with White to move in an unfinished game.");
     const actors = {};
     for (const [name, actor] of Object.entries(instance.line.actors)) {
       const position = actor.external ? externalActors[name] : instance.square(actor.start);
-      if (!position || await game.pieceAt(...position) !== actor.piece) throw new Error(`The ${name} is not in its required entry position.`);
+      if (!position || (validateMoves && await game.pieceAt(...position) !== actor.piece)) throw new Error(`The ${name} is not in its required entry position.`);
       actors[name] = [...position];
     }
     const queen = actors.stateQueen;
@@ -254,7 +254,7 @@ export class ComponentPlayback {
     // Inspect only sparse changes inside this gadget, not every starting piece.
     // Restored pieces may still be represented by sparse overrides.
     const bounds = instance.line.bounds;
-    const changed = new Set([...game.removed, ...game.dynamic.keys()]);
+    const changed = validateMoves ? new Set([...game.removed, ...game.dynamic.keys()]) : [];
     for (const key of changed) {
       const world = key.split(",").map(Number);
       const [x, y] = [world[0] - instance.origin[0], world[1] - instance.origin[1]];
@@ -268,26 +268,28 @@ export class ComponentPlayback {
       if (await game.pieceAt(...world) !== await game.store.staticPieceAt(...world)) throw new Error("This gate has changed: use the separate demonstration or restore its entry position.");
     }
     const emptyAtEntry = isIncrement ? [] : instance.line.firstSquare ? [instance.line.firstSquare] : ["1", "2", "alpha"];
-    for (const name of emptyAtEntry) {
+    for (const name of validateMoves ? emptyAtEntry : []) {
       if (await game.pieceAt(...instance.square(name))) throw new Error(`Square ${name} must be empty at entry.`);
     }
-    if (!await game.validatePattern("queensW", queen, first, null)) throw new Error("The entrance move is blocked.");
-    return new ComponentPlayback(game, instance, actors);
+    if (validateMoves && !await game.validatePattern("queensW", queen, first, null)) throw new Error("The entrance move is blocked.");
+    return new ComponentPlayback(game, instance, actors,{validateMoves});
   }
 
-  constructor(game, instance, actors) {
+  constructor(game, instance, actors,{validateMoves=true}={}) {
     this.game = game;
     this.instance = instance;
     this.initialActors = structuredClone(actors);
     this.baseLength = game.history.length;
     this.baseTail = game.history.at(-1);
     this.busy = false;
+    this.validateMoves=validateMoves;
     this.sync();
   }
 
   resolve(edge, input = this.inputValue) {
     const from = [...this.actors[edge.actor]];
     const to = typeof edge.to !== "object" ? this.instance.square(edge.to)
+      : edge.to.actor ? [...this.actors[edge.to.actor]]
       : edge.to.offset ? from.map((value,axis)=>value+edge.to.offset[axis])
       : edge.to.input ? blackInputDestination(this.instance,input ?? 0)
       : registerDestination(this.instance, from, edge.to.ray,edge.to.horizontal);
@@ -317,7 +319,8 @@ export class ComponentPlayback {
           return move.piece===expected.piece && same(move.from,expected.from) && !move.captured
             && isBlackInputSquare(this.instance,move.to);
         }
-        return same(move.from, expected.from) && same(move.to, expected.to) && move.piece === expected.piece && !move.captured;
+        return same(move.from, expected.from) && same(move.to, expected.to) && move.piece === expected.piece
+          && (move.captured ?? null)===(candidate.capture ?? null);
       });
       if (!edge) { this.paused = "Playback paused: this move is outside the recorded continuation. Undo it to resume, or detach and keep playing."; return; }
       this.actors[edge.actor] = [...move.to];
@@ -344,7 +347,10 @@ export class ComponentPlayback {
     if (!choice) return { ok: false, message: "Choose a recorded continuation." };
     this.busy = true;
     try {
-      const result = await this.game.move(choice.from, choice.to);
+      if(this.validateMoves && choice.edge.capture && await this.game.pieceAt(...choice.to)!==choice.edge.capture)
+        return {ok:false,message:"The recorded capture target is not in its required position."};
+      const result = this.validateMoves ? await this.game.move(choice.from, choice.to)
+        : this.game.recordedMove(choice.from,choice.to,choice.piece,choice.edge.capture ?? null);
       this.sync();
       return { ...result, move: choice, message: result.ok ? choice.edge.text : result.message };
     } finally { this.busy = false; }

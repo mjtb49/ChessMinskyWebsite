@@ -182,6 +182,26 @@ export class SparseGame {
     if (captured && colorOf(captured) === this.turn) return { ok: false, message: "That square contains a friendly piece." };
     if (!await this.validatePattern(piece, from, to, captured)) return { ok: false, message: "That piece cannot move there." };
 
+    return this.commitMove(from,to,piece,captured);
+  }
+
+  // Playback-only fast path: trust authored actor/capture metadata, never query
+  // occupancy or scan a move's path. Manual moves always use move() above.
+  recordedMove(from,to,piece,captured=null) {
+    if(this.outcome)return {ok:false,gameOver:true,message:"The game has already ended."};
+    if(!from?.every(Number.isSafeInteger) || !to?.every(Number.isSafeInteger) || from.length!==2 || to.length!==2)
+      return {ok:false,message:"Recorded coordinates must be exact integers."};
+    if(!["pawn","knight","bishop","rook","queen","king"].includes(kindOf(piece)) || colorOf(piece)!==this.turn)
+      return {ok:false,message:"The recorded actor does not match the side to move."};
+    if(from[0]===to[0] && from[1]===to[1])return {ok:false,message:"Choose a different destination."};
+    if(captured && colorOf(captured)===this.turn)return {ok:false,message:"A recorded move cannot capture a friendly piece."};
+    // Single-square pawns are essential to the construction even in fast mode.
+    if(kindOf(piece)==="pawn" && (to[1]-from[1] !== (this.turn==="W"?1:-1)
+      || Math.abs(to[0]-from[0]) !== (captured?1:0)))return {ok:false,message:"Pawns must advance one square."};
+    return this.commitMove([...from],[...to],piece,captured);
+  }
+
+  commitMove(from,to,piece,captured) {
     const before = this.snapshot();
     this.applySparseMove(from, to, piece, captured);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;

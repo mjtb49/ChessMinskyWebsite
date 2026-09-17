@@ -35,20 +35,22 @@ function approachDistance(instance, queen) {
 // uses forcing-component metadata and named squares, not pieces along pipes.
 // Merger through-routes and ordinary crossings need no separate chess moves.
 export class MachinePlayback {
-  static async attach(game) {
+  static async attach(game,{validateMoves=true,requireWhiteInput=false}={}) {
     if (game.store.manifest.tutorial) throw new Error("Machine playback requires a full machine position.");
     // Audit the entire existing history from the generated start. Detaching and
     // reattaching cannot turn a deviation into an accepted new main-line entry.
     const audit=game.history.length ? new SparseGame(game.store) : game;
-    const session = new MachinePlayback(audit);
+    const session = new MachinePlayback(audit,{validateMoves});
     await session.prepare();
     if (!session.chapters.length) throw new Error(session.stopped);
     if(audit!==game){
       for(const actual of game.history){
         const choice=session.choices.find(candidate=>same(candidate.from,actual.from) && candidate.piece===actual.piece
-          && !actual.captured && (same(candidate.to,actual.to) || (candidate.edge.to?.input && isBlackInputSquare(session.active.instance,actual.to))));
+          && (actual.captured ?? null)===(candidate.edge.capture ?? null)
+          && (same(candidate.to,actual.to) || (candidate.edge.to?.input && isBlackInputSquare(session.active.instance,actual.to))));
         if(!choice || session.paused || session.complete)throw new Error("History deviates from the recorded main line. Undo the deviation or reset before playback can continue.");
-        const result=await audit.move(actual.from,actual.to);
+        const result=validateMoves ? await audit.move(actual.from,actual.to)
+          : audit.recordedMove(actual.from,actual.to,actual.piece,actual.captured);
         if(!result.ok)throw new Error("History cannot be replayed as a recorded main line.");
         await session.prepare();
       }
@@ -56,17 +58,21 @@ export class MachinePlayback {
       for(const {playback} of session.chapters){playback.game=game;playback.baseTail=game.history[playback.baseLength-1];}
       session.sync();
     }
+    session.requireWhiteInput=requireWhiteInput;
     return session;
   }
 
-  constructor(game) {
+  constructor(game,{validateMoves=true,requireWhiteInput=false}={}) {
     this.game = game;
     this.machine = true;
     this.baseLength = game.history.length;
     this.chapters = [];
     this.busy = false;
+    this.validateMoves=validateMoves;
     this.stopped = null;
     this.whiteIterations=null;
+    this.whiteInputs=new WeakMap();
+    this.requireWhiteInput=requireWhiteInput;
     const {manifest,templates} = game.store;
     this.states = new Map(manifest.states.map(state=>[state[0],state]));
     this.instructions = new Map();
@@ -116,10 +122,31 @@ export class MachinePlayback {
       && ["gate","instruction"].includes(chapter.context.phase) ? [chapter.playback.baseLength] : [])];
   }
   get visit() { return this.stateBoundaries.filter(boundary=>boundary<=this.game.history.length).length-1; }
+  // Forward state stepping treats the chosen WHITE loop as one operation.
+  // Keep ordinary visit/Undo boundaries intact for individual repeat entries.
+  get stateJumpVisit() {
+    return this.chapters.slice(1).filter((chapter,i)=>this.chapters[i].context.phase==="arrival"
+      && !(this.chapters[i].context.whiteIteration>1) && ["gate","instruction"].includes(chapter.context.phase)
+      && chapter.playback.baseLength<=this.game.history.length).length;
+  }
   get whiteIteration() { return this.chapters.at(-1)?.context.whiteIteration ?? 1; }
+  get whiteInputKey() { return this.chapters.at(-1)?.context.whiteInputKey; }
+  get whiteInputCount() { return this.whiteInputs.get(this.whiteInputKey) ?? null; }
+  get needsWhiteInput() {
+    return Boolean(this.requireWhiteInput && this.whiteInputKey && !this.whiteInputs.has(this.whiteInputKey)
+      && ["gate","instruction"].includes(this.chapters.at(-1)?.context.phase));
+  }
+  confirmWhiteInput(value) {
+    const text=String(value).trim(),count=Number(text);
+    if(!this.needsWhiteInput || this.paused || this.complete)return {ok:false,message:"No WHITE input is waiting for confirmation."};
+    if(!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(count))return {ok:false,message:"WHITE iterations must be a positive exact integer."};
+    this.whiteInputs.set(this.whiteInputKey,count);this.whiteIterations=count;
+    return {ok:true};
+  }
   automaticWhiteChoice() {
-    if(this.whiteIterations===null || this.choices.length!==2 || !this.choices.some(move=>move.edge.id==="white-repeat"))return null;
-    return this.whiteIteration<this.whiteIterations?"white-repeat":"white-continue";
+    const count=this.whiteInputCount ?? this.whiteIterations;
+    if(this.needsWhiteInput || count===null || this.choices.length!==2 || !this.choices.some(move=>move.edge.id==="white-repeat"))return null;
+    return this.whiteIteration<count?"white-repeat":"white-continue";
   }
   get explanation() {
     return this.paused ?? this.stopped ?? (this.game.outcome ? "The game has ended." : this.active?.complete
@@ -170,8 +197,8 @@ export class MachinePlayback {
       const instance = (this.instructions.get(context.state) ?? []).find(instance=>!instance.line.branch
         || instance.line.branch===(snapshot.registers[instance.line.registerIndex]===0?"zero":"nonzero"));
       if (!instance) throw new Error(instruction?.[0]==="halt" ? `HALT reached at Z${context.state+1}. Its winning continuation is not recorded yet. Continue manually or Undo.` : `Recorded playback stops before Z${context.state+1}: ${instruction?.[0] ?? "unknown instruction"} has no full main line yet. Continue manually or Undo.`);
-      const target=instruction[0]==="readblack" ? instruction[1][0] : instruction[instance.line.branch==="nonzero"?3:2][0];
-      return {instance,context:{phase:"instruction",state:context.state,target,whiteIteration:context.whiteIteration ?? 1}};
+      const target=instruction[0]==="halt" ? null : instruction[0]==="readblack" ? instruction[1][0] : instruction[instance.line.branch==="nonzero"?3:2][0];
+      return {instance,context:{phase:"instruction",state:context.state,target,whiteIteration:context.whiteIteration ?? 1,whiteInputKey:context.whiteInputKey}};
     }
     if (context.phase==="instruction") {
       const instance = this.choose(parts.filter(instance=>instance.binding.id.startsWith("transition-depart-")),queen);
@@ -181,7 +208,7 @@ export class MachinePlayback {
     if (context.phase==="departure" && last.playback.selectedBranch==="repeat") {
       const instance=this.choose(parts.filter(instance=>instance.binding.id.startsWith("transition-arrive-white-repeat-")),queen);
       if (!instance) throw new Error("No recorded WHITE repeat entrance matches the horizontal corridor.");
-      return {instance,context:{phase:"arrival",state:context.state,whiteIteration:(context.whiteIteration ?? 1)+1}};
+      return {instance,context:{phase:"arrival",state:context.state,whiteIteration:(context.whiteIteration ?? 1)+1,whiteInputKey:context.whiteInputKey}};
     }
     const arrivals = (this.parts.get(context.target) ?? []).filter(instance=>instance.binding.id.startsWith("transition-arrive-") && !instance.binding.id.startsWith("transition-arrive-white-repeat-"));
     const turns = this.routes.get(`${context.state},${context.target}`) ?? [];
@@ -196,9 +223,13 @@ export class MachinePlayback {
     if (this.paused || this.game.outcome || (this.active && !this.active.complete)) return;
     try {
       const {instance,context} = this.plan();
+      // A repeat carries the same input identity; an ordinary state arrival
+      // (including the initial START gate) creates a fresh player's choice.
+      if(!context.whiteInputKey && this.states.get(context.state)?.[6]?.[0]==="readwhite")context.whiteInputKey={};
       const snapshot = machineSnapshot(this.game.store.manifest,this.game.history);
       const playback = await ComponentPlayback.attach(this.game,instance,{stateQueen:snapshot.positions[0],
-        registerQueen:snapshot.positions[instance.line.registerIndex+1],clockPawn:clockPawnPosition(this.game.store.manifest,this.game.history)});
+        registerQueen:snapshot.positions[instance.line.registerIndex+1],clockPawn:clockPawnPosition(this.game.store.manifest,this.game.history)},
+        {validateMoves:this.validateMoves});
       this.chapters.push({playback,context}); this.stopped = null;
     } catch (error) { this.stopped = error.message; }
   }
@@ -209,7 +240,9 @@ export class MachinePlayback {
     try {
       await this.prepare();
       if (this.paused || this.complete) return {ok:false,message:this.explanation};
+      if(this.needsWhiteInput)return {ok:false,message:"Enter and confirm WHITE's loop count before continuing."};
       const playback = this.active;
+      playback.validateMoves=this.validateMoves;
       const result = await playback.next(edgeId ?? this.automaticWhiteChoice(),input);
       if (result.move) result.move.edge = {...result.move.edge,instance:playback.instance};
       if (result.ok) await this.prepare();

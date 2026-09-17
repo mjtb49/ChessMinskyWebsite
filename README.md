@@ -161,9 +161,24 @@ The sidebar's primary playback bar offers **Play/Pause**, previous/next move,
 previous/next state entry, and speeds from 0.5× to 8×. Left/Right arrows step moves,
 Up/Down step state entries, and Space toggles autoplay (except while editing a field).
 State stepping skips intermediate animations and ends at the next state entrance;
-a repeat of the same WHITE state counts as another entry. Previous state returns to
+Next state completes the entire chosen WHITE loop before stopping at the next
+fresh state entrance. Previous state still includes individual WHITE repeat
+entries and returns to
 the current visit's entrance, or the preceding entrance when already at a boundary.
 Autoplay pauses for BLACK input, unsupported continuations, or a main-line deviation.
+At BLACK input, an amber waiting notice and highlighted fields explain the stop.
+Choose the value and S-square offset, then click **Confirm input & next move**
+(or **Submit input →** in the playback bar). Zero is a valid input, but still
+requires confirmation. Use Play or Next state afterward to resume playback.
+
+**Check playback legality** is on by default. Turning it off trusts the authored
+actor/capture metadata for recorded moves and skips occupancy, blocker/path, and
+gadget-pristine queries, including at chapter entry. Manual board moves remain
+fully checked. Exact coordinates, correct turn, single-square pawns, recorded-line
+membership, Undo history, captures, king-capture victory, and the optional 50-move
+clock still apply. This mode assumes the recorded construction is correct; use
+checked playback when debugging it. Next-state jumps update the board/sidebar once
+at their endpoint rather than rebuilding the move history after every half-move.
 
 **Debugging tools & component demos** is collapsed by default. Select a nearby gate or
 complete instruction and use **Separate demo**, or use **INC demo** to demonstrate an
@@ -219,6 +234,12 @@ WHITE reuses the increment core. **WHITE iterations** chooses how many increment
 to perform during this visit, including the first increment, before continuing.
 The repeat/continue decision is automatic in full-machine playback; isolated local
 demos still expose explicit branch choices for debugging.
+Interactive playback requests and confirms a positive loop count once per fresh
+WHITE visit, including when WHITE is the initial state. Confirm it, then use Play
+or Next state; all chosen repeats use that count without further input stops.
+The field is read-only until the next fresh visit. Undo retains the confirmed
+choice for the restored visit. Reattaching a detached line requests confirmation
+again for an in-progress WHITE visit.
 Repeating follows the horizontal corridor into the same state's entrance and its
 50-move gate, when present. Each traversal adds one, and a new visit starts its
 iteration count afresh. An isolated full WHITE demo covers one increment; the
@@ -227,8 +248,13 @@ local WHITE departure demo exposes its repeat/continue branches.
 BLACK follows `R1 -> S -> X`, then waits for a nonnegative integer in the input field.
 Next moves its queen `X -> S` at the chosen value, then later `S -> R1` as the state
 queen traverses the remaining gates. The destination is computed directly, including
-the selected within-value square offset (0–39 on S), and every move still goes
-through chess legality checks. Legacy scalar input calls preserve the R1 residue.
+the selected within-value square offset (0–39 on S). Offsets 1 and 2 are reserved
+for R2/R3's value rows and cannot be chosen, even with playback legality checks
+disabled. The reserved offsets are derived from register value-zero metadata,
+without querying pieces. The selector shows these choices disabled; recorded
+manual inputs and history reattachment enforce the same restriction.
+Checked playback still applies chess legality checks. Legacy scalar input calls
+preserve the R1 residue, provided that residue is not reserved.
 Inputs must fit the exact coordinate range; e.g. 117,623,871 is supported without
 enumerating intervening squares. Its core contains 68 half-moves without the delay
 component or 76 with it. Undo allows revising the input before leaving X.
@@ -282,22 +308,26 @@ that same component use the ordinary sequence and its restored sparse bishop con
 The outside pawn's location is tracked through game history; it is never reset or teleported.
 New exports include `markers.clockPawnStart`; the viewer has explicit compatibility
 coordinates for the unchanged bundled manifests, so no board scan is needed.
-Side lines and winning/drawing continuations are not recorded yet. Reaching HALT
-stops playback explicitly without pretending that White has already captured a king.
+HALT's seven-half-move main line descends to the lowest black pawn's row, captures
+that pawn, enters the central file to check, then captures the black king after
+its final shuffle. The king alternates between its two enclosure squares.
+Only the explicitly recorded pawn/king captures are accepted as main-line moves;
+Undo restores the captures and game outcome. The HALT demo is available in the
+debugging selector, and full machines join this line after their entrance/clock gate.
+Other side lines and winning/drawing continuations still need recording.
 
 Authoring is in `dist/component-lines.js`: gadget-local named squares, semantic actors,
 and directed variation nodes are shared by template bindings with local offsets.
 Gate instances are discovered in locally loaded chunks. `dist/inc-line.js` binds INC
 traversals from the linear-size component overview once per manifest and caches them;
 it never enumerates pipe atoms or expands the board. `dist/instruction-lines.js` does
-the same for JZDEC and BLACK, using constant-size authored sequences per state and
-algebraic input destinations. Every playback move goes through
-`SparseGame.move()` and its ordinary undo
+the same for JZDEC, BLACK, and HALT, using constant-size authored sequences per state and
+algebraic input destinations. Checked playback uses `SparseGame.move()`;
+trusted playback uses `SparseGame.recordedMove()` with the same commit/Undo
 history. `dist/component-demo.js` constructs the small in-memory sandbox, without
 generating machine manifests or expanding pipes. `dist/machine-line.js` indexes semantic
 state/connection metadata and attaches only the next local continuation. INC, JZDEC,
-BLACK, and WHITE are recorded; HALT/winning continuations still need recording.
-Playback stops with an explicit explanation at HALT rather than skipping it.
+BLACK, WHITE, and HALT are recorded. Other winning continuations remain unrecorded.
 
 Use **Copy position to clipboard** below the Undo and Reset buttons to export the current
 piece placement, including moves and captures, in the builder's Naviary text format. The

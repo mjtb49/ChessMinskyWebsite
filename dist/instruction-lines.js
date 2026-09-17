@@ -19,6 +19,11 @@ export function instructionLines(manifest, templates) {
   const lines = [...incrementLines(manifest,templates)];
   for (const state of manifest.states ?? []) {
     const kind = state[6]?.[0];
+    if (kind==="halt") {
+      const top=(byState.get(state[0]) ?? []).find(p=>templates[p[1]].source==="State Caps/HALT State Top.txt");
+      if(top)lines.push(buildHalt(manifest,templates,state,top));
+      continue;
+    }
     if (!["jump if zero & decrement","readblack"].includes(kind)) continue;
     const parts = byState.get(state[0]) ?? [];
     const source = name => parts.find(p=>templates[p[1]].source===name);
@@ -33,6 +38,36 @@ export function instructionLines(manifest, templates) {
   }
   cache.set(manifest,{templates,lines});
   return lines;
+}
+
+// The king shuffles in its two-square cell while White opens the pawn wall.
+// Captures are explicit edges, not permission to accept arbitrary captures.
+function buildHalt(manifest,templates,state,top) {
+  const squares={entrance:[22,38],"pawn-row":[22,16],"lowest-pawn":[24,16],
+    "check-square":[25,15],"king-upper":[25,19],"king-lower":[25,18]};
+  const sequence=[
+    {actor:"stateQueen",to:"pawn-row",text:"HALT: descend to the row of the lowest pawn in Black's king enclosure."},
+    {actor:"blackKing",to:"king-lower",text:"Black shuffles the king down inside its two-square cell."},
+    {actor:"stateQueen",to:"lowest-pawn",capture:"pawnsB",text:"Capture the lowest black pawn to open the enclosure."},
+    {actor:"blackKing",to:"king-upper",text:"Black shuffles the king back up."},
+    {actor:"stateQueen",to:"check-square",text:"Enter the enclosure's central file, checking the black king."},
+    {actor:"blackKing",to:"king-lower",text:"Black makes one final king shuffle."},
+    {actor:"stateQueen",to:{actor:"blackKing"},capture:"kingsB",text:"Capture the black king. White wins."},
+  ];
+  const id="halt-traversal",origin=top.slice(2);
+  const nodes=Object.fromEntries(sequence.map((edge,i)=>[`step-${i}`,{edges:[{...edge,block:"king-enclosure",phase:"halt",id:`${id}-${i}`,next:i+1===sequence.length?"complete":`step-${i+1}`}]}]));
+  nodes.complete={edges:[],text:"HALT complete: White has captured the black king."};
+  const line={id,title:"HALT · capture the king",entry:"instruction",firstSquare:"pawn-row",start:"step-0",
+    squares,nodes,sequenceLength:sequence.length,actors:{stateQueen:{piece:"queensW",external:true},blackKing:{piece:"kingsB",start:"king-upper"}},
+    blocks:{"king-enclosure":{minX:18,maxX:30,minY:9,maxY:25}},
+    labels:{"pawn-row":"1","lowest-pawn":"2","check-square":"3"},
+    bounds:{minX:0,maxX:templates[top[1]].width-1,minY:0,maxY:templates[top[1]].height-1}};
+  return {key:`${id}:${state[0]}:${origin}`,component:top,origin,manifest,state,line,
+    binding:{id,source:templates[top[1]].source,label:line.title,line},square(name){
+      const point=squares[name];if(!point)throw new Error(`Unknown HALT square ${name}.`);
+      const world=point.map((n,i)=>n+origin[i]);if(!world.every(Number.isSafeInteger))throw new Error("HALT coordinates are outside the exact integer range.");
+      return world;
+    }};
 }
 
 function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
@@ -145,6 +180,11 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
 }
 
 export function validateInstructionEntry(instance,actors,history) {
+  if(instance.line.id==="halt-traversal") {
+    const queen=machineSnapshot(instance.manifest,history).positions[0];
+    if(queen?.some((n,i)=>n!==actors.stateQueen[i]))throw new Error("Follow the designated state queen, not another queen.");
+    return;
+  }
   validateRegisterEntry(instance,actors,history);
   if (!instance.line.branch) return;
   const value=machineSnapshot(instance.manifest,history).registers[instance.line.registerIndex];
@@ -156,8 +196,20 @@ export function validateInstructionEntry(instance,actors,history) {
   if (to.some((n,i)=>n!==expected[i])) throw new Error("This position's diagonals do not implement the recorded decrement.");
 }
 
-// A canonical, lazily computed S square preserves the original within-value
-// R1 residue. It avoids changing what residue the register queen encodes.
+// Reserved S residues are a construction constraint, not a chess occupancy query.
+export function blackInputReservedOffsets(manifest) {
+  const guides=registerGuidesFor(manifest),primary=guides[0];
+  if(!primary?.base || !primary.ray?.[3] || !primary.spacing)return [];
+  // These row families are reserved even while the corresponding queens are
+  // temporarily off Ri. Use value-zero bases, not current queen locations.
+  const offsets=guides.slice(1).filter(guide=>guide.base).map(guide=>
+    (guide.base[1]-primary.base[1])/primary.ray[3]).filter(Number.isSafeInteger)
+    .map(offset=>((offset%primary.spacing)+primary.spacing)%primary.spacing);
+  return [...new Set(offsets)].sort((a,b)=>a-b);
+}
+
+// A lazily computed S square preserves the original within-value R1 residue
+// for legacy scalar calls, unless the caller explicitly selects another one.
 export function blackInputDestination(instance,value) {
   let squareOffset=null;
   if(value && typeof value==="object")({value,squareOffset}=value);
@@ -169,6 +221,8 @@ export function blackInputDestination(instance,value) {
   const t=(start[1]-guide.base[1])/guide.ray[3];
   const residue=squareOffset===null || squareOffset===undefined ? ((t%guide.spacing)+guide.spacing)%guide.spacing : Number(squareOffset);
   if(!Number.isSafeInteger(residue) || residue<0 || residue>=guide.spacing)throw new Error(`Choose an S-square offset from 0 to ${guide.spacing-1}.`);
+  if(blackInputReservedOffsets(instance.manifest).includes(residue))
+    throw new Error("This S-square offset is reserved for R2/R3. Choose another offset.");
   const r=guide.base.map((n,i)=>n+(value*guide.spacing+residue)*guide.ray[i+2]);
   if (!r.every(Number.isSafeInteger)) throw new Error("Black input coordinates are outside the exact integer range.");
   return registerDestination(instance,r,"S");
@@ -180,6 +234,9 @@ export function isBlackInputSquare(instance,point) {
   if (!Number.isSafeInteger(t) || t<=0 || point[1]!==ray[1]+t*ray[3]) return false;
   try {
     const r=registerDestination(instance,point,"R",true),guide=registerGuidesFor(instance.manifest)[0];
+    const t=(r[1]-guide.base[1])/guide.ray[3];
+    const offset=((t%guide.spacing)+guide.spacing)%guide.spacing;
+    if(blackInputReservedOffsets(instance.manifest).includes(offset))return false;
     return valueAtCoordinate(guide.base,guide.ray.slice(2,4),guide.spacing,...r,guide.continuous)!==null;
   } catch { return false; }
 }

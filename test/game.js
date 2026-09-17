@@ -33,6 +33,31 @@ async function playKnightClock(game, count) {
   return positions;
 }
 
+test("recorded playback still enforces single-square pawns, exact coordinates, turn, and game termination",async()=>{
+  const game=gameWith([["0,0","pawnsW"],["1,1","queensW"],["10,0","kingsB"]]);
+  const before=game.snapshot();
+  assert.equal(game.recordedMove([0,0],[0,2],"pawnsW").ok,false);
+  assert.equal(game.recordedMove([0,0],[0,1.5],"pawnsW").ok,false);
+  assert.equal(game.recordedMove([10,0],[10,1],"kingsB").ok,false);
+  assert.deepEqual(game.snapshot(),before);
+  assert.equal(game.recordedMove([0,0],[0,1],"pawnsW").ok,true);
+  assert.equal(game.halfmoves,0);
+  assert.equal(game.recordedMove([10,0],[10,1],"kingsB").ok,true);
+  assert.equal(game.recordedMove([1,1],[10,1],"queensW","kingsB").ok,true);
+  assert.equal(game.outcome.reason,"king-capture");
+  assert.equal(game.recordedMove([0,0],[1,0],"queensB").ok,false);
+  while(game.history.length)game.undo();assert.deepEqual(game.snapshot(),before);
+});
+
+test("trusted playback preserves the optional 50-move draw counter",()=>{
+  for(const fiftyMoveRule of [false,true]){
+    const game=gameWith([],{fiftyMoveRule});game.halfmoves=99;
+    assert.equal(game.recordedMove([0,0],[0,1],"queensW").ok,true);
+    assert.equal(game.outcome?.reason ?? null,fiftyMoveRule?"fifty-move":null);
+    game.undo();assert.equal(game.halfmoves,99);assert.equal(game.outcome,null);
+  }
+});
+
 test("both colors of pawn advance only one square, including on their first move", async () => {
   const game = gameWith([["0,0", "pawnsW"], ["8,8", "pawnsB"]]);
   assert.equal((await game.move([0, 0], [0, 2])).ok, false);

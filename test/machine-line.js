@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {createGateDemo,createIncrementDemo,createInstructionDemo} from "../dist/component-demo.js";
-import {componentLineBindings} from "../dist/component-lines.js";
+import {componentLineBindings,bindComponentLine,ComponentPlayback} from "../dist/component-lines.js";
+import {instructionLines} from "../dist/instruction-lines.js";
 import {MachinePlayback,clockPawnPosition} from "../dist/machine-line.js";
 import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
+import {PlaybackControls} from "../dist/playback-controls.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 async function fullGame(t,id) {
@@ -89,18 +91,56 @@ test("all bundled machines can follow their real initial position without reloca
   }
 });
 
-test("HALT stops explicitly and allows Undo into the previous chapter",async(t)=>{
+test("a transition into HALT continues through pawn and king capture, audits history, and supports Undo",async(t)=>{
   const source=await fullGame(t,"nice-small");
   const {game,store}=await createInstructionDemo(source.store,2,[0,0,0]);
   store.manifest={...store.manifest,id:"nice-small",tutorial:false,markers:{...store.manifest.markers,clockPawnStart:clockPawnPosition(source.store.manifest)}};
   const playback=await MachinePlayback.attach(game);
   for(let i=0;i<250 && !playback.complete;i++) assert.equal((await playback.next()).ok,true,playback.explanation);
   assert.equal(playback.complete,true);
-  assert.match(playback.explanation,/HALT reached.*winning continuation is not recorded/);
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+  assert.equal(playback.active.instance.line.id,"halt-traversal");
+  assert.equal(playback.active.steps,7);
+  assert.equal(game.history.at(-1).captured,"kingsB");
+  const finished=game.snapshot(),history=[...game.history];
+  const attached=await MachinePlayback.attach(game);
+  assert.equal(attached.complete,true);assert.equal(attached.paused,null);
+  assert.deepEqual(game.snapshot(),finished);assert.deepEqual(game.history,history);
   assert.equal(playback.previous(),true);
   assert.equal(playback.complete,false);
   assert.equal((await playback.next()).ok,true);
   assert.equal(playback.complete,true);
+  assert.deepEqual(game.snapshot(),finished);
+});
+
+test("HALT joins its normal 50-move gate and ends in king capture without expanding large machines",async t=>{
+  for(const id of ["collatz","universal","game-simulator"]){
+    const source=await fullGame(t,id),halt=instructionLines(source.store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
+    const binding=componentLineBindings.find(binding=>binding.id==="fifty-gate");
+    const part=source.store.manifest.overview.components.find(part=>part[3]?.includes(halt.state[0]) && templates[part[0]].source===binding.source);
+    const gate=bindComponentLine([0,...part.slice(0,3)],templates,binding);
+    // Test-only immutable starting template at the gate entrance. Production
+    // playback reaches this square through the existing transition chapters.
+    const entry={...halt,square:name=>name==="entrance"?gate.square("entrance"):halt.square(name)};
+    // Initialization must not attach HALT before its blocking clock gate is
+    // traversed. Restore the real attachment before exercising any playback.
+    const setup=t.mock.method(ComponentPlayback,"attach",async()=>null);
+    let demo;
+    try {demo=await createInstructionDemo(source.store,halt.state[0],[0,0,0],[entry]);}
+    finally {setup.mock.restore();}
+    const {game,store}=demo;
+    store.manifest={...store.manifest,id,tutorial:false,markers:{...store.manifest.markers,clockPawnStart:clockPawnPosition(source.store.manifest)}};
+    const before=game.snapshot(),p=await MachinePlayback.attach(game),lines=new Set();
+    assert.equal(p.instance.line.id,"fifty-gate");
+    while(!p.complete){const result=await p.next();assert.equal(result.ok,true,p.explanation);lines.add(result.move.edge.instance.line.id);}
+    assert.deepEqual([...lines],["fifty-gate","halt-traversal"]);
+    assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+    assert.equal(p.steps,19);
+    assert.equal((await MachinePlayback.attach(game)).paused,null);
+    while(p.steps)assert.equal(p.previous(),true);
+    assert.deepEqual(game.snapshot(),before);
+    assert.ok(store.chunkCache.size<=store.maxCachedChunks);
+  }
 });
 
 test("WHITE repeats through its horizontal corridor, reuses START, and then exits on the ordinary transition",async t=>{
@@ -177,6 +217,66 @@ test("WHITE configured iterations and state checkpoints survive Undo and restart
   assert.equal(p.visit,2);assert.equal(p.whiteIteration,3);
   while(p.visit<3)assert.equal((await p.next()).ok,true);
   assert.equal(p.whiteIteration,1);
+});
+
+test("interactive WHITE asks at the initial state and once per fresh visit, never between chosen repeats",async t=>{
+  for(const validateMoves of [true,false]) {
+    const game=await fullGame(t,"small-white-io"),p=await MachinePlayback.attach(game,{validateMoves,requireWhiteInput:true});
+    assert.equal(p.needsWhiteInput,true,"The initial START gate must request input");
+    const before=game.snapshot();
+    assert.equal((await p.next()).ok,false);
+    for(const value of ["",0,-1,"1.5","9007199254740992"])assert.equal(p.confirmWhiteInput(value).ok,false);
+    assert.deepEqual(game.snapshot(),before);
+    const key=p.whiteInputKey;
+    assert.equal(p.confirmWhiteInput("3").ok,true);
+    assert.equal(p.whiteInputCount,3);
+    p.whiteIterations=1; // An unrelated/default field value cannot replace a confirmed choice.
+    const branches=[];
+    for(let i=0;p.visit<3 && i<400;i++) {
+      assert.equal(p.needsWhiteInput,false,"No additional confirmation during either repeat");
+      const result=await p.next();assert.equal(result.ok,true,p.explanation);
+      if(result.move.edge.branch)branches.push(result.move.edge.branch);
+      if(!branches.includes("continue"))assert.equal(p.whiteInputKey,key);
+    }
+    assert.equal(p.visit,3);
+    assert.deepEqual(branches,["repeat","repeat","continue"]);
+    assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],3);
+    assert.equal(p.needsWhiteInput,true,"Ordinary re-entry is a fresh input, unlike a repeat");
+    assert.notEqual(p.whiteInputKey,key);
+    const waiting=game.snapshot();assert.equal((await p.next()).ok,false);assert.deepEqual(game.snapshot(),waiting);
+    while(p.steps)assert.equal(p.previous(),true);
+    assert.equal(p.whiteInputKey,key);assert.equal(p.needsWhiteInput,false,"Undo retains the choice for the original visit");
+    assert.equal(p.whiteInputCount,3);
+    assert.deepEqual(game.snapshot(),before);
+  }
+});
+
+test("Next state completes the entire chosen WHITE loop, including when started mid-loop",async t=>{
+  for(const validateMoves of [true,false]) {
+    const game=await fullGame(t,"small-white-io"),p=await MachinePlayback.attach(game,{validateMoves,requireWhiteInput:true});
+    const c=new PlaybackControls({step:()=>p.next(),previous:()=>p.previous(),
+      canAdvance:()=>!p.paused&&!p.complete&&!p.needsInput&&!p.needsWhiteInput,visit:()=>p.stateJumpVisit});
+    await c.nextState();assert.equal(p.steps,0,"Unconfirmed initial input remains a stop");
+    assert.equal(p.confirmWhiteInput(3).ok,true);
+    assert.equal((await c.nextState()).ok,true);
+    assert.equal(p.visit,3);assert.equal(p.stateJumpVisit,1);
+    assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],3);
+    assert.equal(p.needsWhiteInput,true);
+    const endpoint=game.snapshot();
+    const middle=p.stateBoundaries[1];
+    while(game.history.length>middle)assert.equal(p.previous(),true);
+    assert.equal(p.visit,1);assert.equal(p.whiteIteration,2);assert.equal(p.stateJumpVisit,0);
+    assert.equal((await c.nextState()).ok,true);
+    assert.deepEqual(game.snapshot(),endpoint,"One click from iteration 2 completes the remainder of the loop");
+  }
+});
+
+test("Next state still stops at the next entrance for non-WHITE instructions",async t=>{
+  const game=await fullGame(t,"small-inc"),p=await MachinePlayback.attach(game,{validateMoves:false});
+  const c=new PlaybackControls({step:()=>p.next(),previous:()=>p.previous(),canAdvance:()=>!p.paused&&!p.complete,visit:()=>p.stateJumpVisit});
+  assert.equal((await c.nextState()).ok,true);
+  assert.equal(p.visit,1);assert.equal(p.stateJumpVisit,1);
+  assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],1);
 });
 
 test("reattaching audits all history and cannot bypass a legal main-line deviation",async t=>{
