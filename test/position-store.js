@@ -24,6 +24,40 @@ test("sparse segment queries find fixed component blockers", async () => {
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
 });
 
+test("cancelled visual ray searches stop scanning generated geometry",async()=>{
+  const store=storeWith(),controller=new AbortController();let visited=0;
+  store.staticPieceAt=async()=>null;
+  store.generatedPieceLoci={*[Symbol.iterator](){
+    for(let index=0;index<10000;index++) {
+      visited++;
+      yield {start:[1000000,index+1],direction:[1,0],end:100,piece:"pawnsB",line:[]};
+    }
+  }};
+  await assert.rejects(store.firstOccupiedOnRay([0,0],[1000000,0],new Set(),new Map(),{
+    checkpoint:async()=>{
+      if(visited>=128)controller.abort();
+      controller.signal.throwIfAborted();
+    },
+  }),{name:"AbortError"});
+  assert.ok(visited>=128 && visited<=256,"Stop within a scan batch, not after the whole position");
+});
+
+test("attack-ray searches expand only until the first blocker, including horizon boundaries",async()=>{
+  for(const distance of [1,8,31,32,33,255,256,257,999999]) {
+    const store=storeWith(),extents=[];
+    store.firstOccupiedOnSegment=async(from,to)=>{
+      const extent=Math.abs(to[0]-from[0]);extents.push(extent);
+      return distance<extent?{x:-distance,y:0,piece:"pawnsB",distance}:null;
+    };
+    assert.equal((await store.firstOccupiedOnRay([0,0],[-1000000,0])).distance,distance);
+    assert.equal(extents[0],32);
+    if(distance<32)assert.deepEqual(extents,[32],"A nearby blocker must not trigger a distant query");
+    assert.ok(extents.at(-1)>distance);
+  }
+  const store=storeWith();store.firstOccupiedOnSegment=async()=>null;
+  assert.equal(await store.firstOccupiedOnRay([0,0],[1000000,0]),null);
+});
+
 test("sparse segment queries intersect generated pipe loci algebraically", async () => {
   const store = storeWith({ lines: [[0, 3, -5, 0, 1, 10, 0, 0, "pipe", 0]] });
   assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),

@@ -152,6 +152,103 @@ test("resolved sliding rays are reused for long move validation", async () => {
   assert.equal(segmentQueries, 4);
 });
 
+test("ray caches survive unrelated moves but invalidate inserted, removed, and moved blockers",async()=>{
+  const game=gameWith([["0,0","queensW"],["10,0","rooksB"],["15,0","rooksB"],["2,3","bishopsB"],["0,5","rooksB"]]);
+  let queries=0;
+  game.store.firstOccupiedOnSegment=async(from,to,removed,dynamic)=>{
+    queries++;
+    const pieces=new Map([["0,0","queensW"],["10,0","rooksB"],["15,0","rooksB"],["2,3","bishopsB"],["0,5","rooksB"]]);
+    for(const key of removed)pieces.delete(key);
+    for(const [key,piece] of dynamic)pieces.set(key,piece);
+    const direction=to.map((n,i)=>Math.sign(n-from[i])),extent=Math.max(...to.map((n,i)=>Math.abs(n-from[i])));
+    let nearest=null;
+    for(const [key,piece] of pieces) {
+      const [x,y]=key.split(",").map(Number),dx=x-from[0],dy=y-from[1];
+      const distance=direction[0]?dx*direction[0]:dy*direction[1];
+      if(distance>0&&distance<extent&&dx===distance*direction[0]&&dy===distance*direction[1]
+        &&(!nearest||distance<nearest.distance))nearest={x,y,piece,distance};
+    }
+    return nearest;
+  };
+  await game.slidingRayLimits([0,0],"queensW");assert.equal(queries,8);
+  const check=async(from,to,piece,expected)=>{
+    game.turn=piece.at(-1);
+    assert.equal(game.recordedMove(from,to,piece).ok,true);
+    const before=queries,cached=await game.slidingRayLimits([0,0],"queensW");
+    assert.equal(queries-before,expected);
+    const cache=game.rayCache;game.rayCache=new Map();
+    const fresh=await game.slidingRayLimits([0,0],"queensW");game.rayCache=cache;
+    assert.deepEqual(cached,fresh,"Cached attacks must exactly match fresh occupancy queries");
+  };
+  await check([2,3],[3,4],"bishopsB",0);
+  await check([15,0],[16,0],"rooksB",0); // Behind the first east blocker.
+  await check([10,0],[9,0],"rooksB",1);
+  await check([3,4],[3,3],"bishopsB",1);
+  await check([0,5],[1,5],"rooksB",1);
+  assert.equal(game.undo(),true);assert.equal(game.rayCache.size,0);
+});
+
+test("in-flight ray work is shared and cannot cache stale geometry after a move",async()=>{
+  let release,queries=0;
+  const wait=new Promise(resolve=>release=resolve),game=gameWith([["0,0","rooksW"],["2,3","bishopsB"]]);
+  game.store.firstOccupiedOnSegment=async()=>{queries++;await wait;return null;};
+  const first=game.slidingRayLimits([0,0],"rooksW"),second=game.slidingRayLimits([0,0],"rooksW");
+  assert.equal(queries,4,"Concurrent refreshes share the same four queries");
+  game.turn="B";assert.equal(game.recordedMove([2,3],[2,0],"bishopsB").ok,true);
+  release();await Promise.all([first,second]);
+  assert.equal(game.rayCache.size,0,"Results from an older board must not enter the new cache");
+  await game.slidingRayLimits([0,0],"rooksW");assert.equal(queries,8);
+});
+
+test("bounded ray previews stop at blockers and never cache short empty rays as globally empty",async()=>{
+  const game=gameWith([["0,0","queensW"],["100,0","rooksB"],["0,3","pawnsB"]]);
+  game.store.manifest.bounds={minX:-200,maxX:200,minY:-200,maxY:200};
+  const extents=[];
+  game.store.firstOccupiedOnSegment=async(from,to)=>{
+    const extent=Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));extents.push(extent);
+    if(to[0]>0 && to[1]===0 && extent>100)return {x:100,y:0,piece:"rooksB",distance:100};
+    if(to[1]>0 && to[0]===0 && extent>3)return {x:0,y:3,piece:"pawnsB",distance:3};
+    return null;
+  };
+  const local=await game.slidingRayLimits([0,0],"queensW",{background:true,maxDistance:32});
+  assert.ok(extents.every(extent=>extent===33));
+  assert.equal(local.find(ray=>ray.dx===1 && ray.dy===0).distance,32);
+  assert.equal(local.find(ray=>ray.dx===0 && ray.dy===1).distance,3);
+  assert.equal(local.find(ray=>ray.dx===0 && ray.dy===1).capture,true);
+  assert.ok(local.every(ray=>!ray.infinite));
+  assert.equal(game.rayCache.size,1,"Only the actual nearest blocker is safe to cache globally");
+  assert.equal(await game.validatePattern("queensW",[0,0],[150,0],null),false,
+    "A short preview must not let manual moves jump a distant blocker");
+  const full=await game.slidingRayLimits([0,0],"queensW");
+  assert.equal(full.find(ray=>ray.dx===1 && ray.dy===0).distance,100);
+  const again=await game.slidingRayLimits([0,0],"queensW",{background:true,maxDistance:32});
+  const east=again.find(ray=>ray.dx===1 && ray.dy===0);
+  assert.equal(east.distance,32);assert.equal(east.capture,false);
+});
+
+test("visual ray work is cancelled by moves without blocking them or changing legality queries",async()=>{
+  for(const operation of ["recordedMove","move","undo","reset"]) {
+    let release,queries=0;
+    const wait=new Promise(resolve=>release=resolve),game=gameWith([["0,0","rooksW"],["2,3","bishopsB"]]);
+    game.store.firstOccupiedOnSegment=async(from,to,removed,dynamic,{checkpoint=null}={})=>{
+      queries++;
+      if(checkpoint){await wait;await checkpoint();}
+      return null;
+    };
+    const visual=game.slidingRayLimits([0,0],"rooksW",{background:true});
+    const rejected=assert.rejects(visual,{name:"AbortError"});
+    assert.equal(queries,4);
+    if(operation==="recordedMove")assert.equal(game.recordedMove([0,0],[1,0],"rooksW").ok,true);
+    else if(operation==="move")assert.equal((await game.move([0,0],[1,0])).ok,true);
+    else game[operation]();
+    release();await rejected;
+    assert.equal(game.rayCache.size,0,"Cancelled results must not enter the cache");
+    const before=queries;
+    await game.slidingRayLimits([0,0],"rooksW");
+    assert.equal(queries,before+4,"Foreground geometry remains available after cancellation");
+  }
+});
+
 test("the 50-move rule draws enabled machines after 100 quiet halfmoves", async () => {
   const game = gameWith([["0,0", "knightsW"], ["10,10", "knightsB"]], { fiftyMoveRule: true });
   const positions = await playKnightClock(game, 100);

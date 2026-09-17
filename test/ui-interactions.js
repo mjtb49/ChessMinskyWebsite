@@ -315,6 +315,83 @@ test("shared clipboard fallback handles both exports, denial, and a changed posi
   assert.equal(ui.copyButton.disabled,true);
 });
 
+test("landmark attack refreshes cancel obsolete work and publish only the latest position",async()=>{
+  let release,queries=0,active=0,maxActive=0,renders=0,cancelled=0;
+  const game={history:[],positionVersion:0,pieceAt:async()=>"queensW",slidingRayLimits:async(from,piece,{background,signal})=>{
+    assert.equal(background,true);
+    queries++;active++;maxActive=Math.max(maxActive,active);
+    try {
+      if(queries===1) await new Promise((resolve,reject)=>{
+        release=resolve;
+        signal.addEventListener("abort",()=>{cancelled++;reject(signal.reason);},{once:true});
+      });
+    } finally {active--;}
+    return [{dx:1,dy:0,distance:from[0]+1}];
+  }};
+  const ui=loadFunctions({store:{},game,landmarkAttackRequest:0,landmarkAttackTask:null,
+    landmarkAttackController:null,landmarkAttackGame:null,landmarkAttackVersion:-1,
+    AbortController,setTimeout,clearTimeout,moveAnimation:null,renderHold:false,lineUiBusy:false,
+    landmarkAttackRays:[],landmarkPositions:()=>[{index:0,position:[game.history.length,0]}],
+    kindOf:()=>"queen",scheduleRender:()=>renders++},["refreshLandmarkAttackRays"]);
+  const first=ui.refreshLandmarkAttackRays();
+  while(!release) await new Promise(resolve=>setImmediate(resolve));
+  game.history.push({});
+  game.positionVersion++;
+  const queued=[ui.refreshLandmarkAttackRays(),ui.refreshLandmarkAttackRays()];
+  assert.equal(queries,1,"No overlapping worker should start");
+  release();await Promise.all([first,...queued]);
+  assert.equal(queries,3,"Only the latest request computes a preview and full rays");
+  assert.equal(cancelled,1,"The obsolete query is aborted rather than drained");
+  assert.equal(maxActive,1);
+  assert.equal(renders,2,"Publish only the latest preview and its full replacement");
+  assert.deepEqual(Array.from(ui.landmarkAttackRays[0].position),[1,0]);
+  assert.equal(ui.landmarkAttackGame,game);
+  assert.equal(ui.landmarkAttackVersion,1);
+  assert.equal(ui.landmarkAttackTask,null);
+  await ui.refreshLandmarkAttackRays();
+  assert.equal(queries,5,"A finished worker must allow subsequent preview/full refreshes");
+});
+
+test("local queen rays stay visible and faster full rays don't wait for a slower queen",async()=>{
+  let release;
+  const game={history:[],positionVersion:0,pieceAt:async()=>"queensW",
+    slidingRayLimits:async(from,piece,{maxDistance=Infinity})=>{
+      if(maxDistance===32)return [{dx:1,dy:0,distance:32,infinite:false}];
+      if(from[0]===30)return [{dx:1,dy:0,distance:128,infinite:false}];
+      await new Promise(resolve=>{release=resolve;});
+      return [{dx:1,dy:0,distance:Infinity,infinite:true}];
+    }};
+  const ui=loadFunctions({store:{},game,landmarkAttackRequest:0,landmarkAttackTask:null,
+    landmarkAttackController:null,landmarkAttackGame:null,landmarkAttackVersion:-1,
+    AbortController,setTimeout,clearTimeout,moveAnimation:null,renderHold:false,lineUiBusy:false,
+    landmarkAttackRays:[],landmarkPositions:()=>[{index:0,position:[10,20]},{index:1,position:[30,40]}],
+    kindOf:()=>"queen",scheduleRender:noop},["refreshLandmarkAttackRays"]);
+  const pending=ui.refreshLandmarkAttackRays();
+  while(!release)await new Promise(resolve=>setImmediate(resolve));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ui.landmarkAttackRays[0].rays[0].distance,32);
+  assert.equal(ui.landmarkAttackRays[1].rays[0].distance,128,
+    "The faster queen should already have full rays while the first has its preview");
+  assert.equal(ui.landmarkAttackVersion,game.positionVersion);
+  assert.deepEqual(Array.from(ui.landmarkAttackRays[0].position),[10,20]);
+  release();await pending;
+  assert.equal(ui.landmarkAttackRays[0].rays[0].distance,Infinity);
+});
+
+test("landmark rays are hidden on stale boards and throughout move animations",()=>{
+  let strokes=0;
+  const game={positionVersion:4},context={save:noop,restore:noop,setLineDash:noop,
+    beginPath:noop,moveTo:noop,lineTo:noop,stroke:()=>strokes++};
+  const ui=loadFunctions({game,landmarkAttackGame:game,landmarkAttackVersion:4,
+    landmarkAttackRays:[{index:0,position:[10,20],rays:[{dx:1,dy:0,distance:1}]}],
+    moveAnimation:null,renderHold:false,lineUiBusy:false,context,camera:{scale:10},DETAIL_SCALE:1.6,
+    visibleRayRange:()=>[0,1],boardToScreen:(...point)=>point},["drawLandmarkAttacks"]);
+  ui.moveAnimation={};ui.drawLandmarkAttacks();assert.equal(strokes,0);
+  ui.moveAnimation=null;game.positionVersion++;ui.drawLandmarkAttacks();assert.equal(strokes,0);
+  ui.landmarkAttackVersion=5;ui.landmarkAttackGame={};ui.drawLandmarkAttacks();assert.equal(strokes,0);
+  ui.landmarkAttackGame=game;ui.drawLandmarkAttacks();assert.equal(strokes,1);
+});
+
 test("Key queens keep their capture squares and identities, then track restored queens after Undo",async()=>{
   for(let capturedIndex=0;capturedIndex<4;capturedIndex++) {
     const starts=[[0,0],[10,0],[20,0],[30,0]],from=starts[capturedIndex];
@@ -329,7 +406,9 @@ test("Key queens keep their capture squares and identities, then track restored 
     const cameras=[],messages=[],buttons=starts.map((_,index)=>({dataset:{landmark:String(index)}}));
     const ui=loadFunctions({store,game,machineSnapshot,landmarkButtons:buttons,selected:null,selectedGuide:null,
       clearPieceSelection:noop,desiredCamera:{scale:10},queueCamera:camera=>cameras.push(camera),
-      setStatus:(text)=>messages.push(text),landmarkAttackRequest:0,landmarkAttackRays:[],scheduleRender:noop,
+      setStatus:(text)=>messages.push(text),landmarkAttackRequest:0,landmarkAttackTask:null,landmarkAttackRays:[],scheduleRender:noop,
+      landmarkAttackController:null,landmarkAttackGame:null,landmarkAttackVersion:-1,
+      AbortController,setTimeout,clearTimeout,moveAnimation:null,renderHold:false,lineUiBusy:false,
       kindOf:piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")},
       ["landmarkTargets","landmarkPositions","isSelectedLandmark","refreshLandmarkAttackRays"]);
     const handlerStart=app.indexOf("\nlandmarkButtons.forEach((button) => {");

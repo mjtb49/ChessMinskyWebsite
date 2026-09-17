@@ -14,6 +14,9 @@ export class SparseGame {
     this.halfmoves = 0;
     this.outcome = null;
     this.rayCache = new Map();
+    this.positionVersion=0;
+    this.rayPending=new Map();
+    this.visualRayController=new AbortController();
   }
 
   async pieceAt(x, y) {
@@ -75,8 +78,34 @@ export class SparseGame {
     return true;
   }
 
-  async slidingRayLimits(from, piece = null) {
+  cancelVisualRays() {
+    this.visualRayController.abort();
+    this.visualRayController=new AbortController();
+  }
+
+  async slidingRayLimits(from, piece = null, {background=false,signal=null,maxDistance=Infinity} = {}) {
+    const version=this.positionVersion;
+    const visualSignal=this.visualRayController.signal;
+    let lastYield=performance.now();
+    const check=()=>{
+      signal?.throwIfAborted();
+      if(background) {
+        visualSignal.throwIfAborted();
+        if(version!==this.positionVersion)throw new DOMException("Position changed","AbortError");
+      }
+    };
+    const checkpoint=background ? async()=>{
+      check();
+      // Cached geometry can otherwise monopolize the event loop through a
+      // chain of resolved promises. Give moves/input a turn every few ms.
+      if(performance.now()-lastYield>=4) {
+        await new Promise(resolve=>setTimeout(resolve,0));
+        check();lastYield=performance.now();
+      }
+    } : null;
+    check();
     const movingPiece = piece ?? await this.pieceAt(...from);
+    check();
     const kind = kindOf(movingPiece);
     const directions = kind === "bishop" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
       : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
@@ -88,16 +117,36 @@ export class SparseGame {
       if (dx < 0) axisDistances.push(from[0] - bounds.minX);
       if (dy > 0) axisDistances.push(bounds.maxY - from[1]);
       if (dy < 0) axisDistances.push(from[1] - bounds.minY);
-      const extent = Math.max(1, Math.min(...axisDistances) + 2);
+      const extent = Math.min(Math.max(1, Math.min(...axisDistances) + 2),maxDistance+1);
       const to = [from[0] + dx * extent, from[1] + dy * extent];
       const cacheKey = `${from[0]},${from[1]}:${dx},${dy}`;
       const cached = this.rayCache.get(cacheKey);
-      const blocker = cached ? cached.blocker
-        : await this.store.firstOccupiedOnSegment(from, to, this.removed, this.dynamic);
-      if (!cached) this.rayCache.set(cacheKey, { blocker });
+      const pendingKey=`${version}:${cacheKey}`;
+      let blocker;
+      if(cached)blocker=cached.blocker;
+      else if(background || Number.isFinite(maxDistance)) {
+        const query=Number.isFinite(maxDistance) ? this.store.firstOccupiedOnSegment
+          : this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
+        blocker=await query.call(this.store,from,to,this.removed,this.dynamic,{checkpoint});
+        check();
+        // A found nearest blocker is globally valid. An empty short segment
+        // is NOT proof that the entire ray is empty (including for legality).
+        if(version===this.positionVersion && (blocker || !Number.isFinite(maxDistance)))
+          this.rayCache.set(cacheKey,{blocker,from:[...from],direction:[dx,dy]});
+      }
+      else {
+        if(!this.rayPending.has(pendingKey)) {
+          const query=this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
+          this.rayPending.set(pendingKey,Promise.resolve(query.call(this.store,from,to,this.removed,this.dynamic)));
+        }
+        try {blocker=await this.rayPending.get(pendingKey);}
+        finally {this.rayPending.delete(pendingKey);}
+        if(version===this.positionVersion)this.rayCache.set(cacheKey,{blocker,from:[...from],direction:[dx,dy]});
+      }
       const friendly = blocker && colorOf(blocker.piece) === colorOf(movingPiece);
-      return { dx, dy, distance: blocker ? blocker.distance - (friendly ? 1 : 0) : Infinity,
-        capture: Boolean(blocker && !friendly), infinite: !blocker };
+      return { dx, dy, distance: Math.min(maxDistance,blocker ? blocker.distance - (friendly ? 1 : 0) : Infinity),
+        capture: Boolean(blocker && !friendly && blocker.distance<=maxDistance),
+        infinite: !blocker && !Number.isFinite(maxDistance) };
     }));
   }
 
@@ -109,6 +158,21 @@ export class SparseGame {
     if (this.dynamic.has(toKey)) this.dynamic.delete(toKey);
     else if (captured) this.removed.add(toKey);
     this.dynamic.set(toKey, piece);
+  }
+
+  invalidateRays(from,to) {
+    this.positionVersion++;
+    // A changed square behind the first blocker cannot change this ray.
+    // Origins and changed squares at/before the blocker must be recomputed.
+    for(const [key,ray] of this.rayCache) {
+      const affected=!ray.from || [from,to].some(point=>{
+        const dx=point[0]-ray.from[0],dy=point[1]-ray.from[1];
+        const distance=ray.direction[0] ? dx*ray.direction[0] : dy*ray.direction[1];
+        return distance>=0 && dx===distance*ray.direction[0] && dy===distance*ray.direction[1]
+          && (!ray.blocker || distance<=ray.blocker.distance);
+      });
+      if(affected)this.rayCache.delete(key);
+    }
   }
 
   async legalMovesInBounds(from, bounds, { analysis = false } = {}) {
@@ -168,6 +232,7 @@ export class SparseGame {
   }
 
   async move(from, to) {
+    this.cancelVisualRays();
     if (this.outcome) {
       const message = this.outcome.reason === "king-capture"
         ? `The game is over: ${this.outcome.winner === "W" ? "White" : "Black"} captured the king.`
@@ -188,6 +253,7 @@ export class SparseGame {
   // Playback-only fast path: trust authored actor/capture metadata, never query
   // occupancy or scan a move's path. Manual moves always use move() above.
   recordedMove(from,to,piece,captured=null) {
+    this.cancelVisualRays();
     if(this.outcome)return {ok:false,gameOver:true,message:"The game has already ended."};
     if(!from?.every(Number.isSafeInteger) || !to?.every(Number.isSafeInteger) || from.length!==2 || to.length!==2)
       return {ok:false,message:"Recorded coordinates must be exact integers."};
@@ -213,7 +279,7 @@ export class SparseGame {
     } else if (this.store.manifest.fiftyMoveRule === true && this.halfmoves >= 100) {
       this.outcome = { result: "draw", reason: "fifty-move" };
     }
-    this.rayCache.clear();
+    this.invalidateRays(from,to);
     if (this.outcome?.reason === "king-capture") {
       return { ok: true, win: true, winner: movingColor, gameOver: true,
         message: `${movingColor === "W" ? "White" : "Black"} wins by king capture.` };
@@ -225,14 +291,18 @@ export class SparseGame {
   }
 
   undo() {
+    this.cancelVisualRays();
     const move = this.history.pop();
     if (!move) return false;
     this.restore(move.before);
+    this.positionVersion++;
     this.rayCache.clear();
     return true;
   }
 
   reset() {
+    this.cancelVisualRays();
+    this.positionVersion++;
     this.removed.clear();
     this.dynamic.clear();
     this.history = [];

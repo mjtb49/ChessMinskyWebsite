@@ -134,7 +134,8 @@ export class PositionStore {
     return this.generatedPieceLoci;
   }
 
-  async firstOccupiedOnSegment(from, to, removed = new Set(), dynamic = new Map()) {
+  async firstOccupiedOnSegment(from, to, removed = new Set(), dynamic = new Map(), {checkpoint=null} = {}) {
+    if(checkpoint)await checkpoint();
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
     const distance = Math.max(Math.abs(dx), Math.abs(dy));
@@ -143,6 +144,7 @@ export class PositionStore {
 
     const quickDistance = Math.min(distance - 1, 8);
     for (let step = 1; step <= quickDistance; step += 1) {
+      if(checkpoint)await checkpoint();
       const x = from[0] + step * direction[0];
       const y = from[1] + step * direction[1];
       const key = keyOf(x, y);
@@ -172,16 +174,20 @@ export class PositionStore {
     const keys = this.segmentChunkKeys(from, direction, distance);
     const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key)));
     const components = componentGroups.flat();
+    let scanned=0;
     for (const component of components) {
+      if(checkpoint && scanned++%64===0)await checkpoint();
       const template = this.templates[component[1]];
       if (!rayIntersectsBox(from, direction, distance, component[2], component[3],
         component[2] + template.width - 1, component[3] + template.height - 1)) continue;
       for (const [pieceX, pieceY, piece] of template.pieces) {
+        if(checkpoint && scanned++%128===0)await checkpoint();
         consider(component[2] + pieceX, component[3] + pieceY, piece);
       }
     }
 
     for (const locus of this.makeGeneratedPieceLoci()) {
+      if(checkpoint && scanned++%128===0)await checkpoint();
       const crossing = lineIntersection(from, direction, locus.start, locus.direction);
       if (crossing) {
         const [candidateDistance, lineDistance] = crossing;
@@ -202,6 +208,7 @@ export class PositionStore {
       let start = Math.max(1, Math.min(locusStartDistance, locusEndDistance));
       const end = Math.min(distance - 1, Math.max(locusStartDistance, locusEndDistance));
       while (start <= end && (!nearest || start < nearest.distance)) {
+        if(checkpoint && scanned++%128===0)await checkpoint();
         const x = from[0] + start * direction[0];
         const y = from[1] + start * direction[1];
         const lineDistance = distanceOnRay(locus.start, locus.direction, x, y);
@@ -213,8 +220,23 @@ export class PositionStore {
         start += 1;
       }
     }
+    if(checkpoint)await checkpoint();
     this.evict(new Set(this.originChunkKeys({ minX: to[0] - 4, maxX: to[0] + 4, minY: to[1] - 4, maxY: to[1] + 4 })));
     return nearest;
+  }
+
+  async firstOccupiedOnRay(from, to, removed = new Set(), dynamic = new Map(), options = {}) {
+    const distance=Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));
+    const direction=[Math.sign(to[0]-from[0]),Math.sign(to[1]-from[1])];
+    // Most gadget rays hit a nearby wall/pawn. Don't fetch every distant
+    // crossed chunk merely to discover that the first blocker was local.
+    let extent=Math.min(distance,32);
+    while(extent>1) {
+      const blocker=await this.firstOccupiedOnSegment(from,from.map((n,i)=>n+extent*direction[i]),removed,dynamic,options);
+      if(blocker || extent===distance)return blocker;
+      extent=Math.min(distance,extent*8);
+    }
+    return null;
   }
 
   chunkKey(x, y) {

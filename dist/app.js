@@ -172,6 +172,12 @@ let legalMoves = [];
 let legalRays = [];
 let landmarkAttackRays = [];
 let landmarkAttackRequest = 0;
+let landmarkAttackTask=null;
+let landmarkAttackController=null;
+let landmarkAttackGame=null;
+let landmarkAttackVersion=-1;
+let programManifest=null;
+let programActiveItem=null;
 let legalRequest = 0;
 let boardClickRequest = 0;
 let longRayRequest = 0;
@@ -1023,29 +1029,61 @@ function drawLandmarks() {
 }
 
 async function refreshLandmarkAttackRays() {
-  const request = ++landmarkAttackRequest;
-  if (!store || !game) {
-    landmarkAttackRays = [];
-    return;
+  const request=++landmarkAttackRequest;
+  landmarkAttackController?.abort();
+  const controller=new AbortController(),signal=controller.signal;
+  landmarkAttackController=controller;
+  // Decoration is expendable: wait for a quiet board and cancel, rather than
+  // queueing obsolete ray work behind moves or drawing an old queen's origin.
+  const task=(async()=>{
+    do {
+      await new Promise(resolve=>{
+        const finish=()=>{signal.removeEventListener("abort",cancel);resolve();};
+        const timer=setTimeout(finish,120);
+        const cancel=()=>{clearTimeout(timer);finish();};
+        signal.addEventListener("abort",cancel,{once:true});
+      });
+      signal.throwIfAborted();
+    } while(moveAnimation || renderHold || lineUiBusy);
+    if(store && game) {
+      const currentGame=game,version=game.positionVersion,tail=game.history.at(-1);
+      const current=()=>!signal.aborted && request===landmarkAttackRequest && currentGame===game
+        && version===game.positionVersion && tail===game.history.at(-1);
+      const attacks=(await Promise.all(landmarkPositions().map(async landmark=>{
+        const piece=await currentGame.pieceAt(...landmark.position);
+        signal.throwIfAborted();
+        if(kindOf(piece)!=="queen")return null;
+        const rays=await currentGame.slidingRayLimits(landmark.position,piece,{background:true,signal,maxDistance:32});
+        return {...landmark,piece,rays:rays.filter(ray=>ray.distance>0)};
+      }))).filter(Boolean);
+      signal.throwIfAborted();
+      if(!current())return;
+      landmarkAttackGame=currentGame;landmarkAttackVersion=version;
+      landmarkAttackRays=attacks;scheduleRender();
+      // Keep the verified local preview while longer searches run. Promote
+      // each queen independently, so one distant/open ray delays no others.
+      await Promise.all(attacks.map(async attack=>{
+        const rays=await currentGame.slidingRayLimits(attack.position,attack.piece,{background:true,signal});
+        if(!current())return;
+        landmarkAttackRays=landmarkAttackRays.map(previous=>previous.index===attack.index
+          ? {...attack,rays:rays.filter(ray=>ray.distance>0)} : previous);
+        scheduleRender();
+      }));
+    }
+  })();
+  landmarkAttackTask=task;
+  try {await task;}
+  catch(error) {if(error.name!=="AbortError")throw error;}
+  finally {
+    if(landmarkAttackController===controller) {
+      landmarkAttackController=null;landmarkAttackTask=null;
+    }
   }
-  const landmarks = landmarkPositions();
-  const attacks = (
-    await Promise.all(
-      landmarks.map(async (landmark) => {
-        const piece = await game.pieceAt(...landmark.position);
-        if (kindOf(piece) !== "queen") return null;
-        const rays = await game.slidingRayLimits(landmark.position, piece);
-        return { ...landmark, rays: rays.filter((ray) => ray.distance > 0) };
-      }),
-    )
-  ).filter(Boolean);
-  if (request !== landmarkAttackRequest) return;
-  landmarkAttackRays = attacks;
-  scheduleRender();
 }
 
 function drawLandmarkAttacks() {
-  if (!landmarkAttackRays.length) return;
+  if (!landmarkAttackRays.length || moveAnimation || renderHold || lineUiBusy
+    || landmarkAttackGame!==game || landmarkAttackVersion!==game.positionVersion) return;
   const colors = [
     "rgba(127,166,80,.52)",
     "rgba(231,165,55,.42)",
@@ -1425,7 +1463,9 @@ async function resolveLongRays() {
     !["bishop", "rook", "queen"].includes(kindOf(selectedPiece))
   )
     return;
-  const rays = await game.slidingRayLimits(source, selectedPiece);
+  let rays;
+  try {rays=await game.slidingRayLimits(source,selectedPiece,{background:true});}
+  catch(error) {if(error.name==="AbortError")return;throw error;}
   if (
     request !== longRayRequest ||
     !selected ||
@@ -2257,29 +2297,36 @@ function updateMachineUi() {
       : `Last value on R${index + 1}: ${snapshot.registers[index]?.toLocaleString() ?? "unknown"}`;
   });
 
-  const visibleStates = programStates(manifest);
-  programPosition.textContent = `${manifest.states.length.toLocaleString()} state${manifest.states.length === 1 ? "" : "s"}`;
-  const fragment = document.createDocumentFragment();
-  for (const state of visibleStates) {
-    const item = document.createElement("li");
-    item.classList.toggle(
-      "active",
-      !offLine && state[0] === snapshot.stateIndex,
-    );
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.state = state[0];
-    button.title = `Locate state ${stateLabel(manifest, state[0])} (Z${state[1]} on board)`;
-    const name = document.createElement("b");
-    name.textContent = stateLabel(manifest, state[0]);
-    const instruction = document.createElement("span");
-    instruction.textContent = instructionText(manifest, state[6]);
-    button.append(name, instruction);
-    item.append(button);
-    fragment.append(item);
+  if (programManifest !== manifest) {
+    const visibleStates = programStates(manifest);
+    programPosition.textContent = `${manifest.states.length.toLocaleString()} state${manifest.states.length === 1 ? "" : "s"}`;
+    const fragment = document.createDocumentFragment();
+    for (const state of visibleStates) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.state = state[0];
+      button.title = `Locate state ${stateLabel(manifest, state[0])} (Z${state[1]} on board)`;
+      const name = document.createElement("b");
+      name.textContent = stateLabel(manifest, state[0]);
+      const instruction = document.createElement("span");
+      instruction.textContent = instructionText(manifest, state[6]);
+      button.append(name, instruction);
+      item.append(button);
+      fragment.append(item);
+    }
+    programList.replaceChildren(fragment);
+    programManifest = manifest;
+    programActiveItem = null;
   }
-  programList.replaceChildren(fragment);
-  programList.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+  const activeItem = offLine || snapshot.stateIndex == null ? null
+    : programList.querySelector(`button[data-state="${snapshot.stateIndex}"]`)?.parentElement;
+  if (activeItem !== programActiveItem) {
+    programActiveItem?.classList.remove("active");
+    activeItem?.classList.add("active");
+    activeItem?.scrollIntoView({block: "nearest"});
+    programActiveItem = activeItem;
+  }
 }
 
 function updateGameUi(message = null) {
