@@ -293,7 +293,14 @@ export async function createPieceLibrary(loadJson) {
   library.WHITE_QUEEN = await load("Single Pieces/White Queen.txt");
   library.BLACK_QUEEN = await load("Single Pieces/Black Queen.txt");
   library.FIFTY_MOVE_RULE = (await load("Transitions/50-Move-Rule Gate .txt")).color("yellow");
-  library.NO_FIFTY_MOVE_RULE = await load("Transitions/Transition Exit Pipe.txt");
+  library.BISHOP_LOCK = await load("Transitions/Bishop Lock.txt");
   library.FIFTY_MOVE_RULE_START = (await load("Transitions/50-Move-Rule Gate-START.txt")).color("orange");
+  if (library.FIFTY_MOVE_RULE_START.mark === null) {
+    // The START variant identifies its active queen even without a center flag.
+    const starts = [...library.FIFTY_MOVE_RULE_START.pieces].filter(([point, piece]) =>
+      piece === "queensW" && library.FIFTY_MOVE_RULE.pieces.get(point) !== "queensW");
+    assert(starts.length === 1, "Expected one starting queen in the 50-move START gate");
+    library.FIFTY_MOVE_RULE_START.markPoint(...parseCoord(starts[0][0]));
+  }
   return Object.freeze(library);
 }

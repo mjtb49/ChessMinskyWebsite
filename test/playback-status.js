@@ -84,7 +84,7 @@ test("both 50-move gate squares remain on the line",async()=>{
 
 test("WHITE return moves to unauthored entry squares stop recorded playback",async()=>{
   for(const binding of componentLineBindings.filter(b=>b.id.startsWith("transition-arrive-white-repeat-"))) {
-    for(const local of [[8,22],[10,22]]) {
+    for(const local of [[8,14],[10,14]]) {
       const {game,playback}=await createGateDemo(templates,binding);
       const destination=local.map((value,axis)=>value+playback.instance.origin[axis]);
       assert.equal((await game.move(playback.choices[0].from,destination)).ok,true);

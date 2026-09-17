@@ -91,10 +91,10 @@ function transitionTurn(right, merger = false) {
 function transitionDeparture(right) {
   const line = localLine(`transition-departure-${right?"right":"left"}`,
     `Leave state · ${right?"right":"left"}-going transition`,
-    { minX: 0, maxX: right?43:31, minY: 0, maxY: right?80:81 },
-    { "1": [22,37], "2": [22,57], alpha: [20,39], beta: [22,41] },
+    { minX: 0, maxX: right?43:33, minY: 0, maxY: right?54:55 },
+    { "1": [22,11], "2": [22,31], alpha: [20,13], beta: [22,15] },
     queen, gateMoves, "below", "The bishop is restored. White leaves along the upward diagonal towards the next state. This non-WHITE variant has no repeat-state choice.", [22,0]);
-  line.blocks = { component: { minX: 14,maxX: 28,minY: 30,maxY: 61 } };
+  line.blocks = { component: { minX: 14,maxX: 28,minY: 4,maxY: 35 } };
   line.labels = { "2": "2′" };
   line.source = "Draft Section 2.8, Figures 22, C10 and C11";
   return line;
@@ -103,9 +103,9 @@ function transitionDeparture(right) {
 function transitionArrival(right) {
   const line = localLine(`transition-arrival-${right?"right":"left"}`,
     `Enter state · arriving from ${right?"right":"left"}`,
-    { minX: 0,maxX: 43,minY: 0,maxY: 37 },
-    { "1": [right?31:13,22], "2": [22,22], alpha: [right?30:14,20], beta: [right?28:16,22] }, queen, gateMoves, "above",
-    "The bishop is restored. White can continue down through the open bishop lock into the destination state. Its current-state indicator changes only upon entering that state, not here in the transition area.", right?[43,34]:[0,35]);
+    { minX: 0,maxX: 43,minY: 0,maxY: 29 },
+    { "1": [right?31:13,14], "2": [22,14], alpha: [right?30:14,12], beta: [right?28:16,14] }, queen, gateMoves, "above",
+    "The bishop is restored. White can continue down through the open bishop lock into the destination state. Its current-state indicator changes only upon entering that state, not here in the transition area.", right?[43,26]:[0,27]);
   line.approachDirection = [right?-1:1,-1];
   line.source = "Draft Section 2.8, Figure 23 and Figure C12";
   return line;
@@ -119,8 +119,8 @@ export const transitionArriveRight = transitionArrival(true), transitionArriveLe
 function whiteDeparture(right) {
   const base=transitionDeparture(right);
   const line={...base,id:`transition-white-departure-${right?"right":"left"}`,title:"WHITE input · repeat or continue",
-    bounds:{minX:0,maxX:43,minY:0,maxY:right?80:81},
-    squares:{...base.squares,repeat:[22,49],"3":[39,49],"4":[39,66],gamma:[31,56],delta:[39,64]},
+    bounds:{minX:0,maxX:43,minY:0,maxY:right?54:55},
+    squares:{...base.squares,repeat:[22,23],"3":[39,23],"4":[39,40],gamma:[31,30],delta:[39,38]},
     actors:{...queen,repeatBishop:{piece:"bishopsB",start:"delta"}},nodes:structuredClone(base.nodes)};
   line.nodes["step-2"].edges=[
     {...line.nodes["step-2"].edges[0],id:"white-continue",branch:"continue",text:"Finish WHITE input and leave for the next state."},
@@ -133,16 +133,16 @@ function whiteDeparture(right) {
   line.nodes["repeat-delta"]={edges:[{id:"repeat-delta",actor:"repeatBishop",to:"delta",next:"repeat-complete",block:"corridor",text:"Black restores the corridor bishop. Continue horizontally to the same state's entrance."}]};
   line.nodes.complete.text="The bishop is restored. White has chosen to finish this input and can continue along the upward diagonal toward the next state.";
   line.nodes["repeat-complete"]={edges:[],text:"Both bishops are restored. White has chosen another increment and can return along the horizontal corridor to the same state; that increment has not happened yet."};
-  line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:45,maxY:71}};
+  line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:19,maxY:45}};
   line.labels={...base.labels,repeat:"2"};
   line.sequenceLength=null;
   return line;
 }
 
-const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",demoQueenStart:[0,22],nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
+const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",demoQueenStart:[0,14],nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
 
-const fiftySquares = { "1":[4,33], "2":[22,33], "3":[22,21], "4":[18,21], "4′":[12,21], "5":[4,21],
-  alpha:[8,29], beta:[12,33], gamma:[30,25], delta:[24,19], epsilon:[14,17], zeta:[10,21] };
+const fiftySquares = { "1":[4,27], "2":[22,27], "3":[22,15], "4":[18,15], "4′":[12,15], "5":[4,15],
+  alpha:[8,23], beta:[12,27], gamma:[30,19], delta:[24,13], epsilon:[14,11], zeta:[10,15] };
 const fiftyTail = [
   ["stateQueen","2","Cross the upper gate, threatening the next critical pawn."],
   ["upperBishop","beta","Restore the upper bishop to β."],
@@ -155,11 +155,11 @@ const fiftyTail = [
 ];
 const fiftyActors = { stateQueen:queen.stateQueen, upperBishop:{piece:"bishopsB",start:"beta"},
   rightBishop:{piece:"bishopsB",start:"delta"}, lowerBishop:{piece:"bishopsB",start:"zeta"} };
-export const fiftyGate = localLine("fifty-gate","50-move-rule component",{minX:0,maxX:32,minY:0,maxY:43}, fiftySquares,
+export const fiftyGate = localLine("fifty-gate","50-move-rule component",{minX:0,maxX:32,minY:0,maxY:37}, fiftySquares,
   {...fiftyActors,clockPawn:{piece:"pawnsW",external:true}},
   [["stateQueen","1","Enter the 50-move-rule component."],["upperBishop","alpha","Black defends with Bα."],
     ["clockPawn",{offset:[0,1]},"Advance the outside white pawn exactly one square, resetting the 50-move clock."],
-    ["rightBishop","gamma","Black defends with Bγ."],...fiftyTail],"above","The clock is reset and every local bishop is restored. Continue into the state.",[4,43]);
+    ["rightBishop","gamma","Black defends with Bγ."],...fiftyTail],"above","The clock is reset and every local bishop is restored. Continue into the state.",[4,37]);
 export const fiftyStart = localLine("fifty-start","50-move-rule component · initial position",fiftyGate.bounds,fiftySquares,
   {...fiftyActors,upperBishop:{piece:"bishopsB",start:"alpha"},rightBishop:{piece:"bishopsB",start:"gamma"}},
   fiftyTail,"below","The initial gate is complete. Continue into the starting state; later visits use the full gate including the outside pawn move.");
@@ -199,8 +199,8 @@ export const componentLineBindings = [
     ["transition-arrive-both-left","Transition Exit.txt","Enter state · two-sided block, from left",transitionArriveLeft],
     ["transition-arrive-both-right","Transition Exit.txt","Enter state · two-sided block, from right",transitionArriveRight],
   ].map(([id,source,label,line])=>({id,source:`Transitions/${source}`,offset:[0,0],label,
-    line: source === "Transition Exit-L.txt" ? {...line,bounds:{...line.bounds,maxX:24}}
-      : source === "Transition Exit-R.txt" ? {...line,bounds:{...line.bounds,maxY:36}} : line})),
+    line: source === "Transition Exit-L.txt" ? {...line,bounds:{...line.bounds,maxX:23}}
+      : source === "Transition Exit-R.txt" ? {...line,bounds:{...line.bounds,maxY:28}} : line})),
   ...[true,false].map(right=>({id:`transition-depart-white-${right?"right":"left"}`,source:`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`,offset:[0,0],label:"WHITE departure · repeat or continue",line:whiteDeparture(right)})),
   ...["Transition Exit","Transition Exit-R","Transition Exit-L","Transition Exit-START"].flatMap(source=>{
     const repeat={id:`transition-arrive-white-repeat-${source}`,source:`Transitions/${source} with White Input.txt`,offset:[0,0],label:"WHITE repeat · enter same state",line:whiteRepeatArrival};

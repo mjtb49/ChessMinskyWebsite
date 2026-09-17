@@ -13,12 +13,12 @@ const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const pieces = await loadPieceLibrary();
 
 const exactCases = [
-  ["Simple INC", "small_example_inc", true, { parts: 4813, pieces: 63169, width: 550, height: 1227 }],
-  ["Simple JZDEC", "small_example_dec", true, { parts: 8314, pieces: 98908, width: 1554, height: 1650 }],
-  ["Simple BLACK_IO", "small_example_black_io", true, { parts: 3060, pieces: 45622, width: 514, height: 1118 }],
-  ["Simple WHITE_IO", "small_example_white_io", true, { parts: 4815, pieces: 63928, width: 550, height: 1227 }],
-  ["Nice machine", "nice_machine", false, { parts: 43811, pieces: 292296, width: 2824, height: 3296 }],
-  ["Nice machine small", "nice_machine_small", false, { parts: 27802, pieces: 215995, width: 2384, height: 2746 }],
+  ["Simple INC", "small_example_inc", true, { parts: 4890, pieces: 63644, width: 550, height: 1249 }],
+  ["Simple JZDEC", "small_example_dec", true, { parts: 8422, pieces: 99483, width: 1554, height: 1672 }],
+  ["Simple BLACK_IO", "small_example_black_io", true, { parts: 3137, pieces: 46097, width: 514, height: 1140 }],
+  ["Simple WHITE_IO", "small_example_white_io", true, { parts: 4892, pieces: 64414, width: 550, height: 1249 }],
+  ["Nice machine", "nice_machine", false, { parts: 44026, pieces: 292862, width: 2824, height: 3296 }],
+  ["Nice machine small", "nice_machine_small", false, { parts: 27974, pieces: 216458, width: 2384, height: 2746 }],
 ];
 
 for (const [machineName, outputName, fiftyMoveRule, expected] of exactCases) {
@@ -32,9 +32,9 @@ for (const [machineName, outputName, fiftyMoveRule, expected] of exactCases) {
 }
 
 const countCases = [
-  ["Collatz true", true, { pieces: 1792779, width: 8808, height: 10249 }],
-  ["Collatz false", false, { pieces: 2676337, width: 11360, height: 13262 }],
-  ["Number game", false, { pieces: 997934, width: 6432, height: 7344 }],
+  ["Collatz true", true, { pieces: 1795634, width: 8808, height: 10271 }],
+  ["Collatz false", false, { pieces: 2678436, width: 11360, height: 13262 }],
+  ["Number game", false, { pieces: 999088, width: 6432, height: 7344 }],
 ];
 
 for (const [machineName, fiftyMoveRule, expected] of countCases) {
@@ -60,9 +60,9 @@ if (process.argv.includes("--full")) {
   });
   assert.deepEqual(
     (({ pieces: pieceCount, width, height }) => ({ pieces: pieceCount, width, height }))(universalBuilder.summary()),
-    { pieces: 1321495846, width: 289440, height: 332483 },
+    { pieces: 1321579137, width: 289440, height: 332505 },
   );
-  console.log("count utm: 1321495846, 289440 x 332483");
+  console.log("count utm: 1321579137, 289440 x 332505");
 
   const simulator = await loadMachine(path.join(ROOT, "data", "machines", "Halting game simulator.json"));
   const simulatorBuilder = new StateMachineBuilder(simulator.makeChessCompatibleMRegisters(), pieces, quiet).build({
@@ -71,9 +71,9 @@ if (process.argv.includes("--full")) {
   });
   assert.deepEqual(
     (({ pieces: pieceCount, width, height }) => ({ pieces: pieceCount, width, height }))(simulatorBuilder.summary()),
-    { pieces: 2105142362, width: 366192, height: 431792 },
+    { pieces: 2105250752, width: 366192, height: 431814 },
   );
-  console.log("count game_simulator: 2105142362, 366192 x 431792");
+  console.log("count game_simulator: 2105250752, 366192 x 431814");
 }
 
 console.log("Verification passed.");

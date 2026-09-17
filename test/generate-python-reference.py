@@ -1,5 +1,7 @@
-"""Generate non-SVG fixtures with the original code, without its drawing dependencies."""
+"""Generate non-SVG fixtures with the Python builder and current component templates."""
 
+import argparse
+import os
 import pathlib
 import sys
 import types
@@ -30,8 +32,21 @@ sympy = types.ModuleType("sympy")
 sympy.prime = prime
 sys.modules["sympy"] = sympy
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+WORKSPACE = pathlib.Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument(
+    "--source-root",
+    type=pathlib.Path,
+    default=WORKSPACE.parent,
+    help="Directory containing MachineBuilder.py and Minsky Machines (default: parent of this checkout)",
+)
+ROOT = parser.parse_args().source_root.resolve()
+if not (ROOT / "MachineBuilder.py").is_file():
+    parser.error("MachineBuilder.py was not found; pass --source-root pointing to the Python checkout")
 sys.path.insert(0, str(ROOT))
+
+# Both implementations must use this checkout's current component templates.
+os.environ["MINSKY_COMPONENT_ROOT"] = str(WORKSPACE / "data" / "components")
 
 from MachineBuilder import PipeMode, StateMachineBuilder  # noqa: E402
 from MinskyMachine import MinskyMachine  # noqa: E402
@@ -58,8 +73,6 @@ def main():
     ]
     previous = pathlib.Path.cwd()
     try:
-        # Template paths in the legacy modules are relative to the project root.
-        import os
         os.chdir(ROOT)
         for machine_name, output_name, fifty_move_rule in cases:
             builder = StateMachineBuilder(load_machine(machine_name))

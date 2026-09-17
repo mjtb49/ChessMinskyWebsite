@@ -60,7 +60,6 @@ export function componentDisplayName(source = "component") {
   return source.split("/").at(-1).replace(/\.txt$/i, "")
     .replace(/^Transition Exit(?:-[LR]|-START)?(?: with White Input)?$/i, "state entry")
     .replace(/^Transition Entrance(?:-[LR])?(?: with White Input)?$/i, "state exit")
-    .replace(/^Transition Exit Pipe$/i, "state entry pipe")
     .replace(/^Transition /i, "")
     .replace(/^Diagonal /i, "")
     .replace(/Merger/i, "merge")

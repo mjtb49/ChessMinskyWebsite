@@ -318,6 +318,57 @@ export class StateMachineBuilder {
   }
 
   addTransitionDoors(transitionEntrances, transitionExits) {
+    // All doors share two elevations. Derive their offset from the horizontal
+    // White-input corridor so the shortened templates still meet exactly.
+    const whiteEntrance = this.p.TRANSITION_ENTRANCES_WHITE_IO.get(true);
+    const whiteExit = this.p.TRANSITION_EXITS_WHITE_IO.get(3);
+    const horizontalHeight = whiteEntrance.getPath("pathExit", E)[1][1]
+      - whiteEntrance.getPath("pathEntrance", N)[1][1];
+    const exitOffset = horizontalHeight - (whiteExit.getPath("pathEntrance", E)[1][1]
+      - whiteExit.getPath("pathExit", S)[1][1]);
+    const lockPorts = this.p.BISHOP_LOCK.paths.get("path").get(directionKey(N));
+    assert(lockPorts.length === 2 && lockPorts[0][0] === lockPorts[1][0], "Expected two vertical Bishop Lock ports");
+    const northIndex = lockPorts[0][1] > lockPorts[1][1] ? 0 : 1;
+    const southIndex = 1 - northIndex;
+    const lockHeight = lockPorts[northIndex][1] - lockPorts[southIndex][1] + 1;
+    const gateHeight = Math.max(...[this.p.FIFTY_MOVE_RULE, this.p.FIFTY_MOVE_RULE_START].map((type) =>
+      type.getPath("pathEntrance", S)[1][1] - type.getPath("pathExit", S)[1][1] + 1));
+    const exitHeight = this.fiftyMoveRule ? 2 * lockHeight + gateHeight : lockHeight;
+    const corridorClearance = this.states.some(([type]) => type === State.WHITE_IO)
+      ? this.p.TRANSITION_HORIZONTAL_WHITE_IO.getPath("pathEntrance", E)[1][1] - horizontalHeight : 0;
+    const entranceY = Math.max(...[...this.topBlocks.values()].map((top) => top.maxY))
+      + Math.max(lockHeight, exitHeight - exitOffset, corridorClearance);
+
+    const addLock = (part, pathType, direction, metadata) => {
+      const [x, y] = part.getPath(pathType, direction)[1];
+      const lock = this.p.BISHOP_LOCK.makeWithPathAtPoint(x, y - 1, "path", N, northIndex);
+      this.addPiece(lock, false, metadata);
+      return lock.getPath("path", N, southIndex)[1];
+    };
+    const addDoor = (index, type, direction, pathIndex, connections = null) => {
+      const upward = direction === N;
+      const pathType = upward ? "pathEntrance" : "pathExit";
+      const top = this.topBlocks.get(index);
+      const topPort = top.getPath(upward ? "pathExit" : "pathEntrance", direction, pathIndex)[1];
+      const metadata = { states: [index], ...(connections ? { connections } : {}) };
+      const door = type.makeWithPathAtPoint(topPort[0], entranceY + (upward ? 0 : exitOffset), pathType, direction);
+      this.addPiece(door, false, metadata);
+      let southPort = addLock(door, pathType, direction, metadata);
+      if (!upward && this.fiftyMoveRule) {
+        const gateType = index === this.startIndex ? this.p.FIFTY_MOVE_RULE_START : this.p.FIFTY_MOVE_RULE;
+        const gate = gateType.makeWithPathAtPoint(southPort[0], southPort[1] - 1, "pathEntrance", S);
+        this.addPiece(gate, false, { states: [index] });
+        if (index === this.startIndex) this.whiteQueenStartPos = gate.getMark();
+        southPort = addLock(gate, "pathExit", S, { states: [index] });
+      }
+      assert(southPort[0] === topPort[0] && southPort[1] > topPort[1], "Bishop Lock overlaps its state top");
+      // Use the same finite rays as every other vertical pipe. COUNT builds and
+      // browser queries never need to allocate the repeated pipe quanta.
+      if (southPort[1] > topPort[1] + 1) {
+        this.addStatePipes(index, upward ? segment(topPort, southPort) : segment(southPort, topPort));
+      }
+      return door;
+    };
     const exitTypes = new Array(this.states.length).fill(0);
     for (let index = 0; index < this.states.length; index += 1) {
       const state = this.states[index];
@@ -341,25 +392,13 @@ export class StateMachineBuilder {
     }
 
     for (let index = 0; index < this.states.length; index += 1) {
-      const top = this.topBlocks.get(index);
-      let exitPipe;
-      if (this.fiftyMoveRule) {
-        if (index === this.startIndex) {
-          exitPipe = top.attachToPath(this.p.FIFTY_MOVE_RULE_START, "pathEntrance", S);
-          this.whiteQueenStartPos = exitPipe.getMark();
-        } else exitPipe = top.attachToPath(this.p.FIFTY_MOVE_RULE, "pathEntrance", S);
-      } else exitPipe = top.attachToPath(this.p.NO_FIFTY_MOVE_RULE, "pathEntrance", S);
-      this.addPiece(exitPipe, false, { states: [index] });
-
       const state = this.states[index];
       let output;
       switch (state[0]) {
         case State.WHITE_IO: {
           const next = state[2][0];
-          output = exitPipe.attachToPath(this.p.TRANSITION_EXITS_WHITE_IO.get(exitTypes[index]), "pathEntrance", S);
-          const input = top.attachToPath(this.p.TRANSITION_ENTRANCES_WHITE_IO.get(next >= index), "pathExit", N);
-          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
-          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
+          output = addDoor(index, this.p.TRANSITION_EXITS_WHITE_IO.get(exitTypes[index]), S, null, [[index, next]]);
+          const input = addDoor(index, this.p.TRANSITION_ENTRANCES_WHITE_IO.get(next >= index), N, null, [[index, next]]);
           const h1 = input.attachToPath(this.p.TRANSITION_HORIZONTAL_WHITE_IO, "pathExit", E);
           const h2 = h1.attachToPath(this.p.TRANSITION_HORIZONTAL_WHITE_IO, "pathExit", E);
           this.addPiece(h1, false, { states: [index] }); this.addPiece(h2, false, { states: [index] });
@@ -368,40 +407,32 @@ export class StateMachineBuilder {
           break;
         }
         case State.HALT:
-          output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
-          this.addPiece(output, false, { states: [index] });
+          output = addDoor(index, this.p.TRANSITION_EXITS.get(exitTypes[index]), S, null);
           transitionEntrances.push([]);
           transitionExits.push(output);
           break;
         case State.JZ_DEC: {
           const ifZero = state[2][0];
           const otherwise = state[3][0];
-          output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
-          const input2 = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(otherwise >= index), "pathExit", N, 0);
-          const input1 = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(ifZero > index), "pathExit", N, 1);
-          this.addPiece(output, false, { states: [index], connections: [[index, ifZero], [index, otherwise]] });
-          this.addPiece(input1, false, { states: [index], connections: [[index, ifZero]] });
-          this.addPiece(input2, false, { states: [index], connections: [[index, otherwise]] });
+          output = addDoor(index, this.p.TRANSITION_EXITS.get(exitTypes[index]), S, null, [[index, ifZero], [index, otherwise]]);
+          const input1 = addDoor(index, this.p.TRANSITION_ENTRANCES.get(ifZero > index), N, 1, [[index, ifZero]]);
+          const input2 = addDoor(index, this.p.TRANSITION_ENTRANCES.get(otherwise >= index), N, 0, [[index, otherwise]]);
           transitionEntrances.push([[input1, ifZero, ifZero > index], [input2, otherwise, otherwise >= index]]);
           transitionExits.push(output);
           break;
         }
         case State.INC: {
           const next = state[2][0];
-          output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
-          const input = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(next >= index), "pathExit", N);
-          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
-          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
+          output = addDoor(index, this.p.TRANSITION_EXITS.get(exitTypes[index]), S, null, [[index, next]]);
+          const input = addDoor(index, this.p.TRANSITION_ENTRANCES.get(next >= index), N, null, [[index, next]]);
           transitionEntrances.push([[input, next, next >= index]]);
           transitionExits.push(output);
           break;
         }
         case State.BLACK_IO: {
           const next = state[1][0];
-          output = exitPipe.attachToPath(this.p.TRANSITION_EXITS.get(exitTypes[index]), "pathEntrance", S);
-          const input = top.attachToPath(this.p.TRANSITION_ENTRANCES.get(next >= index), "pathExit", N);
-          this.addPiece(output, false, { states: [index], connections: [[index, next]] });
-          this.addPiece(input, false, { states: [index], connections: [[index, next]] });
+          output = addDoor(index, this.p.TRANSITION_EXITS.get(exitTypes[index]), S, null, [[index, next]]);
+          const input = addDoor(index, this.p.TRANSITION_ENTRANCES.get(next >= index), N, null, [[index, next]]);
           transitionEntrances.push([[input, next, next >= index]]);
           transitionExits.push(output);
           break;
