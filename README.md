@@ -194,7 +194,9 @@ the main-line window at the bottom. Main-line narration appears only in that bot
 window; the sidebar holds playback controls and input fields. The narration describes
 the next move from the current board, including the correct player and active component,
 and prioritizes actual game outcomes, deviations, and input stops over temporary notices.
-The initial gate's “initial position” label appears only while the move history is empty.
+The header shows only the playback mode, current component, and half-move count.
+The initial gate's “initial position” label appears before the count only while the
+move history is empty. State details and input instructions stay in the narration below.
 
 Outside the main line, the short message identifies the first deviating player and
 half-move, then offers Undo or continued manual play. This attribution stays unchanged
@@ -206,11 +208,11 @@ previous/next state entry, and speeds from 0.5× to 8×. Speed changes apply imm
 to animations and autoplay pauses, and the selected speed is retained when switching
 machines or opening a component demonstration. Left/Right arrows step moves,
 Up/Down step state entries, and Space toggles autoplay (except while editing a field).
-State stepping skips intermediate animations and ends at the next state entrance;
-Next state completes the entire chosen WHITE loop before stopping at the next
-fresh state entrance. Previous state still includes individual WHITE repeat
-entries and returns to
-the current visit's entrance, or the preceding entrance when already at a boundary.
+State stepping skips intermediate animations and ends at the next state entrance.
+For WHITE, Next state finishes only the current iteration and stops at the next
+repeat entrance, or continues to the next state after the final chosen iteration.
+Previous state returns to the current visit's entrance, or the preceding entrance
+when already at a boundary, including individual WHITE repeat entries.
 Autoplay pauses for BLACK input, unsupported continuations, or a main-line deviation.
 At BLACK input, the bottom status and highlighted fields explain the stop.
 Choose the value and S-square offset, then click **Confirm input & next move**
@@ -252,7 +254,8 @@ machine playback (and restores the current recorded demo at its actual entry).
 **Next** and **Previous** step individual half-moves through `Q1, Bα, Q2, Bβ`.
 Gold dashed previews indicate the next move, and labelled squares correspond to the
 draft's gate notation. **Follow camera** centers the active component and leaves the
-camera alone until playback enters a different block. The four-halfmove gate line
+camera alone until playback enters a different block. JZDEC and BLACK use closer
+gate views with a minimum zoom that keeps piece types visible. The four-halfmove gate line
 ends with the bishop restored and the state queen on
 square 2, ready to continue down its outgoing pipe. No following component is
 automatically played by an isolated local demo; **Follow machine** joins supported chapters.
@@ -286,8 +289,9 @@ demos still expose explicit branch choices for debugging.
 Interactive playback requests and confirms a positive loop count once per fresh
 WHITE visit, including when WHITE is the initial state. Submitting the count also
 plays the prompted White move if it is still pending. If that move was already
-played manually, **Confirm input** only saves the count. Then use Play or Next
-state; all chosen repeats use that count without further input stops.
+played manually, **Confirm input** only saves the count. Then use Play to run the
+remaining iterations or Next state to finish one iteration at a time; all chosen
+repeats use that count without further input stops.
 The loop count starts prefilled with 1 on each fresh visit and still requires confirmation.
 While waiting, the playback bar shows **Submit input →**, with the same action as
 **Confirm input & next move** (or **Confirm input** after manual progress) in the
@@ -302,9 +306,8 @@ Repeating follows the horizontal corridor into the same state's entrance and its
 50-move gate, when present. Each traversal adds one, and a new visit starts its
 iteration count afresh. An isolated full WHITE demo covers one increment; the
 local WHITE departure demo exposes its repeat/continue branches.
-The horizontal repeat arrival also accepts the manuscript's alternative first
-queen squares i23 and k23. Choosing to repeat describes a future increment, which
-is only completed during the next traversal.
+Choosing to repeat describes a future increment, which is only completed during
+the next traversal.
 
 BLACK follows `R1 -> S -> X`, then waits for a nonnegative integer in the input field.
 Next moves its queen `X -> S` at the chosen value, then later `S -> R1` as the state

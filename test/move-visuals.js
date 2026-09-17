@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { componentFrame, visibleMovePath, motionPoint, queenMoveTour, runQueenMoveTour } from "../dist/move-visuals.js";
 import { componentLineBindings, ComponentPlayback } from "../dist/component-lines.js";
-import { createGateDemo, createIncrementDemo } from "../dist/component-demo.js";
+import { createGateDemo, createIncrementDemo, createInstructionDemo } from "../dist/component-demo.js";
 import { PositionStore } from "../dist/position-store.js";
 const { templates } = JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 
@@ -52,6 +52,34 @@ test("INC camera stays on a block for all its moves, including external register
     const edge=demo.playback.lastEdge??demo.playback.choices[0]?.edge;
     assert.deepEqual(componentFrame(demo.playback.instance,edge,{width:1280,height:720}),
       frames[Math.max(0,demo.playback.steps-1)],"Rewinding follows the destination component immediately");
+  }
+});
+
+test("JZDEC and BLACK follow views keep local moves visible at a readable piece scale",async t=>{
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  for(const [id,value,bishopFirst] of [["small-dec",0,false],["small-dec",1,false],["small-dec",0,true],["small-dec",1,true],["small-black-io",7,false]]) {
+    const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
+    const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
+    const demo=await createInstructionDemo(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")),0,[value,2,3]);
+    const frames=new Map();
+    while(!demo.playback.complete) {
+      const choices=demo.playback.choices;
+      const move=(bishopFirst && choices.find(move=>move.edge.id.endsWith("bishop-first"))) || choices[0];
+      for(const viewport of [{width:1280,height:720},{width:900,height:600}]) {
+        const frame=componentFrame(demo.playback.instance,move.edge,viewport);
+        assert.ok(frame.camera.scale>=12,"Follow camera must render recognizable piece symbols");
+        const key=`${viewport.width}:${frame.key}`;
+        if(frames.has(key))assert.deepEqual(frame,frames.get(key),"Each gate keeps one stable view for its moves and replies");
+        else frames.set(key,frame);
+        const localPoints=move.piece==="queensB" ? [demo.playback.actors.stateQueen] : [move.to];
+        if(move.piece==="bishopsB")localPoints.push(move.from,demo.playback.actors.stateQueen);
+        for(const point of localPoints) {
+          assert.ok(Math.abs(point[0]+.5-frame.camera.x)*frame.camera.scale<viewport.width/2,`${id}: ${move.edge.id} stays horizontally visible`);
+          assert.ok(Math.abs(point[1]+.5-frame.camera.y)*frame.camera.scale<viewport.height/2,`${id}: ${move.edge.id} stays vertically visible`);
+        }
+      }
+      assert.equal((await demo.playback.next(move.edge.id,demo.playback.needsInput?3:null)).ok,true);
+    }
   }
 });
 

@@ -126,13 +126,6 @@ export class MachinePlayback {
       && ["gate","instruction"].includes(chapter.context.phase) ? [chapter.playback.baseLength] : [])];
   }
   get visit() { return this.stateBoundaries.filter(boundary=>boundary<=this.game.history.length).length-1; }
-  // Forward state stepping treats the chosen WHITE loop as one operation.
-  // Keep ordinary visit/Undo boundaries intact for individual repeat entries.
-  get stateJumpVisit() {
-    return this.chapters.slice(1).filter((chapter,i)=>this.chapters[i].context.phase==="arrival"
-      && !(this.chapters[i].context.whiteIteration>1) && ["gate","instruction"].includes(chapter.context.phase)
-      && chapter.playback.baseLength<=this.game.history.length).length;
-  }
   get whiteIteration() { return this.chapters.at(-1)?.context.whiteIteration ?? 1; }
   get whiteInputKey() { return this.chapters.at(-1)?.context.whiteInputKey; }
   get whiteInputCount() { return this.whiteInputs.get(this.whiteInputKey)?.count ?? null; }

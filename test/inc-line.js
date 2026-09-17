@@ -58,7 +58,7 @@ test("INC traverses its gates and clock delays, increments once, and restores th
   assert.equal(final.stateIndex, 0, "The transition has not occurred yet");
   assert.deepEqual(demo.playback.actors.stateQueen, demo.playback.instance.square("exit-upper-2"));
   assert.equal(demo.playback.steps, 76);
-  assert.equal(phases.filter((phase) => phase === "Clock delay gate").length, 24);
+  assert.equal(phases.filter((phase) => phase === "50-move rule clock delay gate set").length, 24);
   assert.equal(demo.game.turn, "W");
   assert.equal(demo.game.halfmoves, 76);
   assert.equal(demo.game.history.every((move) => !move.captured), true);

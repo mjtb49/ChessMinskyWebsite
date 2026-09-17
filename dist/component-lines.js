@@ -5,7 +5,7 @@ import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } f
 import { deviationText, outcomeText } from "./playback-status.js";
 export const downwardGate = {
   id: "ordinary-downward-gate",
-  title: "Ordinary downward one-way gate",
+  title: "Downward one-way gate",
   source: "Draft Figure 5 (embedded gate geometry)",
   bounds: { minX: 0, maxX: 30, minY: 0, maxY: 35 },
   squares: { "1": [22, 21], "2": [8, 21], alpha: [18, 17], beta: [14, 21], entrance: [22, 35], exit: [8, 0] },
@@ -25,7 +25,7 @@ export const downwardGate = {
 };
 
 export const upwardGate = {
-  ...downwardGate, id: "ordinary-upward-gate", title: "Ordinary upward one-way gate", approach: "below",
+  ...downwardGate, id: "ordinary-upward-gate", title: "Upward one-way gate", approach: "below",
   squares: { "1": [8,21], "2": [22,21], alpha: [12,17], beta: [16,21], entrance: [8,0], exit: [22,35] },
   nodes: {
     enter: { edges: [{ id: "queen-1", actor: "stateQueen", to: "1", next: "defend-left", text: "Enter the upward gate and threaten the left critical pawn." }] },
@@ -61,7 +61,7 @@ export const topTurn = localLine("top-u-turn", "Tempo-losing top U-turn",
   { minX: 64, maxX: 112, minY: 0, maxY: 46 },
   { "1": [110,44], "2": [92,44], "3": [66,18], alpha: [106,40], beta: [102,44], entrance: [110,0] }, queen,
   [...gateMoves, ["stateQueen", "3", "Make the diagonal U-turn. This gives Black a tempo to guard the next logic-block crossing."]], "below", tempoEnd);
-export const incEntrance = localLine("inc-entrance", "Tempo-losing INC entrance",
+export const incEntrance = localLine("inc-entrance", "Tempo-losing downward one-way gate set",
   { minX: 134, maxX: 156, minY: 20, maxY: 58 },
   { "1": [154,44], "2": [136,44], "3": [136,28], "4": [150,28], "5": [154,24],
     alpha: [150,40], beta: [146,44], gamma: [140,24], delta: [144,28], entrance: [154,58] },
@@ -139,8 +139,7 @@ function whiteDeparture(right) {
   return line;
 }
 
-const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",squares:{...transitionArriveLeft.squares,entrance:[0,22],i23:[8,22],k23:[10,22]},nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
-whiteRepeatArrival.nodes["step-0"].edges[0].alternatives=["i23","k23"];
+const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",squares:{...transitionArriveLeft.squares,entrance:[0,22]},nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
 
 const fiftySquares = { "1":[4,33], "2":[22,33], "3":[22,21], "4":[18,21], "4′":[12,21], "5":[4,21],
   alpha:[8,29], beta:[12,33], gamma:[30,25], delta:[24,19], epsilon:[14,17], zeta:[10,21], entrance:[4,43] };
@@ -156,12 +155,12 @@ const fiftyTail = [
 ];
 const fiftyActors = { stateQueen:queen.stateQueen, upperBishop:{piece:"bishopsB",start:"beta"},
   rightBishop:{piece:"bishopsB",start:"delta"}, lowerBishop:{piece:"bishopsB",start:"zeta"} };
-export const fiftyGate = localLine("fifty-gate","50-move-rule gate",{minX:0,maxX:32,minY:0,maxY:43}, fiftySquares,
+export const fiftyGate = localLine("fifty-gate","50-move-rule component",{minX:0,maxX:32,minY:0,maxY:43}, fiftySquares,
   {...fiftyActors,clockPawn:{piece:"pawnsW",external:true}},
-  [["stateQueen","1","Enter the 50-move-rule gate."],["upperBishop","alpha","Black defends with Bα."],
+  [["stateQueen","1","Enter the 50-move-rule component."],["upperBishop","alpha","Black defends with Bα."],
     ["clockPawn",{offset:[0,1]},"Advance the outside white pawn exactly one square, resetting the 50-move clock."],
     ["rightBishop","gamma","Black defends with Bγ."],...fiftyTail],"above","The clock is reset and every local bishop is restored. Continue into the state.");
-export const fiftyStart = localLine("fifty-start","50-move-rule gate · initial position",fiftyGate.bounds,fiftySquares,
+export const fiftyStart = localLine("fifty-start","50-move-rule component · initial position",fiftyGate.bounds,fiftySquares,
   {...fiftyActors,upperBishop:{piece:"bishopsB",start:"alpha"},rightBishop:{piece:"bishopsB",start:"gamma"}},
   fiftyTail,"below","The initial gate is complete. Continue into the starting state; later visits use the full gate including the outside pawn move.");
 fiftyStart.approachDirection = [1,0];
@@ -186,8 +185,8 @@ export const componentLineBindings = [
   { id: "inc-bottom-turn-left", source: "State Caps/INC State Bottom.txt", offset: [-88,0], label: "Left bottom U-turn", line: bottomTurn },
   { id: "inc-top-turn", source: "State Caps/INC State Top.txt", offset: [0,0], label: "Top U-turn", line: topTurn },
   { id: "inc-entrance", source: "State Caps/INC State Top.txt", offset: [0,0], label: "INC entrance", line: incEntrance },
-  {id:"fifty-gate",source:"Transitions/50-Move-Rule Gate .txt",offset:[0,0],label:"50-move-rule gate",line:fiftyGate},
-  {id:"fifty-start",source:"Transitions/50-Move-Rule Gate-START.txt",offset:[0,0],label:"50-move-rule gate · initial position",line:fiftyStart},
+  {id:"fifty-gate",source:"Transitions/50-Move-Rule Gate .txt",offset:[0,0],label:"50-move-rule component",line:fiftyGate},
+  {id:"fifty-start",source:"Transitions/50-Move-Rule Gate-START.txt",offset:[0,0],label:"50-move-rule component · initial position",line:fiftyStart},
   ...[
     ["transition-turn-right","Diagonal Turn-R.txt","Transition turn · left to right",transitionRightTurn],
     ["transition-turn-left","Diagonal Turn-L.txt","Transition turn · right to left",transitionLeftTurn],

@@ -168,7 +168,7 @@ export function playbackInputPrompt(
     return {
       title: "Waiting for White input",
       field: "white-iterations",
-      message: `WHITE input: Choose a positive loop count in the right panel. Submit input → ${playback.whiteInputMovePending ? "confirms it and plays this move" : "confirms it; the prompted move has already been played"}. Then use Play or Next state to run the remaining iterations without another input stop.`,
+      message: `WHITE input: Choose a positive loop count in the right panel. Submit input → ${playback.whiteInputMovePending ? "confirms it and plays this move" : "confirms it; the prompted move has already been played"}. Then use Play to run the remaining iterations or State → to finish one iteration at a time, without another input stop.`,
     };
   if (playback.needsInput)
     return {

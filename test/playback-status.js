@@ -16,16 +16,17 @@ async function source(t,id) {
   return new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
 }
 
-test("status describes the next actor at each half-move and the active successor at a chapter boundary",async t=>{
+test("status describes the next actor while its header names the component containing the queen",async t=>{
   const {playback,game}=await createGateDemo(templates);
   while(!playback.complete) {
     assert.ok(playbackStatus(playback).text.startsWith(`Next — ${game.turn==="W"?"White":"Black"}:`));
     assert.equal((await playback.next()).ok,true);
   }
   assert.equal(playbackStatus(playback).kind,"complete");
+  assert.equal(playbackStatus(playback).title,`Component line · Downward one-way gate · ${playback.steps} half-moves`);
   assert.doesNotMatch(playbackStatus(playback).text,/not recorded yet/);
   const full=await MachinePlayback.attach(new SparseGame(await source(t,"small-inc")));
-  assert.match(playbackStatus(full).title,/initial position/);
+  assert.equal(playbackStatus(full).title,"Machine main line · 50-move-rule component · initial position · 0 half-moves");
   assert.equal((await full.next()).ok,true);
   assert.doesNotMatch(playbackStatus(full).title,/initial position/);
   assert.equal(full.previous(),true);
@@ -36,8 +37,14 @@ test("status describes the next actor at each half-move and the active successor
     assert.doesNotMatch(playbackStatus(full).title,/initial position/);
   }
   assert.equal(full.active.steps,0);
-  assert.ok(playbackStatus(full).title.includes(full.active.instance.line.title));
+  assert.equal(playbackStatus(full).title,`Machine main line · 50-move-rule component · ${full.steps} half-moves`);
   assert.ok(playbackStatus(full).text.includes(full.choices[0].edge.text));
+  assert.equal((await full.next()).ok,true);
+  assert.equal(playbackStatus(full).title,`Machine main line · Tempo-losing downward one-way gate set · ${full.steps} half-moves`);
+  const prompt={title:"Waiting for White input",message:"Choose an iteration count."};
+  const status=playbackStatus(full,{prompt,notice:"A temporary notice"});
+  assert.equal(status.title,playbackStatus(full).title);
+  assert.match(status.text,/Choose an iteration count.*A temporary notice/);
 });
 
 test("deviations name the first player, hide obsolete choices, and recover through Undo",async()=>{
@@ -62,9 +69,8 @@ test("deviations name the first player, hide obsolete choices, and recover throu
   }
 });
 
-test("both 50-move gate squares and all horizontal WHITE entry alternatives remain on the line",async()=>{
-  const cases=[...componentLineBindings.filter(b=>["fifty-gate","fifty-start"].includes(b.id)).map(b=>[b,"4′"]),
-    ...componentLineBindings.filter(b=>b.id.startsWith("transition-arrive-white-repeat-")).flatMap(b=>[[b,"i23"],[b,"k23"]])];
+test("both 50-move gate squares remain on the line",async()=>{
+  const cases=componentLineBindings.filter(b=>["fifty-gate","fifty-start"].includes(b.id)).map(b=>[b,"4′"]);
   for(const [binding,square] of cases) {
     const {game,playback}=await createGateDemo(templates,binding);
     while(!playback.choices[0].edge.alternatives?.includes(square))assert.equal((await playback.next()).ok,true);
@@ -73,6 +79,21 @@ test("both 50-move gate squares and all horizontal WHITE entry alternatives rema
     while(!playback.complete)assert.equal((await playback.next()).ok,true);
     for(const [name,actor] of Object.entries(playback.instance.line.actors))if(!actor.external)
       assert.deepEqual(playback.actors[name],playback.instance.square(playback.instance.line.restoredActors?.[name] ?? actor.start));
+  }
+});
+
+test("WHITE return moves to unauthored entry squares stop recorded playback",async()=>{
+  for(const binding of componentLineBindings.filter(b=>b.id.startsWith("transition-arrive-white-repeat-"))) {
+    for(const local of [[8,22],[10,22]]) {
+      const {game,playback}=await createGateDemo(templates,binding);
+      const destination=local.map((value,axis)=>value+playback.instance.origin[axis]);
+      assert.equal((await game.move(playback.choices[0].from,destination)).ok,true);
+      playback.sync();
+      assert.ok(playback.paused,"These moves must not be accepted as recorded WHITE returns");
+      assert.equal((await playback.next()).ok,false);
+      assert.equal(playback.previous(),true);
+      while(!playback.complete)assert.equal((await playback.next()).ok,true);
+    }
   }
 });
 
@@ -104,7 +125,8 @@ test("WHITE branch completion and program text distinguish adding, assigning, an
       const move=playback.choices.find(move=>move.edge.branch===branch) ?? playback.choices[0];
       assert.equal((await playback.next(move.edge.id)).ok,true);
     }
-    const text=playbackStatus(playback).text;
+    const {title,text}=playbackStatus(playback);
+    assert.equal(title,`Component line · Transition Entrance · ${playback.steps} half-moves`);
     assert.doesNotMatch(text,/non-WHITE|no repeat-state choice/);
     assert.match(text,branch==="repeat"?/same state.*has not happened yet/:/next state/);
   }

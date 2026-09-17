@@ -5,6 +5,8 @@ import vm from "node:vm";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {MachinePlayback} from "../dist/machine-line.js";
+import {componentLineBindings} from "../dist/component-lines.js";
+import {createGateDemo,createInstructionDemo} from "../dist/component-demo.js";
 import {PlaybackControls,playbackInputPrompt} from "../dist/playback-controls.js";
 import {playbackStatus} from "../dist/playback-status.js";
 
@@ -34,7 +36,7 @@ function board() {
     colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
     updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
-  return loadFunctions(scope,["clearPieceSelection","deselectPiece","selectPiece","handleSquare","handleCanvasClick"]);
+  return loadFunctions(scope,["isOpponentSelection","clearPieceSelection","deselectPiece","selectPiece","handleSquare","handleCanvasClick"]);
 }
 
 test("selected-piece clicks and invalid empty/capture moves quietly clear selection",async()=>{
@@ -127,6 +129,38 @@ async function machineUi(t,id) {
   playback.whiteIterations=1;
   return {ui,playback,game,animations};
 }
+
+test("the occupied component renders a label for every named square",async t=>{
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const demos=[];
+  for(const binding of componentLineBindings.filter(b=>b.id.startsWith("transition-arrive-white-repeat-")))
+    demos.push(await createGateDemo(templates,binding));
+  for(const id of ["small-white-io","small-dec"]) {
+    const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
+    const store=new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
+    demos.push(await createInstructionDemo(store,0,[0,0,0]));
+  }
+  for(const {game,playback} of demos) {
+    const labels=[],boxes=[];
+    const context={save:noop,restore:noop,setLineDash:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,arc:noop,strokeText:noop,
+      strokeRect:(...box)=>boxes.push(box),fillText:(...label)=>labels.push(label)};
+    const ui=loadFunctions({game,componentPlayback:playback,context,camera:{scale:20},PIECE_RENDER_SCALE:9,
+      moveAnimation:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y]},["drawComponentPlayback"]);
+    for(let step=0;step<2;step++) {
+      assert.equal((await playback.next()).ok,true);
+      labels.length=0;boxes.length=0;
+      ui.drawComponentPlayback();
+      const names=Object.keys(playback.instance.line.squares);
+      assert.equal(labels.length,names.length);
+      assert.equal(boxes.length,names.length);
+      for(const name of names) {
+        const [x,y]=playback.instance.square(name);
+        assert.ok(labels.some(([text,labelX,labelY])=>text && labelX===x+2 && labelY===y-1),`${playback.instance.line.id}: ${name} must be labeled`);
+      }
+    }
+  }
+});
 
 test("submitting WHITE input confirms its count and executes exactly the advertised White move",async t=>{
   const {ui,playback,game,animations}=await machineUi(t,"small-white-io");

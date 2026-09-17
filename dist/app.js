@@ -227,8 +227,7 @@ const playbackControls = new PlaybackControls({
         componentPlayback.automaticWhiteChoice?.() ||
         lineChoice.value),
     ),
-  visit: () =>
-    componentPlayback?.stateJumpVisit ?? componentPlayback?.visit ?? 0,
+  visit: () => componentPlayback?.visit ?? 0,
   clock: playbackClock,
   delay: () => playbackTiming(1).delay,
   onChange: () => updatePlaybackUi(),
@@ -251,9 +250,10 @@ function loadPieceImages() {
   );
 }
 
-function setStatus(message, ready = false) {
+function setStatus(message, ready = false, opponent = false) {
   status.querySelector("em").textContent = message;
   status.classList.toggle("ready", ready);
+  status.classList.toggle("opponent", opponent);
 }
 
 function viewportSize() {
@@ -1265,13 +1265,20 @@ function drawConstructionSquares() {
   context.restore();
 }
 
+function isOpponentSelection() {
+  return Boolean(selectedPiece && game && colorOf(selectedPiece) !== game.turn);
+}
+
 function drawLegalMoves() {
   if (!selected || (!legalRays.length && !legalMoves.length)) return;
+  const opponent = isOpponentSelection();
   context.save();
   context.lineCap = "round";
-  context.strokeStyle = selectedAnalysis
-    ? "rgba(61,155,233,.64)"
-    : "rgba(105,155,45,.62)";
+  context.strokeStyle = opponent
+    ? "rgba(190,55,45,.64)"
+    : selectedAnalysis
+      ? "rgba(61,155,233,.64)"
+      : "rgba(105,155,45,.62)";
   context.lineWidth =
     camera.scale < DETAIL_SCALE
       ? 2.2
@@ -1298,9 +1305,11 @@ function drawLegalMoves() {
   }
   context.stroke();
   context.setLineDash([7, 7]);
-  context.strokeStyle = selectedAnalysis
-    ? "rgba(61,155,233,.42)"
-    : "rgba(105,155,45,.42)";
+  context.strokeStyle = opponent
+    ? "rgba(190,55,45,.42)"
+    : selectedAnalysis
+      ? "rgba(61,155,233,.42)"
+      : "rgba(105,155,45,.42)";
   context.lineWidth =
     camera.scale < DETAIL_SCALE
       ? 1.8
@@ -1335,11 +1344,13 @@ function drawLegalMoves() {
     const [x, y] = boardToScreen(move.x + 0.5, move.y + 0.5);
     const special = move.specialNames?.length;
     if (camera.scale < DETAIL_SCALE && !special) continue;
-    context.fillStyle = special
-      ? "rgba(255,190,65,.94)"
-      : move.capture
-        ? "rgba(190,55,45,.82)"
-        : "rgba(69,112,30,.78)";
+    context.fillStyle = opponent
+      ? "rgba(190,55,45,.82)"
+      : special
+        ? "rgba(255,190,65,.94)"
+        : move.capture
+          ? "rgba(190,55,45,.82)"
+          : "rgba(69,112,30,.78)";
     context.beginPath();
     context.arc(
       x,
@@ -1352,7 +1363,7 @@ function drawLegalMoves() {
     );
     context.fill();
     if (special) {
-      context.strokeStyle = "#fff0b0";
+      context.strokeStyle = opponent ? "#ffc3bd" : "#fff0b0";
       context.lineWidth = 1.5;
       context.stroke();
     }
@@ -1415,10 +1426,11 @@ async function resolveLongRays() {
 
 function drawSelection() {
   if (!selected) return;
+  const opponent = isOpponentSelection();
   const [sx, top] = boardToScreen(selected[0], selected[1] + 1);
-  context.fillStyle = "rgba(155,199,0,.34)";
+  context.fillStyle = opponent ? "rgba(190,55,45,.34)" : "rgba(155,199,0,.34)";
   context.fillRect(sx, top, camera.scale, camera.scale);
-  context.strokeStyle = "#baca44";
+  context.strokeStyle = opponent ? "#d9534f" : "#baca44";
   context.lineWidth = Math.max(1.5, camera.scale * 0.07);
   context.strokeRect(sx + 1, top + 1, camera.scale - 2, camera.scale - 2);
 }
@@ -1516,7 +1528,10 @@ async function refreshLegalMoves({ announce = false } = {}) {
     selected[1] > bounds.maxY
   )
     return;
-  if (announce) setStatus("Finding legal moves…");
+  if (announce) {
+    const opponent = isOpponentSelection();
+    setStatus(opponent ? "Opponent's move" : "Finding legal moves…", false, opponent);
+  }
   const moves = await game.legalMovesInBounds(selected, bounds, {
     analysis: selectedAnalysis,
   });
@@ -1527,12 +1542,16 @@ async function refreshLegalMoves({ announce = false } = {}) {
     console.error("Could not resolve long move rays", error),
   );
   if (announce) {
+    const opponent = isOpponentSelection();
     const specialCount = legalMoves.filter(
       (move) => move.specialNames?.length,
     ).length;
     setStatus(
-      `${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`,
-      true,
+      opponent
+        ? "Opponent's move"
+        : `${legalMoves.length.toLocaleString()} legal destination${legalMoves.length === 1 ? "" : "s"}${specialCount ? ` · ${specialCount} special` : ""}`,
+      !opponent,
+      opponent,
     );
   }
   scheduleRender();
@@ -1555,7 +1574,8 @@ async function selectPiece(coordinate, piece, message) {
   legalMoves = [];
   legalRays = [];
   longRayRequest += 1;
-  setStatus(message);
+  const opponent = isOpponentSelection();
+  setStatus(opponent ? "Opponent's move" : message, false, opponent);
   scheduleRender();
   await refreshLegalMoves({ announce: true });
 }
@@ -1891,9 +1911,10 @@ function updatePlaybackUi() {
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
     (!componentPlayback.needsWhiteInput &&
-      store.manifest.states.find(
-        (state) => state[0] === currentStateIndex(),
-      )?.[6]?.[0] !== "readwhite");
+      (componentPlayback.requireWhiteInput ||
+        store.manifest.states.find(
+          (state) => state[0] === currentStateIndex(),
+        )?.[6]?.[0] !== "readwhite"));
   whiteIterations.disabled = busy;
   whiteIterations.readOnly = Boolean(
     componentPlayback?.requireWhiteInput && !componentPlayback.needsWhiteInput,
@@ -2086,7 +2107,6 @@ function drawComponentPlayback() {
     context.font = "700 13px system-ui, sans-serif";
     const labels = ["increment", "instruction"].includes(instance.line.entry)
       ? Object.keys(instance.line.squares)
-          .filter((name) => name !== "entrance")
           .map((name) => [
             name,
             instance.line.labels?.[name] ??
@@ -2101,7 +2121,6 @@ function drawComponentPlayback() {
                       : name.replace("-tempo", "")),
           ])
       : Object.keys(instance.line.squares)
-          .filter((name) => !["entrance", "exit"].includes(name))
           .map((name) => [
             name,
             instance.line.labels?.[name] ??
@@ -2165,6 +2184,25 @@ function updateMachineUi() {
   const chapter = shownChapter?.context;
   const inTransition =
     chapter && ["departure", "transition", "arrival"].includes(chapter.phase);
+  const whiteDeparture =
+    chapter?.phase === "departure" &&
+    manifest.states.find((state) => state[0] === chapter.state)?.[6]?.[0] ===
+      "readwhite";
+  let transitionFrom = chapter?.state;
+  let transitionTo = chapter?.target;
+  if (chapter?.phase === "arrival") {
+    const chapterIndex = componentPlayback.chapters.indexOf(shownChapter);
+    // The snapshot may already name the destination at the arrival's last move.
+    transitionFrom = componentPlayback.chapters[chapterIndex - 1]?.context.state;
+    transitionTo = chapter.state;
+  } else if (whiteDeparture) {
+    const count = componentPlayback.whiteInputCount ?? componentPlayback.whiteIterations;
+    const branch = shownChapter.playback.selectedBranch ??
+      (count == null ? null : (chapter.whiteIteration ?? 1) < count ? "repeat" : "continue");
+    transitionTo = branch === "repeat"
+      ? chapter.state
+      : branch === "continue" ? chapter.target : null;
+  }
   const active =
     manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
   abstractMachineName.textContent =
@@ -2172,7 +2210,7 @@ function updateMachineUi() {
   abstractState.textContent = offLine
     ? "Not following main line"
     : inTransition
-      ? `In transition · ${active ? stateLabel(manifest, active[0]) : "state entry"}`
+      ? `In transition\n${transitionFrom == null ? "?" : stateLabel(manifest, transitionFrom)} → ${transitionTo == null ? "?" : stateLabel(manifest, transitionTo)}`
       : active
         ? stateLabel(manifest, active[0])
         : "in transit";
@@ -2180,10 +2218,7 @@ function updateMachineUi() {
     ? "The board is in manual play; its decoded values are not a verified machine execution."
     : chapter?.phase === "arrival"
       ? `Approaching ${stateLabel(manifest, chapter.state)}. The program state changes on entry.`
-      : chapter?.phase === "departure" &&
-          manifest.states.find(
-            (state) => state[0] === chapter.state,
-          )?.[6]?.[0] === "readwhite"
+      : whiteDeparture
         ? shownChapter.playback.selectedBranch === "repeat"
           ? `Returning to ${stateLabel(manifest, chapter.state)} for another increment.`
           : shownChapter.playback.selectedBranch === "continue"
@@ -2386,9 +2421,7 @@ async function handleSquare(x, y, piece) {
       await selectPiece(
         [x, y],
         piece,
-        colorOf(piece) === game.turn
-          ? "Piece selected"
-          : "Opponent move analysis",
+        "Piece selected",
       );
     else deselectPiece();
     scheduleRender();
@@ -2406,9 +2439,7 @@ async function handleSquare(x, y, piece) {
     await selectPiece(
       [x, y],
       piece,
-      colorOf(piece) === game.turn
-        ? "Selection changed"
-        : "Opponent move analysis",
+      "Selection changed",
     );
     return;
   }

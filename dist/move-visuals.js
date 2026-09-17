@@ -6,7 +6,7 @@ export function componentFrame(instance, edge, viewport) {
   return { key: `${instance.key}:${id}`, camera: {
     x: instance.origin[0]+(bounds.minX+bounds.maxX+1)/2,
     y: instance.origin[1]+(bounds.minY+bounds.maxY+1)/2,
-    scale: Math.max(2, Math.min(20, (viewport.height-180)/height, Math.max(160,viewport.width-660)/width)),
+    scale: Math.max(instance.line.minCameraScale ?? 2, Math.min(20, (viewport.height-180)/height, Math.max(160,viewport.width-660)/width)),
   } };
 }
 

@@ -290,31 +290,38 @@ test("WHITE without a clock gate reprompts when its first instruction move is un
   assert.equal(p.whiteInputCount,3);
 });
 
-test("Next state completes the entire chosen WHITE loop, including when started mid-loop",async t=>{
+test("Next state completes one WHITE iteration, including when started mid-iteration",async t=>{
   for(const validateMoves of [true,false]) {
     const game=await fullGame(t,"small-white-io"),p=await MachinePlayback.attach(game,{validateMoves,requireWhiteInput:true});
     const c=new PlaybackControls({step:()=>p.next(),previous:()=>p.previous(),
-      canAdvance:()=>!p.paused&&!p.complete&&!p.needsInput&&!p.needsWhiteInput,visit:()=>p.stateJumpVisit});
+      canAdvance:()=>!p.paused&&!p.complete&&!p.needsInput&&!p.needsWhiteInput,visit:()=>p.visit});
     await c.nextState();assert.equal(p.steps,0,"Unconfirmed initial input remains a stop");
     assert.equal(p.confirmWhiteInput(3).ok,true);
-    assert.equal((await c.nextState()).ok,true);
-    assert.equal(p.visit,3);assert.equal(p.stateJumpVisit,1);
-    assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],3);
-    assert.equal(p.needsWhiteInput,true);
-    const endpoint=game.snapshot();
+    const endpoints=[];
+    for(let iteration=1;iteration<=3;iteration++) {
+      assert.equal((await c.nextState()).ok,true);
+      assert.equal(p.visit,iteration);
+      assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],iteration);
+      assert.equal(p.needsWhiteInput,iteration===3,"Only a fresh WHITE visit requests input again");
+      endpoints.push(game.snapshot());
+    }
     const middle=p.stateBoundaries[1];
     while(game.history.length>middle)assert.equal(p.previous(),true);
-    assert.equal(p.visit,1);assert.equal(p.whiteIteration,2);assert.equal(p.stateJumpVisit,0);
+    assert.equal(p.visit,1);assert.equal(p.whiteIteration,2);
+    assert.equal((await p.next()).ok,true);
+    assert.equal(p.visit,1,"Start the next state step partway through iteration 2");
     assert.equal((await c.nextState()).ok,true);
-    assert.deepEqual(game.snapshot(),endpoint,"One click from iteration 2 completes the remainder of the loop");
+    assert.equal(p.visit,2);
+    assert.equal(p.needsWhiteInput,false);
+    assert.deepEqual(game.snapshot(),endpoints[1],"One click finishes only the current iteration");
   }
 });
 
 test("Next state still stops at the next entrance for non-WHITE instructions",async t=>{
   const game=await fullGame(t,"small-inc"),p=await MachinePlayback.attach(game,{validateMoves:false});
-  const c=new PlaybackControls({step:()=>p.next(),previous:()=>p.previous(),canAdvance:()=>!p.paused&&!p.complete,visit:()=>p.stateJumpVisit});
+  const c=new PlaybackControls({step:()=>p.next(),previous:()=>p.previous(),canAdvance:()=>!p.paused&&!p.complete,visit:()=>p.visit});
   assert.equal((await c.nextState()).ok,true);
-  assert.equal(p.visit,1);assert.equal(p.stateJumpVisit,1);
+  assert.equal(p.visit,1);
   assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],1);
 });
 
