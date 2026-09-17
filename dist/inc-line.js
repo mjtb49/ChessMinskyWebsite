@@ -157,7 +157,6 @@ function bindIncrement(
       cameraBlock,
     );
   };
-  put("entrance", top, [154, 58]);
   gate(
     "entry-upper",
     top,
@@ -314,6 +313,7 @@ function bindIncrement(
     bounds,
     blocks,
     squares,
+    demoQueenStart: [154,58],
     actors,
     nodes,
     start: "step-0",

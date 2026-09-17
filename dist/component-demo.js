@@ -5,6 +5,14 @@ import { incrementLines } from "./inc-line.js";
 import { instructionLines } from "./instruction-lines.js";
 import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
 
+// Sandbox setup coordinates are separate from the named main-line destinations.
+export function demoQueenPosition(instance) {
+  if (instance.line.initialQueenSquare) return instance.square(instance.line.initialQueenSquare);
+  const position = instance.line.demoQueenStart.map((coordinate, axis) => coordinate + instance.origin[axis]);
+  if (!position.every(Number.isSafeInteger)) throw new Error("Demo queen coordinates are outside the exact integer range.");
+  return position;
+}
+
 // A sandbox shares immutable template geometry, never the live game's overrides
 // or history. No manifests, pipes, or other machine components are generated.
 export async function createGateDemo(templates, binding = componentLineBindings[0], origin = [0, 0]) {
@@ -12,7 +20,7 @@ export async function createGateDemo(templates, binding = componentLineBindings[
   if (templateIndex < 0) throw new Error("The gate's starting template is unavailable.");
   const component = [0, templateIndex, ...origin];
   const instance = bindComponentLine(component, templates, binding);
-  const queenStart = instance.square(instance.line.initialQueenSquare ?? "entrance");
+  const queenStart = demoQueenPosition(instance);
   const template = templates[templateIndex];
   const queenIndex = templates.length;
   const demoTemplates = [...templates, { source: "Tutorial state queen", width: 1, height: 1, pieces: [[0, 0, "queensW"]] }];
@@ -70,7 +78,7 @@ export async function createInstructionDemo(sourceStore, stateIndex = null, valu
   const original = sourceStore.manifest;
   const oldPositions = [original.markers.whiteQueenStart, ...original.markers.registerQueens];
   const guides = registerGuidesFor(original);
-  const newPositions = [candidate.square("entrance"), ...oldPositions.slice(1).map((point, index) => {
+  const newPositions = [demoQueenPosition(candidate), ...oldPositions.slice(1).map((point, index) => {
     if (!values) return [...point];
     const value = values[index];
     if (!Number.isSafeInteger(value) || value < 0) throw new Error("Demo register values must be nonnegative exact integers.");

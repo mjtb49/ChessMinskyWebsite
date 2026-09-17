@@ -9,6 +9,9 @@ import {componentLineBindings} from "../dist/component-lines.js";
 import {createGateDemo,createInstructionDemo} from "../dist/component-demo.js";
 import {PlaybackControls,playbackInputPrompt} from "../dist/playback-controls.js";
 import {playbackStatus} from "../dist/playback-status.js";
+import {machineSnapshot} from "../dist/abstract-machine.js";
+import {instructionLines} from "../dist/instruction-lines.js";
+import {visibleMovePath} from "../dist/move-visuals.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
 // surface; the chess rules and machine playback still run their production code.
@@ -130,23 +133,79 @@ async function machineUi(t,id) {
   return {ui,playback,game,animations};
 }
 
-test("the occupied component renders a label for every named square",async t=>{
+test("Key queens keep their capture squares and identities, then track restored queens after Undo",async()=>{
+  for(let capturedIndex=0;capturedIndex<4;capturedIndex++) {
+    const starts=[[0,0],[10,0],[20,0],[30,0]],from=starts[capturedIndex];
+    const capture=[from[0],1],attacker=[from[0]+4,1];
+    const victimColor=capturedIndex===0?"W":"B",attackerColor=victimColor==="W"?"B":"W";
+    const pieces=new Map(starts.map((point,index)=>[point.join(","),index===0?"queensW":"queensB"]));
+    pieces.set(attacker.join(","),`queens${attackerColor}`);
+    pieces.set("100,100",`pawns${victimColor}`);
+    const store={manifest:{markers:{whiteQueenStart:starts[0],registerQueens:starts.slice(1)},registerRays:{},
+      bounds:{minX:-10,maxX:110,minY:-10,maxY:110}},staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`)??null};
+    const game=new SparseGame(store);game.turn=victimColor;
+    const cameras=[],messages=[],buttons=starts.map((_,index)=>({dataset:{landmark:String(index)}}));
+    const ui=loadFunctions({store,game,machineSnapshot,landmarkButtons:buttons,selected:null,selectedGuide:null,
+      clearPieceSelection:noop,desiredCamera:{scale:10},queueCamera:camera=>cameras.push(camera),
+      setStatus:(text)=>messages.push(text),landmarkAttackRequest:0,landmarkAttackRays:[],scheduleRender:noop,
+      kindOf:piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")},
+      ["landmarkTargets","landmarkPositions","isSelectedLandmark","refreshLandmarkAttackRays"]);
+    const handlerStart=app.indexOf("\nlandmarkButtons.forEach((button) => {");
+    assert.notEqual(handlerStart,-1);
+    vm.runInContext(app.slice(handlerStart,app.indexOf("\nundoButton.onclick",handlerStart)),ui);
+    const focus=(index,point)=>{
+      buttons[index].onclick();
+      assert.deepEqual({...cameras.at(-1)},{x:point[0]+.5,y:point[1]+.5,scale:20});
+    };
+    assert.equal((await game.move(from,capture)).ok,true);
+    assert.equal((await game.move(attacker,capture)).ok,true);
+    assert.equal(machineSnapshot(store.manifest,game.history).positions[capturedIndex],null);
+    for(let index=0;index<4;index++) focus(index,index===capturedIndex?capture:starts[index]);
+    focus(capturedIndex,capture);
+    assert.match(messages.at(-1),/capture square located/);
+    assert.equal(ui.landmarkPositions().length,3);
+    ui.selected=capture;
+    assert.equal(ui.isSelectedLandmark(),false,"The capturing queen must not inherit the captured queen's identity");
+    game.slidingRayLimits=async()=>[{dx:1,dy:0,distance:1}];
+    await ui.refreshLandmarkAttackRays();
+    assert.deepEqual(Array.from(ui.landmarkAttackRays,attack=>attack.index),[0,1,2,3].filter(index=>index!==capturedIndex));
+    assert.equal((await game.move([100,100],[100,100+(victimColor==="W"?1:-1)])).ok,true);
+    assert.equal((await game.move(capture,[from[0]+4,1])).ok,true);
+    focus(capturedIndex,capture);
+    for(let undo=0;undo<3;undo++) assert.equal(game.undo(),true);
+    focus(capturedIndex,capture);
+    assert.equal(ui.landmarkTargets()[capturedIndex].captured,false);
+    assert.doesNotMatch(messages.at(-1),/capture/);
+    assert.equal(game.undo(),true);
+    assert.equal((await game.move(from,[from[0],2])).ok,true);
+    focus(capturedIndex,[from[0],2]);
+    assert.equal(ui.landmarkPositions().length,4);
+  }
+});
+
+test("the occupied component labels every named square, with no entrance or exit destinations",async t=>{
   t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const demos=[];
-  for(const binding of componentLineBindings.filter(b=>b.id.startsWith("transition-arrive-white-repeat-")))
+  for(const binding of componentLineBindings)
     demos.push(await createGateDemo(templates,binding));
-  for(const id of ["small-white-io","small-dec"]) {
+  for(const id of ["small-inc","small-white-io","small-dec","small-black-io","nice-small"]) {
     const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
     const store=new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
-    demos.push(await createInstructionDemo(store,0,[0,0,0]));
+    for(const candidate of instructionLines(store.manifest,templates))
+      demos.push(await createInstructionDemo(store,candidate.state[0],candidate.line.branch==="nonzero"?[1,1,1]:[0,0,0]));
   }
   for(const {game,playback} of demos) {
+    for(const name of ["entrance","exit"]) {
+      assert.equal(Object.hasOwn(playback.instance.line.squares,name),false);
+      assert.throws(()=>playback.instance.square(name),/Unknown .*square/);
+    }
     const labels=[],boxes=[];
     const context={save:noop,restore:noop,setLineDash:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,arc:noop,strokeText:noop,
       strokeRect:(...box)=>boxes.push(box),fillText:(...label)=>labels.push(label)};
     const ui=loadFunctions({game,componentPlayback:playback,context,camera:{scale:20},PIECE_RENDER_SCALE:9,
-      moveAnimation:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y]},["drawComponentPlayback"]);
+      moveAnimation:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y],
+      visibleMovePath,viewBounds:()=>game.store.manifest.bounds},["drawComponentPlayback"]);
     for(let step=0;step<2;step++) {
       assert.equal((await playback.next()).ok,true);
       labels.length=0;boxes.length=0;

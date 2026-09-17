@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { createGateDemo } from "../dist/component-demo.js";
+import { createGateDemo, demoQueenPosition } from "../dist/component-demo.js";
 import { bindComponentLine, componentLineBindings, ComponentPlayback, linesForComponents } from "../dist/component-lines.js";
 import { PositionStore } from "../dist/position-store.js";
 import { SparseGame } from "../dist/game.js";
@@ -201,7 +201,7 @@ for (const id of ["small-inc", "universal"]) {
     const game = new SparseGame(store);
     const overview = manifest.overview.components.find(([template]) => templates[template].source === componentLineBindings[0].source);
     const instance = bindComponentLine([0, overview[0], overview[1], overview[2]], templates, componentLineBindings[0]);
-    const queen = instance.square("entrance");
+    const queen = demoQueenPosition(instance);
     // Test-only entry setup on the real immutable machine, not a UI teleport.
     assert.equal(await game.pieceAt(...queen), null);
     game.removed.add(manifest.markers.whiteQueenStart.join(","));

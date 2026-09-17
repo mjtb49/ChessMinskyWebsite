@@ -41,6 +41,7 @@ function valueForGuide(guide, position) {
 export function machineSnapshot(manifest, history = []) {
   const positions = [manifest.markers.whiteQueenStart, ...(manifest.markers.registerQueens ?? [])]
     .map((position) => position ? [...position] : null);
+  const capturedPositions = positions.map(() => null);
   const guides = registerGuidesFor(manifest);
   const registers = guides.map((guide, index) => valueForGuide(guide, positions[index + 1]) ?? 0);
   const hasStateEntries = Array.isArray(manifest.stateEntries);
@@ -51,7 +52,10 @@ export function machineSnapshot(manifest, history = []) {
   for (const move of history) {
     const movingLandmark = positions.findIndex((position) => sameSquare(position, move.from));
     positions.forEach((position, index) => {
-      if (index !== movingLandmark && sameSquare(position, move.to)) positions[index] = null;
+      if (index !== movingLandmark && sameSquare(position, move.to)) {
+        capturedPositions[index] = [...move.to];
+        positions[index] = null;
+      }
     });
     if (movingLandmark < 0) continue;
     positions[movingLandmark] = [...move.to];
@@ -66,7 +70,7 @@ export function machineSnapshot(manifest, history = []) {
       if (value !== null) registers[registerIndex] = value;
     }
   }
-  return { positions, registers, stateIndex };
+  return { positions, capturedPositions, registers, stateIndex };
 }
 
 export function displayState(manifest, internalIndex) {

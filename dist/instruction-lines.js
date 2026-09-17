@@ -43,7 +43,7 @@ export function instructionLines(manifest, templates) {
 // The king shuffles in its two-square cell while White opens the pawn wall.
 // Captures are explicit edges, not permission to accept arbitrary captures.
 function buildHalt(manifest,templates,state,top) {
-  const squares={entrance:[22,38],"pawn-row":[22,16],"lowest-pawn":[24,16],
+  const squares={"pawn-row":[22,16],"lowest-pawn":[24,16],
     "check-square":[25,15],"king-upper":[25,19],"king-lower":[25,18]};
   const sequence=[
     {actor:"stateQueen",to:"pawn-row",text:"HALT gives White a forced checkmate in the manuscript. In this viewer's king-capture continuation, descend to the lowest pawn's row."},
@@ -58,7 +58,7 @@ function buildHalt(manifest,templates,state,top) {
   const nodes=Object.fromEntries(sequence.map((edge,i)=>[`step-${i}`,{edges:[{...edge,block:"king-enclosure",phase:"halt",id:`${id}-${i}`,next:i+1===sequence.length?"complete":`step-${i+1}`}]}]));
   nodes.complete={edges:[],text:"HALT complete: White has captured the black king."};
   const line={id,title:"HALT · capture the king",entry:"instruction",firstSquare:"pawn-row",start:"step-0",
-    squares,nodes,sequenceLength:sequence.length,actors:{stateQueen:{piece:"queensW",external:true},blackKing:{piece:"kingsB",start:"king-upper"}},
+    squares,nodes,demoQueenStart:[22,38],sequenceLength:sequence.length,actors:{stateQueen:{piece:"queensW",external:true},blackKing:{piece:"kingsB",start:"king-upper"}},
     blocks:{"king-enclosure":{minX:18,maxX:30,minY:9,maxY:25}},
     labels:{"pawn-row":"1","lowest-pawn":"2","check-square":"3"},
     bounds:{minX:0,maxX:templates[top[1]].width-1,minY:0,maxY:templates[top[1]].height-1}};
@@ -103,7 +103,6 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block(`delay-${i}`,p,[0,29,0,51]);
   };
   if (branch===null) {
-    put("entrance",top,[110,51]);
     gate("entry-upper",top,[110,37],[96,37],[102,37],[106,33],"entry");
     gate("entry-lower",top,[96,21],[110,21],[104,21],[100,17],"entry");
     block("entry",top,[88,114,10,51]);
@@ -132,7 +131,6 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block("exit",top,[4,26,10,51]);
   } else {
     const zero=branch==="zero";
-    put("entrance",top,[198,58]);
     gate("entry-upper",top,[198,44],[184,44],[190,44],[194,40],"entry");
     gate("entry-lower",top,[184,28],[198,28],[192,28],[188,24],"entry");
     block("entry",top,[176,202,14,58]);
@@ -189,6 +187,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
   nodes.complete={edges:[],text:branch===null ? "Black input is on R1. All local bishops are restored; continue to the next state." : `${name} ${branch==="zero"?"remains zero":"has decreased by one"}. All local bishops are restored; continue along the matching transition.`};
   // These local gate views must keep piece symbols readable, including on smaller screens.
   const line={id,title:branch===null ? "BLACK input" : `JZDEC ${name} · ${branch}`,entry:"instruction",minCameraScale:12,registerIndex,branch,firstSquare:"entry-upper-1",squares,blocks,actors,nodes,start:"step-0",sequenceLength:sequence.length,
+    demoQueenStart:branch===null ? [110,51] : [198,58],
     labels:branch===null ? {"input-upper-1":"1","input-upper-2":"2","S-entry":"3","input-middle-1":"5","input-middle-2":"6","input-lower-1":"7","input-lower-2":"8","input-final-1":"10","input-final-2":"11"}
       : {"dual-1":"1","dual-2":branch==="zero"?"2′":"2","branch-tempo":branch==="zero"?"3′":"3","jz-lower-1":branch==="zero"?"4′":"4","jz-lower-2":branch==="zero"?"5′":"5"},
     bounds:{minX:0,maxX:templates[top[1]].width-1,minY:bottom[3]-origin[1],maxY:templates[top[1]].height-1}};

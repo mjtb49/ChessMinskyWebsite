@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { componentLineBindings, bindComponentLine, ComponentPlayback } from "../dist/component-lines.js";
-import { createGateDemo } from "../dist/component-demo.js";
+import { createGateDemo, demoQueenPosition } from "../dist/component-demo.js";
 import { PositionStore } from "../dist/position-store.js";
 import { SparseGame } from "../dist/game.js";
 
@@ -49,7 +49,7 @@ test("transition lines attach to real small and universal components without exp
       const part=manifest.overview.components.find(([index])=>templates[index].source===binding.source);
       if(!part) continue;
       const game=new SparseGame(store), instance=bindComponentLine([0,...part.slice(0,3)],templates,binding);
-      const queen=instance.square("entrance");
+      const queen=demoQueenPosition(instance);
       assert.equal(await game.pieceAt(...queen),null);
       game.removed.add(manifest.markers.whiteQueenStart.join(","));
       game.dynamic.set(queen.join(","),"queensW");

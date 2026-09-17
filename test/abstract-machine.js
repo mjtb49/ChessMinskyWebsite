@@ -51,6 +51,22 @@ test("the active state remains unchanged while the white queen is in transit", (
   assert.equal(snapshot.stateIndex, 0);
 });
 
+test("captured key queens retain separate capture locations when another key queen takes them", () => {
+  const history = [
+    {from:[105,10],to:[0,0]},
+    {from:[0,0],to:[10,10]},
+    {from:[20,10],to:[10,10]},
+    {from:[10,10],to:[30,10]},
+  ];
+  const snapshot = machineSnapshot(manifest,history);
+  assert.deepEqual(snapshot.positions,[null,null,[0,-1],[0,-2]]);
+  assert.deepEqual(snapshot.capturedPositions,[[10,10],[0,0],null,null]);
+  const undone = machineSnapshot(manifest,history.slice(0,2));
+  assert.deepEqual(undone.positions,[[10,10],null,[0,-1],[0,-2]]);
+  assert.deepEqual(undone.capturedPositions,[null,[0,0],null,null]);
+  assert.deepEqual(machineSnapshot(manifest).capturedPositions,[null,null,null,null]);
+});
+
 test("program text uses displayed state and register numbering", () => {
   assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto Z2");
   assert.equal(instructionText(manifest, manifest.states[1][6]),

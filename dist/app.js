@@ -961,18 +961,23 @@ function drawPiece(x, y, piece) {
   }
 }
 
-function landmarkPositions() {
+function landmarkTargets() {
   if (!store || !game) return [];
-  return machineSnapshot(store.manifest, game.history)
-    .positions.map(
-      (position, index) =>
-        position && {
-          position,
-          label: index === 0 ? "S" : `R${index}`,
-          white: index === 0,
-        },
-    )
-    .filter(Boolean);
+  const { positions, capturedPositions } = machineSnapshot(store.manifest, game.history);
+  return positions.map((position, index) => {
+    const target = position ?? capturedPositions[index];
+    return target && {
+      position: target,
+      captured: !position,
+      index,
+      label: index === 0 ? "S" : `R${index}`,
+      white: index === 0,
+    };
+  });
+}
+
+function landmarkPositions() {
+  return landmarkTargets().filter((landmark) => landmark && !landmark.captured);
 }
 
 function drawLandmarks() {
@@ -1044,8 +1049,8 @@ function drawLandmarkAttacks() {
     camera.scale < DETAIL_SCALE
       ? 1.8
       : Math.max(1.5, Math.min(4, camera.scale * 0.11));
-  landmarkAttackRays.forEach((attack, index) => {
-    context.strokeStyle = colors[index] ?? colors[1];
+  landmarkAttackRays.forEach((attack) => {
+    context.strokeStyle = colors[attack.index] ?? colors[1];
     context.beginPath();
     for (const ray of attack.rays) {
       const range = visibleRayRange([
@@ -2507,8 +2512,8 @@ function updatePositionControls() {
     manifest.pieceCount.toLocaleString();
   document.querySelector("#dimensions").textContent =
     `${(manifest.bounds.maxX - manifest.bounds.minX).toLocaleString()} × ${(manifest.bounds.maxY - manifest.bounds.minY).toLocaleString()}`;
-  landmarkButtons.forEach((button, index) => {
-    button.disabled = !landmarkPositions()[index];
+  landmarkButtons.forEach((button) => {
+    button.disabled = !landmarkTargets()[Number(button.dataset.landmark)];
   });
 }
 
@@ -2584,8 +2589,8 @@ async function loadPosition(id, builtPosition = null) {
     ];
     camera = { x: focus[0], y: focus[1], scale: 20 };
     desiredCamera = { ...camera };
-    landmarkButtons.forEach((button, index) => {
-      button.disabled = !landmarkPositions()[index];
+    landmarkButtons.forEach((button) => {
+      button.disabled = !landmarkTargets()[Number(button.dataset.landmark)];
     });
     updateGameUi();
     await requestCamera(camera);
@@ -2715,7 +2720,7 @@ programList.addEventListener("click", (event) => {
 });
 landmarkButtons.forEach((button) => {
   button.onclick = () => {
-    const landmark = landmarkPositions()[Number(button.dataset.landmark)];
+    const landmark = landmarkTargets()[Number(button.dataset.landmark)];
     if (!landmark) return;
     selectedGuide = null;
     clearPieceSelection();
@@ -2725,7 +2730,7 @@ landmarkButtons.forEach((button) => {
       scale: Math.max(20, desiredCamera.scale),
     });
     setStatus(
-      `${landmark.white ? "State" : landmark.label} queen located`,
+      `${landmark.white ? "State" : landmark.label} queen${landmark.captured ? " capture square" : ""} located`,
       true,
     );
   };

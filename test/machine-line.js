@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
-import {createGateDemo,createIncrementDemo,createInstructionDemo} from "../dist/component-demo.js";
+import {createGateDemo,createIncrementDemo,createInstructionDemo,demoQueenPosition} from "../dist/component-demo.js";
 import {componentLineBindings,bindComponentLine,ComponentPlayback} from "../dist/component-lines.js";
 import {instructionLines} from "../dist/instruction-lines.js";
 import {MachinePlayback,clockPawnPosition} from "../dist/machine-line.js";
@@ -31,6 +31,8 @@ test("50-move gate demos use the actual START setup and a one-square outside paw
     const binding=componentLineBindings.find(binding=>binding.id===id);
     const {game,playback}=await createGateDemo(templates,binding,[117623871,-117623871]);
     const before=game.snapshot();
+    assert.equal(Object.hasOwn(playback.instance.line.squares,"entrance"),false);
+    assert.throws(()=>playback.instance.square("entrance"),/Unknown component square/);
     assert.equal(await game.pieceAt(...game.store.manifest.markers.whiteQueenStart),"queensW");
     if(id==="fifty-start") assert.deepEqual(playback.actors.stateQueen,playback.instance.square("1"));
     else game.halfmoves=97;
@@ -127,9 +129,10 @@ test("HALT joins its normal 50-move gate and ends in king capture without expand
     const binding=componentLineBindings.find(binding=>binding.id==="fifty-gate");
     const part=source.store.manifest.overview.components.find(part=>part[3]?.includes(halt.state[0]) && templates[part[0]].source===binding.source);
     const gate=bindComponentLine([0,...part.slice(0,3)],templates,binding);
-    // Test-only immutable starting template at the gate entrance. Production
-    // playback reaches this square through the existing transition chapters.
-    const entry={...halt,square:name=>name==="entrance"?gate.square("entrance"):halt.square(name)};
+    // Test-only starting position on the incoming pipe, before the gate's first
+    // recorded square. The pipe boundary is not a named main-line destination.
+    const queenStart=demoQueenPosition(gate);
+    const entry={...halt,line:{...halt.line,demoQueenStart:queenStart.map((n,i)=>n-halt.origin[i])}};
     // Initialization must not attach HALT before its blocking clock gate is
     // traversed. Restore the real attachment before exercising any playback.
     const setup=t.mock.method(ComponentPlayback,"attach",async()=>null);
