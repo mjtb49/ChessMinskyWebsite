@@ -3,159 +3,62 @@
   "states": [
     {
       "name": "0",
-      "instruction": [
-        "readblack",
-        [
-          "5"
-        ]
-      ]
+      "instruction": ["readblack", ["5"]]
     },
     {
       "name": "1",
-      "instruction": [
-        "jump if zero & decrement",
-        "0",
-        [
-          "4"
-        ],
-        [
-          "2"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "0", ["4"], ["2"]]
     },
     {
       "name": "2",
-      "instruction": [
-        "jump if zero & decrement",
-        "0",
-        [
-          "6"
-        ],
-        [
-          "3"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "0", ["6"], ["3"]]
     },
     {
       "name": "3",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["increment", "1", ["1"]]
     },
     {
       "name": "4",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "1"
-        ],
-        [
-          "5"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["1"], ["5"]]
     },
     {
       "name": "5",
-      "instruction": [
-        "increment",
-        "0",
-        [
-          "4"
-        ]
-      ]
+      "instruction": ["increment", "0", ["4"]]
     },
     {
       "name": "6",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "12"
-        ],
-        [
-          "7"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["12"], ["7"]]
     },
     {
       "name": "7",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "8"
-        ]
-      ]
+      "instruction": ["increment", "1", ["8"]]
     },
     {
       "name": "8",
-      "instruction": [
-        "increment",
-        "0",
-        [
-          "9"
-        ]
-      ]
+      "instruction": ["increment", "0", ["9"]]
     },
     {
       "name": "9",
-      "instruction": [
-        "increment",
-        "0",
-        [
-          "10"
-        ]
-      ]
+      "instruction": ["increment", "0", ["10"]]
     },
     {
       "name": "10",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "1"
-        ],
-        [
-          "11"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["1"], ["11"]]
     },
     {
       "name": "11",
-      "instruction": [
-        "increment",
-        "0",
-        [
-          "8"
-        ]
-      ]
+      "instruction": ["increment", "0", ["8"]]
     },
     {
       "name": "12",
-      "instruction": [
-        "halt"
-      ]
+      "instruction": ["halt"]
     }
   ],
   "start": "0",
   "registers": [
-    [
-      "0",
-      0
-    ],
-    [
-      "1",
-      0
-    ],
-    [
-      "2",
-      0
-    ]
+    ["0", 0],
+    ["1", 0],
+    ["2", 0]
   ],
   "defaultInputRegister": "0"
 }

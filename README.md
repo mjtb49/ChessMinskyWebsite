@@ -184,7 +184,7 @@ After modifying the shared builder under `src/`, run `npm run web:builder` to re
 its static browser modules and construction pieces. `npm run web:data` also refreshes
 these assets. The test suite checks that the copied modules remain synchronized.
 To regenerate selected bundled examples, use, for example,
-`npm run web:data -- --only small-inc,small-dec,small-black-io,small-white-io,nice-small`.
+`npm run web:data -- --only small-inc,small-dec,small-black-io,small-white-io,four-state-machine`.
 If construction templates change, regenerate the full catalog instead.
 
 ### Machine main-line playback
@@ -470,7 +470,7 @@ import {
 
 const templates = await createPieceLibrary(async (relativePath) => {
   const response = await fetch(
-    `/data/piece-positions/Piece Positions/${relativePath}`,
+    `/data/components/${relativePath}`,
   );
   return response.json();
 });

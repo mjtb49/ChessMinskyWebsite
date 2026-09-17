@@ -3,88 +3,36 @@
   "states": [
     {
       "name": "0",
-      "instruction": [
-        "halt"
-      ]
+      "instruction": ["halt"]
     },
     {
       "name": "1",
-      "instruction": [
-        "increment",
-        "0",
-        [
-          "3"
-        ]
-      ]
+      "instruction": ["increment", "0", ["3"]]
     },
     {
       "name": "2",
-      "instruction": [
-        "readwhite",
-        "0",
-        [
-          "3"
-        ]
-      ]
+      "instruction": ["readwhite", "0", ["3"]]
     },
     {
       "name": "3",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "4"
-        ],
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["4"], ["1"]]
     },
     {
       "name": "4",
-      "instruction": [
-        "jump if zero & decrement",
-        "4",
-        [
-          "0"
-        ],
-        [
-          "5"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "4", ["0"], ["5"]]
     },
     {
       "name": "5",
-      "instruction": [
-        "readblack",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["readblack", ["1"]]
     }
   ],
   "start": "1",
   "registers": [
-    [
-      "0",
-      0
-    ],
-    [
-      "1",
-      0
-    ],
-    [
-      "2",
-      0
-    ],
-    [
-      "3",
-      0
-    ],
-    [
-      "4",
-      0
-    ]
+    ["0", 0],
+    ["1", 0],
+    ["2", 0],
+    ["3", 0],
+    ["4", 0]
   ],
   "defaultInputRegister": "0"
 }

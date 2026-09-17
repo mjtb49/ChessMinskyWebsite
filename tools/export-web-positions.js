@@ -20,7 +20,7 @@ const CASES = [
   { id: "small-dec", file: "Simple JZDEC", label: "JZDEC state", fifty: true },
   { id: "small-black-io", file: "Simple BLACK_IO", label: "BLACK state", fifty: true },
   { id: "small-white-io", file: "Simple WHITE_IO", label: "WHITE state", fifty: true },
-  { id: "nice-small", file: "Nice machine small", label: "Four-state machine", fifty: false },
+  { id: "four-state-machine", file: "Four state machine", label: "Four-state machine", fifty: false },
   { id: "collatz", file: "Collatz true", label: "Collatz · true", fifty: true },
   { id: "collatz-false", file: "Collatz false", label: "Collatz · false", fifty: false },
   { id: "universal", file: "Universal Minsky Machine", label: "Universal machine", fifty: true },

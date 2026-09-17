@@ -298,7 +298,7 @@ test("the occupied component labels every named square, with no entrance or exit
   const demos=[];
   for(const binding of componentLineBindings)
     demos.push(await createGateDemo(templates,binding));
-  for(const id of ["small-inc","small-white-io","small-dec","small-black-io","nice-small"]) {
+  for(const id of ["small-inc","small-white-io","small-dec","small-black-io","four-state-machine"]) {
     const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
     const store=new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
     for(const candidate of instructionLines(store.manifest,templates))

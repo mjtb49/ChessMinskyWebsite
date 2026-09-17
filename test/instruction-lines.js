@@ -18,7 +18,7 @@ async function source(t,id){
 }
 
 test("HALT matches the authored queen entry, pawn capture, checking move, and king capture with or without clock gates",async t=>{
-  for(const id of ["collatz","collatz-false","game-simulator","universal","nice-small"]){
+  for(const id of ["collatz","collatz-false","game-simulator","universal","four-state-machine"]){
     const store=await source(t,id);
     const candidate=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
     assert.ok(candidate,`${id} must expose its HALT instruction`);
@@ -43,7 +43,7 @@ test("HALT matches the authored queen entry, pawn capture, checking move, and ki
 });
 
 test("HALT accepts manual recorded captures but refuses an unrecorded king reply or a missing capture target",async t=>{
-  const store=await source(t,"nice-small");
+  const store=await source(t,"four-state-machine");
   const candidate=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
   const {game,playback}=await createInstructionDemo(store,candidate.state[0]);
   for(let i=0;i<3;i++){
@@ -143,7 +143,7 @@ test("BLACK can select unreserved S squares labelled n, including interval endpo
 });
 
 test("S reservations come from the R2/R3 value-zero rows without loading pieces",async t=>{
-  for(const id of ["small-black-io","nice-small","collatz","collatz-false","universal","game-simulator"]){
+  for(const id of ["small-black-io","four-state-machine","collatz","collatz-false","universal","game-simulator"]){
     const store=await source(t,id);
     assert.deepEqual(blackInputReservedOffsets(store.manifest),[1,2],id);
     const blocked = id==="small-black-io" ? [] : [38,39];
@@ -195,7 +195,7 @@ test("checked and trusted BLACK playback reject reserved choices, manual inputs,
 
 test("JB barrier offsets reject checked, trusted, and manual BLACK inputs only in machines with JZDEC",async t=>{
   for(const validateMoves of [true,false]) {
-    const store=await source(t,"nice-small");
+    const store=await source(t,"four-state-machine");
     const state=instructionLines(store.manifest,templates).find(instance=>instance.line.id==="black-input-traversal").state[0];
     const demo=await createInstructionDemo(store,state,[0,2,3]);
     demo.store.manifest.tutorial=false;

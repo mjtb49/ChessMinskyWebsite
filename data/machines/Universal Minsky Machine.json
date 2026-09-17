@@ -3,4512 +3,1582 @@
   "states": [
     {
       "name": "0",
-      "instruction": [
-        "halt"
-      ]
+      "instruction": ["halt"]
     },
     {
       "name": "1",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "2"
-        ],
-        [
-          "15"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["2"], ["15"]]
     },
     {
       "name": "2",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "5"
-        ],
-        [
-          "3"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["5"], ["3"]]
     },
     {
       "name": "3",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "4"
-        ]
-      ]
+      "instruction": ["increment", "3", ["4"]]
     },
     {
       "name": "4",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "2"
-        ]
-      ]
+      "instruction": ["increment", "3", ["2"]]
     },
     {
       "name": "5",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "7"
-        ],
-        [
-          "6"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["7"], ["6"]]
     },
     {
       "name": "6",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "5"
-        ]
-      ]
+      "instruction": ["increment", "2", ["5"]]
     },
     {
       "name": "7",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "13"
-        ],
-        [
-          "8"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["13"], ["8"]]
     },
     {
       "name": "8",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "10"
-        ],
-        [
-          "9"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["10"], ["9"]]
     },
     {
       "name": "9",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "7"
-        ]
-      ]
+      "instruction": ["increment", "3", ["7"]]
     },
     {
       "name": "10",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "12"
-        ],
-        [
-          "11"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["12"], ["11"]]
     },
     {
       "name": "11",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "10"
-        ]
-      ]
+      "instruction": ["increment", "1", ["10"]]
     },
     {
       "name": "12",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "28"
-        ]
-      ]
+      "instruction": ["increment", "3", ["28"]]
     },
     {
       "name": "13",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "28"
-        ],
-        [
-          "14"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["28"], ["14"]]
     },
     {
       "name": "14",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "13"
-        ]
-      ]
+      "instruction": ["increment", "1", ["13"]]
     },
     {
       "name": "15",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "18"
-        ],
-        [
-          "16"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["18"], ["16"]]
     },
     {
       "name": "16",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "17"
-        ]
-      ]
+      "instruction": ["increment", "3", ["17"]]
     },
     {
       "name": "17",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "15"
-        ]
-      ]
+      "instruction": ["increment", "3", ["15"]]
     },
     {
       "name": "18",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "19"
-        ]
-      ]
+      "instruction": ["increment", "2", ["19"]]
     },
     {
       "name": "19",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "20"
-        ],
-        [
-          "18"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["20"], ["18"]]
     },
     {
       "name": "20",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "26"
-        ],
-        [
-          "21"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["26"], ["21"]]
     },
     {
       "name": "21",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "23"
-        ],
-        [
-          "22"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["23"], ["22"]]
     },
     {
       "name": "22",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "20"
-        ]
-      ]
+      "instruction": ["increment", "3", ["20"]]
     },
     {
       "name": "23",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "25"
-        ],
-        [
-          "24"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["25"], ["24"]]
     },
     {
       "name": "24",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "23"
-        ]
-      ]
+      "instruction": ["increment", "1", ["23"]]
     },
     {
       "name": "25",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["increment", "3", ["1"]]
     },
     {
       "name": "26",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "1"
-        ],
-        [
-          "27"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["1"], ["27"]]
     },
     {
       "name": "27",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "26"
-        ]
-      ]
+      "instruction": ["increment", "1", ["26"]]
     },
     {
       "name": "28",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "29"
-        ],
-        [
-          "42"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["29"], ["42"]]
     },
     {
       "name": "29",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "32"
-        ],
-        [
-          "30"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["32"], ["30"]]
     },
     {
       "name": "30",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "31"
-        ]
-      ]
+      "instruction": ["increment", "3", ["31"]]
     },
     {
       "name": "31",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "29"
-        ]
-      ]
+      "instruction": ["increment", "3", ["29"]]
     },
     {
       "name": "32",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "33"
-        ]
-      ]
+      "instruction": ["increment", "2", ["33"]]
     },
     {
       "name": "33",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "34"
-        ],
-        [
-          "32"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["34"], ["32"]]
     },
     {
       "name": "34",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "40"
-        ],
-        [
-          "35"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["40"], ["35"]]
     },
     {
       "name": "35",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "37"
-        ],
-        [
-          "36"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["37"], ["36"]]
     },
     {
       "name": "36",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "34"
-        ]
-      ]
+      "instruction": ["increment", "3", ["34"]]
     },
     {
       "name": "37",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "39"
-        ],
-        [
-          "38"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["39"], ["38"]]
     },
     {
       "name": "38",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "37"
-        ]
-      ]
+      "instruction": ["increment", "1", ["37"]]
     },
     {
       "name": "39",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "55"
-        ]
-      ]
+      "instruction": ["increment", "3", ["55"]]
     },
     {
       "name": "40",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "55"
-        ],
-        [
-          "41"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["55"], ["41"]]
     },
     {
       "name": "41",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "40"
-        ]
-      ]
+      "instruction": ["increment", "1", ["40"]]
     },
     {
       "name": "42",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "45"
-        ],
-        [
-          "43"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["45"], ["43"]]
     },
     {
       "name": "43",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "44"
-        ]
-      ]
+      "instruction": ["increment", "3", ["44"]]
     },
     {
       "name": "44",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "42"
-        ]
-      ]
+      "instruction": ["increment", "3", ["42"]]
     },
     {
       "name": "45",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "46"
-        ]
-      ]
+      "instruction": ["increment", "2", ["46"]]
     },
     {
       "name": "46",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "47"
-        ],
-        [
-          "45"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["47"], ["45"]]
     },
     {
       "name": "47",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "53"
-        ],
-        [
-          "48"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["53"], ["48"]]
     },
     {
       "name": "48",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "50"
-        ],
-        [
-          "49"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["50"], ["49"]]
     },
     {
       "name": "49",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "47"
-        ]
-      ]
+      "instruction": ["increment", "3", ["47"]]
     },
     {
       "name": "50",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "52"
-        ],
-        [
-          "51"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["52"], ["51"]]
     },
     {
       "name": "51",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "50"
-        ]
-      ]
+      "instruction": ["increment", "1", ["50"]]
     },
     {
       "name": "52",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["increment", "3", ["1"]]
     },
     {
       "name": "53",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "1"
-        ],
-        [
-          "54"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["1"], ["54"]]
     },
     {
       "name": "54",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "53"
-        ]
-      ]
+      "instruction": ["increment", "1", ["53"]]
     },
     {
       "name": "55",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "56"
-        ],
-        [
-          "69"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["56"], ["69"]]
     },
     {
       "name": "56",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "59"
-        ],
-        [
-          "57"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["59"], ["57"]]
     },
     {
       "name": "57",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "58"
-        ]
-      ]
+      "instruction": ["increment", "3", ["58"]]
     },
     {
       "name": "58",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "56"
-        ]
-      ]
+      "instruction": ["increment", "3", ["56"]]
     },
     {
       "name": "59",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "61"
-        ],
-        [
-          "60"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["61"], ["60"]]
     },
     {
       "name": "60",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "59"
-        ]
-      ]
+      "instruction": ["increment", "1", ["59"]]
     },
     {
       "name": "61",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "67"
-        ],
-        [
-          "62"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["67"], ["62"]]
     },
     {
       "name": "62",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "64"
-        ],
-        [
-          "63"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["64"], ["63"]]
     },
     {
       "name": "63",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "61"
-        ]
-      ]
+      "instruction": ["increment", "3", ["61"]]
     },
     {
       "name": "64",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "66"
-        ],
-        [
-          "65"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["66"], ["65"]]
     },
     {
       "name": "65",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "64"
-        ]
-      ]
+      "instruction": ["increment", "2", ["64"]]
     },
     {
       "name": "66",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "163"
-        ]
-      ]
+      "instruction": ["increment", "3", ["163"]]
     },
     {
       "name": "67",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "163"
-        ],
-        [
-          "68"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["163"], ["68"]]
     },
     {
       "name": "68",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "67"
-        ]
-      ]
+      "instruction": ["increment", "2", ["67"]]
     },
     {
       "name": "69",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "72"
-        ],
-        [
-          "70"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["72"], ["70"]]
     },
     {
       "name": "70",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "71"
-        ]
-      ]
+      "instruction": ["increment", "3", ["71"]]
     },
     {
       "name": "71",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "69"
-        ]
-      ]
+      "instruction": ["increment", "3", ["69"]]
     },
     {
       "name": "72",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "74"
-        ],
-        [
-          "73"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["74"], ["73"]]
     },
     {
       "name": "73",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "72"
-        ]
-      ]
+      "instruction": ["increment", "1", ["72"]]
     },
     {
       "name": "74",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "80"
-        ],
-        [
-          "75"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["80"], ["75"]]
     },
     {
       "name": "75",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "77"
-        ],
-        [
-          "76"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["77"], ["76"]]
     },
     {
       "name": "76",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "74"
-        ]
-      ]
+      "instruction": ["increment", "3", ["74"]]
     },
     {
       "name": "77",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "79"
-        ],
-        [
-          "78"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["79"], ["78"]]
     },
     {
       "name": "78",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "77"
-        ]
-      ]
+      "instruction": ["increment", "2", ["77"]]
     },
     {
       "name": "79",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "109"
-        ]
-      ]
+      "instruction": ["increment", "3", ["109"]]
     },
     {
       "name": "80",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "109"
-        ],
-        [
-          "81"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["109"], ["81"]]
     },
     {
       "name": "81",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "80"
-        ]
-      ]
+      "instruction": ["increment", "2", ["80"]]
     },
     {
       "name": "82",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "83"
-        ],
-        [
-          "96"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["83"], ["96"]]
     },
     {
       "name": "83",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "86"
-        ],
-        [
-          "84"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["86"], ["84"]]
     },
     {
       "name": "84",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "85"
-        ]
-      ]
+      "instruction": ["increment", "3", ["85"]]
     },
     {
       "name": "85",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "83"
-        ]
-      ]
+      "instruction": ["increment", "3", ["83"]]
     },
     {
       "name": "86",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "88"
-        ],
-        [
-          "87"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["88"], ["87"]]
     },
     {
       "name": "87",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "86"
-        ]
-      ]
+      "instruction": ["increment", "1", ["86"]]
     },
     {
       "name": "88",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "94"
-        ],
-        [
-          "89"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["94"], ["89"]]
     },
     {
       "name": "89",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "91"
-        ],
-        [
-          "90"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["91"], ["90"]]
     },
     {
       "name": "90",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "88"
-        ]
-      ]
+      "instruction": ["increment", "3", ["88"]]
     },
     {
       "name": "91",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "93"
-        ],
-        [
-          "92"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["93"], ["92"]]
     },
     {
       "name": "92",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "91"
-        ]
-      ]
+      "instruction": ["increment", "2", ["91"]]
     },
     {
       "name": "93",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "136"
-        ]
-      ]
+      "instruction": ["increment", "3", ["136"]]
     },
     {
       "name": "94",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "136"
-        ],
-        [
-          "95"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["136"], ["95"]]
     },
     {
       "name": "95",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "94"
-        ]
-      ]
+      "instruction": ["increment", "2", ["94"]]
     },
     {
       "name": "96",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "99"
-        ],
-        [
-          "97"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["99"], ["97"]]
     },
     {
       "name": "97",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "98"
-        ]
-      ]
+      "instruction": ["increment", "3", ["98"]]
     },
     {
       "name": "98",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "96"
-        ]
-      ]
+      "instruction": ["increment", "3", ["96"]]
     },
     {
       "name": "99",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "100"
-        ]
-      ]
+      "instruction": ["increment", "1", ["100"]]
     },
     {
       "name": "100",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "101"
-        ],
-        [
-          "99"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["101"], ["99"]]
     },
     {
       "name": "101",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "107"
-        ],
-        [
-          "102"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["107"], ["102"]]
     },
     {
       "name": "102",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "104"
-        ],
-        [
-          "103"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["104"], ["103"]]
     },
     {
       "name": "103",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "101"
-        ]
-      ]
+      "instruction": ["increment", "3", ["101"]]
     },
     {
       "name": "104",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "106"
-        ],
-        [
-          "105"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["106"], ["105"]]
     },
     {
       "name": "105",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "104"
-        ]
-      ]
+      "instruction": ["increment", "2", ["104"]]
     },
     {
       "name": "106",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "109"
-        ]
-      ]
+      "instruction": ["increment", "3", ["109"]]
     },
     {
       "name": "107",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "109"
-        ],
-        [
-          "108"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["109"], ["108"]]
     },
     {
       "name": "108",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "107"
-        ]
-      ]
+      "instruction": ["increment", "2", ["107"]]
     },
     {
       "name": "109",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "110"
-        ],
-        [
-          "123"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["110"], ["123"]]
     },
     {
       "name": "110",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "113"
-        ],
-        [
-          "111"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["113"], ["111"]]
     },
     {
       "name": "111",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "112"
-        ]
-      ]
+      "instruction": ["increment", "3", ["112"]]
     },
     {
       "name": "112",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "110"
-        ]
-      ]
+      "instruction": ["increment", "3", ["110"]]
     },
     {
       "name": "113",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "114"
-        ]
-      ]
+      "instruction": ["increment", "2", ["114"]]
     },
     {
       "name": "114",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "115"
-        ],
-        [
-          "113"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["115"], ["113"]]
     },
     {
       "name": "115",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "121"
-        ],
-        [
-          "116"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["121"], ["116"]]
     },
     {
       "name": "116",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "118"
-        ],
-        [
-          "117"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["118"], ["117"]]
     },
     {
       "name": "117",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "115"
-        ]
-      ]
+      "instruction": ["increment", "3", ["115"]]
     },
     {
       "name": "118",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "120"
-        ],
-        [
-          "119"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["120"], ["119"]]
     },
     {
       "name": "119",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "118"
-        ]
-      ]
+      "instruction": ["increment", "1", ["118"]]
     },
     {
       "name": "120",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["increment", "3", ["1"]]
     },
     {
       "name": "121",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "1"
-        ],
-        [
-          "122"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["1"], ["122"]]
     },
     {
       "name": "122",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "121"
-        ]
-      ]
+      "instruction": ["increment", "1", ["121"]]
     },
     {
       "name": "123",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "126"
-        ],
-        [
-          "124"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["126"], ["124"]]
     },
     {
       "name": "124",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "125"
-        ]
-      ]
+      "instruction": ["increment", "3", ["125"]]
     },
     {
       "name": "125",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "123"
-        ]
-      ]
+      "instruction": ["increment", "3", ["123"]]
     },
     {
       "name": "126",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "127"
-        ]
-      ]
+      "instruction": ["increment", "1", ["127"]]
     },
     {
       "name": "127",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "128"
-        ],
-        [
-          "126"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["128"], ["126"]]
     },
     {
       "name": "128",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "134"
-        ],
-        [
-          "129"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["134"], ["129"]]
     },
     {
       "name": "129",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "131"
-        ],
-        [
-          "130"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["131"], ["130"]]
     },
     {
       "name": "130",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "128"
-        ]
-      ]
+      "instruction": ["increment", "3", ["128"]]
     },
     {
       "name": "131",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "133"
-        ],
-        [
-          "132"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["133"], ["132"]]
     },
     {
       "name": "132",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "131"
-        ]
-      ]
+      "instruction": ["increment", "2", ["131"]]
     },
     {
       "name": "133",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "82"
-        ]
-      ]
+      "instruction": ["increment", "3", ["82"]]
     },
     {
       "name": "134",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "82"
-        ],
-        [
-          "135"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["82"], ["135"]]
     },
     {
       "name": "135",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "134"
-        ]
-      ]
+      "instruction": ["increment", "2", ["134"]]
     },
     {
       "name": "136",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "137"
-        ],
-        [
-          "150"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["137"], ["150"]]
     },
     {
       "name": "137",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "140"
-        ],
-        [
-          "138"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["140"], ["138"]]
     },
     {
       "name": "138",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "139"
-        ]
-      ]
+      "instruction": ["increment", "3", ["139"]]
     },
     {
       "name": "139",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "137"
-        ]
-      ]
+      "instruction": ["increment", "3", ["137"]]
     },
     {
       "name": "140",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "141"
-        ]
-      ]
+      "instruction": ["increment", "1", ["141"]]
     },
     {
       "name": "141",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "142"
-        ],
-        [
-          "140"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["142"], ["140"]]
     },
     {
       "name": "142",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "148"
-        ],
-        [
-          "143"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["148"], ["143"]]
     },
     {
       "name": "143",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "145"
-        ],
-        [
-          "144"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["145"], ["144"]]
     },
     {
       "name": "144",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "142"
-        ]
-      ]
+      "instruction": ["increment", "3", ["142"]]
     },
     {
       "name": "145",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "147"
-        ],
-        [
-          "146"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["147"], ["146"]]
     },
     {
       "name": "146",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "145"
-        ]
-      ]
+      "instruction": ["increment", "2", ["145"]]
     },
     {
       "name": "147",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "82"
-        ]
-      ]
+      "instruction": ["increment", "3", ["82"]]
     },
     {
       "name": "148",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "82"
-        ],
-        [
-          "149"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["82"], ["149"]]
     },
     {
       "name": "149",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "148"
-        ]
-      ]
+      "instruction": ["increment", "2", ["148"]]
     },
     {
       "name": "150",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "153"
-        ],
-        [
-          "151"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["153"], ["151"]]
     },
     {
       "name": "151",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "152"
-        ]
-      ]
+      "instruction": ["increment", "3", ["152"]]
     },
     {
       "name": "152",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "150"
-        ]
-      ]
+      "instruction": ["increment", "3", ["150"]]
     },
     {
       "name": "153",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "154"
-        ]
-      ]
+      "instruction": ["increment", "1", ["154"]]
     },
     {
       "name": "154",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "155"
-        ],
-        [
-          "153"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["155"], ["153"]]
     },
     {
       "name": "155",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "161"
-        ],
-        [
-          "156"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["161"], ["156"]]
     },
     {
       "name": "156",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "158"
-        ],
-        [
-          "157"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["158"], ["157"]]
     },
     {
       "name": "157",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "155"
-        ]
-      ]
+      "instruction": ["increment", "3", ["155"]]
     },
     {
       "name": "158",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "160"
-        ],
-        [
-          "159"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["160"], ["159"]]
     },
     {
       "name": "159",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "158"
-        ]
-      ]
+      "instruction": ["increment", "2", ["158"]]
     },
     {
       "name": "160",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "82"
-        ]
-      ]
+      "instruction": ["increment", "3", ["82"]]
     },
     {
       "name": "161",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "82"
-        ],
-        [
-          "162"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["82"], ["162"]]
     },
     {
       "name": "162",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "161"
-        ]
-      ]
+      "instruction": ["increment", "2", ["161"]]
     },
     {
       "name": "163",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "164"
-        ],
-        [
-          "177"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["164"], ["177"]]
     },
     {
       "name": "164",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "167"
-        ],
-        [
-          "165"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["167"], ["165"]]
     },
     {
       "name": "165",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "166"
-        ]
-      ]
+      "instruction": ["increment", "3", ["166"]]
     },
     {
       "name": "166",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "164"
-        ]
-      ]
+      "instruction": ["increment", "3", ["164"]]
     },
     {
       "name": "167",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "169"
-        ],
-        [
-          "168"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["169"], ["168"]]
     },
     {
       "name": "168",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "167"
-        ]
-      ]
+      "instruction": ["increment", "1", ["167"]]
     },
     {
       "name": "169",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "175"
-        ],
-        [
-          "170"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["175"], ["170"]]
     },
     {
       "name": "170",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "172"
-        ],
-        [
-          "171"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["172"], ["171"]]
     },
     {
       "name": "171",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "169"
-        ]
-      ]
+      "instruction": ["increment", "3", ["169"]]
     },
     {
       "name": "172",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "174"
-        ],
-        [
-          "173"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["174"], ["173"]]
     },
     {
       "name": "173",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "172"
-        ]
-      ]
+      "instruction": ["increment", "2", ["172"]]
     },
     {
       "name": "174",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "190"
-        ]
-      ]
+      "instruction": ["increment", "3", ["190"]]
     },
     {
       "name": "175",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "190"
-        ],
-        [
-          "176"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["190"], ["176"]]
     },
     {
       "name": "176",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "175"
-        ]
-      ]
+      "instruction": ["increment", "2", ["175"]]
     },
     {
       "name": "177",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "180"
-        ],
-        [
-          "178"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["180"], ["178"]]
     },
     {
       "name": "178",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "179"
-        ]
-      ]
+      "instruction": ["increment", "3", ["179"]]
     },
     {
       "name": "179",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "177"
-        ]
-      ]
+      "instruction": ["increment", "3", ["177"]]
     },
     {
       "name": "180",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "181"
-        ]
-      ]
+      "instruction": ["increment", "1", ["181"]]
     },
     {
       "name": "181",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "182"
-        ],
-        [
-          "180"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["182"], ["180"]]
     },
     {
       "name": "182",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "188"
-        ],
-        [
-          "183"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["188"], ["183"]]
     },
     {
       "name": "183",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "185"
-        ],
-        [
-          "184"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["185"], ["184"]]
     },
     {
       "name": "184",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "182"
-        ]
-      ]
+      "instruction": ["increment", "3", ["182"]]
     },
     {
       "name": "185",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "187"
-        ],
-        [
-          "186"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["187"], ["186"]]
     },
     {
       "name": "186",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "185"
-        ]
-      ]
+      "instruction": ["increment", "2", ["185"]]
     },
     {
       "name": "187",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "163"
-        ]
-      ]
+      "instruction": ["increment", "3", ["163"]]
     },
     {
       "name": "188",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "163"
-        ],
-        [
-          "189"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["163"], ["189"]]
     },
     {
       "name": "189",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "188"
-        ]
-      ]
+      "instruction": ["increment", "2", ["188"]]
     },
     {
       "name": "190",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "191"
-        ],
-        [
-          "204"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["191"], ["204"]]
     },
     {
       "name": "191",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "194"
-        ],
-        [
-          "192"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["194"], ["192"]]
     },
     {
       "name": "192",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "193"
-        ]
-      ]
+      "instruction": ["increment", "3", ["193"]]
     },
     {
       "name": "193",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "191"
-        ]
-      ]
+      "instruction": ["increment", "3", ["191"]]
     },
     {
       "name": "194",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "195"
-        ]
-      ]
+      "instruction": ["increment", "1", ["195"]]
     },
     {
       "name": "195",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "196"
-        ],
-        [
-          "194"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["196"], ["194"]]
     },
     {
       "name": "196",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "202"
-        ],
-        [
-          "197"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["202"], ["197"]]
     },
     {
       "name": "197",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "199"
-        ],
-        [
-          "198"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["199"], ["198"]]
     },
     {
       "name": "198",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "196"
-        ]
-      ]
+      "instruction": ["increment", "3", ["196"]]
     },
     {
       "name": "199",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "201"
-        ],
-        [
-          "200"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["201"], ["200"]]
     },
     {
       "name": "200",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "199"
-        ]
-      ]
+      "instruction": ["increment", "2", ["199"]]
     },
     {
       "name": "201",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "217"
-        ]
-      ]
+      "instruction": ["increment", "3", ["217"]]
     },
     {
       "name": "202",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "217"
-        ],
-        [
-          "203"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["217"], ["203"]]
     },
     {
       "name": "203",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "202"
-        ]
-      ]
+      "instruction": ["increment", "2", ["202"]]
     },
     {
       "name": "204",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "207"
-        ],
-        [
-          "205"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["207"], ["205"]]
     },
     {
       "name": "205",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "206"
-        ]
-      ]
+      "instruction": ["increment", "3", ["206"]]
     },
     {
       "name": "206",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "204"
-        ]
-      ]
+      "instruction": ["increment", "3", ["204"]]
     },
     {
       "name": "207",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "208"
-        ]
-      ]
+      "instruction": ["increment", "1", ["208"]]
     },
     {
       "name": "208",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "209"
-        ],
-        [
-          "207"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["209"], ["207"]]
     },
     {
       "name": "209",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "215"
-        ],
-        [
-          "210"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["215"], ["210"]]
     },
     {
       "name": "210",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "212"
-        ],
-        [
-          "211"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["212"], ["211"]]
     },
     {
       "name": "211",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "209"
-        ]
-      ]
+      "instruction": ["increment", "3", ["209"]]
     },
     {
       "name": "212",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "214"
-        ],
-        [
-          "213"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["214"], ["213"]]
     },
     {
       "name": "213",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "212"
-        ]
-      ]
+      "instruction": ["increment", "2", ["212"]]
     },
     {
       "name": "214",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "163"
-        ]
-      ]
+      "instruction": ["increment", "3", ["163"]]
     },
     {
       "name": "215",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "163"
-        ],
-        [
-          "216"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["163"], ["216"]]
     },
     {
       "name": "216",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "215"
-        ]
-      ]
+      "instruction": ["increment", "2", ["215"]]
     },
     {
       "name": "217",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "218"
-        ],
-        [
-          "231"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["218"], ["231"]]
     },
     {
       "name": "218",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "221"
-        ],
-        [
-          "219"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["221"], ["219"]]
     },
     {
       "name": "219",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "220"
-        ]
-      ]
+      "instruction": ["increment", "3", ["220"]]
     },
     {
       "name": "220",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "218"
-        ]
-      ]
+      "instruction": ["increment", "3", ["218"]]
     },
     {
       "name": "221",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "223"
-        ],
-        [
-          "222"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["223"], ["222"]]
     },
     {
       "name": "222",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "221"
-        ]
-      ]
+      "instruction": ["increment", "2", ["221"]]
     },
     {
       "name": "223",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "229"
-        ],
-        [
-          "224"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["229"], ["224"]]
     },
     {
       "name": "224",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "226"
-        ],
-        [
-          "225"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["226"], ["225"]]
     },
     {
       "name": "225",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "223"
-        ]
-      ]
+      "instruction": ["increment", "3", ["223"]]
     },
     {
       "name": "226",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "228"
-        ],
-        [
-          "227"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["228"], ["227"]]
     },
     {
       "name": "227",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "226"
-        ]
-      ]
+      "instruction": ["increment", "1", ["226"]]
     },
     {
       "name": "228",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "1"
-        ]
-      ]
+      "instruction": ["increment", "3", ["1"]]
     },
     {
       "name": "229",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "1"
-        ],
-        [
-          "230"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["1"], ["230"]]
     },
     {
       "name": "230",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "229"
-        ]
-      ]
+      "instruction": ["increment", "1", ["229"]]
     },
     {
       "name": "231",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "234"
-        ],
-        [
-          "232"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["234"], ["232"]]
     },
     {
       "name": "232",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "233"
-        ]
-      ]
+      "instruction": ["increment", "3", ["233"]]
     },
     {
       "name": "233",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "231"
-        ]
-      ]
+      "instruction": ["increment", "3", ["231"]]
     },
     {
       "name": "234",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "235"
-        ]
-      ]
+      "instruction": ["increment", "1", ["235"]]
     },
     {
       "name": "235",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "236"
-        ],
-        [
-          "234"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["236"], ["234"]]
     },
     {
       "name": "236",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "242"
-        ],
-        [
-          "237"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["242"], ["237"]]
     },
     {
       "name": "237",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "239"
-        ],
-        [
-          "238"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["239"], ["238"]]
     },
     {
       "name": "238",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "236"
-        ]
-      ]
+      "instruction": ["increment", "3", ["236"]]
     },
     {
       "name": "239",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "241"
-        ],
-        [
-          "240"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["241"], ["240"]]
     },
     {
       "name": "240",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "239"
-        ]
-      ]
+      "instruction": ["increment", "2", ["239"]]
     },
     {
       "name": "241",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "244"
-        ]
-      ]
+      "instruction": ["increment", "3", ["244"]]
     },
     {
       "name": "242",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "244"
-        ],
-        [
-          "243"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["244"], ["243"]]
     },
     {
       "name": "243",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "242"
-        ]
-      ]
+      "instruction": ["increment", "2", ["242"]]
     },
     {
       "name": "244",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "245"
-        ],
-        [
-          "0"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["245"], ["0"]]
     },
     {
       "name": "245",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "248"
-        ],
-        [
-          "246"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["248"], ["246"]]
     },
     {
       "name": "246",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "247"
-        ]
-      ]
+      "instruction": ["increment", "3", ["247"]]
     },
     {
       "name": "247",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "245"
-        ]
-      ]
+      "instruction": ["increment", "3", ["245"]]
     },
     {
       "name": "248",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "249"
-        ]
-      ]
+      "instruction": ["increment", "1", ["249"]]
     },
     {
       "name": "249",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "250"
-        ],
-        [
-          "248"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["250"], ["248"]]
     },
     {
       "name": "250",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "256"
-        ],
-        [
-          "251"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["256"], ["251"]]
     },
     {
       "name": "251",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "253"
-        ],
-        [
-          "252"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["253"], ["252"]]
     },
     {
       "name": "252",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "250"
-        ]
-      ]
+      "instruction": ["increment", "3", ["250"]]
     },
     {
       "name": "253",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "255"
-        ],
-        [
-          "254"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["255"], ["254"]]
     },
     {
       "name": "254",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "253"
-        ]
-      ]
+      "instruction": ["increment", "2", ["253"]]
     },
     {
       "name": "255",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "258"
-        ]
-      ]
+      "instruction": ["increment", "3", ["258"]]
     },
     {
       "name": "256",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "258"
-        ],
-        [
-          "257"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["258"], ["257"]]
     },
     {
       "name": "257",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "256"
-        ]
-      ]
+      "instruction": ["increment", "2", ["256"]]
     },
     {
       "name": "258",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "259"
-        ],
-        [
-          "272"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["259"], ["272"]]
     },
     {
       "name": "259",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "262"
-        ],
-        [
-          "260"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["262"], ["260"]]
     },
     {
       "name": "260",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "261"
-        ]
-      ]
+      "instruction": ["increment", "3", ["261"]]
     },
     {
       "name": "261",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "259"
-        ]
-      ]
+      "instruction": ["increment", "3", ["259"]]
     },
     {
       "name": "262",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "264"
-        ],
-        [
-          "263"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["264"], ["263"]]
     },
     {
       "name": "263",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "262"
-        ]
-      ]
+      "instruction": ["increment", "2", ["262"]]
     },
     {
       "name": "264",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "270"
-        ],
-        [
-          "265"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["270"], ["265"]]
     },
     {
       "name": "265",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "267"
-        ],
-        [
-          "266"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["267"], ["266"]]
     },
     {
       "name": "266",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "264"
-        ]
-      ]
+      "instruction": ["increment", "3", ["264"]]
     },
     {
       "name": "267",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "269"
-        ],
-        [
-          "268"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["269"], ["268"]]
     },
     {
       "name": "268",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "267"
-        ]
-      ]
+      "instruction": ["increment", "1", ["267"]]
     },
     {
       "name": "269",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "285"
-        ]
-      ]
+      "instruction": ["increment", "3", ["285"]]
     },
     {
       "name": "270",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "285"
-        ],
-        [
-          "271"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["285"], ["271"]]
     },
     {
       "name": "271",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "270"
-        ]
-      ]
+      "instruction": ["increment", "1", ["270"]]
     },
     {
       "name": "272",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "275"
-        ],
-        [
-          "273"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["275"], ["273"]]
     },
     {
       "name": "273",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "274"
-        ]
-      ]
+      "instruction": ["increment", "3", ["274"]]
     },
     {
       "name": "274",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "272"
-        ]
-      ]
+      "instruction": ["increment", "3", ["272"]]
     },
     {
       "name": "275",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "276"
-        ]
-      ]
+      "instruction": ["increment", "2", ["276"]]
     },
     {
       "name": "276",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "277"
-        ],
-        [
-          "275"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["277"], ["275"]]
     },
     {
       "name": "277",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "283"
-        ],
-        [
-          "278"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["283"], ["278"]]
     },
     {
       "name": "278",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "280"
-        ],
-        [
-          "279"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["280"], ["279"]]
     },
     {
       "name": "279",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "277"
-        ]
-      ]
+      "instruction": ["increment", "3", ["277"]]
     },
     {
       "name": "280",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "282"
-        ],
-        [
-          "281"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["282"], ["281"]]
     },
     {
       "name": "281",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "280"
-        ]
-      ]
+      "instruction": ["increment", "1", ["280"]]
     },
     {
       "name": "282",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "339"
-        ]
-      ]
+      "instruction": ["increment", "3", ["339"]]
     },
     {
       "name": "283",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "339"
-        ],
-        [
-          "284"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["339"], ["284"]]
     },
     {
       "name": "284",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "283"
-        ]
-      ]
+      "instruction": ["increment", "1", ["283"]]
     },
     {
       "name": "285",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "286"
-        ],
-        [
-          "299"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["286"], ["299"]]
     },
     {
       "name": "286",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "289"
-        ],
-        [
-          "287"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["289"], ["287"]]
     },
     {
       "name": "287",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "288"
-        ]
-      ]
+      "instruction": ["increment", "3", ["288"]]
     },
     {
       "name": "288",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "286"
-        ]
-      ]
+      "instruction": ["increment", "3", ["286"]]
     },
     {
       "name": "289",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "291"
-        ],
-        [
-          "290"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["291"], ["290"]]
     },
     {
       "name": "290",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "289"
-        ]
-      ]
+      "instruction": ["increment", "2", ["289"]]
     },
     {
       "name": "291",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "297"
-        ],
-        [
-          "292"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["297"], ["292"]]
     },
     {
       "name": "292",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "294"
-        ],
-        [
-          "293"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["294"], ["293"]]
     },
     {
       "name": "293",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "291"
-        ]
-      ]
+      "instruction": ["increment", "3", ["291"]]
     },
     {
       "name": "294",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "296"
-        ],
-        [
-          "295"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["296"], ["295"]]
     },
     {
       "name": "295",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "294"
-        ]
-      ]
+      "instruction": ["increment", "1", ["294"]]
     },
     {
       "name": "296",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "312"
-        ]
-      ]
+      "instruction": ["increment", "3", ["312"]]
     },
     {
       "name": "297",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "312"
-        ],
-        [
-          "298"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["312"], ["298"]]
     },
     {
       "name": "298",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "297"
-        ]
-      ]
+      "instruction": ["increment", "1", ["297"]]
     },
     {
       "name": "299",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "302"
-        ],
-        [
-          "300"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["302"], ["300"]]
     },
     {
       "name": "300",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "301"
-        ]
-      ]
+      "instruction": ["increment", "3", ["301"]]
     },
     {
       "name": "301",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "299"
-        ]
-      ]
+      "instruction": ["increment", "3", ["299"]]
     },
     {
       "name": "302",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "303"
-        ]
-      ]
+      "instruction": ["increment", "2", ["303"]]
     },
     {
       "name": "303",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "304"
-        ],
-        [
-          "302"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["304"], ["302"]]
     },
     {
       "name": "304",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "310"
-        ],
-        [
-          "305"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["310"], ["305"]]
     },
     {
       "name": "305",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "307"
-        ],
-        [
-          "306"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["307"], ["306"]]
     },
     {
       "name": "306",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "304"
-        ]
-      ]
+      "instruction": ["increment", "3", ["304"]]
     },
     {
       "name": "307",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "309"
-        ],
-        [
-          "308"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["309"], ["308"]]
     },
     {
       "name": "308",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "307"
-        ]
-      ]
+      "instruction": ["increment", "1", ["307"]]
     },
     {
       "name": "309",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "285"
-        ]
-      ]
+      "instruction": ["increment", "3", ["285"]]
     },
     {
       "name": "310",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "285"
-        ],
-        [
-          "311"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["285"], ["311"]]
     },
     {
       "name": "311",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "310"
-        ]
-      ]
+      "instruction": ["increment", "1", ["310"]]
     },
     {
       "name": "312",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "313"
-        ],
-        [
-          "326"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["313"], ["326"]]
     },
     {
       "name": "313",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "316"
-        ],
-        [
-          "314"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["316"], ["314"]]
     },
     {
       "name": "314",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "315"
-        ]
-      ]
+      "instruction": ["increment", "3", ["315"]]
     },
     {
       "name": "315",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "313"
-        ]
-      ]
+      "instruction": ["increment", "3", ["313"]]
     },
     {
       "name": "316",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "318"
-        ],
-        [
-          "317"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["318"], ["317"]]
     },
     {
       "name": "317",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "316"
-        ]
-      ]
+      "instruction": ["increment", "1", ["316"]]
     },
     {
       "name": "318",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "324"
-        ],
-        [
-          "319"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["324"], ["319"]]
     },
     {
       "name": "319",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "321"
-        ],
-        [
-          "320"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["321"], ["320"]]
     },
     {
       "name": "320",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "318"
-        ]
-      ]
+      "instruction": ["increment", "3", ["318"]]
     },
     {
       "name": "321",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "323"
-        ],
-        [
-          "322"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["323"], ["322"]]
     },
     {
       "name": "322",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "321"
-        ]
-      ]
+      "instruction": ["increment", "2", ["321"]]
     },
     {
       "name": "323",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "28"
-        ]
-      ]
+      "instruction": ["increment", "3", ["28"]]
     },
     {
       "name": "324",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "28"
-        ],
-        [
-          "325"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["28"], ["325"]]
     },
     {
       "name": "325",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "324"
-        ]
-      ]
+      "instruction": ["increment", "2", ["324"]]
     },
     {
       "name": "326",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "329"
-        ],
-        [
-          "327"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["329"], ["327"]]
     },
     {
       "name": "327",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "328"
-        ]
-      ]
+      "instruction": ["increment", "3", ["328"]]
     },
     {
       "name": "328",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "326"
-        ]
-      ]
+      "instruction": ["increment", "3", ["326"]]
     },
     {
       "name": "329",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "330"
-        ]
-      ]
+      "instruction": ["increment", "2", ["330"]]
     },
     {
       "name": "330",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "331"
-        ],
-        [
-          "329"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["331"], ["329"]]
     },
     {
       "name": "331",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "337"
-        ],
-        [
-          "332"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["337"], ["332"]]
     },
     {
       "name": "332",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "334"
-        ],
-        [
-          "333"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["334"], ["333"]]
     },
     {
       "name": "333",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "331"
-        ]
-      ]
+      "instruction": ["increment", "3", ["331"]]
     },
     {
       "name": "334",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "336"
-        ],
-        [
-          "335"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["336"], ["335"]]
     },
     {
       "name": "335",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "334"
-        ]
-      ]
+      "instruction": ["increment", "1", ["334"]]
     },
     {
       "name": "336",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "285"
-        ]
-      ]
+      "instruction": ["increment", "3", ["285"]]
     },
     {
       "name": "337",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "285"
-        ],
-        [
-          "338"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["285"], ["338"]]
     },
     {
       "name": "338",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "337"
-        ]
-      ]
+      "instruction": ["increment", "1", ["337"]]
     },
     {
       "name": "339",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "340"
-        ],
-        [
-          "353"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["340"], ["353"]]
     },
     {
       "name": "340",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "343"
-        ],
-        [
-          "341"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["343"], ["341"]]
     },
     {
       "name": "341",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "342"
-        ]
-      ]
+      "instruction": ["increment", "3", ["342"]]
     },
     {
       "name": "342",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "340"
-        ]
-      ]
+      "instruction": ["increment", "3", ["340"]]
     },
     {
       "name": "343",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "345"
-        ],
-        [
-          "344"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["345"], ["344"]]
     },
     {
       "name": "344",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "343"
-        ]
-      ]
+      "instruction": ["increment", "1", ["343"]]
     },
     {
       "name": "345",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "351"
-        ],
-        [
-          "346"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["351"], ["346"]]
     },
     {
       "name": "346",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "348"
-        ],
-        [
-          "347"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["348"], ["347"]]
     },
     {
       "name": "347",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "345"
-        ]
-      ]
+      "instruction": ["increment", "3", ["345"]]
     },
     {
       "name": "348",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "350"
-        ],
-        [
-          "349"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["350"], ["349"]]
     },
     {
       "name": "349",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "348"
-        ]
-      ]
+      "instruction": ["increment", "2", ["348"]]
     },
     {
       "name": "350",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "55"
-        ]
-      ]
+      "instruction": ["increment", "3", ["55"]]
     },
     {
       "name": "351",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "55"
-        ],
-        [
-          "352"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["55"], ["352"]]
     },
     {
       "name": "352",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "351"
-        ]
-      ]
+      "instruction": ["increment", "2", ["351"]]
     },
     {
       "name": "353",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "356"
-        ],
-        [
-          "354"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["356"], ["354"]]
     },
     {
       "name": "354",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "355"
-        ]
-      ]
+      "instruction": ["increment", "3", ["355"]]
     },
     {
       "name": "355",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "353"
-        ]
-      ]
+      "instruction": ["increment", "3", ["353"]]
     },
     {
       "name": "356",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "358"
-        ],
-        [
-          "357"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["358"], ["357"]]
     },
     {
       "name": "357",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "356"
-        ]
-      ]
+      "instruction": ["increment", "2", ["356"]]
     },
     {
       "name": "358",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "364"
-        ],
-        [
-          "359"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["364"], ["359"]]
     },
     {
       "name": "359",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "361"
-        ],
-        [
-          "360"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["361"], ["360"]]
     },
     {
       "name": "360",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "358"
-        ]
-      ]
+      "instruction": ["increment", "3", ["358"]]
     },
     {
       "name": "361",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "363"
-        ],
-        [
-          "362"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["363"], ["362"]]
     },
     {
       "name": "362",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "361"
-        ]
-      ]
+      "instruction": ["increment", "1", ["361"]]
     },
     {
       "name": "363",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "366"
-        ]
-      ]
+      "instruction": ["increment", "3", ["366"]]
     },
     {
       "name": "364",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "366"
-        ],
-        [
-          "365"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["366"], ["365"]]
     },
     {
       "name": "365",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "364"
-        ]
-      ]
+      "instruction": ["increment", "1", ["364"]]
     },
     {
       "name": "366",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "367"
-        ],
-        [
-          "380"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["367"], ["380"]]
     },
     {
       "name": "367",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "370"
-        ],
-        [
-          "368"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["370"], ["368"]]
     },
     {
       "name": "368",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "369"
-        ]
-      ]
+      "instruction": ["increment", "3", ["369"]]
     },
     {
       "name": "369",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "367"
-        ]
-      ]
+      "instruction": ["increment", "3", ["367"]]
     },
     {
       "name": "370",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "372"
-        ],
-        [
-          "371"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["372"], ["371"]]
     },
     {
       "name": "371",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "370"
-        ]
-      ]
+      "instruction": ["increment", "2", ["370"]]
     },
     {
       "name": "372",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "378"
-        ],
-        [
-          "373"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["378"], ["373"]]
     },
     {
       "name": "373",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "375"
-        ],
-        [
-          "374"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["375"], ["374"]]
     },
     {
       "name": "374",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "372"
-        ]
-      ]
+      "instruction": ["increment", "3", ["372"]]
     },
     {
       "name": "375",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "377"
-        ],
-        [
-          "376"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["377"], ["376"]]
     },
     {
       "name": "376",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "375"
-        ]
-      ]
+      "instruction": ["increment", "1", ["375"]]
     },
     {
       "name": "377",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "339"
-        ]
-      ]
+      "instruction": ["increment", "3", ["339"]]
     },
     {
       "name": "378",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "339"
-        ],
-        [
-          "379"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["339"], ["379"]]
     },
     {
       "name": "379",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "378"
-        ]
-      ]
+      "instruction": ["increment", "1", ["378"]]
     },
     {
       "name": "380",
-      "instruction": [
-        "jump if zero & decrement",
-        "2",
-        [
-          "383"
-        ],
-        [
-          "381"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "2", ["383"], ["381"]]
     },
     {
       "name": "381",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "382"
-        ]
-      ]
+      "instruction": ["increment", "3", ["382"]]
     },
     {
       "name": "382",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "380"
-        ]
-      ]
+      "instruction": ["increment", "3", ["380"]]
     },
     {
       "name": "383",
-      "instruction": [
-        "increment",
-        "2",
-        [
-          "384"
-        ]
-      ]
+      "instruction": ["increment", "2", ["384"]]
     },
     {
       "name": "384",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "385"
-        ],
-        [
-          "383"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["385"], ["383"]]
     },
     {
       "name": "385",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "391"
-        ],
-        [
-          "386"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["391"], ["386"]]
     },
     {
       "name": "386",
-      "instruction": [
-        "jump if zero & decrement",
-        "1",
-        [
-          "388"
-        ],
-        [
-          "387"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "1", ["388"], ["387"]]
     },
     {
       "name": "387",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "385"
-        ]
-      ]
+      "instruction": ["increment", "3", ["385"]]
     },
     {
       "name": "388",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "390"
-        ],
-        [
-          "389"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["390"], ["389"]]
     },
     {
       "name": "389",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "388"
-        ]
-      ]
+      "instruction": ["increment", "1", ["388"]]
     },
     {
       "name": "390",
-      "instruction": [
-        "increment",
-        "3",
-        [
-          "339"
-        ]
-      ]
+      "instruction": ["increment", "3", ["339"]]
     },
     {
       "name": "391",
-      "instruction": [
-        "jump if zero & decrement",
-        "3",
-        [
-          "339"
-        ],
-        [
-          "392"
-        ]
-      ]
+      "instruction": ["jump if zero & decrement", "3", ["339"], ["392"]]
     },
     {
       "name": "392",
-      "instruction": [
-        "increment",
-        "1",
-        [
-          "391"
-        ]
-      ]
+      "instruction": ["increment", "1", ["391"]]
     }
   ],
   "start": "1",
   "registers": [
-    [
-      "1",
-      0
-    ],
-    [
-      "2",
-      0
-    ],
-    [
-      "3",
-      0
-    ]
+    ["1", 0],
+    ["2", 0],
+    ["3", 0]
   ],
   "defaultInputRegister": "3"
 }

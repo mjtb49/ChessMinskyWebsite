@@ -40,7 +40,7 @@ test("each transition bishop reply newly guards a black pawn attacked by the sta
 
 test("transition lines attach to real small and universal components without expanding the full board",async(t)=>{
   t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
-  for(const id of ["nice-small","universal"]) {
+  for(const id of ["four-state-machine","universal"]) {
     const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
     const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
     const store=new PositionStore(manifest,templates,root.href.replace(/\/$/,""));

@@ -66,6 +66,7 @@ import { registerGuidesFor } from "./abstract-machine.js";
 import { playbackStatus } from "./playback-status.js";
 
 const canvas = document.querySelector("#board");
+const boardHint = document.querySelector(".hint");
 const context = canvas.getContext("2d", { alpha: false });
 const boardTile = document.createElement("canvas");
 boardTile.width = 2;
@@ -385,9 +386,11 @@ async function requestCamera(next) {
 
 function drawBackground(bounds) {
   const { width, height } = viewportSize();
+  const chessboardVisible = camera.scale >= 7;
+  boardHint.classList.toggle("on-board", chessboardVisible);
   context.fillStyle = "#262421";
   context.fillRect(0, 0, width, height);
-  if (camera.scale >= 7) {
+  if (chessboardVisible) {
     const [originX, originY] = boardToScreen(0, 1);
     const patternPeriod = camera.scale * 2;
     const offsetX = ((originX % patternPeriod) + patternPeriod) % patternPeriod;
@@ -2917,7 +2920,7 @@ async function openComponentDemo(forceIncrement = false) {
         "jump if zero & decrement": "small-dec",
         readwhite: "small-white-io",
         readblack: "small-black-io",
-        halt: "nice-small",
+        halt: "four-state-machine",
       };
       const base = `./data/positions/${examples[wanted]}`;
       const response = await fetch(`${base}/manifest.json`);

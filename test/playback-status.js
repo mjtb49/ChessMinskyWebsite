@@ -149,7 +149,7 @@ test("the concise clock-reset deviation gives way to the actual draw and recover
 });
 
 test("HALT outcome takes precedence and Undo restores the next capture",async t=>{
-  const store=await source(t,"nice-small");
+  const store=await source(t,"four-state-machine");
   const state=instructionLines(store.manifest,templates).find(line=>line.line.id==="halt-traversal").state[0];
   const {playback}=await createInstructionDemo(store,state);
   assert.match(playbackStatus(playback).text,/manuscript.*viewer.*king-capture/);

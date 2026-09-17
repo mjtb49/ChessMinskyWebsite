@@ -13,7 +13,7 @@ export async function prepareBrowserBuilder() {
   }
   const pieces = {};
   await createPieceLibrary(async (source) => {
-    const data = JSON.parse(await readFile(new URL(`data/piece-positions/Piece Positions/${source}`, root), "utf8"));
+    const data = JSON.parse(await readFile(new URL(`data/components/${source}`, root), "utf8"));
     pieces[source] = data;
     return data;
   });

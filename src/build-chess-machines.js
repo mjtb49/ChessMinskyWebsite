@@ -7,7 +7,7 @@ import { PipeMode, StateMachineBuilder } from "./machine-builder.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MACHINE_DIR = path.join(ROOT, "data", "machines");
-const PIECE_DIR = path.join(ROOT, "data", "piece-positions", "Piece Positions");
+const PIECE_DIR = path.join(ROOT, "data", "components");
 
 export async function loadPieceLibrary() {
   return createPieceLibrary(async (relativePath) =>

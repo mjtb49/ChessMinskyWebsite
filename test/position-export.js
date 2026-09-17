@@ -32,7 +32,7 @@ const cases = [
   ["small-dec", "Simple JZDEC"],
   ["small-black-io", "Simple BLACK_IO"],
   ["small-white-io", "Simple WHITE_IO"],
-  ["nice-small", "Nice machine small"],
+  ["four-state-machine", "Four state machine"],
 ];
 const library = await loadPieceLibrary();
 
@@ -61,7 +61,7 @@ for (const [id, machineName] of cases) {
   });
 }
 
-for (const id of ["small-inc", "nice-small"]) test(`${id} clipboard export preserves a move snapshot, captures, and pieces outside the original bounds`, async (t) => {
+for (const id of ["small-inc", "four-state-machine"]) test(`${id} clipboard export preserves a move snapshot, captures, and pieces outside the original bounds`, async (t) => {
   const store = await loadStore(id, t);
   const game = new SparseGame(store);
   const from = store.manifest.markers.whiteQueenStart.join(",");

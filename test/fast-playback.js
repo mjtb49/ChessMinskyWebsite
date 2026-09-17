@@ -45,7 +45,7 @@ test("trusted playback matches checked moves and Undo across instructions, input
 
 test("trusted HALT preserves captures, victory, history auditing, and Undo",async t=>{
   mockFetch(t);
-  const source=await fullGame("nice-small"),halt=instructionLines(source.store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
+  const source=await fullGame("four-state-machine"),halt=instructionLines(source.store.manifest,templates).find(instance=>instance.line.id==="halt-traversal");
   const {game,store}=await createInstructionDemo(source.store,halt.state[0]);
   store.manifest={...store.manifest,tutorial:false};
   const before=game.snapshot(),p=await MachinePlayback.attach(game,{validateMoves:false});

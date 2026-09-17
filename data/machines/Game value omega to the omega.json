@@ -3,53 +3,32 @@
   "states": [
     {
       "name": "White Wins",
-      "instruction": [
-        "halt"
-      ]
+      "instruction": ["halt"]
     },
     {
       "name": "Black chooses omega exponent",
-      "instruction": [
-        "readblack",
-        [
-          "Initialize L Part 1"
-        ]
-      ]
+      "instruction": ["readblack", ["Initialize L Part 1"]]
     },
     {
       "name": "Initialize L Part 1",
       "instruction": [
         "jump if zero & decrement",
         "IN",
-        [
-          "Pop U Main Loop Part 1"
-        ],
-        [
-          "Initialize L Part 2"
-        ]
+        ["Pop U Main Loop Part 1"],
+        ["Initialize L Part 2"]
       ]
     },
     {
       "name": "Initialize L Part 2",
-      "instruction": [
-        "increment",
-        "L",
-        [
-          "Initialize L Part 1"
-        ]
-      ]
+      "instruction": ["increment", "L", ["Initialize L Part 1"]]
     },
     {
       "name": "Pop U Main Loop Part 1",
       "instruction": [
         "jump if zero & decrement",
         "U",
-        [
-          "Pop U popped 0 Part 1"
-        ],
-        [
-          "Pop U Main Loop Part 2"
-        ]
+        ["Pop U popped 0 Part 1"],
+        ["Pop U Main Loop Part 2"]
       ]
     },
     {
@@ -57,192 +36,107 @@
       "instruction": [
         "jump if zero & decrement",
         "U",
-        [
-          "Pop U popped 1 Part 1"
-        ],
-        [
-          "Pop U Main Loop Part 3"
-        ]
+        ["Pop U popped 1 Part 1"],
+        ["Pop U Main Loop Part 3"]
       ]
     },
     {
       "name": "Pop U Main Loop Part 3",
-      "instruction": [
-        "increment",
-        "AUX",
-        [
-          "Pop U Main Loop Part 1"
-        ]
-      ]
+      "instruction": ["increment", "AUX", ["Pop U Main Loop Part 1"]]
     },
     {
       "name": "Pop U popped 0 Part 1",
       "instruction": [
         "jump if zero & decrement",
         "AUX",
-        [
-          "Popped 0 Test If Game Over"
-        ],
-        [
-          "Pop U popped 0 Part 2"
-        ]
+        ["Popped 0 Test If Game Over"],
+        ["Pop U popped 0 Part 2"]
       ]
     },
     {
       "name": "Pop U popped 0 Part 2",
-      "instruction": [
-        "increment",
-        "U",
-        [
-          "Pop U popped 0 Part 1"
-        ]
-      ]
+      "instruction": ["increment", "U", ["Pop U popped 0 Part 1"]]
     },
     {
       "name": "Pop U popped 1 Part 1",
       "instruction": [
         "jump if zero & decrement",
         "AUX",
-        [
-          "Popped 1 Test Exponent"
-        ],
-        [
-          "Pop U popped 1 Part 2"
-        ]
+        ["Popped 1 Test Exponent"],
+        ["Pop U popped 1 Part 2"]
       ]
     },
     {
       "name": "Pop U popped 1 Part 2",
-      "instruction": [
-        "increment",
-        "U",
-        [
-          "Pop U popped 1 Part 1"
-        ]
-      ]
+      "instruction": ["increment", "U", ["Pop U popped 1 Part 1"]]
     },
     {
       "name": "Popped 0 Test If Game Over",
       "instruction": [
         "jump if zero & decrement",
         "U",
-        [
-          "White Wins"
-        ],
-        [
-          "Popped 0 Restore Part 1"
-        ]
+        ["White Wins"],
+        ["Popped 0 Restore Part 1"]
       ]
     },
     {
       "name": "Popped 0 Restore Part 1",
-      "instruction": [
-        "increment",
-        "U",
-        [
-          "Popped 0 Restore Part 2"
-        ]
-      ]
+      "instruction": ["increment", "U", ["Popped 0 Restore Part 2"]]
     },
     {
       "name": "Popped 0 Restore Part 2",
-      "instruction": [
-        "increment",
-        "L",
-        [
-          "Pop U Main Loop Part 1"
-        ]
-      ]
+      "instruction": ["increment", "L", ["Pop U Main Loop Part 1"]]
     },
     {
       "name": "Popped 1 Test Exponent",
       "instruction": [
         "jump if zero & decrement",
         "L",
-        [
-          "Pop U Main Loop Part 1"
-        ],
-        [
-          "Popped 1 Black Input"
-        ]
+        ["Pop U Main Loop Part 1"],
+        ["Popped 1 Black Input"]
       ]
     },
     {
       "name": "Popped 1 Black Input",
-      "instruction": [
-        "readblack",
-        [
-          "Push 0 to U Part 1"
-        ]
-      ]
+      "instruction": ["readblack", ["Push 0 to U Part 1"]]
     },
     {
       "name": "Push 0 to U Part 1",
       "instruction": [
         "jump if zero & decrement",
         "U",
-        [
-          "Push 0 to U Part 4"
-        ],
-        [
-          "Push 0 to U Part 2"
-        ]
+        ["Push 0 to U Part 4"],
+        ["Push 0 to U Part 2"]
       ]
     },
     {
       "name": "Push 0 to U Part 2",
-      "instruction": [
-        "increment",
-        "AUX",
-        [
-          "Push 0 to U Part 3"
-        ]
-      ]
+      "instruction": ["increment", "AUX", ["Push 0 to U Part 3"]]
     },
     {
       "name": "Push 0 to U Part 3",
-      "instruction": [
-        "increment",
-        "AUX",
-        [
-          "Push 0 to U Part 1"
-        ]
-      ]
+      "instruction": ["increment", "AUX", ["Push 0 to U Part 1"]]
     },
     {
       "name": "Push 0 to U Part 4",
       "instruction": [
         "jump if zero & decrement",
         "AUX",
-        [
-          "DEC IN"
-        ],
-        [
-          "Push 0 to U Part 5"
-        ]
+        ["DEC IN"],
+        ["Push 0 to U Part 5"]
       ]
     },
     {
       "name": "Push 0 to U Part 5",
-      "instruction": [
-        "increment",
-        "U",
-        [
-          "Push 0 to U Part 4"
-        ]
-      ]
+      "instruction": ["increment", "U", ["Push 0 to U Part 4"]]
     },
     {
       "name": "DEC IN",
       "instruction": [
         "jump if zero & decrement",
         "IN",
-        [
-          "Pop U Main Loop Part 1"
-        ],
-        [
-          "Push 1 to U Part 1"
-        ]
+        ["Pop U Main Loop Part 1"],
+        ["Push 1 to U Part 1"]
       ]
     },
     {
@@ -250,76 +144,38 @@
       "instruction": [
         "jump if zero & decrement",
         "U",
-        [
-          "Push 1 to U Part 4"
-        ],
-        [
-          "Push 1 to U Part 2"
-        ]
+        ["Push 1 to U Part 4"],
+        ["Push 1 to U Part 2"]
       ]
     },
     {
       "name": "Push 1 to U Part 2",
-      "instruction": [
-        "increment",
-        "AUX",
-        [
-          "Push 1 to U Part 3"
-        ]
-      ]
+      "instruction": ["increment", "AUX", ["Push 1 to U Part 3"]]
     },
     {
       "name": "Push 1 to U Part 3",
-      "instruction": [
-        "increment",
-        "AUX",
-        [
-          "Push 1 to U Part 1"
-        ]
-      ]
+      "instruction": ["increment", "AUX", ["Push 1 to U Part 1"]]
     },
     {
       "name": "Push 1 to U Part 4",
-      "instruction": [
-        "increment",
-        "U",
-        [
-          "Push 1 to U Part 5"
-        ]
-      ]
+      "instruction": ["increment", "U", ["Push 1 to U Part 5"]]
     },
     {
       "name": "Push 1 to U Part 5",
       "instruction": [
         "jump if zero & decrement",
         "AUX",
-        [
-          "DEC IN"
-        ],
-        [
-          "Push 1 to U Part 4"
-        ]
+        ["DEC IN"],
+        ["Push 1 to U Part 4"]
       ]
     }
   ],
   "start": "Black chooses omega exponent",
   "registers": [
-    [
-      "IN",
-      0
-    ],
-    [
-      "L",
-      0
-    ],
-    [
-      "U",
-      1
-    ],
-    [
-      "AUX",
-      0
-    ]
+    ["IN", 0],
+    ["L", 0],
+    ["U", 1],
+    ["AUX", 0]
   ],
   "defaultInputRegister": "IN"
 }

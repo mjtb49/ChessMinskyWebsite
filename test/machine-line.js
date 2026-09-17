@@ -102,9 +102,9 @@ test("all bundled machines can follow their real initial position without reloca
 });
 
 test("a transition into HALT continues through pawn and king capture, audits history, and supports Undo",async(t)=>{
-  const source=await fullGame(t,"nice-small");
+  const source=await fullGame(t,"four-state-machine");
   const {game,store}=await createInstructionDemo(source.store,2,[0,0,0]);
-  store.manifest={...store.manifest,id:"nice-small",tutorial:false,markers:{...store.manifest.markers,clockPawnStart:clockPawnPosition(source.store.manifest)}};
+  store.manifest={...store.manifest,id:"four-state-machine",tutorial:false,markers:{...store.manifest.markers,clockPawnStart:clockPawnPosition(source.store.manifest)}};
   const playback=await MachinePlayback.attach(game);
   for(let i=0;i<250 && !playback.complete;i++) assert.equal((await playback.next()).ok,true,playback.explanation);
   assert.equal(playback.complete,true);

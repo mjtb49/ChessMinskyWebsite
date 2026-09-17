@@ -201,6 +201,7 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
 .main-line-status em { font-style: normal; }
 .main-line-status[data-kind="deviation"] { color: #ffd5a0; }
 .hint { position: absolute; z-index: 2; left: 50%; top: 5.85rem; transform: translateX(-50%); color: rgba(232,230,227,.68); font-size: .75rem; pointer-events: none; }
+.hint.on-board { color: #000; }
 
 @media (max-width: 1100px) {
   .status-windows { left: .75rem; right: .75rem; bottom: .5rem; }
