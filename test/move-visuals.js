@@ -57,14 +57,13 @@ test("INC camera stays on a block for all its moves, including external register
 
 test("JZDEC and BLACK follow views keep local moves visible at a readable piece scale",async t=>{
   t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
-  for(const [id,value,bishopFirst] of [["small-dec",0,false],["small-dec",1,false],["small-dec",0,true],["small-dec",1,true],["small-black-io",7,false]]) {
+  for(const [id,value] of [["small-dec",0],["small-dec",1],["small-black-io",7]]) {
     const root=new URL(`../dist/data/positions/${id}/`,import.meta.url);
     const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
     const demo=await createInstructionDemo(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")),0,[value,2,3]);
     const frames=new Map();
     while(!demo.playback.complete) {
-      const choices=demo.playback.choices;
-      const move=(bishopFirst && choices.find(move=>move.edge.id.endsWith("bishop-first"))) || choices[0];
+      const move=demo.playback.choices[0];
       for(const viewport of [{width:1280,height:720},{width:900,height:600}]) {
         const frame=componentFrame(demo.playback.instance,move.edge,viewport);
         assert.ok(frame.camera.scale>=12,"Follow camera must render recognizable piece symbols");

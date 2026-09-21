@@ -2,9 +2,14 @@
 
 import argparse
 import os
+import importlib.util
 import pathlib
 import sys
 import types
+
+
+# The external Python checkout is a read-only reference dependency.
+sys.dont_write_bytecode = True
 
 
 drawsvg = types.ModuleType("drawsvg")
@@ -40,7 +45,21 @@ parser.add_argument(
     default=WORKSPACE.parent,
     help="Directory containing MachineBuilder.py and Minsky Machines (default: parent of this checkout)",
 )
-ROOT = parser.parse_args().source_root.resolve()
+parser.add_argument(
+    "--workspace-root", type=pathlib.Path, default=WORKSPACE,
+    help="Website checkout providing the current component templates",
+)
+parser.add_argument(
+    "--output-dir", type=pathlib.Path, default=WORKSPACE / "test" / "reference",
+    help="Destination for Python-generated position fixtures",
+)
+parser.add_argument(
+    "--legacy-layout", action="store_true",
+    help="Adapt the original Python layout to renamed templates, Bishop Locks, and split BLACK pipes",
+)
+args = parser.parse_args()
+WORKSPACE = args.workspace_root.resolve()
+ROOT = args.source_root.resolve()
 if not (ROOT / "MachineBuilder.py").is_file():
     parser.error("MachineBuilder.py was not found; pass --source-root pointing to the Python checkout")
 sys.path.insert(0, str(ROOT))
@@ -48,7 +67,15 @@ sys.path.insert(0, str(ROOT))
 # Both implementations must use this checkout's current component templates.
 os.environ["MINSKY_COMPONENT_ROOT"] = str(WORKSPACE / "data" / "components")
 
-from MachineBuilder import PipeMode, StateMachineBuilder  # noqa: E402
+if args.legacy_layout:
+    compat_path = pathlib.Path(__file__).with_name("python-reference-compat.py")
+    compat_spec = importlib.util.spec_from_file_location("python_reference_compat", compat_path)
+    compat = importlib.util.module_from_spec(compat_spec)
+    compat_spec.loader.exec_module(compat)
+    builder_module = compat.load_python_builder(ROOT, WORKSPACE / "data" / "components")
+    PipeMode, StateMachineBuilder = builder_module.PipeMode, builder_module.StateMachineBuilder
+else:
+    from MachineBuilder import PipeMode, StateMachineBuilder
 from MinskyMachine import MinskyMachine  # noqa: E402
 from State import State  # noqa: E402
 
@@ -61,8 +88,8 @@ def load_machine(name):
 
 
 def main():
-    output = pathlib.Path(__file__).parent / "reference"
-    output.mkdir(exist_ok=True)
+    output = args.output_dir.resolve()
+    output.mkdir(parents=True, exist_ok=True)
     cases = [
         ("Simple INC", "small_example_inc", True),
         ("Simple JZDEC", "small_example_dec", True),

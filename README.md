@@ -43,15 +43,15 @@ larger ordinary examples.
 
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
-| `small_example_inc`      | byte-for-byte    |    63,644 |     550 × 1,249 |
-| `small_example_dec`      | byte-for-byte    |    99,483 |   1,554 × 1,672 |
-| `small_example_black_io` | byte-for-byte    |    46,097 |     514 × 1,140 |
-| `small_example_white_io` | byte-for-byte    |    64,414 |     550 × 1,249 |
-| `nice_machine`           | byte-for-byte    |   292,862 |   2,824 × 3,296 |
-| `nice_machine_small`     | byte-for-byte    |   216,458 |   2,384 × 2,746 |
-| Collatz true             | count/dimensions | 1,795,634 |  8,808 × 10,271 |
-| Collatz false            | count/dimensions | 2,678,436 | 11,360 × 13,262 |
-| Number game              | count/dimensions |   999,088 |   6,432 × 7,344 |
+| `small_example_inc`      | byte-for-byte    |    63,646 |     550 × 1,249 |
+| `small_example_dec`      | byte-for-byte    |    98,806 |   1,554 × 1,658 |
+| `small_example_black_io` | byte-for-byte    |    46,157 |     514 × 1,140 |
+| `small_example_white_io` | byte-for-byte    |    64,415 |     550 × 1,249 |
+| `nice_machine`           | byte-for-byte    |   291,967 |   2,824 × 3,282 |
+| `nice_machine_small`     | byte-for-byte    |   215,674 |   2,384 × 2,732 |
+| Collatz true             | count/dimensions | 1,792,372 |  8,808 × 10,257 |
+| Collatz false            | count/dimensions | 2,674,102 | 11,360 × 13,248 |
+| Number game              | count/dimensions |   996,638 |   6,432 × 7,330 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,321,579,137 pieces; 289,440 × 332,505.
-- Game simulator: 2,105,250,752 pieces; 366,192 × 431,814.
+- Universal machine: 1,321,465,528 pieces; 289,440 × 332,491.
+- Game simulator: 2,105,112,118 pieces; 366,192 × 431,800.
 
 ## Compact position model
 
@@ -89,11 +89,21 @@ state top uses the same finite vertical pipe rays as the rest of the constructio
 ports connect directly. Locks are ordinary translated templates with state metadata, so
 streamed exports and local browser queries use the existing chunk and template indexes.
 
+The reference generator reads this checkout's component templates and runs the external
+Python builder. With `--legacy-layout`, `test/python-reference-compat.py` maps
+renamed templates and adapts separated Bishop Lock placement, the 50-move START queen
+marker, and the BLACK gate's separate entry/exit pipes. Geometry construction and position
+serialization still run in Python; the fixtures are not copied from JavaScript output.
+The Python checkout is not modified. `--output-dir` can write fixtures elsewhere for review.
+
 To regenerate the six Python reference files using the current component templates:
 
 ```powershell
 python test/generate-python-reference.py --source-root "path/to/InfiniteChessMinskyMachineGenerator"
 ```
+
+Add `--legacy-layout` when using the original Python checkout with `Chess Components`
+paths and transition doors that do not yet include separated Bishop Locks.
 
 ## Browser use
 
@@ -110,8 +120,8 @@ are needed. Press `Ctrl+C` to stop the server.
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,321,579,137-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,105,250,752-piece
+finite ray descriptions, so the 1,321,465,528-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,105,112,118-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
@@ -127,7 +137,7 @@ through square centers and receives an indexed label; paired register diagonals 
 1, 2, 3, ... from left to right, and sufficiently large components receive labels, including wall corners and Ts. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 11,713 component descriptors plus three merged wall runs, rather than its
-1,095,361 detailed parts.
+1,095,333 detailed parts.
 
 Every overview component belonging to a machine state carries that state's displayed ID.
 Transition turns and merges also show their directed state connections, while leaky pipe
@@ -291,8 +301,8 @@ The zero route is `Ri -> JB -> Ri` and leaves the register unchanged. The positi
 route is `Ri -> JA -> R'i -> B -> Ri` and subtracts one, preserving R1's within-value
 residue. Both restore their local bishops. Without delay components these contain
 60 and 68 half-moves respectively; with the construction's delays both contain 76.
-Black may guard the branch pawn and the lower gate pawn in either order, as in the
-manuscript; both defenses must be completed before White crosses the lower gate.
+Black must first move the register queen to guard the branch pawn. After White
+enters the lower gate, Black must guard its pawn with the bishop before White crosses.
 
 WHITE reuses the increment core. **WHITE iterations** chooses how many increments
 to perform during this visit, including the first increment, before continuing.

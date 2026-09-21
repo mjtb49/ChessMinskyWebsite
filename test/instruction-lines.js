@@ -253,11 +253,68 @@ test("JZDEC and BLACK bishop replies answer a new critical-pawn threat, not just
 });
 test("BLACK input performs its real queen route and lazily chooses a large value",async t=>{
   const store=await source(t,"small-black-io");
-  const demo=await createInstructionDemo(store,0,[7,2,3]);
+  const demo=await createInstructionDemo(store,0,[7,2,3]),before=demo.game.snapshot();
+  assert.deepEqual(demo.playback.instance.square("X"),store.manifest.registerRays.S[0].slice(0,2));
   while(!demo.playback.complete){
     const choice=demo.playback.choices[0], result=await demo.playback.next(null,demo.playback.needsInput?117623871:null);
     assert.equal(result.ok,true,`${demo.playback.steps}: ${result.message}; ${JSON.stringify(choice)}`);
   }
   assert.equal(demo.playback.steps,store.manifest.fiftyMoveRule?76:68);
   assert.deepEqual(machineSnapshot(demo.store.manifest,demo.game.history).registers,[117623871,2,3]);
+  for(const [name,actor] of Object.entries(demo.playback.instance.line.actors))if(!actor.external){
+    const start=demo.playback.instance.square(actor.start);
+    assert.deepEqual(demo.playback.actors[name],start);
+    assert.equal(await demo.game.pieceAt(...start),actor.piece);
+  }
+  while(demo.playback.steps)assert.equal(demo.playback.previous(),true);
+  assert.deepEqual(demo.game.snapshot(),before);
+});
+
+
+test("both JZ branches defend the same dual-gate critical pawn",async t=>{
+  const store=await source(t,"small-dec"),defenses=[];
+  for(const value of [0,1]){
+    const {game,playback}=await createInstructionDemo(store,0,[value,2,3]);
+    while(playback.choices[0].edge.to!=="dual-alpha")assert.equal((await playback.next()).ok,true);
+    const move=playback.choices[0],q=playback.actors.stateQueen,defended=[];
+    for(const dx of [-1,1])for(const dy of [-1,1])for(let distance=1;distance<=14;distance++){
+      const pawn=[q[0]+dx*distance,q[1]+dy*distance];
+      if(await game.pieceAt(...pawn)==="pawnsB"
+        && await game.validatePattern("queensW",q,pawn,"pawnsB")
+        && !await game.validatePattern("bishopsB",move.from,pawn,"pawnsB")
+        && await game.validatePattern("bishopsB",move.to,pawn,"pawnsB"))defended.push(pawn.join(","));
+    }
+    defenses.push(defended);
+  }
+  assert.ok(defenses[0].some(pawn=>defenses[1].includes(pawn)),"Both bishop choices must defend the common branch-decision pawn");
+});
+
+test("BLACK blocked S offsets match the actual JB barrier pawn rows",async t=>{
+  for(const id of ["small-dec","four-state-machine","collatz-false","universal"]){
+    const store=await source(t,id),guide=registerGuidesFor(store.manifest)[0];
+    const ray=store.manifest.registerRays.JB[0];
+    const top=[ray[0]+ray[2]*ray[4],ray[1]+ray[3]*ray[4]];
+    assert.equal(await store.staticPieceAt(...top),"pawnsB",id);
+    assert.equal(await store.staticPieceAt(top[0],top[1]-1),"pawnsW",id);
+    const offsets=[top[1],top[1]-1].map(y=>(y-guide.base[1])/guide.ray[3])
+      .map(offset=>((offset%guide.spacing)+guide.spacing)%guide.spacing).sort((a,b)=>a-b);
+    assert.deepEqual(blackInputBlockedOffsets(store.manifest),offsets,id);
+  }
+});
+
+
+test("instruction labels track the revised JZ and BLACK core squares",async t=>{
+  for(const [id,sourceName,branch,expected] of [
+    ["small-dec","JZ.txt","zero",{"1":[48,55],"3\u2032":[74,49],"5\u2032":[56,34]}],
+    ["small-dec","JZ.txt","nonzero",{"1":[48,55],"3":[28,49],"5":[38,34]}],
+    ["small-black-io","Black input gate.txt",null,{"1":[9,94],"3":[19,84],"4":[27,76],"9":[31,46],X:[35,50]}],
+  ]){
+    const store=await source(t,id),instance=instructionLines(store.manifest,templates).find(candidate=>candidate.line.branch===branch);
+    const core=store.manifest.overview.components.find(([index,,,states])=>templates[index].source==="State Blocks/"+sourceName && states.includes(instance.state[0]));
+    for(const [label,local] of Object.entries(expected)){
+      const name=Object.entries(instance.line.labels).find(([,text])=>text===label)?.[0] ?? label;
+      assert.deepEqual(instance.square(name),local.map((n,i)=>n+core[i+1]),id+" "+branch+": "+label);
+      assert.equal(await store.staticPieceAt(...instance.square(name)),null,"Label "+label+" must mark an open traversal square");
+    }
+  }
 });

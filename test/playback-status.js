@@ -97,24 +97,57 @@ test("WHITE return moves to unauthored entry squares stop recorded playback",asy
   }
 });
 
-test("JZDEC accepts either defense order and still performs the correct zero/decrement result",async t=>{
+test("JZDEC requires the register queen before the lower gate bishop in checked and trusted playback",async t=>{
   const store=await source(t,"small-dec");
-  for(const value of [0,2]) {
+  for(const validateMoves of [true,false])for(const value of [0,2]) {
     const {game,playback}=await createInstructionDemo(store,0,[value,0,0]);
-    while(playback.choices.length!==2)assert.equal((await playback.next()).ok,true);
-    const alternative=playback.choices.find(move=>move.edge.id.endsWith("bishop-first"));
-    assert.equal((await game.move(alternative.from,alternative.to)).ok,true);playback.sync();
-    assert.equal(playback.paused,null);
+    playback.validateMoves=validateMoves;
+    while(playback.lastEdge?.to!=="branch-tempo")assert.equal((await playback.next()).ok,true);
+    assert.match(playback.lastEdge.text,/must first guard the branch pawn with the register queen/);
+    assert.equal(playback.choices.length,1);
+    assert.equal(playback.choices[0].edge.actor,"registerQueen");
+    assert.equal(playback.choices[0].edge.to.ray,value===0?"JB":"JA");
+    const before=game.snapshot(),history=[...game.history];
+    assert.equal((await playback.next(`${playback.instance.line.id}-bishop-first`)).ok,false);
+    assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
+    const from=playback.instance.square("jz-lower-beta"),to=playback.instance.square("jz-lower-alpha");
+    assert.equal((await game.move(from,to)).ok,true);playback.sync();
+    assert.match(playbackStatus(playback).text,/Black deviated from the main line/);
+    assert.deepEqual(playback.choices,[]);
+    assert.equal((await playback.next()).ok,false);
+    assert.equal(playback.previous(),true);
+    assert.equal(playback.paused,null);assert.deepEqual(game.snapshot(),before);
+    for(const [actor,destination] of [["registerQueen",null],["stateQueen","jz-lower-1"],["jz-lower","jz-lower-alpha"]]){
+      assert.equal(playback.choices.length,1);
+      assert.equal(playback.choices[0].edge.actor,actor);
+      if(destination)assert.equal(playback.choices[0].edge.to,destination);
+      assert.equal((await playback.next()).ok,true);
+    }
+    assert.match(playback.lastEdge.text,/must now guard the lower gate pawn with the bishop/);
     while(!playback.complete)assert.equal((await playback.next()).ok,true);
     assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],Math.max(0,value-1));
   }
-  const game=new SparseGame(store),machine=await MachinePlayback.attach(game);
-  while(!machine.choices.some(move=>move.edge.id.endsWith("bishop-first")))assert.equal((await machine.next()).ok,true);
-  assert.equal((await machine.next(machine.choices.find(move=>move.edge.id.endsWith("bishop-first")).edge.id)).ok,true);
-  for(let i=0;i<3;i++)assert.equal((await machine.next()).ok,true);
-  const reattached=await MachinePlayback.attach(game);
-  assert.equal(reattached.paused,null);
-  assert.equal(reattached.steps,game.history.length);
+});
+
+test("machine history cannot reattach after a bishop-first JZ deviation until Undo",async t=>{
+  const store=await source(t,"small-dec");
+  for(const validateMoves of [true,false])for(const value of [0,2]){
+    const demo=await createInstructionDemo(store,0,[value,0,0]);
+    demo.store.manifest={...demo.store.manifest,tutorial:false};
+    const game=demo.game,machine=await MachinePlayback.attach(game,{validateMoves});
+    while(machine.active.lastEdge?.to!=="branch-tempo")assert.equal((await machine.next()).ok,true);
+    const instance=machine.active.instance,before=game.snapshot();
+    assert.equal((await game.move(instance.square("jz-lower-beta"),instance.square("jz-lower-alpha"))).ok,true);
+    machine.sync();
+    assert.match(machine.paused,/Black deviated/);
+    await assert.rejects(MachinePlayback.attach(game,{validateMoves}),/History deviates/);
+    assert.equal(machine.previous(),true);assert.deepEqual(game.snapshot(),before);
+    for(let i=0;i<3;i++)assert.equal((await machine.next()).ok,true);
+    const reattached=await MachinePlayback.attach(game,{validateMoves});
+    assert.equal(reattached.paused,null);
+    assert.equal(reattached.steps,game.history.length);
+    assert.equal(reattached.choices[0].edge.to,"jz-lower-2");
+  }
 });
 
 test("WHITE branch completion and program text distinguish adding, assigning, and a future increment",async()=>{

@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { loadPieceLibrary } from "../src/build-chess-machines.js";
+import { templateCatalog } from "../src/web-position.js";
 
 const root = new URL("../dist/data/", import.meta.url);
 const templates = JSON.parse(await readFile(new URL("templates.json", root))).templates;
+const catalog = JSON.parse(await readFile(new URL("positions.json", root))).positions;
+
+test("bundled templates and browser construction pieces match the source components", async () => {
+  assert.deepEqual(templates, templateCatalog(await loadPieceLibrary()).data,
+    "Run npm run web:data after changing component geometry or flags");
+  const pieces = JSON.parse(await readFile(new URL("builder-pieces.json", root)));
+  const sources = [...new Set(templates.map((template) => template.source))];
+  assert.deepEqual(Object.keys(pieces).sort(), [...sources].sort());
+  for (const source of sources) {
+    const canonical = JSON.parse(await readFile(new URL(`../data/components/${source}`, import.meta.url)));
+    assert.deepEqual(pieces[source], canonical, `${source}: browser builder uses stale components`);
+  }
+});
 
 function rayContains(ray, [x, y]) {
   const dx = x - ray[0];
@@ -16,6 +31,9 @@ function rayContains(ray, [x, y]) {
 for (const id of ["small-inc", "small-black-io", "small-white-io", "small-dec", "four-state-machine", "collatz", "collatz-false", "universal", "game-simulator"]) {
   test(`${id} web metadata preserves centered semantic geometry`, async () => {
     const manifest = JSON.parse(await readFile(new URL(`positions/${id}/manifest.json`, root)));
+    const entry = catalog.find((position) => position.id === id);
+    assert.equal(entry.pieceCount, manifest.pieceCount);
+    assert.deepEqual(entry.bounds, manifest.bounds);
     assert.equal(manifest.version, 3);
     assert.equal(manifest.registerCount, 3);
     assert.ok(Number.isInteger(manifest.startState));
@@ -63,5 +81,25 @@ for (const id of ["small-inc", "small-black-io", "small-white-io", "small-dec", 
     }
     const leakyCrossings = manifest.overview.components.filter(([template]) => templates[template].leakKind === "leak");
     assert.ok(leakyCrossings.every((component) => component[3]?.length && component[5]?.length));
+  });
+
+  test(`${id} chunks match their manifest and current template counts`, async () => {
+    const base = new URL(`positions/${id}/`, root);
+    const manifest = JSON.parse(await readFile(new URL("manifest.json", base)));
+    let parts = 0;
+    for (const [key, metadata] of Object.entries(manifest.chunks)) {
+      const components = JSON.parse(await readFile(new URL(metadata.file, base)));
+      assert.equal(components.length, metadata.components, `${id}/${key}: component count`);
+      let pieceCount = 0;
+      for (const [part, template, x, y] of components) {
+        assert.ok(Number.isInteger(part) && part >= 0 && part < manifest.partCount);
+        assert.ok(templates[template], `${id}/${key}: unknown template ${template}`);
+        assert.equal(`${Math.floor(x / manifest.chunkSize)},${Math.floor(y / manifest.chunkSize)}`, key);
+        pieceCount += templates[template].pieceCount;
+      }
+      assert.equal(pieceCount, metadata.approximatePieces, `${id}/${key}: stale template counts`);
+      parts += components.length;
+    }
+    assert.equal(parts, manifest.partCount, `${id}: missing components`);
   });
 }

@@ -22,7 +22,7 @@ test("a part sink can export a build without retaining the position list", async
 
   assert.equal(builder.parts.length, 0);
   assert.equal(builder.summary().parts, emitted);
-  assert.equal(builder.summary().pieces, 63644);
+  assert.equal(builder.summary().pieces, 63646);
   assert.throws(() => builder.toCompactPosition(), /onPart sink/);
 });
 
