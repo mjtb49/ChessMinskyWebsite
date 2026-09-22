@@ -43,15 +43,15 @@ larger ordinary examples.
 
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
-| `small_example_inc`      | byte-for-byte    |    63,666 |     550 × 1,250 |
-| `small_example_dec`      | byte-for-byte    |    98,846 |   1,554 × 1,659 |
-| `small_example_black_io` | byte-for-byte    |    46,161 |     514 × 1,141 |
-| `small_example_white_io` | byte-for-byte    |    64,438 |     550 × 1,250 |
-| `nice_machine`           | byte-for-byte    |   291,965 |   2,824 × 3,275 |
-| `nice_machine_small`     | byte-for-byte    |   215,674 |   2,384 × 2,725 |
-| Collatz true             | count/dimensions | 1,794,182 |  8,808 × 10,258 |
-| Collatz false            | count/dimensions | 2,675,856 | 11,360 × 13,241 |
-| Number game              | count/dimensions |   997,024 |   6,432 × 7,323 |
+| `small_example_inc`      | byte-for-byte    |    63,660 |     550 × 1,250 |
+| `small_example_dec`      | byte-for-byte    |    98,834 |   1,554 × 1,659 |
+| `small_example_black_io` | byte-for-byte    |    46,155 |     514 × 1,141 |
+| `small_example_white_io` | byte-for-byte    |    64,434 |     550 × 1,250 |
+| `nice_machine`           | byte-for-byte    |   291,937 |   2,824 × 3,275 |
+| `nice_machine_small`     | byte-for-byte    |   215,646 |   2,384 × 2,725 |
+| Collatz true             | count/dimensions | 1,794,098 |  8,808 × 10,258 |
+| Collatz false            | count/dimensions | 2,675,744 | 11,360 × 13,241 |
+| Number game              | count/dimensions |   996,972 |   6,432 × 7,323 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,805,909 pieces; 289,440 × 332,492.
-- Game simulator: 2,107,023,323 pieces; 366,192 × 431,801.
+- Universal machine: 1,323,803,509 pieces; 289,440 × 332,492.
+- Game simulator: 2,107,019,443 pieces; 366,192 × 431,801.
 
 ## Compact position model
 
@@ -120,8 +120,8 @@ are needed. Press `Ctrl+C` to stop the server.
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,805,909-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,107,023,323-piece
+finite ray descriptions, so the 1,323,803,509-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,107,019,443-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
