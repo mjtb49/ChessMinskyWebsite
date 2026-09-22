@@ -37,6 +37,7 @@ function board() {
     clearTimeout,positionLoading:false,lineUiBusy:false,moveAnimation:null,renderHold:false,
     camera:{scale:20},PIECE_RENDER_SCALE:9,DETAIL_SCALE:1.6,componentPlayback:null,
     playbackControls:{pause:noop},screenToBoard:(x,y)=>[x,y],nearestVisibleGuide:()=>null,
+    strategyUi:{inspect:()=>false,cancel:noop,afterWhiteMove:async()=>{}},
     colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
     updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
@@ -350,6 +351,19 @@ test("landmark attack refreshes cancel obsolete work and publish only the latest
   assert.equal(ui.landmarkAttackTask,null);
   await ui.refreshLandmarkAttackRays();
   assert.equal(queries,5,"A finished worker must allow subsequent preview/full refreshes");
+});
+
+test("refutation inspection consumes a board click without selecting or moving a piece",async()=>{
+  const ui=board();let inspections=0;
+  ui.strategyUi.inspect=()=>{inspections++;return true;};
+  await ui.handleCanvasClick(0,1);
+  assert.equal(inspections,1);assert.equal(ui.game.history.length,0);assert.deepEqual(ui.selected,[0,0]);
+});
+
+test("a manual White move notifies the optional opponent only after releasing the render hold",async()=>{
+  const ui=board();let replies=0;
+  ui.strategyUi.afterWhiteMove=async()=>{assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"B");replies++;};
+  await ui.handleCanvasClick(0,1);assert.equal(replies,1);
 });
 
 test("local queen rays stay visible and faster full rays don't wait for a slower queen",async()=>{

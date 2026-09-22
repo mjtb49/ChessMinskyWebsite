@@ -256,8 +256,11 @@ test("cancelling construction terminates the worker without producing a position
 });
 
 test("packaged browser builder stays synchronized with its canonical source", async () => {
+  // Git can check these copies out with different Windows/Unix line endings.
+  // Ignore only CRLF versus LF; every other source difference must still fail.
+  const normalizeNewlines = (source) => source.replace(/\r\n/g, "\n");
   for (const name of ["state", "chess-ray", "machine-pieces", "minsky-machine", "machine-data", "machine-builder", "web-position"]) {
-    assert.equal(await readFile(new URL(`dist/builder/${name}.js`, root), "utf8"), await readFile(new URL(`src/${name}.js`, root), "utf8"),
+    assert.equal(normalizeNewlines(await readFile(new URL(`dist/builder/${name}.js`, root), "utf8")), normalizeNewlines(await readFile(new URL(`src/${name}.js`, root), "utf8")),
       `${name}: run npm run web:builder after changing the builder`);
   }
 });

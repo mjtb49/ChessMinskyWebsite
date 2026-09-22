@@ -322,6 +322,7 @@
           </p>
           <details id="playback-debug">
             <summary>Debugging tools &amp; component demos</summary>
+            <p class="playback-note"><a class="component-review-link" href="./component-review.html" target="_blank" rel="noopener">Review component strategies ↗</a> · Separate inspection sandbox; machine game stays unchanged.</p>
             <select
               id="component-line"
               aria-label="Nearby recorded main line"
@@ -349,6 +350,16 @@
           <button id="return-game" type="button" hidden>
             Return to machine game
           </button>
+        </section>
+        <section class="reviewed-strategy" aria-label="Reviewed Black strategy">
+          <strong>Reviewed Black strategy</strong>
+          <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
+          <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
+          <label><input id="strategy-opponent" type="checkbox" /> Black replies automatically</label>
+          <button id="strategy-reply" type="button">Play one Black response</button>
+          <button id="pairing-open" type="button">Audit defense pairings</button>
+          <p id="strategy-response-status" role="status"></p>
+          <p id="strategy-status" role="status">Uses approved local policies. Unsupported positions stop; green is not a whole-machine proof.</p>
         </section>
         <div class="history-heading">
           <span>Move history</span><b id="move-count">0</b>
@@ -542,6 +553,35 @@
           Delete position
         </button>
       </div>
+    </dialog>
+    <div id="strategy-alert" class="strategy-alert" role="alert" hidden>
+      <strong id="strategy-alert-title">Black cannot reply — no programmed response</strong>
+      <p id="strategy-alert-text"></p>
+      <button id="strategy-alert-dismiss" type="button">Dismiss</button>
+    </div>
+    <dialog id="pairing-audit" class="strategy-preview" aria-labelledby="pairing-title">
+      <div class="editor-heading"><h2 id="pairing-title">Defense pairing audit</h2><button id="pairing-close" type="button">Close</button></div>
+      <p>Review the current opponent's critical targets, triggering conditions and named responses. This is a defense-rule inventory, not a completeness proof: capture approvals, pipe continuations and next-lock routing remain separate.</p>
+      <p>Decisions and notes are audit records only; they do not change playback or enable/disable defenses. Export them for your coauthor. Changed geometry or trigger definitions require fresh approval.</p>
+      <label for="pairing-rule">Rule / component</label><select id="pairing-rule"></select>
+      <pre id="pairing-description" class="pairing-description"></pre>
+      <label for="pairing-focus">Reference-board focus</label><select id="pairing-focus"><option value="target">Critical target</option><option value="to">Guarding endpoint</option><option value="start">Initial defender</option><option value="cue">White cue</option><option value="whole">Whole component</option></select>
+      <canvas id="pairing-board" width="800" height="540" aria-label="Reference component with target, cue, initial defender and guarding endpoint"></canvas>
+      <label for="pairing-notes">Review notes / corrections</label><textarea id="pairing-notes" rows="3" maxlength="10000"></textarea>
+      <p class="hint">Notes save automatically without changing approval status. Reference pieces are shown in their initial positions; colored markers identify the proposed defense.</p>
+      <div class="playback-actions"><button id="pairing-approve" type="button">Approve rule</button><button id="pairing-correct" type="button">Needs correction</button><button id="pairing-save" type="button">Save as pending</button><button id="pairing-next" type="button">Next unapproved</button></div>
+      <div class="playback-actions"><button id="pairing-export" type="button">Export pairing audit</button><label>Import pairing audit <input id="pairing-import" type="file" accept=".json,application/json" /></label></div>
+      <p id="pairing-status" role="status"></p>
+    </dialog>
+    <dialog id="strategy-preview" class="strategy-preview" aria-labelledby="strategy-preview-title">
+      <div class="editor-heading"><h2 id="strategy-preview-title">Approved local refutation</h2><button id="strategy-preview-close" type="button">Close</button></div>
+      <p>Read-only hypothetical sacrifice. Coordinates in the steps are component-local. External waits and pipe handoffs are obligations, not imaginary moves in your game.</p>
+      <select id="strategy-preview-capturer" aria-label="Reviewed Black capturer"></select>
+      <div class="playback-actions"><button id="strategy-preview-detail" type="button">Local detail</button><button id="strategy-preview-whole" type="button">Whole component</button></div>
+      <canvas id="strategy-preview-board" width="800" height="600" aria-label="Read-only local refutation board"></canvas>
+      <p id="strategy-preview-text" role="status"></p>
+      <select id="strategy-preview-branch" aria-label="Refutation continuation"></select>
+      <div class="playback-actions"><button id="strategy-preview-back" type="button">Previous</button><button id="strategy-preview-next" type="button">Next</button></div>
     </dialog>
   </body>
 </html>
