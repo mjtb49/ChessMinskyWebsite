@@ -46,12 +46,12 @@ larger ordinary examples.
 | `small_example_inc`      | byte-for-byte    |    63,666 |     550 × 1,250 |
 | `small_example_dec`      | byte-for-byte    |    98,834 |   1,554 × 1,659 |
 | `small_example_black_io` | byte-for-byte    |    46,161 |     514 × 1,141 |
-| `small_example_white_io` | byte-for-byte    |    64,442 |     550 × 1,250 |
-| `nice_machine`           | byte-for-byte    |   291,957 |   2,824 × 3,275 |
-| `nice_machine_small`     | byte-for-byte    |   215,666 |   2,384 × 2,725 |
+| `small_example_white_io` | byte-for-byte    |    64,438 |     550 × 1,250 |
+| `nice_machine`           | byte-for-byte    |   291,953 |   2,824 × 3,275 |
+| `nice_machine_small`     | byte-for-byte    |   215,662 |   2,384 × 2,725 |
 | Collatz true             | count/dimensions | 1,794,122 |  8,808 × 10,258 |
-| Collatz false            | count/dimensions | 2,675,776 | 11,360 × 13,241 |
-| Number game              | count/dimensions |   996,980 |   6,432 × 7,323 |
+| Collatz false            | count/dimensions | 2,675,772 | 11,360 × 13,241 |
+| Number game              | count/dimensions |   996,976 |   6,432 × 7,323 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -66,7 +66,7 @@ npm run verify:full
 Expected results:
 
 - Universal machine: 1,323,803,641 pieces; 289,440 × 332,492.
-- Game simulator: 2,107,020,699 pieces; 366,192 × 431,801.
+- Game simulator: 2,107,020,695 pieces; 366,192 × 431,801.
 
 ## Compact position model
 
@@ -121,7 +121,7 @@ It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
 finite ray descriptions, so the 1,323,803,641-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,107,020,699-piece
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,107,020,695-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
