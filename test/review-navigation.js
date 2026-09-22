@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {reviewEntries,nextUnreviewed,reviewPolicySignature} from "../dist/review-navigation.js";
+import {componentLineBindings} from "../dist/component-lines.js";
+import {throughRouteBindings,createThroughRouteCatalogue} from "../dist/through-route-review.js";
+import {CaptureReview,blackThreats,classifyQueenCaptures} from "../dist/capture-review.js";
+import {pawnChainOptions} from "../dist/pawn-chain-ports.js";
+const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates;
+test("default menu has one crossing and one entry per pipe arrangement, not per direction",()=>{
+  const entries=reviewEntries(componentLineBindings,throughRouteBindings);
+  const crossings=entries.filter(e=>e.binding.source==="Transitions/Crossing.txt");
+  assert.equal(crossings.length,1); assert.equal(crossings[0].approaches.length,4);
+  assert.equal(entries.filter(e=>e.binding.source==="Misc/Pipe Quantum.txt").length,1);
+  assert.equal(entries.filter(e=>e.binding.source==="Transitions/Diagonal Pipe Quantum.txt").length,2,"NE/NW have genuinely different arrangements");
+});
+const fake=(id,configs,pending=false)=>({annotationFingerprint:id,componentSource:"Misc/test.txt",pendingRedesign:pending,
+  configurations:configs.map(c=>({id:c,representative:c})),cases:configs.map(c=>({id:c,configurationId:c,configurationFingerprint:c}))});
+test("next unapproved skips signed/duplicate/pending cases, wraps, and notices edited assumptions",async()=>{
+  const cats={a:fake("A",["a1","a2"]),b:fake("B",["b1"]),duplicate:fake("A",["a1","a2"]),pending:fake("P",["p"],true)};
+  const entries=Object.keys(cats).map(id=>({id}));
+  const reviews=new Map(["A","B","P"].map(id=>[id,new CaptureReview(id)]));
+  const getCat=id=>cats[id],getReview=c=>reviews.get(c.annotationFingerprint);
+  const current={fingerprint:"A",configuration:"a1"};
+  assert.equal((await nextUnreviewed(entries,getCat,getReview,current)).item.id,"a2");
+  const sign=async c=>{ for(const item of c.cases) getReview(c).phaseReviews[item.id]=await reviewPolicySignature(c,item,getReview(c)); };
+  await sign(cats.a);
+  assert.equal((await nextUnreviewed(entries,getCat,getReview,current)).item.id,"b1");
+  await sign(cats.b);
+  assert.equal(await nextUnreviewed(entries,getCat,getReview,current),null);
+  reviews.get("A").ignoredPawns.add("1,1");
+  assert.equal((await nextUnreviewed(entries,getCat,getReview,{fingerprint:"B",configuration:"b1"})).item.id,"a1");
+  await sign(cats.a); delete reviews.get("A").phaseReviews.a1;
+  assert.equal((await nextUnreviewed(entries,getCat,getReview,current)).same,true);
+  assert.equal(await nextUnreviewed([],getCat,getReview,current),null);
+});
+test("all crossing approaches produce identical capture policies, including waits and pipe handoffs",async()=>{
+  let expected=null;
+  for(const binding of throughRouteBindings.filter(b=>b.source==="Transitions/Crossing.txt")) {
+    const cat=await createThroughRouteCatalogue(templates,binding);
+    const pieces=cat.geometry.pieces.map(([x,y,p])=>[x,y-32,p]),queen=cat.manifest.markers.whiteQueenStart;
+    const threats=blackThreats(pieces.filter(([x,y])=>x!==queen[0]||y!==queen[1]),cat.manifest.bounds);
+    const classes=classifyQueenCaptures(pieces,cat.manifest.bounds,queen,threats,new Set(),pawnChainOptions(cat,pieces));
+    const policy={bounds:cat.manifest.bounds,fingerprint:cat.annotationFingerprint,config:cat.cases[0].configurationId,classes:[...classes]};
+    if(expected) assert.deepEqual(policy,expected); else expected=policy;
+  }
+});

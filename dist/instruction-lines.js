@@ -71,7 +71,7 @@ function buildHalt(manifest,templates,state,top) {
 }
 
 function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
-  const origin=top.slice(2), squares={}, blocks={}, sequence=[];
+  const origin=top.slice(2), squares={}, blocks={}, sequence=[], defenseTargets={};
   const registerIndex=branch===null ? 0 : state[6][1], name=`R${registerIndex+1}`;
   const actors={stateQueen:{piece:"queensW",external:true},registerQueen:{piece:"queensB",external:true}};
   const put=(id,p,[x,y])=>(squares[id]=[p[2]+x-origin[0],p[3]+y-origin[1]],id);
@@ -106,6 +106,8 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block(`delay-${i}`,p,[0,29,0,51]);
   };
   if (branch===null) {
+    // Draft Figure 17, ag50; coordinates in the complete generated template.
+    defenseTargets.registerPawn=[core[2]+32,core[3]+76];
     gate("entry-upper",top,[110,37],[96,37],[102,37],[106,33],"entry");
     gate("entry-lower",top,[96,21],[110,21],[104,21],[100,17],"entry");
     block("entry",top,[88,114,10,51]);
@@ -134,6 +136,9 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     block("exit",top,[4,26,10,51]);
   } else {
     const zero=branch==="zero";
+    // Draft Figures 13/15: the JA/JB pawn threatened together with the
+    // lower gate pawn from square 4 (not the later queen-release pawn).
+    defenseTargets.registerPawn=[core[2]+(zero?81:27),core[3]+42];
     gate("entry-upper",top,[198,44],[184,44],[190,44],[194,40],"entry");
     gate("entry-lower",top,[184,28],[198,28],[192,28],[188,24],"entry");
     block("entry",top,[176,202,14,58]);
@@ -181,7 +186,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
     labels:branch===null ? {"input-upper-1":"1","input-upper-2":"2","S-entry":"3","input-middle-1":"5","input-middle-2":"6","input-lower-1":"7","input-lower-2":"8","input-final-1":"10","input-final-2":"11"}
       : {"dual-1":"1","dual-2":branch==="zero"?"2′":"2","branch-tempo":branch==="zero"?"3′":"3","jz-lower-1":branch==="zero"?"4′":"4","jz-lower-2":branch==="zero"?"5′":"5"},
     bounds:{minX:0,maxX:templates[top[1]].width-1,minY:bottom[3]-origin[1],maxY:templates[top[1]].height-1}};
-  return {key:`${id}:${state[0]}:${origin}`,component:top,origin,manifest,state,line,binding:{id,source:templates[top[1]].source,label:`Complete ${line.title} traversal`,line},square(name){
+  return {key:`${id}:${state[0]}:${origin}`,component:top,origin,manifest,state,line,defenseTargets,binding:{id,source:templates[top[1]].source,label:`Complete ${line.title} traversal`,line},square(name){
     const point=squares[name]; if (!point) throw new Error(`Unknown instruction square ${name}.`);
     const world=point.map((n,i)=>n+origin[i]); if (!world.every(Number.isSafeInteger)) throw new Error("Instruction coordinates are outside the exact integer range."); return world;
   }};

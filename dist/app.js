@@ -64,6 +64,8 @@ import {
 } from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
 import { playbackStatus } from "./playback-status.js";
+import { setupMachineStrategyUI } from "./machine-strategy-ui.js";
+import { setupPairingAuditUI } from "./pairing-audit-ui.js";
 
 const canvas = document.querySelector("#board");
 const boardHint = document.querySelector(".hint");
@@ -1658,6 +1660,7 @@ function render() {
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
   drawGuides();
+  strategyUi.frame(bounds,camera.scale,context,boardToScreen);
   drawConstructionSquares();
   drawLandmarkAttacks();
   drawLegalMoves();
@@ -2457,6 +2460,7 @@ async function handleCanvasClick(px, py) {
   const request = ++boardClickRequest;
   const activeGame = game;
   const [x, y] = screenToBoard(px, py, camera).map(Math.floor);
+  if (strategyUi.inspect([x,y])) return;
   if (camera.scale >= PIECE_RENDER_SCALE) {
     const piece = await activeGame.pieceAt(x, y);
     if (game !== activeGame || positionLoading || request !== boardClickRequest) return;
@@ -2515,13 +2519,16 @@ async function handleSquare(x, y, piece) {
     return;
   }
   const from = [...selected];
+  strategyUi.cancel();
   deselectPiece();
   renderHold = true;
   updatePlaybackUi();
+  let playedWhite=false;
   try {
     const result = await activeGame.move(from, [x, y]);
     if (game !== activeGame) return;
     if (result.ok) {
+      playedWhite=activeGame.history.at(-1)?.piece?.endsWith("W");
       refreshLandmarkAttackRays().catch((error) =>
         console.error("Could not refresh landmark attacks", error),
       );
@@ -2546,6 +2553,7 @@ async function handleSquare(x, y, piece) {
     scheduleRender();
     updatePlaybackUi();
   }
+  if (playedWhite && game===activeGame && game.turn==="B") await strategyUi.afterWhiteMove();
 }
 
 function updateCopyButtons() {
@@ -3369,7 +3377,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) requestAnimationFrame(render);
 });
 document.addEventListener("keydown", (event) => {
-  if (positionEditor.open || deletePositionDialog.open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (positionActions.open) {
     if (event.key === "Escape") positionActions.open = false;
     return;
@@ -3534,6 +3542,32 @@ async function start() {
   if (storageError)
     setStatus(`Saved positions unavailable: ${storageError.message}`);
 }
+
+const strategyUi=setupMachineStrategyUI({
+  getGame:()=>game,getPlayback:()=>componentPlayback,
+  isBusy:()=>positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || Boolean(document.querySelector("dialog[open]")),
+  isPlaying:()=>playbackControls.running || playbackControls.busy,
+  render:scheduleRender,pause:()=>playbackControls.pause(),pieceImages:()=>pieceImages,
+  async playResponse(activeGame,opponent,proposal) {
+    if(game!==activeGame || positionLoading || lineUiBusy || moveAnimation || renderHold) return {ok:false,message:"Position is busy or changed."};
+    lineUiBusy=true;clearPieceSelection();updatePlaybackUi();
+    try {
+      const result=await opponent.play(activeGame,proposal);
+      if(game!==activeGame)return {ok:false,message:"Position changed."};
+      if(result.ok) {
+        if(componentPlayback?.machine)await componentPlayback.prepare();
+        else componentPlayback?.sync();
+        updateGameUi(result.message);scheduleRender();
+        refreshLandmarkAttackRays().catch(console.error);
+        await showMoveAnimation(activeGame.history.at(-1),true);
+      }
+      return result;
+    } finally {lineUiBusy=false;updatePlaybackUi();scheduleRender();}
+  },
+});
+
+setupPairingAuditUI({getGame:()=>game,getPlayback:()=>componentPlayback,pause:()=>playbackControls.pause(),
+  isBusy:()=>positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || strategyUi.busy,pieceImages:()=>pieceImages});
 
 start().catch((error) => {
   console.error(error);

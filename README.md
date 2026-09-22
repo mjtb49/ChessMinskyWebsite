@@ -117,6 +117,20 @@ Then open <http://127.0.0.1:4173/>. The server uses only Node.js built-in module
 and serves `dist/` on your local computer. No npm packages or installation step
 are needed. Press `Ctrl+C` to stop the server.
 
+### Supervised strategy review
+
+Open **Debugging tools & component demos → Review component strategies** in the
+viewer, or visit <http://127.0.0.1:4173/component-review.html>. This opens a separate
+inspection sandbox, not an automatic opponent. The first catalogue contains ten
+downward-gate situations: nine proposed responses and one unclassified lock-pipe
+capture case. Nothing is approved by default.
+
+Step through moves, experiment directly on the board, and record approvals,
+corrections, or pending notes. Review playback always checks move legality.
+Decisions are browser-local and can be exported/imported as JSON to share with a
+coauthor. A changed case or starting geometry invalidates its previous approval.
+See [the review workflow](docs/component-review.md) for scope and remaining gaps.
+
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from

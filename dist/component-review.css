@@ -1,0 +1,47 @@
+.review-page { display: grid; grid-template-columns: 25rem minmax(0, 1fr); height: 100dvh; }
+.review-sidebar { padding: 1.2rem; background: #312e2b; overflow-y: auto; border-right: 1px solid var(--line); }
+.review-sidebar a { color: #9bcffa; font-size: .85rem; }
+.review-sidebar header small { display: block; margin-top: 1rem; color: #c8b594; font-size: .72rem; }
+.review-sidebar h1 { font: 700 1.5rem/1.15 Georgia, serif; margin: .35rem 0 .8rem; }
+.review-sidebar h2 { font-size: 1rem; margin: 0; }
+.review-sidebar h3 { font-size: .8rem; margin: .9rem 0 .25rem; color: #ffd48b; }
+.review-sidebar p, .review-sidebar li, .review-sidebar label, .review-sidebar summary { font-size: .8rem; line-height: 1.5; }
+.review-sidebar p { margin: .35rem 0 .75rem; color: #d5d1cb; }
+.review-sidebar .review-note { font-size: .72rem; color: #bdb9b3; }
+.review-sidebar label { display: block; margin: .75rem 0 .3rem; }
+.review-sidebar select, .review-sidebar textarea { width: 100%; color: #eee9df; background: #262421; border: 1px solid #77706a; border-radius: .4rem; padding: .5rem; font: inherit; }
+.review-sidebar select { font-size: .8rem; }
+.capture-tools input[type="text"], #capture-connection { box-sizing: border-box; width: 100%; padding: .5rem; background: #262421; color: #eee9df; border: 1px solid #77706a; border-radius: .4rem; }
+.capture-tools button { font-size: .75rem; }
+#capture-status, #capture-obligations { overflow-wrap: anywhere; }
+.review-sidebar textarea { resize: vertical; font-size: .8rem; min-height: 5rem; }
+.review-title { display: flex; gap: .6rem; align-items: start; justify-content: space-between; border-top: 1px solid var(--line); padding-top: .8rem; }
+#review-decision { padding: .2rem .4rem; border: 1px solid #a8874c; border-radius: .3rem; color: #ffd48b; font-size: .72rem; flex-shrink: 0; }
+#review-decision[data-status="approved"] { color: #b4e290; border-color: #7fa650; }
+#review-decision[data-status="rejected"], #review-decision[data-status="stale"] { color: #ffb4a5; border-color: #c07060; }
+#review-narration { padding: .65rem; margin: .7rem 0; background: #262421; border-left: 3px solid #3d9be9; font-size: .82rem; line-height: 1.5; overflow-wrap: anywhere; }
+.review-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; }
+.review-actions button { font-size: .75rem; min-height: 2.3rem; padding: .3rem; }
+#review-approve { color: #b4e290; }
+#review-reject { color: #ffb4a5; }
+#review-checks { padding-left: 1.2rem; margin: .35rem 0; }
+#review-checks li[data-pass="true"] { color: #b4e290; }
+#review-checks li[data-pass="false"] { color: #ffc496; }
+.review-import input { display: block; width: 100%; font-size: .75rem; margin-top: .3rem; }
+#review-storage { color: #ffd48b; font-size: .75rem; }
+.review-sidebar details { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .8rem; }
+.review-sidebar summary { cursor: pointer; }
+.capture-preview { border: 1px solid #77706a; border-radius: .4rem; padding: .65rem; margin: .8rem 0; background: #262421; }
+.capture-preview h3 { margin-top: 0; }
+.capture-preview [hidden] { display: none !important; }
+#preview-history { max-height: 9rem; overflow-y: auto; padding-left: 1.5rem; margin-bottom: 0; }
+#preview-history li { overflow-wrap: anywhere; }
+#preview-history li:last-child { color: #ffd48b; }
+#preview-status { overflow-wrap: anywhere; }
+.review-board { position: relative; min-width: 0; overflow: hidden; }
+#review-board { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.review-toolbar { position: absolute; top: 1rem; left: 1rem; display: flex; flex-wrap: wrap; gap: .3rem; padding: .4rem; border-radius: .5rem; }
+.review-toolbar button { min-height: 2rem; padding: 0 .6rem; font-size: .8rem; }
+.review-coordinate { position: absolute; bottom: 1rem; left: 1rem; right: 1rem; padding: .5rem .7rem; border-radius: .5rem; font-size: .75rem; pointer-events: none; }
+@media (max-width: 850px) { .review-page { grid-template-columns: 20rem minmax(0, 1fr); } }
+@media (max-width: 600px) { .review-page { grid-template-columns: 1fr; grid-template-rows: 50dvh 50dvh; } .review-sidebar { grid-row: 2; } .review-board { grid-row: 1; } }
