@@ -103,7 +103,7 @@ test("JZDEC requires the register queen before the lower gate bishop in checked 
     const {game,playback}=await createInstructionDemo(store,0,[value,0,0]);
     playback.validateMoves=validateMoves;
     while(playback.lastEdge?.to!=="branch-tempo")assert.equal((await playback.next()).ok,true);
-    assert.match(playback.lastEdge.text,/must first guard the branch pawn with the register queen/);
+    assert.match(playback.lastEdge.text,/must guard the critical branch pawn with the register queen/);
     assert.equal(playback.choices.length,1);
     assert.equal(playback.choices[0].edge.actor,"registerQueen");
     assert.equal(playback.choices[0].edge.to.ray,value===0?"JB":"JA");

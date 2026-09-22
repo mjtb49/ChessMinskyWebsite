@@ -196,7 +196,8 @@ export class StateMachineBuilder {
         if (chunk === undefined) this.chunks.set(key, [piece]);
         else {
           if (this.debugMode) {
-            for (const other of chunk) assert(!piece.intersects(other, preciseIntersectionCheck), `Intersection: ${other}\n${piece}`);
+            for (const other of chunk) assert(!piece.intersects(other, preciseIntersectionCheck)
+              || piece.sharesTransitionBoundary(other), `Intersection: ${other}\n${piece}`);
           }
           chunk.push(piece);
         }
@@ -235,6 +236,11 @@ export class StateMachineBuilder {
               for (const targetKey of valid[key]) {
                 if (candidate.getPathStarts(targetKey).some((point) => coordEqual(start, point))) found = true;
               }
+            }
+            if (!found && key !== "wall") {
+              const shared = this.chunks.get(chunkKey(floorDiv(rawStart[0], CHUNK_SIZE), floorDiv(rawStart[1], CHUNK_SIZE)));
+              found = (shared ?? []).some((candidate) => candidate !== part && part.sharesTransitionBoundary(candidate)
+                && valid[key].some((targetKey) => candidate.getPathStarts(targetKey).some((point) => coordEqual(rawStart, point))));
             }
             if (!found) incomplete[key] += 1;
           }

@@ -51,7 +51,15 @@ for (const [id, machineName] of cases) {
     assert.deepEqual(actual.slice(0, 3), reference.slice(0, 3));
     const pieces = actual[3].split("|");
     assert.equal(pieces.length, store.manifest.pieceCount);
-    assert.equal(new Set(pieces).size, pieces.length);
+    // Adjacent transition gadgets can share matching boundary pawns. Preserve
+    // the legacy per-component entries, but never place different pieces on a square.
+    const bySquare = new Map();
+    for (const piece of pieces) {
+      const square = piece.slice(1);
+      assert.ok(!bySquare.has(square) || bySquare.get(square) === piece[0], `Conflicting pieces at ${square}`);
+      bySquare.set(square, piece[0]);
+    }
+    assert.equal(pieces.length, reference[3].split("|").length);
     assert.deepEqual(new Set(pieces), new Set(reference[3].split("|")));
     assert.equal(
       store.chunkCache.size,
@@ -74,8 +82,9 @@ for (const id of ["small-inc", "four-state-machine"]) test(`${id} clipboard expo
   game.reset();
   const actual = (await pending).split(" ");
   assert.equal(actual[0], store.manifest.fiftyMoveRule ? "7/100" : "");
-  const pieces = new Set(actual[3].split("|"));
-  assert.equal(pieces.size, store.manifest.pieceCount - 1);
+  const entries = actual[3].split("|");
+  const pieces = new Set(entries);
+  assert.equal(entries.length, store.manifest.pieceCount - 1);
   assert.ok(pieces.has(`Q${far}`));
   assert.ok(!pieces.has(`Q${from}`));
   assert.ok(!pieces.has(`q${captured}`));
@@ -143,7 +152,7 @@ test("the 2.7-million-piece export has the complete expected piece count in boun
     assert.ok(entries.length <= 8192);
     count += entries.length;
   }
-  assert.equal(count, 2_674_102);
+  assert.equal(count, 2_675_776);
   assert.equal(new Blob(parts, { type: "text/plain" }).type, "text/plain");
 });
 

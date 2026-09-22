@@ -91,8 +91,8 @@ function transitionTurn(right, merger = false) {
 function transitionDeparture(right) {
   const line = localLine(`transition-departure-${right?"right":"left"}`,
     `Leave state · ${right?"right":"left"}-going transition`,
-    { minX: 0, maxX: right?43:33, minY: 0, maxY: right?54:55 },
-    { "1": [22,11], "2": [22,31], alpha: [20,13], beta: [22,15] },
+    { minX: 0, maxX: right?43:31, minY: 0, maxY: right?56:57 },
+    { "1": [22,9], "2": [22,33], alpha: [20,11], beta: [22,13] },
     queen, gateMoves, "below", "The bishop is restored. White leaves along the upward diagonal towards the next state. This non-WHITE variant has no repeat-state choice.", [22,0]);
   line.blocks = { component: { minX: 14,maxX: 28,minY: 4,maxY: 35 } };
   line.labels = { "2": "2′" };
@@ -119,7 +119,7 @@ export const transitionArriveRight = transitionArrival(true), transitionArriveLe
 function whiteDeparture(right) {
   const base=transitionDeparture(right);
   const line={...base,id:`transition-white-departure-${right?"right":"left"}`,title:"WHITE input · repeat or continue",
-    bounds:{minX:0,maxX:43,minY:0,maxY:right?54:55},
+    bounds:{minX:0,maxX:43,minY:0,maxY:right?56:57},
     squares:{...base.squares,repeat:[22,23],"3":[39,23],"4":[39,40],gamma:[31,30],delta:[39,38]},
     actors:{...queen,repeatBishop:{piece:"bishopsB",start:"delta"}},nodes:structuredClone(base.nodes)};
   line.nodes["step-2"].edges=[

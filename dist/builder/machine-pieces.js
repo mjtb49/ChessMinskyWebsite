@@ -130,6 +130,25 @@ export class MachinePiece {
     return result;
   }
 
+  sharesTransitionBoundary(other) {
+    const transition = /^Transitions\/(Crossing|Diagonal (Turn|Merger)-[LR]|Transition (Entrance|Exit))/;
+    if (!transition.test(this.type.source) || !transition.test(other.type.source)) return false;
+    const width = Math.min(this.maxX, other.maxX) - Math.max(this.minX, other.minX);
+    const height = Math.min(this.maxY, other.maxY) - Math.max(this.minY, other.minY);
+    if (width <= 0 || height <= 0 || (width !== 1 && height !== 1)) return false;
+    const ports = (part) => ["path", "pathEntrance", "pathExit"].flatMap((key) => part.getPathStarts(key));
+    const otherPorts = ports(other);
+    if (!ports(this).some(([x, y]) => otherPorts.some(([ox, oy]) => x === ox && y === oy))) return false;
+    // The revised transition spacing can join two gadgets on the same port
+    // square. Only their matching boundary pawns may occupy the shared seam.
+    for (const [key, piece] of this.type.pieces) {
+      const [x, y] = parseCoord(key);
+      const counterpart = other.type.pieces.get(`${x + this.minX - other.minX},${y + this.minY - other.minY}`);
+      if (counterpart !== undefined && (counterpart !== piece || !/^pawns[WB]$/.test(piece))) return false;
+    }
+    return true;
+  }
+
   attachNextTo(newPieceType, direction, alignToEdge = -1) {
     const offsetsX = alignToEdge === 1
       ? [this.width - newPieceType.width, this.width, -newPieceType.width]
