@@ -22,7 +22,10 @@ test("a part sink can export a build without retaining the position list", async
 
   assert.equal(builder.parts.length, 0);
   assert.equal(builder.summary().parts, emitted);
-  assert.equal(builder.summary().pieces, 63660);
+  const retained = new StateMachineBuilder(machine, library, { log() {} })
+    .build({ pipeMode: PipeMode.COUNT, fiftyMoveRule: true });
+  assert.deepEqual(builder.summary(), retained.summary(),
+    "Streaming and retained builds must count the current components identically");
   assert.throws(() => builder.toCompactPosition(), /onPart sink/);
 });
 

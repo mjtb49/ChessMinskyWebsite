@@ -26,9 +26,6 @@ def load_python_builder(source_root, component_root):
         "Critical Pipe Crossing R.txt": "Pipe-R (leak).txt",
         "Safe Pipe Crossing R.txt": "Pipe-R (no leak).txt",
         "50-Move-Rule Gate.txt": "50-Move-Rule Gate .txt",
-        # This obsolete template is loaded by the old library but is unused
-        # after installing the separated-door construction below.
-        "Transition Exit Pipe.txt": "Wall Gate Empty.txt",
     }
     templates = {path.name.casefold(): path for path in component_root.rglob("*.txt")}
 

@@ -82,20 +82,20 @@ function bindIncrement(
       maxY: part[3] + maxY - origin[1],
     };
   };
-  block("entry", top, [134, 156, 20, 58]);
-  block("exit", top, [6, 24, 22, 58]);
-  block("top-turn", top, [64, 112, 0, 46]);
-  block("bottom-right", bottom, [94, 142, 10, 56]);
-  block("bottom-left", bottom, [6, 54, 10, 56]);
+  block("entry", top, [134, 156, 17, 52]);
+  block("exit", top, [6, 24, 19, 52]);
+  block("top-turn", top, [64, 112, 0, 42]);
+  block("bottom-right", bottom, [94, 142, 10, 54]);
+  block("bottom-left", bottom, [6, 54, 10, 54]);
   for (const [id, x] of [
     ["down-right", 132],
     ["down-left", 44],
     ["up-right", 88],
     ["up-left", 0],
   ])
-    block(id, middle, [x, x + 30, 0, 35]);
+    block(id, middle, [x, x + 30, 0, 29]);
   delays.forEach((part, index) =>
-    block(`delay-${index}`, part, [0, 29, 0, 51]),
+    block(`delay-${index}`, part, [0, 29, 0, 44]),
   );
   const move = (actor, to, text, phase, cameraBlock) =>
     sequence.push({ actor, to, text, phase, block: cameraBlock });
@@ -160,29 +160,29 @@ function bindIncrement(
   gate(
     "entry-upper",
     top,
-    [154, 44],
-    [136, 44],
-    [146, 44],
-    [150, 40],
+    [154, 40],
+    [136, 40],
+    [146, 40],
+    [150, 36],
     "Downward one-way gate set",
   );
   gate(
     "entry-lower",
     top,
-    [136, 28],
-    [150, 28],
-    [144, 28],
-    [140, 24],
+    [136, 25],
+    [150, 25],
+    [144, 25],
+    [140, 21],
     "Downward one-way gate set",
   );
-  tempo("B-tempo", top, [154, 24], "B", "Ri → B");
+  tempo("B-tempo", top, [154, 21], "B", "Ri → B");
   gate(
     "down-right",
     middle,
-    [154, 21],
-    [140, 21],
-    [146, 21],
-    [150, 17],
+    [154, 17],
+    [140, 17],
+    [146, 17],
+    [150, 13],
     "Downward logic-to-register gate",
   );
   gate(
@@ -198,29 +198,29 @@ function bindIncrement(
   gate(
     "up-right",
     middle,
-    [96, 21],
-    [110, 21],
-    [104, 21],
-    [100, 17],
+    [96, 17],
+    [110, 17],
+    [104, 17],
+    [100, 13],
     "Upward register-to-logic gate",
   );
   gate(
     "top-turn",
     top,
-    [110, 44],
-    [92, 44],
-    [102, 44],
-    [106, 40],
+    [110, 40],
+    [92, 40],
+    [102, 40],
+    [106, 36],
     "Top U-turn",
   );
-  tempo("A-tempo", top, [66, 18], "A", "R'i → A");
+  tempo("A-tempo", top, [66, 14], "A", "R'i → A");
   gate(
     "down-left",
     middle,
-    [66, 21],
-    [52, 21],
-    [58, 21],
-    [62, 17],
+    [66, 17],
+    [52, 17],
+    [58, 17],
+    [62, 13],
     "Downward logic-to-register gate",
   );
   gate(
@@ -237,47 +237,47 @@ function bindIncrement(
     gate(
       `delay-${index}-lower`,
       delay,
-      [22, 21],
-      [8, 21],
-      [14, 21],
-      [18, 17],
+      [22, 17],
+      [8, 17],
+      [14, 17],
+      [18, 13],
       "50-move rule clock delay gate set",
     );
     gate(
       `delay-${index}-upper`,
       delay,
-      [8, 37],
-      [22, 37],
-      [16, 37],
-      [12, 33],
+      [8, 32],
+      [22, 32],
+      [16, 32],
+      [12, 28],
       "50-move rule clock delay gate set",
     );
   }
   gate(
     "up-left",
     middle,
-    [8, 21],
-    [22, 21],
-    [16, 21],
-    [12, 17],
+    [8, 17],
+    [22, 17],
+    [16, 17],
+    [12, 13],
     "Final register-to-logic gate",
   );
   gate(
     "exit-lower",
     top,
-    [22, 28],
-    [8, 28],
-    [14, 28],
-    [18, 24],
+    [22, 25],
+    [8, 25],
+    [14, 25],
+    [18, 21],
     "Upward one-way gate set",
   );
   gate(
     "exit-upper",
     top,
-    [8, 44],
-    [22, 44],
-    [16, 44],
-    [12, 40],
+    [8, 40],
+    [22, 40],
+    [16, 40],
+    [12, 36],
     "Upward one-way gate set",
   );
   const nodes = Object.fromEntries(
@@ -313,7 +313,7 @@ function bindIncrement(
     bounds,
     blocks,
     squares,
-    demoQueenStart: [154,58],
+    demoQueenStart: [154, templates[top[1]].height - 1],
     actors,
     nodes,
     start: "step-0",

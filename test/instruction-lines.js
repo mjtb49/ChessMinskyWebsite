@@ -307,7 +307,7 @@ test("instruction labels track the revised JZ and BLACK core squares",async t=>{
   for(const [id,sourceName,branch,expected] of [
     ["small-dec","JZ.txt","zero",{"1":[48,55],"3\u2032":[74,49],"5\u2032":[56,34]}],
     ["small-dec","JZ.txt","nonzero",{"1":[48,55],"3":[28,49],"5":[38,34]}],
-    ["small-black-io","Black input gate.txt",null,{"1":[9,94],"3":[19,84],"4":[27,76],"9":[31,46],X:[35,50]}],
+    ["small-black-io","Black input gate.txt",null,{"1":[9,90],"3":[19,80],"4":[27,72],"9":[31,44],X:[35,48]}],
   ]){
     const store=await source(t,id),instance=instructionLines(store.manifest,templates).find(candidate=>candidate.line.branch===branch);
     const core=store.manifest.overview.components.find(([index,,,states])=>templates[index].source==="State Blocks/"+sourceName && states.includes(instance.state[0]));

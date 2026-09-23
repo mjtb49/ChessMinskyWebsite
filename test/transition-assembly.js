@@ -6,12 +6,16 @@ import { loadMachine } from "../src/node-machine-data.js";
 
 const library = await loadPieceLibrary();
 
-test("resized transition entrances retain connected paths through shared pawn boundaries", async () => {
-  for (const name of ["Simple JZDEC", "Simple BLACK_IO"]) {
+test("updated component flags retain connected state, transition, and wall paths", async () => {
+  for (const name of ["Simple INC", "Simple JZDEC", "Simple BLACK_IO", "Simple WHITE_IO", "Four state machine"]) {
     const machine = await loadMachine(new URL(`../data/machines/${name}.json`, import.meta.url));
     const builder = new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode: PipeMode.BUILD, fiftyMoveRule: true, debugMode: true });
     assert.deepEqual(builder.debugPaths(), { pathEntrance: 0, pathExit: 0, wall: 0 });
+    const [queenX, queenY] = builder.whiteQueenStartPos;
+    const queens = builder.parts.filter((part) =>
+      part.type.pieces.get(`${queenX - part.minX},${queenY - part.minY}`) === "queensW");
+    assert.equal(queens.length, 1, `${name}: the start marker follows the active queen in its component`);
   }
 });
 

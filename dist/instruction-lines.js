@@ -58,7 +58,7 @@ function buildHalt(manifest,templates,state,top) {
   const nodes=Object.fromEntries(sequence.map((edge,i)=>[`step-${i}`,{edges:[{...edge,block:"king-enclosure",phase:"halt",id:`${id}-${i}`,next:i+1===sequence.length?"complete":`step-${i+1}`}]}]));
   nodes.complete={edges:[],text:"HALT complete: White has captured the black king."};
   const line={id,title:"HALT · capture the king",entry:"instruction",firstSquare:"pawn-row",start:"step-0",
-    squares,nodes,demoQueenStart:[22,38],sequenceLength:sequence.length,actors:{stateQueen:{piece:"queensW",external:true},blackKing:{piece:"kingsB",start:"king-upper"}},
+    squares,nodes,demoQueenStart:[22,templates[top[1]].height-1],sequenceLength:sequence.length,actors:{stateQueen:{piece:"queensW",external:true},blackKing:{piece:"kingsB",start:"king-upper"}},
     blocks:{"king-enclosure":{minX:18,maxX:30,minY:9,maxY:25}},
     labels:{"pawn-row":"1","lowest-pawn":"2","check-square":"3"},
     bounds:{minX:0,maxX:templates[top[1]].width-1,minY:0,maxY:templates[top[1]].height-1}};
@@ -101,75 +101,75 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
       : `Move the ${name} queen onto ${ray==="C" ? `R'${registerIndex+1}` : ray==="R" ? name : ray} to guard ${["JA","JB"].includes(ray)?"the branch's critical pawn":"the critical crossing"}.`,camera);
   };
   const delay=(p,i)=>{
-    gate(`delay-${i}-lower`,p,[22,21],[8,21],[14,21],[18,17],`delay-${i}`);
-    gate(`delay-${i}-upper`,p,[8,37],[22,37],[16,37],[12,33],`delay-${i}`);
-    block(`delay-${i}`,p,[0,29,0,51]);
+    gate(`delay-${i}-lower`,p,[22,17],[8,17],[14,17],[18,13],`delay-${i}`);
+    gate(`delay-${i}-upper`,p,[8,32],[22,32],[16,32],[12,28],`delay-${i}`);
+    block(`delay-${i}`,p,[0,29,0,44]);
   };
   if (branch===null) {
-    gate("entry-upper",top,[110,37],[96,37],[102,37],[106,33],"entry");
-    gate("entry-lower",top,[96,21],[110,21],[104,21],[100,17],"entry");
-    block("entry",top,[88,114,10,51]);
-    gate("input-entry",core,[23,111],[9,111],[15,111],[19,107]);
-    gate("input-upper",core,[9,94],[19,94],[13,94],[11,92]);
-    tempo("S-entry",core,[19,84],"S","Begin the approach to the input block's critical pawn. Black brings the R1 queen toward X via S.");
-    move("stateQueen",put("4",core,[27,76]),"Approach the critical pawn; Black must now occupy X to defend it.","input-upper");
-    move("registerQueen",put("X",core,[35,50]),"Black moves the input queen from S to X.","input-upper");
-    block("input-upper",core,[5,39,72,102]);
-    gate("input-middle",core,[27,67],[13,67],[19,67],[23,63]);
-    gate("input-lower",core,[13,50],[27,50],[17,50],[15,48]);
-    move("stateQueen",put("9",core,[31,46]),"Threaten the input queen on X. Black must choose its new value by retreating along S.","input-lower");
+    gate("entry-upper",top,[110,32],[96,32],[102,32],[106,28],"entry");
+    gate("entry-lower",top,[96,17],[110,17],[104,17],[100,13],"entry");
+    block("entry",top,[88,114,6,44]);
+    gate("input-entry",core,[23,105],[9,105],[15,105],[19,101]);
+    gate("input-upper",core,[9,90],[19,90],[13,90],[11,88]);
+    tempo("S-entry",core,[19,80],"S","Begin the approach to the input block's critical pawn. Black brings the R1 queen toward X via S.");
+    move("stateQueen",put("4",core,[27,72]),"Approach the critical pawn; Black must now occupy X to defend it.","input-upper");
+    move("registerQueen",put("X",core,[35,48]),"Black moves the input queen from S to X.","input-upper");
+    block("input-upper",core,[5,39,68,98]);
+    gate("input-middle",core,[27,63],[13,63],[19,63],[23,59]);
+    gate("input-lower",core,[13,48],[27,48],[17,48],[15,46]);
+    move("stateQueen",put("9",core,[31,44]),"Threaten the input queen on X. Black must choose its new value by retreating along S.","input-lower");
     move("registerQueen",{input:"black"},"Choose the new nonnegative R1 value by moving the queen from X onto S. The assignment finishes when it returns to R1.","input-lower");
-    block("input-lower",core,[9,39,38,58]);
-    gate("input-final",core,[31,34],[13,34],[23,34],[27,30]);
-    gate("input-exit",core,[13,18],[23,18],[17,18],[15,16]);
-    gate("down",middle,[110,21],[96,21],[102,21],[106,17]);
+    block("input-lower",core,[9,39,36,56]);
+    gate("input-final",core,[31,33],[13,33],[23,33],[27,29]);
+    gate("input-exit",core,[13,17],[23,17],[17,17],[15,15]);
+    gate("down",middle,[110,17],[96,17],[102,17],[106,13]);
     gate("bottom-first",bottom,[96,50],[78,50],[88,50],[92,46]);
     gate("bottom-second",bottom,[78,34],[60,34],[70,34],[74,30]);
     gate("bottom-third",bottom,[60,16],[42,16],[52,16],[56,12]);
     tempo("R-return",bottom,[8,50],"R","Turn onto the return pipe. Black transfers the chosen input from S to R1.","R-return");
     delays.forEach(delay);
-    gate("up",middle,[8,21],[22,21],[16,21],[12,17]);
-    gate("exit-lower",top,[22,21],[8,21],[14,21],[18,17],"exit");
-    gate("exit-upper",top,[8,37],[22,37],[16,37],[12,33],"exit");
-    block("exit",top,[4,26,10,51]);
+    gate("up",middle,[8,17],[22,17],[16,17],[12,13]);
+    gate("exit-lower",top,[22,17],[8,17],[14,17],[18,13],"exit");
+    gate("exit-upper",top,[8,32],[22,32],[16,32],[12,28],"exit");
+    block("exit",top,[4,26,6,44]);
   } else {
     const zero=branch==="zero";
-    gate("entry-upper",top,[198,44],[184,44],[190,44],[194,40],"entry");
-    gate("entry-lower",top,[184,28],[198,28],[192,28],[188,24],"entry");
-    block("entry",top,[176,202,14,58]);
-    gate("jz-entry",core,[66,71],[48,71],[58,71],[62,67]);
+    gate("entry-upper",top,[198,40],[184,40],[190,40],[194,36],"entry");
+    gate("entry-lower",top,[184,25],[198,25],[192,25],[188,21],"entry");
+    block("entry",top,[176,202,11,52]);
+    gate("jz-entry",core,[66,70],[48,70],[58,70],[62,66]);
     gate("dual",core,[48,55],zero?[68,55]:[34,55],zero?[62,55]:[40,55],zero?[55,48]:[50,45]);
     block("dual",core,zero?[44,72,44,63]:[30,55,41,63]);
     tempo("branch-tempo",core,zero?[74,49]:[28,49],zero?"JB":"JA",`The register was ${zero?"zero":"positive"} on entry: follow the ${zero?"JB (zero)":"JA (decrement)"} route. Black must guard the critical branch pawn with the register queen.`);
     gate("jz-lower",core,zero?[74,34]:[28,34],zero?[56,34]:[38,34],zero?[66,34]:[32,34],zero?[70,30]:[30,32]);
     // Keep the queen's approach and the subsequent bishop reply in one local view.
     block("jz-lower",core,zero?[52,78,26,57]:[24,42,26,57]);
-    gate("jz-exit",core,zero?[56,18]:[38,18],zero?[66,18]:[22,18],zero?[60,18]:[32,18],zero?[58,16]:[35,15]);
+    gate("jz-exit",core,zero?[56,18]:[38,18],zero?[66,18]:[22,18],zero?[60,18]:[28,18],zero?[58,16]:[33,13]);
     if (zero) {
-      gate("down-zero",middle,[198,21],[184,21],[190,21],[194,17]);
+      gate("down-zero",middle,[198,17],[184,17],[190,17],[194,13]);
       for (const [i,x,y] of [[0,184,64],[1,202,48],[2,220,32],[3,238,16]])
         gate(`bottom-zero-${i}`,bottom,[x,y],[x+18,y],[x+8,y],[x+4,y-4]);
       tempo("R-return",bottom,[272,32],"R",`Finish the long U-turn. Black next returns JB → ${name} without changing the zero register.`);
       delays.filter(p=>p[2]>middle[2]+200).forEach(delay);
-      gate("up-zero",middle,[272,21],[286,21],[280,21],[276,17]);
-      gate("exit-lower",top,[286,28],[272,28],[278,28],[282,24],"exit");
-      gate("exit-upper",top,[272,44],[286,44],[280,44],[276,40],"exit");
-      block("exit",top,[268,290,14,58]);
+      gate("up-zero",middle,[272,17],[286,17],[280,17],[276,13]);
+      gate("exit-lower",top,[286,25],[272,25],[278,25],[282,21],"exit");
+      gate("exit-upper",top,[272,40],[286,40],[280,40],[276,36],"exit");
+      block("exit",top,[268,290,11,52]);
     } else {
-      gate("down-right",middle,[154,21],[140,21],[146,21],[150,17]);
+      gate("down-right",middle,[154,17],[140,17],[146,17],[150,13]);
       gate("bottom-right",bottom,[140,16],[122,16],[132,16],[136,12]);
       tempo("C-tempo",bottom,[96,42],"C",`Turn upwards. Black next moves JA → R'${registerIndex+1}.`);
-      gate("up-right",middle,[96,21],[110,21],[104,21],[100,17]);
-      gate("top-turn",top,[110,44],[92,44],[102,44],[106,40]);
-      tempo("B-tempo",top,[66,18],"B",`Turn downwards. Black next moves R'${registerIndex+1} → B.`);
-      gate("down-left",middle,[66,21],[52,21],[58,21],[62,17]);
+      gate("up-right",middle,[96,17],[110,17],[104,17],[100,13]);
+      gate("top-turn",top,[110,40],[92,40],[102,40],[106,36]);
+      tempo("B-tempo",top,[66,14],"B",`Turn downwards. Black next moves R'${registerIndex+1} → B.`);
+      gate("down-left",middle,[66,17],[52,17],[58,17],[62,13]);
       gate("bottom-left",bottom,[52,16],[34,16],[44,16],[48,12]);
       tempo("R-return",bottom,[8,42],"R",`Turn upwards. Black next moves B → ${name}, completing the decrement by one.`);
       delays.filter(p=>p[2]<middle[2]+100).forEach(delay);
-      gate("up-left",middle,[8,21],[22,21],[16,21],[12,17]);
-      gate("exit-lower",top,[22,28],[8,28],[14,28],[18,24],"exit");
-      gate("exit-upper",top,[8,44],[22,44],[16,44],[12,40],"exit");
-      block("exit",top,[4,26,14,58]);
+      gate("up-left",middle,[8,17],[22,17],[16,17],[12,13]);
+      gate("exit-lower",top,[22,25],[8,25],[14,25],[18,21],"exit");
+      gate("exit-upper",top,[8,40],[22,40],[16,40],[12,36],"exit");
+      block("exit",top,[4,26,11,52]);
     }
   }
   const id=branch===null ? "black-input-traversal" : `jzdec-${branch}-traversal`;
@@ -177,7 +177,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
   nodes.complete={edges:[],text:branch===null ? "Black input is on R1. All local bishops are restored; continue to the next state." : `${name} ${branch==="zero"?"remains zero":"has decreased by one"}. All local bishops are restored; continue along the matching transition.`};
   // These local gate views must keep piece symbols readable, including on smaller screens.
   const line={id,title:branch===null ? "BLACK input" : `JZDEC ${name} · ${branch}`,entry:"instruction",minCameraScale:12,registerIndex,branch,firstSquare:"entry-upper-1",squares,blocks,actors,nodes,start:"step-0",sequenceLength:sequence.length,
-    demoQueenStart:branch===null ? [110,51] : [198,58],
+    demoQueenStart:[branch===null ? 110 : 198,templates[top[1]].height-1],
     labels:branch===null ? {"input-upper-1":"1","input-upper-2":"2","S-entry":"3","input-middle-1":"5","input-middle-2":"6","input-lower-1":"7","input-lower-2":"8","input-final-1":"10","input-final-2":"11"}
       : {"dual-1":"1","dual-2":branch==="zero"?"2′":"2","branch-tempo":branch==="zero"?"3′":"3","jz-lower-1":branch==="zero"?"4′":"4","jz-lower-2":branch==="zero"?"5′":"5"},
     bounds:{minX:0,maxX:templates[top[1]].width-1,minY:bottom[3]-origin[1],maxY:templates[top[1]].height-1}};

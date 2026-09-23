@@ -104,7 +104,7 @@ test("playback cannot rewind the game's history before attachment", async () => 
   const to = [from[0], from[1] - 1];
   await game.move(from, to);
   // The bishop in the other gate supplies a real preceding Black move.
-  assert.equal((await game.move([58, 21], [62, 17])).ok, true);
+  assert.equal((await game.move([58, 17], [62, 13])).ok, true);
   const session = await ComponentPlayback.attach(game, playback.instance, { stateQueen: to });
   assert.equal(session.previous(), false);
   await session.next();
@@ -122,7 +122,7 @@ test("instances are discovered only among supplied local components and use temp
   const lines = linesForComponents(components, templates);
   assert.equal(lines.length, 4);
   assert.notEqual(lines[0].key, lines[1].key);
-  assert.deepEqual(lines[0].square("1"), [100000154, -99999979]);
+  assert.deepEqual(lines[0].square("1"), [100000154, -99999983]);
   assert.equal(linesForComponents([], templates).length, 0);
   assert.throws(() => bindComponentLine(components[1], templates, componentLineBindings[0]), /does not match/);
 });
@@ -182,8 +182,8 @@ test("the variation graph requires explicit selection when main-line choices bra
 test("recorded bishop replies guard the pawns threatened by the state queen", async () => {
   const { game, playback } = await createGateDemo(templates);
   const instance = playback.instance;
-  const rightPawn = [instance.origin[0] + 19, instance.origin[1] + 18];
-  const leftPawn = [instance.origin[0] + 11, instance.origin[1] + 18];
+  const rightPawn = [instance.origin[0] + 19, instance.origin[1] + 14];
+  const leftPawn = [instance.origin[0] + 11, instance.origin[1] + 14];
   assert.equal(await game.pieceAt(...rightPawn), "pawnsB");
   assert.equal(await game.pieceAt(...leftPawn), "pawnsB");
   assert.equal(await game.validatePattern("queensW", instance.square("1"), rightPawn, "pawnsB"), true);

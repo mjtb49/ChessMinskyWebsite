@@ -86,6 +86,11 @@ for (const id of ["small-inc", "small-black-io", "small-white-io", "small-dec", 
   test(`${id} chunks match their manifest and current template counts`, async () => {
     const base = new URL(`positions/${id}/`, root);
     const manifest = JSON.parse(await readFile(new URL("manifest.json", base)));
+    const markerPieces = [
+      [manifest.markers.whiteQueenStart, "queensW"],
+      ...manifest.markers.registerQueens.map((point) => [point, "queensB"]),
+      ...(manifest.markers.clockPawnStart ? [[manifest.markers.clockPawnStart, "pawnsW"]] : []),
+    ].map(([point, piece]) => ({ point, piece, matches: 0 }));
     let parts = 0;
     for (const [key, metadata] of Object.entries(manifest.chunks)) {
       const components = JSON.parse(await readFile(new URL(metadata.file, base)));
@@ -96,10 +101,22 @@ for (const id of ["small-inc", "small-black-io", "small-white-io", "small-dec", 
         assert.ok(templates[template], `${id}/${key}: unknown template ${template}`);
         assert.equal(`${Math.floor(x / manifest.chunkSize)},${Math.floor(y / manifest.chunkSize)}`, key);
         pieceCount += templates[template].pieceCount;
+        for (const marker of markerPieces) {
+          const localX = marker.point[0] - x;
+          const localY = marker.point[1] - y;
+          const type = templates[template];
+          if (localX < 0 || localY < 0 || localX >= type.width || localY >= type.height) continue;
+          marker.matches += Number(type.pieces.some(([px, py, piece]) =>
+            px === localX && py === localY && piece === marker.piece));
+        }
       }
       assert.equal(pieceCount, metadata.approximatePieces, `${id}/${key}: stale template counts`);
       parts += components.length;
     }
     assert.equal(parts, manifest.partCount, `${id}: missing components`);
+    for (const marker of markerPieces) {
+      assert.equal(marker.matches, 1,
+        `${id}: ${marker.piece} marker at ${marker.point} must match its current component square`);
+    }
   });
 }
