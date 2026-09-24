@@ -7,9 +7,9 @@ export const downwardGate = {
   id: "ordinary-downward-gate",
   title: "Downward one-way gate",
   source: "Draft Figure 5 (embedded gate geometry)",
-  bounds: { minX: 0, maxX: 30, minY: 0, maxY: 35 },
-  squares: { "1": [22, 21], "2": [8, 21], alpha: [18, 17], beta: [14, 21] },
-  demoQueenStart: [22,35],
+  bounds: { minX: 0, maxX: 30, minY: 0, maxY: 29 },
+  squares: { "1": [22, 17], "2": [8, 17], alpha: [18, 13], beta: [14, 17] },
+  demoQueenStart: [22,29],
   actors: { stateQueen: { piece: "queensW", external: true }, bishop: { piece: "bishopsB", start: "beta" } },
   start: "enter",
   nodes: {
@@ -27,7 +27,7 @@ export const downwardGate = {
 
 export const upwardGate = {
   ...downwardGate, id: "ordinary-upward-gate", title: "Upward one-way gate", approach: "below",
-  squares: { "1": [8,21], "2": [22,21], alpha: [12,17], beta: [16,21] },
+  squares: { "1": [8,17], "2": [22,17], alpha: [12,13], beta: [16,17] },
   demoQueenStart: [8,0],
   nodes: {
     enter: { edges: [{ id: "queen-1", actor: "stateQueen", to: "1", next: "defend-left", text: "Enter the upward gate and threaten the left critical pawn." }] },
@@ -56,23 +56,23 @@ const gateMoves = [
 ];
 const tempoEnd = "All local bishops are restored. The state queen now looks along the outgoing pipe. Black must next guard its critical crossing with the appropriate register queen; that outside reply belongs to the enclosing instruction, not this isolated demo.";
 export const bottomTurn = localLine("bottom-u-turn", "Tempo-losing bottom U-turn",
-  { minX: 94, maxX: 142, minY: 10, maxY: 56 },
+  { minX: 94, maxX: 142, minY: 10, maxY: 54 },
   { "1": [140,16], "2": [122,16], "3": [96,42], alpha: [136,12], beta: [132,16] }, queen,
-  [...gateMoves, ["stateQueen", "3", "Make the diagonal U-turn. This gives Black a tempo to guard the next register-block crossing."]], "above", tempoEnd, [140,56]);
+  [...gateMoves, ["stateQueen", "3", "Make the diagonal U-turn. This gives Black a tempo to guard the next register-block crossing."]], "above", tempoEnd, [140,54]);
 export const topTurn = localLine("top-u-turn", "Tempo-losing top U-turn",
-  { minX: 64, maxX: 112, minY: 0, maxY: 46 },
-  { "1": [110,44], "2": [92,44], "3": [66,18], alpha: [106,40], beta: [102,44] }, queen,
+  { minX: 64, maxX: 112, minY: 0, maxY: 42 },
+  { "1": [110,40], "2": [92,40], "3": [66,14], alpha: [106,36], beta: [102,40] }, queen,
   [...gateMoves, ["stateQueen", "3", "Make the diagonal U-turn. This gives Black a tempo to guard the next logic-block crossing."]], "below", tempoEnd, [110,0]);
 export const incEntrance = localLine("inc-entrance", "Tempo-losing downward one-way gate set",
-  { minX: 134, maxX: 156, minY: 20, maxY: 58 },
-  { "1": [154,44], "2": [136,44], "3": [136,28], "4": [150,28], "5": [154,24],
-    alpha: [150,40], beta: [146,44], gamma: [140,24], delta: [144,28] },
+  { minX: 134, maxX: 156, minY: 17, maxY: 52 },
+  { "1": [154,40], "2": [136,40], "3": [136,25], "4": [150,25], "5": [154,21],
+    alpha: [150,36], beta: [146,40], gamma: [140,21], delta: [144,25] },
   { stateQueen: queen.stateQueen, upperBishop: { piece: "bishopsB", start: "beta" }, lowerBishop: { piece: "bishopsB", start: "delta" } },
   [["stateQueen","1","Enter the upper gate."], ["upperBishop","alpha","Black defends the first pawn with Bα."],
     ["stateQueen","2","Cross the upper gate."], ["upperBishop","beta","Restore the upper bishop to β."],
     ["stateQueen","3","Enter the lower gate."], ["lowerBishop","gamma","Black defends the lower gate's first pawn with Bγ."],
     ["stateQueen","4","Cross the lower gate."], ["lowerBishop","delta","Restore the lower bishop to δ."],
-    ["stateQueen","5","Turn onto the downward pipe, threatening its unguarded B crossing."]], "above", tempoEnd, [154,58]);
+    ["stateQueen","5","Turn onto the downward pipe, threatening its unguarded B crossing."]], "above", tempoEnd, [154,52]);
 
 function transitionTurn(right, merger = false) {
   const line = localLine(`transition-${merger ? "merger" : "turn"}-${right ? "right" : "left"}`,
@@ -141,8 +141,8 @@ function whiteDeparture(right) {
 
 const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",demoQueenStart:[0,14],nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
 
-const fiftySquares = { "1":[4,27], "2":[22,27], "3":[22,15], "4":[18,15], "4′":[12,15], "5":[4,15],
-  alpha:[8,23], beta:[12,27], gamma:[30,19], delta:[24,13], epsilon:[14,11], zeta:[10,15] };
+const fiftySquares = { "1":[4,26], "2":[22,26], "3":[22,14], "4":[18,14], "4′":[12,14], "5":[4,14],
+  alpha:[8,22], beta:[12,26], gamma:[30,18], delta:[24,12], epsilon:[14,10], zeta:[10,14] };
 const fiftyTail = [
   ["stateQueen","2","Cross the upper gate, threatening the next critical pawn."],
   ["upperBishop","beta","Restore the upper bishop to β."],
@@ -155,11 +155,11 @@ const fiftyTail = [
 ];
 const fiftyActors = { stateQueen:queen.stateQueen, upperBishop:{piece:"bishopsB",start:"beta"},
   rightBishop:{piece:"bishopsB",start:"delta"}, lowerBishop:{piece:"bishopsB",start:"zeta"} };
-export const fiftyGate = localLine("fifty-gate","50-move-rule component",{minX:0,maxX:32,minY:0,maxY:37}, fiftySquares,
+export const fiftyGate = localLine("fifty-gate","50-move-rule component",{minX:0,maxX:32,minY:0,maxY:35}, fiftySquares,
   {...fiftyActors,clockPawn:{piece:"pawnsW",external:true}},
   [["stateQueen","1","Enter the 50-move-rule component."],["upperBishop","alpha","Black defends with Bα."],
     ["clockPawn",{offset:[0,1]},"Advance the outside white pawn exactly one square, resetting the 50-move clock."],
-    ["rightBishop","gamma","Black defends with Bγ."],...fiftyTail],"above","The clock is reset and every local bishop is restored. Continue into the state.",[4,37]);
+    ["rightBishop","gamma","Black defends with Bγ."],...fiftyTail],"above","The clock is reset and every local bishop is restored. Continue into the state.",[4,35]);
 export const fiftyStart = localLine("fifty-start","50-move-rule component · initial position",fiftyGate.bounds,fiftySquares,
   {...fiftyActors,upperBishop:{piece:"bishopsB",start:"alpha"},rightBishop:{piece:"bishopsB",start:"gamma"}},
   fiftyTail,"below","The initial gate is complete. Continue into the starting state; later visits use the full gate including the outside pawn move.");

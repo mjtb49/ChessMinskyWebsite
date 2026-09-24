@@ -43,15 +43,15 @@ larger ordinary examples.
 
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
-| `small_example_inc`      | byte-for-byte    |    63,660 |     550 × 1,250 |
-| `small_example_dec`      | byte-for-byte    |    98,834 |   1,554 × 1,659 |
-| `small_example_black_io` | byte-for-byte    |    46,155 |     514 × 1,141 |
-| `small_example_white_io` | byte-for-byte    |    64,434 |     550 × 1,250 |
-| `nice_machine`           | byte-for-byte    |   291,937 |   2,824 × 3,275 |
-| `nice_machine_small`     | byte-for-byte    |   215,646 |   2,384 × 2,725 |
-| Collatz true             | count/dimensions | 1,794,098 |  8,808 × 10,258 |
-| Collatz false            | count/dimensions | 2,675,744 | 11,360 × 13,241 |
-| Number game              | count/dimensions |   996,972 |   6,432 × 7,323 |
+| `small_example_inc`      | byte-for-byte    |    62,941 |     548 × 1,234 |
+| `small_example_dec`      | byte-for-byte    |    97,805 |   1,544 × 1,639 |
+| `small_example_black_io` | byte-for-byte    |    45,470 |     512 × 1,124 |
+| `small_example_white_io` | byte-for-byte    |    63,720 |     548 × 1,234 |
+| `nice_machine`           | byte-for-byte    |   289,772 |   2,818 × 3,259 |
+| `nice_machine_small`     | byte-for-byte    |   213,900 |   2,378 × 2,709 |
+| Collatz true             | count/dimensions | 1,784,600 |  8,802 × 10,240 |
+| Collatz false            | count/dimensions | 2,665,798 | 11,354 × 13,225 |
+| Number game              | count/dimensions |   992,055 |   6,426 × 7,307 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,803,509 pieces; 289,440 × 332,492.
-- Game simulator: 2,107,019,443 pieces; 366,192 × 431,801.
+- Universal machine: 1,320,715,655 pieces; 289,434 × 332,474.
+- Game simulator: 2,104,362,702 pieces; 366,186 × 431,783.
 
 ## Compact position model
 
@@ -134,8 +134,8 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,803,509-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,107,019,443-piece
+finite ray descriptions, so the 1,320,715,655-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,104,362,702-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
@@ -151,7 +151,7 @@ through square centers and receives an indexed label; paired register diagonals 
 1, 2, 3, ... from left to right, and sufficiently large components receive labels, including wall corners and Ts. Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 11,713 component descriptors plus three merged wall runs, rather than its
-1,095,335 detailed parts.
+1,095,299 detailed parts.
 
 Every overview component belonging to a machine state carries that state's displayed ID.
 Transition turns and merges also show their directed state connections, while leaky pipe
@@ -415,8 +415,8 @@ its initial line is the remaining eight half-moves, starting with Q2. Later visi
 that same component use the ordinary sequence and its restored sparse bishop configuration.
 Both Q4 and Q4′ are accepted without leaving the main line.
 The outside pawn's location is tracked through game history; it is never reset or teleported.
-New exports include `markers.clockPawnStart`; the viewer has explicit compatibility
-coordinates for the unchanged bundled manifests, so no board scan is needed.
+Exports include `markers.clockPawnStart`, so the viewer follows the generated pawn
+location without scanning the board.
 HALT's seven-half-move recorded continuation uses the viewer's king-capture rules,
 whereas the manuscript ends by checkmate. It descends to the lowest black pawn's row,
 captures that pawn, attacks the king from the central file, then captures the king after

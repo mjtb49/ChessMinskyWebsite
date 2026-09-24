@@ -152,7 +152,7 @@ test("the 2.7-million-piece export has the complete expected piece count in boun
     assert.ok(entries.length <= 8192);
     count += entries.length;
   }
-  assert.equal(count, 2_675_744);
+  assert.equal(count, store.manifest.pieceCount);
   assert.equal(new Blob(parts, { type: "text/plain" }).type, "text/plain");
 });
 
