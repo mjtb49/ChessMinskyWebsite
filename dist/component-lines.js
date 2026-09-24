@@ -89,12 +89,13 @@ function transitionTurn(right, merger = false) {
 }
 
 function transitionDeparture(right) {
+  // Two added bottom rows raise the gate while its entrance stays at [22,0].
   const line = localLine(`transition-departure-${right?"right":"left"}`,
     `Leave state · ${right?"right":"left"}-going transition`,
-    { minX: 0, maxX: right?43:31, minY: 0, maxY: right?56:57 },
-    { "1": [22,9], "2": [22,33], alpha: [20,11], beta: [22,13] },
+    { minX: 0, maxX: right?43:31, minY: 0, maxY: right?58:59 },
+    { "1": [22,11], "2": [22,35], alpha: [20,13], beta: [22,15] },
     queen, gateMoves, "below", "The bishop is restored. White leaves along the upward diagonal towards the next state. This non-WHITE variant has no repeat-state choice.", [22,0]);
-  line.blocks = { component: { minX: 14,maxX: 28,minY: 4,maxY: 35 } };
+  line.blocks = { component: { minX: 14,maxX: 28,minY: 6,maxY: 37 } };
   line.labels = { "2": "2′" };
   line.source = "Draft Section 2.8, Figures 22, C10 and C11";
   return line;
@@ -119,8 +120,8 @@ export const transitionArriveRight = transitionArrival(true), transitionArriveLe
 function whiteDeparture(right) {
   const base=transitionDeparture(right);
   const line={...base,id:`transition-white-departure-${right?"right":"left"}`,title:"WHITE input · repeat or continue",
-    bounds:{minX:0,maxX:43,minY:0,maxY:right?56:57},
-    squares:{...base.squares,repeat:[22,23],"3":[39,23],"4":[39,40],gamma:[31,30],delta:[39,38]},
+    bounds:{...base.bounds,maxX:43},
+    squares:{...base.squares,repeat:[22,25],"3":[39,25],"4":[39,42],gamma:[31,32],delta:[39,40]},
     actors:{...queen,repeatBishop:{piece:"bishopsB",start:"delta"}},nodes:structuredClone(base.nodes)};
   line.nodes["step-2"].edges=[
     {...line.nodes["step-2"].edges[0],id:"white-continue",branch:"continue",text:"Finish WHITE input and leave for the next state."},
@@ -133,7 +134,7 @@ function whiteDeparture(right) {
   line.nodes["repeat-delta"]={edges:[{id:"repeat-delta",actor:"repeatBishop",to:"delta",next:"repeat-complete",block:"corridor",text:"Black restores the corridor bishop. Continue horizontally to the same state's entrance."}]};
   line.nodes.complete.text="The bishop is restored. White has chosen to finish this input and can continue along the upward diagonal toward the next state.";
   line.nodes["repeat-complete"]={edges:[],text:"Both bishops are restored. White has chosen another increment and can return along the horizontal corridor to the same state; that increment has not happened yet."};
-  line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:19,maxY:45}};
+  line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:21,maxY:47}};
   line.labels={...base.labels,repeat:"2"};
   line.sequenceLength=null;
   return line;
