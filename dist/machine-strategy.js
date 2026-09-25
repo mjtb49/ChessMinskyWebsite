@@ -766,6 +766,19 @@ export class ReviewedBlackOpponent {
     }
     return lockMove(lock);
   }
+  async closeRetreatedLock(game,playback) {
+    const index=playback?.deviation?.index;
+    if(!Number.isInteger(index))return null;
+    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+    const {retreated}=lockProgress(game,index,locks,[8]);
+    if(!retreated)return null;
+    const move=lockMove(retreated);
+    // Only an open lock needs this priority. Once closed, ordinary defenses
+    // and waiting policy may resume on later turns.
+    if(await game.pieceAt(...move.from)!=="bishopsB" || await game.pieceAt(...move.to))return null;
+    if(!await game.validatePattern("bishopsB",move.from,move.to,null))return null;
+    return {ok:true,...move,reason:"Close the bishop lock White retreated through."};
+  }
   async canResumeWhiteRepeat(game,queen,instance) {
     if(!queen || !instance)return false;
     for(const {cue,pawn,guard} of instance.line.repeatResumption??[]) {
@@ -1342,6 +1355,10 @@ export class ReviewedBlackOpponent {
         return stamped({...stop(`Approved queen capture (${first.from}) → (${first.to}) exists, but cannot be played automatically: ${first.reason}. No new review is required.`),blockedCaptures});
       }
     }
+    // Reversing through a crossed lock gives closure priority throughout the
+    // machine. Captures and sacrifice certificates above still take precedence.
+    const retreat=await this.closeRetreatedLock(game,playback);
+    if(retreat)return stamped(retreat);
     if(await this.hasLoosePawn(game,queen)) return stamped(stop("A non-ignorable White pawn is free outside an active certified refutation. No generic waiting/defense move is assumed."));
     // Ignorable identifies the pawn, not the consequences of moving it. After
     // this check, recompute all queen threats on the resulting board, including
