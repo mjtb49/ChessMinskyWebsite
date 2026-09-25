@@ -254,6 +254,11 @@ export class MachineStrategy {
       if(part[2]>bounds.maxX || part[2]+t.width<=bounds.minX || part[3]>bounds.maxY || part[3]+t.height<=bounds.minY) continue;
       if(this.entriesFor(t.source).length) result.push({part,source:t.source,origin:part.slice(2,4)});
     }
+    // A placed component owns its whole rectangle, including empty squares.
+    // Point lookups (captures and ignorable-pawn identities) must not fall
+    // through to a generic pipe review inside that component.
+    if(bounds.minX===bounds.maxX && bounds.minY===bounds.maxY
+      && this.store.componentContainsPoint(parts,bounds.minX,bounds.minY))return result;
     // Select a fixed-size window of repeated pipe quanta arithmetically. Never
     // expand a pipe in proportion to its length or a register's value.
     const indices=new Set(),size=this.store.manifest.chunkSize;
@@ -331,9 +336,18 @@ export class MachineStrategy {
       await this.store.ensureBounds(bounds);
       const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);
       if(visible.truncated) return null;
+      // Include the whole finite preview, even beyond the visible core. A pipe
+      // review cannot own component pawns or carry its annotations onto them.
+      const pipeBounds=boundsAt(cat.manifest.bounds,worldOrigin);
+      const pipeComponents=placement.repeat ? (await this.store.componentsFor(pipeBounds)).filter(part=>{
+        const t=this.store.templates[part[1]];
+        return part[2]<=pipeBounds.maxX && part[2]+t.width>pipeBounds.minX
+          && part[3]<=pipeBounds.maxY && part[3]+t.height>pipeBounds.minY;
+      }) : [];
       const actual=new Map(visible.pieces.map(([x,y,p])=>[key(local([x,y])),p]));
       if(queen) actual.delete(key(local(queen)));
-      const initial=cat.geometry.pieces.map(([x,y,p])=>[...world([x,y-32]),p]);
+      const initial=cat.geometry.pieces.map(([x,y,p])=>[...world([x,y-32]),p])
+        .filter(p=>!this.store.componentContainsPoint(pipeComponents,p[0],p[1]));
       const origins=trackWhitePawns(initial,game.history);
       const ignoredWorld=ignoredPawnSquares(origins,new Set([...review.ignoredPawns].map(k=>key(world(point(k))))));
       const ignored=new Set([...ignoredWorld].map(k=>key(local(point(k)))));
@@ -411,7 +425,7 @@ export class MachineStrategy {
           }
         }
         if(policy)policy.options=captureReviewOptions({...cat,externalGuards:guards},policy.pieces,review.ignoredBlackPawns);
-        return {cat,item,review,placement,world,local,worldOrigin,core,bounds,pieces,probe,ignored,ignoredWorld,policy,
+        return {cat,item,review,placement,world,local,worldOrigin,core,bounds,pieces,probe,ignored,ignoredWorld,policy,pipeComponents,
           approvedPolicy:true,
           options:captureReviewOptions({...cat,externalGuards:guards},pieces,review.ignoredBlackPawns),guards,version:game.positionVersion,historyLength:game.history.length};
       }
@@ -423,6 +437,10 @@ export class MachineStrategy {
     const context=await this.context(game,placement,isCurrent,{capturePolicy:true});
     if(!isCurrent())return null;
     if(!context)return authorized.size ? {...authorized.values().next().value.context,green:authorized} : null;
+    // Overlay queries can span both a real pipe and its receiving component.
+    // Mask the complete window, not just the discovery viewport: these results
+    // are cached across pans, and even cached pipe approvals stop at components.
+    const maskedComponents=context.pipeComponents;
     const {cat,review}=context,{pieces,probe,ignored,options}=context.policy??context;
     const cacheKey=await captureOverlayKey({...context,pieces,probe,ignored,options});
     const detailKey=JSON.stringify([cacheKey,target?context.local(target):null]);
@@ -449,6 +467,7 @@ export class MachineStrategy {
     if(hypothetical && queen){hypothetical.dynamic.delete(key(queen));hypothetical.removed.add(key(queen));}
     for(const [k,c] of classes) {
       if(!inside(point(k),cat.captureBounds??context.core) || (target && k!==key(context.local(target))) || marks.get(k)==="unsafe") continue;
+      if(this.store.componentContainsPoint(maskedComponents,...context.world(point(k))))continue;
       const captures=[];
       for(const capture of c.captures.filter(c=>c.safe)) {
         if(!isCurrent()) return null;
@@ -457,6 +476,7 @@ export class MachineStrategy {
         const from=capture.externalGuard ? context.guards.find(g=>g.name===capture.externalGuard)?.actualFrom : context.world(capture.from);
         const to=context.world(point(k));
         if(!from)continue;
+        if(this.store.componentContainsPoint(maskedComponents,...from))continue;
         if(hypothetical) {
           const p=await game.pieceAt(...from);
           if(!p?.endsWith("B") || !await hypothetical.validatePattern(p,from,to,"queensW"))continue;
@@ -557,6 +577,33 @@ export class MachineStrategy {
     const c=square.context;
     const policy=c.policy??c;
     const preview=new CapturePreview(policy.pieces,c.cat.manifest.bounds,policy.probe,square.target,capture);
+    if(c.placement?.repeat?.[0] && c.pipeComponents.length) {
+      const dx=c.placement.repeat[0],owns=p=>this.store.componentContainsPoint(c.pipeComponents,...c.world(p));
+      // A finite generic certificate may reach a component before its usual
+      // window-end handoff. Stop at that first boundary, retaining a checked
+      // collar so the receiving review takes over after White's advance.
+      const visit=id=>{
+        const node=preview.nodes[id];
+        for(const child of [...node.children]) {
+          const m=preview.nodes[child].move;
+          if(m.piece==="pawnsW" && !m.captured && same(m.to,[m.from[0],m.from[1]+1])
+            && [m.from,m.to,[m.to[0]+dx,m.to[1]+1]].some(owns)) {
+            node.children=node.children.filter(n=>n!==child);
+            node.handoff={from:m.from,to:m.to,direction:[dx,1],
+              required:[1,2].flatMap(n=>[[m.from[0]+n*dx,m.from[1]+n,"pawnsW"],[m.from[0]+n*dx,m.from[1]+n+1,"pawnsB"]])};
+          } else visit(child);
+        }
+      };
+      visit(0);
+      // Remove unreachable moves as well as their edges: preview navigation
+      // and certificate inspection both use this flat node array.
+      const nodes=[];
+      const copy=(id,parent)=>{
+        const old=preview.nodes[id],node={...old,id:nodes.length,parent,children:[]};nodes.push(node);
+        node.children=old.children.map(child=>copy(child,node.id));return node.id;
+      };
+      copy(0,null);preview.nodes=nodes;
+    }
     if(c.policy)preview.nodes[0].text+=" Approved reference position: earlier captures and pawn moves are not shown here. The opponent checks the prescribed moves on the live board before accepting the sacrifice.";
     for(const node of preview.nodes)if(node.handoff)
       node.endpoint="Continue the forced pawn chain along the real diagonal pipe. Black recaptures each advance; the receiving component's reviewed continuation is checked on arrival.";
@@ -974,9 +1021,19 @@ export class ReviewedBlackOpponent {
       return stop("White did not play the certified pipe-pawn advance.");
     for(const [x,y,p] of h.required) if(await game.pieceAt(...c.world([x,y]))!==p)
       return stop("The live pipe collar has changed since the approved handoff.");
-    const placements=await this.strategy.placements({minX:to[0],maxX:to[0],minY:to[1],maxY:to[1]});
-    const receivers=placements.filter(p=>!p.repeat);
-    if(receivers.length) {
+    const attacker=[to[0]+dx,to[1]+1];
+    const bounds={minX:Math.min(from[0],to[0],attacker[0]),maxX:Math.max(from[0],to[0],attacker[0]),
+      minY:Math.min(from[1],to[1],attacker[1]),maxY:Math.max(from[1],to[1],attacker[1])};
+    const parts=await game.store.componentsFor(bounds);
+    // A real component's signed outgoing handoff authorizes leaving that
+    // placement. Its last pawn squares can still be inside its rectangle.
+    const departing=c.placement && !c.placement.repeat ? c.placement.part : null;
+    const ownsFrontier=part=>!(departing && part.slice(0,4).every((v,i)=>v===departing[i]))
+      && [from,to,attacker].some(p=>game.store.componentContainsPoint([part],...p));
+    const receivers=(await this.strategy.placements(bounds)).filter(p=>!p.repeat && ownsFrontier(p.part));
+    // A component can own the recapturing pawn before White enters its bounds.
+    // Missing reviews must stop here, never fall through to a generic pipe rule.
+    if(parts.some(ownsFrontier)) {
       // Match the signed arrangement before the chain disturbed its pawns,
       // retaining real bishop closures made while the chain was in flight.
       const reference=cloneGame(certificate.baseline);
@@ -991,6 +1048,14 @@ export class ReviewedBlackOpponent {
         const visible=game.store.visiblePieces(base.bounds,game.removed,game.dynamic,30000);if(visible.truncated)continue;
         const pieces=visible.pieces.map(([x,y,p])=>[...base.local([x,y]),p]);
         const before=new Map(base.pieces.filter(p=>!same(p,base.probe)).map(p=>[key(p),p[2]]));
+        // The arriving pawn can still be just outside the receiving component.
+        // Include only its two squares; widening the rectangle would pull in
+        // unrelated outgoing pipe collars that the local model already supplies.
+        for(const p of [from,to])if(!inside(p,base.bounds)) {
+          const local=base.local(p),original=await reference.pieceAt(...p),live=await game.pieceAt(...p);
+          if(original)before.set(key(local),original);
+          if(live)pieces.push([...local,live]);
+        }
         const board=new Map(pieces.map(p=>[key(p),p[2]])),target=base.local(to);
         const origins=trackWhitePawns(base.cat.geometry.pieces.map(([x,y,p])=>[...base.world([x,y-32]),p]),game.history);
         const ignoredWorld=ignoredPawnSquares(origins,new Set([...base.review.ignoredPawns].map(k=>key(base.world(point(k))))));
@@ -1017,7 +1082,7 @@ export class ReviewedBlackOpponent {
       }
       return stop(`The incoming pawn chain at (${to}) did not match an executable reviewed receiving-component response.`);
     }
-    const attacker=[to[0]+dx,to[1]+1],nextFrom=[to[0]+dx,to[1]],nextTo=[to[0]+dx,to[1]+1];
+    const nextFrom=[to[0]+dx,to[1]],nextTo=[to[0]+dx,to[1]+1];
     if(await game.pieceAt(...attacker)!=="pawnsB")return stop("The next pipe pawn is missing.");
     const probe=cloneGame(game);if(!(await probe.move(attacker,to)).ok)return stop("The next pipe recapture is not legal in the live position.");
     const required=[1,2].flatMap(n=>[[nextFrom[0]+n*dx,nextFrom[1]+n,"pawnsW"],[nextFrom[0]+n*dx,nextFrom[1]+n+1,"pawnsB"]]);
@@ -1026,9 +1091,9 @@ export class ReviewedBlackOpponent {
     if(!await this.validHandoff(probe,handoff,identity))return stop("The next pipe quantum does not have the required continuation collar.");
     // A fixed neighbourhood checks newly enabled captures and pushes. Never
     // apply the straight-pipe rule to a nearby second active pawn or non-pawn.
-    const bounds={minX:Math.min(from[0],attacker[0])-2,maxX:Math.max(from[0],attacker[0])+2,minY:from[1]-2,maxY:attacker[1]+2};
-    await game.store.ensureBounds(bounds);
-    const local=game.store.visiblePieces(bounds,probe.removed,probe.dynamic,1000);
+    const frontierBounds={minX:Math.min(from[0],attacker[0])-2,maxX:Math.max(from[0],attacker[0])+2,minY:from[1]-2,maxY:attacker[1]+2};
+    await game.store.ensureBounds(frontierBounds);
+    const local=game.store.visiblePieces(frontierBounds,probe.removed,probe.dynamic,1000);
     if(local.truncated)return stop("The pipe frontier is not a simple local pipe.");
     for(const p of local.pieces.filter(p=>p[2].endsWith("W"))) {
       if(p[2]!=="pawnsW")return stop("The pipe frontier touches a non-pawn component piece.");

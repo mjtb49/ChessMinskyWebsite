@@ -422,6 +422,54 @@ async function pipeFixture(dx,length=1_000_000_000,crossing=false) {
   return {game,playback,strategy,opponent};
 }
 
+test("an excluded crossing sacrifice at four-state step 157 closes the bishop lock",async()=>{
+  const {game,playback,strategy,opponent}=await fixture("Four state machine",false);
+  for(let i=0;i<156;i++) {
+    const result=await playback.next(null,playback.needsInput?0:null);
+    assert.equal(result.ok,true,result.message);
+  }
+  const from=machineSnapshot(game.store.manifest,game.history).positions[0],target=[416,261];
+  assert.deepEqual(from,[456,301]);
+  assert.equal((await game.move(from,target)).ok,true);
+  assert.equal(game.history.length,157);
+  assert.ok(await strategy.at(game,target)===null,"An excluded crossing square cannot inherit a pipe approval");
+  const before=game.snapshot(),reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual(reply.from,[243,73]);assert.deepEqual(reply.to,[242,72]);
+  assert.match(reply.reason,/Close the next bishop lock/);
+  assert.deepEqual(game.snapshot(),before,"Choosing the response must not modify the game");
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  game.undo();
+  assert.equal((await opponent.play(game,reply)).ok,false,"Undo invalidates the earlier response");
+  const again=await opponent.propose(game,playback);
+  assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
+});
+
+for(const dx of [-1,1])test(`${dx<0?"NW":"NE"} pipe overlays exclude crossing squares while keeping adjacent pipe captures`,async()=>{
+  const {game,strategy}=await pipeFixture(dx,1_000_000_000,true);
+  strategy.useOverlay(JSON.parse(await readFile(new URL("../dist/data/reviews/capture-redesign-overlay.json",import.meta.url))));
+  // Discover from outside the crossing. The cached 33-quantum window still
+  // extends into it, so masking only the discovery viewport is insufficient.
+  const point=dx<0?[145,99]:[99,99],bounds={minX:point[0],maxX:point[0],minY:point[1],maxY:point[1]};
+  const placement=(await strategy.placements(bounds)).find(p=>p.repeat?.[0]===dx);
+  assert.ok(placement);
+  const first=await strategy.analyze(game,placement,{overlay:true});
+  assert.ok(first?.green.size,"Keep captures on the adjacent real pipe");
+  const crossing=game.store.templates.find(t=>t.source==="Transitions/Crossing.txt");
+  for(const [key,square] of first.green) {
+    const [x,y]=key.split(",").map(Number);
+    assert.ok(x<100 || x>=100+crossing.width || y<100 || y>=100+crossing.height,
+      `Generic pipe policy leaked into the crossing at (${key})`);
+    for(const capture of square.captures) {
+      const [cx,cy]=capture.worldFrom;
+      assert.ok(cx<100 || cx>=100+crossing.width || cy<100 || cy>=100+crossing.height,
+        `Generic pipe policy borrowed a crossing pawn at (${capture.worldFrom})`);
+    }
+  }
+  const cached=await strategy.analyze(game,placement,{overlay:true});
+  assert.deepEqual([...cached.green.keys()],[...first.green.keys()],"Cached classes retain the component mask");
+});
+
 for(const dx of [-1,1])test(`lazy ${dx<0?"NW":"NE"} pipe continuation is bounded, legal, undoable and rejects a changed collar`,async()=>{
   const {game,playback,opponent}=await pipeFixture(dx);
   const visible=game.store.visiblePieces.bind(game.store),queries=[];
@@ -480,11 +528,76 @@ for(const dx of [-1,1])test(`incoming ${dx<0?"NW":"NE"} pawn chain uses the revi
     assert.equal((await game.move(cert.context.world(move.from),cert.context.world(move.to))).ok,true);
     if(child && !child.children.length && !child.handoff)break;
     reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,`${game.history.at(-1).to}: ${reply.reason}`);
-    if(reply.reason.includes("through Transitions/Crossing.txt"))entered=true;
+    if(reply.startCertificate?.context.placement?.source==="Transitions/Crossing.txt")entered=true;
     assert.equal((await opponent.play(game,reply)).ok,true);
     cert=opponent.certificates.at(-1);node=cert.preview.nodes[reply.node??1];
   }
   assert.ok(entered);
+});
+
+for(const dx of [-1,1])test(`${dx<0?"NW":"NE"} capture beside a crossing hands off before using any component pawn`,async()=>{
+  const {game,playback,strategy,opponent}=await pipeFixture(dx,1_000_000_000,true);
+  game.undo();
+  const target=dx<0?[145,99]:[99,99];
+  assert.equal((await game.move(game.store.manifest.markers.whiteQueenStart,target)).ok,true);
+  playback.deviation.move=game.history[0];
+  opponent.wait=async probe=>await probe.pieceAt(999,999)==="kingsB"
+    ? {ok:true,from:[999,999],to:[999,1000]} : {ok:true,from:[999,1000],to:[999,999]};
+  const component=[0,game.store.templates.findIndex(t=>t.source==="Transitions/Crossing.txt"),100,100];
+  const owned=p=>game.store.componentContainsPoint([component],...p);
+  // This target is outside, but its only pipe capturer belongs to the crossing.
+  assert.equal(await strategy.at(game,dx<0?[144,102]:[99,101]),null);
+  const square=await strategy.at(game,target);assert.ok(square);
+  const preview=strategy.preview(square);
+  assert.ok(preview.nodes.some(n=>n.handoff));
+  for(const node of preview.nodes)if(node.move) {
+    assert.ok(!owned(square.context.world(node.move.from)) && !owned(square.context.world(node.move.to)),
+      "Even the finite preview must stop before borrowing a component pawn");
+    preview.goTo(node.id);
+  }
+  let reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  let entered=false;
+  for(let i=0;i<5;i++) {
+    const cert=opponent.certificates.at(-1),node=cert.preview.nodes[reply.node??1];
+    const move=node.handoff??node.children.map(id=>cert.preview.nodes[id].move).find(m=>m.piece==="pawnsW");
+    assert.ok(move);
+    assert.equal((await game.move(cert.context.world(move.from),cert.context.world(move.to))).ok,true);
+    reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+    if(owned(reply.from) || owned(reply.to)) {
+      assert.equal(reply.startCertificate?.context.placement.source,"Transitions/Crossing.txt");
+      entered=true;
+    }
+    assert.equal((await opponent.play(game,reply)).ok,true);
+    if(entered)break;
+  }
+  assert.ok(entered,"The nearby approved sacrifice still reaches the reviewed component continuation");
+});
+
+for(const dx of [-1,1])test(`the crossing's approved ${dx<0?"NW":"NE"} exit continues onto its outgoing pipe`,async()=>{
+  const {game,playback,opponent}=await pipeFixture(dx,1_000_000_000,true);
+  game.undo();
+  assert.equal((await game.move(game.store.manifest.markers.whiteQueenStart,dx<0?[102,142]:[142,142])).ok,true);
+  playback.deviation.move=game.history[0];
+  let reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.equal(reply.startCertificate.context.placement.source,"Transitions/Crossing.txt");
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  let exited=false,continued=0;
+  for(let i=0;i<7;i++) {
+    const cert=opponent.certificates.at(-1),node=cert.preview.nodes[reply.node??1];
+    const move=node.handoff??node.children.map(id=>cert.preview.nodes[id].move).find(m=>m.piece==="pawnsW");
+    assert.ok(move);
+    assert.equal((await game.move(cert.context.world(move.from),cert.context.world(move.to))).ok,true);
+    const before=game.snapshot();reply=await opponent.propose(game,playback);
+    assert.equal(reply.ok,true,reply.reason);assert.deepEqual(game.snapshot(),before);
+    if(node.handoff) {
+      assert.match(reply.reason,/Recapture with the next pipe pawn/);
+      if(cert.context.placement?.source==="Transitions/Crossing.txt")exited=true;
+      else continued++;
+    }
+    assert.equal((await opponent.play(game,reply)).ok,true);
+  }
+  assert.ok(exited && continued>=2,"The authored exit hands off to the unbounded real pipe");
 });
 
 test("a genuinely changed outgoing collar names the failed approved assumption, not a missing pawn defense",async()=>{
