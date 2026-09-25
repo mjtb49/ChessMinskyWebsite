@@ -134,6 +134,97 @@ async function reachChoice(playback) {
   }throw new Error("WHITE choice was not reached");
 }
 
+for(const right of [false,true])for(const fifty of [false,true])
+test(`WHITE retreat before crossing the first gate closes the next state, then the departure lock (${right?"R":"L"}, 50-move ${fifty})`,async()=>{
+  const {game,playback,opponent,locks}=await fixture(fifty,false,right,true);await reachChoice(playback);
+  const instance=playback.active.instance,world=([x,y])=>[x+instance.origin[0],y+instance.origin[1]];
+  const openingLength=game.history.length,first=instance.square("1"),above=world([22,0]),nearby=world([22,-1]),below=world([22,-20]);
+  const nextState=stateEntranceLock(game,locks,"inc");
+  const departure=locks.filter(p=>p[1]+4===first[0] && p[2]+8<first[1]).sort((a,b)=>b[2]-a[2])[0];
+  assert.ok(departure);const lower=moveFor(departure);
+  assert.ok(above[1]>lower.to[1]);assert.ok(below[1]<lower.to[1]);
+  assert.equal(await game.pieceAt(...instance.square("alpha")),"bishopsB");
+  const propose=async expected=>{
+    const before=game.snapshot(),history=[...game.history];
+    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+    assert.deepEqual({from:reply.from,to:reply.to},expected);
+    assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
+    assert.equal(await game.pieceAt(...instance.square("alpha")),"bishopsB","The unpassed gate stays open");
+    return reply;
+  };
+  assert.equal((await game.move(first,above)).ok,true);
+  assert.equal(await opponent.strategy.at(game,above),null,"Retreat lands outside the approved local capture policy");
+  const next=await propose(nextState);await propose(nextState);
+  assert.equal((await opponent.play(game,next)).ok,true);
+  assert.equal((await game.move(above,nearby)).ok,true);
+  const other=await propose(stateEntranceLock(game,locks,"white"));
+  assert.equal((await opponent.play(game,other)).ok,true);
+  assert.equal((await game.move(nearby,below)).ok,true);
+  assert.equal(await opponent.strategy.at(game,below),null);
+  assert.deepEqual(await opponent.nextLock(game,playback),lower,"Crossing below the outgoing lock makes that lock next");
+  const close=await propose(lower);assert.equal((await opponent.play(game,close)).ok,true);
+  assert.equal(await game.pieceAt(...lower.to),"bishopsB");
+  const blocked=await game.move(below,first);assert.equal(blocked.ok,false,"The closed lower lock prevents reentry");
+  assert.equal(await game.pieceAt(...instance.square("alpha")),"bishopsB");
+  // Undo the closures and retreats, then replay from the same opening.
+  while(game.history.length>openingLength)game.undo();playback.sync();await playback.prepare();
+  assert.equal(playback.choices.some(c=>c.edge.id==="white-repeat"),true);
+  assert.equal((await game.move(first,above)).ok,true);await playback.prepare();
+  assert.deepEqual(await opponent.nextLock(game,playback),nextState,"Undo does not retain the later lower-lock decision");
+  await propose(nextState);
+});
+
+for(const right of [false,true])
+test(`WHITE repeating the state does not count an earlier traversal as crossing the newly opened gate (${right?"R":"L"})`,async()=>{
+  const {game,playback,opponent,locks}=await fixture(true,false,right,true);await reachChoice(playback);
+  const firstInstance=playback.active.instance,openingLength=game.history.length;
+  assert.equal((await playback.next("white-repeat")).ok,true);await reachChoice(playback);
+  const instance=playback.active.instance;
+  assert.deepEqual(instance.origin,firstInstance.origin);
+  assert.ok(game.history.length>openingLength);
+  const openings=game.history.filter(m=>m.piece==="bishopsB"
+    && m.from.every((v,i)=>v===instance.square("beta")[i]) && m.to.every((v,i)=>v===instance.square("alpha")[i]));
+  assert.equal(openings.length,2,"The first gate opened separately for each WHITE traversal");
+  const below=[instance.square("1")[0],instance.origin[1]];
+  assert.equal((await game.move(instance.square("1"),below)).ok,true);
+  assert.equal(await opponent.strategy.at(game,below),null);
+  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual({from:reply.from,to:reply.to},stateEntranceLock(game,locks,"inc"));
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.equal(await game.pieceAt(...instance.square("alpha")),"bishopsB");
+});
+
+for(const right of [false,true])
+test(`WHITE retreat directly below the departure lock closes it without restoring the unpassed gate (${right?"R":"L"})`,async()=>{
+  const {game,playback,opponent,locks}=await fixture(true,false,right,true);await reachChoice(playback);
+  const instance=playback.active.instance,first=instance.square("1"),below=[first[0],instance.origin[1]-20];
+  const lower=moveFor(locks.filter(p=>p[1]+4===first[0] && p[2]+8<first[1]).sort((a,b)=>b[2]-a[2])[0]);
+  assert.equal((await game.move(first,below)).ok,true);
+  assert.equal(await opponent.strategy.at(game,below),null);
+  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual({from:reply.from,to:reply.to},lower);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.equal(await game.pieceAt(...instance.square("alpha")),"bishopsB");
+  assert.equal((await game.move(below,first)).ok,false);
+});
+
+for(const right of [false,true])
+test(`WHITE early gate crossing keeps capture priority and permits restoring the crossed bishop (${right?"R":"L"})`,async()=>{
+  const {game,playback,opponent}=await fixture(true,false,right,true);await reachChoice(playback);
+  const instance=playback.active.instance,first=instance.square("1"),above=[first[0],instance.square("beta")[1]+1];
+  assert.ok(above[1]<instance.square("repeat")[1],"The queen crossed beta without reaching either named branch square");
+  assert.equal((await game.move(first,above)).ok,true);
+  const square=await opponent.strategy.at(game,above);assert.ok(square?.captures.length);
+  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual(reply.to,above,"Approved local capture takes priority over moving the gate or a lock");
+  assert.ok(reply.startCertificate);
+  // The capture decision above prepares the same live defense rules. Check
+  // their gate eligibility separately: an early crossing already permits it.
+  const defense=await opponent.prescribedDefense(game,playback,above,()=>true);
+  assert.equal(defense?.ok,true,defense?.reason);
+  assert.deepEqual({from:defense.from,to:defense.to},{from:instance.square("alpha"),to:instance.square("beta")});
+});
+
 for(const fifty of [false,true])test(`WHITE closes the continue lock when no forcing repeat cue is reachable (50-move ${fifty})`,async()=>{
   const {game,playback,opponent,locks}=await fixture(fifty);await reachChoice(playback);
   const whiteState=playback.chapters.at(-1).context.state,q=playback.choices[0].from;

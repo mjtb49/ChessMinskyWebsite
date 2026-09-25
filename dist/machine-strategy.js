@@ -246,6 +246,30 @@ function liveWhiteRouteLocks(route,queen,templates) {
   return matches.length===1 ? choice.branches[matches[0][0]] : route.locks;
 }
 
+function gateRestorationReady(game,rule) {
+  const name=rule.instance.line.restoreAfterPass?.[rule.edge.actor];
+  if(!name || !same(rule.to,rule.instance.square(name)))return true;
+  const blocking=rule.instance.square(name);
+  let bishop=rule.start,queen=game.store.manifest.markers.whiteQueenStart,awaiting=false;
+  // A previous visit cannot authorize this opening's restoration. Replaying
+  // the real actors also makes passage evidence follow Undo and captures.
+  for(const move of game.history) {
+    if(move.piece==="bishopsB" && same(move.from,bishop)) {
+      if(same(move.from,blocking))awaiting=true;
+      if(same(move.to,blocking))awaiting=false;
+      bishop=move.to;
+    } else if(move.captured && same(move.to,bishop))bishop=null;
+    if(move.piece==="queensW" && same(move.from,queen)) {
+      // The first WHITE entrance gate blocks its vertical, upward passage.
+      // Stopping below or on the blocking square has not passed the gate.
+      if(queen[0]===blocking[0] && move.to[0]===blocking[0]
+        && queen[1]<=blocking[1] && move.to[1]>blocking[1])awaiting=false;
+      queen=move.to;
+    } else if(move.captured && same(move.to,queen))queen=null;
+  }
+  return !awaiting;
+}
+
 function classifyLocal(args,isCurrent) {
   if(typeof Worker==="undefined") return classifyQueenCapturesCooperatively(args,{isCurrent});
   return new Promise((resolve,reject)=>{
@@ -1006,7 +1030,7 @@ export class ReviewedBlackOpponent {
   async prescribedDefense(game,playback,queen,isCurrent) {
     if(!queen)return null;
     this.defensePlayback=playback;
-    const rules=applicableDefenseRules(playback,game),targets=[];
+    const rules=applicableDefenseRules(playback,game).filter(rule=>gateRestorationReady(game,rule)),targets=[];
     this.defenseRules=mainLineDefenseRules(playback);
     for(const target of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
     const bishops=await bishopThreatRules(game,rules,queen,targets);
