@@ -160,11 +160,15 @@ function lockProgress(game,deviationIndex,locks,rows) {
 // WHITE route. A branch is counterfactual route metadata, never a live move or
 // an invented numerical input. The shared budget bounds all branch lookahead.
 async function recordedRouteLocks(line,locks,rows,progress,budget={left:512},sawLatest=!progress.latest,depth=0) {
+  const segments=[];
   const ahead=(from,to)=>crossedLocks(locks,from,to,rows).filter(p=>{
     if(p===progress.latest)sawLatest=true;
     return !passedInDirection(p,from,to,progress.passed);
   });
-  const result=lock=>({locks:[sawLatest?lock:progress.latest]});
+  // Retain the reached component too: an off-line stop inside its rectangle
+  // still belongs to this corridor. Do not include a component beyond a lock.
+  const segment=(from,to,lock)=>[from,lock?lockMove(lock).to:to,lock?null:line.active.instance];
+  const result=lock=>({locks:[sawLatest?lock:progress.latest],segments});
   while(budget.left-->0 && !line.paused && !line.complete) {
     const choices=line.choices;
     if(line.needsInput) {
@@ -172,7 +176,7 @@ async function recordedRouteLocks(line,locks,rows,progress,budget={left:512},saw
     }
     if(choices.length===2 && choices.every(c=>["white-repeat","white-continue"].includes(c.edge.id))) {
       if(depth>=4)return {issue:"WHITE route lookahead exceeded its branch limit."};
-      const found=[],branches={};const whiteState=line.chapters.at(-1)?.context.state;
+      const found=[],branches={},paths={};const whiteState=line.chapters.at(-1)?.context.state;
       const instance=line.active.instance;
       const originalSawLatest=sawLatest;
       // Entering this state's horizontal connector commits White to repeat.
@@ -181,23 +185,65 @@ async function recordedRouteLocks(line,locks,rows,progress,budget={left:512},saw
       for(const choice of routes) {
         sawLatest=originalSawLatest;
         const hit=ahead(choice.from,choice.to)[0];
+        paths[choice.edge.id]=[segment(choice.from,choice.to,hit)];
         if(hit){branches[choice.edge.id]=result(hit).locks;found.push(...branches[choice.edge.id]);continue;}
         const fork=await MachinePlayback.attach(cloneGame(line.game),{validateMoves:false});
         const step=await fork.next(choice.edge.id);
         if(!step.ok)return {issue:`Cannot follow the recorded WHITE route: ${step.message}`};
         const next=await recordedRouteLocks(fork,locks,rows,progress,budget,sawLatest,depth+1);
         if(!next.locks?.length)return next;
+        paths[choice.edge.id].push(...(next.segments??[]));
         branches[choice.edge.id]=next.locks;found.push(...next.locks);
       }
-      return {locks:[...new Set(found)],whiteState,whiteChoice:{instance,branches}};
+      return {locks:[...new Set(found)],whiteState,whiteChoice:{instance,branches,paths},segments:[...segments,...Object.values(paths).flat()]};
     }
     if(!choices.length || (choices.length!==1 && !choices.every(m=>m.edge.equivalent)) || line.needsInput)
       return {issue:`Route lookahead stopped at ${line.active?.instance.line.title??"an unknown component"}: ${line.needsInput?"Black input is required":choices.length>1?"an unresolved route choice":"no recorded continuation"}.`};
     const move=choices[0];
-    if(move.piece==="queensW") {const hit=ahead(move.from,move.to)[0];if(hit)return result(hit);}
+    if(move.piece==="queensW") {
+      const hit=ahead(move.from,move.to)[0];segments.push(segment(move.from,move.to,hit));
+      if(hit)return result(hit);
+    }
     const step=await line.next();if(!step.ok)return {issue:step.message};
   }
   return {issue:"No next bishop lock was found within the recorded route lookahead."};
+}
+
+// A recorded 1 -> 2 or 1 -> 2' is not a lasting route commitment. Recover
+// both routes from the entrance before that choice, until a lock was passed.
+// This changes only the counterfactual replay, never the live game or input.
+async function reopenWhiteLockChoice(line,locks,rows) {
+  const chapter=line.chapters.findLast(c=>c.playback.instance.line.repeatResumption);
+  if(!chapter?.playback.selectedBranch)return line;
+  const instance=chapter.playback.instance,game=line.game;
+  const index=game.history.findIndex((move,i)=>i>=chapter.playback.baseLength && move.piece==="queensW"
+    && same(move.from,instance.square("1")) && ["repeat","2"].some(name=>same(move.to,instance.square(name))));
+  const entry=game.history[index];
+  if(!entry || game.history.slice(index+1).some(move=>move.piece==="queensW"
+    && crossedLocks(locks,move.from,move.to,rows).length))return line;
+  game.restore(structuredClone(entry.before));game.history=game.history.slice(0,index);
+  return MachinePlayback.attach(game,{validateMoves:false});
+}
+
+function liveWhiteRouteLocks(route,queen,templates) {
+  const choice=route.whiteChoice;
+  if(!queen || !choice)return route.locks;
+  const inComponent=instance=>{
+    if(!instance)return false;
+    const template=templates[instance.component[1]];
+    return inside(queen,boundsAt({minX:0,minY:0,maxX:template.width-1,maxY:template.height-1},instance.component.slice(2,4)));
+  };
+  if(inComponent(choice.instance))return route.locks;
+  // Once outside the entrance, the current point on an authored corridor
+  // identifies its route, including the repeat arrival beyond the connector.
+  const matches=Object.entries(choice.paths).filter(([,segments])=>segments.some(([from,to,instance])=>{
+    if(inComponent(instance))return true;
+    const dx=to[0]-from[0],dy=to[1]-from[1],qx=queen[0]-from[0],qy=queen[1]-from[1];
+    const distance=dx ? qx/Math.sign(dx) : qy/Math.sign(dy);
+    return distance>=0 && distance<=Math.max(Math.abs(dx),Math.abs(dy))
+      && qx===Math.sign(dx)*distance && qy===Math.sign(dy)*distance;
+  }));
+  return matches.length===1 ? choice.branches[matches[0][0]] : route.locks;
 }
 
 function classifyLocal(args,isCurrent) {
@@ -675,7 +721,7 @@ export class ReviewedBlackOpponent {
     if(this.anchor!==move || this.lockCheckpoint!==progress.lastMove || this.lockConnector!==connector || !route) {
       const probe=new SparseGame(game.store);
       probe.restore(structuredClone(move.before));probe.history=game.history.slice(0,index);
-      const line=await MachinePlayback.attach(probe,{validateMoves:false});
+      const line=await reopenWhiteLockChoice(await MachinePlayback.attach(probe,{validateMoves:false}),locks,rows);
       route=await recordedRouteLocks(line,locks,rows,progress);
       this.anchor=move;this.lockCheckpoint=progress.lastMove;this.lockConnector=connector;this.lockRoute=route;
     }
@@ -683,9 +729,9 @@ export class ReviewedBlackOpponent {
     // Cache route metadata, not the selected move: a bishop closure (or Undo)
     // changes the remaining route, and the queen/bishop positions determine
     // which still-open WHITE route can be resumed without losing a tempo.
-    const remaining=[];
-    for(const p of route.locks)if(await game.pieceAt(...lockMove(p).to)!=="bishopsB")remaining.push(p);
-    const candidates=remaining.length?remaining:route.locks.slice(0,1);
+    const liveLocks=liveWhiteRouteLocks(route,queen,game.store.templates),remaining=[];
+    for(const p of liveLocks)if(await game.pieceAt(...lockMove(p).to)!=="bishopsB")remaining.push(p);
+    const candidates=remaining.length?remaining:liveLocks.slice(0,1);
     let lock=candidates[0];
     if(candidates.length>1) {
       const lower=await this.canResumeWhiteRepeat(game,queen,route.whiteChoice?.instance);

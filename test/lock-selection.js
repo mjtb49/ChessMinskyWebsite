@@ -5,20 +5,128 @@ import {createCustomPosition} from "../dist/custom-position.js";
 import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {MachinePlayback,clockPawnPosition} from "../dist/machine-line.js";
-import {ReviewedBlackOpponent} from "../dist/machine-strategy.js";
+import {MachineStrategy,ReviewedBlackOpponent} from "../dist/machine-strategy.js";
 
 const pieces=JSON.parse(await readFile(new URL("../dist/data/builder-pieces.json",import.meta.url)));
+const reviews=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const moveFor=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
-async function fixture(fiftyMoveRule=true,self=false,right=false) {
+const stateEntranceLock=(game,locks,name)=>{
+  const state=game.store.manifest.stateNames.indexOf(name);assert.notEqual(state,-1);
+  // The outer entrance lock is above the state's interior and departure locks.
+  const lock=locks.filter(p=>p[3].includes(state)).sort((a,b)=>b[2]-a[2])[0];assert.ok(lock);
+  return moveFor(lock);
+};
+async function fixture(fiftyMoveRule=true,self=false,right=false,automatic=false) {
   const white="white";
   const definition={name:"WHITE lock regression",start:white,registers:[["0",0],["1",0],["2",0]],fiftyMoveRule,
     states:[{name:white,instruction:["readwhite","0",[self?white:"inc"]]},
       ...self?[]:[{name:"inc",instruction:[right?"readwhite":"increment","0",[white]]}]]};
   const p=await createCustomPosition(definition,"locks",pieces),game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
-  const playback=await MachinePlayback.attach(game,{validateMoves:false}),opponent=new ReviewedBlackOpponent({store:game.store});
+  const playback=await MachinePlayback.attach(game,{validateMoves:automatic});
+  const opponent=new ReviewedBlackOpponent(automatic?new MachineStrategy(game.store,reviews):{store:game.store});
   const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
   return {game,playback,opponent,locks};
 }
+
+for(const right of [false,true])for(const fifty of [false,true])for(const repeatFirst of [false,true])
+test(`WHITE entrance 1 → ${repeatFirst?"2 → 2′":"2′ → 2"} closes the live route, then the other lock (${right?"R":"L"}, 50-move ${fifty})`,async()=>{
+  const {game,playback,opponent,locks}=await fixture(fifty,false,right,true);await reachChoice(playback);
+  const instance=playback.active.instance,first=instance.square(repeatFirst?"repeat":"2"),last=instance.square(repeatFirst?"2":"repeat");
+  assert.equal(instance.binding.source,`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`);
+  const stateLock=name=>stateEntranceLock(game,locks,name);
+  const expected=stateLock(repeatFirst?"inc":"white"),other=stateLock(repeatFirst?"white":"inc");
+  const automaticReply=async expectedMove=>{
+    const before=game.snapshot(),history=[...game.history],reply=await opponent.propose(game,playback);
+    assert.equal(reply.ok,true,reply.reason);assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
+    assert.deepEqual({from:reply.from,to:reply.to},expectedMove);
+    assert.equal((await opponent.play(game,reply)).ok,true);
+    return reply;
+  };
+  assert.equal((await game.move(playback.choices[0].from,first)).ok,true);
+  await automaticReply({from:instance.square("alpha"),to:instance.square("beta")});
+  assert.equal((await game.move(first,last)).ok,true);await playback.prepare();
+  assert.deepEqual(await opponent.nextLock(game,playback),expected,"Only the queen's current exit square selects the first lock");
+  assert.match((await automaticReply(expected)).reason,/bishop lock/);
+  assert.equal((await game.move(last,first)).ok,true);
+  assert.deepEqual(await opponent.nextLock(game,playback),other,"A closed first lock leaves the other route's lock");
+  assert.match((await automaticReply(other)).reason,/bishop lock/);
+  for(const lock of [expected,other])assert.equal(await game.pieceAt(...lock.to),"bishopsB","Both state locks eventually close");
+});
+
+test("WHITE entrance cached candidates follow a later queen switch and Undo before either lock closes",async()=>{
+  const {game,playback,opponent,locks}=await fixture(true,false,false,true);await reachChoice(playback);
+  const instance=playback.active.instance,repeat=instance.square("repeat"),continueSquare=instance.square("2");
+  assert.equal((await game.move(playback.choices[0].from,repeat)).ok,true);
+  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.equal((await game.move(repeat,continueSquare)).ok,true);await playback.prepare();
+  const anchor={deviation:{...playback.deviation}},stateLock=name=>stateEntranceLock(game,locks,name);
+  const continuing=stateLock("inc"),repeating=stateLock("white");
+  assert.deepEqual(await opponent.nextLock(game,anchor),continuing);
+  const route=opponent.lockRoute;
+  // A legal register wait lets the queen switch again while both locks stay open.
+  const wait=await opponent.waitWithRegister(game);assert.equal(wait.ok,true,wait.reason);
+  assert.equal((await game.move(wait.from,wait.to)).ok,true);
+  assert.equal((await game.move(continueSquare,repeat)).ok,true);
+  assert.deepEqual(await opponent.nextLock(game,anchor),repeating,"The cached route must not retain the prior queen square");
+  assert.equal(opponent.lockRoute,route,"Only route metadata is cached");
+  game.undo();game.undo();
+  assert.deepEqual(await opponent.nextLock(game,anchor),continuing,"Undo restores the current-square decision");
+  assert.equal(opponent.lockRoute,route);
+});
+
+for(const right of [false,true])for(const repeat of [false,true])
+test(`WHITE entrance cached routes follow the live ${repeat?"repeat arrival beyond the connector":"continue diagonal"} after switching (${right?"R":"L"})`,async()=>{
+  const reference=await fixture(true,false,right,true);await reachChoice(reference.playback);
+  const authored=[];
+  for(let i=0;i<10;i++){
+    const line=reference.playback.active.instance.line.id;
+    const result=await reference.playback.next(i===0?(repeat?"white-repeat":"white-continue"):null);assert.equal(result.ok,true,result.message);
+    authored.push({...reference.game.history.at(-1),line});
+  }
+  const {game,playback,opponent,locks}=await fixture(true,false,right,true);await reachChoice(playback);
+  const instance=playback.active.instance,first=instance.square(repeat?"2":"repeat"),last=instance.square(repeat?"repeat":"2");
+  assert.equal((await game.move(playback.choices[0].from,first)).ok,true);
+  const restore=await opponent.propose(game,playback);assert.equal(restore.ok,true,restore.reason);
+  assert.equal((await opponent.play(game,restore)).ok,true);
+  assert.equal((await game.move(first,last)).ok,true);await playback.prepare();
+  const anchor={deviation:{...playback.deviation}},expected=stateEntranceLock(game,locks,repeat?"white":"inc");
+  assert.deepEqual(await opponent.nextLock(game,anchor),expected);
+  const route=opponent.lockRoute;assert.equal(route.locks.length,2);
+  const wait=async()=>{
+    const move=await opponent.waitWithRegister(game);assert.equal(move.ok,true,move.reason);
+    assert.equal((await game.move(move.from,move.to)).ok,true);
+  };
+  await wait();
+  let checkedArrivalDeviation=false;
+  for(const [i,move] of authored.slice(2).entries()){
+    if(!repeat && i===0){
+      const midpoint=move.from.map((v,d)=>(v+move.to[d])/2);
+      assert.equal((await game.move(move.from,midpoint)).ok,true);
+      assert.deepEqual(await opponent.nextLock(game,anchor),expected,"A point along the live diagonal selects continue");
+      assert.equal(opponent.lockRoute,route);
+      await wait();
+      assert.equal((await game.move(midpoint,move.to)).ok,true);
+    }else assert.equal((await game.move(move.from,move.to)).ok,true);
+    if(move.line.includes("departure"))continue;
+    assert.deepEqual(await opponent.nextLock(game,anchor),expected,"Leaving the entrance follows the queen's actual route");
+    assert.equal(opponent.lockRoute,route,"Live route filtering preserves both cached branch candidates");
+    assert.equal(route.locks.length,2);
+    if(repeat && move.piece==="bishopsB" && !checkedArrivalDeviation){
+      const at=game.history.findLast(m=>m.piece==="queensW").to,offPath=[at[0]+1,at[1]+1];
+      assert.equal((await game.move(at,offPath)).ok,true);
+      assert.deepEqual(await opponent.nextLock(game,anchor),expected,"A legal diagonal stop inside repeat arrival still selects the repeat lock");
+      assert.equal(opponent.lockRoute,route);
+      game.undo();assert.deepEqual(await opponent.nextLock(game,anchor),expected);
+      checkedArrivalDeviation=true;
+    }
+  }
+  assert.equal(checkedArrivalDeviation,repeat);
+  // The arrival exit is beyond the connector and above its unpassed lock.
+  const at=game.history.findLast(m=>m.piece==="queensW").to;
+  assert.equal(at[0],expected.to[0]);assert.ok(at[1]>expected.to[1]);
+  for(const lock of route.locks)assert.equal(await game.pieceAt(...moveFor(lock).to),null);
+});
 async function reachChoice(playback) {
   for(let i=0;i<150;i++){
     if(playback.choices.some(c=>c.edge.id==="white-repeat"))return;
