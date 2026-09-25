@@ -178,7 +178,9 @@ export class PositionStore {
     for (const component of components) {
       if(checkpoint && scanned++%64===0)await checkpoint();
       const template = this.templates[component[1]];
-      if (!rayIntersectsBox(from, direction, distance, component[2], component[3],
+      // Once a blocker is known, pieces behind it cannot change the answer.
+      // Keep the original traversal/tie order, but do not expand distant walls.
+      if (!rayIntersectsBox(from, direction, Math.min(distance,nearest?.distance??distance), component[2], component[3],
         component[2] + template.width - 1, component[3] + template.height - 1)) continue;
       for (const [pieceX, pieceY, piece] of template.pieces) {
         if(checkpoint && scanned++%128===0)await checkpoint();
@@ -191,7 +193,7 @@ export class PositionStore {
       const crossing = lineIntersection(from, direction, locus.start, locus.direction);
       if (crossing) {
         const [candidateDistance, lineDistance] = crossing;
-        if (candidateDistance <= 0 || candidateDistance >= distance || lineDistance < 0 || lineDistance > locus.end) continue;
+        if (candidateDistance <= 0 || candidateDistance >= Math.min(distance,nearest?.distance??distance) || lineDistance < 0 || lineDistance > locus.end) continue;
         const anchorX = locus.line[1] + lineDistance * locus.direction[0];
         const anchorY = locus.line[2] + lineDistance * locus.direction[1];
         if (!this.componentContainsPoint(components, anchorX, anchorY)) {

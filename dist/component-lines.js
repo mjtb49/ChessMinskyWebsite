@@ -136,6 +136,9 @@ function whiteDeparture(right) {
   line.nodes["repeat-complete"]={edges:[],text:"Both bishops are restored. White has chosen another increment and can return along the horizontal corridor to the same state; that increment has not happened yet."};
   line.blocks={...base.blocks,corridor:{minX:30,maxX:47,minY:21,maxY:47}};
   line.labels={...base.labels,repeat:"2"};
+  // WHITE's lower/repeat route can be resumed without losing a tempo at
+  // either of these cues, provided its paired critical pawn is undefended.
+  line.repeatResumption=[{cue:"3",pawn:[39,24],guard:"gamma"},{cue:"4",pawn:[38,41],guard:"delta"}];
   line.sequenceLength=null;
   return line;
 }

@@ -1,0 +1,203 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {createCustomPosition} from "../dist/custom-position.js";
+import {PositionStore} from "../dist/position-store.js";
+import {SparseGame} from "../dist/game.js";
+import {MachinePlayback,clockPawnPosition} from "../dist/machine-line.js";
+import {ReviewedBlackOpponent} from "../dist/machine-strategy.js";
+
+const pieces=JSON.parse(await readFile(new URL("../dist/data/builder-pieces.json",import.meta.url)));
+const moveFor=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
+async function fixture(fiftyMoveRule=true,self=false,right=false) {
+  const white="white";
+  const definition={name:"WHITE lock regression",start:white,registers:[["0",0],["1",0],["2",0]],fiftyMoveRule,
+    states:[{name:white,instruction:["readwhite","0",[self?white:"inc"]]},
+      ...self?[]:[{name:"inc",instruction:[right?"readwhite":"increment","0",[white]]}]]};
+  const p=await createCustomPosition(definition,"locks",pieces),game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
+  const playback=await MachinePlayback.attach(game,{validateMoves:false}),opponent=new ReviewedBlackOpponent({store:game.store});
+  const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+  return {game,playback,opponent,locks};
+}
+async function reachChoice(playback) {
+  for(let i=0;i<150;i++){
+    if(playback.choices.some(c=>c.edge.id==="white-repeat"))return;
+    const r=await playback.next();assert.equal(r.ok,true,r.message);
+  }throw new Error("WHITE choice was not reached");
+}
+
+for(const fifty of [false,true])test(`WHITE closes the continue lock when no forcing repeat cue is reachable (50-move ${fifty})`,async()=>{
+  const {game,playback,opponent,locks}=await fixture(fifty);await reachChoice(playback);
+  const whiteState=playback.chapters.at(-1).context.state,q=playback.choices[0].from;
+  assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);await playback.prepare();
+  const before=game.snapshot(),history=[...game.history],lock=await opponent.nextLock(game,playback);
+  assert.ok(lock,opponent.lockIssue);
+  assert.ok(locks.some(p=>!p[3].includes(whiteState) && JSON.stringify(moveFor(p))===JSON.stringify(lock)));
+  assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
+  assert.deepEqual(await opponent.nextLock(game,playback),lock,"Repeated lookup uses the same route");
+});
+
+test("a WHITE clock reset still selects a route, or closes the only remaining lock",async()=>{
+  for(const cached of [false,true]){
+    const {game,playback,opponent}=await fixture();await reachChoice(playback);
+    if(cached){
+      const q=playback.choices[0].from;assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);await playback.prepare();
+      const lock=await opponent.nextLock(game,playback);assert.ok(lock);
+      assert.equal((await game.move(lock.from,lock.to)).ok,true);
+    }
+    const pawn=clockPawnPosition(game.store.manifest,game.history);
+    assert.equal((await game.move(pawn,[pawn[0],pawn[1]+1])).ok,true);await playback.prepare();
+    const next=await opponent.nextLock(game,playback);
+    if(cached) {
+      assert.ok(next,opponent.lockIssue);
+      assert.equal(await game.pieceAt(...next.from),"bishopsB","Close the other, still-open lock");
+      assert.equal(await game.pieceAt(...next.to),null);
+      assert.equal(opponent.lockIssue,null);
+    } else {
+      assert.ok(next);assert.equal(opponent.lockIssue,null);
+      assert.deepEqual(next,moveFor(opponent.lockRoute.whiteChoice.branches["white-continue"][0]));
+    }
+    game.undo();if(cached){game.undo();playback.sync();assert.ok(await opponent.nextLock(game,playback),"Undo recomputes the live route choice");}
+  }
+});
+
+test("lock candidates are rechecked after either closure, both closures, and Undo",async()=>{
+  const {game,playback,opponent}=await fixture();await reachChoice(playback);
+  const pawn=clockPawnPosition(game.store.manifest,game.history);
+  assert.equal((await game.move(pawn,[pawn[0],pawn[1]+1])).ok,true);await playback.prepare();
+  const initial=await opponent.nextLock(game,playback);assert.ok(initial);
+  const candidates=opponent.lockRoute.locks.map(moveFor);assert.equal(candidates.length,2);
+  for(const [i,first] of candidates.entries()) {
+    assert.equal((await game.move(first.from,first.to)).ok,true);
+    assert.deepEqual(await opponent.nextLock(game,playback),candidates[1-i]);
+    game.undo();
+    assert.deepEqual(await opponent.nextLock(game,playback),initial,"Undo restores the two-open-lock route choice");
+  }
+  assert.equal((await game.move(candidates[0].from,candidates[0].to)).ok,true);
+  let at=clockPawnPosition(game.store.manifest,game.history);assert.equal((await game.move(at,[at[0],at[1]+1])).ok,true);
+  assert.equal((await game.move(candidates[1].from,candidates[1].to)).ok,true);
+  at=clockPawnPosition(game.store.manifest,game.history);assert.equal((await game.move(at,[at[0],at[1]+1])).ok,true);
+  const next=await opponent.nextLock(game,playback);assert.ok(next);assert.equal(await game.pieceAt(...next.to),"bishopsB");
+  opponent.waitWithRegister=async()=>({ok:true,reason:"test register wait"});
+  const wait=await opponent.wait(game,playback);assert.equal(wait.ok,true,wait.reason);assert.equal(wait.reason,"test register wait");
+});
+
+test("refutation waits still choose a lock after the state queen is captured",async()=>{
+  const {game,playback,opponent}=await fixture();await reachChoice(playback);
+  const queen=playback.choices[0].from,pawn=clockPawnPosition(game.store.manifest,game.history);
+  assert.equal((await game.move(pawn,[pawn[0],pawn[1]+1])).ok,true);await playback.prepare();
+  assert.ok(await opponent.nextLock(game,playback));
+  // Model the certificate's already-verified queen capture. The route choice
+  // is irrelevant to her after capture, even though its original anchor remains.
+  game.dynamic.delete(queen.join());game.removed.add(queen.join());
+  game.history.push({piece:"pawnsB",from:[queen[0]+1,queen[1]+1],to:queen,captured:"queensW"});
+  assert.ok(await opponent.nextLock(game,playback),opponent.lockIssue);
+  assert.equal(opponent.lockIssue,null);
+});
+
+for(const right of [false,true])test(`WHITE repeat-lock selection uses both local resumption cues and live guards (${right?"R":"L"} departure)`,async()=>{
+  const {game,playback,opponent}=await fixture(true,false,right);await reachChoice(playback);
+  const instance=playback.active.instance,world=name=>instance.square(name);
+  assert.equal(instance.binding.source,`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`);
+  assert.deepEqual(instance.line.repeatResumption.map(r=>instance.line.squares[r.cue]),[[39,25],[39,42]]);
+  const index=game.history.length,anchor={deviation:{index}};
+  // A legal return to the repeat route, with the earlier WHITE choice retained
+  // as the deviation anchor. No White choice is played by lock selection.
+  assert.equal((await game.move(playback.choices[0].from,world("repeat"))).ok,true);
+  const before=game.snapshot(),history=[...game.history];
+  const lower=await opponent.nextLock(game,anchor);assert.ok(lower,opponent.lockIssue);
+  const route=opponent.lockRoute,higher=moveFor(route.whiteChoice.branches["white-continue"][0]);
+  assert.deepEqual(lower,moveFor(route.whiteChoice.branches["white-repeat"][0]));
+  assert.notDeepEqual(lower,higher);
+  assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
+  assert.equal(await opponent.canResumeWhiteRepeat(game,world("repeat"),instance),true,"Cue 3 is reachable and its pawn is undefended");
+
+  // Closing either route takes precedence over the resumption test.
+  for(const [first,other] of [[lower,higher],[higher,lower]]) {
+    assert.equal((await game.move(first.from,first.to)).ok,true);
+    assert.deepEqual(await opponent.nextLock(game,anchor),other);
+    game.undo();assert.deepEqual(await opponent.nextLock(game,anchor),lower);
+  }
+  // A blocker denies the cue: alignment alone must not suffice.
+  const blocker=world("repeat").map((v,i)=>v+(i===0?1:0));
+  const saved=game.snapshot();game.dynamic.set(blocker.join(),"pawnsW");game.positionVersion++;game.rayCache.clear();
+  assert.deepEqual(await opponent.nextLock(game,anchor),higher);
+  game.restore(saved);game.positionVersion++;game.rayCache.clear();
+
+  // Reach the other end of the gate by legal component moves.
+  assert.equal((await game.move(world("alpha"),world("beta"))).ok,true);
+  assert.equal((await game.move(world("repeat"),world("3"))).ok,true);
+  assert.equal((await game.move(world("delta"),world("gamma"))).ok,true);
+  const upperApproach=world("4").map((v,i)=>v-(i===1?1:0));
+  assert.equal((await game.move(world("3"),upperApproach)).ok,true);
+  assert.deepEqual(await opponent.nextLock(game,anchor),lower,"Cue 4 permits resumption while cue 3's pawn is guarded");
+  assert.equal(opponent.lockRoute,route,"Cache only the route metadata, not the decision");
+  assert.equal((await game.move(world("gamma"),world("delta"))).ok,true);
+  assert.deepEqual(await opponent.nextLock(game,anchor),higher,"Cue 4's pawn is defended and the bishop blocks the path back to cue 3");
+  game.undo();assert.deepEqual(await opponent.nextLock(game,anchor),lower);
+  assert.equal(opponent.lockIssue,null);
+});
+
+test("a deviation inside the horizontal connector has the repeat arrival's unique next lock",async()=>{
+  const {game,playback,opponent,locks}=await fixture();
+  await reachChoice(playback);
+  const branchIndex=game.history.length;
+  for(let n=0;n<150 && playback.active.instance.line.id!=="transition-white-repeat-arrival";n++) {
+    const r=await playback.next(playback.choices.find(c=>c.edge.id==="white-repeat")?.edge.id);assert.equal(r.ok,true,r.message);
+  }
+  assert.equal(playback.active.instance.line.id,"transition-white-repeat-arrival");
+  const arrival=playback.active.instance,source="Transitions/Horizontal White Input Connector.txt";
+  const connector=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source===source);
+  const from=playback.choices[0].from,to=[connector[1]+Math.floor(game.store.templates[connector[0]].width/2),from[1]];
+  assert.equal((await game.move(from,to)).ok,true);await playback.prepare();
+  const next=await opponent.nextLock(game,playback);assert.ok(next,opponent.lockIssue);
+  const exit=arrival.square("2"),expected=locks.filter(p=>p[1]+4===exit[0] && p[2]+8<exit[1])
+    .sort((a,b)=>b[2]-a[2])[0];
+  assert.ok(expected);assert.deepEqual(next,moveFor(expected));
+  // A sacrifice into the connector wall resets the clock, but not the route.
+  assert.equal((await game.move(next.from,next.to)).ok,true);
+  const targets=game.store.templates[connector[0]].pieces.filter(p=>p[2]==="pawnsB")
+    .map(p=>[p[0]+connector[1],p[1]+connector[2]]);
+  let victim;
+  for(const target of targets)if(await game.validatePattern("queensW",to,target,"pawnsB")){victim=target;break;}
+  assert.ok(victim,"Find a real capturable connector wall pawn");
+  assert.equal((await game.move(to,victim)).ok,true);playback.sync();
+  assert.deepEqual(await opponent.nextLock(game,playback),next);assert.equal(opponent.lockIssue,null);
+  // A deviation anchored before the repeat/continue choice must also respect
+  // the queen's current connector, rather than replaying both old choices.
+  const earlier={deviation:{index:branchIndex,move:game.history[branchIndex]}};
+  assert.deepEqual(await opponent.nextLock(game,earlier),next);assert.equal(opponent.lockIssue,null);
+  assert.equal(opponent.lockRoute.locks.length,1,"The connector commits to repeat even with an older route anchor");
+});
+
+test("two WHITE routes reaching the same lock remain unambiguous after a clock reset",async()=>{
+  const {game,playback,opponent}=await fixture(true,true);await reachChoice(playback);
+  const pawn=clockPawnPosition(game.store.manifest,game.history);assert.equal((await game.move(pawn,[pawn[0],pawn[1]+1])).ok,true);
+  await playback.prepare();assert.ok(await opponent.nextLock(game,playback),opponent.lockIssue);
+});
+
+test("entering a guarded lock corridor does not advance past its blocking square; crossing and retreat do",async()=>{
+  for(const beyond of [false,true]){
+    const {game,playback,opponent,locks}=await fixture();
+    let lock,choice;
+    for(let n=0;n<100;n++){
+      choice=playback.choices[0];
+      if(choice?.piece==="queensW" && choice.from[0]===choice.to[0])lock=locks.find(p=>{
+        const to=moveFor(p).to;return to[0]===choice.from[0] && to[1]>Math.min(choice.from[1],choice.to[1])+1 && to[1]<Math.max(choice.from[1],choice.to[1])-1;
+      });
+      if(lock)break;assert.equal((await playback.next()).ok,true);
+    }
+    assert.ok(lock);const expected=moveFor(lock),dy=Math.sign(choice.to[1]-choice.from[1]);
+    const stop=[expected.to[0],expected.to[1]+(beyond?dy:-dy)];
+    assert.equal((await game.move(choice.from,stop)).ok,true);await playback.prepare();
+    const actual=await opponent.nextLock(game,playback);assert.ok(actual,opponent.lockIssue);
+    if(!beyond)assert.deepEqual(actual,expected,"Still close this lock while its blocked square lies ahead");
+    else {
+      assert.notDeepEqual(actual,expected);
+      assert.equal((await game.move(actual.from,actual.to)).ok,true);
+      assert.equal((await game.move(stop,choice.from)).ok,true);await playback.prepare();
+      assert.deepEqual(await opponent.nextLock(game,playback),expected,"Retreat makes the crossed lock relevant again");
+      game.undo();game.undo();playback.sync();assert.deepEqual(await opponent.nextLock(game,playback),actual);
+    }
+  }
+});

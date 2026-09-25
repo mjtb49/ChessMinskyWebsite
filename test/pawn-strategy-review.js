@@ -69,11 +69,24 @@ const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",
 const cat=await createThroughRouteCatalogue(templates,throughRouteBindings.find(b=>b.id==="crossing-nw"));
 const pieces=cat.geometry.pieces.map(([x,y,p])=>[x,y-32,p]);
 const reviews=parseReviewBundle(await readFile(new URL("../dist/data/reviews/component-reviews.json",import.meta.url),"utf8"));
-const ignored=reviews.find(r=>r.fingerprint===cat.annotationFingerprint).ignoredPawns;
-const targets=["20,20","30,20","22,28","28,28"];
+// This is the redesigned crossing, not the old approved fixture. Exercise its
+// actual current geometry with no inherited ignorable-pawn assumptions.
+const unsignedReview=new CaptureReview(cat.annotationFingerprint);
+const ignored=unsignedReview.ignoredPawns;
+const branchingTargets=["23,24","27,24","20,30","30,30"];
+const targets=["20,20","30,20","22,25","28,25",...branchingTargets];
 const threats=blackThreats(pieces,cat.manifest.bounds);
 const classes=classifyQueenCaptures(pieces,cat.manifest.bounds,cat.manifest.markers.whiteQueenStart,
   new Map(targets.map(k=>[k,threats.get(k)])),ignored,pawnChainOptions(cat,pieces));
+
+test("redesigned crossing analysis does not inherit old geometry approvals or pawn markings",()=>{
+  assert.equal(reviews.find(r=>r.fingerprint===cat.annotationFingerprint),undefined);
+  assert.equal(ignored.size,0);
+  assert.deepEqual(unsignedReview.phaseReviews,{});
+  assert.deepEqual(unsignedReview.authors,[]);
+  assert.equal(threats.has("22,28"),false,"The old regression square is no longer a sacrifice target in this design");
+  assert.equal(threats.has("28,28"),false);
+});
 
 test("cooperative classification matches synchronous results and discards stale work",async()=>{
   const args=[pieces,cat.manifest.bounds,cat.manifest.markers.whiteQueenStart,
@@ -92,14 +105,15 @@ for (const target of targets) test(`crossing sacrifice (${target}) covers every 
   const classification=classes.get(target), capture=classification.captures.find(c=>c.safe);
   assert.ok(capture,target);
   const chain=capture.chain;
-  assert.equal(chain.status,"contained"); assert.ok(chain.branchCount>0); assert.ok(chain.nodes<=256);
+  assert.equal(chain.status,"contained"); assert.ok(chain.nodes<=256);
+  assert.equal(chain.branchCount>0,branchingTargets.includes(target),"The rebuilt lower crossing has single-pawn chains; the upper crossing still needs all White branches");
   const before=map(pieces); before.delete(cat.manifest.markers.whiteQueenStart.join()); before.set(target,"queensW");
   const after=boardMove(before,capture.from,point(target)).board;
   verify(chain,after,before,cat.manifest.bounds,ignored);
   if (target.endsWith(",20")) {
     const x=target.startsWith("20")?19:31;
-    const branch=chain.branches.find(c=>c.moves[0].from.join()===`${x},20`);
-    assert.equal(branch.moves[1].piece,"pawnsB","Prefer the now-certified recapture over a waiting alternative");
+    assert.equal(chain.moves[0].from.join(),`${x},20`);
+    assert.equal(chain.moves[1].piece,"pawnsB","Prefer the now-certified recapture over a waiting alternative");
   }
 });
 
@@ -111,7 +125,8 @@ test("unmarked crossing has symmetric classifications on all paired squares",()=
     const[x,y]=point(k),mirror=all.get(`${50-x},${y}`);
     if(mirror) assert.equal(value.safe,mirror.safe,`Asymmetric classification at (${k})`);
   }
-  for(const k of ["24,24","26,24","14,16","16,16","34,16","36,16"]) {
+  for(const k of ["24,24","26,24"]) assert.equal(all.has(k),false,"The rebuilt central ceiling is not a queen sacrifice square");
+  for(const k of ["23,24","27,24","14,16","16,16","34,16","36,16"]) {
     assert.equal(all.get(k).safe,true,k);
     assert.ok(all.get(k).captures.some(c=>c.safe&&c.chain.nodes<100));
   }
@@ -120,7 +135,7 @@ test("unmarked crossing has symmetric classifications on all paired squares",()=
 test("branch recording keeps both choices, checks replay, preserves waits and never grants approvals",async()=>{
   const session=await ReviewSession.create(cat,cat.cases[0].id);
   await session.game.store.ensureBounds(cat.manifest.bounds);
-  const target="20,20",capture=classes.get(target).captures.find(c=>c.safe);
+  const target="23,24",capture=classes.get(target).captures.find(c=>c.safe);
   const author=await RefutationAuthor.create(session.game.store,session.game,cat.manifest.markers.whiteQueenStart,
     point(target),capture.from,session.item.id);
   const original=JSON.stringify(author.tree);

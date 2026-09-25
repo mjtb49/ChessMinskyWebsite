@@ -4,6 +4,8 @@ import {guardedMoves} from "./external-review-guards.js";
 // A local strategy certificate, not a whole-machine win. White may delay with
 // certified ignorable pawns; remote Black waiting/guard resources are external.
 export function analyzePawnChain(before, after, bounds, ignored = new Set(), options = {}) {
+  if(options.sequenceBounds)bounds=options.sequenceBounds;
+  const ignoredBlack=new Set(options.ignoredBlackPawns??[]);
   const {maxNodes = 256, maxDepth = 128, maxActivePawns = 2, maxConsecutiveWaits = 4,
     handoffs = [], virtualPieces = [], pawnWallContinuations = [], waitingLock = null, allowWaiting = true,externalGuards=[]} = options;
   const baseline = new Map(before), initial = new Map(after);
@@ -38,7 +40,7 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
     const pawns = [];
     for (const [k,p] of board) {
       if (!p.endsWith("W") || (p === "pawnsW" && ignored.has(k))) continue;
-      const moves = finiteMoves(point(k),p,occupancy(board),b,true);
+      const moves = finiteMoves(point(k),p,occupancy(board),b,true,ignoredBlack);
       if (p !== "pawnsW") {
         if ([...moves].some(m => !oldMoves.get(k)?.has(m))) return {error:fail(`Non-pawn ${p} at (${k}) gains a move`)};
       } else if (moves.size) pawns.push({from:point(k),moves:[...moves].map(point)});
@@ -77,6 +79,8 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
       reason:`All ${branches.length} White pawn choices have certified Black replies`,moves:[],branches};
   };
   const reply = (board,depth,lockClosed,pawn,to,activeCount,consecutiveWaits) => {
+    if(options.sequenceBounds && (!inBounds(pawn.from,bounds) || !inBounds(to,bounds)))
+      return unknown("Pawn chain leaves the approved component bounds");
     const cb=options.contextBoundary;
     if(cb && [pawn.from,to].some(([x,y])=>x<=cb.minX+1 || x>=cb.maxX-1 || y<=cb.minY+1 || y>=cb.maxY-1))
       return unknown("Pawn chain reaches the cut boundary of adjoining context");
@@ -124,8 +128,9 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
     // Always explore Black recaptures before waiting, even with two active
     // pawns. A recapture resets the consecutive-unanswered-move budget.
     for (const [k,p] of white.board) {
-      if (!p.endsWith("B") || !guardedMoves(point(k),p,occupancy(white.board),b,externalGuards).has(key(to))) continue;
+      if (!p.endsWith("B") || !guardedMoves(point(k),p,occupancy(white.board),b,externalGuards,ignoredBlack).has(key(to))) continue;
       replies.push(() => {
+        if(options.sequenceBounds && !inBounds(point(k),bounds))return unknown("Recapture needs a piece outside the approved component bounds");
         if(cb && [point(k),to].some(([x,y])=>x<=cb.minX+1 || x>=cb.maxX-1 || y<=cb.minY+1 || y>=cb.maxY-1))
           return unknown("Recapture disturbs the cut boundary of adjoining context");
         const guard=externalGuards.find(g=>key(g.from)===k);

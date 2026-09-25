@@ -1,9 +1,11 @@
 import {finiteMoves,inBounds} from "./finite-review-board.js";
 
 // These are the generator's named special rays, in template coordinates.
+// The compact browser templates omit flags; review-context tests compare these
+// definitions with the source flags so a redesign cannot silently keep old rays.
 export const registerGuardRays={
-  "State Blocks/JZ.txt":{JA:[26,43,-1,1],JB:[82,41,1,-1]},
-  "State Blocks/Black input gate.txt":{S:[32,50,1,-1]},
+  "State Blocks/JZ.txt":{JA:[20,50,-1,1],JB:[80,48,1,-1]},
+  "State Blocks/Black input gate.txt":{S:[35,48,1,-1]},
 };
 
 export function externalGuard(source,name,bounds) {
@@ -41,9 +43,9 @@ export function guardAttacks(guard,board,bounds) {
   return result;
 }
 
-export function guardedMoves(from,piece,board,bounds,guards=[]) {
+export function guardedMoves(from,piece,board,bounds,guards=[],ignoredBlack=new Set()) {
   const guard=guards.find(g=>g.from.join()===from.join() && piece==="queensB");
-  if(!guard) return finiteMoves(from,piece,board,bounds);
+  if(!guard) return finiteMoves(from,piece,board,bounds,false,ignoredBlack);
   return new Set([...guardAttacks(guard,board,bounds)].filter(k=>!board.get(k)?.endsWith("B")));
 }
 

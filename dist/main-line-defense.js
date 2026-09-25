@@ -36,8 +36,8 @@ export function mainLineDefenseRules(playback) {
   cache.set(playback,rules);return rules;
 }
 
-export function trackedActor(rule,game,snapshot=machineSnapshot(game.store.manifest,game.history)) {
-  if(rule.actor.piece==="queensB")return snapshot.positions[rule.instance.line.registerIndex+1]??null;
+export function trackedActor(rule,game,snapshot=null) {
+  if(rule.actor.piece==="queensB")return (snapshot??machineSnapshot(game.store.manifest,game.history)).positions[rule.instance.line.registerIndex+1]??null;
   let at=rule.start;
   for(const move of game.history) {
     if(same(move.from,at) && move.piece===rule.actor.piece)at=move.to;
@@ -139,6 +139,9 @@ export function registerDefenseTriggers(rule) {
 
 export async function registerThreatRules(game,rules,queen,leaks) {
   const result=[],snapshot=machineSnapshot(game.store.manifest,game.history);
+  // Most leaks cannot be reached along any queen axis. Filter once, rather
+  // than scanning every leak again for every register response in every state.
+  const alignedLeaks=leaks.filter(entry=>aligned(queen,entry.point));
   for(const rule of rules) {
     if(rule.actor.piece!=="queensB")continue;
     const from=trackedActor(rule,game,snapshot);if(!from)continue;
@@ -149,15 +152,15 @@ export async function registerThreatRules(game,rules,queen,leaks) {
     for(const trigger of registerDefenseTriggers(rule)) {
       const p=trigger.point;
       if(trigger.kind==="queen-on" && same(queen,p))required=true;
-      if(trigger.kind==="attack-pawn" && await game.pieceAt(...p)==="pawnsB"
+      if(trigger.kind==="attack-pawn" && aligned(queen,p) && await game.pieceAt(...p)==="pawnsB"
         && await game.validatePattern("queensW",queen,p,"pawnsB"))required=true;
-      if(trigger.kind==="reach-empty" && !same(queen,p) && !await game.pieceAt(...p)
+      if(trigger.kind==="reach-empty" && aligned(queen,p) && !await game.pieceAt(...p)
         && await game.validatePattern("queensW",queen,p,null))required=true;
       if(trigger.kind==="attack-input-queen" && same(from,p)
         && await game.validatePattern("queensW",queen,from,"queensB"))required=true;
     }
     if(!required && to && rule.edge.to?.ray) {
-      for(const entry of leaks) {
+      for(const entry of alignedLeaks) {
         if(!entry.part[3]?.includes(rule.instance.state?.[0]) || !diagonal(entry.point,to) || !aligned(queen,entry.point))continue;
         // The prescribed destination must lie on this very leak's named
         // diagonal, not merely another queen axis through the component.

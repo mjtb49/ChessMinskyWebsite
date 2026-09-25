@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue,snapshotReviewGeometry} from "../dist/additional-review.js";
 import {registerGuardRays,externalGuard,guardAttacks,guardedMoves,configurationGuardContext} from "../dist/external-review-guards.js";
-import {HORIZONTAL_CONNECTOR,connectorReviewContexts} from "../dist/connector-review-context.js";
+import {HORIZONTAL_CONNECTOR,connectorReviewBounds} from "../dist/connector-review-context.js";
 import {blackThreats,classifyQueenCaptures,CaptureReview} from "../dist/capture-review.js";
 import {analyzePawnChain} from "../dist/pawn-chain-review.js";
 import {CapturePreview} from "../dist/capture-preview.js";
@@ -61,10 +61,14 @@ test("guard choices belong to arrangements, without Cartesian scenarios or share
 test("S settings do not duplicate a register queen on X",async()=>{
   const c=await catalogue("State Blocks/Black input gate.txt"),r=new CaptureReview(c.annotationFingerprint);
   assert.equal(c.cases.length,8);
+  const x=registerGuardRays[c.componentSource].S.slice(0,2);
+  assert.deepEqual(x,[35,48],"The redesigned X is the source of the S ray");
   for(const item of c.cases) {
     r.setConfigurationGuard(item.configurationId,"S");
     const guards=configurationGuardContext(c,item,r).externalGuards;
-    assert.equal(guards.length,item.setup.some(([,p])=>p==="queensB") ? 0 : 1);
+    const localQueens=item.setup.filter(([,p])=>p==="queensB");
+    assert.equal(guards.length,localQueens.length ? 0 : 1);
+    for(const [square] of localQueens) assert.equal(square,x.join(),"Every local register queen occupies the redesigned X, not its old square");
     if(guards.length) assert.match(guards[0].assumption,/does not assert continuous guarding/);
   }
 });
@@ -102,25 +106,11 @@ test("manual tree recorder never turns an off-screen boundary marker into a lega
   assert.match(recorded.tree.nodes[0].notes,/actual queen/);
 });
 
-test("horizontal connector shows both real adjoining contexts without moving stored square coordinates",async()=>{
-  const c=await catalogue(HORIZONTAL_CONNECTOR),contexts=connectorReviewContexts(templates);
-  assert.equal(c.cases.length,4);assert.equal(contexts.recipes.length,4);
-  assert.deepEqual(c.captureBounds,{minX:0,maxX:43,minY:62,maxY:70});
-  for(const item of c.cases) {
-    const b=board(snapshotReviewGeometry(c,item).pieces.map(([x,y,p])=>[x,y-32,p]));
-    assert.equal(b.get("0,70"),"pawnsB");assert.equal(b.get("43,69"),"bishopsB");
-    assert.ok([...b.keys()].some(k=>+k.split(",")[0]<0));assert.ok([...b.keys()].some(k=>+k.split(",")[0]>43));
-  }
-  const first=c.cases.find(i=>i.title.includes("First")),second=c.cases.find(i=>i.title.includes("Second"));
-  assert.notEqual(first.configurationId,second.configurationId);
-  const parts=JSON.parse(await readFile(new URL("../dist/data/positions/small-white-io/manifest.json",import.meta.url))).overview.components;
-  const connectors=parts.filter(p=>templates[p[0]].source===HORIZONTAL_CONNECTOR);
-  for(const [i,item] of [first,second].entries()) {
-    const origin=connectors[i].slice(1,3),actual=new Map();
-    for(const [t,x,y] of parts) for(const [px,py,p] of templates[t].pieces) {
-      const at=[x+px-origin[0],y+py-origin[1]];
-      if(at[0]>=-8&&at[0]<=51&&at[1]>=54&&at[1]<=78) actual.set(at.join(),p);
-    }
-    for(const [k,p] of item.setup) assert.equal(actual.get(k),p,`${item.title}: ${k}`);
-  }
+test("horizontal connector shows just its standalone geometry at the original coordinates",async()=>{
+  const c=await catalogue(HORIZONTAL_CONNECTOR),strip=templates.find(t=>t.source===HORIZONTAL_CONNECTOR);
+  assert.equal(c.cases.length,1);
+  assert.deepEqual(c.sequenceBounds,connectorReviewBounds(templates));
+  const pieces=snapshotReviewGeometry(c,c.cases[0]).pieces.map(([x,y,p])=>[x,y-32,p]);
+  assert.deepEqual(pieces.filter(p=>p[2]!=="queensW"),strip.pieces);
+  assert.deepEqual(c.cases[0].setup,[]);
 });

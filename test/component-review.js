@@ -45,7 +45,7 @@ test("review setup starts immediately before the situation and uses independent 
 
 test("unknown manual deviations stop the proposal; Undo returns to the exact reviewed line", async () => {
   const session = await ReviewSession.create(catalogue, "guard-right");
-  assert.equal((await session.manual([14, 21], [18, 25])).ok, false, "Illegal experiment is rejected");
+  assert.equal((await session.manual([14, 17], [18, 21])).ok, false, "Illegal experiment is rejected");
   assert.equal(session.cursor, 1);
   assert.equal((await session.manual([95, 19], [95, 18])).ok, true);
   assert.equal(session.cursor, null);
@@ -74,7 +74,7 @@ test("manual authored moves synchronize, but altered sparse geometry cannot be a
 test("proposals reject changed capture targets and never guess a lock-pipe response", async () => {
   const session = await ReviewSession.create(catalogue, "gate-pawn-capture");
   await session.next();
-  session.game.dynamic.set("20,19", "rooksW");
+  session.game.dynamic.set("20,15", "rooksW");
   assert.equal((await session.next()).ok, false);
   const pending = await ReviewSession.create(catalogue, "lock-pipe-unclassified");
   await finish(pending);

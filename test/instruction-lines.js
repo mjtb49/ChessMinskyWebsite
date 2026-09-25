@@ -79,6 +79,39 @@ test("recorded JZDEC follows both real branches and restores all bishops",async 
       assert.equal(await demo.game.pieceAt(...demo.playback.instance.square(actor.start)),actor.piece);
   }
 });
+
+test("redesigned register defense targets are the actual threatened pawns protected by JA, JB, or X",async t=>{
+  for(const [id,value,expected] of [
+    ["small-dec",0,[79,49]],
+    ["small-dec",7,[21,49]],
+    ["small-black-io",7,[35,80]],
+  ]) {
+    const store=await source(t,id),{game,playback}=await createInstructionDemo(store,0,[value,2,3]);
+    const instance=playback.instance,core=store.manifest.overview.components.find(([index])=>
+      templates[index].source===(id==="small-dec"?"State Blocks/JZ.txt":"State Blocks/Black input gate.txt"));
+    const target=instance.defenseTargets.registerPawn;
+    assert.deepEqual(target.map((v,i)=>v-core[i+1]),expected);
+    let verified=false;
+    while(!playback.complete) {
+      const choice=playback.choices[0];
+      const guarding=choice.edge.actor==="registerQueen" &&
+        (["JA","JB"].includes(choice.edge.to?.ray) || choice.edge.to==="X");
+      if(guarding) {
+        assert.equal(await game.pieceAt(...target),"pawnsB","The named target must still be a black pawn");
+        assert.equal(await game.validatePattern("queensW",playback.actors.stateQueen,target,"pawnsB"),true,
+          "White is attacking this exact pawn at the prescribed register defense tempo");
+      }
+      const result=await playback.next(null,playback.needsInput?"7":null);
+      assert.equal(result.ok,true,result.message);
+      if(guarding) {
+        assert.equal(await game.validatePattern("queensB",playback.actors.registerQueen,target,"queensW"),true,
+          "The prescribed register destination must permit recapturing on the critical pawn square");
+        verified=true;break;
+      }
+    }
+    assert.equal(verified,true);
+  }
+});
 test("JZDEC supports every register, delay-free variants, and preserves R1 residues",async t=>{
   for(const id of ["universal","collatz-false"]){
     const store=await source(t,id),candidates=instructionLines(store.manifest,templates);

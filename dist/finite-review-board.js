@@ -16,14 +16,18 @@ const straight = [[1,0],[-1,0],[0,1],[0,-1]];
 
 // King-capture chess, one-step pawns. Optionally include the first square
 // outside the fixture so a truncated ray cannot masquerade as containment.
-export function finiteMoves(from, piece, board, bounds, boundary = false) {
+export function finiteMoves(from, piece, board, bounds, boundary = false, ignoredBlack = new Set()) {
   const found = new Set(), [x,y] = from, kind = kindOf(piece), color = colorOf(piece);
+  // Review-only asymmetric resource: an expendable pawn cannot act for Black
+  // or shield Black from White, but still obstructs Black's own sliding pieces.
+  const transparent = k => color === "W" && ignoredBlack.has(k) && board.get(k) === "pawnsB";
+  if (piece === "pawnsB" && ignoredBlack.has(squareKey(from))) return found;
   const add = to => {
     const within = inBounds(to,bounds);
     if (!within && !boundary) return false;
     const occupant = board.get(squareKey(to));
     if (colorOf(occupant) === color) return false;
-    found.add(squareKey(to)); return within && !occupant;
+    found.add(squareKey(to)); return within && (!occupant || transparent(squareKey(to)));
   };
   if (kind === "pawn") {
     const dy = color === "W" ? 1 : -1;

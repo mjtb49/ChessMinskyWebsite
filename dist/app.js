@@ -585,7 +585,7 @@ function appendOverviewComponentPath(template, x, y) {
   );
 }
 
-function drawOverview() {
+function drawOverview(labels) {
   const bounds = viewBounds(camera, 0.08);
   const activeState = currentStateIndex();
   const stateInfo = new Map(
@@ -683,7 +683,7 @@ function drawOverview() {
       stateInfo,
       projectedExtent >= 30,
     );
-    drawOverviewLabel(lines, labelX, labelY, stateIds?.includes(activeState));
+    labels.push(()=>drawOverviewLabel(lines,labelX,labelY,stateIds?.includes(activeState)));
   }
 
   const routeGroups = new Map();
@@ -724,9 +724,14 @@ function drawOverview() {
     if (maxX < bounds.minX || minX > bounds.maxX) continue;
     const [x, y] = boardToScreen((minX + maxX) / 2, maxY + 0.5);
     const active = state[0] === activeState;
-    context.fillStyle = active ? "#d59120" : "rgba(244,234,217,.78)";
-    context.font = `${active ? 800 : 650} 11px system-ui, sans-serif`;
-    context.fillText(`${displayIndex}`, x, y - 3);
+    labels.push(()=>{
+      context.save();
+      context.textAlign="center";context.textBaseline="bottom";
+      context.fillStyle=active?"#d59120":"rgba(244,234,217,.78)";
+      context.font=`${active?800:650} 11px system-ui, sans-serif`;
+      context.fillText(`${displayIndex}`,x,y-3);
+      context.restore();
+    });
   }
   context.restore();
 }
@@ -790,7 +795,7 @@ function drawStructuralGuides() {
   context.restore();
 }
 
-function drawGuides() {
+function drawGuides(labels) {
   if (!guidesVisible) return;
   drawStructuralGuides();
   context.save();
@@ -885,21 +890,23 @@ function drawGuides() {
     context.restore();
   }
   for (const { type, label, screenX, screenY, relevant } of guideLabels) {
-    context.save();
-    context.globalAlpha = relevant ? 1 : 0.28;
-    context.fillStyle = "rgba(38,36,33,.82)";
-    context.beginPath();
-    context.arc(screenX, screenY, 9, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = rayPalette[type] ?? "#9dbe60";
-    context.font = "800 9px system-ui, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(label, screenX, screenY + 0.5);
-    context.restore();
+    labels.push(()=>{
+      context.save();
+      context.globalAlpha = relevant ? 1 : 0.28;
+      context.fillStyle = "rgba(38,36,33,.82)";
+      context.beginPath();
+      context.arc(screenX, screenY, 9, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = rayPalette[type] ?? "#9dbe60";
+      context.font = "800 9px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(label, screenX, screenY + 0.5);
+      context.restore();
+    });
   }
   context.restore();
-  drawSelectedGuide();
+  drawSelectedGuide(labels);
 }
 
 function semanticRayLabel(type, index, ray, rays, states = null) {
@@ -930,7 +937,7 @@ function selectedGuideSegment() {
   return lineEndpoints(selectedGuide.line);
 }
 
-function drawSelectedGuide() {
+function drawSelectedGuide(labels) {
   const segment = selectedGuideSegment();
   if (!segment) return;
   context.save();
@@ -945,7 +952,8 @@ function drawSelectedGuide() {
     (segment[0][0] + segment[1][0]) / 2 + 0.5,
     (segment[0][1] + segment[1][1]) / 2 + 0.5,
   );
-  drawOverviewLabel([selectedGuide.label], labelX, labelY, true);
+  const label=selectedGuide.label;
+  labels.push(()=>drawOverviewLabel([label],labelX,labelY,true));
   context.restore();
 }
 
@@ -1231,7 +1239,8 @@ function visibleValueRange(guide, bounds = viewBounds(camera, 0.02)) {
 }
 
 function drawConstructionSquares() {
-  if (!guidesVisible) return;
+  const labels=[];
+  if (!guidesVisible) return labels;
   const bounds = viewBounds(camera, 0.02);
   const palette = ["#e7a537", "#55b6c8", "#c77dff", "#7fa650"];
   context.save();
@@ -1261,17 +1270,7 @@ function drawConstructionSquares() {
           camera.scale - 1,
         );
         if (camera.scale >= 16) {
-          context.fillStyle = guide.relevant
-            ? "rgba(24,22,20,.88)"
-            : "rgba(24,22,20,.4)";
-          context.font = `700 ${Math.min(12, camera.scale * 0.42)}px "Segoe UI", sans-serif`;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.fillText(
-            String(value),
-            left + camera.scale / 2,
-            top + camera.scale / 2,
-          );
+          labels.push({text:String(value),x:left+camera.scale/2,y:top+camera.scale/2,relevant:guide.relevant,continuous:true});
         }
       }
       return;
@@ -1306,18 +1305,27 @@ function drawConstructionSquares() {
         context.fill();
         context.restore();
       }
-      context.save();
-      context.globalAlpha = guide.relevant ? 1 : 0.32;
-      drawOverviewLabel(
-        [`${guide.name} ${value.toLocaleString()}`],
-        screenX,
-        screenY - 12,
-        false,
-      );
-      context.restore();
+      labels.push({text:`${guide.name} ${value.toLocaleString()}`,x:screenX,y:screenY-12,relevant:guide.relevant});
     }
   });
   context.restore();
+  return labels;
+}
+
+function drawConstructionNumbers(labels=[]) {
+  for(const label of labels) {
+    context.save();
+    if(label.continuous) {
+      context.font=`700 ${Math.min(12,camera.scale*0.42)}px "Segoe UI", sans-serif`;
+      context.textAlign="center";context.textBaseline="middle";
+      context.fillStyle=label.relevant?"rgba(24,22,20,.88)":"rgba(24,22,20,.4)";
+      context.fillText(label.text,label.x,label.y);
+    } else {
+      context.globalAlpha=label.relevant?1:0.32;
+      drawOverviewLabel([label.text],label.x,label.y,false);
+    }
+    context.restore();
+  }
 }
 
 function isOpponentSelection() {
@@ -1644,8 +1652,18 @@ function render() {
   const bounds = viewBounds(camera, 0.05);
   drawBackground(bounds);
   if (!store) return;
-  if (camera.scale < DETAIL_SCALE) drawOverview();
-  else {
+  const labels=[];
+  if (camera.scale < DETAIL_SCALE) drawOverview(labels);
+  // Board guides and move rays sit beneath the pieces; selection and actor
+  // labels remain on top so they stay readable.
+  drawGuides(labels);
+  strategyUi.frame(bounds,camera.scale,context,boardToScreen);
+  const squareNumbers=drawConstructionSquares();
+  drawConstructionNumbers(squareNumbers);
+  drawLandmarkAttacks();
+  drawLegalMoves();
+  drawComponentPlayback(labels);
+  if (camera.scale >= DETAIL_SCALE) {
     const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
     for (const [x, y, piece] of visible.pieces) {
       if (
@@ -1659,15 +1677,19 @@ function render() {
     }
     if (visible.truncated) setStatus("Dense region · zoom in for every piece");
   }
-  drawGuides();
-  strategyUi.frame(bounds,camera.scale,context,boardToScreen);
-  drawConstructionSquares();
-  drawLandmarkAttacks();
-  drawLegalMoves();
   drawSelection();
-  drawLandmarks();
-  drawComponentPlayback();
   drawMoveAnimation();
+  drawLandmarks();
+  drawBoardLabels(labels);
+}
+
+function drawBoardLabels(labels) {
+  // Collect while drawing geometry, then paint all text/badges above both
+  // static and animated pieces. No second geometry or piece-loading pass.
+  context.save();
+  context.globalAlpha=1;context.setLineDash([]);
+  for(const draw of labels)draw();
+  context.restore();
 }
 
 function finishMoveAnimation() {
@@ -2107,7 +2129,7 @@ async function focusComponentLine(force = false, edge = null) {
   await requestCamera(frame.camera);
 }
 
-function drawComponentPlayback() {
+function drawComponentPlayback(boardLabels) {
   if (!componentPlayback || componentPlayback.paused || game?.outcome) return;
   const instance = componentPlayback.instance;
   context.save();
@@ -2202,11 +2224,16 @@ function drawComponentPlayback() {
       context.strokeStyle = "rgba(243,201,92,.8)";
       context.lineWidth = 1.5;
       context.strokeRect(x + 1, y + 1, camera.scale - 2, camera.scale - 2);
-      context.strokeStyle = "#262421";
-      context.lineWidth = 4;
-      context.strokeText(label, x + 2, y - 2);
-      context.fillStyle = "#ffe5a0";
-      context.fillText(label, x + 2, y - 2);
+      boardLabels.push(()=>{
+        context.save();
+        context.textAlign="left";context.textBaseline="bottom";
+        context.font="700 13px system-ui, sans-serif";
+        context.strokeStyle="#262421";context.lineWidth=4;
+        context.strokeText(label,x+2,y-2);
+        context.fillStyle="#ffe5a0";
+        context.fillText(label,x+2,y-2);
+        context.restore();
+      });
     }
   }
   context.restore();
@@ -2831,6 +2858,7 @@ undoButton.onclick = () => playbackControls.run(undoMove);
 async function undoMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !game) return;
   if (!game.undo()) return;
+  strategyUi.afterUndo();
   lineUiBusy = true;
   try {
     clearPieceSelection();
@@ -3188,6 +3216,7 @@ previousStateButton.onclick = () =>
     try {
       while (game.history.length > target)
         if (!componentPlayback.previous()) break;
+      strategyUi.afterUndo();
       clearPieceSelection();
       updateGameUi("Returned to state entry");
     } finally {
@@ -3208,6 +3237,7 @@ async function stepPreviousMove() {
     renderHold = false;
     return;
   }
+  strategyUi.afterUndo();
   const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
   followedBlock = null;
   lineUiBusy = true;
@@ -3549,11 +3579,11 @@ const strategyUi=setupMachineStrategyUI({
   isPlaying:()=>playbackControls.running || playbackControls.busy,
   render:scheduleRender,pause:()=>playbackControls.pause(),pieceImages:()=>pieceImages,
   async playResponse(activeGame,opponent,proposal) {
-    if(game!==activeGame || positionLoading || lineUiBusy || moveAnimation || renderHold) return {ok:false,message:"Position is busy or changed."};
+    if(game!==activeGame || positionLoading || lineUiBusy || moveAnimation || renderHold) return {ok:false,cancelled:true,message:"Position is busy or changed."};
     lineUiBusy=true;clearPieceSelection();updatePlaybackUi();
     try {
       const result=await opponent.play(activeGame,proposal);
-      if(game!==activeGame)return {ok:false,message:"Position changed."};
+      if(game!==activeGame)return {ok:false,cancelled:true,message:"Position changed."};
       if(result.ok) {
         if(componentPlayback?.machine)await componentPlayback.prepare();
         else componentPlayback?.sync();

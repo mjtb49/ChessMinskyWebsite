@@ -6,6 +6,7 @@ import {ReviewSession} from "../dist/component-review.js";
 import {CaptureReview,blackThreats,classifyQueenCaptures,geometryFingerprint} from "../dist/capture-review.js";
 import {pawnChainOptions,supportsPawnChainReview,reviewBishopLock,BISHOP_LOCK_SOURCE} from "../dist/pawn-chain-ports.js";
 import {reviewPolicySignature,nextUnreviewed} from "../dist/review-navigation.js";
+import {REVIEW_CAMPAIGN} from "../dist/review-campaign.js";
 import {CapturePreview} from "../dist/capture-preview.js";
 import {finiteMoves,withPawnWallContinuations,boardMove} from "../dist/finite-review-board.js";
 import {analyzePawnChain} from "../dist/pawn-chain-review.js";
@@ -151,10 +152,12 @@ test("open/locked configurations share annotations but require separate approval
   assert.equal(await nextUnreviewed([{id:binding.id}],()=>cat,()=>review,{fingerprint:cat.annotationFingerprint,configuration:open.id}),null);
 });
 
-test("only extended pipe and lock policies change sign-off versions",async()=>{
+test("the reapproval campaign changes every sign-off while preserving checker-specific versions",async()=>{
   for(const [source,version] of [[BISHOP_LOCK_SOURCE,8],[sources[0],4],["Transitions/50-Move-Rule Gate.txt",6],["Misc/INC State Middle.txt",2]]) {
     const review=new CaptureReview("fixture"),item={configurationId:"bishop",configurationFingerprint:"fixed"};
-    assert.equal(await reviewPolicySignature({componentSource:source},item,review),await geometryFingerprint({policyReviewVersion:version,configuration:"fixed",marks:[],forbidden:[],ignored:[]}));
+    const signature=await reviewPolicySignature({componentSource:source},item,review);
+    assert.equal(signature,await geometryFingerprint({reviewCampaign:REVIEW_CAMPAIGN,policyReviewVersion:version,configuration:"fixed",marks:[],forbidden:[],ignored:[]}));
+    assert.notEqual(signature,await geometryFingerprint({policyReviewVersion:version,configuration:"fixed",marks:[],forbidden:[],ignored:[]}),"Old approvals do not apply even to unchanged geometry");
   }
   assert.equal(supportsPawnChainReview({componentSource:"Misc/INC State Middle.txt"}),false);
 });

@@ -119,6 +119,21 @@ are needed. Press `Ctrl+C` to stop the server.
 
 ### Supervised strategy review
 
+On `component-redesign`, the current inventory has 141 unique component
+arrangements, all approved, including the corrected transition entrances and
+the standalone horizontal connector. Its single approval covers all placements;
+refutations may not leave its bounds. Neighboring
+bishop positions no longer create extra connector configurations.
+Old records, including the first redesign pass, remain exportable evidence but
+do not count as current approvals.
+Open `http://127.0.0.1:4173/component-review.html`, use **Next unapproved scenario**
+and **Approve & next**, then export `minsky-component-redesign-reviews.json`.
+Unchanged geometry retains annotations as drafts; changed geometry does not
+automatically inherit pawn markings. The renewed policies now ship in
+`dist/data/reviews/component-redesign-reviews.json`; the historical bundle remains
+unchanged. The whole-machine opponent still needs the remaining legacy regression
+cases updated for the redesign; completing local reviews is not an end-to-end proof.
+
 Open **Debugging tools & component demos → Review component strategies** in the
 viewer, or visit <http://127.0.0.1:4173/component-review.html>. This opens a separate
 inspection sandbox, not an automatic opponent. The first catalogue contains ten
@@ -521,3 +536,18 @@ const compactPosition = builder.toCompactPosition();
 
 `tools/convert-machine-data.py` is only a one-time migration utility for legacy Python
 machine-description files; it is not needed by the JavaScript runtime.
+
+### Profiling automatic Black replies
+
+Run `node tools/profile-black-response.js game-simulator 20` (or `universal 20`)
+to replay that many recorded plies, make a legal local White deviation, and time
+the opponent's response against the bundled sparse position. Use an even ply
+count. Method timings are inclusive, so do not add them together. Run separately
+from the full test suite for useful timing comparisons.
+
+Response checks reject unaligned register-threat cues before loading their
+components and filter reachable leak candidates once per response. Defensive
+probes reuse completed attack rays, invalidating affected rays through the normal
+move path; they never wait on pending visual-ray work. Segment queries stop
+expanding pieces beyond a known blocker. These optimizations preserve capture
+priority, live legality checks, and the approved defense rules.

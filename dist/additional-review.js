@@ -5,7 +5,7 @@ import { throughRouteBindings } from "./through-route-review.js";
 import { createPhaseCatalogue } from "./strategy-review.js";
 import { geometryFingerprint } from "./capture-review.js";
 import {registerGuardRays} from "./external-review-guards.js";
-import {HORIZONTAL_CONNECTOR,connectorReviewContexts} from "./connector-review-context.js";
+import {HORIZONTAL_CONNECTOR,connectorReviewBounds} from "./connector-review-context.js";
 
 const INC_TOP = "State Caps/INC State Top.txt";
 const key = p => p.slice(0,2).join(",");
@@ -122,9 +122,8 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
   let recipes=arrangements.get(entry.source) ?? [{setup:[],label:"Static arrangement",witness:null}];
   let connector=null;
   if(entry.source===HORIZONTAL_CONNECTOR) {
-    connector=connectorReviewContexts(templates); recipes=connector.recipes;
-    bounds.minX=Math.min(bounds.minX,connector.crop.minX); bounds.maxX=Math.max(bounds.maxX,connector.crop.maxX);
-    bounds.minY=Math.min(bounds.minY,connector.crop.minY); bounds.maxY=Math.max(bounds.maxY,connector.crop.maxY);
+    connector=connectorReviewBounds(templates);
+    recipes=[{setup:[],label:"Standalone connector · all placements",witness:null}];
   }
   // Non-bishop context matters in BLACK (queen on X) and HALT (king/pawn).
   // Include the union of changed context squares in *every* configuration so
@@ -137,10 +136,11 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
     reviewBounds:{minX:0,minY:0,maxX:template.width,maxY:template.height},landmarks:{}};
   if(registerGuardRays[entry.source]) catalogue.contextNote="Choose the recapture diagonal for this arrangement. The choice is saved with this position, not a separate scenario. It asserts availability when the relevant sacrifice or pawn recapture can occur, not continuous guarding throughout the passage. ";
   if(connector) {
-    catalogue.captureBounds={minX:0,maxX:43,minY:62,maxY:70};
-    catalogue.reviewBounds={minX:-8,maxX:51,minY:54,maxY:78};
-    catalogue.contextNote="Shaded pieces are real adjoining geometry; only the outlined connector is being approved. Choose first/second connector. The outer collar is finite: chains that reach its cut boundary remain unresolved, not contained.";
-    catalogue.contextBoundary=connector.crop;
+    catalogue.captureBounds={...connector};
+    catalogue.reviewBounds={...connector};
+    catalogue.sequenceBounds={...connector};
+    manifest.sequenceBounds={...connector};
+    catalogue.contextNote="Approve this connector once for every placement. No neighboring pieces or bishop configurations are included. Refutations must stay within the outlined connector; a White escape beyond its bounds is unresolved, not contained. Ordinary non-local Black waiting moves remain a separate obligation.";
   }
   const seen=new Set();
   for(const recipe of recipes) {

@@ -7,20 +7,18 @@ import {componentLineBindings} from "../dist/component-lines.js";
 import {CaptureReview} from "../dist/capture-review.js";
 const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates;
 const raw=await readFile(new URL("../dist/data/reviews/downward-gate-capture-review.json",import.meta.url),"utf8");
-test("old gate markings translate to normal component coordinates without transferring artificial context",async()=>{
+test("legacy gate annotations stay archived instead of translating onto redesigned pieces",async()=>{
   const catalogue=await createPhaseCatalogue(templates,componentLineBindings[0]);
-  const migrated=JSON.parse(await gateAnnotationDefaults(raw,catalogue));
-  const old=JSON.parse(raw);
-  const expected=old.marks.filter(([k])=>{const[x,y]=k.split(",").map(Number);return x>=0&&x<=30&&y>=0&&y<=35;})
-    .map(([k,v])=>{const[x,y]=k.split(",").map(Number);return[`${x+132},${y}`,v];});
-  assert.deepEqual(migrated.marks,expected);
-  assert.deepEqual(migrated.ignoredPawns,old.ignoredPawns.map(k=>{const[x,y]=k.split(",").map(Number);return`${x+132},${y}`;}));
-  assert.equal(migrated.ignoredPawns.length,6);
-  assert.deepEqual(migrated.phaseReviews,{}); assert.deepEqual(migrated.authors,[]);
+  const defaults=await gateAnnotationDefaults(raw,catalogue);
+  assert.equal(defaults,null);
   assert.equal(await gateAnnotationDefaults(raw,{...catalogue,bindingId:"inc-middle-down-left"}),null);
+  const fresh=new CaptureReview(catalogue.annotationFingerprint,null,defaults);
+  assert.equal(fresh.marks.size,0); assert.equal(fresh.ignoredPawns.size,0);
+  assert.deepEqual(fresh.phaseReviews,{}); assert.deepEqual(fresh.authors,[]);
+  assert.equal(await readFile(new URL("../dist/data/reviews/downward-gate-capture-review.json",import.meta.url),"utf8"),raw,"Historical evidence is not overwritten");
   const saved=new CaptureReview(catalogue.annotationFingerprint); saved.marks.set("132,29","safe");
   const storage={getItem:()=>saved.export(),setItem:()=>{}};
-  const restored=new CaptureReview(catalogue.annotationFingerprint,storage,JSON.stringify(migrated));
+  const restored=new CaptureReview(catalogue.annotationFingerprint,storage,defaults);
   assert.equal(restored.marks.get("132,29"),"safe"); assert.equal(restored.marks.size,1);
 });
 test("review UI has no special combined-fixture entry or policy button",async()=>{

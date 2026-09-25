@@ -32,15 +32,13 @@ export async function createPhaseCatalogue(templates, binding) {
     }
     const item={id:`${binding.id}:${path.join("/") || "entry"}`,title:`${cases.length}: ${demo.playback.node} · ${demo.game.turn} to move`,prefix,steps:[],effect:null,
       conditions:`${binding.label}: main-line node ${demo.playback.node}. ${path.length} prior moves.`,
-      exceptions:binding.source.includes("Transition Entrance") ? "PENDING REDESIGN: transition entrance. Annotations are drafts, not enabled strategy rules."
-        : "Isolated parent template only. External pipes, guards and waiting resources are not certified here.",
+      exceptions:"Isolated parent template only. External pipes, guards and waiting resources are not certified here.",
       phaseNode:demo.playback.node,route:path};
     item.fingerprint=await geometryFingerprint({geometry,item}); cases.push(item);
     for(const choice of demo.playback.choices) queue.push([...path,choice.edge.id]);
   }
   const local = binding.line.bounds, offset=binding.offset;
   return groupBishopConfigurations({geometry,manifest,cases,generic:true,bindingId:binding.id,componentSource:binding.source,
-    pendingRedesign:binding.source.includes("Transition Entrance"),
     reviewBounds:{minX:local.minX+offset[0],maxX:local.maxX+offset[0],minY:local.minY+offset[1],maxY:local.maxY+offset[1]},landmarks:{}},binding.source);
 }
 
@@ -49,7 +47,7 @@ export async function createPhaseCatalogue(templates, binding) {
 // Whole-machine opponents must supply external guards/locks and boundary checks.
 export async function proposeGateResponse(game, review, catalogue, ignored) {
   const stop = reason => ({ok:false,reason});
-  if(catalogue.generic) return stop(catalogue.pendingRedesign ? "Transition entrance pending redesign." : "Only capture rules are reviewed here; component defenses and external resources are not yet authored.");
+  if(catalogue.generic) return stop("Only capture rules are reviewed here; component defenses and external resources are not yet authored.");
   if(game.turn!=="B" || game.outcome) return stop("Black must be to move in an unfinished position.");
   if(review.fingerprint!==await geometryFingerprint(catalogue.geometry)) return stop("Strategy annotations do not match this geometry.");
   const bounds=game.store.manifest.bounds;

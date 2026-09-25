@@ -3,16 +3,18 @@ import { pieceSources } from "./cburnett-pieces.js";
 import { colorOf } from "./game.js";
 import { motionPoint } from "./move-visuals.js";
 import { keyboardPlaybackAction } from "./playback-controls.js";
-import { CaptureReview, blackThreats, geometryFingerprint, captureObligations, classifyQueenCapturesCooperatively, captureSquareStatus, trackWhitePawns, ignoredPawnSquares, parseReviewBundle } from "./capture-review.js";
+import { CaptureReview, blackThreats, geometryFingerprint, captureObligations, classifyQueenCaptures, classifyQueenCapturesCooperatively, captureSquareStatus, trackWhitePawns, trackBlackPawns, ignoredPawnSquares, parseReviewBundle } from "./capture-review.js";
 import { RefutationAuthor, pack } from "./refutation-author.js";
 import { componentLineBindings } from "./component-lines.js";
 import { createPhaseCatalogue } from "./strategy-review.js";
 import { legacyGateFingerprint, gateAnnotationDefaults } from "./legacy-gate-review.js";
 import { throughRouteBindings, createThroughRouteCatalogue } from "./through-route-review.js";
 import { configurationKey, reviewFingerprint } from "./review-configurations.js";
-import { pawnChainOptions, supportsPawnChainReview } from "./pawn-chain-ports.js";
+import { pawnChainOptions, captureReviewOptions, supportsPawnChainReview } from "./pawn-chain-ports.js";
 import { analyzePawnChain } from "./pawn-chain-review.js";
-import { reviewEntries, reviewPolicySignature, nextUnreviewed } from "./review-navigation.js";
+import { reviewEntries, reviewPolicySignature, nextUnreviewed, reviewInventory } from "./review-navigation.js";
+import { REVIEW_CAMPAIGN, REVIEW_CAMPAIGN_LABEL } from "./review-campaign.js";
+import { synchronizePawnMarks } from "./review-pawn-marks.js";
 import { CapturePreview } from "./capture-preview.js";
 import { additionalReviewEntries, instructionReviewArrangements, createAdditionalReviewCatalogue, matchesReviewConfiguration } from "./additional-review.js";
 import {registerGuardRays,addGuardThreats,guardAttacks,configurationGuardContext} from "./external-review-guards.js";
@@ -38,8 +40,38 @@ const navigationEntries=reviewEntries(componentLineBindings,throughRouteBindings
 let inventoryArrangements;
 let deletedTree=null;
 let activeConfiguration=null;
+let progressStamp="";
+async function inventoryReview(cat) {
+  const fingerprint=await reviewFingerprint(cat);
+  return visitedReviews.get(fingerprint) ?? new CaptureReview(fingerprint,null,
+    reviewStorage?.getItem(`minsky-capture-review.v1.${fingerprint}`) ?? sharedReviews.get(fingerprint));
+}
+function showReviewProgress(report) {
+  $("review-progress").textContent=`${REVIEW_CAMPAIGN_LABEL}: ${report.approved}/${report.total} unique arrangements approved; ${report.pending} awaiting review${report.blocked.length?`; ${report.blocked.length} component entries blocked`:""}.`;
+  $("review-blocked").textContent=report.blocked.map(e=>`${e.label}: ${e.reason}`).join("\n");
+  $("review-blocked").hidden=!report.blocked.length;
+}
+async function refreshProgress() {
+  try {showReviewProgress(await reviewInventory(navigationEntries,getReviewCatalogue,inventoryReview));}
+  catch(error){$("review-progress").textContent=`Could not count review progress: ${error.message}`;}
+}
 function currentGuardContext() { return configurationGuardContext(catalogue,activeConfiguration ?? configurationKey(session.item),captureReview); }
 function currentMarks() { return captureReview.effectiveMarks(activeConfiguration ?? configurationKey(session.item),captureClasses); }
+async function shareComponentPawnMarks(change=null) {
+  const source=catalogue.componentSource,repeat=JSON.stringify(catalogue.route?.repeat??null),entries=[];
+  for(const entry of navigationEntries.filter(e=>(e.source??e.binding?.source)===source)) {
+    const cat=await getReviewCatalogue(entry.id);
+    if(JSON.stringify(cat.route?.repeat??null)!==repeat)continue;
+    const fingerprint=await reviewFingerprint(cat);
+    let review=visitedReviews.get(fingerprint);
+    if(!review) {
+      review=new CaptureReview(fingerprint,reviewStorage,sharedReviews.get(fingerprint));
+      review.beginCampaign(REVIEW_CAMPAIGN);visitedReviews.set(fingerprint,review);
+    }
+    entries.push({catalogue:cat,review});
+  }
+  synchronizePawnMarks(entries,change);
+}
 function populateReviewCases() {
   const configurations=catalogue.configurations;
   const grouped=configurations && !$("strategy-probes").checked;
@@ -85,6 +117,9 @@ async function strategyCoverage() {
   $("strategy-component").disabled = busy || Boolean(author);
   $("strategy-next").disabled = busy || Boolean(author);
   $("strategy-approve-next").disabled = $("strategy-phase").disabled;
+  const stamp=JSON.stringify([captureReview.fingerprint,[...captureReview.marks],[...captureReview.ignoredPawns],[...captureReview.ignoredBlackPawns],
+    captureReview.phaseReviews,captureReview.configurationUnsafe,captureReview.configurationGuards]);
+  if(stamp!==progressStamp){progressStamp=stamp;await refreshProgress();}
 }
 function pawnOrigins(history = session.game.history) {
   const pieces = catalogue.geometry.pieces.map(([x,y,p]) => [x,y-32,p]);
@@ -100,6 +135,10 @@ function pawnOrigins(history = session.game.history) {
   return trackWhitePawns(pieces,history,initial);
 }
 function ignoredSquares(history = session.game.history) { return ignoredPawnSquares(pawnOrigins(history),captureReview.ignoredPawns); }
+function blackPawnOrigins(history=session.game.history) {
+  return trackBlackPawns(catalogue.geometry.pieces.map(([x,y,p])=>[x,y-32,p]),history,author?.tree.blackPawnOrigins??null);
+}
+function ignoredBlackSquares(history=session.game.history) { return ignoredPawnSquares(blackPawnOrigins(history),captureReview.ignoredBlackPawns); }
 function chainSummary(chain) {
   return `${chain.status}, ${chain.branchCount ? `${chain.branchCount} branches, ` : ""}${chain.moveCount ?? chain.moves.length-(chain.waits??0)} moves${chain.waits ? ` + ${chain.waits} Black waits required${chain.branchCount ? " across branches" : ""}` : ""}`;
 }
@@ -211,7 +250,7 @@ async function updateThreats(request) {
   activeConfiguration=catalogue.configurations ? catalogue.configurations.find(c=>matchesReviewConfiguration(c,visible.pieces))?.id ?? "unreviewed-bishop-configuration" : configurationKey(session.item);
   authoredSquares = new Set(captureReview.authors.filter(t => JSON.stringify(t.source) === JSON.stringify(pack(session.game))).map(t => t.target.join(",")));
   const queen = session.positionOf(author ? author.tree.target : catalogue.manifest.markers.whiteQueenStart, "queensW");
-  threats = blackThreats(queen ? visible.pieces.filter(([x,y])=>x!==queen[0] || y!==queen[1]) : visible.pieces, catalogue.manifest.bounds);
+  threats = blackThreats(queen ? visible.pieces.filter(([x,y])=>x!==queen[0] || y!==queen[1]) : visible.pieces, catalogue.manifest.bounds,ignoredBlackSquares());
   const guardContext=currentGuardContext();
   threats=addGuardThreats(threats,visible.pieces.filter(([x,y])=>!queen || x!==queen[0] || y!==queen[1]),catalogue.manifest.bounds,guardContext.externalGuards);
   if(catalogue.captureBounds) {
@@ -227,7 +266,7 @@ async function updateThreats(request) {
   let classes;
   try {
     classes = queen ? await classifyQueenCapturesCooperatively([visible.pieces,catalogue.manifest.bounds,queen,threats,ignoredSquares(),
-      supportsPawnChainReview(catalogue) ? pawnChainOptions(guardContext,visible.pieces) : null],{isCurrent}) : new Map();
+      captureReviewOptions(guardContext,visible.pieces,ignoredBlackSquares())],{isCurrent}) : new Map();
   } finally { if (isCurrent()) analyzing=false; }
   if (!isCurrent() || classes===null) return;
   captureClasses=classes;
@@ -260,7 +299,7 @@ function drawCaptureOverlay() {
 function captureStatus(message = "") {
   if (!captureReview) return;
   const unsafe = [...currentMarks().values()].filter(v => v === "unsafe").length;
-  $("capture-status").textContent = message || captureReview.warning || `${unsafe} unsafe squares · ${captureReview.ignoredPawns.size} ignorable pawns · ${threats.size} currently threatened · ${captureReview.seen.size} encountered (not exhaustive)`;
+  $("capture-status").textContent = message || captureReview.warning || `${unsafe} unsafe squares · ${captureReview.ignoredPawns.size} ignorable White pawns · ${captureReview.ignoredBlackPawns.size} expendable Black pawns · ${threats.size} currently threatened · ${captureReview.seen.size} encountered (not exhaustive)`;
   $("capture-lines").textContent = `${captureReview.authors.length} editable capture trees · ${captureReview.lines.length} legacy examples. Purple outlines mark squares with saved trees for this exact position, not proof of full coverage.`;
 }
 async function inspectCapture() {
@@ -365,6 +404,8 @@ function render() {
     }
   }
   if (!session) return;
+  const labels=[];
+  const mark=(...args)=>labels.push(args);
   const bounds = { minX: min[0], minY: min[1], maxX: max[0], maxY: max[1] };
   const visible = preview ? {pieces:[...preview.board].map(([k,p])=>[...k.split(",").map(Number),p])}
     : session.game.store.visiblePieces(bounds, session.game.removed, session.game.dynamic);
@@ -372,7 +413,17 @@ function render() {
   if(catalogue.transit && !preview) {
     ctx.strokeStyle="#68d7ff"; ctx.lineWidth=3; ctx.setLineDash([6,4]);
     ctx.beginPath();ctx.moveTo(...point(catalogue.route.entry));ctx.lineTo(...point(catalogue.route.exit));ctx.stroke();ctx.setLineDash([]);
-    drawMark(catalogue.route.entry,"through entry","#68d7ff");drawMark(catalogue.route.exit,"through exit","#68d7ff");
+    mark(catalogue.route.entry,"through entry","#68d7ff");mark(catalogue.route.exit,"through exit","#68d7ff");
+  }
+  // Guarding diagonals belong to the board layer, below piece sprites.
+  for(const guard of currentGuardContext().externalGuards) {
+    const board=new Map(visible.pieces.filter(p=>p[2]!=="queensW" || p[0]!==catalogue.manifest.markers.whiteQueenStart[0] || p[1]!==catalogue.manifest.markers.whiteQueenStart[1]).map(([x,y,p])=>[`${x},${y}`,p]));
+    if(preview && !board.has(guard.from.join())) continue;
+    const ray=[...guardAttacks(guard,board,catalogue.manifest.bounds)];
+    if(ray.length) {
+      ctx.strokeStyle="#d385ff";ctx.lineWidth=3;ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(...point(guard.from));ctx.lineTo(...point(ray.at(-1).split(",").map(Number)));ctx.stroke();ctx.setLineDash([]);
+      mark(guard.from,`${guard.name} · off-screen queen`,"#d385ff");
+    }
   }
   for (const [x, y, piece] of visible.pieces) {
     if(preview?.externalGuards.some(g=>g.from[0]===x && g.from[1]===y)) continue;
@@ -387,41 +438,37 @@ function render() {
     const a=point([b.minX,b.maxY]),z=point([b.maxX,b.minY]);ctx.strokeStyle="#d385ff";ctx.lineWidth=2;
     ctx.strokeRect(a[0]-camera.scale/2,a[1]-camera.scale/2,z[0]-a[0]+camera.scale,z[1]-a[1]+camera.scale);
   }
-  for(const guard of currentGuardContext().externalGuards) {
-    const board=new Map(visible.pieces.filter(p=>p[2]!=="queensW" || p[0]!==catalogue.manifest.markers.whiteQueenStart[0] || p[1]!==catalogue.manifest.markers.whiteQueenStart[1]).map(([x,y,p])=>[`${x},${y}`,p]));
-    if(preview && !board.has(guard.from.join())) continue;
-    const ray=[...guardAttacks(guard,board,catalogue.manifest.bounds)];
-    if(ray.length) {
-      ctx.strokeStyle="#d385ff";ctx.lineWidth=3;ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(...point(guard.from));ctx.lineTo(...point(ray.at(-1).split(",").map(Number)));ctx.stroke();ctx.setLineDash([]);
-      drawMark(guard.from,`${guard.name} · off-screen queen`,"#d385ff");
-    }
-  }
   for (const k of ignoredSquares()) {
     const [x,y] = point(k.split(",").map(Number));
     ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x,y,camera.scale*.42,0,Math.PI*2); ctx.stroke();
   }
+  for(const k of ignoredBlackSquares()) {
+    const [x,y]=point(k.split(",").map(Number));
+    ctx.strokeStyle="#ff8bd1";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x,y,camera.scale*.42,0,Math.PI*2);ctx.stroke();
+  }
   if(!catalogue.generic) {
-  drawMark(catalogue.landmarks.rightPawn, "critical right", "#ffe073");
-  drawMark(catalogue.landmarks.leftPawn, "critical left", "#ffe073");
-  drawMark(catalogue.landmarks.one, "1", "#95dcf4"); drawMark(catalogue.landmarks.two, "2", "#95dcf4");
-  drawMark(catalogue.landmarks.lockClosed, "lock", "#d8aeff");
+  mark(catalogue.landmarks.rightPawn, "critical right", "#ffe073");
+  mark(catalogue.landmarks.leftPawn, "critical left", "#ffe073");
+  mark(catalogue.landmarks.one, "1", "#95dcf4"); mark(catalogue.landmarks.two, "2", "#95dcf4");
+  mark(catalogue.landmarks.lockClosed, "lock", "#d8aeff");
   }
   const next = preview ? null : author ? null : session.nextMove;
   if (next) {
     const from = point(next.from), to = point(next.to);
     ctx.strokeStyle = "#249cd9"; ctx.lineWidth = 3; ctx.setLineDash([5, 4]);
     ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke(); ctx.setLineDash([]);
-    drawMark(next.to, next.phase === "response" ? "Black response" : next.phase, "#8bdbff");
+    mark(next.to, next.phase === "response" ? "Black response" : next.phase, "#8bdbff");
   }
-  if (selected) drawMark(selected, "selected", "#91d771");
+  if (selected) mark(selected, "selected", "#91d771");
   if (preview) {
     const move=preview.current.move;
     if (move && move.kind!=="wait") {
       ctx.strokeStyle="#249cd9"; ctx.lineWidth=3;
       ctx.beginPath(); ctx.moveTo(...point(move.from)); ctx.lineTo(...point(move.to)); ctx.stroke();
-      drawMark(move.to,"last move","#8bdbff");
-    } else if (preview.node===0) drawMark(authorTarget,"sacrifice preview","#8bdbff");
+      mark(move.to,"last move","#8bdbff");
+    } else if (preview.node===0) mark(authorTarget,"sacrifice preview","#8bdbff");
   }
   if (animation) {
     const progress = Math.min(1, (performance.now() - animation.start) / 220);
@@ -429,6 +476,7 @@ function render() {
     if (progress < 1) schedule();
     else { const done = animation.done; animation = null; done(); schedule(); }
   }
+  for(const args of labels)drawMark(...args);
   drawCoordinates();
 }
 
@@ -615,10 +663,20 @@ canvas.onpointerup = async event => {
   if (!click || busy || !session || camera.scale < 9) return;
   const active = session, rect = canvas.getBoundingClientRect(), destination = square(event.clientX - rect.left, event.clientY - rect.top);
   if ($("capture-tool").value === "ignore-pawn") {
-    const identity = pawnOrigins().get(destination.join(","));
-    if (!identity) { captureStatus("Click a White pawn to toggle its ignorable status."); return; }
-    captureReview.setPawnIgnored(identity, !captureReview.ignoredPawns.has(identity));
-    threatSession = null; selected = null; await refresh(); return;
+    if(author){captureStatus("Return to the component position before changing permanent pawn markings.");return;}
+    const squareKey=destination.join(","),whiteIdentity=pawnOrigins().get(squareKey);
+    const black=whiteIdentity===undefined;
+    const identity = black ? blackPawnOrigins().get(squareKey) : whiteIdentity;
+    if (!identity) { captureStatus("Click a White or Black pawn to toggle its ignorable / expendable status."); return; }
+    const ignored=!(black?captureReview.ignoredBlackPawns:captureReview.ignoredPawns).has(identity),color=black?"B":"W";
+    let message;
+    busy=true;
+    try {
+      captureReview.setPawnIgnored(identity,ignored,color);
+      await shareComponentPawnMarks({review:captureReview,identity,ignored,color});
+    } catch(error) {message=error.message;}
+    finally {busy=false;}
+    threatSession = null; selected = null; await refresh(message); return;
   }
   if ($("capture-tool").value === "inspect") {
     if (author) { $("author-status").textContent = "Return to the original position before starting a different capture."; return; }
@@ -684,16 +742,19 @@ try {
   } catch { /* Existing browser-local work remains usable offline. */ }
   sharedGateDefaults = sharedDefaults;
   try {
-    const shared = await fetch("./data/reviews/component-reviews.json",{cache:"no-cache"});
+    const shared = await fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"});
     if (shared.ok) for (const review of parseReviewBundle(await shared.text())) sharedReviews.set(review.fingerprint,review.export());
   } catch { /* Browser-local work remains authoritative if defaults are unavailable. */ }
   const legacyRaw=storage?.getItem(`minsky-capture-review.v1.${legacyGateFingerprint}`) ?? sharedDefaults;
   const fingerprint = await reviewFingerprint(catalogue);
   captureReview = new CaptureReview(fingerprint, storage, sharedReviews.get(fingerprint) ?? await gateAnnotationDefaults(legacyRaw,catalogue));
+  captureReview.beginCampaign(REVIEW_CAMPAIGN);
   visitedReviews.set(captureReview.fingerprint,captureReview);
+  await shareComponentPawnMarks();
   populateComponentMenu();
   populateReviewCases();
   await openCase(catalogue.cases[0].id);
+  await refreshProgress();
 } catch (error) { $("review-narration").textContent = error.message; }
 
 $("capture-overlay").onchange = schedule;
@@ -712,12 +773,18 @@ $("capture-import").onchange = async event => {
     const raw=await file.text();
     if(JSON.parse(raw).format==="minsky-component-review-bundle/v1") {
       const imported=parseReviewBundle(raw); // Validate everything before changing any review.
+      for(const review of imported) review.beginCampaign(REVIEW_CAMPAIGN);
       for(const review of imported) {
         review.storage=reviewStorage; review.persist(); visitedReviews.set(review.fingerprint,review);
         if(review.fingerprint===captureReview.fingerprint) captureReview=review;
       }
-    } else captureReview.import(raw);
-    threatSession=null; await refresh();
+    } else {
+      const imported=new CaptureReview(captureReview.fingerprint);
+      imported.import(raw);imported.beginCampaign(REVIEW_CAMPAIGN);
+      imported.storage=reviewStorage;imported.persist();captureReview=imported;visitedReviews.set(imported.fingerprint,imported);
+    }
+    await shareComponentPawnMarks();
+    threatSession=null; await refresh();await refreshProgress();
   }
   catch (error) { captureStatus(error.message); }
   finally { event.target.value = ""; }
@@ -746,7 +813,7 @@ $("author-start").onclick = () => authorAction(async () => {
     throw new Error("Use the automatic preview for this conditional off-screen capture. A playable authored tree requires the actual register queen in the adjoining machine context.");
   author = await RefutationAuthor.create(session.game.store, session.game,
     session.positionOf(catalogue.manifest.markers.whiteQueenStart,"queensW"), authorTarget,
-    $("author-capturer").value.split(",").map(Number), session.item.id, pawnOrigins());
+    $("author-capturer").value.split(",").map(Number), session.item.id, pawnOrigins(),{origins:blackPawnOrigins(),ignored:ignoredBlackSquares()});
   author.tree.fixtureFingerprint=await geometryFingerprint(catalogue.geometry);
   authorSession();
 });
@@ -757,7 +824,7 @@ $("author-chain").onclick = () => authorAction(async () => {
   const before = visible(initial), after = visible(author.game);
   if (before.truncated || after.truncated) throw new Error("Cannot check a truncated fixture.");
   const board = pieces => new Map(pieces.map(([x,y,p])=>[`${x},${y}`,p]));
-  const options = pawnChainOptions(currentGuardContext(),after.pieces);
+  const options = {...pawnChainOptions(currentGuardContext(),after.pieces),ignoredBlackPawns:[...ignoredBlackSquares()]};
   options.waitingLock.closed ||= author.waitingLockClosed;
   const chain = analyzePawnChain(board(before.pieces),board(after.pieces),catalogue.manifest.bounds,ignoredSquares(),options);
   if (!["contained","pipe-handoff"].includes(chain.status)) throw new Error(`No detected continuation: ${chain.reason}`);
@@ -770,7 +837,7 @@ $("author-load").onclick = () => authorAction(async () => {
   if (!tree) throw new Error("No saved tree selected.");
   if(tree.fixtureFingerprint && tree.fixtureFingerprint!==await geometryFingerprint(catalogue.geometry)) throw new Error("Open this tree in its original route fixture; markings are shared, but exact move trees retain their setup.");
   if(catalogue.annotationFingerprint && !tree.fixtureFingerprint) throw new Error("This legacy tree has no fixture identity; use its original review fixture.");
-  const candidate = new RefutationAuthor(session.game.store,tree);
+  const candidate = authorWithCurrentPawnPolicy(tree);
   await candidate.goTo(tree.nodes.length > 1 ? 1 : 0);
   author = candidate; authorSession();
 });
@@ -817,17 +884,26 @@ $("author-response").onclick = () => authorAction(async () => {
     if (last.piece === "queensW" && currentMarks().get(last.to.join(",")) === "unsafe") throw new Error("This square is explicitly unsafe for queen capture.");
     const visible = author.game.store.visiblePieces(catalogue.manifest.bounds,author.game.removed,author.game.dynamic);
     if (visible.truncated) throw new Error("Cannot check a truncated fixture.");
-    const candidate = classifyQueenCaptures(visible.pieces,catalogue.manifest.bounds,last.to,undefined,ignoredSquares()).get(last.to.join(","))?.captures.find(c => c.safe);
+    const candidate = classifyQueenCaptures(visible.pieces,catalogue.manifest.bounds,last.to,undefined,ignoredSquares(),captureReviewOptions(currentGuardContext(),visible.pieces,ignoredBlackSquares())).get(last.to.join(","))?.captures.find(c => c.safe);
     if (!candidate) throw new Error("No recorded reply or harmless recapture. Choose a Black move to author the response; no waiting move is guessed.");
     move = { from:candidate.from,to:last.to };
   }
   const result = await author.move(move.from,move.to); if (!result.ok) throw new Error(result.message);
 });
+function authorWithCurrentPawnPolicy(tree) {
+  // A saved tree retains its setup, but cannot retain permission to use a pawn
+  // the reviewer has since made expendable. Never mutate the saved original.
+  const updated=structuredClone(tree);
+  updated.ignoredBlackPawns=tree.blackPawnOrigins
+    ? [...ignoredPawnSquares(new Map(tree.blackPawnOrigins),captureReview.ignoredBlackPawns)]
+    : [...captureReview.ignoredBlackPawns];
+  return new RefutationAuthor(session.game.store,updated);
+}
 async function linkedAuthor(link) {
   const tree = captureReview.authors.find(t => t.id === link.treeId);
   if (!tree) throw new Error("The connected tree is missing; import it or record this continuation.");
   if(tree.fixtureFingerprint && tree.fixtureFingerprint!==await geometryFingerprint(catalogue.geometry)) throw new Error("This exact-position continuation belongs to a different route fixture.");
-  const target = new RefutationAuthor(session.game.store,tree); await target.goTo(link.node); return target;
+  const target = authorWithCurrentPawnPolicy(tree); await target.goTo(link.node); return target;
 }
 $("author-connect").onclick = () => authorAction(async () => {
   const [treeId,node] = $("author-link").value.split("/");
@@ -866,16 +942,18 @@ async function switchReview(id,caseId=null) {
         defaults=previous.export();
       }
     }
-    captureReview=new CaptureReview(fingerprint,reviewStorage,defaults);
-    captureReview=visitedReviews.get(captureReview.fingerprint) ?? captureReview;
+    // Navigation changes the position, never the live component-wide markings.
+    captureReview=visitedReviews.get(fingerprint) ?? new CaptureReview(fingerprint,reviewStorage,defaults);
+    captureReview.beginCampaign(REVIEW_CAMPAIGN);
     visitedReviews.set(captureReview.fingerprint,captureReview);
+    await shareComponentPawnMarks();
     selected=null; authorTarget=null; threatSession=null; drafts.clear();
     populateReviewCases();
     $("review-notes").value=decisions.decision(session.item).notes;
     await strategyCoverage();
     $("author-start").disabled=true; $("author-capturer").replaceChildren(); focus("gate");
   } catch(error) { $("strategy-coverage").textContent=error.message; busy=false; return; }
-  busy=false; await refresh();
+  busy=false; await refresh();await refreshProgress();
 }
 $("strategy-component").onchange = () => switchReview($("strategy-component").value);
 $("strategy-guard").onchange=async()=>{
@@ -901,20 +979,19 @@ async function approveCurrent() {
   captureReview.forbidAmber(configurationKey(active.item),captureClasses);
   captureReview.phaseReviews[configurationKey(active.item)]=await phaseSignature(active.item); captureReview.persist();
   return true;
-  } finally { busy=false; await refresh(); }
+  } finally { busy=false; await refresh();await refreshProgress(); }
 }
 $("strategy-phase").onclick = approveCurrent;
 async function goToNextUnreviewed() {
   if (busy || author) return;
   if (hasUnsavedNotes()) { $("strategy-coverage").textContent="Save or clear your unsaved notes before moving to another scenario."; return; }
   busy=true; await strategyCoverage();
-  let candidate,message;
+  let candidate,message,progress;
   try {
-    candidate=await nextUnreviewed(navigationEntries,getReviewCatalogue,async cat=>{
-      const fingerprint=await reviewFingerprint(cat);
-      return visitedReviews.get(fingerprint) ?? new CaptureReview(fingerprint,null,reviewStorage?.getItem(`minsky-capture-review.v1.${fingerprint}`) ?? sharedReviews.get(fingerprint));
-    },{fingerprint:captureReview.fingerprint,configuration:configurationKey(session.item)});
-    if (!candidate) message="All currently approvable arrangements are reviewed. Pending-redesign components are skipped.";
+    candidate=await nextUnreviewed(navigationEntries,getReviewCatalogue,inventoryReview,
+      {fingerprint:captureReview.fingerprint,configuration:configurationKey(session.item)},
+      {onProgress:report=>{progress=report;showReviewProgress(report);}});
+    if (!candidate) message=progress?.blocked.length ? "Review is not complete: blocked component entries are listed above." : "All local arrangements are approved for this pass. Export all reviews to save/share the result; full-machine integration is separate.";
     else if (candidate.same) message="This is the only remaining unapproved arrangement.";
   } catch(error) { message=error.message; }
   finally { busy=false; }
@@ -948,7 +1025,7 @@ $("capture-export-all").onclick = () => {
     const raw=JSON.stringify({format:"minsky-component-review-bundle/v1",reviews:[...all.values()]},null,2);
     parseReviewBundle(raw);
     const url=URL.createObjectURL(new Blob([raw],{type:"application/json"})), a=document.createElement("a");
-    a.href=url; a.download="minsky-all-component-reviews.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+    a.href=url; a.download="minsky-component-redesign-reviews.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     captureStatus(`Exported ${all.size} component review geometries.`);
   } catch(error) { captureStatus(`Export failed: ${error.message}`); }
 };

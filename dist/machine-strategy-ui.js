@@ -10,17 +10,29 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
   let inspection=0,overlayVersion=-1,overlayLoad=null;const overlayResults=new Map();
   const dialog=$("strategy-preview"),board=$("strategy-preview-board"),ctx=board.getContext("2d");
   const alert=$("strategy-alert"),alertText=$("strategy-alert-text"),attemptedTurns=new WeakSet();
-  let alertGame=null,alertVersion=-1;
+  let alertGame=null,alertVersion=-1,alertStep=0,alertHeading="";
+  function updateAlertContext() {
+    const game=getGame();
+    if(alertGame!==game){alert.hidden=true;return;}
+    const changed=alertVersion!==game?.positionVersion;
+    $("strategy-alert-title").textContent=changed ? "Previous Black-response warning" : alertHeading;
+    $("strategy-alert-context").textContent=`Recorded at history step ${alertStep}.${changed ? " The board has since changed." : ""}`;
+  }
   function replyMessage(message,failed=false,approvalWarning=false) {
     replyStatus.textContent=message;replyStatus.classList.toggle("strategy-error",failed);
-    alert.hidden=!failed;alertText.textContent=failed ? message : "";
-    $("strategy-alert-title").textContent=approvalWarning ? "Approved strategy needs review — automatic reply stopped" : "Black cannot reply — no programmed response";
-    alertGame=getGame();alertVersion=alertGame?.positionVersion;
+    // Keep real diagnostics readable across later moves/checks until dismissed.
+    // Stale asynchronous results are filtered by respond(), not hidden later.
+    if(failed) {
+      alert.hidden=false;alertText.textContent=message;
+      alertHeading=approvalWarning ? "Approved strategy needs review — automatic reply stopped" : "Black cannot reply — no programmed response";
+      alertGame=getGame();alertVersion=alertGame?.positionVersion;alertStep=alertGame?.history.length??0;
+    }
+    updateAlertContext();
   }
   $("strategy-alert-dismiss").onclick=()=>{alert.hidden=true;};
   async function initialize(game) {
     if(source!==game) {source=game;engine=null;opponent=null;load=null;overlayLoad=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
-    load??=fetch("./data/reviews/component-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved reviews.");return r.text();}).then(raw=>{
+    load??=fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved reviews.");return r.text();}).then(raw=>{
       const result=new MachineStrategy(game.store,raw);
       if(source===game){engine=result;opponent=new ReviewedBlackOpponent(result);}return result;
     }).catch(error=>{if(source===game)load=null;throw error;});
@@ -29,7 +41,7 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
   async function initializeOverlay(game) {
     const analyzer=await initialize(game);
     // The optional display table must never hold up an opponent reply.
-    overlayLoad??=fetch("./data/reviews/capture-overlay.json",{cache:"no-cache"})
+    overlayLoad??=fetch("./data/reviews/capture-redesign-overlay.json",{cache:"no-cache"})
       .then(r=>r.ok?r.text():"null").then(JSON.parse).then(data=>analyzer.useOverlay(data)).catch(()=>{});
     await overlayLoad;return analyzer;
   }
@@ -44,17 +56,35 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
     const game=getGame();if(responding || !game || isBusy() || game.turn!=="B" || game.outcome) return;
     const ticket=++replyRequest;
     const last=game.history.at(-1);if(last)attemptedTurns.add(last);
+    const version=game.positionVersion,length=game.history.length;
+    const sameRequest=()=>getGame()===game && ticket===replyRequest;
+    const current=()=>sameRequest() && game.positionVersion===version && game.history.at(-1)===last && game.turn==="B" && !game.outcome;
+    const appliedHere=()=>sameRequest() && game.positionVersion===version+1 && game.history.length===length+1
+      && game.history[length-1]===last && game.history.at(-1)?.piece?.endsWith("B");
+    const ready=()=>{
+      if(!current())return false;
+      if(isBusy() || isPlaying()){if(last)attemptedTurns.delete(last);return false;}
+      return true;
+    };
+    let dispatched=false,reported=false;
+    const report=(...args)=>{reported=true;replyMessage(...args);};
     responding=true;$("strategy-reply").disabled=true;pause();cancel();
     replyMessage("Checking Black’s programmed response…");
     try {
       await initialize(game);
+      if(!ready())return;
       const proposal=await opponent.propose(game,getPlayback());
-      if(getGame()!==game || ticket!==replyRequest)return;
-      if(!proposal.ok){replyMessage(proposal.approvalWarning ? proposal.reason : `No programmed Black response: ${proposal.reason}`,true,proposal.approvalWarning);return;}
+      if(!ready())return;
+      if(!proposal.ok){report(proposal.approvalWarning ? proposal.reason : `No programmed Black response: ${proposal.reason}`,true,proposal.approvalWarning);return;}
+      dispatched=true;
       const result=await playResponse(game,opponent,proposal);
-      replyMessage(result.ok ? result.message : `No programmed Black response: ${result.message}`,!result.ok);
-    } catch(error) {if(getGame()===game && ticket===replyRequest)replyMessage(`No programmed Black response: ${error.message}`,true);}
-    finally {responding=false;$("strategy-reply").disabled=false;viewKey="";render();}
+      if(result.cancelled){if(current() && last)attemptedTurns.delete(last);return;}
+      if(result.ok ? appliedHere() : current())report(result.ok ? result.message : `No programmed Black response: ${result.message}`,!result.ok);
+    } catch(error) {if(current() || (dispatched && appliedHere()))report(`No programmed Black response: ${error.message}`,true);}
+    finally {
+      if(sameRequest() && !reported)replyMessage("Reply check cancelled; the position changed or playback took over.");
+      responding=false;$("strategy-reply").disabled=false;viewKey="";render();
+    }
   }
   $("strategy-reply").onclick=respond;
   function drawPreview() {
@@ -100,6 +130,13 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
     get busy(){return responding;},
     get previewOpen(){return dialog.open;},
     cancel,
+    afterUndo() {
+      // Undo exposes an earlier White turn even if Black's removed move came
+      // from playback/manual play, rather than from this auto-reply control.
+      replyRequest++;
+      const last=getGame()?.history.at(-1);if(last)attemptedTurns.add(last);
+      cancel();
+    },
     async afterWhiteMove(){if(auto.checked) await respond();},
     inspect(point) {
       if(!inspect.checked)return false;
@@ -123,14 +160,16 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
     },
     frame(bounds,scale,context,toScreen) {
       const game=getGame();if(!game)return;
-      if(alertGame!==game || alertVersion!==game.positionVersion)alert.hidden=true;
+      updateAlertContext();
       // Playback already supplies Black's turns during Play/State jumps. After
       // a single-step White move, or a manual move, respond when it releases
       // the board. Do not replay a Black move immediately after the user Undoes it.
       const last=game.history.at(-1);
       if(auto.checked && last?.piece?.endsWith("W") && game.turn==="B" && !game.outcome && !responding && !isBusy() && !isPlaying() && !attemptedTurns.has(last)) {
         attemptedTurns.add(last);
-        queueMicrotask(()=>{if(auto.checked && getGame()===game && game.history.at(-1)===last)respond();});
+        const ticket=replyRequest,version=game.positionVersion;
+        queueMicrotask(()=>{if(auto.checked && ticket===replyRequest && getGame()===game
+          && game.positionVersion===version && game.history.at(-1)===last)respond();});
       }
       if(source!==game){if(!toggle.checked)return;cancel();source=null;initialize(game).then(render).catch(e=>{status.textContent=e.message;});return;}
       if(stamp===game.positionVersion && toggle.checked && scale>=8) {
@@ -154,16 +193,27 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
           const analyzer=await initializeOverlay(game);if(!isCurrent())return;
           const placements=await analyzer.placements(bounds);if(!isCurrent())return;
           status.textContent="Checking nearby reviewed arrangements…";
-          let matched=0;
-          for(const placement of placements.slice(0,6)) {
+          const inView=k=>{const [x,y]=k.split(",").map(Number);return x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY;};
+          // The reuse cache is bounded; the current viewport is not limited to
+          // its first six components (or its first 64 cached results).
+          const visibleGreen=new Map([...green].filter(([k])=>inView(k)));
+          let matched=0,checked=0;
+          for(const placement of placements) {
+            if(!isCurrent())return;
             const key=JSON.stringify([placement.source,placement.origin,placement.repeat]);
             const result=overlayResults.has(key) ? overlayResults.get(key) : await analyzer.analyze(game,placement,{isCurrent,overlay:true});if(!isCurrent())return;
             overlayResults.set(key,result);
             if(overlayResults.size>64)overlayResults.delete(overlayResults.keys().next().value);
             if(result)matched++;
-            green=new Map([...overlayResults.values()].flatMap(r=>r?[...r.green]:[]));stamp=version;render();
+            for(const [k,square] of result?.green??[])if(inView(k))visibleGreen.set(k,square);
+            green=visibleGreen;stamp=version;render();checked++;
+            if(checked%6===0 && checked<placements.length) {
+              status.textContent=`${green.size} approved capture squares · checking component ${checked} of ${placements.length}…`;
+              // Even cache hits must yield so a move/pan can cancel this pass.
+              await new Promise(resolve=>setTimeout(resolve,0));
+            }
           }
-          status.textContent=`${green.size} approved capture squares · ${matched} matched arrangements${placements.length>6 ? " · zoom closer for more" : ""}. Click with Inspect enabled for the local refutation. External waits/handoffs are labelled in the preview.`;
+          status.textContent=`${green.size} approved capture squares · ${matched} matched arrangements. Click with Inspect enabled for the local refutation. External waits/handoffs are labelled in the preview.`;
           render();
         } catch(error){if(isCurrent())status.textContent=`Review overlay: ${error.message}`;}
       },30);

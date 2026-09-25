@@ -54,6 +54,26 @@ test("50-move gate demos use the actual START setup and a one-square outside paw
   }
 });
 
+test("START is exactly the ordinary clock gate partway through its line and plays the identical suffix",async()=>{
+  const ordinary=await createGateDemo(templates,componentLineBindings.find(b=>b.id==="fifty-gate"));
+  const start=await createGateDemo(templates,componentLineBindings.find(b=>b.id==="fifty-start"));
+  for(let i=0;i<4;i++)assert.equal((await ordinary.playback.next()).ok,true);
+  const bounds=start.playback.instance.line.bounds;
+  async function board(game) {
+    await game.store.ensureBounds(bounds);
+    return game.store.visiblePieces(bounds,game.removed,game.dynamic,30000).pieces.map(p=>p.join()).sort();
+  }
+  assert.deepEqual(await board(start.game),await board(ordinary.game));
+  while(!start.playback.complete) {
+    const a=start.playback.choices[0],b=ordinary.playback.choices[0];
+    assert.deepEqual([a.piece,a.from,a.to],[b.piece,b.from,b.to]);
+    assert.equal((await start.playback.next()).ok,true);
+    assert.equal((await ordinary.playback.next()).ok,true);
+    assert.deepEqual(await board(start.game),await board(ordinary.game));
+  }
+  assert.equal(ordinary.playback.complete,true);
+});
+
 test("clock-enabled INC starts inside its 50 gate, joins transitions, revisits START normally, and keeps playing",async()=>{
   const game=await builtGame("Simple INC"), before=game.snapshot();
   const playback=await MachinePlayback.attach(game);

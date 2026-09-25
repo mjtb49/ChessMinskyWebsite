@@ -1,20 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {MachineStrategy,ReviewedBlackOpponent} from "../dist/machine-strategy.js";
+import {MachineStrategy,ReviewedBlackOpponent,fiftyDefenses} from "../dist/machine-strategy.js";
 import {createCustomPosition} from "../dist/custom-position.js";
 import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {MachinePlayback,clockPawnPosition} from "../dist/machine-line.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
-import {configurationKey,reviewFingerprint} from "../dist/review-configurations.js";
+import {configurationKey} from "../dist/review-configurations.js";
 import {classifyQueenCaptures} from "../dist/capture-review.js";
 import {CapturePreview} from "../dist/capture-preview.js";
 import {captureOverlayKey,CAPTURE_OVERLAY_FORMAT,compactCaptureClasses} from "../dist/capture-overlay-cache.js";
 import {leakSquares,bishopThreatRules,mainLineDefenseRules} from "../dist/main-line-defense.js";
 import {registerWaitCandidates} from "../dist/register-wait.js";
 import {blackInputReservedOffsets,blackInputBlockedOffsets} from "../dist/instruction-lines.js";
-const raw=await readFile(new URL("../dist/data/reviews/component-reviews.json",import.meta.url),"utf8");
+const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const pieces=JSON.parse(await readFile(new URL("../dist/data/builder-pieces.json",import.meta.url)));
 async function fixture(name="Simple INC",fiftyMoveRule=true,withHalt=false,registerValue=0) {
   const definition=JSON.parse(await readFile(new URL(`../data/machines/${name}.json`,import.meta.url)));
@@ -27,6 +27,20 @@ async function fixture(name="Simple INC",fiftyMoveRule=true,withHalt=false,regis
   return {game,playback,strategy,opponent};
 }
 const around=p=>({minX:p[0]-22,maxX:p[0]+22,minY:p[1]-22,maxY:p[1]+22});
+
+test("without HALT, an immediate 50-move draw uses a legal same-value R1 wait before lock or guard policy",async()=>{
+  const {game,opponent}=await fixture("Simple INC",true,false,17);
+  game.turn="B";game.halfmoves=99;
+  const initial=machineSnapshot(game.store.manifest,game.history);
+  opponent.guarded=async()=>{throw Error("A terminal draw needs no later defense");};
+  opponent.nextLock=async()=>{throw Error("A terminal draw needs no lock selection");};
+  const reply=await opponent.propose(game,{prepare(){throw Error("A terminal draw precedes playback");}});
+  assert.equal(reply.ok,true,reply.reason);assert.deepEqual(reply.from,initial.positions[1]);
+  assert.match(reply.reason,/draw immediately/);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.deepEqual(game.outcome,{result:"draw",reason:"fifty-move"});
+  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).registers,initial.registers);
+});
 
 test("without HALT, close the lock then shuttle R1 between valid same-value residues, including Undo",async()=>{
   const {game,playback,opponent}=await fixture("Simple INC",true,false,17);
@@ -125,33 +139,6 @@ test("the real clock pawn is a White pass: close the lock, then wait; Undo prese
   }
 });
 
-test("a completed real queen-sacrifice refutation keeps replying to clock and king passes",async()=>{
-  const {game,playback,opponent}=await fixture("Four state machine",true);
-  assert.equal((await game.move([506,83],[506,104])).ok,true);
-  const capture=await opponent.propose(game,playback);assert.equal(capture.ok,true,capture.reason);
-  assert.equal((await opponent.play(game,capture)).ok,true);
-  assert.equal(game.history.at(-1).captured,"queensW");
-  assert.deepEqual(opponent.certificates.at(-1).preview.nodes[1].children,[]);
-  for(let n=0;n<4;n++) {
-    let from,to;
-    if(n%2===0) {from=clockPawnPosition(game.store.manifest,game.history);to=[from[0],from[1]+1];}
-    else {
-      from=game.store.manifest.kings.white[0];
-      for(const move of game.history)if(move.piece==="kingsW" && move.from.join()===from.join())from=move.to;
-      const start=game.store.manifest.kings.white[0];
-      to=from.join()===start.join()?[start[0],start[1]+1]:start;
-    }
-    assert.equal((await game.move(from,to)).ok,true);
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-    assert.match(reply.reason,/refutation is complete/);
-    assert.match(reply.reason,n===0?/Close.*bishop lock/:/wait with the black king/);
-    assert.equal((await opponent.play(game,reply)).ok,true);
-    game.undo();
-    const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);
-    assert.equal((await opponent.play(game,again)).ok,true);
-  }
-});
-
 test("a quiet enclosed White king move is a pass while the state queen is still alive",async()=>{
   const {game,playback,opponent}=await fixture("Four state machine",true);
   const start=game.store.manifest.kings.white[0];
@@ -228,128 +215,6 @@ test("ignorable identity survives departure and captures, but never transfers to
   cat.annotationFingerprint="changed";assert.equal(await ignored(),false,"A marking does not migrate onto different template geometry");
 });
 
-test("INC 151,145 to 151,146 remains ignorable after the queen captures its blocker and moves away",async()=>{
-  const {game,playback,opponent,strategy}=await fixture();
-  for(const [from,to] of [[[154,104],[154,146]],[[154,146],[151,146]],[[151,146],[154,146]]]) {
-    assert.equal((await game.move(from,to)).ok,true);
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-    assert.equal((await opponent.play(game,reply)).ok,true);
-  }
-  assert.equal(await game.pieceAt(151,146),null);
-  const placement=(await strategy.placements({minX:151,maxX:151,minY:145,maxY:145}))[0];
-  assert.equal(await strategy.context(game,placement),null,"Removing the blocker changes the capture-review arrangement");
-  assert.equal(await strategy.isIgnorablePawn(game,[151,145]),true,"The individual pawn still has its permanent annotation");
-  assert.equal((await game.move([151,145],[151,146])).ok,true);
-  assert.equal(await opponent.harmlessWhiteMove(game),true);
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/wait with R1/);
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  assert.equal(await strategy.isIgnorablePawn(game,[151,146]),true);
-  game.undo();game.undo();playback.sync();
-  assert.equal(await strategy.isIgnorablePawn(game,[151,145]),true);
-  assert.equal((await game.move([151,145],[151,146])).ok,true);
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-});
-
-test("INC pairing survives an earlier harmless capture, a different queen approach, and Undo",async()=>{
-  const {game,playback,opponent,strategy}=await fixture();
-  for(const [from,to,blackFrom,blackTo] of [
-    [[154,104],[154,146],[155,124],[154,123]],
-    [[154,146],[151,146],[-141,-1028],[-144,-1031]],
-  ]) {
-    assert.equal((await game.move(from,to)).ok,true);
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-    assert.deepEqual(reply.from,blackFrom);assert.deepEqual(reply.to,blackTo);
-    assert.equal((await opponent.play(game,reply)).ok,true);
-  }
-  assert.equal((await game.move([151,146],[153,146])).ok,true);
-  const before=game.snapshot(),reply=await opponent.propose(game,playback);
-  const placement=(await strategy.placements({minX:151,maxX:151,minY:144,maxY:144}))[0];
-  assert.equal(await strategy.context(game,placement),null,"The full sacrifice snapshot no longer matches");
-  assert.ok(await strategy.at(game,[151,144]),"The approved policy is reusable despite the changed snapshot");
-  assert.equal(await opponent.pawnGuarded(game,[151,144]),true,"Its designated bishop nevertheless still guards it");
-  assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/wait with R1/);
-  assert.deepEqual(reply.from,[-144,-1031]);assert.deepEqual(reply.to,[-141,-1028]);
-  assert.deepEqual(game.snapshot(),before);assert.equal((await opponent.play(game,reply)).ok,true);
-  game.undo();const again=await opponent.propose(game,playback);
-  assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-  // Binding caches describe the construction, not live guard availability.
-  game.dynamic.set("150,145","pawnsW");game.invalidateRays([150,145],[150,145]);
-  assert.equal(await opponent.pawnGuarded(game,[151,144]),false,"A blocked designated bishop is not a defense");
-  game.dynamic.delete("150,145");game.invalidateRays([150,145],[150,145]);
-  game.removed.add("148,147");game.invalidateRays([148,147],[148,147]);
-  assert.equal(await opponent.pawnGuarded(game,[151,144]),false,"A missing bishop is not a defense");
-  assert.ok((await opponent.criticalThreats(game,[153,146])).some(p=>p.join()==="151,144"));
-  assert.equal((await opponent.propose(game,playback)).ok,false);
-});
-
-for(const pawnSteps of [0,1,2])test(`INC accepts the approved 153,142 sacrifice after an earlier capture and ${pawnSteps} ignorable-pawn advances`,async()=>{
-  const {game,playback,opponent,strategy}=await fixture();
-  const moves=[[[154,104],[154,130]],[[154,130],[154,146]],[[154,146],[151,146]],[[151,146],[153,146]],
-    ...Array.from({length:pawnSteps},(_,n)=>[[151,145+n],[151,146+n]])];
-  for(const [from,to] of moves) {
-    assert.equal((await game.move(from,to)).ok,true);
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-    assert.match(reply.reason,game.history.length===1?/Close the next bishop lock/:/wait with R1/);
-    assert.equal((await opponent.play(game,reply)).ok,true);
-  }
-  assert.equal((await game.move([153,146],[153,142])).ok,true);
-  const square=await strategy.at(game,[153,142]);assert.ok(square?.context.policy);
-  assert.ok(square.captures.some(c=>c.worldFrom.join()==="152,143"));
-  const before=game.snapshot(),reply=await opponent.propose(game,playback);
-  assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/Accept the queen sacrifice/);
-  assert.deepEqual(reply.from,[152,143]);assert.deepEqual(reply.to,[153,142]);assert.deepEqual(game.snapshot(),before);
-  assert.equal((await opponent.play(game,reply)).ok,true);assert.equal(game.history.at(-1).captured,"queensW");
-  game.undo();
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-  // Policy reuse is not permission to execute an illegal recorded move.
-  game.dynamic.set("152,143","pawnsW");game.invalidateRays([152,143],[152,143]);
-  assert.equal(await opponent.verifyCertificate(game,reply.startCertificate.preview,reply.startCertificate.context,playback,()=>true),false);
-  assert.match(opponent.verificationIssue,/recorded pieces/);
-  game.dynamic.delete("152,143");game.invalidateRays([152,143],[152,143]);
-  const review=square.context.review,id=configurationKey(square.context.item),signature=review.phaseReviews[id];
-  delete review.phaseReviews[id];
-  assert.equal(Boolean(await strategy.at(game,[153,142])),false,"An unsigned policy still cannot be used");
-  review.phaseReviews[id]=signature;
-  review.marks.set(square.target.join(),"unsafe");
-  assert.equal(Boolean(await strategy.at(game,[153,142])),false,"An explicitly forbidden capture remains forbidden");
-});
-
-for(const advancePawn of [false,true])test(`clock-gate bishop sacrifice keeps its approved policy after an earlier pawn capture (pawn advanced: ${advancePawn})`,async()=>{
-  const {game,playback,opponent,strategy}=await fixture();
-  const moves=[[[154,104],[172,104]],[[172,104],[165,104]],[[165,104],[165,103]],[[165,103],[166,104]],
-    ...(advancePawn?[[[165,102],[165,103]]]:[])];
-  for(const [from,to] of moves) {
-    assert.equal((await game.move(from,to)).ok,true);
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-    if(game.history.length===1){assert.deepEqual(reply.from,[158,100]);assert.deepEqual(reply.to,[162,104]);}
-    else if(game.history.length===3){assert.deepEqual(reply.from,[155,68]);assert.deepEqual(reply.to,[154,67]);}
-    else assert.match(reply.reason,/wait with R1/);
-    assert.equal((await opponent.play(game,reply)).ok,true);
-  }
-  assert.equal((await game.move([166,104],[162,104])).ok,true);
-  assert.equal(game.history.at(-1).captured,"bishopsB");
-  const before=game.snapshot(),square=await strategy.at(game,[162,104]);
-  assert.ok(square?.context.policy,"Use the signed pre-sacrifice bishop configuration despite earlier harmless changes");
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.match(reply.reason,/Accept the queen sacrifice/);
-  assert.deepEqual(reply.from,[163,105]);assert.deepEqual(reply.to,[162,104]);
-  assert.deepEqual(game.snapshot(),before);
-  assert.equal((await opponent.play(game,reply)).ok,true);assert.equal(game.history.at(-1).captured,"queensW");
-  game.undo();
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-  // Only the bishop captured by THIS sacrifice is exempt from matching.
-  assert.equal(await game.pieceAt(180,96),"bishopsB");
-  game.removed.add("180,96");game.invalidateRays([180,96],[180,96]);
-  assert.equal(Boolean(await strategy.at(game,[162,104])),false,"A different missing bishop does not inherit the exception");
-  game.removed.delete("180,96");game.invalidateRays([180,96],[180,96]);
-  const restored=await opponent.propose(game,playback);assert.equal(restored.ok,true,restored.reason);
-  assert.equal((await opponent.play(game,restored)).ok,true);
-  const pawnFrom=[165,advancePawn?103:102],pawnTo=[165,pawnFrom[1]+1];
-  assert.equal((await game.move(pawnFrom,pawnTo)).ok,true);
-  const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);
-  assert.match(wait.reason,/refutation is complete/);assert.match(wait.reason,/wait with R1/);
-});
-
 test("an ignorable pawn's discovered queen attack gets the paired defense, not a wait",async()=>{
   const bounds={minX:0,minY:0,maxX:8,maxY:8};
   const pieces=[[0,2,"queensW"],[2,2,"pawnsW"],[4,2,"pawnsB"],[6,2,"bishopsB"]];
@@ -380,97 +245,12 @@ test("an ignorable pawn's discovered queen attack gets the paired defense, not a
   assert.equal(await opponent.pawnGuarded(game,[4,2]),true);
 });
 
-for(const fifty of [false,true])test(`four-state 488,-706 to 489,-707 keeps its guard and closes the lock (50-move rule ${fifty})`,async()=>{
-  const {game,playback,opponent,strategy}=await fixture("Four state machine",fifty);
-  for(let n=0;n<400;n++) {
-    if(game.turn==="W" && machineSnapshot(game.store.manifest,game.history).positions[0]?.join()==="488,-706")break;
-    const r=await playback.next(null,playback.needsInput?3:null);assert.equal(r.ok,true,r.message);
-  }
-  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).positions[0],[488,-706]);
-  assert.equal((await game.move([488,-706],[489,-707])).ok,true);
-  assert.equal(await game.pieceAt(498,-706),"bishopsB");
-  const originalAt=strategy.at.bind(strategy);
-  strategy.at=(g,p,options)=>{
-    assert.notEqual(p.join(),"495,-707","Do not require a new defense for a pawn absent from the main line");
-    return originalAt(g,p,options);
-  };
-  const before=game.snapshot();
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.match(reply.reason,/Close.*bishop lock/);assert.deepEqual(game.snapshot(),before);
-  const critical=await opponent.criticalThreats(game,[489,-707]);
-  assert.ok(critical.some(p=>p.join()==="493,-711"));assert.ok(!critical.some(p=>p.join()==="495,-707"));
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  assert.equal(await game.pieceAt(498,-706),"bishopsB","Leave the important pawn's bishop in place");
-  assert.equal((await game.move([489,-707],[488,-706])).ok,true);
-  const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);assert.match(wait.reason,/wait with the black king/);
-  game.undo();game.undo();
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-  game.dynamic.delete("498,-706");game.removed.add("498,-706");game.invalidateRays([498,-706],[498,-706]);
-  assert.ok((await opponent.criticalThreats(game,[489,-707])).some(p=>p.join()==="493,-711"),"A missing defender cannot make its critical pawn disappear from the rule");
-  assert.equal(await opponent.guarded(game),false);
-  assert.equal((await opponent.propose(game,playback)).ok,false,"Do not wait with the actual critical pawn undefended");
-});
-
 test("single-square capture checks stay single-square when an external register guard is added",()=>{
   const pieces=[[2,2,"queensW"]],bounds={minX:0,minY:0,maxX:4,maxY:4};
   const guard={name:"test",from:[-1,2],direction:[1,0]},options={externalGuards:[guard]};
   const full=classifyQueenCaptures(pieces,bounds,[2,2],new Map(),new Set(),options);
   const single=classifyQueenCaptures(pieces,bounds,[2,2],new Map(),new Set(),options,{target:"2,2"});
   assert.ok(full.size>1);assert.equal(single.size,1);assert.deepEqual(single.get("2,2"),full.get("2,2"));
-});
-
-test("INC deviation up the return pipe still receives the required critical-pawn defense after lock closure",async()=>{
-  const {game,playback,opponent}=await fixture("Simple INC",true);
-  opponent.strategy.bishopDestinations=()=>assert.fail("Do not enumerate reviewed bishop destinations to find a defense");
-  assert.equal(game.store.manifest.kings.black.length,0,"A bishop defense must not require a waiting king");
-  for(let n=0;n<200;n++) {
-    if(game.turn==="W" && machineSnapshot(game.store.manifest,game.history).positions[0]?.join()==="96,-986")break;
-    const result=await playback.next();assert.equal(result.ok,true,result.message);
-  }
-  assert.equal((await game.move([96,-986],[96,-935])).ok,true);
-  const lock=await opponent.propose(game,playback);assert.equal(lock.ok,true,lock.reason);
-  assert.deepEqual(lock.from,[23,98]);assert.deepEqual(lock.to,[22,97]);
-  assert.equal((await opponent.play(game,lock)).ok,true);
-  assert.equal((await game.move([96,-935],[96,-402])).ok,true);
-  const before=game.snapshot(),originalPlacements=opponent.strategy.placements.bind(opponent.strategy),queries=[];
-  opponent.strategy.placements=async bounds=>{queries.push(bounds);return originalPlacements(bounds);};
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.deepEqual(game.snapshot(),before,"Choosing a defense does not mutate the live position");
-  assert.deepEqual(reply.from,[104,-402]);assert.deepEqual(reply.to,[100,-406]);
-  assert.ok(queries.every(b=>b.maxX-b.minX<=4 && b.maxY-b.minY<=4),"Query only the queen/threat squares, not an area full of wall quanta");
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  assert.equal(await opponent.guarded(game),true);
-  assert.equal(await game.pieceAt(99,-405),"pawnsB");
-  const square=await opponent.strategy.at(game,[99,-405]);
-  assert.ok(square?.captures.some(c=>c.worldFrom.join()==="100,-406"),"The threatened pawn has its approved bishop recapture");
-  game.undo();
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);
-  assert.deepEqual(again.from,reply.from);assert.deepEqual(again.to,reply.to);
-  for(const entry of opponent.strategy.entriesFor("Misc/INC State Middle.txt")) {
-    const cat=await opponent.strategy.catalogue(entry),review=opponent.strategy.reviews.get(await reviewFingerprint(cat));
-    for(const config of cat.configurations)if(config.bishops.includes("100,17"))delete review.phaseReviews[config.id];
-  }
-  const independent=await opponent.propose(game,playback);
-  assert.equal(independent.ok,true,"The authored guard pairing is independent of sacrifice-tree sign-off");
-  assert.deepEqual(independent.from,reply.from);assert.deepEqual(independent.to,reply.to);
-  assert.equal(await opponent.strategy.at(game,[99,-405]),null,"This does not grant an unsigned sacrifice approval");
-  assert.deepEqual(game.snapshot(),before);
-});
-
-test("an opened ordinary gate is closed before using a lock/king waiting tempo",async()=>{
-  const {game,playback,opponent}=await fixture("Simple INC",true);
-  for(let n=0;n<200;n++) {
-    if(game.turn==="W" && machineSnapshot(game.store.manifest,game.history).positions[0]?.join()==="96,-986")break;
-    assert.equal((await playback.next()).ok,true);
-  }
-  await game.move([96,-986],[96,-935]);await opponent.play(game,await opponent.propose(game,playback));
-  await game.move([96,-935],[96,-402]);await opponent.play(game,await opponent.propose(game,playback));
-  // This square attacks the harmless bishop-confining pawn (99,-403),
-  // not the critical pawn (99,-405): draft pp.16-17.
-  assert.equal((await game.move([96,-402],[96,-403])).ok,true);
-  const reply=await opponent.propose(game,playback);
-  assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/ordinary bishop gate/);
-  assert.deepEqual(reply.from,[100,-406]);assert.deepEqual(reply.to,[104,-402]);
 });
 
 test("authored register tempos dispatch directly, including JZDEC's preparatory guards and BLACK's input prompt",async()=>{
@@ -597,7 +377,7 @@ test("compiled overlay equals full classification, survives quiet queen moves, a
 });
 
 test("packaged overlay covers real clock-gate, JZDEC and BLACK-input arrangements without online searches",async()=>{
-  const cache=JSON.parse(await readFile(new URL("../dist/data/reviews/capture-overlay.json",import.meta.url),"utf8"));
+  const cache=JSON.parse(await readFile(new URL("../dist/data/reviews/capture-redesign-overlay.json",import.meta.url),"utf8"));
   assert.equal(cache.format,CAPTURE_OVERLAY_FORMAT);assert.ok(Object.keys(cache.entries).length>=130);
   const Worker=globalThis.Worker,checked=new Set();
   globalThis.Worker=class {constructor(){assert.fail("A packaged, unchanged arrangement must not start a search worker");}};
@@ -623,46 +403,6 @@ test("packaged overlay covers real clock-gate, JZDEC and BLACK-input arrangement
     }
     assert.ok(checked.size>=15,"Exercise bishop arrangements and both real guard availability variants");
   } finally {if(Worker===undefined)delete globalThis.Worker;else globalThis.Worker=Worker;}
-});
-
-test("four-state BLACK input quiet deviation 756,-72 to 756,-86 closes the next lock, then waits",async()=>{
-  const {game,playback,opponent}=await fixture("Four state machine",false);
-  for(let n=0;n<400;n++) {
-    if(game.turn==="W" && machineSnapshot(game.store.manifest,game.history).positions[0]?.join()==="756,-72")break;
-    const result=await playback.next(null,playback.needsInput?3:null);assert.equal(result.ok,true,result.message);
-  }
-  const entry=game.snapshot(),prefix=[...game.history];
-  assert.equal((await game.move([756,-72],[756,-86])).ok,true);await playback.prepare();assert.ok(playback.paused);
-  const before=game.snapshot(),registers=machineSnapshot(game.store.manifest,game.history).positions.slice(1);
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.deepEqual(game.snapshot(),before,"Looking past input must not execute any hypothetical moves");
-  assert.match(reply.reason,/Close.*bishop lock/);
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  assert.equal(await game.pieceAt(...reply.to),"bishopsB");
-  assert.equal((await game.move([756,-86],[756,-85])).ok,true);
-  const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);assert.match(wait.reason,/wait with the black king/);
-  assert.equal((await opponent.play(game,wait)).ok,true);
-  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).positions.slice(1),registers,"No Black input value was chosen");
-  game.undo();game.undo();game.undo();
-  const replay=await opponent.propose(game,playback);assert.equal(replay.ok,true,replay.reason);
-  assert.deepEqual(replay.from,reply.from);assert.deepEqual(replay.to,reply.to);
-  // Independent checked main-line runs confirm the first physical lock is the
-  // same for different numerical choices, rather than sampling one for lookup.
-  for(const value of [0,17,1_000_000]) {
-    const control=new SparseGame(game.store);control.restore(structuredClone(entry));control.history=[...prefix];
-    const line=await MachinePlayback.attach(control);
-    let first=null;
-    for(let n=0;n<200 && !first;n++) {
-      const result=await line.next(null,line.needsInput?value:null);assert.equal(result.ok,true,result.message);
-      const move=control.history.at(-1);
-      if(move.piece!=="queensW" || move.from[0]!==move.to[0])continue;
-      first=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt"
-        && p[1]+4===move.from[0] && (p[2]+8-move.from[1])*Math.sign(move.to[1]-move.from[1])>0
-        && (move.to[1]-p[2]-8)*Math.sign(move.to[1]-move.from[1])>=0)
-        .sort((a,b)=>Math.abs(a[2]+8-move.from[1])-Math.abs(b[2]+8-move.from[1]))[0];
-    }
-    assert.ok(first);assert.deepEqual(reply.from,[first[1]+5,first[2]+9]);assert.deepEqual(reply.to,[first[1]+4,first[2]+8]);
-  }
 });
 
 async function pipeFixture(dx,length=1_000_000_000,crossing=false) {
@@ -776,18 +516,25 @@ test("full-machine start and changed bishops match signed reviews without modify
   }
 });
 
-test("unapproved, changed and pending-redesign components fail closed; cancelled analysis yields nothing",async()=>{
+test("missing approvals and changed exact layouts fail closed; current entrances are approved",async()=>{
   const {game,strategy}=await fixture(),q=game.store.manifest.markers.whiteQueenStart;
   const p=(await strategy.placements(around(q))).find(p=>p.source.includes("50-Move-Rule Gate-START"));
   const c=await strategy.context(game,p);assert.ok(c);
   assert.equal(await strategy.analyze(game,p,{isCurrent:()=>false}),null);
   const review=c.review,id=configurationKey(c.item),signature=review.phaseReviews[id];
-  delete review.phaseReviews[id];assert.equal(await strategy.context(game,p),null);
-  review.phaseReviews[id]=signature;
+  delete review.phaseReviews[id];
+  const equivalent=await strategy.context(game,p);assert.ok(equivalent,"The equivalent ordinary gate has its own signed approval");
+  const otherId=configurationKey(equivalent.item),otherSignature=equivalent.review.phaseReviews[otherId];
+  delete equivalent.review.phaseReviews[otherId];assert.ok(!await strategy.context(game,p),"Without either signature the policy remains unapproved");
+  review.phaseReviews[id]=signature;equivalent.review.phaseReviews[otherId]=otherSignature;
   const pawn=c.pieces.find(p=>p[2]==="pawnsB");game.removed.add(c.world(pawn).join());
   assert.equal(await strategy.context(game,p),null);
   const departure=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source.includes("Transition Entrance"));
-  if(departure) assert.equal(await strategy.context(game,{part:[0,...departure.slice(0,3)],origin:departure.slice(1,3),source:game.store.templates[departure[0]].source}),null);
+  assert.ok(departure);
+  const entrance={part:[0,...departure.slice(0,3)],origin:departure.slice(1,3),source:game.store.templates[departure[0]].source};
+  const approved=await strategy.context(game,entrance);assert.ok(approved,"The redesigned entrance now has a signed review");
+  delete approved.review.phaseReviews[configurationKey(approved.item)];
+  assert.equal(await strategy.context(game,entrance),null,"Revoking the entrance's signature still rejects it");
 });
 
 test("a real White deviation is captured legally; stale proposals and Undo never reuse a reply",async()=>{
@@ -811,42 +558,30 @@ test("a real White deviation is captured legally; stale proposals and Undo never
   assert.equal((await opponent.propose(game,playback)).ok,false);
 });
 
-test("four-state 330,95 to 360,125 executes the approved capture, lazy pipe and receiving component",async()=>{
-  const {game,playback,strategy,opponent}=await fixture("Four state machine",false);
-  for(let n=0;n<150;n++) {
-    if(game.turn==="W" && machineSnapshot(game.store.manifest,game.history).positions[0].join()==="330,95")break;
-    const result=await playback.next();assert.equal(result.ok,true,result.message);
-  }
-  assert.equal((await game.move([330,95],[360,125])).ok,true);await playback.prepare();assert.ok(playback.paused);
-  const before=game.snapshot(),history=[...game.history];
-  const square=await strategy.at(game,[360,125]);
-  const capture=square?.captures.find(c=>c.worldFrom.join()==="359,126");
-  assert.ok(capture,"The author's existing pipe policy already approves the pawn capture");
-  assert.equal(capture.chain.status,"pipe-handoff");
-  const guarded=opponent.guarded;
-  opponent.guarded=async()=>{assert.fail("An approved capture must not fall through to unrelated pawn-defense checks");};
-  const response=await opponent.propose(game,playback);
-  assert.equal(response.ok,true,response.reason);
-  opponent.guarded=guarded;
-  assert.deepEqual(response.from,[359,126]);assert.deepEqual(response.to,[360,125]);
-  assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
-  assert.equal((await opponent.play(game,response)).ok,true);
-  let certificate=opponent.certificates.at(-1),node=certificate.preview.nodes[1],plies=0,receivers=0,contained=false;
-  for(;plies<800;plies++) {
-    const child=node.children.map(id=>certificate.preview.nodes[id]).find(n=>n.move.piece==="pawnsW");
-    const move=child?.move ?? node.handoff;
-    if(!move){contained=true;break;}
-    const result=await game.move(certificate.context.world(move.from),certificate.context.world(move.to));
-    assert.equal(result.ok,true,result.message);
-    if(child && !child.children.length && !child.handoff){contained=true;break;}
-    const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,`${game.history.at(-1).to}: ${reply.reason}`);
-    if(reply.reason.includes("through Transitions/"))receivers++;
-    assert.equal((await opponent.play(game,reply)).ok,true);
-    certificate=opponent.certificates.at(-1);node=certificate.preview.nodes[reply.node??1];
-  }
-  assert.ok(plies>33,"The chain continues beyond the finite review window");
-  assert.ok(receivers>0,"The chain enters a real receiving component");
-  assert.ok(contained,"The complete chain terminates, rather than stopping at another handoff");
+test("START reuses an ordinary gate's signed arrangement missing from its initial playback tail",async()=>{
+  const {game,playback,strategy}=await fixture(),instance=playback.active.instance;
+  const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.endsWith("Gate-START.txt"));
+  const initial=await strategy.context(game,p);assert.equal(initial.cat.bindingId,"fifty-start");
+  const q=instance.square("1");assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);
+  assert.equal((await game.move(instance.square("gamma"),instance.square("delta"))).ok,true);
+  // Alpha + delta + zeta occurs on the ordinary line before the pawn reset,
+  // but never in START's shortened first-traversal catalogue.
+  const context=await strategy.context(game,p);assert.ok(context);assert.equal(context.cat.bindingId,"fifty-gate");
+  assert.equal(context.approvedPolicy,true);
+  const analysis=await strategy.analyze(game,p);assert.ok(analysis?.green.size>0,"Existing signed captures remain available in START");
+  const id=configurationKey(context.item),signature=context.review.phaseReviews[id];
+  delete context.review.phaseReviews[id];assert.ok(!await strategy.context(game,p),"Equivalence cannot invent a missing approval");
+  context.review.phaseReviews[id]=signature;
+  game.undo();assert.equal((await strategy.context(game,p)).cat.bindingId,"fifty-start","Undo prefers START's own signed arrangement again");
+});
+
+test("clock-template approval sharing requires exact geometry equivalence",async()=>{
+  const {game,strategy}=await fixture();assert.equal(strategy.equivalentFifty,true);
+  const templates=game.store.templates.map(t=>t.source.endsWith("Gate-START.txt")
+    ? {...t,pieces:t.pieces.filter(([x,y])=>x!==7 || y!==23)} : t);
+  const changed=new MachineStrategy({...game.store,templates},raw);
+  assert.equal(changed.equivalentFifty,false);
+  assert.ok(changed.entriesFor("Transitions/50-Move-Rule Gate-START.txt").every(e=>e.binding?.id==="fifty-start"));
 });
 
 test("saved S assumption is not a fictitious external queen in the real initial BLACK input block",async()=>{
@@ -876,12 +611,15 @@ test("a real S guard appears at the recorded tempo and disappears if its externa
   assert.equal((await strategy.context(game,placement)).guards.length,0);
 });
 
-test("a quiet White deviation closes the actual next lock, then uses a real king wait",async()=>{
+test("a quiet White deviation restores the clock gate, closes the actual next lock, then uses a real king wait",async()=>{
   const {game,playback,opponent}=await fixture("Simple INC",true,true),q=game.store.manifest.markers.whiteQueenStart;
   assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);await playback.prepare();
+  const gate=await opponent.propose(game,playback);assert.equal(gate.ok,true,gate.reason);assert.match(gate.reason,/Close the 50-move component/);
+  assert.equal((await opponent.play(game,gate)).ok,true);
+  assert.equal((await game.move([q[0],q[1]+1],[q[0],q[1]+2])).ok,true);playback.sync();
   const closure=await opponent.propose(game,playback);assert.equal(closure.ok,true,closure.reason);assert.match(closure.reason,/Close.*lock/);
   assert.equal((await opponent.play(game,closure)).ok,true);assert.equal(await game.pieceAt(...closure.to),"bishopsB");
-  assert.equal((await game.move([q[0],q[1]+1],[q[0],q[1]+2])).ok,true);playback.sync();
+  assert.equal((await game.move([q[0],q[1]+2],[q[0],q[1]+1])).ok,true);playback.sync();
   const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);assert.match(wait.reason,/king/);
   assert.equal(await game.pieceAt(...wait.from),"kingsB");assert.equal((await opponent.play(game,wait)).ok,true);
 });
@@ -899,10 +637,36 @@ test("Black replies to recorded White moves as well as deviations, without advan
   }
 });
 
-test("INC 154,104 to 172,104 identifies the upper enclosing lock, not the later lower lock",async()=>{
-  const {game,playback,opponent}=await fixture();
-  assert.equal((await game.move([154,104],[172,104])).ok,true);await playback.prepare();
-  assert.deepEqual(await opponent.nextLock(game,playback),{from:[155,124],to:[154,123]});
+for(const [gate,steps,local,open,closed] of [
+  ["upper",0,[18,26],"alpha","beta"],
+  ["lower",6,[6,14],"epsilon","zeta"],
+])test(`50-move component restores its ${gate} gate after a quiet deviation, including Undo`,async()=>{
+  const {game,playback,opponent}=await fixture("Simple INC",true,true);
+  const instance=playback.active.instance;
+  for(let n=0;n<steps;n++)assert.equal((await playback.next()).ok,true);
+  const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+  const to=local.map((v,i)=>v+instance.origin[i]);
+  assert.equal((await game.move(queen,to)).ok,true);
+  const response=await opponent.propose(game,playback);
+  assert.equal(response.ok,true,response.reason);assert.match(response.reason,/Close the 50-move component/);
+  assert.deepEqual(response.from,instance.square(open));assert.deepEqual(response.to,instance.square(closed));
+  assert.equal((await opponent.play(game,response)).ok,true);
+  game.undo();assert.equal((await opponent.play(game,response)).ok,false);
+  const again=await opponent.propose(game,playback);assert.deepEqual(again.to,response.to);
+});
+
+test("50-move gate restoration retains a required pawn guard and never tidies the fork bishop",async()=>{
+  const {game,playback,opponent}=await fixture("Simple INC",true,true);
+  game.turn="B";
+  assert.equal(await opponent.closeFiftyGate(game),null,"Upper bishop must still guard the entry pawn");
+  game.turn="W";
+  for(let n=0;n<2;n++)assert.equal((await playback.next()).ok,true);
+  game.turn="B";
+  assert.equal(await opponent.closeFiftyGate(game),null,"The fork bishop at gamma is not a gate");
+  game.turn="W";
+  for(let n=0;n<4;n++)assert.equal((await playback.next()).ok,true);
+  game.turn="B";
+  assert.equal(await opponent.closeFiftyGate(game),null,"Lower bishop must still guard the entry pawn");
 });
 
 test("50-move gate defenses react to repeated backtracking until the actual draw counter expires",async()=>{
@@ -918,7 +682,8 @@ test("50-move gate defenses react to repeated backtracking until the actual draw
     await playback.prepare();
     if(game.outcome)break;
     const response=await opponent.propose(game,playback);assert.equal(response.ok,true,`${n}: ${response.reason}`);
-    if(n>0)assert.match(response.reason,/50-move gate pawn/);
+    if(game.halfmoves===99)assert.match(response.reason,/draw immediately by the 50-move rule/);
+    else if(n>0)assert.match(response.reason,/50-move gate pawn/);
     assert.equal((await opponent.play(game,response)).ok,true);
     assert.equal(game.halfmoves,game.history.length,"bishop and queen shuffles never reset the draw clock");
   }
@@ -927,20 +692,25 @@ test("50-move gate defenses react to repeated backtracking until the actual draw
   game.outcome=null;
   const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.includes("Gate-START"));
   assert.ok(await strategy.context(game,p,()=>true,{reactiveFifty:true}));
-  const pawn=[p.origin[0]+7,p.origin[1]+24];game.removed.add(pawn.join());
+  const pawn=fiftyDefenses[0].pawn.map((v,i)=>v+p.origin[i]);
+  assert.equal(await game.pieceAt(...pawn),"pawnsB","Remove a real critical pawn, not an obsolete coordinate");
+  game.removed.add(pawn.join());
   assert.equal(await strategy.context(game,p,()=>true,{reactiveFifty:true}),null);
 });
 
-test("JZDEC lock discovery passes equivalent defense orders on both register branches",async()=>{
-  for(const value of [0,1]) for(const bishopFirst of [false,true]) {
+test("JZDEC lock discovery works before and after the dual-gate defense on both register branches",async()=>{
+  for(const value of [0,1]) for(const afterDefense of [false,true]) {
     const {game,playback,opponent}=await fixture("Simple JZDEC",true,false,value);
-    // Test both before the optional defense order and after actually taking
-    // the bishop-first alternative, so history reattachment is covered too.
+    // The redesigned line has a prescribed order, not a bishop-first choice.
+    // Identify the named gate rather than relying on old chapter step counts.
     for(let n=0;n<100;n++) {
-      if(!bishopFirst && playback.active.instance.line.branch && playback.active.steps>=2 && game.turn==="W")break;
-      if(bishopFirst && playback.choices.some(m=>m.edge.id.endsWith("bishop-first"))) {
-        assert.equal((await playback.next(playback.choices.find(m=>m.edge.id.endsWith("bishop-first")).edge.id)).ok,true);break;
-      }
+      if(playback.choices.some(m=>m.edge.actor==="stateQueen" && m.edge.to==="dual-1"))break;
+      assert.equal((await playback.next()).ok,true);
+    }
+    assert.ok(playback.choices.some(m=>m.edge.to==="dual-1"),"Reach the dual gate");
+    if(afterDefense) {
+      assert.equal((await playback.next()).ok,true);
+      assert.equal(playback.choices[0].edge.actor,"dual");
       assert.equal((await playback.next()).ok,true);
     }
     const instruction=playback.active.instance;
@@ -954,65 +724,13 @@ test("JZDEC lock discovery passes equivalent defense orders on both register bra
     assert.ok(to);assert.equal((await game.move(q,to)).ok,true);await playback.prepare();assert.ok(playback.paused);
     const before=game.snapshot(),history=[...game.history];
     const lock=await opponent.nextLock(game,playback);
-    assert.ok(lock,`value ${value}, bishop-first ${bishopFirst}`);
+    assert.ok(lock,`value ${value}, after defense ${afterDefense}: ${opponent.lockIssue}`);
     const exit=instruction.square("exit-upper-2");
     const expected=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
     assert.deepEqual(lock,{from:[expected[1]+5,expected[2]+9],to:[expected[1]+4,expected[2]+8]});
     assert.equal((await opponent.wait(game,playback)).ok,true);
     assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
   }
-});
-
-test("four-state 506,95 to 506,22 advances beyond the crossed incoming lock immediately",async()=>{
-  const {game,playback,opponent}=await fixture("Four state machine",false);
-  assert.deepEqual(game.store.manifest.markers.whiteQueenStart,[506,95]);
-  assert.equal((await game.move([506,95],[506,22])).ok,true);
-  const snapshot=game.snapshot(),reply=await opponent.propose(game,playback);
-  assert.equal(reply.ok,true,reply.reason);assert.deepEqual(game.snapshot(),snapshot);
-  assert.deepEqual(reply.from,[331,55]);assert.deepEqual(reply.to,[330,54]);
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  assert.equal(await game.pieceAt(507,81),"bishopsB","Do not close the already-passed incoming lock");
-  // The queen can reverse through that still-open lock. This time it IS the
-  // closure target, including when first crossed only after the deviation.
-  assert.equal((await game.move([506,22],[506,95])).ok,true);
-  const retreat=await opponent.propose(game,playback);assert.equal(retreat.ok,true,retreat.reason);
-  assert.deepEqual(retreat.from,[507,81]);assert.deepEqual(retreat.to,[506,80]);
-  assert.equal((await opponent.play(game,retreat)).ok,true);
-  game.undo();game.undo();playback.sync();
-  assert.deepEqual(await opponent.nextLock(game,playback),{from:[331,55],to:[330,54]});
-  game.undo();
-  const again=await opponent.propose(game,playback);assert.equal(again.ok,true,again.reason);assert.deepEqual(again.to,reply.to);
-});
-
-test("lock routing updates at the first guarded pipe cell, before the closure square, and invalidates cached progress",async()=>{
-  const {game,playback,opponent}=await fixture("Four state machine",false);
-  const incoming={from:[507,81],to:[506,80]},outgoing={from:[331,55],to:[330,54]};
-  // (506,84) is guarded by the pawn at (507,85), well before y=80.
-  assert.equal(await game.pieceAt(507,85),"pawnsB");
-  assert.equal((await game.move([506,95],[506,85])).ok,true);await playback.prepare();
-  const deviation=game.history[0];
-  assert.deepEqual(await opponent.nextLock(game,playback),incoming);
-  // Exercise the route tracker with legal remote waiting moves; this is not
-  // a claim that waiting is the opponent's preferred reply at the first step.
-  const king=game.store.manifest.kings.black[0],lower=[king[0],king[1]-1];
-  assert.equal((await game.move(king,lower)).ok,true);
-  assert.equal((await game.move([506,85],[506,84])).ok,true);playback.sync();
-  assert.equal(playback.deviation.move,deviation,"The first deviation/cache anchor has not changed");
-  assert.deepEqual(await opponent.nextLock(game,playback),outgoing);
-  assert.equal((await game.move(lower,king)).ok,true);
-  assert.equal((await game.move([506,84],[506,85])).ok,true);playback.sync();
-  assert.deepEqual(await opponent.nextLock(game,playback),incoming,"Reversing off the guarded cell updates immediately too");
-  game.undo();game.undo();playback.sync();assert.deepEqual(await opponent.nextLock(game,playback),outgoing);
-  game.undo();game.undo();playback.sync();assert.deepEqual(await opponent.nextLock(game,playback),incoming);
-});
-
-test("reversing out of the initial clock gate targets the crossed lock without a prior forward traversal",async()=>{
-  const {game,playback,opponent}=await fixture("Four state machine",true);
-  assert.equal((await game.move([506,83],[506,110])).ok,true);
-  const reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.deepEqual(reply.from,[507,103]);assert.deepEqual(reply.to,[506,102]);
-  assert.equal((await opponent.play(game,reply)).ok,true);
-  game.undo();const again=await opponent.propose(game,playback);assert.deepEqual(again.to,reply.to);
 });
 
 test("retreating through a lock overrides the forward route, including after a cached deviation and Undo",async()=>{
@@ -1066,7 +784,7 @@ test("a downward retreat through a previously upward-crossed exit lock targets t
   assert.equal((await opponent.play(game,{...response,version:game.positionVersion})).ok,true);
 });
 
-test("a genuine unresolved WHITE repeat choice still stops lock lookahead",async()=>{
+test("unresolved WHITE repeat routes with the same next lock no longer stop lookahead",async()=>{
   const {game,playback,opponent}=await fixture("Simple WHITE_IO");
   for(let n=0;n<150 && playback.choices.length!==2;n++)assert.equal((await playback.next()).ok,true);
   assert.ok(playback.choices.some(m=>m.edge.id==="white-repeat"));
@@ -1077,7 +795,11 @@ test("a genuine unresolved WHITE repeat choice still stops lock lookahead",async
     if(!await game.pieceAt(...target) && !playback.choices.some(m=>m.to.join()===target.join()) && await game.validatePattern("queensW",q,target,null)){to=target;break;}
   }
   assert.ok(to);assert.equal((await game.move(q,to)).ok,true);await playback.prepare();assert.ok(playback.paused);
-  assert.equal(await opponent.nextLock(game,playback),null);
+  const shared=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt"
+    && p[1]+4===game.store.manifest.markers.whiteQueenStart[0]).sort((a,b)=>b[2]-a[2])[0];
+  const before=game.snapshot();
+  assert.deepEqual(await opponent.nextLock(game,playback),{from:[shared[1]+5,shared[2]+9],to:[shared[1]+4,shared[2]+8]});
+  assert.deepEqual(game.snapshot(),before,"Inspecting both routes must not select White's input");
 });
 
 test("certified pawn continuation follows actual White moves and rejects an omitted live alternative",async()=>{
@@ -1174,15 +896,4 @@ test("impossible approved White branches warn without pruning, but bishop/queen 
   game.dynamic.delete("2,2");game.removed.add("0,3");
   assert.equal(await opponent.verifyCertificate(game,structuredClone(preview),context,playback,()=>true),false);
   assert.equal(opponent.verificationKind,"inactive-resource","Queen absent from her required square (including X) is not an approval contradiction");
-});
-
-test("clock-defense pairings survive unrelated pawn changes but require their own tracked bishop",async()=>{
-  const {game,opponent,strategy}=await fixture();
-  const pawn=[157,101],guard=[158,100];
-  strategy.context=()=>assert.fail("A named defense must not require a whole-component capture snapshot");
-  strategy.at=async()=>null;
-  game.removed.add("165,103");
-  assert.equal(await opponent.pawnGuarded(game,pawn),true);
-  game.history.push({piece:"queensW",from:[1,1],to:guard,captured:"bishopsB"});
-  assert.equal(await opponent.pawnGuarded(game,pawn),false,"A replacement bishop cannot inherit the original actor's identity");
 });

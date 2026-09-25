@@ -37,7 +37,7 @@ function board() {
     clearTimeout,positionLoading:false,lineUiBusy:false,moveAnimation:null,renderHold:false,
     camera:{scale:20},PIECE_RENDER_SCALE:9,DETAIL_SCALE:1.6,componentPlayback:null,
     playbackControls:{pause:noop},screenToBoard:(x,y)=>[x,y],nearestVisibleGuide:()=>null,
-    strategyUi:{inspect:()=>false,cancel:noop,afterWhiteMove:async()=>{}},
+    strategyUi:{inspect:()=>false,cancel:noop,afterUndo:noop,afterWhiteMove:async()=>{}},
     colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
     updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
@@ -126,6 +126,7 @@ async function machineUi(t,id) {
   const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
   const animations=[],messages=[];
   const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,moveAnimation:null,
+    strategyUi:{afterUndo:noop},
     whiteInputControls:{hidden:id!=="small-white-io"},whiteIterations:{value:"1"},lineChoiceControls:{hidden:true},
     lineInput:{value:"0"},inputSquareOffset:{value:"0"},updatePlaybackUi:noop,clearPieceSelection:noop,
     updateGameUi:message=>messages.push(message),scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove","stepPreviousMove"]);
@@ -237,6 +238,7 @@ test("reversing a clock-pawn move retains its pawn camera tour and restored comp
   while(game.history.at(-1)?.piece!=="pawnsW")assert.equal((await playback.next()).ok,true);
   const move=game.history.at(-1),animations=[];
   const ui=loadFunctions({game,componentPlayback:playback,positionLoading:false,lineUiBusy:false,moveAnimation:null,
+    strategyUi:{afterUndo:noop},
     renderHold:false,lineNotice:"",followedBlock:null,clearPieceSelection:noop,updateGameUi:noop,
     updatePlaybackUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async(...args)=>animations.push(args)},["stepPreviousMove"]);
@@ -517,7 +519,10 @@ test("the occupied component labels every named square, with no entrance or exit
     for(let step=0;step<2;step++) {
       assert.equal((await playback.next()).ok,true);
       labels.length=0;boxes.length=0;
-      ui.drawComponentPlayback();
+      const deferred=[];
+      ui.drawComponentPlayback(deferred);
+      assert.equal(labels.length,0,"Square outlines draw first; all square text is deferred above the pieces");
+      for(const draw of deferred)draw();
       const names=Object.keys(playback.instance.line.squares);
       assert.equal(labels.length,names.length);
       assert.equal(boxes.length,names.length);

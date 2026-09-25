@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {reviewEntries,nextUnreviewed,reviewPolicySignature} from "../dist/review-navigation.js";
+import {reviewEntries,nextUnreviewed,reviewPolicySignature,reviewInventory} from "../dist/review-navigation.js";
 import {componentLineBindings} from "../dist/component-lines.js";
 import {throughRouteBindings,createThroughRouteCatalogue} from "../dist/through-route-review.js";
 import {CaptureReview,blackThreats,classifyQueenCaptures} from "../dist/capture-review.js";
@@ -44,4 +44,16 @@ test("all crossing approaches produce identical capture policies, including wait
     const policy={bounds:cat.manifest.bounds,fingerprint:cat.annotationFingerprint,config:cat.cases[0].configurationId,classes:[...classes]};
     if(expected) assert.deepEqual(policy,expected); else expected=policy;
   }
+});
+
+test("broken components remain visible as blockers without preventing review of other arrangements",async()=>{
+  const entries=[{id:"broken",label:"Broken fixture"},{id:"ready"},{id:"pending"}],review=new CaptureReview("R");
+  const getCat=id=>{if(id==="broken")throw new Error("Invalid boundary");return fake("R",["r1"],id==="pending");};
+  const report=await reviewInventory(entries,getCat,()=>review);
+  assert.equal(report.total,1);assert.equal(report.approved,0);assert.equal(report.pending,1);
+  assert.deepEqual(report.blocked.map(b=>b.entryId),["broken","pending"]);
+  assert.match(report.blocked[0].reason,/Invalid boundary/);
+  let observed;
+  const next=await nextUnreviewed(entries,getCat,()=>review,{fingerprint:"none",configuration:"none"},{onProgress:p=>{observed=p;}});
+  assert.equal(next.entryId,"ready");assert.equal(observed.blocked.length,2);
 });

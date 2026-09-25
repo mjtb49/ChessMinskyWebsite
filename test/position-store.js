@@ -64,6 +64,22 @@ test("sparse segment queries intersect generated pipe loci algebraically", async
     { x: 3, y: 0, piece: "pawnsB", distance: 3 });
 });
 
+test("a known blocker skips distant piece expansion without losing closer pipe blockers",async()=>{
+  const templates=[{width:1,height:1,pieces:[[0,0,"pawnsB"]]},
+    {width:1,height:1,pieces:[[0,0,"rooksB"]]}];
+  const manifest={bounds:{minX:0,maxX:100,minY:-20,maxY:20},chunkSize:128,maxComponentWidth:1,maxComponentHeight:1,
+    chunks:{"0,0":{}},lines:[[0,9,-4,0,1,8,0,0]]};
+  const store=new PositionStore(manifest,templates,"",{"0,0":[[0,0,12,0],[1,1,40,0]]});
+  templates[1].pieces={*[Symbol.iterator](){throw new Error("Pieces beyond the known blocker must not be expanded");}};
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[100,0]),{x:9,y:0,piece:"pawnsB",distance:9});
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[100,0],new Set(["9,0"])),{x:12,y:0,piece:"pawnsB",distance:12});
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[100,0],new Set(["9,0"]),new Map([["10,0","queensW"]])),
+    {x:10,y:0,piece:"queensW",distance:10});
+  templates[1].pieces=[[0,0,"rooksB"]];
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[100,0],new Set(["9,0","12,0"])),
+    {x:40,y:0,piece:"rooksB",distance:40},"Removing the near blockers restores the farther attack");
+});
+
 test("very long segment queries scan sparse chunk metadata instead of empty space", () => {
   const templates = [{ width: 1, height: 1, pieces: [] }];
   const manifest = {

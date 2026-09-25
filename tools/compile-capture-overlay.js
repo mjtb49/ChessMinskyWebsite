@@ -6,17 +6,18 @@ import {snapshotReviewGeometry} from "../dist/additional-review.js";
 import {reviewFingerprint,configurationKey} from "../dist/review-configurations.js";
 import {reviewPolicySignature} from "../dist/review-navigation.js";
 import {configurationGuardContext} from "../dist/external-review-guards.js";
-import {pawnChainOptions,supportsPawnChainReview} from "../dist/pawn-chain-ports.js";
+import {captureReviewOptions} from "../dist/pawn-chain-ports.js";
 import {blackThreats,classifyQueenCaptures} from "../dist/capture-review.js";
 import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,compactCaptureClasses} from "../dist/capture-overlay-cache.js";
 
-export async function compileCaptureOverlay(templates,raw,onProgress=()=>{}) {
+export async function compileCaptureOverlay(templates,raw,onProgress=()=>{},previous=null) {
   const strategy=new MachineStrategy({templates},raw),entries={},seen=new Set();
+  const reusable=previous?.format===CAPTURE_OVERLAY_FORMAT ? previous.entries??{} : {};
   for(const entry of strategy.entries) {
     const cat=await strategy.catalogue(entry);if(cat.pendingRedesign)continue;
     const review=strategy.reviews.get(await reviewFingerprint(cat));if(!review)continue;
     const t=templates.find(t=>t.source===cat.componentSource),offset=cat.route?.sourceOffset??[0,0],repeat=cat.route?.repeat;
-    const core=cat.contextBoundary??{minX:Math.min(0,32*(repeat?.[0]??0))-offset[0],minY:-offset[1],
+    const core=cat.sequenceBounds??cat.contextBoundary??{minX:Math.min(0,32*(repeat?.[0]??0))-offset[0],minY:-offset[1],
       maxX:t.width-1+Math.max(0,32*(repeat?.[0]??0))-offset[0],maxY:t.height-1+(repeat?32:0)-offset[1]};
     for(const config of cat.configurations??[]) {
       const item=cat.cases.find(c=>c.id===config.representative),id=configurationKey(item),unique=`${review.fingerprint}/${id}`;
@@ -34,10 +35,16 @@ export async function compileCaptureOverlay(templates,raw,onProgress=()=>{}) {
       const pieces=[...board].map(([k,p])=>[...k.split(",").map(Number),p]);
       const guarded=configurationGuardContext(cat,item,review).externalGuards;
       for(const externalGuards of guarded.length ? [[],guarded] : [[]]) {
-        const options=supportsPawnChainReview(cat)?pawnChainOptions({...cat,externalGuards},pieces):null;
+        const options=captureReviewOptions({...cat,externalGuards},pieces,review.ignoredBlackPawns);
         const context={pieces,probe,ignored:review.ignoredPawns,options,cat,item,review};
         const key=await captureOverlayKey(context);if(Object.hasOwn(entries,key))continue;
-        const threats=blackThreats(pieces.filter(p=>p[0]!==probe[0] || p[1]!==probe[1]),cat.manifest.bounds);
+        // Explicit opt-in for approval-only updates with the same classifier.
+        // The key includes board geometry, options, pawn annotations and the
+        // signed policy. Obsolete keys are omitted from the new output.
+        if(Object.hasOwn(reusable,key)) {
+          entries[key]=reusable[key];onProgress(cat.componentSource,id,Object.keys(entries).length,true);continue;
+        }
+        const threats=blackThreats(pieces.filter(p=>p[0]!==probe[0] || p[1]!==probe[1]),cat.manifest.bounds,review.ignoredBlackPawns);
         const classes=classifyQueenCaptures(pieces,cat.manifest.bounds,probe,threats,review.ignoredPawns,options);
         entries[key]=compactCaptureClasses(classes,review.effectiveMarks(id,classes));
         onProgress(cat.componentSource,id,Object.keys(entries).length);
@@ -49,9 +56,12 @@ export async function compileCaptureOverlay(templates,raw,onProgress=()=>{}) {
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8")).templates;
-  const raw=await readFile(new URL("../dist/data/reviews/component-reviews.json",import.meta.url),"utf8");
-  const data=await compileCaptureOverlay(templates,raw,(source,id,n)=>console.log(`${n}: ${source} · ${id.slice(0,20)}`));
+  const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
+  // Do not reuse after classifier changes; the default remains a full rebuild.
+  const previous=process.argv.includes("--reuse")
+    ? JSON.parse(await readFile(new URL("../dist/data/reviews/capture-redesign-overlay.json",import.meta.url),"utf8")) : null;
+  const data=await compileCaptureOverlay(templates,raw,(source,id,n,reused)=>console.log(`${n}: ${source} · ${id.slice(0,20)}${reused?" (unchanged)":""}`),previous);
   const json=JSON.stringify(data);
-  await writeFile(new URL("../dist/data/reviews/capture-overlay.json",import.meta.url),json+"\n");
+  await writeFile(new URL("../dist/data/reviews/capture-redesign-overlay.json",import.meta.url),json+"\n");
   console.log(`Compiled ${Object.keys(data.entries).length} arrangements/guard variants (${json.length} bytes).`);
 }

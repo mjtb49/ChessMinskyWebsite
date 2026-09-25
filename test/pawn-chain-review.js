@@ -179,12 +179,40 @@ test("named upper pipe ports match the construction flags",async()=>{
     const data=JSON.parse(await readFile(new URL(`../data/components/${source}`,import.meta.url)));
     for(const p of ports) {
       const [type,dir,coordinate]=p.id.split(":");
-      assert.ok(data.flags[type][dir].includes(coordinate));
+      assert.ok(data.flags[type][dir].includes(coordinate),`${source}: stale ${p.id}`);
       assert.equal(p.at.join(","),coordinate);
+      const namedX=dir.endsWith("west") ? -1 : 1, namedY=dir.startsWith("north") ? 1 : -1;
+      assert.deepEqual(p.direction,[namedX*namedY,1],`${source}: wrong upward continuation`);
     }
   }
 });
 const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates;
+test("redesigned transition entrances use their real terminal pawn and bounded named handoff",async()=>{
+  for(const binding of componentLineBindings.filter(b=>b.source.includes("Transition Entrance"))) {
+    const cat=await createPhaseCatalogue(templates,binding);
+    const pieces=cat.geometry.pieces.map(([x,y,p])=>[x,y-32,p]), options=pawnChainOptions(cat,pieces);
+    const port=diagonalPawnPorts[binding.source][0];
+    assert.equal(port.at[1],binding.source.includes("Entrance-L") ? 57 : 56,binding.id);
+    assert.equal(options.handoffs.length,1,binding.id);
+    assert.equal(options.virtualPieces.length,4,"Two collar quanta only, independent of pipe length");
+    const handoff=options.handoffs[0],before=map(pieces);
+    before.delete(cat.manifest.markers.whiteQueenStart.join(","));
+    assert.equal(before.get(handoff.from.join(",")),"pawnsW");
+    assert.equal(before.get(handoff.to.join(",")),"pawnsB");
+    assert.ok(handoff.from[0]>=cat.manifest.bounds.minX && handoff.from[0]<=cat.manifest.bounds.maxX);
+    assert.ok(handoff.from[1]>=cat.manifest.bounds.minY && handoff.from[1]<=cat.manifest.bounds.maxY);
+    for(const [x,y] of options.virtualPieces) assert.equal(before.has(`${x},${y}`),false,"The collar cannot overwrite real geometry");
+    const after=new Map(before); after.delete(handoff.to.join(","));
+    const result=analyzePawnChain(before,after,cat.manifest.bounds,new Set(),options);
+    assert.equal(result.status,"pipe-handoff",`${binding.id}: ${result.reason}`);
+    assert.equal(result.handoff.id,handoff.id);
+    assert.match(result.handoff.obligation,/receiving component/);
+    const damaged=pieces.filter(([x,y])=>`${x},${y}`!==handoff.from.join(","));
+    assert.equal(pawnChainOptions(cat,damaged).handoffs.length,0,"A missing real endpoint pawn cannot be synthesized");
+    assert.deepEqual(new CaptureReview(cat.annotationFingerprint).phaseReviews,{},"A detected boundary is not approval");
+  }
+});
+
 test("repeated diagonal pipe ends in a named handoff, not a truncation success",async()=>{
   for(const id of ["diagonal-pipe-ne-through","diagonal-pipe-nw-through"]) {
     const cat=await createThroughRouteCatalogue(templates,throughRouteBindings.find(b=>b.id===id));
@@ -204,7 +232,9 @@ test("attached bundle is validated, preserved, and seeds matching component revi
   const reviews=parseReviewBundle(raw); assert.equal(reviews.length,60);
   assert.equal(reviews.flatMap(r=>r.authors).length,0,"The latest author export removed the superseded manual trees; do not resurrect them");
   assert.equal(reviews.reduce((n,r)=>n+Object.keys(r.phaseReviews).length,0),147);
-  const cat=await createPhaseCatalogue(templates,componentLineBindings[0]);
+  const redesigned=await createPhaseCatalogue(templates,componentLineBindings[0]);
+  assert.equal(reviews.find(r=>r.fingerprint===redesigned.annotationFingerprint),undefined,"Rebuilt gates must not inherit the older geometry's annotations");
+  const cat=await createThroughRouteCatalogue(templates,throughRouteBindings.find(b=>b.id==="bishop-lock-through"));
   const shared=reviews.find(r=>r.fingerprint===cat.annotationFingerprint); assert.ok(shared);
   const local=new CaptureReview(shared.fingerprint,{getItem:()=>new CaptureReview(shared.fingerprint).export(),setItem:()=>{}},shared.export());
   assert.equal(local.ignoredPawns.size,0,"Existing browser work takes precedence");

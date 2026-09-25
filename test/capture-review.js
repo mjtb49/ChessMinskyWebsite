@@ -112,6 +112,95 @@ test("invalid import is atomic and changed geometry cannot reuse annotations", (
   assert.throws(() => review.markRectangle([0,0], [1000,1000], "unsafe"));
   assert.throws(() => review.markRectangle([NaN,0], [0,0], "unsafe"));
 });
+
+test("a fresh campaign archives legacy evidence and keeps same-geometry annotations only as drafts", () => {
+  const saved=new Map(), storage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  const review=new CaptureReview("geometry",storage);
+  review.markRectangle([1,1],[1,1],"unsafe");
+  review.markRectangle([2,2],[2,2],"safe");
+  review.ignoredPawns.add("3,3"); review.seen.add("4,4");
+  review.configurationGuards={alpha:"JA",beta:"JB",gamma:"S"};
+  review.phaseReviews={alpha:"a".repeat(64)};
+  review.configurationUnsafe={alpha:["5,5"]};
+  review.saveLine({caseId:"gate",endpoint:"contained",connection:"",explanation:"Retained example",
+    moves:[{from:[1,2],to:[2,1],piece:"pawnsB",captured:"queensW"}]});
+  review.authors=[{id:"prior-tree",caseId:"gate",target:[2,1],capturer:[1,2],
+    start:{removed:[],dynamic:[],turn:"B",halfmoves:0,outcome:null},
+    nodes:[{parent:null,move:null,status:"open",notes:"Retain my unfinished tree"}]}];
+  const legacy=JSON.parse(review.export()); delete legacy.campaign; delete legacy.archivedReviews;
+  review.import(JSON.stringify(legacy));
+  assert.equal(review.campaign,null,"Import alone does not migrate or approve");
+  assert.deepEqual(review.phaseReviews,legacy.phaseReviews);
+  assert.equal(review.beginCampaign("component-redesign-v1"),true);
+  assert.equal(review.campaign,"component-redesign-v1");
+  assert.deepEqual(review.phaseReviews,{});
+  assert.deepEqual(review.configurationUnsafe,{});
+  const active=JSON.parse(review.export());
+  for(const field of ["marks","seen","ignoredPawns","configurationGuards","lines","authors"])
+    assert.deepEqual(active[field],legacy[field],field);
+  assert.equal(review.archivedReviews.length,1);
+  assert.deepEqual(review.archivedReviews[0],{...legacy,campaign:null});
+  assert.equal(Object.hasOwn(review.archivedReviews[0],"archivedReviews"),false);
+  const unchanged=review.export();
+  assert.equal(review.beginCampaign("component-redesign-v1"),false);
+  assert.equal(review.export(),unchanged,"Reloading campaign never archives twice");
+  const restored=new CaptureReview("geometry",storage);
+  assert.equal(restored.export(),unchanged,"Archive and drafts persist together");
+  const imported=new CaptureReview("geometry"); imported.import(restored.export());
+  assert.equal(imported.export(),unchanged,"Exports include the complete old evidence");
+  restored.phaseReviews={beta:"b".repeat(64)};
+  assert.equal(restored.beginCampaign("future-v2"),true);
+  assert.equal(restored.archivedReviews.length,2);
+  assert.deepEqual(restored.archivedReviews[1].phaseReviews,{beta:"b".repeat(64)});
+  assert.deepEqual(restored.archivedReviews[0],review.archivedReviews[0]);
+  assert.deepEqual(restored.phaseReviews,{});
+});
+
+test("campaign changes are explicit, do not inherit other geometry, and do not archive empty records", () => {
+  const review=new CaptureReview("geometry");
+  review.seen.add("0,0");
+  assert.equal(review.beginCampaign("first"),true);
+  assert.deepEqual(review.archivedReviews,[],"Observed squares alone are not a saved decision");
+  const fresh=new CaptureReview("other");
+  assert.throws(()=>fresh.import(review.export()),/different geometry/);
+  assert.deepEqual(fresh.phaseReviews,{}); assert.equal(fresh.campaign,null);
+  const unchanged=review.export();
+  for(const invalid of [null,"",0,{},"bad campaign","x\n","x".repeat(129)])
+    assert.throws(()=>review.beginCampaign(invalid),/campaign/);
+  assert.equal(review.export(),unchanged);
+});
+
+test("archive imports validate all prior evidence atomically, without nesting or geometry relabelling", () => {
+  const saved=new Map(), storage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  const review=new CaptureReview("geometry",storage);
+  review.markRectangle([1,1],[1,1],"unsafe");
+  review.beginCampaign("audit-1");
+  const unchanged=review.export(), stored=saved.get(review.storageKey);
+  const corruptions=[
+    data=>{data.campaign="invalid campaign";},
+    data=>{data.archivedReviews[0].campaign=[];},
+    data=>{data.archivedReviews[0].marks=[["bad","safe"]];},
+    data=>{data.archivedReviews[0].phaseReviews={alpha:"invalid"};},
+    data=>{data.archivedReviews[0].fingerprint="other";},
+    data=>{data.archivedReviews[0].archivedReviews=[];},
+    data=>{data.archivedReviews=[null];},
+    data=>{data.archivedReviews={};},
+    data=>{data.archivedReviews=Array.from({length:33},()=>data.archivedReviews[0]);},
+  ];
+  for(const corrupt of corruptions) {
+    const data=JSON.parse(unchanged); corrupt(data);
+    assert.throws(()=>review.import(JSON.stringify(data)));
+    assert.equal(review.export(),unchanged); assert.equal(saved.get(review.storageKey),stored);
+  }
+  const atLimit=JSON.parse(unchanged);
+  atLimit.archivedReviews=Array.from({length:32},()=>atLimit.archivedReviews[0]);
+  review.import(JSON.stringify(atLimit));
+  const bounded=review.export();
+  assert.throws(()=>review.beginCampaign("audit-2"),/archive limit/);
+  assert.equal(review.export(),bounded,"Never silently discard the oldest evidence");
+  assert.throws(()=>review.import(" ".repeat(5000001)),/too large/);
+  assert.equal(review.export(),bounded);
+});
 test("refutation examples require an explanation and pipe handoffs need a destination", () => {
   const review = new CaptureReview("geometry");
   const line = { caseId: "gate", endpoint: "pipe-handoff", connection: "", explanation: "Pawn chain continues",
@@ -127,13 +216,13 @@ test("capture mobility analysis uses the exact pre-capture position without alte
   const session = await ReviewSession.create(catalogue, "gate-pawn-capture");
   await session.game.store.ensureBounds(catalogue.manifest.bounds);
   const pieces = session.game.store.visiblePieces(catalogue.manifest.bounds, session.game.removed, session.game.dynamic).pieces;
-  const classes = classifyQueenCaptures(pieces, catalogue.manifest.bounds, [22,21]);
-  assert.equal(classes.get("20,19").safe, false, "The real gate capture opens a white pawn move");
+  const classes = classifyQueenCaptures(pieces, catalogue.manifest.bounds, [22,17]);
+  assert.equal(classes.get("20,15").safe, false, "The real gate capture opens a white pawn move");
   assert.ok([...classes.values()].some(c => c.safe), "The fixture also has harmless captures");
   while (session.nextMove) assert.equal((await session.next()).ok, true);
   const snapshot = session.game.snapshot(), history = session.game.history.length;
   const obligations = await captureObligations(session.game, session.game.history.at(-1));
-  assert.ok(obligations.some(p => p.piece === "pawnsW" && p.from[0] === 19 && p.from[1] === 19));
+  assert.ok(obligations.some(p => p.piece === "pawnsW" && p.from[0] === 19 && p.from[1] === 15));
   assert.deepEqual(session.game.snapshot(), snapshot); assert.equal(session.game.history.length, history);
   assert.equal(await geometryFingerprint(catalogue.geometry), await geometryFingerprint(structuredClone(catalogue.geometry)));
 });

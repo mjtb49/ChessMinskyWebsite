@@ -9,15 +9,15 @@ const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const move = (from, to, piece, phase, text, captured = null) => ({ from, to, piece, phase, text, captured });
 const q = (from, to, phase, text) => move(from, to, "queensW", phase, text);
 const b = (from, to, phase, text) => move(from, to, "bishopsB", phase, text);
-const queenStart = [22, 59], one = [22, 21], two = [8, 21];
-const beta = [14, 21], alpha = [18, 17];
+const queenStart = [22, 59], one = [22, 17], two = [8, 17];
+const beta = [14, 17], alpha = [18, 13];
 const lockOpen = [9, -23], lockClosed = [8, -24];
 const enter = q(queenStart, one, "setup", "White enters square 1.");
 const defendRight = b(beta, alpha, "setup", "Black guards the right critical pawn.");
 const cross = q(one, two, "setup", "White crosses to square 2.");
 const defendLeft = b(alpha, beta, "setup", "Black guards the left critical pawn.");
 const closeLock = b(lockOpen, lockClosed, "response", "Close the upcoming lock, using White's free tempo.");
-const quiet = q(queenStart, [22, 22], "deviation", "White stops one square short of the gate entrance.");
+const quiet = q(queenStart, [22, 18], "deviation", "White stops one square short of the gate entrance.");
 const gatePrefix = [enter, defendRight, cross, defendLeft];
 const lockedPrefix = [quiet, { ...closeLock, phase: "setup" }];
 
@@ -44,41 +44,41 @@ export const gateReviewCases = [
     id: "backtrack-entry", title: "Backtrack into the incoming pipe", prefix: [enter, defendRight],
     conditions: "After B alpha, White retreats from 1 to the incoming pipe instead of crossing. The bishop still guards the right pawn.",
     exceptions: "Do not extrapolate this to backtracking that creates a different critical threat.",
-    steps: [q(one, [22, 22], "deviation", "White retreats one square upward."), closeLock], effect: "lock-closed",
+    steps: [q(one, [22, 18], "deviation", "White retreats one square upward."), closeLock], effect: "lock-closed",
   },
   {
     id: "gate-pawn-capture", title: "A specific proposed safe queen capture", prefix: [enter, defendRight],
-    conditions: "After B alpha, White moves from 1 to local (20,19). The black pawn at (19,20) can capture her.",
+    conditions: "After B alpha, White moves from 1 to local (20,15). The black pawn at (19,16) can capture her.",
     exceptions: "Approve only this internal gate example. Legality and removal of the queen do NOT establish that no useful white pawn can later escape; inspect that continuation yourself. Never infer permission for captures around bishop locks.",
-    steps: [q(one, [20, 19], "deviation", "White stops on the internal diagonal."),
-      move([19, 20], [20, 19], "pawnsB", "response", "Proposed response: capture the state queen with the pawn.", "queensW")], effect: "queen-captured",
+    steps: [q(one, [20, 15], "deviation", "White stops on the internal diagonal."),
+      move([19, 16], [20, 15], "pawnsB", "response", "Proposed response: capture the state queen with the pawn.", "queensW")], effect: "queen-captured",
   },
   {
     id: "quiet-outgoing", title: "Extra stop in the outgoing pipe", prefix: gatePrefix,
     conditions: "The gate is restored; White makes an extra stop just below 2. No critical-pawn threat is created.",
     exceptions: "This fixture has no downstream critical crossings. Full-machine application will need to check the enclosing instruction's threats.",
-    steps: [q(two, [8, 20], "deviation", "White makes an extra one-square downward move."), closeLock], effect: "lock-closed",
+    steps: [q(two, [8, 16], "deviation", "White makes an extra one-square downward move."), closeLock], effect: "lock-closed",
   },
   {
     id: "post-lock-right", title: "After locking: still defend the right pawn", prefix: lockedPrefix,
     conditions: "The lock is closed, but White now enters 1 and threatens the right critical pawn.",
     exceptions: "Closing a lock is not permission to ignore pawn threats. The blockade is not a terminal draw declaration.",
-    steps: [q([22, 22], one, "probe", "White enters square 1 despite the closed downstream lock."),
+    steps: [q([22, 18], one, "probe", "White enters square 1 despite the closed downstream lock."),
       b(beta, alpha, "response", "Continue defending: play B alpha.")], effect: "locked-right-guarded",
   },
   {
     id: "post-lock-left", title: "After locking: still defend the left pawn",
-    prefix: [...lockedPrefix, q([22, 22], one, "setup", "White enters square 1."), defendRight],
+    prefix: [...lockedPrefix, q([22, 18], one, "setup", "White enters square 1."), defendRight],
     conditions: "The lock is closed; White crosses to 2 and threatens the left critical pawn.",
     exceptions: "Use a defensive bishop move here, not a king waiting move.",
     steps: [{ ...cross, phase: "probe" }, { ...defendLeft, phase: "response" }], effect: "locked-left-guarded",
   },
   {
     id: "post-lock-wait", title: "After locking: wait with the black king",
-    prefix: [...gatePrefix, q(two, [8, 20], "setup", "White stops below 2."), { ...closeLock, phase: "setup" }],
+    prefix: [...gatePrefix, q(two, [8, 16], "setup", "White stops below 2."), { ...closeLock, phase: "setup" }],
     conditions: "The lock is closed; the gate bishop is restored; White returns to 2, whose critical pawn remains guarded. No other critical threats exist in this fixture.",
     exceptions: "A full machine must check all outstanding important-pawn threats before using a waiting move. King moves here use the generated HALT prison, not a fabricated mobile king.",
-    steps: [q([8, 20], two, "probe", "White returns to 2 without creating an undefended threat."),
+    steps: [q([8, 16], two, "probe", "White returns to 2 without creating an undefended threat."),
       move([95, 19], [95, 18], "kingsB", "response", "Make a waiting move with the black king.")], effect: "king-waited",
   },
   {
@@ -101,11 +101,11 @@ export async function createReviewCatalogue(templates) {
   const halt = template(templates, "State Caps/HALT State Top.txt");
   // Copy actual generated geometry. The extra pipes are explicit test context,
   // not a claim that this isolated fixture includes a whole machine's threats.
-  const gate = middle.pieces.filter(([x, y]) => x >= 132 && x <= 162 && y <= 35)
+  const gate = middle.pieces.filter(([x, y]) => x >= 132 && x <= 162 && y <= 29)
     .map(([x, y, piece]) => [x - 132, y, piece]);
   const lock = bishopLock.pieces.map(([x, y, piece]) => [x + 4, y - 32, piece]);
   const pipes = [];
-  for (let y = 36; y <= 59; y++) for (const x of [21, 23]) pipes.push([x, y, "pawnsW"]);
+  for (let y = 30; y <= 59; y++) for (const x of [21, 23]) pipes.push([x, y, "pawnsW"]);
   for (let y = -14; y < 0; y++) for (const x of [7, 9]) pipes.push([x, y, "pawnsW"]);
   const pieces = [...gate, ...lock, ...pipes, [22, 59, "queensW"],
     ...halt.pieces.map(([x, y, piece]) => [x + 70, y, piece])];
@@ -130,7 +130,7 @@ export async function createReviewCatalogue(templates) {
     cases.push({ ...item, fingerprint });
   }
   return { geometry, manifest, cases,
-    landmarks: { one, two, alpha, beta, rightPawn: [19, 18], leftPawn: [11, 18], lockOpen, lockClosed, king: [95, 19] } };
+    landmarks: { one, two, alpha, beta, rightPawn: [19, 14], leftPawn: [11, 14], lockOpen, lockClosed, king: [95, 19] } };
 }
 
 export class ReviewSession {
@@ -235,7 +235,7 @@ export class ReviewSession {
     const effects = {
       "right-guarded": right, "left-guarded": left, "lock-closed": lock,
       "locked-right-guarded": lock && right, "locked-left-guarded": lock && left,
-      "queen-captured": queen === null && await game.pieceAt(20, 19) === "pawnsB",
+      "queen-captured": queen === null && await game.pieceAt(20, 15) === "pawnsB",
       "king-waited": lock && await game.pieceAt(95, 18) === "kingsB",
     };
     const rows = [

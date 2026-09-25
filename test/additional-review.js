@@ -35,6 +35,12 @@ test("inventory omits single pieces and initializes each distinct component snap
   }
 });
 
+test("retired wall gates and king box are absent from the refreshed template inventory",()=>{
+  const retired=["Misc/Wall Gate Bottom to Top.txt","Misc/Wall Gate Empty.txt","Misc/Wall Gate Top to Bottom.txt","Misc/White King Box.txt"];
+  assert.deepEqual(templates.filter(t=>retired.includes(t.source)),[]);
+  assert.deepEqual(entries.filter(e=>retired.includes(e.source)),[]);
+});
+
 test("new gate snapshots contain precisely one legally relocated bishop, not combinations",()=>{
   for(const [source,recipes] of arrangements) {
     const template=templates.find(t=>t.source===source);
@@ -69,12 +75,12 @@ test("INC top shares annotations and old approvals, adding only its two omitted 
 test("BLACK input distinguishes X occupied, and never combines that queen with earlier/later gate phases",()=>{
   const c=catalogues.get("State Blocks/Black input gate.txt");
   assert.equal(c.configurations.length,8);
-  const onX=c.configurations.filter(g=>g.context.some(([k,p])=>k==="32,50" && p==="queensB"));
+  const onX=c.configurations.filter(g=>g.context.some(([k,p])=>k==="35,48" && p==="queensB"));
   assert.equal(onX.length,3);
   for(const g of onX) {
     const item=c.cases.find(i=>i.configurationId===g.id);
     const moved=item.setup.filter(([,p])=>p==="bishopsB").map(([k])=>k);
-    assert.ok(moved.every(k=>["22,64","12,48"].includes(k)));
+    assert.ok(moved.every(k=>["23,59","15,46"].includes(k)));
   }
   assert.equal(catalogues.get("State Blocks/JZ.txt").configurations.length,8);
   assert.equal(catalogues.get("State Blocks/Gate Bottom to Top.txt").configurations.length,3);
@@ -84,6 +90,9 @@ test("HALT separates king and captured pawn context; terminal king capture is no
   const c=catalogues.get("State Caps/HALT State Top.txt");
   assert.equal(c.pawnChainReview,false,"HALT's local king must not become an assumed external waiting resource");
   assert.equal(c.cases.length,4);
+  const template=templates.find(t=>t.source===c.componentSource);
+  const fixed=new Map(c.geometry.pieces.map(([x,y,p])=>[`${x},${y-32}`,p]));
+  for(const [x,y,piece] of template.pieces) assert.equal(fixed.get(`${x},${y}`),piece,"The entire HALT cap, including its appendage, belongs to the review");
   for(const item of c.cases) {
     const pieces=snapshotReviewGeometry(c,item).pieces;
     assert.equal(pieces.filter(p=>p[2]==="kingsB").length,1);
@@ -93,12 +102,12 @@ test("HALT separates king and captured pawn context; terminal king capture is no
 
 test("snapshot setup survives saved author trees reopened using the shared immutable template",async()=>{
   const c=catalogues.get("State Blocks/Black input gate.txt");
-  const item=c.cases.find(i=>i.setup.some(([k,p])=>k==="32,50" && p==="queensB"));
+  const item=c.cases.find(i=>i.setup.some(([k,p])=>k==="35,48" && p==="queensB"));
   const s=await ReviewSession.create(c,item.id), initial=await ReviewSession.create(c,c.cases[0].id);
   assert.deepEqual(s.game.store.templates[0].pieces,initial.game.store.templates[0].pieces);
   const tree={id:"snapshot",caseId:item.id,target:[0,0],capturer:[0,1],start:pack(s.game),nodes:[{parent:null,move:null,status:"open",notes:""}]};
   const author=new RefutationAuthor(initial.game.store,tree);
-  assert.equal(await author.game.pieceAt(32,50),"queensB");
+  assert.equal(await author.game.pieceAt(35,48),"queensB");
   assert.deepEqual(pack(author.game),pack(s.game));
 });
 

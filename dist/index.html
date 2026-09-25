@@ -353,6 +353,7 @@
         </section>
         <section class="reviewed-strategy" aria-label="Reviewed Black strategy">
           <strong>Reviewed Black strategy</strong>
+          <p class="hint">Capture policies need fresh component-redesign approvals. Old sign-offs do not enable automatic captures. <a href="./component-review.html">Open component review</a>.</p>
           <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
           <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
           <label><input id="strategy-opponent" type="checkbox" /> Black replies automatically</label>
@@ -557,6 +558,7 @@
     <div id="strategy-alert" class="strategy-alert" role="alert" hidden>
       <strong id="strategy-alert-title">Black cannot reply — no programmed response</strong>
       <p id="strategy-alert-text"></p>
+      <p id="strategy-alert-context"></p>
       <button id="strategy-alert-dismiss" type="button">Dismiss</button>
     </div>
     <dialog id="pairing-audit" class="strategy-preview" aria-labelledby="pairing-title">

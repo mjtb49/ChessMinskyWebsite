@@ -17,6 +17,7 @@ export class CapturePreview {
   constructor(pieces,bounds,queen,target,capture,{victim="queensW"}={}) {
     if (!capture.safe) throw new Error(capture.chain?.reason ?? "No automatic refutation found for this capturer.");
     this.bounds=bounds;
+    this.ignoredBlackPawns=new Set(capture.ignoredBlackPawns??[]);
     this.pawnWallContinuations=capture.chain?.pawnWallContinuations ?? [];
     this.start=new Map(pieces.map(([x,y,p])=>[`${x},${y}`,p]));
     this.externalGuards=capture.externalGuards??[];
@@ -34,6 +35,7 @@ export class CapturePreview {
       this.nodes[parent].children.push(id); return id;
     };
     this.nodes[0].text+=this.externalGuards.map(g=>` ${g.assumption}`).join("");
+    if(this.ignoredBlackPawns.size)this.nodes[0].text+=" Review abstraction: pink-ringed Black pawns cannot move or shield Black from White, but still block Black rays. White's illustrated options may be more permissive than ordinary board moves.";
     const root=add(0,{from:capture.from,to:target,piece:this.start.get(capture.from.join()),captured:victim,...(capture.externalGuard?{externalGuard:capture.externalGuard}:{})});
     const append=(certificate,parent)=>{
       for(const move of certificate.moves) parent=add(parent,move);
@@ -61,7 +63,7 @@ export class CapturePreview {
       } else {
         if(move.piece?.at(-1)!==turn||board.get(move.from.join())!==move.piece
           ||(board.get(move.to.join())??null)!==move.captured
-          ||!guardedMoves(move.from,move.piece,withPawnWallContinuations(board,this.pawnWallContinuations),this.bounds,this.externalGuards).has(move.to.join())) throw new Error("Invalid automatic preview move.");
+          ||!guardedMoves(move.from,move.piece,withPawnWallContinuations(board,this.pawnWallContinuations),this.bounds,this.externalGuards,this.ignoredBlackPawns).has(move.to.join())) throw new Error("Invalid automatic preview move.");
         board=boardMove(board,move.from,move.to).board;
       }
       turn=turn==="B"?"W":"B";

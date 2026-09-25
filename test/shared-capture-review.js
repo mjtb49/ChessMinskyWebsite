@@ -11,15 +11,18 @@ import {createPhaseCatalogue} from "../dist/strategy-review.js";
 import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue} from "../dist/additional-review.js";
 const raw = await readFile(new URL("../dist/data/reviews/downward-gate-capture-review.json",import.meta.url),"utf8");
 const templates = JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8")).templates;
-test("shared author classifications match current geometry and pawn identities",async () => {
+test("historical gate evidence is preserved but cannot transfer pawn identities to the redesigned gate",async () => {
   const catalogue = await createReviewCatalogue(templates), fingerprint = await geometryFingerprint(catalogue.geometry);
-  const review = new CaptureReview(fingerprint,null,raw);
-  assert.equal(review.marks.size,78);
-  assert.equal([...review.marks.values()].filter(v=>v==='unsafe').length,32);
-  assert.equal([...review.marks.values()].filter(v=>v==='safe').length,46);
-  assert.equal(review.ignoredPawns.size,6);
-  const pieces = new Map(catalogue.geometry.pieces.map(([x,y,p])=>[`${x},${y-32}`,p]));
-  for (const id of review.ignoredPawns) assert.equal(pieces.get(id),"pawnsW",id);
+  const historicalFingerprint=JSON.parse(raw).fingerprint;
+  const evidence=new CaptureReview(historicalFingerprint,null,raw);
+  assert.equal(evidence.marks.size,78);
+  assert.equal([...evidence.marks.values()].filter(v=>v==='unsafe').length,32);
+  assert.equal([...evidence.marks.values()].filter(v=>v==='safe').length,46);
+  assert.equal(evidence.ignoredPawns.size,6);
+  assert.notEqual(fingerprint,historicalFingerprint);
+  const review=new CaptureReview(fingerprint,null,raw);
+  assert.equal(review.marks.size,0); assert.equal(review.ignoredPawns.size,0);
+  assert.match(review.warning,/different geometry/);
   assert.equal(review.lines.length,0); assert.equal(review.authors.length,0);
 });
 test("defaults initialize fresh storage but never overwrite existing work, even empty work",() => {
@@ -32,12 +35,12 @@ test("defaults initialize fresh storage but never overwrite existing work, even 
   assert.equal(mismatched.marks.size,0); assert.match(mismatched.warning,/different geometry/);
 });
 
-test("completed shared baseline covers every current approvable arrangement and preserves guard choices",async()=>{
+test("the old shared baseline remains evidence but approves no redesigned-campaign arrangement",async()=>{
   const reviews=parseReviewBundle(await readFile(new URL("../dist/data/reviews/component-reviews.json",import.meta.url),"utf8"));
   const byFingerprint=new Map(reviews.map(r=>[r.fingerprint,r]));
   const recipes=instructionReviewArrangements(templates);
   const entries=[...reviewEntries(componentLineBindings,throughRouteBindings),...additionalReviewEntries(templates)];
-  const seen=new Set(),guards=[];let approved=0,pending=0;
+  const originalEvidence=reviews.map(r=>r.export()),seen=new Set();let approved=0,pending=0,changed=0,entrances=0;
   for(const entry of entries) {
     const cat=entry.id.startsWith("inventory:") ? await createAdditionalReviewCatalogue(templates,entry,recipes)
       : entry.through ? await createThroughRouteCatalogue(templates,entry.binding) : await createPhaseCatalogue(templates,entry.binding);
@@ -45,19 +48,16 @@ test("completed shared baseline covers every current approvable arrangement and 
     for(const config of cat.configurations??cat.cases.map(c=>({representative:c.id}))) {
       const item=cat.cases.find(c=>c.id===config.representative),key=configurationKey(item),unique=`${fingerprint}/${key}`;
       if(seen.has(unique)) continue;seen.add(unique);
-      if(cat.pendingRedesign) {pending++;continue;}
+      assert.equal(Boolean(cat.pendingRedesign),false,"Redesigned entrances are ready to review");
       const label=`${entry.label}: ${config.label??item.title}`;
-      assert.ok(review,`Missing component review: ${label}`);
-      assert.equal(review.phaseReviews[key],await reviewPolicySignature(cat,item,review),`Missing or stale sign-off: ${label}`);
-      if(review.configurationGuards[key]) guards.push([cat.componentSource,config.label,review.configurationGuards[key]]);
-      approved++;
+      const current=review??new CaptureReview(fingerprint);
+      if(!review)changed++;
+      if(current.phaseReviews[key]===await reviewPolicySignature(cat,item,current))approved++;
+      else pending++;
+      if(cat.componentSource.includes("Transition Entrance"))entrances++;
+      assert.notEqual(current.phaseReviews[key],await reviewPolicySignature(cat,item,current),`Old approval reused: ${label}`);
     }
   }
-  assert.equal(approved,134);assert.equal(pending,10);
-  assert.deepEqual(guards,[
-    ["State Blocks/Black input gate.txt","Initial / restored arrangement · register queen outside","S"],
-    ["State Blocks/Black input gate.txt","B (26,32) · register queen outside","S"],
-    ["State Blocks/JZ.txt","B (70,38)","JB"],
-    ["State Blocks/JZ.txt","B (34,38)","JA"],
-  ]);
+  assert.equal(approved,0);assert.ok(pending>100);assert.ok(changed>0);assert.equal(entrances,10);
+  assert.deepEqual(reviews.map(r=>r.export()),originalEvidence,"Counting progress never edits the old evidence");
 });

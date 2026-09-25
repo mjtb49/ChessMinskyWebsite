@@ -55,52 +55,52 @@ export const diagonalPawnPorts = {
     {
       "at": [
         0,
-        53
+        57
       ],
       "direction": [
         -1,
         1
       ],
-      "id": "pathExit:northwest:0,53"
+      "id": "pathExit:northwest:0,57"
     }
   ],
   "Transitions/Transition Entrance-L.txt": [
     {
       "at": [
         0,
-        53
+        57
       ],
       "direction": [
         -1,
         1
       ],
-      "id": "pathExit:northwest:0,53"
+      "id": "pathExit:northwest:0,57"
     }
   ],
   "Transitions/Transition Entrance-R with White Input.txt": [
     {
       "at": [
         43,
-        52
+        56
       ],
       "direction": [
         1,
         1
       ],
-      "id": "pathExit:northeast:43,52"
+      "id": "pathExit:northeast:43,56"
     }
   ],
   "Transitions/Transition Entrance-R.txt": [
     {
       "at": [
         43,
-        52
+        56
       ],
       "direction": [
         1,
         1
       ],
-      "id": "pathExit:northeast:43,52"
+      "id": "pathExit:northeast:43,56"
     }
   ],
   "Transitions/Transition Exit with White Input.txt": [
@@ -213,6 +213,13 @@ export function supportsPawnChainReview(catalogue) {
   return Boolean(catalogue.pawnChainReview || catalogue.componentSource?.startsWith("Transitions/") || pipeCrossingSources.has(catalogue.componentSource));
 }
 
+export function captureReviewOptions(catalogue,pieces,ignoredBlack=[]) {
+  const ignoredBlackPawns=[...ignoredBlack];
+  return supportsPawnChainReview(catalogue)
+    ? {...pawnChainOptions(catalogue,pieces),...(ignoredBlackPawns.length?{ignoredBlackPawns}:{})}
+    : ignoredBlackPawns.length ? {analyzeChains:false,ignoredBlackPawns} : null;
+}
+
 // Existing down-left closure, in the same shifted frame as the review board.
 export function reviewBishopLock(catalogue) {
   const offset=catalogue.route?.sourceOffset ?? [0,0];
@@ -257,5 +264,6 @@ export function pawnChainOptions(catalogue, pieces) {
     ? reviewBishopLock(catalogue) : {external:true};
   if (catalogue.componentSource === BISHOP_LOCK_SOURCE)
     waitingLock.closed = board.get(waitingLock.to.join(",")) === "bishopsB";
-  return {virtualPieces,handoffs,pawnWallContinuations,allowWaiting:true,waitingLock,externalGuards:catalogue.externalGuards??[],contextBoundary:catalogue.contextBoundary};
+  return {virtualPieces,handoffs,pawnWallContinuations,allowWaiting:true,waitingLock,externalGuards:catalogue.externalGuards??[],contextBoundary:catalogue.contextBoundary,
+    ...(catalogue.sequenceBounds ? {sequenceBounds:catalogue.sequenceBounds} : {})};
 }

@@ -1,4 +1,5 @@
 import { SparseGame, colorOf } from "./game.js";
+import {inBounds} from "./finite-review-board.js";
 
 const coord = p => Array.isArray(p) && p.length === 2 && p.every(Number.isSafeInteger);
 const pieceName = p => typeof p === "string" && /^(pawns|knights|bishops|rooks|queens|kings)[WB]$/.test(p);
@@ -29,14 +30,15 @@ export function validateAuthorTree(tree) {
     if (n.link && (typeof n.link.treeId !== "string" || !Number.isInteger(n.link.node) || n.link.node < 0 || n.status !== "open")) throw new Error("Invalid continuation link.");
     if (n.waitingAction !== undefined && !["close-next-lock","king-wait"].includes(n.waitingAction)) throw new Error("Invalid waiting obligation.");
   }
-  if (tree.pawnOrigins !== undefined && (!Array.isArray(tree.pawnOrigins) || tree.pawnOrigins.length > 50000
-    || tree.pawnOrigins.some(r => !Array.isArray(r) || r.length !== 2 || !validKey(r[0]) || typeof r[1] !== "string" || !r[1].length || r[1].length > 200)
-    || new Set(tree.pawnOrigins.map(r => r[0])).size !== tree.pawnOrigins.length
-    || new Set(tree.pawnOrigins.map(r => r[1])).size !== tree.pawnOrigins.length)) throw new Error("Invalid pawn identities.");
+  for(const origins of [tree.pawnOrigins,tree.blackPawnOrigins]) if (origins !== undefined && (!Array.isArray(origins) || origins.length > 50000
+    || origins.some(r => !Array.isArray(r) || r.length !== 2 || !validKey(r[0]) || typeof r[1] !== "string" || !r[1].length || r[1].length > 200)
+    || new Set(origins.map(r => r[0])).size !== origins.length
+    || new Set(origins.map(r => r[1])).size !== origins.length)) throw new Error("Invalid pawn identities.");
+  if(tree.ignoredBlackPawns!==undefined && (!Array.isArray(tree.ignoredBlackPawns) || tree.ignoredBlackPawns.length>50000 || tree.ignoredBlackPawns.some(k=>!validKey(k)) || new Set(tree.ignoredBlackPawns).size!==tree.ignoredBlackPawns.length))throw new Error("Invalid expendable Black pawns.");
 }
 
 export class RefutationAuthor {
-  static async create(store, sourceGame, queen, target, capturer, caseId, pawnOrigins = null) {
+  static async create(store, sourceGame, queen, target, capturer, caseId, pawnOrigins = null, blackContext = {}) {
     if (!coord(queen) || !coord(target) || !coord(capturer)) throw new Error("Choose a queen, target square and capturer.");
     const game = new SparseGame(store); game.restore(unpack(pack(sourceGame)));
     if (await game.pieceAt(...queen) !== "queensW") throw new Error("No state queen in this position.");
@@ -49,6 +51,8 @@ export class RefutationAuthor {
     const tree = { id: crypto.randomUUID(), caseId, target: [...target], capturer: [...capturer], source: pack(sourceGame), start: pack(game),
       nodes: [{ parent: null, move: null, status: "open", notes: "" }] };
     if (pawnOrigins) tree.pawnOrigins = [...pawnOrigins];
+    if(blackContext.origins)tree.blackPawnOrigins=[...blackContext.origins];
+    if(blackContext.ignored?.size)tree.ignoredBlackPawns=[...blackContext.ignored];
     const author = new RefutationAuthor(store, tree);
     const result = await author.move(capturer, target);
     if (!result.ok) throw new Error(result.message);
@@ -64,13 +68,17 @@ export class RefutationAuthor {
     const path = []; for (let n=id; n !== 0; n=this.tree.nodes[n].parent) path.unshift(this.tree.nodes[n].move);
     const probe = new SparseGame(this.store); probe.restore(unpack(this.tree.start));
     for (const m of path) {
+      if(this.store.manifest.sequenceBounds && [m.from,m.to].some(p=>!inBounds(p,this.store.manifest.sequenceBounds)))throw new Error("Saved branch leaves the approved component bounds.");
+      if(m.piece==="pawnsB" && this.tree.ignoredBlackPawns?.includes(m.from.join()))throw new Error("Saved branch uses an expendable Black pawn as a defender.");
       if (await probe.pieceAt(...m.from) !== m.piece || (await probe.pieceAt(...m.to) ?? null) !== m.captured) throw new Error("Saved branch has changed actors.");
       const result = await probe.move(m.from,m.to); if (!result.ok) throw new Error(`Saved branch is illegal: ${result.message}`);
     }
     this.node = id; this.game = probe;
   }
   async move(from,to) {
+    if(this.store.manifest.sequenceBounds && [from,to].some(p=>!inBounds(p,this.store.manifest.sequenceBounds)))return {ok:false,message:"Refutation moves must stay within the connector bounds."};
     if (this.tree.nodes.length >= 10000) return { ok:false, message:"Branch limit reached." };
+    if(this.tree.ignoredBlackPawns?.includes(from.join()) && await this.game.pieceAt(...from)==="pawnsB")return {ok:false,message:"An expendable Black pawn cannot supply a defensive move."};
     const result = await this.game.move(from,to); if (!result.ok) return result;
     const move = moveData(this.game.history.at(-1));
     const known = this.children.find(n => equalMove(n.move,move));
@@ -152,6 +160,7 @@ export class RefutationAuthor {
     if (visible.truncated) throw new Error("Cannot enumerate branches in a truncated fixture.");
     const moves = [];
     for (const [x,y,piece] of visible.pieces) if (colorOf(piece) === this.game.turn) {
+      if(piece==="pawnsB" && this.tree.ignoredBlackPawns?.includes(`${x},${y}`))continue;
       for (const m of await this.game.legalMovesInBounds([x,y],bounds)) moves.push({ from:[x,y], to:[m.x,m.y], piece,
         captured: await this.game.pieceAt(m.x,m.y) ?? null });
     }
