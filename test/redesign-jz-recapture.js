@@ -19,7 +19,7 @@ const clone=game=>{const g=new SparseGame(game.store);g.restore(structuredClone(
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
 test("human export is preserved and approves all 141 current arrangements",async()=>{
-  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"14b8d6a0c8febfe271ac8e69828ffce17441fbd7deb468c873572778ab9991f4");
+  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"f28ec95c5fd05c885a61f70bd3cbb68087889d91fcf19c69c5ffdff226550f7f");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
