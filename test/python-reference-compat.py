@@ -2,7 +2,7 @@
 
 The original geometry, pipe construction, machine conversion, and serialization
 stay in the external Python implementation. This compatibility layer supplies
-renamed template paths, separated Bishop Locks, and the BLACK gate's two ports.
+renamed template paths, separated Bishop Locks, and the Black input block's two ports.
 It never reads generated JavaScript positions or imports JavaScript code.
 """
 
@@ -84,7 +84,7 @@ def load_python_builder(source_root, component_root):
     source = source.replace(before, after, 1)
     source = source.replace("                    self.pipes.append(top_pipe)", "                    self.pipes.extend(top_pipes)", 1)
     namespace = dict(vars(builder))
-    exec(compile(source, "<current BLACK gate port adapter>", "exec"), namespace)
+    exec(compile(source, "<current Black input block port adapter>", "exec"), namespace)
     builder.StateMachineBuilder.make_pipes = namespace["make_pipes"]
 
     # Keep the door adapter's source explicit and independent of JS generation.

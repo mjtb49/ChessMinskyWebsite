@@ -1,4 +1,5 @@
 import {MachineStrategy,ReviewedBlackOpponent} from "./machine-strategy.js";
+import {componentLabel} from "./component-names.js";
 
 // Optional, read-only background overlay. It never delays a player move, reads
 // browser-local drafts, or treats an unapproved/red square as certified.
@@ -148,7 +149,7 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
         if(!current())return;
         if(!full){status.textContent="This square no longer has a matching live refutation.";return;}
         previewSquare=full;previewContext=full.context;previewCaptures=full.captures;
-        $("strategy-preview-title").textContent=`${previewContext.cat.componentSource.replace(/\.txt$/,"")} · (${point})`;
+        $("strategy-preview-title").textContent=`${componentLabel(previewContext.cat.componentSource)} · (${point})`;
         $("strategy-preview-capturer").replaceChildren(...previewCaptures.map((c,i)=>new Option(`Black captures from (${c.worldFrom})`,String(i))));
         chooseCapture(0);dialog.showModal();
       };

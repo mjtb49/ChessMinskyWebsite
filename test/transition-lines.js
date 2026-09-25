@@ -9,6 +9,29 @@ import { SparseGame } from "../dist/game.js";
 const { templates }=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 const bindings=componentLineBindings.filter(binding=>binding.source.startsWith("Transitions/") && !binding.id.startsWith("fifty-"));
 
+test("WHITE corridor returns accept square 1 and both horizontal neighbors with the same pawn threat",async()=>{
+  for(const binding of bindings.filter(binding=>binding.id.startsWith("transition-arrive-white-repeat-"))) {
+    for(const x of [12,13,14]) {
+      const {game,playback}=await createGateDemo(templates,binding,[117623871,-117623871]);
+      const before=game.snapshot(),world=p=>p.map((value,axis)=>value+playback.instance.origin[axis]);
+      const destination=world([x,14]),pawn=world([13,13]);
+      assert.equal((await game.move(playback.choices[0].from,destination)).ok,true,`${binding.id}: ${x}`);
+      playback.sync();
+      assert.equal(playback.paused,null);
+      assert.deepEqual(playback.actors.stateQueen,destination);
+      assert.equal(await game.pieceAt(...pawn),"pawnsB");
+      assert.equal(await game.validatePattern("queensW",destination,pawn,"pawnsB"),true);
+      assert.equal(playback.choices[0].edge.to,"alpha");
+      while(!playback.complete)assert.equal((await playback.next()).ok,true);
+      assert.equal(playback.steps,4);
+      assert.deepEqual(playback.actors.stateQueen,playback.instance.square("2"));
+      assert.deepEqual(playback.actors.bishop,playback.instance.square("beta"));
+      while(playback.steps)assert.equal(playback.previous(),true);
+      assert.deepEqual(game.snapshot(),before);
+    }
+  }
+});
+
 test("each transition bishop reply newly guards a black pawn attacked by the state queen",async()=>{
   for(const binding of bindings) for(const repeat of binding.id.startsWith("transition-depart-white-")?[false,true]:[false]) {
     const {game,playback}=await createGateDemo(templates,binding,[117623871,-117623871]);

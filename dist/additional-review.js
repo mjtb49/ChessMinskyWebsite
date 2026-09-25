@@ -6,6 +6,7 @@ import { createPhaseCatalogue } from "./strategy-review.js";
 import { geometryFingerprint } from "./capture-review.js";
 import {registerGuardRays} from "./external-review-guards.js";
 import {HORIZONTAL_CONNECTOR,connectorReviewBounds} from "./connector-review-context.js";
+import {componentLabel} from "./component-names.js";
 
 const INC_TOP = "State Caps/INC State Top.txt";
 const key = p => p.slice(0,2).join(",");
@@ -14,7 +15,7 @@ export function additionalReviewEntries(templates) {
   const covered=new Set([...componentLineBindings,...throughRouteBindings].map(b=>b.source));
   const entries=templates.filter(t=>!t.source.startsWith("Single Pieces/") && (!covered.has(t.source) || t.source===INC_TOP)).map(t=>({
     id:`inventory:${t.source}`,source:t.source,through:false,
-    label:`${t.source===INC_TOP ? "INC / WHITE top · including upward exits" : t.source.replace(/\.txt$/,"").replaceAll("/"," · ")}${t.source.startsWith("Single Pieces/") ? " · building block only" : ""}`,
+    label:`${t.source===INC_TOP ? "INC / WHITE top · including upward exits" : componentLabel(t.source)}${t.source.startsWith("Single Pieces/") ? " · building block only" : ""}`,
   }));
   return entries;
 }

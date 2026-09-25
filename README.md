@@ -92,7 +92,7 @@ streamed exports and local browser queries use the existing chunk and template i
 The reference generator reads this checkout's component templates and runs the external
 Python builder. With `--legacy-layout`, `test/python-reference-compat.py` maps
 renamed templates and adapts separated Bishop Lock placement, the 50-move START queen
-marker, and the BLACK gate's separate entry/exit pipes. Geometry construction and position
+marker, and the Black input block's separate entry/exit pipes. Geometry construction and position
 serialization still run in Python; the fixtures are not copied from JavaScript output.
 The Python checkout is not modified. `--output-dir` can write fixtures elsewhere for review.
 
@@ -120,8 +120,8 @@ are needed. Press `Ctrl+C` to stop the server.
 ### Supervised strategy review
 
 On `component-redesign`, the current inventory has 141 unique component
-arrangements: 126 approved and 15 pending after changes to both 50-move gates
-and the White-input transition entrances. The standalone horizontal connector's
+arrangements, all approved, including the updated 50-move gates
+and White-input transition entrances. The standalone horizontal connector's
 single approval covers all placements;
 refutations may not leave its bounds. Neighboring
 bishop positions no longer create extra connector configurations.
@@ -164,17 +164,20 @@ hulls of structural components. Ordinary pipe and transition crossing gadgets ar
 but the linearly many leaky pipe crossings remain visible. Every named diagonal is drawn
 through square centers and receives an indexed label; paired register diagonals use matching
 `R'1`/`R1` through `R'3`/`R3` labels in the machine's reversed geometric order. Machine states are numbered
-1, 2, 3, ... from left to right, and sufficiently large components receive labels, including wall corners and Ts. Pipes and JA/JB diagonals are
+1, 2, 3, ... from left to right, and sufficiently large components receive labels.
+Horizontal White Input Connectors and all wall components have no overview labels.
+Bishop Locks are labeled "Bishop Lock".
+Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 11,713 component descriptors plus three merged wall runs, rather than its
 1,095,299 detailed parts.
 
-Every overview component belonging to a machine state carries that state's displayed ID.
+Other labeled overview components belonging to a machine state carry that state's displayed ID.
 Transition turns and merges also show their directed state connections, while leaky pipe
 crossings show both their owning state and the named diagonal they interact with. Labels use
 unscaled multiline text plates rather than horizontally compressing text to fit a component.
-The historically named transition “entrance” and “exit” templates are presented by queen
-flow as state exits and state entries, respectively.
+Component labels consistently use Transition Entrance, Transition Exit, JZ block,
+and Black input block, including the overview, playback, reviews, and pairing audit.
 
 The board uses the Lichess brown palette and the Cburnett SVG chess set. The SVGs are
 preloaded and drawn directly, avoiding the spiked joins produced by stroked text glyphs.
@@ -354,10 +357,10 @@ The field is read-only while its choice remains confirmed. Undoing the prompted
 move reopens the choice for editing and submission; rewinding later moves keeps
 the choice. Reattaching a detached line requests confirmation
 again for an in-progress WHITE visit.
-Repeating follows the horizontal corridor into the same state's entrance and its
+Repeating follows the horizontal corridor into the same state's Transition Exit and its
 50-move gate, when present. Each traversal adds one, and a new visit starts its
 iteration count afresh. An isolated full WHITE demo covers one increment; the
-local WHITE departure demo exposes its repeat/continue branches.
+local WHITE Transition Entrance demo exposes its repeat/continue branches.
 Choosing to repeat describes a future increment, which is only completed during
 the next traversal.
 
@@ -414,14 +417,15 @@ as well as full INC core traversals for all three registers. Isolated U-turn dem
 contain five half-moves and the entrance contains nine; these end with Black to move,
 before the outside register-queen reply supplied by the full INC traversal.
 Transition-block local demos also cover both mirrored 90-degree turns, the turning
-routes of both mergers, non-WHITE left/right state departures, and left/right arrivals
-in one-sided and two-sided state-entrance blocks. They each contain four half-moves and
-restore the local bishop. Names describe the queen's state flow: legacy `Transition
-Entrance` templates **leave a state**, and `Transition Exit` templates **enter a state**.
+routes of both mergers, non-WHITE left/right Transition Entrances, and one-sided and
+two-sided Transition Exits. They each contain four half-moves and restore the local bishop.
 Merger demos show their other, straight-through diagonal in dotted cyan. It has no local
 stopping square or bishop reply; a joined transition must carry that single queen move
 through to the next forcing component. Plain diagonal crossings likewise have no local
 stop. Machine playback also joins WHITE's repeat corridor and diagonal state departures.
+When a WHITE repeat returns horizontally to its Transition Exit, square 1 and the
+immediately adjacent squares on its left and right are valid main-line destinations.
+All three threaten the same critical pawn and use the same bishop reply.
 
 The ordinary 50-move gate contains 12 half-moves, including the outside white clock
 pawn advancing exactly one square after Bα. Every local bishop is restored. The START

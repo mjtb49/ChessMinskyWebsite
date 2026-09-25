@@ -83,7 +83,7 @@ test("standalone migration adds one pending connector and preserves all existing
   const before=[...strategy.reviews.values()].map(r=>r.export());
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
     async c=>strategy.reviews.get(await reviewFingerprint(c))??new CaptureReview(await reviewFingerprint(c)));
-  assert.equal(report.total,141);assert.equal(report.approved,125);assert.equal(report.pending,16);assert.deepEqual(report.blocked,[]);
+  assert.equal(report.total,141);assert.equal(report.approved,140);assert.equal(report.pending,1);assert.deepEqual(report.blocked,[]);
   const row=report.queue.find(r=>!r.approved && r.catalogue.componentSource===HORIZONTAL_CONNECTOR);assert.ok(row);
   const review=strategy.reviews.get(row.fingerprint),original=parseReviewBundle(raw).find(r=>r.fingerprint===row.fingerprint);
   assert.deepEqual([...review.ignoredPawns],[...original.ignoredPawns]);

@@ -18,24 +18,13 @@ const empty=JSON.stringify({format:"minsky-component-review-bundle/v1",reviews:[
 const clone=game=>{const g=new SparseGame(game.store);g.restore(structuredClone(game.snapshot()));g.history=[...game.history];return g;};
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
-test("human export is preserved and changed component arrangements require fresh review",async()=>{
-  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"f8b4e1d848a9a085bfcd341fc53a5a873e8dfea3af86baf2a2d8287bb2b5c1aa");
+test("human export is preserved and approves all 141 current arrangements",async()=>{
+  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"14b8d6a0c8febfe271ac8e69828ffce17441fbd7deb468c873572778ab9991f4");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
     async cat=>strategy.reviews.get(await reviewFingerprint(cat))??new CaptureReview(await reviewFingerprint(cat)));
-  assert.equal(report.total,141);assert.equal(report.approved,126);assert.equal(report.pending,15);assert.deepEqual(report.blocked,[]);
-  const pendingBySource={};
-  for(const item of report.queue.filter(item=>!item.approved)) {
-    const source=item.catalogue.componentSource;
-    pendingBySource[source]=(pendingBySource[source]??0)+1;
-  }
-  assert.deepEqual(pendingBySource,{
-    "Transitions/50-Move-Rule Gate .txt":5,
-    "Transitions/50-Move-Rule Gate-START.txt":4,
-    "Transitions/Transition Entrance-R with White Input.txt":3,
-    "Transitions/Transition Entrance-L with White Input.txt":3,
-  });
+  assert.equal(report.total,141);assert.equal(report.approved,141);assert.equal(report.pending,0);assert.deepEqual(report.blocked,[]);
 });
 
 async function fixture(value,name) {

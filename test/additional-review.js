@@ -19,6 +19,8 @@ test("inventory omits single pieces and initializes each distinct component snap
   const covered=new Set([...componentLineBindings,...throughRouteBindings,...entries].map(e=>e.source));
   assert.deepEqual(templates.filter(t=>!covered.has(t.source) && !t.source.startsWith("Single Pieces/")).map(t=>t.source),[]);
   assert.equal(entries.some(e=>e.source.startsWith("Single Pieces/")),false);
+  assert.equal(entries.find(e=>e.source==="State Blocks/JZ.txt").label,"State Blocks · JZ block");
+  assert.equal(entries.find(e=>e.source==="State Blocks/Black input gate.txt").label,"State Blocks · Black input block");
   for(const catalogue of catalogues.values()) {
     assert.equal(new Set(catalogue.cases.map(c=>c.configurationId)).size,catalogue.cases.length);
     for(const item of catalogue.cases) {

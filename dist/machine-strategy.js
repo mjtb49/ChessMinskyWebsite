@@ -17,6 +17,7 @@ import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,compactCaptureClasses} from "./
 import {mainLineDefenseRules,applicableDefenseRules,bishopThreatRules,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "./connector-review-context.js";
+import {componentName} from "./component-names.js";
 
 const key=p=>p.slice(0,2).join(","),point=k=>k.split(",").map(Number);
 const same=(a,b)=>a && b && key(a)===key(b);
@@ -1010,7 +1011,7 @@ export class ReviewedBlackOpponent {
           if(base.review.effectiveMarks(configurationKey(base.item),classes).get(key(target))==="unsafe")continue;
           const preview=new CapturePreview(pieces,base.cat.manifest.bounds,null,target,capture,{victim:"pawnsW"});
           if(!await this.verifyCertificate(game,preview,context,playback,isCurrent))continue;
-          return {ok:true,from:base.world(attacker),to,reason:`Continue the pipe pawn chain through ${placement.source}.`,
+          return {ok:true,from:base.world(attacker),to,reason:`Continue the pipe pawn chain through ${componentName(placement.source)}.`,
             startCertificate:{preview,context,baseline:certificate.baseline,flowIndex:certificate.flowIndex}};
         }
       }

@@ -30,9 +30,11 @@ test("overview value labels thin by powers of ten", () => {
   assert.equal(powerOfTenStride(.02, 40), 100);
 });
 
-test("transition component labels describe the white queen's state flow", () => {
-  assert.equal(componentDisplayName("Transitions/Transition Entrance-R.txt"), "state exit");
-  assert.equal(componentDisplayName("Transitions/Transition Exit-L with White Input.txt"), "state entry");
+test("component labels use the construction names", () => {
+  assert.equal(componentDisplayName("Transitions/Transition Entrance-R.txt"), "Transition Entrance-R");
+  assert.equal(componentDisplayName("Transitions/Transition Exit-L with White Input.txt"), "Transition Exit-L with White Input");
+  assert.equal(componentDisplayName("State Blocks/JZ.txt"), "JZ block");
+  assert.equal(componentDisplayName("State Blocks/Black input gate.txt"), "Black input block");
   assert.equal(componentDisplayName("Transitions/Diagonal Merger-R.txt"), "merge-R");
 });
 

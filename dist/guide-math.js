@@ -1,3 +1,5 @@
+import { componentName } from "./component-names.js";
+
 export function registerNumber(rayIndex, registerCount) {
   return registerCount - rayIndex;
 }
@@ -57,13 +59,11 @@ export function powerOfTenStride(scale, spacing, targetPixels = 86) {
 }
 
 export function componentDisplayName(source = "component") {
-  return source.split("/").at(-1).replace(/\.txt$/i, "")
-    .replace(/^Transition Exit(?:-[LR]|-START)?(?: with White Input)?$/i, "state entry")
-    .replace(/^Transition Entrance(?:-[LR])?(?: with White Input)?$/i, "state exit")
-    .replace(/^Transition /i, "")
+  return componentName(source)
+    .replace(/^Transition (?!Entrance|Exit)/i, "")
     .replace(/^Diagonal /i, "")
-    .replace(/Merger/i, "merge")
-    .replace(/Pipe-[LR] \(leak\)/i, "leaky crossing")
+    .replace(/Merger/i, "Merger")
+    .replace(/Pipe-[LR] \(leak\)/i, "Leaky Crossing")
     .replace(/State Block/i, "state")
     .replace(/\s+/g, " ")
     .trim();

@@ -197,6 +197,33 @@ for(const fiftyMoveRule of [false,true]) test(`WHITE repeats through its horizon
   assert.deepEqual(game.snapshot(),before);
 });
 
+test("WHITE corridor alternatives survive checked and trusted history reattachment, repetition and Undo",async()=>{
+  for(const fiftyMoveRule of [false,true])for(const validateMoves of [false,true])for(const x of [12,14]) {
+    const game=await builtGame("Simple WHITE_IO",fiftyMoveRule),before=game.snapshot();
+    let playback=await MachinePlayback.attach(game,{validateMoves});
+    for(let i=0;i<160 && playback.active.instance.line.id!=="transition-white-repeat-arrival";i++) {
+      const repeat=playback.choices.find(move=>move.edge.id==="white-repeat");
+      assert.equal((await playback.next(repeat?.edge.id)).ok,true,playback.explanation);
+    }
+    assert.equal(playback.active.instance.line.id,"transition-white-repeat-arrival");
+    const value=machineSnapshot(game.store.manifest,game.history).registers[0];
+    const destination=[x,14].map((v,i)=>v+playback.active.instance.origin[i]);
+    const move=await game.move(playback.choices[0].from,destination);
+    assert.equal(move.ok,true,move.message);
+    await playback.prepare();
+    assert.equal(playback.paused,null);
+    playback=await MachinePlayback.attach(game,{validateMoves});
+    assert.deepEqual(playback.active.actors.stateQueen,destination);
+    assert.equal(playback.choices[0].edge.to,"alpha");
+    for(let i=0;i<160 && machineSnapshot(game.store.manifest,game.history).registers[0]===value;i++) {
+      assert.equal((await playback.next()).ok,true,playback.explanation);
+    }
+    assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],value+1);
+    while(playback.steps)assert.equal(playback.previous(),true);
+    assert.deepEqual(game.snapshot(),before);
+  }
+});
+
 test("BLACK input runs continuously from the real starting position and accepts each new visit independently",async t=>{
   const game=await fullGame(t,"small-black-io"),playback=await MachinePlayback.attach(game),before=game.snapshot();
   let inputs=0;

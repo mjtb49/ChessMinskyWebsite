@@ -511,6 +511,9 @@ function overviewLabelLines(
   stateInfo,
   showKind,
 ) {
+  if (/(^|\/)Bishop Lock\.txt$/i.test(template.source)) return ["Bishop Lock"];
+  if (/(^|\/)(Wall\b[^/]*|Horizontal White Input Connector)\.txt$/i.test(template.source))
+    return [];
   const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
   const lines = [];
   if (displays.length)

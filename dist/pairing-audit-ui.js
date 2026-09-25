@@ -1,10 +1,11 @@
 import {buildPairingAudit,PairingAuditDecisions,triggerDescription,nextUnapprovedPairing} from "./pairing-audit.js";
+import {componentName} from "./component-names.js";
 
 export function setupPairingAuditUI({getGame,getPlayback,pause,isBusy,pieceImages}) {
   const $=id=>document.getElementById(id),dialog=$("pairing-audit"),canvas=$("pairing-board"),ctx=canvas.getContext("2d");
   let records=[],index=0,ticket=0,decisions=null,noteTimer=null;
   const current=()=>records[index];
-  const label=r=>`${r.state===null?"Component":`q${r.state}`} · ${r.rule.source.split("/").at(-1).replace(/\.txt$/,"")} · ${r.rule.branch??"all branches"} · ${r.rule.target?`target (${r.rule.target})`:`cue (${r.rule.cue??"—"})`}`;
+  const label=r=>`${r.state===null?"Component":`q${r.state}`} · ${componentName(r.rule.source)} · ${r.rule.branch??"all branches"} · ${r.rule.target?`target (${r.rule.target})`:`cue (${r.rule.cue??"—"})`}`;
   function draw(record) {
     ctx.fillStyle="#262421";ctx.fillRect(0,0,canvas.width,canvas.height);
     if(!record)return;
@@ -46,7 +47,7 @@ export function setupPairingAuditUI({getGame,getPlayback,pause,isBusy,pieceImage
       `World target: (${r.target??r.cue??r.to??"none"}); component origin: (${r.origin}).`,
       "Triggers above are alternatives. Branch restrictions still apply. Real blockers, the tracked actor, legal moves and other critical defenses are checked at runtime.",
       "A required bishop endpoint or register queen on the guarding diagonal / X is an applicability condition, not a claim that an unavailable resource invalidates the proof."];
-    if(r.rule.relevantLeaks?.length)lines.push(`Same-state candidate leaks (the named-diagonal/path tests further restrict these): ${r.rule.relevantLeaks.map(l=>`${l.source} (${l.point})`).join("; ")}`);
+    if(r.rule.relevantLeaks?.length)lines.push(`Same-state candidate leaks (the named-diagonal/path tests further restrict these): ${r.rule.relevantLeaks.map(l=>`${componentName(l.source)} (${l.point})`).join("; ")}`);
     $("pairing-description").textContent=lines.join("\n");
     const unique=[...new Map(records.map(r=>[r.fingerprint,r])).values()];
     $("pairing-status").textContent=`${unique.filter(r=>decisions.status(r)==="approved").length}/${unique.length} distinct rules approved; ${unique.filter(r=>decisions.status(r)==="changed").length} changed. ${decisions.warning}`;

@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
+import {componentLabel} from "../dist/component-names.js";
 
 const code=(await readFile(new URL("../dist/machine-strategy-ui.js",import.meta.url),"utf8"))
-  .replace(/^import .*\r?\n/,"").replace("export function setupMachineStrategyUI","function setupMachineStrategyUI");
+  .replace(/^import .*\r?\n/gm,"").replace("export function setupMachineStrategyUI","function setupMachineStrategyUI");
 const flush=async()=>{for(let i=0;i<6;i++)await new Promise(resolve=>setImmediate(resolve));};
 function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onPropose=null,onPlay=null,onFetch=()=>{}}={}) {
   const elements=new Map(),stats={proposals:0,plays:0,analyses:0,inspections:0,requests:[]};
@@ -15,7 +16,7 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
   };
   const game={store:{},turn:"B",positionVersion:1,history:[{piece:"queensW"}]};
   let result={ok:true,reason:"Test reply"},playing=false;
-  const scope={document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
+  const scope={componentLabel,document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
     fetch:async url=>{stats.requests.push(url);await onFetch();return {ok:true,text:async()=>"{}"};},
     MachineStrategy:class {
       useOverlay(){}

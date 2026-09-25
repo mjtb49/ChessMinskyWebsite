@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {PairingAuditDecisions,nextUnapprovedPairing,triggerDescription} from "../dist/pairing-audit.js";
+import {componentName} from "../dist/component-names.js";
 
 const code=(await readFile(new URL("../dist/pairing-audit-ui.js",import.meta.url),"utf8"))
-  .replace(/^import .*\r?\n/,"").replace("export function setupPairingAuditUI","function setupPairingAuditUI");
+  .replace(/^import .*\r?\n/gm,"").replace("export function setupPairingAuditUI","function setupPairingAuditUI");
 function fixture() {
   const elements=new Map(),stats={pauses:0,downloads:[],labels:[]};
   const ctx=new Proxy({fillText:text=>stats.labels.push(text)},{get:(target,key)=>target[key]??(()=>{})});
@@ -21,7 +22,7 @@ function fixture() {
     template:{width:50,height:50,pieces:[]}});
   const a=make("a"),b=make("b"),records=[a,{...a},b],game={history:[]};let busy=false;
   const scope={document:{getElementById:element,createElement:()=>({click(){stats.downloads.push(this.download);}})},
-    PairingAuditDecisions,nextUnapprovedPairing,triggerDescription,buildPairingAudit:async()=>records,
+    componentName,PairingAuditDecisions,nextUnapprovedPairing,triggerDescription,buildPairingAudit:async()=>records,
     localStorage:storage,setTimeout,clearTimeout,Blob,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},
     Option:function(text,value){this.text=text;this.value=value;}};
   vm.createContext(scope);vm.runInContext(code,scope);
