@@ -43,15 +43,15 @@ larger ordinary examples.
 
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
-| `small_example_inc`      | byte-for-byte    |    62,947 |     548 × 1,234 |
-| `small_example_dec`      | byte-for-byte    |    97,817 |   1,544 × 1,639 |
-| `small_example_black_io` | byte-for-byte    |    45,476 |     512 × 1,124 |
-| `small_example_white_io` | byte-for-byte    |    63,726 |     548 × 1,234 |
-| `nice_machine`           | byte-for-byte    |   289,870 |   2,818 × 3,261 |
-| `nice_machine_small`     | byte-for-byte    |   213,984 |   2,378 × 2,711 |
-| Collatz true             | count/dimensions | 1,784,702 |  8,802 × 10,240 |
-| Collatz false            | count/dimensions | 2,666,110 | 11,354 × 13,227 |
-| Number game              | count/dimensions |   992,239 |   6,426 × 7,309 |
+| `small_example_inc`      | byte-for-byte    |    62,949 |     548 × 1,234 |
+| `small_example_dec`      | byte-for-byte    |    97,819 |   1,544 × 1,639 |
+| `small_example_black_io` | byte-for-byte    |    45,478 |     512 × 1,124 |
+| `small_example_white_io` | byte-for-byte    |    63,714 |     548 × 1,234 |
+| `nice_machine`           | byte-for-byte    |   289,856 |   2,818 × 3,261 |
+| `nice_machine_small`     | byte-for-byte    |   213,970 |   2,378 × 2,711 |
+| Collatz true             | count/dimensions | 1,784,728 |  8,802 × 10,240 |
+| Collatz false            | count/dimensions | 2,666,096 | 11,354 × 13,227 |
+| Number game              | count/dimensions |   992,225 |   6,426 × 7,309 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,320,719,141 pieces; 289,434 × 332,474.
-- Game simulator: 2,104,367,136 pieces; 366,186 × 431,783.
+- Universal machine: 1,320,719,927 pieces; 289,434 × 332,474.
+- Game simulator: 2,104,368,164 pieces; 366,186 × 431,783.
 
 ## Compact position model
 
@@ -120,8 +120,9 @@ are needed. Press `Ctrl+C` to stop the server.
 ### Supervised strategy review
 
 On `component-redesign`, the current inventory has 141 unique component
-arrangements, all approved, including the corrected transition entrances and
-the standalone horizontal connector. Its single approval covers all placements;
+arrangements: 126 approved and 15 pending after changes to both 50-move gates
+and the White-input transition entrances. The standalone horizontal connector's
+single approval covers all placements;
 refutations may not leave its bounds. Neighboring
 bishop positions no longer create extra connector configurations.
 Old records, including the first redesign pass, remain exportable evidence but
@@ -149,7 +150,7 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,320,719,141-piece universal position is represented by
+finite ray descriptions, so the 1,320,719,927-piece universal position is represented by
 126 spatial chunks rather than a billion serialized pieces. The transformed 2,104,367,136-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
@@ -247,8 +248,7 @@ window; the sidebar holds playback controls and input fields. The narration desc
 the next move from the current board, including the correct player and active component,
 and prioritizes actual game outcomes, deviations, and input stops over temporary notices.
 The header shows only the playback mode, current component, and half-move count.
-The initial gate's “initial position” label appears before the count only while the
-move history is empty. State details and input instructions stay in the narration below.
+State details and input instructions stay in the narration below.
 
 Outside the main line, the short message identifies the first deviating player and
 half-move, then offers Undo or continued manual play. This attribution stays unchanged
@@ -428,7 +428,7 @@ pawn advancing exactly one square after Bα. Every local bishop is restored. The
 template already has White's queen on square 1 and the upper/right bishops on α/γ:
 its initial line is the remaining eight half-moves, starting with Q2. Later visits to
 that same component use the ordinary sequence and its restored sparse bishop configuration.
-Both Q4 and Q4′ are accepted without leaving the main line.
+Q4 threatens the lower gate's critical pawn and continues the main line.
 The outside pawn's location is tracked through game history; it is never reset or teleported.
 Exports include `markers.clockPawnStart`, so the viewer follows the generated pawn
 location without scanning the board.

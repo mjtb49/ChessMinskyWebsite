@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {connectorReviewBounds,HORIZONTAL_CONNECTOR} from "../dist/connector-review-context.js";
 import {additionalReviewEntries,createAdditionalReviewCatalogue,snapshotReviewGeometry} from "../dist/additional-review.js";
-import {classifyQueenCaptures,parseReviewBundle} from "../dist/capture-review.js";
+import {CaptureReview,classifyQueenCaptures,parseReviewBundle} from "../dist/capture-review.js";
 import {captureReviewOptions} from "../dist/pawn-chain-ports.js";
 import {MachineStrategy,ReviewedBlackOpponent} from "../dist/machine-strategy.js";
 import {reviewInventory,reviewPolicySignature} from "../dist/review-navigation.js";
@@ -76,15 +76,15 @@ test("a bounded pawn chain cannot escape, use an external recapturer, or hand of
   assert.deepEqual(outward.get("1,1").captures[0].released.to,[2,0]);
 });
 
-test("standalone migration leaves just one connector pending and preserves all existing evidence",async()=>{
+test("standalone migration adds one pending connector and preserves all existing evidence",async()=>{
   const strategy=new MachineStrategy({templates},raw);
   // Reconstruct the pre-sign-off state in memory; retain the historical joins.
   strategy.reviews.get(await reviewFingerprint(cat)).phaseReviews[configurationKey(cat.cases[0])]=undefined;
   const before=[...strategy.reviews.values()].map(r=>r.export());
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
-    async c=>strategy.reviews.get(await reviewFingerprint(c)));
-  assert.equal(report.total,141);assert.equal(report.approved,140);assert.equal(report.pending,1);assert.deepEqual(report.blocked,[]);
-  const row=report.queue.find(r=>!r.approved);assert.equal(row.catalogue.componentSource,HORIZONTAL_CONNECTOR);
+    async c=>strategy.reviews.get(await reviewFingerprint(c))??new CaptureReview(await reviewFingerprint(c)));
+  assert.equal(report.total,141);assert.equal(report.approved,125);assert.equal(report.pending,16);assert.deepEqual(report.blocked,[]);
+  const row=report.queue.find(r=>!r.approved && r.catalogue.componentSource===HORIZONTAL_CONNECTOR);assert.ok(row);
   const review=strategy.reviews.get(row.fingerprint),original=parseReviewBundle(raw).find(r=>r.fingerprint===row.fingerprint);
   assert.deepEqual([...review.ignoredPawns],[...original.ignoredPawns]);
   assert.deepEqual([...review.marks],[...original.marks]);

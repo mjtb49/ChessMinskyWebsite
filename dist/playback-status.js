@@ -69,10 +69,7 @@ export function playbackStatus(
     };
   const active = playback.active ?? playback;
   const displayed = playback.display ?? active;
-  const initial =
-    displayed.instance.line.id === "fifty-start" &&
-    playback.game.history.length === 0;
-  const title = `${demo ? "Separate demo" : playback.machine ? "Machine main line" : "Component line"} · ${currentComponentName(displayed)}${initial ? " · initial position" : ""} · ${playback.steps} half-moves`;
+  const title = `${demo ? "Separate demo" : playback.machine ? "Machine main line" : "Component line"} · ${currentComponentName(displayed)} · ${playback.steps} half-moves`;
   if (playback.stopped)
     return { title, text: playback.stopped, kind: "stopped" };
   if (playback.complete)

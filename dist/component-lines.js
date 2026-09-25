@@ -145,7 +145,7 @@ function whiteDeparture(right) {
 
 const whiteRepeatArrival={...transitionArriveLeft,id:"transition-white-repeat-arrival",title:"WHITE input · return to same state",demoQueenStart:[0,14],nodes:structuredClone(transitionArriveLeft.nodes),approachDirection:[1,0],approach:"left"};
 
-const fiftySquares = { "1":[4,26], "2":[22,26], "3":[22,14], "4":[18,14], "4′":[12,14], "5":[4,14],
+const fiftySquares = { "1":[4,26], "2":[22,26], "3":[22,14], "4":[18,14], "5":[4,14],
   alpha:[8,22], beta:[12,26], gamma:[30,18], delta:[24,12], epsilon:[14,10], zeta:[10,14] };
 const fiftyTail = [
   ["stateQueen","2","Cross the upper gate, threatening the next critical pawn."],
@@ -171,11 +171,6 @@ fiftyStart.approachDirection = [1,0];
 fiftyStart.requiredQueenStart = "1";
 fiftyStart.initialQueenSquare = "1";
 fiftyStart.restoredActors = {upperBishop:"beta",rightBishop:"delta",lowerBishop:"zeta"};
-for (const line of [fiftyGate,fiftyStart]) {
-  const edge=Object.values(line.nodes).flatMap(node=>node.edges).find(edge=>edge.to==="4");
-  edge.alternatives=["4′"];
-  edge.text="Move to square 4 (or 4′), threatening the lower gate's critical pawn.";
-}
 // START's static template has shifted bishops. After its first traversal the
 // ordinary, restored configuration is represented by sparse overrides instead.
 export const fiftyRevisit = {...fiftyGate,id:"fifty-revisit",entryChanges:{alpha:null,beta:"bishopsB",gamma:null,delta:"bishopsB"}};

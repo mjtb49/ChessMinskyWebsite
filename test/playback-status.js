@@ -26,11 +26,11 @@ test("status describes the next actor while its header names the component conta
   assert.equal(playbackStatus(playback).title,`Component line · Downward one-way gate · ${playback.steps} half-moves`);
   assert.doesNotMatch(playbackStatus(playback).text,/not recorded yet/);
   const full=await MachinePlayback.attach(new SparseGame(await source(t,"small-inc")));
-  assert.equal(playbackStatus(full).title,"Machine main line · 50-move-rule component · initial position · 0 half-moves");
+  assert.equal(playbackStatus(full).title,"Machine main line · 50-move-rule component · 0 half-moves");
   assert.equal((await full.next()).ok,true);
   assert.doesNotMatch(playbackStatus(full).title,/initial position/);
   assert.equal(full.previous(),true);
-  assert.match(playbackStatus(full).title,/initial position/);
+  assert.doesNotMatch(playbackStatus(full).title,/initial position/);
   const first=full.active;
   while(full.active===first) {
     assert.equal((await full.next()).ok,true);
@@ -69,13 +69,18 @@ test("deviations name the first player, hide obsolete choices, and recover throu
   }
 });
 
-test("both 50-move gate squares remain on the line",async()=>{
-  const cases=componentLineBindings.filter(b=>["fifty-gate","fifty-start"].includes(b.id)).map(b=>[b,"4′"]);
-  for(const [binding,square] of cases) {
+test("the former alternate 50-move gate square leaves the line and Undo restores playback",async()=>{
+  for(const binding of componentLineBindings.filter(b=>["fifty-gate","fifty-start"].includes(b.id))) {
+    assert.equal(Object.hasOwn(binding.line.squares,"4′"),false);
     const {game,playback}=await createGateDemo(templates,binding);
-    while(!playback.choices[0].edge.alternatives?.includes(square))assert.equal((await playback.next()).ok,true);
-    assert.equal((await game.move(playback.choices[0].from,playback.instance.square(square))).ok,true,`${binding.id}: ${square}`);
-    playback.sync();assert.equal(playback.paused,null);
+    while(playback.choices[0].edge.to!=="4")assert.equal((await playback.next()).ok,true);
+    const destination=[12,14].map((value,axis)=>value+playback.instance.origin[axis]);
+    assert.equal((await game.move(playback.choices[0].from,destination)).ok,true,binding.id);
+    playback.sync();assert.match(playback.paused,/White deviated/);
+    assert.deepEqual(playback.choices,[]);
+    assert.equal((await playback.next()).ok,false);
+    assert.equal(playback.previous(),true);
+    assert.equal(playback.paused,null);
     while(!playback.complete)assert.equal((await playback.next()).ok,true);
     for(const [name,actor] of Object.entries(playback.instance.line.actors))if(!actor.external)
       assert.deepEqual(playback.actors[name],playback.instance.square(playback.instance.line.restoredActors?.[name] ?? actor.start));
