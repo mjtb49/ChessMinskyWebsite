@@ -42528,7 +42528,7 @@
     },
     {
       "format": "minsky-capture-review/v1",
-      "fingerprint": "42c723cd0723f5bc2afeee81c29f338cd3636405d15a010063f673778fa315b0",
+      "fingerprint": "75d77c33f4d053c6fc8deee7b0c2ad772371875431938434aea0e46f0e9d026d",
       "marks": [],
       "seen": [
         "0,50",
@@ -43090,12 +43090,12 @@
         "49,12"
       ],
       "phaseReviews": {
-        "bishops:8e515a6276c7345c497638f85d3e6153ba450ecb46d46892f509500f148929a1": "1493f26999d6813d3019e90439592a7d76cb3366b9a8ae0e401e6e60709d241d",
-        "bishops:cbb575b5fb6c510fea8214772b4aeb10d9d8a05f8d681008422359d7fc41cd99": "906c131d7aff4e0d21a918c169c5520cf72cc199800e78b5798d8e902d832fb5",
-        "bishops:8ded264edae0239b57bb0cc74c1b8fbd25264898d024a8cf93082b0b9f47b9e4": "7ab9a79d1fdc4c395844817fdbd26c79fcc11ce45b472b8bc24e24311df64e4b"
+        "bishops:7018a560e827235c28d3e597025342819696c19e3d95fe5bb7858d667a6fb814": "8ab3900fb45f41686576cff02e428c37e97dd4df3440e3e1a289db5d9f55db17",
+        "bishops:c3e0f8e031952ce65491d8fe5f34d99ff5574d3aca04c15fb4ab41bc2e715a1e": "0f0c6350a45973ae37a08aba7346f050c9c85aac77ea6bc38549fc9e07489129",
+        "bishops:b4cac21d4d20ead129a6108e378c5c12bf30d4f7f67dbd4e16c790f14dec71db": "92e03a801b6a4265d67e30e8e1a265ded58db62da98a8197818783f8c91d119c"
       },
       "configurationUnsafe": {
-        "bishops:8e515a6276c7345c497638f85d3e6153ba450ecb46d46892f509500f148929a1": [
+        "bishops:7018a560e827235c28d3e597025342819696c19e3d95fe5bb7858d667a6fb814": [
           "0,50",
           "0,8",
           "10,30",
@@ -43354,7 +43354,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:cbb575b5fb6c510fea8214772b4aeb10d9d8a05f8d681008422359d7fc41cd99": [
+        "bishops:c3e0f8e031952ce65491d8fe5f34d99ff5574d3aca04c15fb4ab41bc2e715a1e": [
           "0,50",
           "0,8",
           "10,30",
@@ -43613,7 +43613,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:8ded264edae0239b57bb0cc74c1b8fbd25264898d024a8cf93082b0b9f47b9e4": [
+        "bishops:b4cac21d4d20ead129a6108e378c5c12bf30d4f7f67dbd4e16c790f14dec71db": [
           "0,50",
           "0,8",
           "10,30",
@@ -48868,7 +48868,7 @@
     },
     {
       "format": "minsky-capture-review/v1",
-      "fingerprint": "6fcd446adb75c792e6ffff693111f7b75a826b19fb43033ba3451bcab53ff282",
+      "fingerprint": "32dccbbe4578ec3d4738ae284b4c7f0b0da4308b1cfab580df1cf31af02f0501",
       "marks": [],
       "seen": [
         "40,78",
@@ -49680,17 +49680,17 @@
         "34,13"
       ],
       "phaseReviews": {
-        "bishops:f607c0064a3d81d70b3f7e429706b5ea3d16e1947d3de47d08869ccce6dc9197": "1a9ebb2e535fa63115c1f33ab9965d544e8d450e589923c682c83cfdcf121ea2",
-        "bishops:9e09fa1419b9d4da793678e6bf81bf299d148f332ef593ded03399b45e8d5738": "828b120310f3977f2868566b280a802b68122daac5e044022d8dc133ed1efa4a",
-        "bishops:18614fd1a3ff6f17e26010cd50443771736ad4e5adfb6ce792615bb1a49c1f68": "78e541562669e16cf9292fef4d294c6385e2d05800f8ddf1cec0d28f00bd8722",
-        "bishops:ff7f5b58bb00e095d4c140419ec33b56bfbdbeac84a3bc13701df8846e30dfc1": "12262b6299459ab242a325e88c3457b7083c9d10daa161b9f28f4617090b7ea8",
-        "bishops:c1a83833ce2b4fc4bbe244515682da6d4cee44c431ed98ccc33142bbf8301b52": "e9eda53fe430c185db981a5e60c34035037c534dd9bc24e5f2e4a36c803c97b0",
-        "bishops:553d9a0f56d77ce723b2d31ef2e93d989d9b6809a82c7806253a6479c743afed": "f663e5783c71d21913cae29057a906a2284639911ce0701102ede7e7feceb690",
-        "bishops:931610205ba49e8a0b106411a04777201de71fd0c89dfb0cd5588a9f2de75558": "fa8a3b7802c90887b7c1ed822ab0888737dc935631e3090defd6536513d3ac61",
-        "bishops:cdc77f73367a6624c29fe30e0b756d8e55195c2c24cb3bcc1b9d8aa7393b40e3": "1d9df15564e28aab9c48a3b8aaf227713780c260cf31e089bc79969756d601e7"
+        "bishops:df9c3c3275f11b8ce5542bcd9227d38003ac10b9e525c518a87416f98c30942b": "ad27d981fb18c970e85f2fc7a733bfc44b08d425ac85204f86078df148b420aa",
+        "bishops:aee445c8c600aa93929712c7e11d31e8c8cdce2214349f1908514d5ccb5a05f4": "5d2d55468b37aae840ba2649adc0b1e698add822e7feecf954fc3fd037241e05",
+        "bishops:c465bb8ad29a5c108db8659776f32b8f9dc4209dd770a1e681df3a7c3e90d3fa": "a5c9793d10a5e27a5ab35258aa074e446c49b024920e3c7d423d34849510aaa1",
+        "bishops:157ba83a57a3705d7af33d984c71c48259602b6eee613b9341082732bb03bd84": "f2c68f6001eb56460ffbb32cb67f42f5deae3dac86ca57c9b3fe7b4d9eb884ac",
+        "bishops:e3e4e0b2d18ae0180b48b6d35e413a7c2c6f684932a5f467d3197a617a50c258": "3d01675ff485f3f74512a11abfd6dad34bc02846338df74329ba05b731c035ba",
+        "bishops:9ddca3d4311914accaffdf2897fd5912e1b6c314b51b8035d2c251de8fe48f6d": "8a97632301fc37b35287b7c9154b075b254b770b2546351c45dd0c7745701368",
+        "bishops:70bd251c30249e5340642891dc91fb87fd94abed94adcb2be4f27882e88094db": "f520de5eda6f78336496b2dde1c17205cc2c0e5b6b12d6c8c85617e6e67f353d",
+        "bishops:0e59bfaaacf1ab1ef7d8c85a521cba86900f9462a80a3b2c2b0211c8ed730392": "6370507f469a1e2a0759e4751d3ac028d27bbc879c6b927b4386435a39169c9a"
       },
       "configurationUnsafe": {
-        "bishops:f607c0064a3d81d70b3f7e429706b5ea3d16e1947d3de47d08869ccce6dc9197": [
+        "bishops:df9c3c3275f11b8ce5542bcd9227d38003ac10b9e525c518a87416f98c30942b": [
           "12,49",
           "12,63",
           "14,49",
@@ -49912,7 +49912,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:9e09fa1419b9d4da793678e6bf81bf299d148f332ef593ded03399b45e8d5738": [
+        "bishops:aee445c8c600aa93929712c7e11d31e8c8cdce2214349f1908514d5ccb5a05f4": [
           "12,49",
           "12,63",
           "14,49",
@@ -50134,7 +50134,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:18614fd1a3ff6f17e26010cd50443771736ad4e5adfb6ce792615bb1a49c1f68": [
+        "bishops:c465bb8ad29a5c108db8659776f32b8f9dc4209dd770a1e681df3a7c3e90d3fa": [
           "12,49",
           "12,63",
           "14,49",
@@ -50357,7 +50357,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:ff7f5b58bb00e095d4c140419ec33b56bfbdbeac84a3bc13701df8846e30dfc1": [
+        "bishops:157ba83a57a3705d7af33d984c71c48259602b6eee613b9341082732bb03bd84": [
           "12,49",
           "12,63",
           "14,49",
@@ -50579,7 +50579,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:c1a83833ce2b4fc4bbe244515682da6d4cee44c431ed98ccc33142bbf8301b52": [
+        "bishops:e3e4e0b2d18ae0180b48b6d35e413a7c2c6f684932a5f467d3197a617a50c258": [
           "12,49",
           "12,63",
           "14,49",
@@ -50801,7 +50801,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:553d9a0f56d77ce723b2d31ef2e93d989d9b6809a82c7806253a6479c743afed": [
+        "bishops:9ddca3d4311914accaffdf2897fd5912e1b6c314b51b8035d2c251de8fe48f6d": [
           "12,49",
           "12,63",
           "14,49",
@@ -51023,7 +51023,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:931610205ba49e8a0b106411a04777201de71fd0c89dfb0cd5588a9f2de75558": [
+        "bishops:70bd251c30249e5340642891dc91fb87fd94abed94adcb2be4f27882e88094db": [
           "12,49",
           "12,63",
           "14,49",
@@ -51246,7 +51246,7 @@
           "86,63",
           "88,63"
         ],
-        "bishops:cdc77f73367a6624c29fe30e0b756d8e55195c2c24cb3bcc1b9d8aa7393b40e3": [
+        "bishops:0e59bfaaacf1ab1ef7d8c85a521cba86900f9462a80a3b2c2b0211c8ed730392": [
           "12,49",
           "12,63",
           "14,49",
@@ -51470,8 +51470,8 @@
         ]
       },
       "configurationGuards": {
-        "bishops:ff7f5b58bb00e095d4c140419ec33b56bfbdbeac84a3bc13701df8846e30dfc1": "JB",
-        "bishops:931610205ba49e8a0b106411a04777201de71fd0c89dfb0cd5588a9f2de75558": "JA"
+        "bishops:157ba83a57a3705d7af33d984c71c48259602b6eee613b9341082732bb03bd84": "JB",
+        "bishops:70bd251c30249e5340642891dc91fb87fd94abed94adcb2be4f27882e88094db": "JA"
       },
       "ignoredBlackPawns": [
         "63,69",
@@ -51712,7 +51712,7 @@
     },
     {
       "format": "minsky-capture-review/v1",
-      "fingerprint": "9dafc6c61579c38b2f0f2746b4d5ce976c93bdb30c682464496fa762adc69c39",
+      "fingerprint": "d1eb3d7311e1b54b361257e8c624bfcc7fca5195046c776f611630f7525d8c27",
       "marks": [],
       "seen": [
         "0,58",
@@ -52276,13 +52276,13 @@
         "10,39"
       ],
       "phaseReviews": {
-        "bishops:e61ac08d2baab568ddebfb21a04ba323bb48d41e5208cdafdb2e0fbbf194f1aa": "dac5f8978df657efa16d08cb317760790841764d015d5a43af311c11dd731464",
-        "bishops:90c49bbc24e556babc44832c587beac449c5e961ebb0e1f7195e42ea7ec8c811": "6d2005531ca19f8d1e80b4913e4cdfb0287aed7fdbf89a3db38f04b6e7e038e7",
-        "bishops:1407655f0f85ca43048f8fa191a29f8359b36398a343ea8a449bce1f34092373": "be39f9900c1caf2f84c422c83e639ea52d767f7ac8240c9cabbcef8c8a2845e7",
-        "bishops:2d1f9bb85b0fa0e6f5ba8cad42d71439bbbcb0c140b15ecac95fa8b28621624d": "94b3fdbf649e42ccbd72fed6bab3aa168275d58b0e49d4fd54cc6a4f5c2dcf69"
+        "bishops:d211572f990c6df750066236e26c3f66824c5270b9f2393676240dc0c20c0ce3": "577999f6a52f7fcd7be46e2df1977e54047d54cb1618f1011446855fd33a7279",
+        "bishops:d65e383fa2653003c2a97735fb07b7cf0f148c7e1094ab730328814a70077738": "aa090eb8f3705c22b1702b2e219cf14142be6c5547bac9a47338f01a1b1d2250",
+        "bishops:4b7cdcd42f127b5d90fa28dc94011f2f39dbf1c11538228693cad8484937c6d8": "16c90d2c2b7edf5e0ed74c08aa517fac869f3a747a867926d46dbd652fdc522f",
+        "bishops:55466a13d011cd17395689fad8bc3cc064715fcbd4cc48641449f8775ae76c88": "508898bfbca157d8e7247237bf0ab156e24ba8be73b99137929ce508c6891694"
       },
       "configurationUnsafe": {
-        "bishops:e61ac08d2baab568ddebfb21a04ba323bb48d41e5208cdafdb2e0fbbf194f1aa": [
+        "bishops:d211572f990c6df750066236e26c3f66824c5270b9f2393676240dc0c20c0ce3": [
           "0,58",
           "0,8",
           "10,38",
@@ -52537,7 +52537,7 @@
           "98,58",
           "98,8"
         ],
-        "bishops:90c49bbc24e556babc44832c587beac449c5e961ebb0e1f7195e42ea7ec8c811": [
+        "bishops:d65e383fa2653003c2a97735fb07b7cf0f148c7e1094ab730328814a70077738": [
           "0,58",
           "0,8",
           "10,38",
@@ -52792,7 +52792,7 @@
           "98,58",
           "98,8"
         ],
-        "bishops:1407655f0f85ca43048f8fa191a29f8359b36398a343ea8a449bce1f34092373": [
+        "bishops:4b7cdcd42f127b5d90fa28dc94011f2f39dbf1c11538228693cad8484937c6d8": [
           "0,58",
           "0,8",
           "10,38",
@@ -53047,7 +53047,7 @@
           "98,58",
           "98,8"
         ],
-        "bishops:2d1f9bb85b0fa0e6f5ba8cad42d71439bbbcb0c140b15ecac95fa8b28621624d": [
+        "bishops:55466a13d011cd17395689fad8bc3cc064715fcbd4cc48641449f8775ae76c88": [
           "0,58",
           "0,8",
           "10,38",
@@ -59652,7 +59652,7 @@
     },
     {
       "format": "minsky-capture-review/v1",
-      "fingerprint": "8a7ccc0c3ff09bf17ad56ba560fb1a43cb5d91692d8c5788f52986106daa4fdc",
+      "fingerprint": "57d22ad8f07ad0e18a3e474e404653335dab420a34e41d90f8b4b78a0ade7a73",
       "marks": [],
       "seen": [
         "176,72",
@@ -60712,16 +60712,16 @@
         "270,21"
       ],
       "phaseReviews": {
-        "bishops:8f4177af71ebfadb4507aeaec38323830418a3c7f9471a033d12bdea5d9ecebd": "43bc1b45f6c5ff92c10fd60dc6fd7e63ab7495214d64d654f927675699b7d0fa",
-        "bishops:18c069d72adb7b52a44fcd067d79e00b34c7ca5ea05cb9739f42f569d52304de": "fa32dc5a80cf00e0f8fc04d70ad89adaae78e13a3d7ce5176f09d0d46c7103ff",
-        "bishops:6aff804af1c2a7bd76814d923063c8806add291a169a35ed918545ea32d9385b": "4ad200ad6e6a13040c23cda6cd3fe370a99ba9a1052381c5a30c2f36671a8b75",
-        "bishops:eb5a3a48215e2bb791c31cfc7c42af8edc6007065d3392f567b088f4811eb2aa": "2d8f60b9269a36e7d8b64744e14bde4a99e5c23e11c194c5cdf59e2dbaa5d9c3",
-        "bishops:66f03ba7f6e8241145ace07b7df7d200e3003f44f9c4798a905015ed5ee63d89": "7ef084d0fe98a7d0092959d41ff4df13c0ada612c778ceea120ea66194a307a8",
-        "bishops:2c935391a7a803bb8733c82de94c64b13e56704e9fc45eaa80ec514f61f94875": "952bd17e503e50fc782c5f4a5cea08ac35f2652db057365778798399f06790f4",
-        "bishops:e2517554a78546501638073c55589ff96f16cf8251e4dff6f62e23c4652e7443": "d21590688ce6f73dad6631e053f22b04a93184d3085ad14d80145bd91d1fcac9"
+        "bishops:a45ecf2b4b461bf9e552f06a86fe82a373dab4a61802421c5e4e5694f31be92b": "8117260e7ba8c4c12ce0ffdab8034bf508dbfdd060f88790782749dbd86efd65",
+        "bishops:6580c988f64d50983eca6549b57306422b675ccdabdecc3aa46bff5bf815dd5f": "8f8d831af1b62368a092c487d4e49ffcb8820f9b2028f53f5b862c50145b570e",
+        "bishops:a9e452c8df15ea2d61fe39f257d87e83f01c257f71e51e9fa7b46aec7ed9c770": "523035250ff2bf16b94bf3f26538fe26eece261af5dc18698a94121828c16305",
+        "bishops:cbd82f09516dd66c618ad1345d765613b713ee2ff6f9ff5854f0cc5694e95e98": "e96b237800fd61c95be7f4f10952eacfbafc438e76334251e1de4521d8c51942",
+        "bishops:3cf6436ec93025ef7c34140b56aeed3ce2b1d78498f6283a4054b89101db3eb0": "9667ce115dfa4f09e7b165a52aaef40139b97132f11373f8ca1fae0c84ddc301",
+        "bishops:963817246d67164b395481d7f435b9102e9b94e4b2384947a4fc4e75fdc9f445": "8304f338272ab16559f6acb6ec35bd3b28344f041f180bcffaa9e1f9347b65a6",
+        "bishops:a24328c78e2486c76a0e275959d4ab173a975fd72d13ccf4ace7c7f8b1db8ac2": "41f5764932381e04b9b2ae27f9686d6593bdd6adfc3ba0b352fc37f3e8add19b"
       },
       "configurationUnsafe": {
-        "bishops:8f4177af71ebfadb4507aeaec38323830418a3c7f9471a033d12bdea5d9ecebd": [
+        "bishops:a45ecf2b4b461bf9e552f06a86fe82a373dab4a61802421c5e4e5694f31be92b": [
           "0,50",
           "0,8",
           "10,30",
@@ -61195,7 +61195,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:18c069d72adb7b52a44fcd067d79e00b34c7ca5ea05cb9739f42f569d52304de": [
+        "bishops:6580c988f64d50983eca6549b57306422b675ccdabdecc3aa46bff5bf815dd5f": [
           "0,50",
           "0,8",
           "10,30",
@@ -61669,7 +61669,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:6aff804af1c2a7bd76814d923063c8806add291a169a35ed918545ea32d9385b": [
+        "bishops:a9e452c8df15ea2d61fe39f257d87e83f01c257f71e51e9fa7b46aec7ed9c770": [
           "0,50",
           "0,8",
           "10,30",
@@ -62143,7 +62143,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:eb5a3a48215e2bb791c31cfc7c42af8edc6007065d3392f567b088f4811eb2aa": [
+        "bishops:cbd82f09516dd66c618ad1345d765613b713ee2ff6f9ff5854f0cc5694e95e98": [
           "0,50",
           "0,8",
           "10,30",
@@ -62617,7 +62617,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:66f03ba7f6e8241145ace07b7df7d200e3003f44f9c4798a905015ed5ee63d89": [
+        "bishops:3cf6436ec93025ef7c34140b56aeed3ce2b1d78498f6283a4054b89101db3eb0": [
           "0,50",
           "0,8",
           "10,30",
@@ -63091,7 +63091,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:2c935391a7a803bb8733c82de94c64b13e56704e9fc45eaa80ec514f61f94875": [
+        "bishops:963817246d67164b395481d7f435b9102e9b94e4b2384947a4fc4e75fdc9f445": [
           "0,50",
           "0,8",
           "10,30",
@@ -63565,7 +63565,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:e2517554a78546501638073c55589ff96f16cf8251e4dff6f62e23c4652e7443": [
+        "bishops:a24328c78e2486c76a0e275959d4ab173a975fd72d13ccf4ace7c7f8b1db8ac2": [
           "0,50",
           "0,8",
           "10,30",
