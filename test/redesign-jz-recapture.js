@@ -18,11 +18,11 @@ const empty=JSON.stringify({format:"minsky-component-review-bundle/v1",reviews:[
 const clone=game=>{const g=new SparseGame(game.store);g.restore(structuredClone(game.snapshot()));g.history=[...game.history];return g;};
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
-test("the authorized JZ migration preserves the prior reviews and approves all 141 current arrangements",async()=>{
+test("the latest JZ export preserves pawn markings and approves all 141 current arrangements",async()=>{
   const hash=text=>createHash("sha256").update(text.replace(/\r\n/g,"\n")).digest("hex"),bundle=JSON.parse(raw);
-  assert.equal(hash(raw),"08b066e8bc2db44a8817e15de5360260918e111464a5fc82dca456d7dbef8be8");
+  assert.equal(hash(raw),"3014bb80e60484ceae7d5262316249739849549d5f6fec39c3c96735b15c4062");
   // The original manual export, including every unrelated and historical
-  // record, stays intact; the user's authorized migration adds one record.
+  // record, stays intact; the migrated JZ record now includes the latest review.
   assert.equal(bundle.reviews.length,116);
   assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,-1)},null,2)),"67d4fa87b19bda3e141f67ccadc11c0e915ece04144346478c59656572e18597");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
@@ -34,10 +34,20 @@ test("the authorized JZ migration preserves the prior reviews and approves all 1
   assert.equal(jz.length,8);assert.ok(jz.every(row=>row.approved));
   const current=bundle.reviews.at(-1),previous=bundle.reviews.find(review=>review.fingerprint==="2912744204f8dcad2bd4eecbda5329a1a5a8b94de1c12797da29c2665d1892b9");
   assert.equal(current.fingerprint,jz[0].fingerprint);
-  for(const field of ["marks","seen","lines","authors","ignoredPawns","ignoredBlackPawns","campaign","archivedReviews"])
+  for(const field of ["marks","lines","authors","ignoredPawns","ignoredBlackPawns","campaign","archivedReviews"])
     assert.deepEqual(current[field],previous[field],field);
-  for(const field of ["configurationUnsafe","configurationGuards"])
-    assert.deepEqual(Object.values(current[field]),Object.values(previous[field]),field);
+  assert.equal(current.seen.length,previous.seen.length+40);
+  assert.ok(previous.seen.every(square=>current.seen.includes(square)),"Previously viewed squares remain recorded");
+  assert.deepEqual(Object.values(current.configurationGuards),Object.values(previous.configurationGuards));
+  const restored=jz[0].catalogue.configurations.find(c=>c.label==="Initial / restored arrangement").id;
+  const addedUnsafe=["12,56","14,56","16,56","18,56","20,46","20,47","20,48","20,49","20,50",
+    "20,51","20,53","20,54","20,55","20,56","22,46","22,47","26,46","26,47"];
+  assert.equal(current.configurationUnsafe[restored].length,232);
+  assert.ok(addedUnsafe.every(square=>current.configurationUnsafe[restored].includes(square)));
+  const beforeReapproval={...current.configurationUnsafe,
+    [restored]:current.configurationUnsafe[restored].filter(square=>!addedUnsafe.includes(square))};
+  assert.deepEqual(Object.values(beforeReapproval),Object.values(previous.configurationUnsafe),
+    "Only the initial/restored arrangement gains the 18 reviewed exclusions");
   const board=new Map(templates.find(t=>t.source==="State Blocks/JZ.txt").pieces.map(([x,y,p])=>[`${x},${y}`,p]));
   assert.equal(current.ignoredPawns.length,65);assert.equal(current.ignoredBlackPawns.length,15);
   for(const square of current.ignoredPawns)assert.equal(board.get(square),"pawnsW",square);

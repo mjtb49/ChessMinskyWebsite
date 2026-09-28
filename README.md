@@ -122,7 +122,8 @@ are needed. Press `Ctrl+C` to stop the server.
 On `component-redesign`, the current inventory has 141 unique component
 arrangements, all approved by the September 28 manual-review export and the explicitly
 authorized JZ migration. Its eight arrangements retain exactly the same 65 ignorable
-White pawns, 15 expendable Black pawns, and other review settings after the latest edit.
+White pawns and 15 expendable Black pawns after the latest edit. The subsequent review
+adds 18 red capture exclusions only to JZ's initial/restored arrangement.
 The approved arrangements include the updated 50-move gates,
 White-input transition entrances, HALT state top, and transition crossing. The standalone horizontal connector's
 single approval covers all placements;
