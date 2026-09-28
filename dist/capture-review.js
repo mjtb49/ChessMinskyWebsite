@@ -171,9 +171,10 @@ export class CaptureReview {
     catch (error) { this.warning = `Could not load capture annotations: ${error.message}`; }
   }
   observe(threats) { for (const k of threats.keys()) this.seen.add(k); }
-  markRectangle(a, b, status) {
+  markRectangle(a, b, status, configuration = null) {
     if (!["unsafe", "safe", "default"].includes(status)) throw new Error("Unknown capture marking.");
     if (![...a, ...b].every(Number.isSafeInteger)) throw new Error("Invalid square.");
+    if (configuration !== null && (typeof configuration !== "string" || !configuration.length || configuration.length > 2000)) throw new Error("Invalid capture configuration.");
     const area = (Math.abs(a[0] - b[0]) + 1) * (Math.abs(a[1] - b[1]) + 1);
     if (area > 50000) throw new Error("Mark at most 50,000 squares at once.");
     if (status !== "default" && this.marks.size + area > 50000) throw new Error("Capture review supports at most 50,000 explicit markings; restore defaults before adding more.");
@@ -184,11 +185,25 @@ export class CaptureReview {
         if (status === "default") this.marks.delete(k); else this.marks.set(k, status);
       }
     }
-    this.undoStack.push(previous); this.persist();
+    let exclusions = null;
+    if (status !== "unsafe" && configuration !== null && Object.hasOwn(this.configurationUnsafe,configuration)) {
+      const before = this.configurationUnsafe[configuration], painted = new Set(previous.map(([k]) => k));
+      const after = before.filter(k => !painted.has(k));
+      if (after.length !== before.length) {
+        this.configurationUnsafe[configuration] = after;
+        exclusions = {configuration,before,after};
+      }
+    }
+    this.undoStack.push({marks:previous,exclusions}); this.persist();
   }
   undo() {
     const previous = this.undoStack.pop(); if (!previous) return false;
-    for (const [k, status] of previous) { if (status === undefined) this.marks.delete(k); else this.marks.set(k, status); }
+    for (const [k, status] of previous.marks) { if (status === undefined) this.marks.delete(k); else this.marks.set(k, status); }
+    const exclusions = previous.exclusions;
+    // A later pawn/guard change or reapproval replaces this array. Do not
+    // restore exclusions based on assumptions that no longer apply.
+    if (exclusions && this.configurationUnsafe[exclusions.configuration] === exclusions.after)
+      this.configurationUnsafe[exclusions.configuration] = exclusions.before;
     this.persist(); return true;
   }
   export() {

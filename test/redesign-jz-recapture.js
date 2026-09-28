@@ -20,11 +20,13 @@ const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
 test("the latest JZ export preserves pawn markings and approves all 141 current arrangements",async()=>{
   const hash=text=>createHash("sha256").update(text.replace(/\r\n/g,"\n")).digest("hex"),bundle=JSON.parse(raw);
-  assert.equal(hash(raw),"3014bb80e60484ceae7d5262316249739849549d5f6fec39c3c96735b15c4062");
+  assert.equal(hash(raw),"18b6655c936e7ece610a61f49d6473e7bc7f407dd7c081660033aac93c1df30d");
   // The original manual export, including every unrelated and historical
-  // record, stays intact; the migrated JZ record now includes the latest review.
-  assert.equal(bundle.reviews.length,116);
-  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,-1)},null,2)),"67d4fa87b19bda3e141f67ccadc11c0e915ece04144346478c59656572e18597");
+  // record, stays intact; the manual review updates only the latest JZ record.
+  assert.equal(bundle.reviews.length,120);
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,115)},null,2)),"67d4fa87b19bda3e141f67ccadc11c0e915ece04144346478c59656572e18597");
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,116)},null,2)),"3014bb80e60484ceae7d5262316249739849549d5f6fec39c3c96735b15c4062");
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,119)},null,2)),"d03b3cac3be2e7bfb663ecdef58b680c81cf93c556013d4035a43c0108c0ee3f");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
@@ -32,14 +34,45 @@ test("the latest JZ export preserves pawn markings and approves all 141 current 
   assert.equal(report.total,141);assert.equal(report.approved,141);assert.equal(report.pending,0);assert.deepEqual(report.blocked,[]);
   const jz=report.queue.filter(row=>row.catalogue.componentSource==="State Blocks/JZ.txt");
   assert.equal(jz.length,8);assert.ok(jz.every(row=>row.approved));
-  const current=bundle.reviews.at(-1),previous=bundle.reviews.find(review=>review.fingerprint==="2912744204f8dcad2bd4eecbda5329a1a5a8b94de1c12797da29c2665d1892b9");
-  assert.equal(current.fingerprint,jz[0].fingerprint);
+  const migrated=bundle.reviews.at(-1);
+  const current=bundle.reviews.find(review=>review.fingerprint==="cdff36690dee70871ae0f8d01c43f4ed43523a730709831b2d285bed20cbb83d"),previous=bundle.reviews.find(review=>review.fingerprint==="2912744204f8dcad2bd4eecbda5329a1a5a8b94de1c12797da29c2665d1892b9");
+  assert.equal(migrated.fingerprint,jz[0].fingerprint);
+  for(const [source,oldFingerprint] of [
+    ["State Blocks/JZ.txt","4cd399fd06cdd6f682d43f19163c5fe91be4802a604b7a826e4787eef5900d4a"],
+    ["Misc/Wall Hole-L.txt","6fe065398f607121810af040c8dabe345f7a1c060aa32073065ff67db004e134"],
+    ["Misc/Wall Hole-R.txt","5cffa394156d796a9296ef6e23e8c27d9e2bca81ed68ef8e698feb55f3592289"],
+  ]) {
+    const row=report.queue.find(row=>row.catalogue.componentSource===source);
+    const after=bundle.reviews.find(review=>review.fingerprint===row.fingerprint);
+    const before=bundle.reviews.find(review=>review.fingerprint===oldFingerprint);
+    assert.notEqual(after.fingerprint,before.fingerprint);
+    for(const field of ["marks","lines","authors","ignoredPawns","ignoredBlackPawns","campaign"])
+      assert.deepEqual(after[field],before[field],source+": "+field);
+    assert.deepEqual(Object.values(after.configurationGuards),Object.values(before.configurationGuards),source+": guards");
+    if(source==="State Blocks/JZ.txt") {
+      assert.deepEqual(after.archivedReviews,before.archivedReviews);
+      assert.deepEqual(after.seen,[...before.seen,"26,60","28,60","27,50"]);
+      const initial=row.catalogue.configurations.find(c=>c.label==="Initial / restored arrangement").id;
+      const removed=["12,56","14,56","16,56","18,56","20,53","20,54","20,55","20,56"];
+      const expected=Object.values(before.configurationUnsafe).map(squares=>squares.length===232
+        ? [...squares.filter(square=>!removed.includes(square)),"25,50","25,51","26,60"].sort() : squares);
+      assert.equal(after.configurationUnsafe[initial].length,227);
+      assert.deepEqual(Object.values(after.configurationUnsafe),expected,"Only the initial arrangement receives the manual exclusion edits");
+    } else {
+      assert.deepEqual(after.seen,before.seen,source+": seen");
+      assert.deepEqual(Object.values(after.configurationUnsafe),Object.values(before.configurationUnsafe),source+": exclusions");
+    }
+    assert.equal(Object.keys(after.phaseReviews).length,Object.keys(before.phaseReviews).length);
+    const board=new Map(templates.find(t=>t.source===source).pieces.map(([x,y,p])=>[`${x},${y}`,p]));
+    for(const square of after.ignoredPawns)assert.equal(board.get(square),"pawnsW",square);
+    for(const square of after.ignoredBlackPawns)assert.equal(board.get(square),"pawnsB",square);
+  }
   for(const field of ["marks","lines","authors","ignoredPawns","ignoredBlackPawns","campaign","archivedReviews"])
     assert.deepEqual(current[field],previous[field],field);
   assert.equal(current.seen.length,previous.seen.length+40);
   assert.ok(previous.seen.every(square=>current.seen.includes(square)),"Previously viewed squares remain recorded");
   assert.deepEqual(Object.values(current.configurationGuards),Object.values(previous.configurationGuards));
-  const restored=jz[0].catalogue.configurations.find(c=>c.label==="Initial / restored arrangement").id;
+  const restored=Object.keys(current.configurationUnsafe).find(id=>current.configurationUnsafe[id].length===232);
   const addedUnsafe=["12,56","14,56","16,56","18,56","20,46","20,47","20,48","20,49","20,50",
     "20,51","20,53","20,54","20,55","20,56","22,46","22,47","26,46","26,47"];
   assert.equal(current.configurationUnsafe[restored].length,232);

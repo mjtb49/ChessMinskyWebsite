@@ -44,14 +44,14 @@ larger ordinary examples.
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
 | `small_example_inc`      | byte-for-byte    |    62,949 |     548 × 1,234 |
-| `small_example_dec`      | byte-for-byte    |    97,961 |   1,544 × 1,640 |
+| `small_example_dec`      | byte-for-byte    |    97,837 |   1,544 × 1,640 |
 | `small_example_black_io` | byte-for-byte    |    45,478 |     512 × 1,124 |
 | `small_example_white_io` | byte-for-byte    |    63,713 |     548 × 1,234 |
-| `nice_machine`           | byte-for-byte    |   290,247 |   2,818 × 3,262 |
-| `nice_machine_small`     | byte-for-byte    |   214,312 |   2,378 × 2,712 |
-| Collatz true             | count/dimensions | 1,787,263 |  8,802 × 10,241 |
-| Collatz false            | count/dimensions | 2,669,550 | 11,354 × 13,228 |
-| Number game              | count/dimensions |   993,582 |   6,426 × 7,310 |
+| `nice_machine`           | byte-for-byte    |   290,123 |   2,818 × 3,262 |
+| `nice_machine_small`     | byte-for-byte    |   214,188 |   2,378 × 2,712 |
+| Collatz true             | count/dimensions | 1,786,643 |  8,802 × 10,241 |
+| Collatz false            | count/dimensions | 2,668,682 | 11,354 × 13,228 |
+| Number game              | count/dimensions |   993,086 |   6,426 × 7,310 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,280,894 pieces; 289,434 × 332,475.
-- Game simulator: 2,106,486,645 pieces; 366,186 × 431,784.
+- Universal machine: 1,323,257,458 pieces; 289,434 × 332,475.
+- Game simulator: 2,106,459,489 pieces; 366,186 × 431,784.
 
 ## Compact position model
 
@@ -121,9 +121,10 @@ are needed. Press `Ctrl+C` to stop the server.
 
 On `component-redesign`, the current inventory has 141 unique component
 arrangements, all approved by the September 28 manual-review export and the explicitly
-authorized JZ migration. Its eight arrangements retain exactly the same 65 ignorable
-White pawns and 15 expendable Black pawns after the latest edit. The subsequent review
-adds 18 red capture exclusions only to JZ's initial/restored arrangement.
+authorized JZ and wall-hole migrations. JZ's eight arrangements retain exactly the same 65 ignorable
+White pawns and 15 expendable Black pawns after the latest edit. The latest manual review
+removes eight stale red exclusions and adds three in JZ's initial/restored arrangement
+(232 to 227 exclusions). The other seven arrangements are unchanged; no new manual review is required.
 The approved arrangements include the updated 50-move gates,
 White-input transition entrances, HALT state top, and transition crossing. The standalone horizontal connector's
 single approval covers all placements;
@@ -134,7 +135,7 @@ do not count as current approvals.
 Open `http://127.0.0.1:4173/component-review.html`, use **Next unapproved scenario**
 and **Approve & next**, then export `minsky-component-redesign-reviews.json`.
 Unchanged geometry retains annotations as drafts; changed geometry does not
-automatically inherit pawn markings; this JZ migration is an explicitly requested exception.
+automatically inherit pawn markings; these migrations are explicitly requested exceptions.
 The renewed policies now ship in
 `dist/data/reviews/component-redesign-reviews.json`; the historical bundle remains
 unchanged. The whole-machine opponent still needs the remaining legacy regression
@@ -155,8 +156,8 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,280,894-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,486,645-piece
+finite ray descriptions, so the 1,323,257,458-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,459,489-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
@@ -175,7 +176,7 @@ Bishop Locks are labeled "Bishop Lock".
 Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 11,713 component descriptors plus three merged wall runs, rather than its
-1,095,299 detailed parts.
+1,092,599 detailed parts.
 
 Other labeled overview components belonging to a machine state carry that state's displayed ID.
 Transition turns and merges also show their directed state connections, while leaky pipe

@@ -655,9 +655,9 @@ canvas.onpointermove = event => {
 canvas.onpointercancel = () => { drag = null; paint = null; schedule(); };
 canvas.onpointerup = async event => {
   if (paint) {
-    try { captureReview.markRectangle(paint.from, paint.to, paint.status); captureStatus(); }
+    try { captureReview.markRectangle(paint.from, paint.to, paint.status,activeConfiguration ?? configurationKey(session.item)); captureStatus(); }
     catch (error) { captureStatus(error.message); }
-    paint = null; schedule(); return;
+    paint = null; schedule(); await strategyCoverage(); return;
   }
   const click = drag && !drag.moved; drag = null;
   if (!click || busy || !session || camera.scale < 9) return;
@@ -759,7 +759,7 @@ try {
 
 $("capture-overlay").onchange = schedule;
 $("capture-tool").onchange = () => { selected = null; schedule(); };
-$("capture-undo").onclick = () => { captureReview?.undo(); captureStatus(); schedule(); };
+$("capture-undo").onclick = async () => { if (!captureReview?.undo()) return; captureStatus(); schedule(); await strategyCoverage(); };
 $("capture-export").onclick = () => {
   if (!captureReview) return;
   const url = URL.createObjectURL(new Blob([captureReview.export()], { type: "application/json" }));
