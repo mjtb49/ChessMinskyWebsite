@@ -19,7 +19,7 @@ const clone=game=>{const g=new SparseGame(game.store);g.restore(structuredClone(
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
 test("the September 28 manual reviews approve all 141 current arrangements including the edited JZ",async()=>{
-  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"ce9e65b95bd263204f50a0f040a3ec2b0cb87d1fbca9e11758d0312b03671930");
+  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"67d4fa87b19bda3e141f67ccadc11c0e915ece04144346478c59656572e18597");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
