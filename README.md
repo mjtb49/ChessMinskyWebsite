@@ -44,14 +44,14 @@ larger ordinary examples.
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
 | `small_example_inc`      | byte-for-byte    |    62,949 |     548 × 1,234 |
-| `small_example_dec`      | byte-for-byte    |    97,819 |   1,544 × 1,639 |
+| `small_example_dec`      | byte-for-byte    |    97,847 |   1,544 × 1,640 |
 | `small_example_black_io` | byte-for-byte    |    45,478 |     512 × 1,124 |
 | `small_example_white_io` | byte-for-byte    |    63,713 |     548 × 1,234 |
-| `nice_machine`           | byte-for-byte    |   290,085 |   2,818 × 3,261 |
-| `nice_machine_small`     | byte-for-byte    |   214,158 |   2,378 × 2,711 |
-| Collatz true             | count/dimensions | 1,786,557 |  8,802 × 10,240 |
-| Collatz false            | count/dimensions | 2,668,580 | 11,354 × 13,227 |
-| Number game              | count/dimensions |   993,028 |   6,426 × 7,309 |
+| `nice_machine`           | byte-for-byte    |   290,133 |   2,818 × 3,262 |
+| `nice_machine_small`     | byte-for-byte    |   214,198 |   2,378 × 2,712 |
+| Collatz true             | count/dimensions | 1,786,693 |  8,802 × 10,241 |
+| Collatz false            | count/dimensions | 2,668,752 | 11,354 × 13,228 |
+| Number game              | count/dimensions |   993,126 |   6,426 × 7,310 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,255,064 pieces; 289,434 × 332,474.
-- Game simulator: 2,106,456,195 pieces; 366,186 × 431,783.
+- Universal machine: 1,323,259,348 pieces; 289,434 × 332,475.
+- Game simulator: 2,106,461,679 pieces; 366,186 × 431,784.
 
 ## Compact position model
 
@@ -120,7 +120,8 @@ are needed. Press `Ctrl+C` to stop the server.
 ### Supervised strategy review
 
 On `component-redesign`, the current inventory has 141 unique component
-arrangements, all approved, including the updated 50-move gates,
+arrangements, all approved by the September 28 manual-review export, including
+the eight edited JZ arrangements. The approved arrangements include the updated 50-move gates,
 White-input transition entrances, HALT state top, and transition crossing. The standalone horizontal connector's
 single approval covers all placements;
 refutations may not leave its bounds. Neighboring
@@ -150,8 +151,8 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,255,064-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,456,195-piece
+finite ray descriptions, so the 1,323,259,348-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,461,679-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched

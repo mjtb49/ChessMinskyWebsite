@@ -18,13 +18,15 @@ const empty=JSON.stringify({format:"minsky-component-review-bundle/v1",reviews:[
 const clone=game=>{const g=new SparseGame(game.store);g.restore(structuredClone(game.snapshot()));g.history=[...game.history];return g;};
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
-test("preserved approvals with refreshed geometry fingerprints cover all 141 current arrangements",async()=>{
-  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"47e30bb7c8c8872ee359cfd87a48ff73c7262f85059118ade88156b4893987d1");
+test("the September 28 manual reviews approve all 141 current arrangements including the edited JZ",async()=>{
+  assert.equal(createHash("sha256").update(raw.replace(/\r\n/g,"\n")).digest("hex"),"ce9e65b95bd263204f50a0f040a3ec2b0cb87d1fbca9e11758d0312b03671930");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
     async cat=>strategy.reviews.get(await reviewFingerprint(cat))??new CaptureReview(await reviewFingerprint(cat)));
   assert.equal(report.total,141);assert.equal(report.approved,141);assert.equal(report.pending,0);assert.deepEqual(report.blocked,[]);
+  const jz=report.queue.filter(row=>row.catalogue.componentSource==="State Blocks/JZ.txt");
+  assert.equal(jz.length,8);assert.ok(jz.every(row=>row.approved));
 });
 
 async function fixture(value,name) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {referenceClassifications} from "./helpers/reference-capture-classifier.js";
-import {classifyQueenCaptures,blackThreats} from "../dist/capture-review.js";
+import {classifyQueenCaptures,blackThreats,CaptureReview} from "../dist/capture-review.js";
 import {MachineStrategy} from "../dist/machine-strategy.js";
 import {reviewFingerprint} from "../dist/review-configurations.js";
 import {snapshotReviewGeometry} from "../dist/additional-review.js";
@@ -22,17 +22,18 @@ test("cached actor/shield alignment preserves every classification on mixed dete
   }
 });
 
-test("completed top and guarded JZ reviews produce identical full capture records and pawn certificates",async t=>{
+test("approved top and guarded JZ reviews produce identical full capture records and pawn certificates",async t=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
   const strategy=new MachineStrategy({templates},raw);
   for(const source of ["State Caps/INC State Top.txt","State Blocks/JZ.txt"]) {
-    const cat=await strategy.catalogue(strategy.entriesFor(source)[0]),review=strategy.reviews.get(await reviewFingerprint(cat)),item=cat.cases[0];
+    const cat=await strategy.catalogue(strategy.entriesFor(source)[0]),fingerprint=await reviewFingerprint(cat);
+    const review=strategy.reviews.get(fingerprint)??new CaptureReview(fingerprint),item=cat.cases[0];
     const pieces=snapshotReviewGeometry(cat,item).pieces.map(([x,y,p])=>[x,y-32,p]);
     const guards=source.includes("JZ")?[externalGuard(source,"JA",cat.manifest.bounds)]:[];
     const options=captureReviewOptions({...cat,externalGuards:guards},pieces,review.ignoredBlackPawns);
     const queen=cat.manifest.markers.whiteQueenStart,threats=blackThreats(pieces.filter(p=>p[0]!==queen[0]||p[1]!==queen[1]),cat.manifest.bounds,review.ignoredBlackPawns);
-    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("JZ")?{target:"21,49"}:{}];
+    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("JZ")?{target:"25,52"}:{}];
     let start=performance.now();const expected=referenceClassifications(...args),old=performance.now()-start;
     start=performance.now();const actual=classifyQueenCaptures(...args),current=performance.now()-start;
     assert.deepEqual(actual,expected);t.diagnostic(`${source}: reference ${Math.round(old)}ms; cached ${Math.round(current)}ms; identical ${actual.size} squares`);

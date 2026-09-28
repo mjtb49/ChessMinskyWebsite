@@ -569,7 +569,7 @@ export class MachineStrategy {
     // Explicit author approval, independent of bishop configuration, saved
     // guard selections, and automatic amber exclusions. Only these two pawn
     // squares and real register queens on their corresponding rays qualify.
-    for(const [name,square] of [["JA",[21,49]],["JB",[79,49]]]) {
+    for(const [name,square] of [["JA",[25,52]],["JB",[76,51]]]) {
       const to=world(square);
       if(target && !same(target,to))continue;
       const occupant=await game.pieceAt(...to);
