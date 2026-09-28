@@ -137,7 +137,7 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
   } else {
     const zero=branch==="zero";
     // The JA/JB branch pawn is threatened on the approach to the lower gate.
-    defenseTargets.registerPawn=[core[2]+(zero?76:25),core[3]+(zero?51:52)];
+    defenseTargets.registerPawn=[core[2]+(zero?76:21),core[3]+(zero?51:56)];
     gate("entry-upper",top,[198,40],[184,40],[190,40],[194,36],"entry");
     gate("entry-lower",top,[184,25],[198,25],[192,25],[188,21],"entry");
     block("entry",top,[176,202,11,52]);

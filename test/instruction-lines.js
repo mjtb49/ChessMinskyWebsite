@@ -83,7 +83,7 @@ test("recorded JZDEC follows both real branches and restores all bishops",async 
 test("redesigned register defense targets are the actual threatened pawns protected by JA, JB, or X",async t=>{
   for(const [id,value,expected] of [
     ["small-dec",0,[76,51]],
-    ["small-dec",7,[25,52]],
+    ["small-dec",7,[21,56]],
     ["small-black-io",7,[35,80]],
   ]) {
     const store=await source(t,id),{game,playback}=await createInstructionDemo(store,0,[value,2,3]);

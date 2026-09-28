@@ -44,14 +44,14 @@ larger ordinary examples.
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
 | `small_example_inc`      | byte-for-byte    |    62,949 |     548 × 1,234 |
-| `small_example_dec`      | byte-for-byte    |    97,847 |   1,544 × 1,640 |
+| `small_example_dec`      | byte-for-byte    |    97,961 |   1,544 × 1,640 |
 | `small_example_black_io` | byte-for-byte    |    45,478 |     512 × 1,124 |
 | `small_example_white_io` | byte-for-byte    |    63,713 |     548 × 1,234 |
-| `nice_machine`           | byte-for-byte    |   290,133 |   2,818 × 3,262 |
-| `nice_machine_small`     | byte-for-byte    |   214,198 |   2,378 × 2,712 |
-| Collatz true             | count/dimensions | 1,786,693 |  8,802 × 10,241 |
-| Collatz false            | count/dimensions | 2,668,752 | 11,354 × 13,228 |
-| Number game              | count/dimensions |   993,126 |   6,426 × 7,310 |
+| `nice_machine`           | byte-for-byte    |   290,247 |   2,818 × 3,262 |
+| `nice_machine_small`     | byte-for-byte    |   214,312 |   2,378 × 2,712 |
+| Collatz true             | count/dimensions | 1,787,263 |  8,802 × 10,241 |
+| Collatz false            | count/dimensions | 2,669,550 | 11,354 × 13,228 |
+| Number game              | count/dimensions |   993,582 |   6,426 × 7,310 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,259,348 pieces; 289,434 × 332,475.
-- Game simulator: 2,106,461,679 pieces; 366,186 × 431,784.
+- Universal machine: 1,323,280,894 pieces; 289,434 × 332,475.
+- Game simulator: 2,106,486,645 pieces; 366,186 × 431,784.
 
 ## Compact position model
 
@@ -120,8 +120,10 @@ are needed. Press `Ctrl+C` to stop the server.
 ### Supervised strategy review
 
 On `component-redesign`, the current inventory has 141 unique component
-arrangements, all approved by the September 28 manual-review export, including
-the eight edited JZ arrangements. The approved arrangements include the updated 50-move gates,
+arrangements, all approved by the September 28 manual-review export and the explicitly
+authorized JZ migration. Its eight arrangements retain exactly the same 65 ignorable
+White pawns, 15 expendable Black pawns, and other review settings after the latest edit.
+The approved arrangements include the updated 50-move gates,
 White-input transition entrances, HALT state top, and transition crossing. The standalone horizontal connector's
 single approval covers all placements;
 refutations may not leave its bounds. Neighboring
@@ -131,7 +133,8 @@ do not count as current approvals.
 Open `http://127.0.0.1:4173/component-review.html`, use **Next unapproved scenario**
 and **Approve & next**, then export `minsky-component-redesign-reviews.json`.
 Unchanged geometry retains annotations as drafts; changed geometry does not
-automatically inherit pawn markings. The renewed policies now ship in
+automatically inherit pawn markings; this JZ migration is an explicitly requested exception.
+The renewed policies now ship in
 `dist/data/reviews/component-redesign-reviews.json`; the historical bundle remains
 unchanged. The whole-machine opponent still needs the remaining legacy regression
 cases updated for the redesign; completing local reviews is not an end-to-end proof.
@@ -151,8 +154,8 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,259,348-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,461,679-piece
+finite ray descriptions, so the 1,323,280,894-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,486,645-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched

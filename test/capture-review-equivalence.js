@@ -33,7 +33,7 @@ test("approved top and guarded JZ reviews produce identical full capture records
     const guards=source.includes("JZ")?[externalGuard(source,"JA",cat.manifest.bounds)]:[];
     const options=captureReviewOptions({...cat,externalGuards:guards},pieces,review.ignoredBlackPawns);
     const queen=cat.manifest.markers.whiteQueenStart,threats=blackThreats(pieces.filter(p=>p[0]!==queen[0]||p[1]!==queen[1]),cat.manifest.bounds,review.ignoredBlackPawns);
-    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("JZ")?{target:"25,52"}:{}];
+    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("JZ")?{target:"21,56"}:{}];
     let start=performance.now();const expected=referenceClassifications(...args),old=performance.now()-start;
     start=performance.now();const actual=classifyQueenCaptures(...args),current=performance.now()-start;
     assert.deepEqual(actual,expected);t.diagnostic(`${source}: reference ${Math.round(old)}ms; cached ${Math.round(current)}ms; identical ${actual.size} squares`);
