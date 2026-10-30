@@ -3,6 +3,7 @@ import { keyOf } from "./position-store.js";
 const colorOf = (piece) => piece?.endsWith("W") ? "W" : piece?.endsWith("B") ? "B" : null;
 const kindOf = (piece) => piece?.replace(/[WB]$/, "").replace(/s$/, "");
 const other = (color) => color === "W" ? "B" : "W";
+const isSquare = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isSafeInteger);
 
 export class SparseGame {
   constructor(store) {
@@ -37,8 +38,13 @@ export class SparseGame {
   }
 
   restore(snapshot) {
-    this.removed = snapshot.removed;
-    this.dynamic = snapshot.dynamic;
+    this.cancelVisualRays();
+    this.positionVersion++;
+    this.rayCache.clear();
+    // Snapshots may be reused by Undo and component reviews. A restored game
+    // must own its sparse maps rather than mutate the caller's saved position.
+    this.removed = new Set(snapshot.removed);
+    this.dynamic = new Map(snapshot.dynamic);
     this.turn = snapshot.turn;
     this.halfmoves = snapshot.halfmoves;
     this.outcome = snapshot.outcome;
@@ -233,6 +239,9 @@ export class SparseGame {
 
   async move(from, to) {
     this.cancelVisualRays();
+    const version = this.positionVersion;
+    if (!isSquare(from) || !isSquare(to)) return { ok: false, message: "Move coordinates must be exact integers." };
+    from = [...from]; to = [...to];
     if (this.outcome) {
       const message = this.outcome.reason === "king-capture"
         ? `The game is over: ${this.outcome.winner === "W" ? "White" : "Black"} captured the king.`
@@ -246,6 +255,7 @@ export class SparseGame {
     const captured = await this.pieceAt(...to);
     if (captured && colorOf(captured) === this.turn) return { ok: false, message: "That square contains a friendly piece." };
     if (!await this.validatePattern(piece, from, to, captured)) return { ok: false, message: "That piece cannot move there." };
+    if (version !== this.positionVersion) return { ok: false, message: "The position changed while this move was being checked. Try again." };
 
     return this.commitMove(from,to,piece,captured);
   }
@@ -255,7 +265,7 @@ export class SparseGame {
   recordedMove(from,to,piece,captured=null) {
     this.cancelVisualRays();
     if(this.outcome)return {ok:false,gameOver:true,message:"The game has already ended."};
-    if(!from?.every(Number.isSafeInteger) || !to?.every(Number.isSafeInteger) || from.length!==2 || to.length!==2)
+    if(!isSquare(from) || !isSquare(to))
       return {ok:false,message:"Recorded coordinates must be exact integers."};
     if(!["pawn","knight","bishop","rook","queen","king"].includes(kindOf(piece)) || colorOf(piece)!==this.turn)
       return {ok:false,message:"The recorded actor does not match the side to move."};
@@ -291,12 +301,9 @@ export class SparseGame {
   }
 
   undo() {
-    this.cancelVisualRays();
     const move = this.history.pop();
-    if (!move) return false;
+    if (!move) { this.cancelVisualRays(); return false; }
     this.restore(move.before);
-    this.positionVersion++;
-    this.rayCache.clear();
     return true;
   }
 

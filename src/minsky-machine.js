@@ -8,6 +8,16 @@ function first(link) {
   return link[0];
 }
 
+function stateNameAllocator(states) {
+  const reserved = new Set([...states.keys()].map(String));
+  return (base) => {
+    let name = base;
+    for (let suffix = 2; reserved.has(name); suffix++) name = `${base}_${suffix}`;
+    reserved.add(name);
+    return name;
+  };
+}
+
 function nextPrime(n) {
   let candidate = 2;
   let seen = 0;
@@ -70,6 +80,7 @@ export class MinskyMachine {
   makeOrthodox() {
     if (this.hasOrthodoxStates) return this;
     const states = new Map();
+    const allocateName = stateNameAllocator(this.states);
     for (const [rawName, state] of this.states) {
       const name = String(rawName);
       switch (state[0]) {
@@ -87,8 +98,9 @@ export class MinskyMachine {
         }
         case State.JZ: {
           const [, register, ifZero, otherwise] = state;
-          states.set(name, [State.JZ_DEC, register, ifZero, [`${name}_restore`]]);
-          states.set(`${name}_restore`, [State.INC, register, otherwise]);
+          const restore = allocateName(`${name}_restore`);
+          states.set(name, [State.JZ_DEC, register, ifZero, [restore]]);
+          states.set(restore, [State.INC, register, otherwise]);
           break;
         }
         default:
@@ -108,7 +120,15 @@ export class MinskyMachine {
       [machine.defaultInputRegister],
       [...machine.registers.keys()].filter((r) => r !== machine.defaultInputRegister),
     ];
-    assert(grouping[0].length === 1 && grouping[0][0] === machine.defaultInputRegister);
+    assert(Array.isArray(grouping) && grouping.length > 0 && grouping.every(Array.isArray),
+      "Register grouping must be an array of register groups");
+    assert(grouping[0].length === 1 && grouping[0][0] === machine.defaultInputRegister,
+      "The first group must contain only the default input register");
+    const groupedRegisters = grouping.flat();
+    assert(groupedRegisters.length === machine.registers.size
+      && new Set(groupedRegisters).size === groupedRegisters.length
+      && groupedRegisters.every((register) => machine.registers.has(register)),
+    "Register grouping must contain every register exactly once");
 
     const newRegisters = new Map([["0", machine.registers.get(machine.defaultInputRegister)], ["1", 0]]);
     const group = new Map();
@@ -157,14 +177,21 @@ export class MinskyMachine {
         let encoded = 1;
         for (const register of registers) {
           encoded *= registerToPrime[groupIndex].get(register) ** machine.registers.get(register);
+          assert(Number.isSafeInteger(encoded), "Encoded register exceeds JavaScript's exact integer range");
         }
         newRegisters.set(String(groupIndex + 1), encoded);
       }
     });
 
     const newStates = new Map();
+    const allocateName = stateNameAllocator(machine.states);
     for (const [rawName, state] of machine.states) {
       const name = String(rawName);
+      const internalNames = new Map();
+      const internal = (suffix) => {
+        if (!internalNames.has(suffix)) internalNames.set(suffix, allocateName(`${name}_${suffix}`));
+        return internalNames.get(suffix);
+      };
       switch (state[0]) {
         case State.HALT:
           newStates.set(name, [State.HALT]);
@@ -177,13 +204,13 @@ export class MinskyMachine {
           if (prime === 1) {
             newStates.set(name, [State.INC, targetRegister, next]);
           } else {
-            newStates.set(name, [State.JZ_DEC, String(groupIndex + 1), [`${name}_restore_1`], [`${name}_loop_1`]]);
+            newStates.set(name, [State.JZ_DEC, String(groupIndex + 1), [internal("restore_1")], [internal("loop_1")]]);
             for (let i = 1; i < prime; i += 1) {
-              newStates.set(`${name}_loop_${i}`, [State.INC, "1", [`${name}_loop_${i + 1}`]]);
+              newStates.set(internal(`loop_${i}`), [State.INC, "1", [internal(`loop_${i + 1}`)]]);
             }
-            newStates.set(`${name}_loop_${prime}`, [State.INC, "1", [name]]);
-            newStates.set(`${name}_restore_1`, [State.JZ_DEC, "1", [first(next)], [`${name}_restore_2`]]);
-            newStates.set(`${name}_restore_2`, [State.INC, String(groupIndex + 1), [`${name}_restore_1`]]);
+            newStates.set(internal(`loop_${prime}`), [State.INC, "1", [name]]);
+            newStates.set(internal("restore_1"), [State.JZ_DEC, "1", [first(next)], [internal("restore_2")]]);
+            newStates.set(internal("restore_2"), [State.INC, String(groupIndex + 1), [internal("restore_1")]]);
           }
           break;
         }
@@ -195,19 +222,19 @@ export class MinskyMachine {
           if (prime === 1) {
             newStates.set(name, [State.JZ_DEC, targetRegister, ifZero, otherwise]);
           } else {
-            newStates.set(name, [State.JZ_DEC, String(groupIndex + 1), [`${name}_restore_1`], [`${name}_loop_1`]]);
+            newStates.set(name, [State.JZ_DEC, String(groupIndex + 1), [internal("restore_1")], [internal("loop_1")]]);
             for (let i = 1; i < prime; i += 1) {
-              newStates.set(`${name}_loop_${i}`, [State.JZ_DEC, String(groupIndex + 1),
-                [`${name}_is_zero_${prime - i + 1}`], [`${name}_loop_${i + 1}`]]);
+              newStates.set(internal(`loop_${i}`), [State.JZ_DEC, String(groupIndex + 1),
+                [internal(`is_zero_${prime - i + 1}`)], [internal(`loop_${i + 1}`)]]);
             }
-            newStates.set(`${name}_loop_${prime}`, [State.INC, "1", [name]]);
-            newStates.set(`${name}_is_zero_start`, [State.JZ_DEC, "1", ifZero, [`${name}_is_zero_1`]]);
+            newStates.set(internal(`loop_${prime}`), [State.INC, "1", [name]]);
+            newStates.set(internal("is_zero_start"), [State.JZ_DEC, "1", ifZero, [internal("is_zero_1")]]);
             for (let i = 1; i < prime; i += 1) {
-              newStates.set(`${name}_is_zero_${i}`, [State.INC, String(groupIndex + 1), [`${name}_is_zero_${i + 1}`]]);
+              newStates.set(internal(`is_zero_${i}`), [State.INC, String(groupIndex + 1), [internal(`is_zero_${i + 1}`)]]);
             }
-            newStates.set(`${name}_is_zero_${prime}`, [State.INC, String(groupIndex + 1), [`${name}_is_zero_start`]]);
-            newStates.set(`${name}_restore_1`, [State.JZ_DEC, "1", otherwise, [`${name}_restore_2`]]);
-            newStates.set(`${name}_restore_2`, [State.INC, String(groupIndex + 1), [`${name}_restore_1`]]);
+            newStates.set(internal(`is_zero_${prime}`), [State.INC, String(groupIndex + 1), [internal("is_zero_start")]]);
+            newStates.set(internal("restore_1"), [State.JZ_DEC, "1", otherwise, [internal("restore_2")]]);
+            newStates.set(internal("restore_2"), [State.INC, String(groupIndex + 1), [internal("restore_1")]]);
           }
           break;
         }

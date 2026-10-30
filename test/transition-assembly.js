@@ -47,3 +47,28 @@ test("transition seams allow matching boundary pawns and still reject conflictin
   assert.throws(() => invalid.addPiece(corrupted), /Intersection/);
   assert.equal(crossing.sharesTransitionBoundary(crossing), false, "Whole duplicate gadgets are not a boundary join");
 });
+
+test("shared transition pawns count and serialize once in built, counted, and streaming positions", async () => {
+  const machine = await loadMachine(new URL("../data/machines/Four state machine.json", import.meta.url));
+  for (const fiftyMoveRule of [false, true]) {
+    const build = (pipeMode, retainParts = true) => new StateMachineBuilder(machine, library, { log() {}, retainParts })
+      .build({ pipeMode, fiftyMoveRule });
+    const built = build(PipeMode.BUILD);
+    const occupied = new Map();
+    let templateCount = 0;
+    for (const part of built.parts) for (const [key, piece] of part.type.pieces) {
+      templateCount++;
+      const [x, y] = key.split(",").map(Number);
+      const square = `${x + part.minX},${y + part.minY}`;
+      assert.ok(!occupied.has(square) || occupied.get(square) === piece, `Conflicting pieces at ${square}`);
+      occupied.set(square, piece);
+    }
+    assert.ok(occupied.size < templateCount, "Exercise overlapping transition boundary pawns");
+    assert.equal(built.pieceCount, occupied.size);
+    const serialized = built.toNaviaryString({ onWarning() {} }).split(" ")[3].split("|");
+    assert.equal(serialized.length, occupied.size);
+    assert.equal(new Set(serialized.map((piece) => piece.slice(1))).size, occupied.size);
+    assert.equal(build(PipeMode.COUNT).pieceCount, occupied.size);
+    assert.equal(build(PipeMode.COUNT, false).pieceCount, occupied.size);
+  }
+});

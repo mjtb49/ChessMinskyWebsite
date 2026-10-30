@@ -99,6 +99,85 @@ test("undo restores the sparse base-position overrides", async () => {
   assert.equal(await game.pieceAt(2, 3), null);
 });
 
+test("restoring a snapshot keeps its sparse state independent of later moves and resets",async()=>{
+  const game=gameWith([["0,0","knightsW"],["10,10","knightsB"]]);
+  assert.equal((await game.move([0,0],[1,2])).ok,true);
+  const saved=game.snapshot(),expected=structuredClone(saved);
+  game.restore(saved);
+  assert.equal((await game.move([10,10],[11,12])).ok,true);
+  assert.deepEqual(saved,expected,"A later move must not edit the restored snapshot's maps");
+  game.restore(saved);game.reset();
+  assert.deepEqual(saved,expected,"Reset must not clear the restored snapshot's maps");
+  game.restore(saved);
+  assert.equal(await game.pieceAt(0,0),null);
+  assert.equal(await game.pieceAt(1,2),"knightsW");
+  assert.equal(await game.pieceAt(10,10),"knightsB");
+});
+
+test("restoring blockers invalidates cached sliding legality",async()=>{
+  const game=gameWith([["0,0","rooksW"],["2,0","rooksB"]]);
+  game.store.firstOccupiedOnSegment=async(from,to,removed,dynamic)=>{
+    const direction=to.map((value,i)=>Math.sign(value-from[i]));
+    const distance=Math.max(...to.map((value,i)=>Math.abs(value-from[i])));
+    for(let step=1;step<distance;step++) {
+      const x=from[0]+direction[0]*step,y=from[1]+direction[1]*step,key=`${x},${y}`;
+      const piece=dynamic.has(key)?dynamic.get(key):removed.has(key)?null:await game.store.staticPieceAt(x,y);
+      if(piece)return {x,y,piece,distance:step};
+    }
+    return null;
+  };
+  const blocked=game.snapshot();
+  game.turn="B";
+  assert.equal((await game.move([2,0],[2,1])).ok,true);
+  await game.slidingRayLimits([0,0],"rooksW");
+  assert.equal(await game.validatePattern("rooksW",[0,0],[3,0],null),true);
+  game.restore(blocked);
+  const before=game.snapshot();
+  assert.equal((await game.move([0,0],[3,0])).ok,false,"The restored blocker must prevent a rook from jumping through it");
+  assert.deepEqual(game.snapshot(),before);
+});
+
+test("concurrent move validation cannot commit twice from the same position",async()=>{
+  let release;
+  const wait=new Promise(resolve=>release=resolve);
+  const game=gameWith([["0,0","rooksW"]]);
+  game.store.firstOccupiedOnSegment=async()=>{await wait;return null;};
+  const first=game.move([0,0],[1,0]),second=game.move([0,0],[2,0]);
+  release();
+  const results=await Promise.all([first,second]);
+  assert.equal(results.filter(result=>result.ok).length,1,"Only one move may commit from a validated position");
+  assert.equal(game.history.length,1);
+  assert.equal(game.dynamic.size,1,"A racing move must not duplicate the moving piece");
+  assert.equal(game.turn,"B");
+});
+
+test("manual moves require exact integer squares and own their recorded coordinates",async()=>{
+  const game=gameWith([["0,0","rooksW"]]),before=game.snapshot();
+  for(const to of [[1.5,0],[NaN,0],[Infinity,0],[Number.MAX_SAFE_INTEGER+1,0],[1,0,0],null]) {
+    assert.equal((await game.move([0,0],to)).ok,false);
+    assert.deepEqual(game.snapshot(),before);
+  }
+  const from=[0,0],to=[1,0];
+  assert.equal((await game.move(from,to)).ok,true);
+  from[0]=10;to[0]=11;
+  assert.deepEqual(game.history[0].from,[0,0]);
+  assert.deepEqual(game.history[0].to,[1,0]);
+  assert.equal(await game.pieceAt(1,0),"rooksW");
+});
+
+test("a board restore cancels an in-flight manual move before it commits",async()=>{
+  let release,started;
+  const wait=new Promise(resolve=>release=resolve),checking=new Promise(resolve=>started=resolve);
+  const game=gameWith([["0,0","rooksW"]]),before=game.snapshot();
+  game.store.firstOccupiedOnSegment=async()=>{started();await wait;return null;};
+  const pending=game.move([0,0],[2,0]);
+  await checking;
+  game.restore(before);release();
+  assert.equal((await pending).ok,false);
+  assert.deepEqual(game.snapshot(),before);
+  assert.equal(game.history.length,0);
+});
+
 test("legal move highlighting stops sliding rays at the first blocker", async () => {
   const game = gameWith([["0,0", "queensW"], ["0,2", "pawnsB"], ["2,0", "pawnsW"]]);
   const moves = await game.legalMovesInBounds([0, 0], { minX: -3, maxX: 3, minY: -3, maxY: 3 });
@@ -227,7 +306,7 @@ test("bounded ray previews stop at blockers and never cache short empty rays as 
 });
 
 test("visual ray work is cancelled by moves without blocking them or changing legality queries",async()=>{
-  for(const operation of ["recordedMove","move","undo","reset"]) {
+  for(const operation of ["recordedMove","move","undo","reset","restore"]) {
     let release,queries=0;
     const wait=new Promise(resolve=>release=resolve),game=gameWith([["0,0","rooksW"],["2,3","bishopsB"]]);
     game.store.firstOccupiedOnSegment=async(from,to,removed,dynamic,{checkpoint=null}={})=>{
@@ -240,6 +319,7 @@ test("visual ray work is cancelled by moves without blocking them or changing le
     assert.equal(queries,4);
     if(operation==="recordedMove")assert.equal(game.recordedMove([0,0],[1,0],"rooksW").ok,true);
     else if(operation==="move")assert.equal((await game.move([0,0],[1,0])).ok,true);
+    else if(operation==="restore")game.restore(game.snapshot());
     else game[operation]();
     release();await rejected;
     assert.equal(game.rayCache.size,0,"Cancelled results must not enter the cache");

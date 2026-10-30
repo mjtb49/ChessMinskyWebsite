@@ -353,7 +353,6 @@
         </section>
         <section class="reviewed-strategy" aria-label="Reviewed Black strategy">
           <strong>Reviewed Black strategy</strong>
-          <p class="hint">Capture policies need fresh component-redesign approvals. Old sign-offs do not enable automatic captures. <a href="./component-review.html">Open component review</a>.</p>
           <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
           <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
           <label><input id="strategy-opponent" type="checkbox" /> Black replies automatically</label>
@@ -429,7 +428,7 @@
           ><em id="main-line-message">Preparing main line…</em>
         </div>
       </div>
-      <div class="hint">
+      <div id="board-hint" class="board-hint">
         Drag to pan · Scroll to zoom · Click guides at any scale · Pieces select
         only when their symbols are visible
       </div>
@@ -570,7 +569,7 @@
       <label for="pairing-focus">Reference-board focus</label><select id="pairing-focus"><option value="target">Critical target</option><option value="to">Guarding endpoint</option><option value="start">Initial defender</option><option value="cue">White cue</option><option value="whole">Whole component</option></select>
       <canvas id="pairing-board" width="800" height="540" aria-label="Reference component with target, cue, initial defender and guarding endpoint"></canvas>
       <label for="pairing-notes">Review notes / corrections</label><textarea id="pairing-notes" rows="3" maxlength="10000"></textarea>
-      <p class="hint">Notes save automatically without changing approval status. Reference pieces are shown in their initial positions; colored markers identify the proposed defense.</p>
+      <p>Notes save automatically without changing approval status. Reference pieces are shown in their initial positions; colored markers identify the proposed defense.</p>
       <div class="playback-actions"><button id="pairing-approve" type="button">Approve rule</button><button id="pairing-correct" type="button">Needs correction</button><button id="pairing-save" type="button">Save as pending</button><button id="pairing-next" type="button">Next unapproved</button></div>
       <div class="playback-actions"><button id="pairing-export" type="button">Export pairing audit</button><label>Import pairing audit <input id="pairing-import" type="file" accept=".json,application/json" /></label></div>
       <p id="pairing-status" role="status"></p>

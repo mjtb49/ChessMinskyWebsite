@@ -68,7 +68,7 @@ import { setupMachineStrategyUI } from "./machine-strategy-ui.js";
 import { setupPairingAuditUI } from "./pairing-audit-ui.js";
 
 const canvas = document.querySelector("#board");
-const boardHint = document.querySelector(".hint");
+const boardHint = document.getElementById("board-hint");
 const context = canvas.getContext("2d", { alpha: false });
 const boardTile = document.createElement("canvas");
 boardTile.width = 2;

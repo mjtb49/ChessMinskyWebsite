@@ -86,6 +86,8 @@ test("clock-enabled INC starts inside its 50 gate, joins transitions, revisits S
     seen.add(result.move.edge.instance.line.id);
     if(result.move.piece==="pawnsW") {
       pawnMoves++;
+      assert.equal(game.history.length,100*pawnMoves-1,"The first reset is White's 50th move; every later reset is exactly 50 moves apart");
+      assert.equal(game.history.at(-1).before.halfmoves,pawnMoves===1?98:99,"The pawn must move before Black can claim the next 50-move draw");
       assert.equal(game.halfmoves,0);
       assert.deepEqual(result.move.to,[pawn[0],pawn[1]+pawnMoves]);
     }
@@ -101,6 +103,44 @@ test("clock-enabled INC starts inside its 50 gate, joins transitions, revisits S
   while(playback.steps) assert.equal(playback.previous(),true);
   assert.deepEqual(game.snapshot(),before);
   for(let i=0;i<110;i++) assert.equal((await playback.next()).ok,true,`replay ${i}: ${playback.explanation}`);
+});
+
+for(const fiftyMoveRule of [false,true]) test(`the four-state machine follows both JZDEC branches, BLACK, repeated WHITE and HALT with clock ${fiftyMoveRule}`,async()=>{
+  const game=await builtGame("Four state machine",fiftyMoveRule),before=game.snapshot();
+  const playback=await MachinePlayback.attach(game);
+  playback.whiteIterations=2;
+  const instructions=[],branches=[],pawnPlies=[];
+  let previousInstruction=null;
+  for(let i=0;i<650 && !playback.complete;i++) {
+    const choice=playback.choices[0];
+    const clockBefore=game.halfmoves;
+    const result=await playback.next(null,playback.needsInput?7:null);
+    assert.equal(result.ok,true,`${i}: ${result.message}; ${playback.explanation}`);
+    const instance=result.move.edge.instance;
+    if(instance.state && instance!==previousInstruction) {
+      instructions.push(instance.line.id);previousInstruction=instance;
+    } else if(!instance.state) previousInstruction=null;
+    if(result.move.edge.branch)branches.push(result.move.edge.branch);
+    if(result.move.piece==="pawnsW") {
+      assert.equal(clockBefore,pawnPlies.length?99:98,"The pawn moves on White's 50th turn, before Black can claim a draw");
+      assert.equal(game.halfmoves,0);
+      pawnPlies.push(game.history.length);
+    }
+    if(instance.binding.id.startsWith("fifty-") && choice.edge.actor==="stateQueen" && choice.edge.to==="1")
+      assert.equal(game.halfmoves,pawnPlies.length?98:97,"White reaches every ordinary clock gate on her 49th move");
+    if(!result.move.edge.capture)assert.equal(game.outcome,null);
+  }
+  assert.deepEqual(instructions,["jzdec-nonzero-traversal","black-input-traversal","white-increment-traversal","white-increment-traversal","jzdec-zero-traversal","halt-traversal"]);
+  assert.deepEqual(branches,["repeat","continue"]);
+  assert.deepEqual(pawnPlies,fiftyMoveRule?[99,199,299,399,499]:[]);
+  const boundaries=playback.stateBoundaries;
+  assert.deepEqual(boundaries.slice(1).map((ply,index)=>(ply-boundaries[index])/2),
+    fiftyMoveRule?[48,50,50,50,50]:[40,40,32,32,36],
+    "Instruction and transition tempi match the manuscript; START omits the initial entry and pawn-push pair");
+  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).registers,[7,2,0]);
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+  while(playback.steps)assert.equal(playback.previous(),true);
+  assert.deepEqual(game.snapshot(),before,"Undo restores the exact generated starting position, including START bishops and clock pawn");
 });
 
 test("all bundled machines can follow their real initial position without relocating pieces",async(t)=>{

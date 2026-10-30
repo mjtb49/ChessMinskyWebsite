@@ -55,7 +55,7 @@ parser.add_argument(
 )
 parser.add_argument(
     "--legacy-layout", action="store_true",
-    help="Adapt the original Python layout to renamed templates, Bishop Locks, and split BLACK pipes",
+    help="Adapt Python layouts to current templates, manuscript Bishop Locks, shared seam pawns, and split BLACK pipes",
 )
 args = parser.parse_args()
 WORKSPACE = args.workspace_root.resolve()

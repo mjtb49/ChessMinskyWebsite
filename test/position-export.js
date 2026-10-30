@@ -33,6 +33,7 @@ const cases = [
   ["small-black-io", "Simple BLACK_IO"],
   ["small-white-io", "Simple WHITE_IO"],
   ["four-state-machine", "Four state machine"],
+  ["four-state-machine-fifty", "Four state machine"],
 ];
 const library = await loadPieceLibrary();
 
@@ -51,12 +52,12 @@ for (const [id, machineName] of cases) {
     assert.deepEqual(actual.slice(0, 3), reference.slice(0, 3));
     const pieces = actual[3].split("|");
     assert.equal(pieces.length, store.manifest.pieceCount);
-    // Adjacent transition gadgets can share matching boundary pawns. Preserve
-    // the legacy per-component entries, but never place different pieces on a square.
+    // Matching boundary pawns belong to one physical square, even when two
+    // neighboring component templates include that square.
     const bySquare = new Map();
     for (const piece of pieces) {
       const square = piece.slice(1);
-      assert.ok(!bySquare.has(square) || bySquare.get(square) === piece[0], `Conflicting pieces at ${square}`);
+      assert.ok(!bySquare.has(square), `Repeated piece at ${square}`);
       bySquare.set(square, piece[0]);
     }
     assert.equal(pieces.length, reference[3].split("|").length);
@@ -68,6 +69,22 @@ for (const [id, machineName] of cases) {
     );
   });
 }
+
+test("export emits a shared pawn seam once across chunks, including moved and captured seams", async () => {
+  const store = {
+    manifest: { pieceCount: 5, bounds: { minX: 0, minY: 0, maxX: 4, maxY: 0 },
+      chunks: { left: {}, right: {} }, lines: [], markers: {}, registerRays: {} },
+    templates: [{ width: 3, height: 1, pieces: [[0, 0, "pawnsW"], [1, 0, "pawnsB"], [2, 0, "pawnsW"]] }],
+    chunks: { left: [[0, 0, 0, 0]], right: [[1, 0, 2, 0]] },
+  };
+  const snapshot = new SparseGame(store).snapshot();
+  const entries = (value) => value.split(" ")[3].split("|");
+  assert.deepEqual(entries(await positionClipboardText(store, snapshot)), ["P0,0", "p1,0", "P2,0", "p3,0", "P4,0"]);
+  snapshot.removed.add("2,0");
+  assert.deepEqual(entries(await positionClipboardText(store, snapshot)), ["P0,0", "p1,0", "p3,0", "P4,0"]);
+  snapshot.dynamic.set("2,1", "pawnsW");
+  assert.deepEqual(entries(await positionClipboardText(store, snapshot)), ["P0,0", "p1,0", "p3,0", "P4,0", "P2,1"]);
+});
 
 for (const id of ["small-inc", "four-state-machine"]) test(`${id} clipboard export preserves a move snapshot, captures, and pieces outside the original bounds`, async (t) => {
   const store = await loadStore(id, t);

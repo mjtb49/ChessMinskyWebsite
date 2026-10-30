@@ -112,22 +112,6 @@ function blackInputRouteLock(playback,ahead) {
   return null;
 }
 
-async function quietQueenPath(game,from,to) {
-  const target=await game.pieceAt(...to);
-  if(target && target!=="bishopsB")return false;
-  if(await game.validatePattern("queensW",from,to,target))return true;
-  // Four undirected queen axes give a bounded set of one-bend paths, regardless
-  // of pipe length. Every segment is checked against the actual sparse board.
-  const axes=[[1,0],[0,1],[1,1],[1,-1]],delta=to.map((v,i)=>v-from[i]);
-  for(const a of axes)for(const b of axes) {
-    const det=a[0]*b[1]-a[1]*b[0];if(!det)continue;
-    const t=(delta[0]*b[1]-delta[1]*b[0])/det,corner=from.map((v,i)=>v+t*a[i]);
-    if(!corner.every(Number.isSafeInteger) || same(corner,to) || await game.pieceAt(...corner))continue;
-    if(await game.validatePattern("queensW",from,corner,null) && await game.validatePattern("queensW",corner,to,target))return true;
-  }
-  return false;
-}
-
 const passedInDirection=(lock,from,to,passed)=>passed.has(lock)
   && (passed.get(lock)===0 || passed.get(lock)===Math.sign(to[1]-from[1]));
 
@@ -721,24 +705,10 @@ export class ReviewedBlackOpponent {
       return t.source===HORIZONTAL_CONNECTOR && inside(queen,{minX:p[1],maxX:p[1]+t.width-1,minY:p[2],maxY:p[2]+t.height-1});
     });
     if(connector?.[3]?.length===1)progress.connectorState=connector[3][0];
-    // The 50-move gate can be traversed backwards. Its enclosing lock must be
-    // selected from the currently open corridor, not a later main-line crossing.
-    const gate=queen && (game.store.manifest.overview?.components??[]).find(p=>{
-      const t=game.store.templates[p[0]];
-      return fiftySources.has(t.source) && inside(queen,{minX:p[1],maxX:p[1]+t.width-1,minY:p[2],maxY:p[2]+t.height-1});
-    });
-    if(gate) {
-      const reachable=[];
-      for(const p of locks.filter(p=>!progress.passed.has(p) && p[3]?.some(id=>gate[3]?.includes(id))))
-        if(await quietQueenPath(game,queen,lockMove(p).to))reachable.push(p);
-      if(reachable.length===1)return lockMove(reachable[0]);
-      if(reachable.length>1){
-        const open=[];
-        for(const p of reachable)if(await game.pieceAt(...lockMove(p).to)!=="bishopsB")open.push(p);
-        if(open.length<=1)return lockMove(open[0]??reachable[0]);
-        this.lockIssue=`Multiple locks are reachable from the 50-move gate: ${open.map(p=>`(${lockMove(p).from})`).join(", ")}.`;return null;
-      }
-    }
+    // Clock components sit below the preceding transition-exit lock. They
+    // have no enclosing lock of their own: after a quiet clock deviation,
+    // follow the state's route to its next transition-entrance lock. A real
+    // retreat through the preceding lock is already handled above.
     if(!Number.isInteger(index) || game.history[index]?.piece?.at(-1)!=="W") return null;
     const move=game.history[index];
     let route=this.lockRoute;

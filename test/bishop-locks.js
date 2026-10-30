@@ -40,7 +40,7 @@ function allDoorVariantsMachine() {
 }
 
 for (const fiftyMoveRule of [false, true]) {
-  test(`all transition doors and gates attach their own bishop lock (50-move rule ${fiftyMoveRule})`, () => {
+  test(`only transition doors attach bishop locks (50-move rule ${fiftyMoveRule})`, () => {
     const builder = new StateMachineBuilder(allDoorVariantsMachine(), library, { log() {} });
     builder.fiftyMoveRule = fiftyMoveRule;
     builder.pipeMode = PipeMode.COUNT;
@@ -54,19 +54,31 @@ for (const fiftyMoveRule of [false, true]) {
     assert.deepEqual(new Set(doors.map((part) => part.type)), new Set([...entranceTypes, ...exitTypes]));
     assert.equal(gates.length, fiftyMoveRule ? builder.states.length : 0);
     assert.equal(gates.filter((part) => part.type === library.FIFTY_MOVE_RULE_START).length, fiftyMoveRule ? 1 : 0);
-    assert.equal(locks.length, doors.length + gates.length);
+    assert.equal(locks.length, doors.length);
     assert.ok(builder.parts.every((part) => part.type.source !== "Transitions/Transition Exit Pipe.txt"));
 
     const locksByUpperPort = new Map(locks.map((lock) => [pointKey(lockPorts(lock)[1]), lock]));
     const attachedLocks = new Set();
-    for (const part of [...doors, ...gates]) {
+    for (const part of doors) {
       const port = entranceTypes.has(part.type)
         ? part.getPath("pathEntrance", N)[1] : part.getPath("pathExit", S)[1];
       const lock = locksByUpperPort.get(pointKey([port[0], port[1] - 1]));
       assert.ok(lock, `${part.type.source} needs a lock directly below its vertical port`);
-      assert.ok(!attachedLocks.has(lock), "Each door or gate needs its own lock");
+      assert.ok(!attachedLocks.has(lock), "Each transition door needs its own lock");
       attachedLocks.add(lock);
       assert.equal(lockPorts(lock).length, 2, "The lock connects through its Northern Path flags");
+    }
+    for (const gate of gates) {
+      const entrance = gate.getPath("pathEntrance", S)[1];
+      assert.ok(locks.some((lock) => {
+        const lower = lockPorts(lock)[0];
+        return lower[0] === entrance[0] && lower[1] === entrance[1] + 1;
+      }), "The fifty-move component belongs directly beneath its transition exit's lock");
+      const exit = gate.getPath("pathExit", S)[1];
+      assert.ok(!locks.some((lock) => {
+        const upper = lockPorts(lock)[1];
+        return upper[0] === exit[0] && upper[1] < exit[1];
+      }), "The manuscript has no bishop lock below the fifty-move component");
     }
 
     for (const input of doors.filter((part) => [...library.TRANSITION_ENTRANCES_WHITE_IO.values()].includes(part.type))) {
@@ -85,10 +97,13 @@ for (const fiftyMoveRule of [false, true]) {
     for (const [stateIndex, top] of builder.topBlocks) {
       const ports = [...top.getPathStarts("pathEntrance", S), ...top.getPathStarts("pathExit", N)];
       for (const port of ports) {
-        const lowerPorts = locks.map((lock) => lockPorts(lock)[0]).filter(([x]) => x === port[0]);
-        assert.ok(lowerPorts.length, `State ${stateIndex} has a lock on each transition column`);
+        const lowerPorts = [
+          ...locks.map((lock) => lockPorts(lock)[0]),
+          ...gates.map((gate) => gate.getPath("pathExit", S)[1]),
+        ].filter(([x]) => x === port[0]);
+        assert.ok(lowerPorts.length, `State ${stateIndex} has a component on each transition column`);
         const lower = lowerPorts.sort((a, b) => a[1] - b[1])[0];
-        assert.ok(lower[1] > port[1], "The southernmost lock must remain above the state top");
+        assert.ok(lower[1] > port[1], "The lowest transition component must remain above the state top");
         const gap = lower[1] - port[1] - 1;
         if (gap > 0) gaps++;
         for (let y = port[1] + 1; y < lower[1]; y++) {
@@ -97,23 +112,24 @@ for (const fiftyMoveRule of [false, true]) {
         }
       }
     }
-    assert.ok(gaps > 0, "Exercise vertical pipe filling below shorter lock stacks");
+    assert.ok(gaps > 0, "Exercise vertical pipe filling below shorter transition stacks");
   });
 }
 
-test("a bishop lock connects directly to a state top when no vertical gap remains", async () => {
+test("the lowest transition component connects directly to a state top when no gap remains", async () => {
   const machine = await loadMachine(path.resolve("data/machines/Simple INC.json"));
   for (const fiftyMoveRule of [false, true]) {
     const builder = new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode: PipeMode.COUNT, fiftyMoveRule, debugMode: true });
-    const locks = builder.parts.filter((part) => part.type === library.BISHOP_LOCK);
+    const bottomComponents = builder.parts.filter((part) => fiftyMoveRule
+      ? gateTypes.has(part.type) : part.type === library.BISHOP_LOCK);
     const topPorts = [...builder.topBlocks.values()].flatMap((top) => [
       ...top.getPathStarts("pathEntrance", S), ...top.getPathStarts("pathExit", N),
     ]);
-    assert.ok(locks.some((lock) => {
-      const lower = lockPorts(lock)[0];
+    assert.ok(bottomComponents.some((part) => {
+      const lower = fiftyMoveRule ? part.getPath("pathExit", S)[1] : lockPorts(part)[0];
       return topPorts.some(([x, y]) => x === lower[0] && y + 1 === lower[1]);
-    }), "The shortest vertical stack should need no pipe atoms below its lock");
+    }), "The shortest vertical stack should need no pipe atoms below its last component");
     assert.ok(builder.pipes.every((pipe) => pipe.end > 0), "Direct joins must not create zero-length pipe rays");
   }
 });

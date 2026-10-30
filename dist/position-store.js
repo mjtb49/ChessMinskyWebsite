@@ -390,6 +390,9 @@ export class PositionStore {
 
   visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000) {
     const result = [];
+    // Joined transition components share boundary pawns. Remember only those
+    // visible boundary squares, leaving lazy pipe expansion and draw limits intact.
+    const boundaryPawns = new Set();
     // Moved/restored pieces must not disappear behind a dense static draw limit.
     for (const [key,piece] of dynamic) {
       const [x,y]=key.split(",").map(Number);
@@ -406,7 +409,14 @@ export class PositionStore {
         const y = component[3] + pieceY;
         const key = keyOf(x, y);
         if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
-          && !removed.has(key) && !dynamic.has(key)) result.push([x, y, piece]);
+          && !removed.has(key) && !dynamic.has(key)) {
+          if ((piece === "pawnsW" || piece === "pawnsB")
+            && (pieceX === 0 || pieceX === template.width - 1 || pieceY === 0 || pieceY === template.height - 1)) {
+            if (boundaryPawns.has(key)) continue;
+            boundaryPawns.add(key);
+          }
+          result.push([x, y, piece]);
+        }
         if (result.length >= limit) return { pieces: result, truncated: true };
       }
     }

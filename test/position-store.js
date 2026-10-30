@@ -113,3 +113,30 @@ test("moved and restored pieces remain visible when static drawing reaches its l
   assert.deepEqual(visible.pieces, [[9, 0, "bishopsB"]]);
   assert.equal(visible.truncated, true);
 });
+
+test("shared seam pawns render once across chunks and respect moves, removals, and the draw limit", async () => {
+  const templates = [
+    { width: 3, height: 3, pieces: [[0, 1, "queensW"], [1, 1, "bishopsB"], [2, 1, "pawnsB"]] },
+    { width: 3, height: 3, pieces: [[0, 1, "pawnsB"], [1, 1, "bishopsW"], [2, 1, "queensW"]] },
+  ];
+  const chunks = { "0,0": [[0, 0, 14, 0]], "1,0": [[1, 1, 16, 0]], "1000,1000": [[2, 0, 16000, 16000]] };
+  const manifest = {
+    chunkSize: 16, maxComponentWidth: 3, maxComponentHeight: 3, lines: [],
+    chunks: Object.fromEntries(Object.keys(chunks).map((key) => [key, {}])),
+  };
+  const store = new PositionStore(manifest, templates, "", chunks);
+  const bounds = { minX: 14, maxX: 18, minY: 0, maxY: 2 };
+  await store.ensureBounds(bounds);
+  const original = store.visiblePieces(bounds, new Set(), new Map(), 6);
+  assert.deepEqual(original, { pieces: [
+    [14, 1, "queensW"], [15, 1, "bishopsB"], [16, 1, "pawnsB"], [17, 1, "bishopsW"], [18, 1, "queensW"],
+  ], truncated: false }, "The duplicate must neither draw twice nor consume the six-piece budget");
+  assert.equal(store.visiblePieces(bounds, new Set(["16,1"])).pieces.length, 4);
+  const moved = store.visiblePieces(bounds, new Set(["16,1"]), new Map([["16,2", "pawnsB"]]));
+  assert.equal(moved.pieces.length, 5);
+  assert.deepEqual(moved.pieces[0], [16, 2, "pawnsB"]);
+  assert.ok(moved.pieces.every(([x, y]) => x !== 16 || y !== 1));
+  const restored = store.visiblePieces(bounds, new Set(["16,1"]), new Map([["16,1", "pawnsB"]]));
+  assert.equal(restored.pieces.filter(([x, y]) => x === 16 && y === 1).length, 1);
+  assert.deepEqual([...store.chunkCache.keys()], ["0,0", "1,0"], "Distant geometry stays unloaded");
+});

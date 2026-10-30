@@ -35,7 +35,7 @@ test("component labels use the construction names", () => {
   assert.equal(componentDisplayName("Transitions/Transition Exit-L with White Input.txt"), "Transition Exit-L with White Input");
   assert.equal(componentDisplayName("State Blocks/JZ.txt"), "JZ block");
   assert.equal(componentDisplayName("State Blocks/Black input gate.txt"), "Black input block");
-  assert.equal(componentDisplayName("Transitions/Diagonal Merger-R.txt"), "merge-R");
+  assert.equal(componentDisplayName("Transitions/Diagonal Merger-R.txt"), "Merger-R");
 });
 
 test("plain transition and wall crossings are omitted only from the abstract overview", () => {

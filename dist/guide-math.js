@@ -62,7 +62,6 @@ export function componentDisplayName(source = "component") {
   return componentName(source)
     .replace(/^Transition (?!Entrance|Exit)/i, "")
     .replace(/^Diagonal /i, "")
-    .replace(/Merger/i, "Merger")
     .replace(/Pipe-[LR] \(leak\)/i, "Leaky Crossing")
     .replace(/State Block/i, "state")
     .replace(/\s+/g, " ")

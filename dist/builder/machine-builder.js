@@ -72,6 +72,13 @@ export class StateMachineBuilder {
     );
 
     this.parts = [];
+    this.sharedBoundaryPieces = new WeakMap();
+    this.transitionJunctionTypes = new Set([
+      ...pieceLibrary.TRANSITION_ENTRANCES.values(), ...pieceLibrary.TRANSITION_ENTRANCES_WHITE_IO.values(),
+      ...pieceLibrary.TRANSITION_EXITS.values(), ...pieceLibrary.TRANSITION_EXITS_WHITE_IO.values(),
+      pieceLibrary.CROSSING, pieceLibrary.TURN_LEFT, pieceLibrary.TURN_RIGHT,
+      pieceLibrary.MERGE_LEFT, pieceLibrary.MERGE_RIGHT,
+    ]);
     this.totalParts = 0;
     this.chunks = new Map();
     this.minX = 0; this.maxX = 0; this.minY = 0; this.maxY = 0;
@@ -181,6 +188,10 @@ export class StateMachineBuilder {
   }
 
   addPiece(piece, preciseIntersectionCheck = false, metadata = null) {
+    // Transition junctions may share their boundary pawns. Count each physical
+    // pawn once without retaining a board-sized set (COUNT builds may be huge).
+    const neighbors = this.transitionJunctionTypes.has(piece.type) ? new Set() : null;
+    const sharedPieces = neighbors ? new Set() : null;
     this.minX = Math.min(piece.minX, this.minX);
     this.minY = Math.min(piece.minY, this.minY);
     this.maxX = Math.max(piece.maxX, this.maxX);
@@ -195,13 +206,30 @@ export class StateMachineBuilder {
         const chunk = this.chunks.get(key);
         if (chunk === undefined) this.chunks.set(key, [piece]);
         else {
-          if (this.debugMode) {
-            for (const other of chunk) assert(!piece.intersects(other, preciseIntersectionCheck)
-              || piece.sharesTransitionBoundary(other), `Intersection: ${other}\n${piece}`);
+          if (this.debugMode || neighbors) {
+            for (const other of chunk) {
+              if (neighbors?.has(other)) continue;
+              neighbors?.add(other);
+              const intersects = piece.intersects(other, preciseIntersectionCheck);
+              const shared = intersects && piece.sharesTransitionBoundary(other);
+              if (this.debugMode) assert(!intersects || shared, `Intersection: ${other}\n${piece}`);
+              if (shared && sharedPieces) {
+                for (const [key, name] of piece.type.pieces) {
+                  const [px, py] = key.split(",").map(Number);
+                  if (other.type.pieces.get(`${px + piece.minX - other.minX},${py + piece.minY - other.minY}`) === name) {
+                    sharedPieces.add(key);
+                  }
+                }
+              }
+            }
           }
           chunk.push(piece);
         }
       }
+    }
+    if (sharedPieces?.size) {
+      this.pieceCount -= sharedPieces.size;
+      this.sharedBoundaryPieces.set(piece, sharedPieces);
     }
   }
 
@@ -339,7 +367,9 @@ export class StateMachineBuilder {
     const lockHeight = lockPorts[northIndex][1] - lockPorts[southIndex][1] + 1;
     const gateHeight = Math.max(...[this.p.FIFTY_MOVE_RULE, this.p.FIFTY_MOVE_RULE_START].map((type) =>
       type.getPath("pathEntrance", S)[1][1] - type.getPath("pathExit", S)[1][1] + 1));
-    const exitHeight = this.fiftyMoveRule ? 2 * lockHeight + gateHeight : lockHeight;
+    // The fifty-move component is immediately below the transition exit's
+    // existing lock. Its bottom joins the state directly; it has no own lock.
+    const exitHeight = this.fiftyMoveRule ? lockHeight + gateHeight : lockHeight;
     const corridorClearance = this.states.some(([type]) => type === State.WHITE_IO)
       ? this.p.TRANSITION_HORIZONTAL_WHITE_IO.getPath("pathEntrance", E)[1][1] - horizontalHeight : 0;
     const entranceY = Math.max(...[...this.topBlocks.values()].map((top) => top.maxY))
@@ -365,9 +395,9 @@ export class StateMachineBuilder {
         const gate = gateType.makeWithPathAtPoint(southPort[0], southPort[1] - 1, "pathEntrance", S);
         this.addPiece(gate, false, { states: [index] });
         if (index === this.startIndex) this.whiteQueenStartPos = gate.getMark();
-        southPort = addLock(gate, "pathExit", S, { states: [index] });
+        southPort = gate.getPath("pathExit", S)[1];
       }
-      assert(southPort[0] === topPort[0] && southPort[1] > topPort[1], "Bishop Lock overlaps its state top");
+      assert(southPort[0] === topPort[0] && southPort[1] > topPort[1], "Transition column overlaps its state top");
       // Use the same finite rays as every other vertical pipe. COUNT builds and
       // browser queries never need to allocate the repeated pipe quanta.
       if (southPort[1] > topPort[1] + 1) {
@@ -835,7 +865,7 @@ export class StateMachineBuilder {
 
   toNaviaryString({ onWarning = console.warn } = {}) {
     assert(this.retainParts, "Naviary output requires retainParts: true");
-    const positions = this.parts.map((part) => part.toNaviaryString()).join("|");
+    const positions = this.parts.map((part) => part.toNaviaryString(this.sharedBoundaryPieces.get(part))).join("|");
     const rays = `Rays:${[...this.registerDiagonals.values()].flat().map((ray) => ray.toNaviaryString(onWarning)).join("|")}`;
     const fifty = this.fiftyMoveRule ? "0/100" : "";
     const squares = [this.whiteQueenStartPos, ...this.smallRegisterValueSquares, ...this.smallInputSquares];

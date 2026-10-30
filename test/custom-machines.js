@@ -21,7 +21,8 @@ const example = { ...await json("data/machines/Simple INC.json"), fiftyMoveRule:
 const storeFor = ({ manifest, templates, chunks }) => new PositionStore(manifest, templates, "./", chunks);
 
 for (const [id, file, label, fiftyMoveRule] of [["small-inc", "Simple INC", "INC state", true], ["small-dec", "Simple JZDEC", "JZDEC state", true],
-  ["small-white-io", "Simple WHITE_IO", "WHITE state", true], ["small-black-io", "Simple BLACK_IO", "BLACK state", true], ["four-state-machine", "Four state machine", "Four-state machine", false]]) {
+  ["small-white-io", "Simple WHITE_IO", "WHITE state", true], ["small-black-io", "Simple BLACK_IO", "BLACK state", true],
+  ["four-state-machine", "Four state machine", "Four-state machine", false], ["four-state-machine-fifty", "Four state machine", "Four-state machine", true]]) {
   test(`browser-built ${id} exactly matches the bundled example geometry and chunks`, async () => {
     const definition = { ...await json(`data/machines/${file}.json`), fiftyMoveRule };
     const { manifest, templates, chunks } = await createCustomPosition(definition, "custom-test", pieces);

@@ -63,7 +63,9 @@ export async function positionClipboardParts(store, snapshot, moves = null) {
     pieces: template.pieces.map(([x, y, piece]) => {
       const code = PIECE_CODES[piece];
       if (!code) throw new Error(`Cannot export piece ${piece}.`);
-      return [x, y, code];
+      const boundaryPawn = /^pawns[WB]$/.test(piece)
+        && (x === 0 || y === 0 || x === template.width - 1 || y === template.height - 1);
+      return [x, y, code, boundaryPawn];
     }),
   }));
   const groups = await Promise.all(Object.entries(manifest.chunks).map(async ([key, { file }]) => {
@@ -116,8 +118,20 @@ export async function positionClipboardParts(store, snapshot, moves = null) {
     if (removed.size && removed.has(`${x},${y}`)) return;
     append(x, y, code);
   }
+  // Joined transition components share a one-square pawn seam. Track only
+  // component boundary pawns, keeping the millions of generated pipe pieces
+  // out of this index while emitting each physical seam pawn exactly once.
+  const boundaryPawns = new Map();
   for (const [, templateIndex, x, y] of components) {
-    for (const [pieceX, pieceY, code] of templates[templateIndex].pieces) {
+    for (const [pieceX, pieceY, code, boundaryPawn] of templates[templateIndex].pieces) {
+      if (boundaryPawn) {
+        const key = `${x + pieceX},${y + pieceY}`;
+        if (boundaryPawns.has(key)) {
+          if (boundaryPawns.get(key) !== code) throw new Error(`Conflicting boundary pawns at ${key}.`);
+          continue;
+        }
+        boundaryPawns.set(key, code);
+      }
       appendStatic(x + pieceX, y + pieceY, code);
     }
   }

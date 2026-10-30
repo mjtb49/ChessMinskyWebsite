@@ -731,10 +731,40 @@ test("a quiet White deviation restores the clock gate, closes the actual next lo
   assert.equal((await opponent.play(game,gate)).ok,true);
   assert.equal((await game.move([q[0],q[1]+1],[q[0],q[1]+2])).ok,true);playback.sync();
   const closure=await opponent.propose(game,playback);assert.equal(closure.ok,true,closure.reason);assert.match(closure.reason,/Close.*lock/);
+  const instruction=[...playback.instructions.values()].flat().find(p=>p.line.id==="increment-traversal");
+  const exit=instruction.square("exit-upper-2");
+  const next=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt"
+    && p[1]+4===exit[0] && p[2]>exit[1]);
+  assert.deepEqual(closure.to,[next[1]+4,next[2]+8],"Close the upcoming entrance, not the reachable exit lock above this clock gate");
   assert.equal((await opponent.play(game,closure)).ok,true);assert.equal(await game.pieceAt(...closure.to),"bishopsB");
   assert.equal((await game.move([q[0],q[1]+2],[q[0],q[1]+1])).ok,true);playback.sync();
   const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);assert.match(wait.reason,/king/);
   assert.equal(await game.pieceAt(...wait.from),"kingsB");assert.equal((await opponent.play(game,wait)).ok,true);
+});
+
+for(const [name,value] of [["Simple INC",0],["Simple JZDEC",0],["Simple JZDEC",1],["Simple BLACK_IO",0],["Simple WHITE_IO",0]])
+test(`${name} value ${value}: a deviation below the clock gate closes the next transition entrance`,async()=>{
+  const {game,playback,opponent}=await fixture(name,true,true,value),gate=playback.active.instance;
+  // Complete the initial clock gate. Its lower exit leads directly into the
+  // state, with no separate bishop lock below this component.
+  for(let n=0;n<8;n++)assert.equal((await playback.next()).ok,true);
+  const queen=gate.square("5"),to=[queen[0],queen[1]-1];
+  assert.equal((await game.move(queen,to)).ok,true);await playback.prepare();
+  const instruction=[...playback.instructions.values()].flat().find(p=>
+    p.line.squares["exit-upper-2"] && (!p.line.branch || p.line.branch===(value?"nonzero":"zero")));
+  const exit=instruction.square("exit-upper-2");
+  const lock=game.store.manifest.overview.components.find(p=>
+    game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
+  assert.ok(lock,"The state's upcoming transition entrance has a real lock");
+  const expected={from:[lock[1]+5,lock[2]+9],to:[lock[1]+4,lock[2]+8]};
+  assert.deepEqual(await opponent.nextLock(game,playback),expected);
+  const response=await opponent.propose(game,playback);
+  assert.equal(response.ok,true,response.reason);assert.match(response.reason,/Close the next bishop lock/);
+  assert.deepEqual(response.from,expected.from);assert.deepEqual(response.to,expected.to);
+  assert.equal((await opponent.play(game,response)).ok,true);
+  game.undo();
+  const again=await opponent.propose(game,playback);
+  assert.deepEqual(again.from,expected.from);assert.deepEqual(again.to,expected.to);
 });
 
 test("Black replies to recorded White moves as well as deviations, without advancing White",async()=>{
@@ -780,6 +810,22 @@ test("50-move gate restoration retains a required pawn guard and never tidies th
   for(let n=0;n<4;n++)assert.equal((await playback.next()).ok,true);
   game.turn="B";
   assert.equal(await opponent.closeFiftyGate(game),null,"Lower bishop must still guard the entry pawn");
+});
+
+test("skipping the compulsory pawn push in a real clock cycle permits Black's immediate draw",async()=>{
+  const {game,playback,opponent}=await fixture("Simple INC",true,true);
+  for(let n=0;n<100 && !playback.choices.some(m=>m.edge.actor==="clockPawn");n++)
+    assert.equal((await playback.next()).ok,true);
+  assert.equal(playback.choices[0].edge.actor,"clockPawn");
+  assert.equal(game.halfmoves,98,"The entry and its bishop reply finish White's 49th move");
+  const gate=playback.active.instance;
+  assert.equal((await game.move(gate.square("1"),gate.square("2"))).ok,true);
+  assert.equal(game.halfmoves,99);
+  opponent.defendFifty=async()=>assert.fail("A terminal draw needs no defense against the two-pawn fork");
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/draw immediately/);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.deepEqual(game.outcome,{result:"draw",reason:"fifty-move"});
 });
 
 test("50-move gate defenses react to repeated backtracking until the actual draw counter expires",async()=>{
@@ -848,7 +894,9 @@ test("JZDEC lock discovery works before and after the dual-gate defense on both 
 
 test("retreating through a lock overrides the forward route, including after a cached deviation and Undo",async()=>{
   for(const delayed of [false,true]) {
-    const {game,playback,opponent}=await fixture("Simple JZDEC",true,true);
+    // Without a clock gate, entering the state crosses the real lock below
+    // the transition exit. Clock components themselves have no lower lock.
+    const {game,playback,opponent}=await fixture("Simple JZDEC",false,true);
     for(let n=0;n<100;n++) {
       if(playback.active.instance.line.branch && playback.active.steps===2)break;
       assert.equal((await playback.next()).ok,true);

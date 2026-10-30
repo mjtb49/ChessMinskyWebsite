@@ -202,8 +202,8 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
 .main-line-status strong { display: block; margin-bottom: .3rem; color: #f3c95c; }
 .main-line-status em { font-style: normal; }
 .main-line-status[data-kind="deviation"] { color: #ffd5a0; }
-.hint { position: absolute; z-index: 2; left: 50%; top: 5.85rem; transform: translateX(-50%); color: rgba(232,230,227,.68); font-size: .75rem; pointer-events: none; }
-.hint.on-board { color: #000; }
+.board-hint { position: absolute; z-index: 2; left: 50%; top: 5.85rem; transform: translateX(-50%); color: rgba(232,230,227,.68); font-size: .75rem; pointer-events: none; }
+.board-hint.on-board { color: #000; }
 
 @media (max-width: 1100px) {
   .status-windows { left: .75rem; right: .75rem; bottom: .5rem; }
@@ -232,7 +232,7 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
   .turn-row { margin-bottom: .7rem; }
   .viewport-tools { flex-direction: column; bottom: 10.5rem; }
   .divider { width: 1.5rem; height: 1px; }
-  .hint { display: none; }
+  .board-hint { display: none; }
   .status-windows { left: .75rem; right: .75rem; bottom: .5rem; }
   .main-line-status { max-height: 6.5rem; }
 }

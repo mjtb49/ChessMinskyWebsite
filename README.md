@@ -43,15 +43,15 @@ larger ordinary examples.
 
 | Position                 | Comparison       |    Pieces |      Dimensions |
 | ------------------------ | ---------------- | --------: | --------------: |
-| `small_example_inc`      | byte-for-byte    |    62,949 |     548 × 1,234 |
-| `small_example_dec`      | byte-for-byte    |    97,837 |   1,544 × 1,640 |
-| `small_example_black_io` | byte-for-byte    |    45,478 |     512 × 1,124 |
-| `small_example_white_io` | byte-for-byte    |    63,713 |     548 × 1,234 |
-| `nice_machine`           | byte-for-byte    |   290,123 |   2,818 × 3,262 |
-| `nice_machine_small`     | byte-for-byte    |   214,188 |   2,378 × 2,712 |
-| Collatz true             | count/dimensions | 1,786,643 |  8,802 × 10,241 |
-| Collatz false            | count/dimensions | 2,668,682 | 11,354 × 13,228 |
-| Number game              | count/dimensions |   993,086 |   6,426 × 7,310 |
+| `small_example_inc`      | byte-for-byte    |    62,604 |     548 × 1,216 |
+| `small_example_dec`      | byte-for-byte    |    97,454 |   1,544 × 1,622 |
+| `small_example_black_io` | byte-for-byte    |    45,131 |     512 × 1,106 |
+| `small_example_white_io` | byte-for-byte    |    63,368 |     548 × 1,216 |
+| `nice_machine`           | byte-for-byte    |   290,119 |   2,818 × 3,262 |
+| `nice_machine_small`     | byte-for-byte    |   214,180 |   2,378 × 2,712 |
+| Collatz true             | count/dimensions | 1,785,016 |  8,802 × 10,223 |
+| Collatz false            | count/dimensions | 2,668,648 | 11,354 × 13,228 |
+| Number game              | count/dimensions |   993,078 |   6,426 × 7,310 |
 
 The builder now enforces the three-register invariant required by the construction. The
 older four-register `Game value ω^ω` sample is therefore intentionally excluded.
@@ -65,8 +65,8 @@ npm run verify:full
 
 Expected results:
 
-- Universal machine: 1,323,257,458 pieces; 289,434 × 332,475.
-- Game simulator: 2,106,459,489 pieces; 366,186 × 431,784.
+- Universal machine: 1,323,165,101 pieces; 289,434 × 332,457.
+- Game simulator: 2,106,382,126 pieces; 366,186 × 431,766.
 
 ## Compact position model
 
@@ -82,11 +82,13 @@ future spatial index and move-legality layer: a query can inspect nearby transla
 components and intersect only the relevant rays. A game history can then be represented as
 sparse overrides to this immutable base position.
 
-Each transition entrance, transition exit, and 50-move gate has a separate Bishop Lock
-directly beneath it, joined through its two Northern Path flags. Shared door elevations
-preserve the White-input horizontal corridor. Any space between the lowest lock and its
-state top uses the same finite vertical pipe rays as the rest of the construction; adjacent
-ports connect directly. Locks are ordinary translated templates with state metadata, so
+Each transition entrance and transition exit has a separate Bishop Lock directly
+beneath it, joined through its two Northern Path flags. With the 50-move rule enabled,
+the clock component sits immediately below the transition exit lock; it has no additional
+lock underneath. Shared door elevations preserve the White-input horizontal corridor.
+Any space between the last component and its state top uses the same finite vertical
+pipe rays as the rest of the construction; adjacent ports connect directly.
+Locks are ordinary translated templates with state metadata, so
 streamed exports and local browser queries use the existing chunk and template indexes.
 
 The reference generator reads this checkout's component templates and runs the external
@@ -95,6 +97,8 @@ renamed templates and adapts separated Bishop Lock placement, the 50-move START 
 marker, and the Black input block's separate entry/exit pipes. Geometry construction and position
 serialization still run in Python; the fixtures are not copied from JavaScript output.
 The Python checkout is not modified. `--output-dir` can write fixtures elsewhere for review.
+Matching pawns on shared transition boundaries count as one physical piece in both
+builders and are serialized only once, including in browser clipboard exports.
 
 To regenerate the six Python reference files using the current component templates:
 
@@ -102,8 +106,34 @@ To regenerate the six Python reference files using the current component templat
 python test/generate-python-reference.py --source-root "path/to/InfiniteChessMinskyMachineGenerator"
 ```
 
-Add `--legacy-layout` when using the original Python checkout with `Chess Components`
-paths and transition doors that do not yet include separated Bishop Locks.
+Add `--legacy-layout` when using a Python checkout with old `Chess Components`
+paths, old transition-door assembly, redundant locks below clock gates, or exports
+that still repeat shared boundary pawns.
+
+### Manuscript alignment
+
+The October 30 audit uses the supplied `main (14).tex` and its matching PDF, especially
+the global/local requirements, transition-area construction, Fifty-Move Rule, and
+Assembly sections. The 50-move layout has exactly one lock per transition entrance
+or exit. A quiet deviation in the clock component follows the next transition-entrance
+lock on the recorded route; retreating through a previously crossed lock still takes
+priority. Skipping the compulsory outside pawn push permits the 100-halfmove draw.
+
+End-to-end regressions cover both JZDEC branches, BLACK input, repeated and continuing
+WHITE input, HALT, and complete Undo. Without clock gates, the four-state test takes
+40, 40, 32, 32, and 36 White moves through those successive nonhalting visits. With
+clock gates, the initial START visit takes 48 White moves and subsequent visits take
+50; outside pawn pushes occur at halfmoves 99, 199, 299, 399, and 499.
+
+The author confirmed that Figure 27's reference to Q4′ is a leftover: its diagram's
+Q4 route is the intended sole continuation. The viewer retains its documented
+king-capture ending and automatic 100-halfmove draw convention. Regression coverage
+is not an exhaustive proof over all possible deviations on the infinite board.
+
+Audit validation: `npm test -- --test-concurrency=2` passes all 572 tests, and
+`npm run verify:full` passes the regenerated Python-reference hashes and all large
+position counts. Browser checks at 1440px and 760px confirm the corrected hint
+layout and the new clock-enabled four-state example without console errors.
 
 ## Browser use
 
@@ -138,8 +168,8 @@ Unchanged geometry retains annotations as drafts; changed geometry does not
 automatically inherit pawn markings; these migrations are explicitly requested exceptions.
 The renewed policies now ship in
 `dist/data/reviews/component-redesign-reviews.json`; the historical bundle remains
-unchanged. The whole-machine opponent still needs the remaining legacy regression
-cases updated for the redesign; completing local reviews is not an end-to-end proof.
+unchanged. Whole-machine regressions exercise the current layout, clock timing, and deviation
+responses; completing local reviews is not an exhaustive proof of all possible play.
 
 Open **Debugging tools & component demos → Review component strategies** in the
 viewer, or visit <http://127.0.0.1:4173/component-review.html>. This opens a separate
@@ -156,8 +186,8 @@ See [the review workflow](docs/component-review.md) for scope and remaining gaps
 It pans and zooms across each position,
 switches to a component-density overview when zoomed out, and lazily fetches only the
 component chunks intersecting an overscanned viewport. Pipe pieces are synthesized from
-finite ray descriptions, so the 1,323,257,458-piece universal position is represented by
-126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,459,489-piece
+finite ray descriptions, so the 1,323,165,101-piece universal position is represented by
+126 spatial chunks rather than a billion serialized pieces. The transformed 2,106,382,126-piece
 game simulator is also included, with exactly three construction registers and 174 chunks.
 The renderer does not commit a
 new camera view until its required detail chunks have arrived, which prevents newly fetched
@@ -176,7 +206,7 @@ Bishop Locks are labeled "Bishop Lock".
 Pipes and JA/JB diagonals are
 filtered to the state containing (or nearest to) the white state queen. The universal machine's
 overview is 11,713 component descriptors plus three merged wall runs, rather than its
-1,092,599 detailed parts.
+1,092,170 detailed parts.
 
 Other labeled overview components belonging to a machine state carry that state's displayed ID.
 Transition turns and merges also show their directed state connections, while leaky pipe
@@ -211,7 +241,11 @@ positions without those components do not apply the clock.
 Castling, en passant, promotion, and repetition tracking are intentionally not implemented.
 
 The **INC state**, **JZDEC state**, **BLACK state**, and **WHITE state** examples
-include the 50-move rule and its clock components. **Four-state machine** omits them.
+include the 50-move rule and its clock components. **Four-state machine** is available
+in both **50 off** and **50 on** versions; the dropdown explicitly labels the rule setting.
+The existing four-state program uses the supported `WHITE(R2, next)` extension.
+The manuscript defines WHITE input on R1; choosing another register uses the same
+INC-and-repeat construction without changing the input mechanism.
 
 ### Create a browser position
 
@@ -246,7 +280,7 @@ After modifying the shared builder under `src/`, run `npm run web:builder` to re
 its static browser modules and construction pieces. `npm run web:data` also refreshes
 these assets. The test suite checks that the copied modules remain synchronized.
 To regenerate selected bundled examples, use, for example,
-`npm run web:data -- --only small-inc,small-dec,small-black-io,small-white-io,four-state-machine`.
+`npm run web:data -- --only small-inc,small-dec,small-black-io,small-white-io,four-state-machine,four-state-machine-fifty`.
 If construction templates change, regenerate the full catalog instead.
 
 ### Machine main-line playback

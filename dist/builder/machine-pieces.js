@@ -187,7 +187,7 @@ export class MachinePiece {
     );
   }
 
-  toNaviaryString() {
+  toNaviaryString(excludedSquares = null) {
     const names = Object.freeze({
       pawnsB: "p", pawnsW: "P", bishopsB: "b", bishopsW: "B",
       knightsB: "n", knightsW: "N", rooksB: "r", rooksW: "R",
@@ -195,6 +195,7 @@ export class MachinePiece {
     });
     const pieces = [];
     for (const [key, piece] of this.type.pieces) {
+      if (excludedSquares?.has(key)) continue;
       const [x, y] = parseCoord(key);
       pieces.push(`${names[piece]}${x + this.minX},${y + this.minY}`);
     }

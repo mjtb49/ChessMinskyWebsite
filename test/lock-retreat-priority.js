@@ -12,10 +12,10 @@ const reviews=await readFile(new URL("../dist/data/reviews/component-redesign-re
 const lockMove=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
 const queen=game=>game.history.findLast(m=>m.piece==="queensW")?.to??game.store.manifest.markers.whiteQueenStart;
 
-async function fixture(name,value=0) {
+async function fixture(name,value=0,fiftyMoveRule=true) {
   const definition=JSON.parse(await readFile(new URL(`../data/machines/${name}.json`,import.meta.url)));
   definition.registers[0][1]=value;
-  const p=await createCustomPosition({...definition,fiftyMoveRule:true},"retreat priority",pieces);
+  const p=await createCustomPosition({...definition,fiftyMoveRule},"retreat priority",pieces);
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
   const playback=await MachinePlayback.attach(game);
   const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,reviews));
@@ -48,7 +48,11 @@ for(const [name,value,direction] of [
   ["Simple INC",0,-1],["Simple JZDEC",0,-1],["Simple JZDEC",1,-1],
   ["Simple INC",0,1],["Simple JZDEC",0,1],["Simple WHITE_IO",0,1],
 ])test(`${name} R0=${value}: ${direction<0?"upward":"downward"} retreat closes the crossed lock before another gate, including Undo`,async()=>{
-  const f=await fixture(name,value),{game,playback,opponent}=f;
+  // In a clock-enabled cycle the first downward crossing is on move 49,
+  // and retreat instead of pushing the pawn correctly permits an immediate
+  // draw. Use the real exit-to-state lock without a clock for that priority
+  // case; upward crossings still exercise the clock-enabled construction.
+  const f=await fixture(name,value,direction>0),{game,playback,opponent}=f;
   const {crossing,lock}=await reachCrossing(f,direction),expected=lockMove(lock);
   const to=[expected.to[0],expected.to[1]-direction*7];
   assert.equal((await game.move(crossing.to,to)).ok,true);
@@ -78,11 +82,19 @@ for(const [name,value,direction] of [
 });
 
 test("a lock first crossed after the original deviation still gains retreat priority, and Undo removes that crossing",async()=>{
-  const f=await fixture("Simple INC"),{game,playback,opponent,locks}=f;
-  // Stop just before the first downward entrance-lock traversal.
-  for(let n=0;n<8;n++)assert.equal((await playback.next()).ok,true);
-  const from=queen(game),destination=playback.choices[0].to;
-  const lock=locks.find(p=>p[1]+4===from[0] && destination[1]<p[2]+8 && p[2]+8<from[1]);assert.ok(lock);
+  const f=await fixture("Simple INC",0,false),{game,playback,opponent,locks}=f;
+  // Find the real transition-exit lock before entering the state. There is
+  // no separate lock below a fifty-move component in the construction.
+  let lock;
+  for(let n=0;n<100;n++) {
+    const move=playback.choices[0];
+    lock=game.turn==="W" && move?.piece==="queensW" && locks.find(p=>
+      move.from[0]===move.to[0] && p[1]+4===move.from[0] && move.to[1]<p[2]+8 && p[2]+8<move.from[1]);
+    if(lock)break;
+    assert.equal((await playback.next()).ok,true);
+  }
+  assert.ok(lock,"Reach an upcoming downward passage through a real transition-exit lock");
+  const from=queen(game);
   const expected=lockMove(lock),above=[from[0],from[1]-1],below=[from[0],expected.to[1]-7],retreat=[from[0],expected.to[1]+7];
   assert.equal((await game.move(from,above)).ok,true);await playback.prepare();
   const deviation=playback.deviation;assert.ok(deviation);
@@ -100,7 +112,7 @@ test("a lock first crossed after the original deviation still gains retreat prio
 });
 
 for(const direction of [-1,1])test(`an approved sacrifice after ${direction<0?"a downward":"an upward"} lock crossing still precedes retreat closure`,async()=>{
-  const f=await fixture("Simple JZDEC"),{game,playback,opponent}=f;
+  const f=await fixture("Simple JZDEC",0,direction>0),{game,playback,opponent}=f;
   const {crossing,lock}=await reachCrossing(f,direction),expected=lockMove(lock);
   const to=[expected.to[0],expected.to[1]-direction*4];
   assert.equal((await game.move(crossing.to,to)).ok,true);
@@ -111,4 +123,16 @@ for(const direction of [-1,1])test(`an approved sacrifice after ${direction<0?"a
   assert.equal((await opponent.play(game,reply)).ok,true);
   assert.equal(game.history.at(-1).captured,"queensW");
   assert.equal(await game.pieceAt(...expected.from),"bishopsB","Capture precedence leaves the lock open");
+});
+
+test("retreating through the real clock entrance lock on move 50 gives the terminal draw priority",async()=>{
+  const f=await fixture("Simple INC"),{game,playback,opponent}=f;
+  const {crossing,lock}=await reachCrossing(f,-1),expected=lockMove(lock);
+  assert.equal(game.halfmoves,98,"The real exit lock is crossed when entering the clock gate on move 49");
+  assert.equal((await game.move(crossing.to,[expected.to[0],expected.to[1]+7])).ok,true);
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,true,reply.reason);assert.match(reply.reason,/draw immediately/);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.deepEqual(game.outcome,{result:"draw",reason:"fifty-move"});
+  assert.equal(await game.pieceAt(...expected.from),"bishopsB","A terminal draw needs no lock closure");
 });

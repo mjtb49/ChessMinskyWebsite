@@ -21,6 +21,7 @@ const CASES = [
   { id: "small-black-io", file: "Simple BLACK_IO", label: "BLACK state", fifty: true },
   { id: "small-white-io", file: "Simple WHITE_IO", label: "WHITE state", fifty: true },
   { id: "four-state-machine", file: "Four state machine", label: "Four-state machine", fifty: false },
+  { id: "four-state-machine-fifty", file: "Four state machine", label: "Four-state machine", fifty: true },
   { id: "collatz", file: "Collatz true", label: "Collatz · true", fifty: true },
   { id: "collatz-false", file: "Collatz false", label: "Collatz · false", fifty: false },
   { id: "universal", file: "Universal Minsky Machine", label: "Universal machine", fifty: true },
@@ -122,7 +123,8 @@ async function exportPosition(item, library, templates) {
   const positionsRoot = path.resolve(OUTPUT, "positions");
   const target = path.resolve(positionsRoot, item.id);
   if (path.dirname(target) !== positionsRoot) throw new Error(`Invalid position directory: ${item.id}`);
-  await rm(target, { recursive: true, force: true });
+  // Windows can briefly hold a chunk open while the viewer finishes reading it.
+  await rm(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   await mkdir(path.join(target, "chunks"), { recursive: true });
   const spooler = new ChunkSpooler(target, templates, CHUNK_SIZE);
   const sourceMachine = await loadMachine(path.join(MACHINES, `${item.file}.json`));

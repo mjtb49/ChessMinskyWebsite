@@ -2,7 +2,8 @@
 
 The original geometry, pipe construction, machine conversion, and serialization
 stay in the external Python implementation. This compatibility layer supplies
-renamed template paths, separated Bishop Locks, and the Black input block's two ports.
+renamed template paths, manuscript Bishop Lock placement, shared boundary pawns,
+and the Black input block's two ports.
 It never reads generated JavaScript positions or imports JavaScript code.
 """
 
@@ -89,7 +90,44 @@ def load_python_builder(source_root, component_root):
 
     # Keep the door adapter's source explicit and independent of JS generation.
     builder.StateMachineBuilder.add_transition_doors = make_transition_doors(builder)
+    install_shared_pawn_adapter(builder, pieces)
     return builder
+
+
+def install_shared_pawn_adapter(builder, pieces):
+    """Count and serialize shared transition seam pawns only once."""
+    junctions = set()
+    for name in ("TRANSITION_ENTRANCES", "TRANSITION_ENTRANCES_WHITE_IO", "TRANSITION_EXITS", "TRANSITION_EXITS_WHITE_IO"):
+        junctions.update(getattr(builder, name).values())
+    junctions.update(getattr(builder, name) for name in ("CROSSING", "TURN_LEFT", "TURN_RIGHT", "MERGE_LEFT", "MERGE_RIGHT"))
+    original_add_piece = builder.StateMachineBuilder.add_piece
+    original_serialize = pieces.MachinePiece.to_naviary_string
+
+    def add_piece(self, piece, precise_intersection_check=False):
+        shared = set()
+        if piece.type in junctions:
+            if not hasattr(self, "_transition_boundary_pawns"):
+                self._transition_boundary_pawns = {}
+            for (x, y), name in piece.type.pieces.items():
+                if x not in (0, piece.width - 1) and y not in (0, piece.height - 1):
+                    continue
+                square = (x + piece.min_x, y + piece.min_y)
+                if square in self._transition_boundary_pawns:
+                    assert name in ("pawnsW", "pawnsB") and self._transition_boundary_pawns[square] == name
+                    shared.add(f"{square[0]},{square[1]}")
+                else:
+                    self._transition_boundary_pawns[square] = name
+        piece._shared_boundary_coordinates = shared
+        original_add_piece(self, piece, precise_intersection_check)
+        self.piece_count -= len(shared)
+
+    def serialize(self):
+        text = original_serialize(self)
+        shared = getattr(self, "_shared_boundary_coordinates", None)
+        return "|".join(token for token in text.split("|") if token[1:] not in shared) if shared else text
+
+    builder.StateMachineBuilder.add_piece = add_piece
+    pieces.MachinePiece.to_naviary_string = serialize
 
 
 def make_transition_doors(module):
@@ -108,7 +146,7 @@ def make_transition_doors(module):
         lock_height = lock_ports[north][1] - lock_ports[south][1] + 1
         gate_height = max(gate.get_path("pathEntrance", S)[1][1] - gate.get_path("pathExit", S)[1][1] + 1
                           for gate in (p.FIFTY_MOVE_RULE, p.FIFTY_MOVE_RULE_START))
-        exit_height = 2 * lock_height + gate_height if self.fifty_move_rule else lock_height
+        exit_height = lock_height + gate_height if self.fifty_move_rule else lock_height
         corridor_clearance = (p.TRANSITION_HORIZONTAL_WHITE_IO.get_path("pathEntrance", E)[1][1] - horizontal_height
                               if any(state[0] == p.State.WHITE_IO for state in self.states) else 0)
         entrance_y = max(top.max_y for top in self.top_blocks.values()) + max(lock_height, exit_height - exit_offset, corridor_clearance)
@@ -132,7 +170,7 @@ def make_transition_doors(module):
                 self.add_piece(gate)
                 if index == self.start_index:
                     self.white_queen_start_pos = gate.get_mark()
-                south_port = add_lock(gate, "pathExit", S)
+                south_port = gate.get_path("pathExit", S)[1]
             assert south_port[0] == top_port[0] and south_port[1] > top_port[1]
             if south_port[1] > top_port[1] + 1:
                 self.pipes.append(p.segment(top_port, south_port) if upward else p.segment(south_port, top_port))
