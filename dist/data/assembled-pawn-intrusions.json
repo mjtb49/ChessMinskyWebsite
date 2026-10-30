@@ -1,0 +1,4885 @@
+{
+  "format": "minsky-assembled-pawn-intrusions/v1",
+  "scope": "One representative placement per template source in the selected bundled small machines, after its first legal authored White move. Only initially legal isolated Black pawn moves without any local White recapture are inspected. No extra queens or later arrangements are assumed.",
+  "conclusion": "A deferred gate-guard push requires no immediate White response: its effect matters when the state queen reaches the gate (manuscript one-way-gate analysis, n19 pawn). Other unrecapturable moves require continuation analysis, not an immediate failure. A blocked pawn is acceptable if it cannot be freed by further Black moves; only a surviving bottom exit is a pawn failure. This initial assembled check does not analyze those continuations.",
+  "summary": {
+    "positions": 5,
+    "templates": 39,
+    "cases": 66,
+    "statuses": {
+      "deferred-gate-guard": 66
+    }
+  },
+  "positions": [
+    {
+      "id": "small-inc",
+      "initialWhiteMove": [
+        {
+          "from": [
+            154,
+            79
+          ],
+          "to": [
+            172,
+            79
+          ],
+          "piece": "queensW",
+          "captured": null
+        }
+      ],
+      "components": [
+        {
+          "source": "State Caps/INC State Top.txt",
+          "origin": [
+            0,
+            0
+          ],
+          "geometryFingerprint": "white-v1:87219:383d5684aab25f60",
+          "isolatedPawnCases": 5
+        },
+        {
+          "source": "Transitions/Transition Exit-L.txt",
+          "origin": [
+            132,
+            107
+          ],
+          "geometryFingerprint": "white-v1:4045:1325853455a17990",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "Transitions/Bishop Lock.txt",
+          "origin": [
+            150,
+            89
+          ],
+          "geometryFingerprint": "white-v1:959:af9fe6c0e4514c44",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Transitions/50-Move-Rule Gate-START.txt",
+          "origin": [
+            150,
+            53
+          ],
+          "geometryFingerprint": "white-v1:10970:c23404f2ef07c3fe",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "Transitions/Transition Entrance-R.txt",
+          "origin": [
+            0,
+            79
+          ],
+          "geometryFingerprint": "white-v1:5882:46b8d05487d8f528",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Transitions/Diagonal Turn-R.txt",
+          "origin": [
+            65,
+            157
+          ],
+          "geometryFingerprint": "white-v1:5805:5f241925ca585999",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "Misc/Wall Right T.txt",
+          "origin": [
+            220,
+            40
+          ],
+          "geometryFingerprint": "white-v1:3818:9a67b0714ab54425",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Top Right Corner.txt",
+          "origin": [
+            220,
+            183
+          ],
+          "geometryFingerprint": "white-v1:3598:4bae591bd1523197",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Left T.txt",
+          "origin": [
+            -44,
+            40
+          ],
+          "geometryFingerprint": "white-v1:3778:fbb6788854f7c2a4",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Top Left Corner.txt",
+          "origin": [
+            -44,
+            183
+          ],
+          "geometryFingerprint": "white-v1:3558:c1350ea625584cba",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/INC State Middle.txt",
+          "origin": [
+            0,
+            -417
+          ],
+          "geometryFingerprint": "white-v1:57577:274ff333affdcd37",
+          "isolatedPawnCases": 4
+        },
+        {
+          "source": "State Blocks/Gate Bottom to Top.txt",
+          "origin": [
+            -14,
+            -462
+          ],
+          "geometryFingerprint": "white-v1:16489:413d0ba08b9c76c4",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "State Caps/INC State Bottom.txt",
+          "origin": [
+            0,
+            -1020
+          ],
+          "geometryFingerprint": "white-v1:90876:70fd543eb0e45eea",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "Misc/Wall Bottom Left Corner.txt",
+          "origin": [
+            -44,
+            -1020
+          ],
+          "geometryFingerprint": "white-v1:3668:e99c9e6b4c6927e7",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Hole-L.txt",
+          "origin": [
+            -26,
+            -73
+          ],
+          "geometryFingerprint": "white-v1:1952:c3a280f6b5a2c582",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Hole-R.txt",
+          "origin": [
+            -26,
+            -754
+          ],
+          "geometryFingerprint": "white-v1:1952:dd762620e01ac964",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Wall Bottom Right Corner.txt",
+          "origin": [
+            220,
+            -1020
+          ],
+          "geometryFingerprint": "white-v1:3708:192a9daedef27f62",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Pipe-R (leak).txt",
+          "origin": [
+            -11,
+            -894
+          ],
+          "geometryFingerprint": "white-v1:12929:dfe27e074d441af3",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Misc/Pipe-L (leak).txt",
+          "origin": [
+            55,
+            -171
+          ],
+          "geometryFingerprint": "white-v1:12908:1b190ee0d858a97c",
+          "isolatedPawnCases": 0
+        }
+      ]
+    },
+    {
+      "id": "small-dec",
+      "initialWhiteMove": [
+        {
+          "from": [
+            198,
+            79
+          ],
+          "to": [
+            216,
+            79
+          ],
+          "piece": "queensW",
+          "captured": null
+        }
+      ],
+      "components": [
+        {
+          "source": "State Caps/JZDEC State Top.txt",
+          "origin": [
+            0,
+            0
+          ],
+          "geometryFingerprint": "white-v1:119184:ec0cfca9409732ed",
+          "isolatedPawnCases": 7
+        },
+        {
+          "source": "Transitions/Transition Exit.txt",
+          "origin": [
+            176,
+            107
+          ],
+          "geometryFingerprint": "white-v1:7273:4f307420d0faae5c",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "Transitions/Transition Entrance-L.txt",
+          "origin": [
+            264,
+            79
+          ],
+          "geometryFingerprint": "white-v1:5862:49261cbec03592c2",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Transitions/Diagonal Turn-L.txt",
+          "origin": [
+            221,
+            135
+          ],
+          "geometryFingerprint": "white-v1:5805:86aab51456788968",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "State Blocks/JZ.txt",
+          "origin": [
+            132,
+            -444
+          ],
+          "geometryFingerprint": "white-v1:68535:bdf6a772bcb3678e",
+          "isolatedPawnCases": 7
+        },
+        {
+          "source": "Misc/JZDEC State Middle.txt",
+          "origin": [
+            0,
+            -610
+          ],
+          "geometryFingerprint": "white-v1:90569:d610857aa2a4751e",
+          "isolatedPawnCases": 6
+        },
+        {
+          "source": "State Caps/JZDEC State Bottom.txt",
+          "origin": [
+            0,
+            -1367
+          ],
+          "geometryFingerprint": "white-v1:167626:c5f32a2f84e586d3",
+          "isolatedPawnCases": 6
+        }
+      ]
+    },
+    {
+      "id": "small-black-io",
+      "initialWhiteMove": [
+        {
+          "from": [
+            110,
+            71
+          ],
+          "to": [
+            128,
+            71
+          ],
+          "piece": "queensW",
+          "captured": null
+        }
+      ],
+      "components": [
+        {
+          "source": "State Caps/Black Input State Top.txt",
+          "origin": [
+            0,
+            0
+          ],
+          "geometryFingerprint": "white-v1:50993:2e4b7c25dbf33c49",
+          "isolatedPawnCases": 4
+        },
+        {
+          "source": "State Blocks/Black input gate.txt",
+          "origin": [
+            87,
+            -118
+          ],
+          "geometryFingerprint": "white-v1:61117:488d537a66fe8c16",
+          "isolatedPawnCases": 6
+        },
+        {
+          "source": "Misc/Black Input State Middle.txt",
+          "origin": [
+            0,
+            -373
+          ],
+          "geometryFingerprint": "white-v1:38160:e9623e826cfffdce",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "State Caps/Black Input State Bottom.txt",
+          "origin": [
+            0,
+            -940
+          ],
+          "geometryFingerprint": "white-v1:76879:3eaed6990846e43d",
+          "isolatedPawnCases": 3
+        }
+      ]
+    },
+    {
+      "id": "small-white-io",
+      "initialWhiteMove": [
+        {
+          "from": [
+            154,
+            79
+          ],
+          "to": [
+            172,
+            79
+          ],
+          "piece": "queensW",
+          "captured": null
+        }
+      ],
+      "components": [
+        {
+          "source": "Transitions/Transition Exit-L with White Input.txt",
+          "origin": [
+            132,
+            107
+          ],
+          "geometryFingerprint": "white-v1:4676:461df8cf48140b4b",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "Transitions/Transition Entrance-R with White Input.txt",
+          "origin": [
+            0,
+            79
+          ],
+          "geometryFingerprint": "white-v1:9357:e3aa6597acbdbfcb",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Transitions/Horizontal White Input Connector.txt",
+          "origin": [
+            44,
+            109
+          ],
+          "geometryFingerprint": "white-v1:4545:444610213727d415",
+          "isolatedPawnCases": 0
+        }
+      ]
+    },
+    {
+      "id": "four-state-machine-fifty",
+      "initialWhiteMove": [
+        {
+          "from": [
+            506,
+            62
+          ],
+          "to": [
+            524,
+            62
+          ],
+          "piece": "queensW",
+          "captured": null
+        }
+      ],
+      "components": [
+        {
+          "source": "State Caps/HALT State Top.txt",
+          "origin": [
+            0,
+            0
+          ],
+          "geometryFingerprint": "white-v1:19466:d34f3093efc98c17",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "Transitions/Transition Exit-R.txt",
+          "origin": [
+            0,
+            90
+          ],
+          "geometryFingerprint": "white-v1:4076:1bc0c6702d99f06c",
+          "isolatedPawnCases": 1
+        },
+        {
+          "source": "Transitions/50-Move-Rule Gate .txt",
+          "origin": [
+            18,
+            36
+          ],
+          "geometryFingerprint": "white-v1:10949:07b5309f4f4073a3",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "Transitions/Transition Exit-R with White Input.txt",
+          "origin": [
+            220,
+            90
+          ],
+          "geometryFingerprint": "white-v1:7604:19bccaa672a7cfca",
+          "isolatedPawnCases": 2
+        },
+        {
+          "source": "Misc/HALT State Middle.txt",
+          "origin": [
+            0,
+            -1111
+          ],
+          "geometryFingerprint": "white-v1:12489:f24e5299f39cb945",
+          "isolatedPawnCases": 0
+        },
+        {
+          "source": "State Caps/HALT State Bottom.txt",
+          "origin": [
+            0,
+            -2285
+          ],
+          "geometryFingerprint": "white-v1:11791:99facaf1482a28f5",
+          "isolatedPawnCases": 0
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Top.txt",
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "bishopSquares": [
+          [
+            16,
+            40
+          ],
+          [
+            12,
+            36
+          ]
+        ],
+        "binding": "increment-traversal/exit-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Top.txt",
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "bishopSquares": [
+          [
+            102,
+            40
+          ],
+          [
+            106,
+            36
+          ]
+        ],
+        "binding": "inc-top-turn/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          145,
+          41
+        ],
+        "to": [
+          145,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          145,
+          41
+        ],
+        "to": [
+          145,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Top.txt",
+        "from": [
+          145,
+          41
+        ],
+        "to": [
+          145,
+          40
+        ],
+        "bishopSquares": [
+          [
+            146,
+            40
+          ],
+          [
+            150,
+            36
+          ]
+        ],
+        "binding": "inc-entrance/upperBishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Top.txt",
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "bishopSquares": [
+          [
+            14,
+            25
+          ],
+          [
+            18,
+            21
+          ]
+        ],
+        "binding": "increment-traversal/exit-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          145,
+          26
+        ],
+        "to": [
+          145,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          145,
+          26
+        ],
+        "to": [
+          145,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Top.txt",
+        "from": [
+          145,
+          26
+        ],
+        "to": [
+          145,
+          25
+        ],
+        "bishopSquares": [
+          [
+            144,
+            25
+          ],
+          [
+            140,
+            21
+          ]
+        ],
+        "binding": "inc-entrance/lowerBishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Transitions/Transition Exit-L.txt",
+      "origin": [
+        132,
+        107
+      ],
+      "localMove": {
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          149,
+          122
+        ],
+        "to": [
+          149,
+          121
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit-L.txt",
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "bishopSquares": [
+          [
+            16,
+            14
+          ],
+          [
+            14,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Transitions/50-Move-Rule Gate-START.txt",
+      "origin": [
+        150,
+        53
+      ],
+      "localMove": {
+        "from": [
+          9,
+          15
+        ],
+        "to": [
+          9,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          159,
+          68
+        ],
+        "to": [
+          159,
+          67
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/50-Move-Rule Gate-START.txt",
+        "from": [
+          9,
+          15
+        ],
+        "to": [
+          9,
+          14
+        ],
+        "bishopSquares": [
+          [
+            10,
+            14
+          ],
+          [
+            14,
+            10
+          ]
+        ],
+        "binding": "fifty-start/lowerBishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Transitions/Diagonal Turn-R.txt",
+      "origin": [
+        65,
+        157
+      ],
+      "localMove": {
+        "from": [
+          20,
+          16
+        ],
+        "to": [
+          20,
+          15
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          85,
+          173
+        ],
+        "to": [
+          85,
+          172
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Diagonal Turn-R.txt",
+        "from": [
+          20,
+          16
+        ],
+        "to": [
+          20,
+          15
+        ],
+        "bishopSquares": [
+          [
+            19,
+            15
+          ],
+          [
+            17,
+            13
+          ]
+        ],
+        "binding": "transition-turn-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Misc/INC State Middle.txt",
+      "origin": [
+        0,
+        -417
+      ],
+      "localMove": {
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          -399
+        ],
+        "to": [
+          17,
+          -400
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/INC State Middle.txt",
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "bishopSquares": [
+          [
+            16,
+            17
+          ],
+          [
+            12,
+            13
+          ]
+        ],
+        "binding": "inc-middle-up-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Misc/INC State Middle.txt",
+      "origin": [
+        0,
+        -417
+      ],
+      "localMove": {
+        "from": [
+          57,
+          18
+        ],
+        "to": [
+          57,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          57,
+          -399
+        ],
+        "to": [
+          57,
+          -400
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/INC State Middle.txt",
+        "from": [
+          57,
+          18
+        ],
+        "to": [
+          57,
+          17
+        ],
+        "bishopSquares": [
+          [
+            58,
+            17
+          ],
+          [
+            62,
+            13
+          ]
+        ],
+        "binding": "inc-middle-down-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Misc/INC State Middle.txt",
+      "origin": [
+        0,
+        -417
+      ],
+      "localMove": {
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          -399
+        ],
+        "to": [
+          105,
+          -400
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/INC State Middle.txt",
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "bishopSquares": [
+          [
+            104,
+            17
+          ],
+          [
+            100,
+            13
+          ]
+        ],
+        "binding": "inc-middle-up-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "Misc/INC State Middle.txt",
+      "origin": [
+        0,
+        -417
+      ],
+      "localMove": {
+        "from": [
+          145,
+          18
+        ],
+        "to": [
+          145,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          145,
+          -399
+        ],
+        "to": [
+          145,
+          -400
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/INC State Middle.txt",
+        "from": [
+          145,
+          18
+        ],
+        "to": [
+          145,
+          17
+        ],
+        "bishopSquares": [
+          [
+            146,
+            17
+          ],
+          [
+            150,
+            13
+          ]
+        ],
+        "binding": "inc-middle-down-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Blocks/Gate Bottom to Top.txt",
+      "origin": [
+        -14,
+        -462
+      ],
+      "localMove": {
+        "from": [
+          17,
+          33
+        ],
+        "to": [
+          17,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          3,
+          -429
+        ],
+        "to": [
+          3,
+          -430
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Gate Bottom to Top.txt",
+        "from": [
+          17,
+          33
+        ],
+        "to": [
+          17,
+          32
+        ],
+        "bishopSquares": [
+          [
+            16,
+            32
+          ],
+          [
+            12,
+            28
+          ]
+        ],
+        "binding": "increment-traversal/delay-0-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Blocks/Gate Bottom to Top.txt",
+      "origin": [
+        -14,
+        -462
+      ],
+      "localMove": {
+        "from": [
+          13,
+          18
+        ],
+        "to": [
+          13,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          -1,
+          -444
+        ],
+        "to": [
+          -1,
+          -445
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Gate Bottom to Top.txt",
+        "from": [
+          13,
+          18
+        ],
+        "to": [
+          13,
+          17
+        ],
+        "bishopSquares": [
+          [
+            14,
+            17
+          ],
+          [
+            18,
+            13
+          ]
+        ],
+        "binding": "increment-traversal/delay-0-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Bottom.txt",
+      "origin": [
+        0,
+        -1020
+      ],
+      "localMove": {
+        "from": [
+          43,
+          17
+        ],
+        "to": [
+          43,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          43,
+          -1003
+        ],
+        "to": [
+          43,
+          -1004
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Bottom.txt",
+        "from": [
+          43,
+          17
+        ],
+        "to": [
+          43,
+          16
+        ],
+        "bishopSquares": [
+          [
+            44,
+            16
+          ],
+          [
+            48,
+            12
+          ]
+        ],
+        "binding": "inc-bottom-turn-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-inc",
+      "source": "State Caps/INC State Bottom.txt",
+      "origin": [
+        0,
+        -1020
+      ],
+      "localMove": {
+        "from": [
+          131,
+          17
+        ],
+        "to": [
+          131,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          131,
+          -1003
+        ],
+        "to": [
+          131,
+          -1004
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/INC State Bottom.txt",
+        "from": [
+          131,
+          17
+        ],
+        "to": [
+          131,
+          16
+        ],
+        "bishopSquares": [
+          [
+            132,
+            16
+          ],
+          [
+            136,
+            12
+          ]
+        ],
+        "binding": "inc-bottom-turn-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          17,
+          41
+        ],
+        "to": [
+          17,
+          40
+        ],
+        "bishopSquares": [
+          [
+            16,
+            40
+          ],
+          [
+            12,
+            36
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/exit-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          101,
+          41
+        ],
+        "to": [
+          101,
+          40
+        ],
+        "bishopSquares": [
+          [
+            102,
+            40
+          ],
+          [
+            106,
+            36
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/top-turn",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          189,
+          41
+        ],
+        "to": [
+          189,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          189,
+          41
+        ],
+        "to": [
+          189,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          189,
+          41
+        ],
+        "to": [
+          189,
+          40
+        ],
+        "bishopSquares": [
+          [
+            190,
+            40
+          ],
+          [
+            194,
+            36
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/entry-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          281,
+          41
+        ],
+        "to": [
+          281,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          281,
+          41
+        ],
+        "to": [
+          281,
+          40
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          281,
+          41
+        ],
+        "to": [
+          281,
+          40
+        ],
+        "bishopSquares": [
+          [
+            280,
+            40
+          ],
+          [
+            276,
+            36
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/exit-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          13,
+          26
+        ],
+        "to": [
+          13,
+          25
+        ],
+        "bishopSquares": [
+          [
+            14,
+            25
+          ],
+          [
+            18,
+            21
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/exit-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          193,
+          26
+        ],
+        "to": [
+          193,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          193,
+          26
+        ],
+        "to": [
+          193,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          193,
+          26
+        ],
+        "to": [
+          193,
+          25
+        ],
+        "bishopSquares": [
+          [
+            192,
+            25
+          ],
+          [
+            188,
+            21
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/entry-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          277,
+          26
+        ],
+        "to": [
+          277,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          277,
+          26
+        ],
+        "to": [
+          277,
+          25
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Top.txt",
+        "from": [
+          277,
+          26
+        ],
+        "to": [
+          277,
+          25
+        ],
+        "bishopSquares": [
+          [
+            278,
+            25
+          ],
+          [
+            282,
+            21
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/exit-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Transitions/Transition Exit.txt",
+      "origin": [
+        176,
+        107
+      ],
+      "localMove": {
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          193,
+          122
+        ],
+        "to": [
+          193,
+          121
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit.txt",
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "bishopSquares": [
+          [
+            16,
+            14
+          ],
+          [
+            14,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-both-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Transitions/Transition Exit.txt",
+      "origin": [
+        176,
+        107
+      ],
+      "localMove": {
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          203,
+          122
+        ],
+        "to": [
+          203,
+          121
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit.txt",
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "bishopSquares": [
+          [
+            28,
+            14
+          ],
+          [
+            30,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-both-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Transitions/Diagonal Turn-L.txt",
+      "origin": [
+        221,
+        135
+      ],
+      "localMove": {
+        "from": [
+          24,
+          16
+        ],
+        "to": [
+          24,
+          15
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          245,
+          151
+        ],
+        "to": [
+          245,
+          150
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Diagonal Turn-L.txt",
+        "from": [
+          24,
+          16
+        ],
+        "to": [
+          24,
+          15
+        ],
+        "bishopSquares": [
+          [
+            25,
+            15
+          ],
+          [
+            27,
+            13
+          ]
+        ],
+        "binding": "transition-turn-left/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          57,
+          71
+        ],
+        "to": [
+          57,
+          70
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          189,
+          -373
+        ],
+        "to": [
+          189,
+          -374
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          57,
+          71
+        ],
+        "to": [
+          57,
+          70
+        ],
+        "bishopSquares": [
+          [
+            58,
+            70
+          ],
+          [
+            62,
+            66
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/jz-entry",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          39,
+          56
+        ],
+        "to": [
+          39,
+          55
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          171,
+          -388
+        ],
+        "to": [
+          171,
+          -389
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          39,
+          56
+        ],
+        "to": [
+          39,
+          55
+        ],
+        "bishopSquares": [
+          [
+            40,
+            55
+          ],
+          [
+            50,
+            45
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/dual",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          63,
+          56
+        ],
+        "to": [
+          63,
+          55
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          195,
+          -388
+        ],
+        "to": [
+          195,
+          -389
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          63,
+          56
+        ],
+        "to": [
+          63,
+          55
+        ],
+        "bishopSquares": [
+          [
+            62,
+            55
+          ],
+          [
+            55,
+            48
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/dual",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          33,
+          35
+        ],
+        "to": [
+          33,
+          34
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          165,
+          -409
+        ],
+        "to": [
+          165,
+          -410
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          33,
+          35
+        ],
+        "to": [
+          33,
+          34
+        ],
+        "bishopSquares": [
+          [
+            32,
+            34
+          ],
+          [
+            30,
+            32
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/jz-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          65,
+          35
+        ],
+        "to": [
+          65,
+          34
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          197,
+          -409
+        ],
+        "to": [
+          197,
+          -410
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          65,
+          35
+        ],
+        "to": [
+          65,
+          34
+        ],
+        "bishopSquares": [
+          [
+            66,
+            34
+          ],
+          [
+            70,
+            30
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/jz-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          27,
+          19
+        ],
+        "to": [
+          27,
+          18
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          159,
+          -425
+        ],
+        "to": [
+          159,
+          -426
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          27,
+          19
+        ],
+        "to": [
+          27,
+          18
+        ],
+        "bishopSquares": [
+          [
+            28,
+            18
+          ],
+          [
+            33,
+            13
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/jz-exit",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Blocks/JZ.txt",
+      "origin": [
+        132,
+        -444
+      ],
+      "localMove": {
+        "from": [
+          61,
+          19
+        ],
+        "to": [
+          61,
+          18
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          193,
+          -425
+        ],
+        "to": [
+          193,
+          -426
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/JZ.txt",
+        "from": [
+          61,
+          19
+        ],
+        "to": [
+          61,
+          18
+        ],
+        "bishopSquares": [
+          [
+            60,
+            18
+          ],
+          [
+            58,
+            16
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/jz-exit",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          -592
+        ],
+        "to": [
+          17,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "bishopSquares": [
+          [
+            16,
+            17
+          ],
+          [
+            12,
+            13
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/up-left",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          57,
+          18
+        ],
+        "to": [
+          57,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          57,
+          -592
+        ],
+        "to": [
+          57,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          57,
+          18
+        ],
+        "to": [
+          57,
+          17
+        ],
+        "bishopSquares": [
+          [
+            58,
+            17
+          ],
+          [
+            62,
+            13
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/down-left",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          -592
+        ],
+        "to": [
+          105,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "bishopSquares": [
+          [
+            104,
+            17
+          ],
+          [
+            100,
+            13
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/up-right",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          145,
+          18
+        ],
+        "to": [
+          145,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          145,
+          -592
+        ],
+        "to": [
+          145,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          145,
+          18
+        ],
+        "to": [
+          145,
+          17
+        ],
+        "bishopSquares": [
+          [
+            146,
+            17
+          ],
+          [
+            150,
+            13
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/down-right",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          189,
+          18
+        ],
+        "to": [
+          189,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          189,
+          -592
+        ],
+        "to": [
+          189,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          189,
+          18
+        ],
+        "to": [
+          189,
+          17
+        ],
+        "bishopSquares": [
+          [
+            190,
+            17
+          ],
+          [
+            194,
+            13
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/down-zero",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "Misc/JZDEC State Middle.txt",
+      "origin": [
+        0,
+        -610
+      ],
+      "localMove": {
+        "from": [
+          281,
+          18
+        ],
+        "to": [
+          281,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          281,
+          -592
+        ],
+        "to": [
+          281,
+          -593
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/JZDEC State Middle.txt",
+        "from": [
+          281,
+          18
+        ],
+        "to": [
+          281,
+          17
+        ],
+        "bishopSquares": [
+          [
+            280,
+            17
+          ],
+          [
+            276,
+            13
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/up-zero",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          193,
+          65
+        ],
+        "to": [
+          193,
+          64
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          193,
+          -1302
+        ],
+        "to": [
+          193,
+          -1303
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          193,
+          65
+        ],
+        "to": [
+          193,
+          64
+        ],
+        "bishopSquares": [
+          [
+            192,
+            64
+          ],
+          [
+            188,
+            60
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/bottom-zero-0",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          211,
+          49
+        ],
+        "to": [
+          211,
+          48
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          211,
+          -1318
+        ],
+        "to": [
+          211,
+          -1319
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          211,
+          49
+        ],
+        "to": [
+          211,
+          48
+        ],
+        "bishopSquares": [
+          [
+            210,
+            48
+          ],
+          [
+            206,
+            44
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/bottom-zero-1",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          229,
+          33
+        ],
+        "to": [
+          229,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          229,
+          -1334
+        ],
+        "to": [
+          229,
+          -1335
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          229,
+          33
+        ],
+        "to": [
+          229,
+          32
+        ],
+        "bishopSquares": [
+          [
+            228,
+            32
+          ],
+          [
+            224,
+            28
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/bottom-zero-2",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          43,
+          17
+        ],
+        "to": [
+          43,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          43,
+          -1350
+        ],
+        "to": [
+          43,
+          -1351
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          43,
+          17
+        ],
+        "to": [
+          43,
+          16
+        ],
+        "bishopSquares": [
+          [
+            44,
+            16
+          ],
+          [
+            48,
+            12
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/bottom-left",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          131,
+          17
+        ],
+        "to": [
+          131,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          131,
+          -1350
+        ],
+        "to": [
+          131,
+          -1351
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          131,
+          17
+        ],
+        "to": [
+          131,
+          16
+        ],
+        "bishopSquares": [
+          [
+            132,
+            16
+          ],
+          [
+            136,
+            12
+          ]
+        ],
+        "binding": "jzdec-nonzero-traversal/bottom-right",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-dec",
+      "source": "State Caps/JZDEC State Bottom.txt",
+      "origin": [
+        0,
+        -1367
+      ],
+      "localMove": {
+        "from": [
+          247,
+          17
+        ],
+        "to": [
+          247,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          247,
+          -1350
+        ],
+        "to": [
+          247,
+          -1351
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/JZDEC State Bottom.txt",
+        "from": [
+          247,
+          17
+        ],
+        "to": [
+          247,
+          16
+        ],
+        "bishopSquares": [
+          [
+            246,
+            16
+          ],
+          [
+            242,
+            12
+          ]
+        ],
+        "binding": "jzdec-zero-traversal/bottom-zero-3",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          17,
+          33
+        ],
+        "to": [
+          17,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          33
+        ],
+        "to": [
+          17,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Top.txt",
+        "from": [
+          17,
+          33
+        ],
+        "to": [
+          17,
+          32
+        ],
+        "bishopSquares": [
+          [
+            16,
+            32
+          ],
+          [
+            12,
+            28
+          ]
+        ],
+        "binding": "black-input-traversal/exit-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          101,
+          33
+        ],
+        "to": [
+          101,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          33
+        ],
+        "to": [
+          101,
+          32
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Top.txt",
+        "from": [
+          101,
+          33
+        ],
+        "to": [
+          101,
+          32
+        ],
+        "bishopSquares": [
+          [
+            102,
+            32
+          ],
+          [
+            106,
+            28
+          ]
+        ],
+        "binding": "black-input-traversal/entry-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          13,
+          18
+        ],
+        "to": [
+          13,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          13,
+          18
+        ],
+        "to": [
+          13,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Top.txt",
+        "from": [
+          13,
+          18
+        ],
+        "to": [
+          13,
+          17
+        ],
+        "bishopSquares": [
+          [
+            14,
+            17
+          ],
+          [
+            18,
+            13
+          ]
+        ],
+        "binding": "black-input-traversal/exit-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Top.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "localMove": {
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Top.txt",
+        "from": [
+          105,
+          18
+        ],
+        "to": [
+          105,
+          17
+        ],
+        "bishopSquares": [
+          [
+            104,
+            17
+          ],
+          [
+            100,
+            13
+          ]
+        ],
+        "binding": "black-input-traversal/entry-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          14,
+          106
+        ],
+        "to": [
+          14,
+          105
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          -12
+        ],
+        "to": [
+          101,
+          -13
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          14,
+          106
+        ],
+        "to": [
+          14,
+          105
+        ],
+        "bishopSquares": [
+          [
+            15,
+            105
+          ],
+          [
+            19,
+            101
+          ]
+        ],
+        "binding": "black-input-traversal/input-entry",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          14,
+          91
+        ],
+        "to": [
+          14,
+          90
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          -27
+        ],
+        "to": [
+          101,
+          -28
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          14,
+          91
+        ],
+        "to": [
+          14,
+          90
+        ],
+        "bishopSquares": [
+          [
+            13,
+            90
+          ],
+          [
+            11,
+            88
+          ]
+        ],
+        "binding": "black-input-traversal/input-upper",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          18,
+          64
+        ],
+        "to": [
+          18,
+          63
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          -54
+        ],
+        "to": [
+          105,
+          -55
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          18,
+          64
+        ],
+        "to": [
+          18,
+          63
+        ],
+        "bishopSquares": [
+          [
+            19,
+            63
+          ],
+          [
+            23,
+            59
+          ]
+        ],
+        "binding": "black-input-traversal/input-middle",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          18,
+          49
+        ],
+        "to": [
+          18,
+          48
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          -69
+        ],
+        "to": [
+          105,
+          -70
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          18,
+          49
+        ],
+        "to": [
+          18,
+          48
+        ],
+        "bishopSquares": [
+          [
+            17,
+            48
+          ],
+          [
+            15,
+            46
+          ]
+        ],
+        "binding": "black-input-traversal/input-lower",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          22,
+          34
+        ],
+        "to": [
+          22,
+          33
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          109,
+          -84
+        ],
+        "to": [
+          109,
+          -85
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          22,
+          34
+        ],
+        "to": [
+          22,
+          33
+        ],
+        "bishopSquares": [
+          [
+            23,
+            33
+          ],
+          [
+            27,
+            29
+          ]
+        ],
+        "binding": "black-input-traversal/input-final",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Blocks/Black input gate.txt",
+      "origin": [
+        87,
+        -118
+      ],
+      "localMove": {
+        "from": [
+          18,
+          18
+        ],
+        "to": [
+          18,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          105,
+          -100
+        ],
+        "to": [
+          105,
+          -101
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Blocks/Black input gate.txt",
+        "from": [
+          18,
+          18
+        ],
+        "to": [
+          18,
+          17
+        ],
+        "bishopSquares": [
+          [
+            17,
+            17
+          ],
+          [
+            15,
+            15
+          ]
+        ],
+        "binding": "black-input-traversal/input-exit",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "Misc/Black Input State Middle.txt",
+      "origin": [
+        0,
+        -373
+      ],
+      "localMove": {
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          17,
+          -355
+        ],
+        "to": [
+          17,
+          -356
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/Black Input State Middle.txt",
+        "from": [
+          17,
+          18
+        ],
+        "to": [
+          17,
+          17
+        ],
+        "bishopSquares": [
+          [
+            16,
+            17
+          ],
+          [
+            12,
+            13
+          ]
+        ],
+        "binding": "black-input-traversal/up",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "Misc/Black Input State Middle.txt",
+      "origin": [
+        0,
+        -373
+      ],
+      "localMove": {
+        "from": [
+          101,
+          18
+        ],
+        "to": [
+          101,
+          17
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          101,
+          -355
+        ],
+        "to": [
+          101,
+          -356
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Misc/Black Input State Middle.txt",
+        "from": [
+          101,
+          18
+        ],
+        "to": [
+          101,
+          17
+        ],
+        "bishopSquares": [
+          [
+            102,
+            17
+          ],
+          [
+            106,
+            13
+          ]
+        ],
+        "binding": "black-input-traversal/down",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Bottom.txt",
+      "origin": [
+        0,
+        -940
+      ],
+      "localMove": {
+        "from": [
+          87,
+          51
+        ],
+        "to": [
+          87,
+          50
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          87,
+          -889
+        ],
+        "to": [
+          87,
+          -890
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Bottom.txt",
+        "from": [
+          87,
+          51
+        ],
+        "to": [
+          87,
+          50
+        ],
+        "bishopSquares": [
+          [
+            88,
+            50
+          ],
+          [
+            92,
+            46
+          ]
+        ],
+        "binding": "black-input-traversal/bottom-first",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Bottom.txt",
+      "origin": [
+        0,
+        -940
+      ],
+      "localMove": {
+        "from": [
+          69,
+          35
+        ],
+        "to": [
+          69,
+          34
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          69,
+          -905
+        ],
+        "to": [
+          69,
+          -906
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Bottom.txt",
+        "from": [
+          69,
+          35
+        ],
+        "to": [
+          69,
+          34
+        ],
+        "bishopSquares": [
+          [
+            70,
+            34
+          ],
+          [
+            74,
+            30
+          ]
+        ],
+        "binding": "black-input-traversal/bottom-second",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-black-io",
+      "source": "State Caps/Black Input State Bottom.txt",
+      "origin": [
+        0,
+        -940
+      ],
+      "localMove": {
+        "from": [
+          51,
+          17
+        ],
+        "to": [
+          51,
+          16
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          51,
+          -923
+        ],
+        "to": [
+          51,
+          -924
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "State Caps/Black Input State Bottom.txt",
+        "from": [
+          51,
+          17
+        ],
+        "to": [
+          51,
+          16
+        ],
+        "bishopSquares": [
+          [
+            52,
+            16
+          ],
+          [
+            56,
+            12
+          ]
+        ],
+        "binding": "black-input-traversal/bottom-third",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "small-white-io",
+      "source": "Transitions/Transition Exit-L with White Input.txt",
+      "origin": [
+        132,
+        107
+      ],
+      "localMove": {
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          149,
+          122
+        ],
+        "to": [
+          149,
+          121
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit-L with White Input.txt",
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "bishopSquares": [
+          [
+            16,
+            14
+          ],
+          [
+            14,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-white-repeat-Transition Exit-L/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "four-state-machine-fifty",
+      "source": "Transitions/Transition Exit-R.txt",
+      "origin": [
+        0,
+        90
+      ],
+      "localMove": {
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          27,
+          105
+        ],
+        "to": [
+          27,
+          104
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit-R.txt",
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "bishopSquares": [
+          [
+            28,
+            14
+          ],
+          [
+            30,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "four-state-machine-fifty",
+      "source": "Transitions/50-Move-Rule Gate .txt",
+      "origin": [
+        18,
+        36
+      ],
+      "localMove": {
+        "from": [
+          13,
+          27
+        ],
+        "to": [
+          13,
+          26
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          31,
+          63
+        ],
+        "to": [
+          31,
+          62
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/50-Move-Rule Gate .txt",
+        "from": [
+          13,
+          27
+        ],
+        "to": [
+          13,
+          26
+        ],
+        "bishopSquares": [
+          [
+            12,
+            26
+          ],
+          [
+            8,
+            22
+          ]
+        ],
+        "binding": "fifty-gate/upperBishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "four-state-machine-fifty",
+      "source": "Transitions/50-Move-Rule Gate .txt",
+      "origin": [
+        18,
+        36
+      ],
+      "localMove": {
+        "from": [
+          9,
+          15
+        ],
+        "to": [
+          9,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          27,
+          51
+        ],
+        "to": [
+          27,
+          50
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/50-Move-Rule Gate .txt",
+        "from": [
+          9,
+          15
+        ],
+        "to": [
+          9,
+          14
+        ],
+        "bishopSquares": [
+          [
+            10,
+            14
+          ],
+          [
+            14,
+            10
+          ]
+        ],
+        "binding": "fifty-gate/lowerBishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "four-state-machine-fifty",
+      "source": "Transitions/Transition Exit-R with White Input.txt",
+      "origin": [
+        220,
+        90
+      ],
+      "localMove": {
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          237,
+          105
+        ],
+        "to": [
+          237,
+          104
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit-R with White Input.txt",
+        "from": [
+          17,
+          15
+        ],
+        "to": [
+          17,
+          14
+        ],
+        "bishopSquares": [
+          [
+            16,
+            14
+          ],
+          [
+            14,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-white-repeat-Transition Exit-R/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    },
+    {
+      "position": "four-state-machine-fifty",
+      "source": "Transitions/Transition Exit-R with White Input.txt",
+      "origin": [
+        220,
+        90
+      ],
+      "localMove": {
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "move": {
+        "from": [
+          247,
+          105
+        ],
+        "to": [
+          247,
+          104
+        ],
+        "piece": "pawnsB",
+        "captured": null
+      },
+      "status": "deferred-gate-guard",
+      "obligation": {
+        "status": "deferred",
+        "kind": "gate-guard-pawn-push",
+        "source": "Transitions/Transition Exit-R with White Input.txt",
+        "from": [
+          27,
+          15
+        ],
+        "to": [
+          27,
+          14
+        ],
+        "bishopSquares": [
+          [
+            28,
+            14
+          ],
+          [
+            30,
+            12
+          ]
+        ],
+        "binding": "transition-arrive-white-Transition Exit-R-right/bishop",
+        "manuscript": {
+          "section": "One-way gate analysis and universal gate blueprint",
+          "texLines": [
+            291,
+            324
+          ],
+          "pawn": "n19"
+        },
+        "reason": "No immediate White response is needed: this original gate-guard pawn push weakens its bishop's defense and matters when the state queen reaches the gate."
+      },
+      "capturers": []
+    }
+  ]
+}

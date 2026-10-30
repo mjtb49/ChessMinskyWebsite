@@ -20,7 +20,7 @@ export async function exportMachine(pieceLibrary, machineFile, name, {
   fiftyMoveRule = false,
   save = true,
   compact = false,
-  outputDirectory = path.join(ROOT, "Chess Machines"),
+  outputDirectory = path.join(ROOT, "chess_machines"),
 } = {}) {
   console.log(`Building ${name}`);
   const machine = await loadMachine(path.join(MACHINE_DIR, `${machineFile}.json`));
@@ -77,7 +77,7 @@ async function main() {
     });
     console.log("Done Building game_simulator");
     if (compact) {
-      const outputDirectory = path.join(ROOT, "Chess Machines");
+      const outputDirectory = path.join(ROOT, "chess_machines");
       await mkdir(outputDirectory, { recursive: true });
       await writeFile(path.join(outputDirectory, "game_simulator.compact.json"), JSON.stringify(builder.toCompactPosition()));
     }

@@ -46,7 +46,10 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
       .then(r=>r.ok?r.text():"null").then(JSON.parse).then(data=>analyzer.useOverlay(data)).catch(()=>{});
     await overlayLoad;return analyzer;
   }
-  function cancel() {generation++;inspection++;clearTimeout(timer);timer=null;green.clear();overlayResults.clear();overlayVersion=-1;stamp=-1;viewKey="";render();}
+  function cancel({reply=false}={}) {
+    if(reply){replyRequest++;if(responding)replyMessage("Black response check cancelled.");}
+    generation++;inspection++;clearTimeout(timer);timer=null;green.clear();overlayResults.clear();overlayVersion=-1;stamp=-1;viewKey="";render();
+  }
   toggle.onchange=()=>{cancel();status.textContent=toggle.checked ? "Pan or zoom to inspect nearby reviewed components." : "Capture overlay off.";};
   inspect.onchange=()=>{if(inspect.checked){toggle.checked=true;cancel();}pause();};
   auto.onchange=()=>{
@@ -78,7 +81,7 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
       if(!ready())return;
       if(!proposal.ok){report(proposal.approvalWarning ? proposal.reason : `No programmed Black response: ${proposal.reason}`,true,proposal.approvalWarning);return;}
       dispatched=true;
-      const result=await playResponse(game,opponent,proposal);
+      const result=await playResponse(game,opponent,proposal,{isCurrent:()=>current() && !isPlaying()});
       if(result.cancelled){if(current() && last)attemptedTurns.delete(last);return;}
       if(result.ok ? appliedHere() : current())report(result.ok ? result.message : `No programmed Black response: ${result.message}`,!result.ok);
     } catch(error) {if(current() || (dispatched && appliedHere()))report(`No programmed Black response: ${error.message}`,true);}
@@ -170,7 +173,10 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
         attemptedTurns.add(last);
         const ticket=replyRequest,version=game.positionVersion;
         queueMicrotask(()=>{if(auto.checked && ticket===replyRequest && getGame()===game
-          && game.positionVersion===version && game.history.at(-1)===last)respond();});
+          && game.positionVersion===version && game.history.at(-1)===last) {
+          if(isBusy() || isPlaying()){attemptedTurns.delete(last);return;}
+          respond();
+        }});
       }
       if(source!==game){if(!toggle.checked)return;cancel();source=null;initialize(game).then(render).catch(e=>{status.textContent=e.message;});return;}
       if(stamp===game.positionVersion && toggle.checked && scale>=8) {

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
+import {guardAttacks} from "../dist/external-review-guards.js";
 
 async function renderer(file,scope) {
   const source=await readFile(new URL(`../dist/${file}`,import.meta.url),"utf8");
@@ -18,6 +19,7 @@ async function mainBoard(scale=20) {
     moveAnimation:{game,move:{to:[2,2],piece:"queensW"}},
     store:{visiblePieces(){calls.push("visible");return {pieces:[[1,1,"pawnsB"],[2,2,"queensW"]]};}},
     strategyUi:{frame(){calls.push("capture-overlay");}},
+    whiteStrategyUi:{frame(){}},
     drawPiece(x,y,piece){calls.push(`piece:${piece}`);}};
   for(const name of ["drawBackground","drawOverview","drawGuides","drawConstructionSquares",
     "drawLandmarkAttacks","drawLegalMoves","drawComponentPlayback","drawSelection","drawLandmarks","drawMoveAnimation","drawConstructionNumbers","drawBoardLabels"])
@@ -83,4 +85,17 @@ test("component reviewer draws transit and remote-queen guide rays below piece s
   assert.ok(calls.indexOf("mark:selected")>piece);
   for(const label of ["through entry","through exit","S · off-screen queen"])
     assert.ok(calls.indexOf(`mark:${label}`)>piece,label);
+});
+
+test("component guard rays retain offscreen blockers when the board is panned",async()=>{
+  const ends=[],fixtureBounds={minX:0,minY:0,maxX:10,maxY:10},guard={from:[-1,-1],direction:[1,1],name:"S"};
+  const scope={width:100,height:100,camera:{scale:20},
+    ctx:{fillRect(){},setLineDash(){},beginPath(){},moveTo(){},lineTo(...at){ends.push(at);},stroke(){}},
+    square:(x,y)=>y===100?[8,8]:[10,10],point:p=>p,preview:null,animation:null,author:null,selected:null,
+    session:{game:{removed:new Set(),dynamic:new Map(),store:{visiblePieces:bounds=>({pieces:bounds===fixtureBounds?[[2,2,"pawnsW"],[9,9,"pawnsB"]]:[[9,9,"pawnsB"]]})}},nextMove:null},
+    catalogue:{generic:true,manifest:{markers:{whiteQueenStart:[0,0]},bounds:fixtureBounds}},
+    currentGuardContext:()=>({externalGuards:[guard]}),guardAttacks,
+    ignoredSquares:()=>[],ignoredBlackSquares:()=>[],drawCaptureOverlay(){},drawCoordinates(){},drawMark(){},drawPiece(){}};
+  (await renderer("component-review-ui.js",scope))();
+  assert.deepEqual(ends,[[2,2]],"The guard ray stops at the hidden White pawn, not at the visible Black pawn");
 });

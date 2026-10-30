@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import vm from "node:vm";
+
+const code=(await readFile(new URL("../dist/white-strategy-ui.js",import.meta.url),"utf8"))
+  .replace(/^import .*\r?\n/gm,"").replace("export function setupWhiteStrategyUI","function setupWhiteStrategyUI");
+const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
+const deferred=()=>{let resolve;return {promise:new Promise(done=>resolve=done),resolve:value=>resolve(value)};};
+function fixture({onPropose=null,onPlay=null}={}) {
+  const elements=new Map(),stats={proposals:0,plays:0,created:0};
+  const element=id=>{
+    if(!elements.has(id))elements.set(id,{checked:false,disabled:false,textContent:"",classList:{toggle(){}}});
+    return elements.get(id);
+  };
+  let game={store:{},history:[{piece:"queensB"}],positionVersion:1,turn:"W",outcome:null},busy=false,playing=false;
+  let proposal={ok:true,from:[1,1],to:[2,2],piece:"pawnsW",captured:"queensB"};
+  const scope={document:{getElementById:element},queueMicrotask};
+  vm.createContext(scope);vm.runInContext(code,scope);
+  const ui=scope.setupWhiteStrategyUI({getGame:()=>game,isBusy:()=>busy,isPlaying:()=>playing,
+    render(){},pause(){},createStrategy:()=>{stats.created++;return {
+      async propose(current,options){stats.proposals++;return onPropose?onPropose(current,options):proposal;},
+    };},
+    async playResponse(current,strategy,choice,options) {
+      stats.plays++;
+      if(onPlay)return onPlay(current,choice,options);
+      if(!options.isCurrent())return {ok:false,cancelled:true};
+      current.history.push({...choice});current.positionVersion++;current.turn="B";
+      return {ok:true,message:"White captured the intruder."};
+    }});
+  return {ui,element,stats,get game(){return game;},setGame:value=>{game=value;},setBusy:value=>{busy=value;},
+    setPlaying:value=>{playing=value;},setProposal:value=>{proposal=value;},
+    blackMove(){game.history.push({piece:"queensB"});game.positionVersion++;game.turn="W";},
+    enable(){element("white-strategy-opponent").checked=true;return element("white-strategy-opponent").onchange();}};
+}
+
+test("White auto reply answers pending and subsequent Black moves with one capture each",async()=>{
+  const f=fixture();await f.enable();
+  assert.equal(f.stats.plays,1);assert.equal(f.game.turn,"B");assert.equal(f.ui.busy,false);
+  f.blackMove();await f.ui.afterBlackMove();
+  assert.equal(f.stats.plays,2);assert.equal(f.stats.created,1);
+  assert.equal(f.element("white-strategy-status").textContent,"White captured the intruder.");
+});
+
+test("frame waits for playback, and Undo suppresses automatic repetition but permits an explicit reply",async()=>{
+  const f=fixture();f.element("white-strategy-opponent").checked=true;
+  f.setPlaying(true);f.ui.frame();await flush();assert.equal(f.stats.plays,0);
+  f.setPlaying(false);f.ui.frame();f.ui.frame();await flush();assert.equal(f.stats.plays,1);
+  f.game.history.pop();f.game.turn="W";f.game.positionVersion++;f.ui.afterUndo();
+  f.ui.frame();f.ui.frame();await flush();assert.equal(f.stats.plays,1);
+  await f.element("white-strategy-reply").onclick();assert.equal(f.stats.plays,2);
+  f.blackMove();f.ui.frame();f.ui.afterUndo();await flush();
+  assert.equal(f.stats.plays,2,"Undo cancels an already queued response");
+});
+
+test("a frame queued just before the board becomes busy retries after the board is released",async()=>{
+  const f=fixture();f.element("white-strategy-opponent").checked=true;
+  f.ui.frame();f.setBusy(true);await flush();assert.equal(f.stats.proposals,0);
+  f.setBusy(false);f.ui.frame();await flush();assert.equal(f.stats.plays,1);
+});
+
+test("missing capture coverage stops once and does not manufacture a waiting move",async()=>{
+  const f=fixture();f.setProposal({ok:false,reason:"This displaced guardian is outside the supported policy."});
+  await f.enable();f.ui.frame();await flush();
+  assert.equal(f.stats.proposals,1);assert.equal(f.stats.plays,0);assert.equal(f.game.history.length,1);
+  assert.match(f.element("white-strategy-status").textContent,/No supported White response.*displaced guardian/);
+});
+
+test("a designated gate-guard pawn push reports its deferred response without changing the game",async()=>{
+  const f=fixture(),before=structuredClone(f.game);
+  const reason="No immediate White response is needed; the gate-guard pawn affects the state queen when it arrives.";
+  f.setProposal({ok:false,deferred:true,reason});await f.enable();f.ui.frame();await flush();
+  assert.equal(f.stats.proposals,1);assert.equal(f.stats.plays,0);assert.deepEqual(f.game,before);
+  assert.equal(f.element("white-strategy-status").textContent,reason);
+  assert.doesNotMatch(f.element("white-strategy-status").textContent,/No supported White capture/);
+});
+
+test("White UI refuses unrecognized quiet moves, wrong-color moves and malformed HALT proposals",async()=>{
+  for(const proposal of [{ok:true,piece:"pawnsW",captured:null},{ok:true,piece:"queensB",captured:"queensW"},
+    {ok:true,piece:"pawnsW",captured:null,role:"halt-continuation"},{ok:true,piece:"queensW",captured:null,role:"other-continuation"},
+    {ok:true,piece:"queensW",role:"halt-continuation"}]) {
+    const f=fixture();f.setProposal(proposal);await f.enable();
+    assert.equal(f.stats.plays,0);assert.equal(f.game.history.length,1);
+    assert.match(f.element("white-strategy-status").textContent,/neither a White capture nor the authored HALT continuation/);
+  }
+});
+
+test("White UI dispatches the authored quiet HALT continuation and suppresses its automatic repetition after Undo",async()=>{
+  const f=fixture();f.setProposal({ok:true,piece:"queensW",from:[24,16],to:[25,15],captured:null,role:"halt-continuation"});
+  await f.enable();assert.equal(f.stats.plays,1);assert.equal(f.game.turn,"B");
+  assert.equal(f.game.history.at(-1).captured,null);assert.match(f.element("white-strategy-status").textContent,/prescribed HALT continuation/);
+  f.game.history.pop();f.game.turn="W";f.game.positionVersion++;f.ui.afterUndo();f.ui.frame();await flush();
+  assert.equal(f.stats.plays,1);await f.element("white-strategy-reply").onclick();assert.equal(f.stats.plays,2);
+});
+
+for(const outcome of ["success","failure","throw"])test(`a superseded White proposal cannot publish a late ${outcome}`,async()=>{
+  const entered=deferred(),wait=deferred();
+  const f=fixture({onPropose:async()=>{entered.resolve();await wait.promise;
+    if(outcome==="throw")throw new Error("Stale result");
+    return {ok:outcome==="success",piece:"pawnsW",captured:"queensB",reason:"Stale result"};}});
+  const pending=f.enable();await entered.promise;
+  f.setGame({store:{},history:[],positionVersion:0,turn:"W",outcome:null});
+  wait.resolve();await pending;
+  assert.equal(f.stats.plays,0);assert.equal(f.ui.busy,false);
+  assert.doesNotMatch(f.element("white-strategy-status").textContent,/Stale result|stopped/);
+});
+
+test("switching automatic White replies off cancels a pending proposal without later changing its status",async()=>{
+  const entered=deferred(),wait=deferred();
+  const f=fixture({onPropose:async(game,{isCurrent})=>{entered.resolve();await wait.promise;
+    assert.equal(isCurrent(),false);return {ok:true,piece:"pawnsW",captured:"queensB"};}});
+  const pending=f.enable();await entered.promise;
+  f.element("white-strategy-opponent").checked=false;f.element("white-strategy-opponent").onchange();
+  wait.resolve();await pending;
+  assert.equal(f.stats.plays,0);assert.equal(f.ui.busy,false);
+  assert.equal(f.element("white-strategy-status").textContent,"Automatic White responses off.");
+});
+
+test("toggle cancellation reaches a dispatched White response before its move commits",async()=>{
+  const entered=deferred(),wait=deferred();
+  const f=fixture({onPlay:async(game,proposal,{isCurrent})=>{
+    entered.resolve();await wait.promise;
+    assert.equal(isCurrent(),false);return {ok:false,cancelled:true};
+  }});
+  const pending=f.enable();await entered.promise;
+  f.element("white-strategy-opponent").checked=false;f.element("white-strategy-opponent").onchange();
+  wait.resolve();await pending;
+  assert.equal(f.game.history.length,1);assert.equal(f.ui.busy,false);
+  assert.equal(f.element("white-strategy-status").textContent,"Automatic White responses off.");
+});
+
+test("a pending White proposal yields to playback and can retry afterwards",async()=>{
+  const entered=deferred(),wait=deferred();let calls=0;
+  const f=fixture({onPropose:async()=>{if(++calls===1){entered.resolve();await wait.promise;}
+    return {ok:true,piece:"pawnsW",captured:"queensB"};}});
+  const pending=f.enable();await entered.promise;f.setPlaying(true);wait.resolve();await pending;
+  assert.equal(f.stats.plays,0);f.setPlaying(false);f.ui.frame();await flush();assert.equal(f.stats.plays,1);
+});
+
+test("playback starting during White move validation prevents its commit and permits a later retry",async()=>{
+  const entered=deferred(),wait=deferred();let calls=0;
+  const f=fixture({onPlay:async(game,proposal,{isCurrent})=>{
+    if(++calls===1){entered.resolve();await wait.promise;assert.equal(isCurrent(),false);return {ok:false,cancelled:true};}
+    assert.equal(isCurrent(),true);game.history.push({...proposal});game.turn="B";game.positionVersion++;
+    return {ok:true,message:"White captured the intruder."};
+  }});
+  const pending=f.enable();await entered.promise;f.setPlaying(true);wait.resolve();await pending;
+  assert.equal(f.game.history.length,1);f.setPlaying(false);f.ui.frame();await flush();
+  assert.equal(f.stats.plays,2);assert.equal(f.game.history.length,2);
+});
+
+test("White reply is unavailable without a preceding Black move, on Black's turn, or after game end",async()=>{
+  for(const change of [game=>{game.history=[];},game=>{game.turn="B";},game=>{game.outcome={result:"draw"};}]) {
+    const f=fixture();change(f.game);await f.enable();await f.element("white-strategy-reply").onclick();
+    f.ui.frame();await flush();assert.equal(f.stats.proposals,0);
+  }
+});

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>White guardian inspector · Minsky chess</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./white-guardian-review.css" />
+  </head>
+  <body class="guardian-page">
+    <aside class="guardian-sidebar">
+      <header>
+        <nav><a href="./">← Machine viewer</a><a href="./black-deviation-sandbox.html">Black sandbox ↗</a></nav>
+        <p class="guardian-eyebrow">White capture roles</p>
+        <h1>Guardian inspector</h1>
+        <p>Inspect direct defenses, reserve wall support, and the guardians of any piece.</p>
+      </header>
+      <div class="guardian-pickers">
+        <label for="guardian-component">Component</label>
+        <select id="guardian-component" disabled><option>Loading components…</option></select>
+        <label for="guardian-arrangement">Local arrangement</label>
+        <select id="guardian-arrangement" disabled></select>
+      </div>
+      <section aria-labelledby="guardian-pieces-heading">
+        <div class="guardian-section-title"><h2 id="guardian-pieces-heading">White pieces</h2><span id="guardian-count"></span></div>
+        <label for="guardian-filter">Show</label>
+        <select id="guardian-filter" disabled>
+          <option value="all">All White pieces</option><option value="queensW">Queens</option><option value="pawnsW">Pawns</option><option value="other">Rooks, bishops, knights and kings</option><option value="excluded">Excluded from capture policy</option>
+        </select>
+        <label for="guardian-actor">Selected piece</label><select id="guardian-actor" disabled></select>
+        <div class="guardian-cycle"><button id="guardian-previous" disabled>← Previous</button><button id="guardian-next" disabled>Next →</button><button id="guardian-focus" disabled>Locate</button></div>
+        <article class="guardian-role-card" aria-label="Selected White piece">
+          <span id="guardian-role-tag">Derived role</span><h3 id="guardian-piece-title">Select a component</h3>
+          <p id="guardian-role"></p><p id="guardian-rule"></p><p id="guardian-enabled"></p>
+          <div class="guardian-coverage"><strong id="guardian-square-count">—</strong><span id="guardian-square-label">guarded squares</span></div>
+        </article>
+        <details class="guardian-square-details"><summary>Shown guarded coordinates</summary><p id="guardian-squares" tabindex="0">No piece selected.</p></details>
+        <h3 class="guardian-small-heading">Pieces supported by this guardian</h3>
+        <p id="guardian-defended-summary" class="guardian-note"></p>
+        <ul id="guardian-defended-list" class="guardian-target-list"></ul>
+        <button id="guardian-defended-more" hidden>Show more</button>
+      </section>
+      <section aria-labelledby="guardian-target-heading">
+        <h2 id="guardian-target-heading">Guardians of the clicked piece or square</h2>
+        <form id="guardian-search">
+          <div class="guardian-coordinate-inputs"><label>X<input id="guardian-x" type="number" step="1" required /></label><label>Y<input id="guardian-y" type="number" step="1" required /></label><button id="guardian-find" type="submit" disabled>Find square</button></div>
+        </form>
+        <p id="guardian-target" class="guardian-note">Click a target square to list its guardians in capture priority order.</p>
+        <ol id="guardian-target-list" class="guardian-target-list"></ol>
+        <p id="guardian-target-note" class="guardian-note"></p>
+      </section>
+      <p class="guardian-priority-note">Reply priority: capture Black’s king first; otherwise capture Black’s last moved piece. Try queens, pawns, rooks, bishops, knights, then kings; ties use original Y, then X. Skip blocked, captured or excluded guardians. A moved guardian keeps its place in this order.</p>
+      <details class="guardian-explanation">
+        <summary>Reading the guard map</summary>
+        <p>Current coverage follows this arrangement’s blockers and includes the first occupied square on each ray. A friendly piece on that square is defended; White cannot capture it.</p>
+        <p>Wall support also shows the deeper layers of a queen wall. Blue reserve coverage passes through friendly pieces and stops at the first Black piece. Each intervening friendly piece must leave or be captured before that guardian can respond. Click a piece to see these blockers and all its direct and reserve guardians.</p>
+        <p>Potential coverage follows the same capture geometry after intervening blockers vacate. It does not assert that a sequence of legal moves can clear those blockers.</p>
+        <p>Roles are derived from the local capture policy, not a complete annotation of the manuscript. An orange corner marks any actor excluded from ordinary guardian captures, including the mobile state queen, which follows its separate authored route. Stationary pawns also have a rose mark; they never capture, though other guardians can defend them. Further queen-army winning continuations remain incomplete.</p>
+        <p>The view is read-only. The guard overlay and coordinate list are drawn within the component or joined corridor and its one-square rim. Sliding capture rules extend beyond that drawing: inspect any target coordinate to query its guardians.</p>
+      </details>
+    </aside>
+    <main class="guardian-main">
+      <div class="guardian-toolbar">
+        <div class="guardian-mode"><label for="guardian-mode">Guard map</label><select id="guardian-mode"><option value="support" selected>Wall support · direct + reserve</option><option value="current">Current · blockers included</option><option value="potential">Potential · blockers vacated</option></select></div>
+        <div class="guardian-buttons" aria-label="Board view"><button id="guardian-fit">Fit arrangement</button><button id="guardian-zoom-out" aria-label="Zoom out">−</button><button id="guardian-zoom-in" aria-label="Zoom in">+</button></div>
+      </div>
+      <div class="guardian-status-strip"><p id="guardian-status" role="status" aria-live="polite">Loading component inventory…</p><span id="guardian-arrangement-note"></span></div>
+      <div class="guardian-board-wrap">
+        <canvas id="guardian-board" width="1000" height="700" tabindex="0" aria-label="White guardian chessboard. Drag to pan and scroll to zoom. Arrow keys pan, plus and minus zoom, F fits, N and P select the next and previous White pieces. Use the labelled controls to inspect exact coordinates."></canvas>
+        <div class="guardian-board-controls" aria-label="Board click action"><button id="guardian-pick-piece" aria-pressed="true">Select White piece</button><button id="guardian-pick-target" aria-pressed="false">Inspect target</button></div>
+        <div class="guardian-legend" aria-hidden="true"><span><i class="guardian-legend-origin"></i>Selected piece</span><span><i class="guardian-legend-coverage"></i>Direct defense</span><span><i class="guardian-legend-reserve"></i>Reserve support</span><span><i class="guardian-legend-target"></i>Target</span><span><i class="guardian-legend-excluded"></i>Excluded actor · orange corner</span><span><i class="guardian-legend-stationary"></i>Stationary pawn · never captures</span></div>
+        <output id="guardian-coordinate">Local component coordinates</output>
+        <p id="guardian-board-hint">Drag to pan · Scroll to zoom</p>
+      </div>
+    </main>
+    <script type="module" src="./white-guardian-review.js"></script>
+  </body>
+</html>

@@ -34,10 +34,11 @@ function board() {
   const messages=[],animations=[];
   const scope={game,store:game.store,selected:[0,0],selectedPiece:"pawnsW",selectedAnalysis:false,selectedGuide:null,
     legalMoves:[],legalRays:[],legalRequest:0,longRayRequest:0,boardClickRequest:0,legalRefreshTimer:null,
-    clearTimeout,positionLoading:false,lineUiBusy:false,moveAnimation:null,renderHold:false,
+    clearTimeout,positionLoading:false,lineUiBusy:false,lineRequest:0,moveAnimation:null,renderHold:false,
     camera:{scale:20},PIECE_RENDER_SCALE:9,DETAIL_SCALE:1.6,componentPlayback:null,
     playbackControls:{pause:noop},screenToBoard:(x,y)=>[x,y],nearestVisibleGuide:()=>null,
     strategyUi:{inspect:()=>false,cancel:noop,afterUndo:noop,afterWhiteMove:async()=>{}},
+    whiteStrategyUi:{cancel:noop,afterUndo:noop,afterBlackMove:async()=>{}},
     colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
     updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
@@ -71,6 +72,38 @@ test("valid empty-square moves and captures still execute and animate without ca
     assert.equal(ui.animations.length,1);
     assert.equal(ui.animations[0].piece,"pawnsW");
   }
+});
+
+test("main viewer refreshes visible destinations for an offscreen selected piece",async()=>{
+  const ui=board();ui.selected=[3,0];ui.selectedPiece="rooksW";
+  ui.viewBounds=()=>({minX:5,maxX:8,minY:-1,maxY:1});ui.annotateSpecialMoves=moves=>moves;
+  ui.updateLegalRays=()=>{};ui.resolveLongRays=async()=>{};
+  loadFunctions(ui,["refreshLegalMoves"]);
+  await ui.refreshLegalMoves({announce:true});
+  assert.deepEqual(Array.from(ui.legalMoves,m=>[m.x,m.y]),[[5,0],[6,0],[7,0],[8,0]]);
+  await ui.handleSquare(5,0,null);
+  assert.equal(await ui.game.pieceAt(5,0),"rooksW");assert.equal(ui.game.history.length,1);
+});
+
+test("starting a position load cancels a pending manual move without releasing the newer render hold",async()=>{
+  const ui=board(),before=ui.game.snapshot();ui.selected=[3,0];ui.selectedPiece="rooksW";
+  let release,enter;const entered=new Promise(resolve=>{enter=resolve;});
+  ui.store.firstOccupiedOnSegment=()=>{enter();return new Promise(resolve=>{release=resolve;});};
+  const pending=ui.handleSquare(3,2,null);await entered;
+  ui.positionLoading=true;ui.lineRequest++;ui.renderHold=true;
+  release(null);await pending;
+  assert.deepEqual(ui.game.snapshot(),before);assert.equal(ui.game.history.length,0);
+  assert.equal(ui.animations.length,0);assert.equal(ui.renderHold,true);
+});
+
+test("a failed position load releases obsolete move holds and animation instead of freezing the old board",async()=>{
+  const ui=board();ui.renderHold=true;ui.lineUiBusy=true;ui.moveAnimation={};
+  Object.assign(ui,{positionLoadController:null,AbortController,customMachines:[],machineSelect:{value:"old"},
+    finishMoveAnimation(){ui.moveAnimation=null;},fetch:async()=>{throw new Error("Manifest unavailable");}});
+  ui.store.manifest.id="old";loadFunctions(ui,["loadPosition"]);
+  await assert.rejects(ui.loadPosition("missing"),/Manifest unavailable/);
+  assert.equal(ui.positionLoading,false);assert.equal(ui.lineUiBusy,false);assert.equal(ui.renderHold,false);
+  assert.equal(ui.moveAnimation,null);assert.equal(ui.machineSelect.value,"old");
 });
 
 test("friendly-piece reselection remains available and an analysis selection clears quietly",async()=>{
@@ -126,7 +159,7 @@ async function machineUi(t,id) {
   const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
   const animations=[],messages=[];
   const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,moveAnimation:null,
-    strategyUi:{afterUndo:noop},
+    strategyUi:{afterUndo:noop},whiteStrategyUi:{afterUndo:noop},
     whiteInputControls:{hidden:id!=="small-white-io"},whiteIterations:{value:"1"},lineChoiceControls:{hidden:true},
     lineInput:{value:"0"},inputSquareOffset:{value:"0"},updatePlaybackUi:noop,clearPieceSelection:noop,
     updateGameUi:message=>messages.push(message),scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove","stepPreviousMove"]);
@@ -238,7 +271,7 @@ test("reversing a clock-pawn move retains its pawn camera tour and restored comp
   while(game.history.at(-1)?.piece!=="pawnsW")assert.equal((await playback.next()).ok,true);
   const move=game.history.at(-1),animations=[];
   const ui=loadFunctions({game,componentPlayback:playback,positionLoading:false,lineUiBusy:false,moveAnimation:null,
-    strategyUi:{afterUndo:noop},
+    strategyUi:{afterUndo:noop},whiteStrategyUi:{afterUndo:noop},
     renderHold:false,lineNotice:"",followedBlock:null,clearPieceSelection:noop,updateGameUi:noop,
     updatePlaybackUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async(...args)=>animations.push(args)},["stepPreviousMove"]);
@@ -365,6 +398,16 @@ test("refutation inspection consumes a board click without selecting or moving a
 test("a manual White move notifies the optional opponent only after releasing the render hold",async()=>{
   const ui=board();let replies=0;
   ui.strategyUi.afterWhiteMove=async()=>{assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"B");replies++;};
+  await ui.handleCanvasClick(0,1);assert.equal(replies,1);
+});
+
+test("a manual Black move notifies the White strategy after animation and releases the render hold",async()=>{
+  const ui=board();let replies=0;
+  ui.game.turn="B";ui.selected=[0,2];ui.selectedPiece="pawnsB";
+  ui.whiteStrategyUi.afterBlackMove=async()=>{
+    assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"W");
+    assert.equal(ui.animations.length,1);replies++;
+  };
   await ui.handleCanvasClick(0,1);assert.equal(replies,1);
 });
 

@@ -416,8 +416,14 @@ function render() {
     mark(catalogue.route.entry,"through entry","#68d7ff");mark(catalogue.route.exit,"through exit","#68d7ff");
   }
   // Guarding diagonals belong to the board layer, below piece sprites.
-  for(const guard of currentGuardContext().externalGuards) {
-    const board=new Map(visible.pieces.filter(p=>p[2]!=="queensW" || p[0]!==catalogue.manifest.markers.whiteQueenStart[0] || p[1]!==catalogue.manifest.markers.whiteQueenStart[1]).map(([x,y,p])=>[`${x},${y}`,p]));
+  const externalGuards=currentGuardContext().externalGuards;
+  // A viewport clips the drawing, never the occupancy used to stop a ray.
+  // Review fixtures are loaded in full when opened, including offscreen walls.
+  const guardPieces=externalGuards.length?(preview?visible.pieces:
+    session.game.store.visiblePieces(catalogue.manifest.bounds,session.game.removed,session.game.dynamic).pieces):[];
+  const guardBoard=new Map(guardPieces.filter(p=>p[2]!=="queensW" || p[0]!==catalogue.manifest.markers.whiteQueenStart[0] || p[1]!==catalogue.manifest.markers.whiteQueenStart[1]).map(([x,y,p])=>[`${x},${y}`,p]));
+  for(const guard of externalGuards) {
+    const board=guardBoard;
     if(preview && !board.has(guard.from.join())) continue;
     const ray=[...guardAttacks(guard,board,catalogue.manifest.bounds)];
     if(ray.length) {

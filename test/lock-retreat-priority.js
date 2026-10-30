@@ -47,7 +47,7 @@ async function legalWait({game,opponent}) {
 for(const [name,value,direction] of [
   ["Simple INC",0,-1],["Simple JZDEC",0,-1],["Simple JZDEC",1,-1],
   ["Simple INC",0,1],["Simple JZDEC",0,1],["Simple WHITE_IO",0,1],
-])test(`${name} R0=${value}: ${direction<0?"upward":"downward"} retreat closes the crossed lock before another gate, including Undo`,async()=>{
+])test(`${name} R0=${value}: ${direction<0?"upward":"downward"} retreat closes the crossed lock and leaves the unpassed gate open, including Undo`,async()=>{
   // In a clock-enabled cycle the first downward crossing is on move 49,
   // and retreat instead of pushing the pawn correctly permits an immediate
   // draw. Use the real exit-to-state lock without a clock for that priority
@@ -63,8 +63,7 @@ for(const [name,value,direction] of [
   assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
   if(name!=="Simple WHITE_IO") {
     const gate=await opponent.prescribedDefense(game,playback,to,()=>true);
-    assert.equal(gate?.ok,true,gate?.reason);assert.match(gate.reason,/ordinary bishop gate/);
-    assert.notDeepEqual(gate.to,expected.to,"A real competing gate restoration remains available");
+    assert.equal(gate,null,"Retreat before crossing the newly opened gate does not authorize restoring that bishop");
   }
   assert.equal((await opponent.play(game,reply)).ok,true);
   assert.equal(await game.pieceAt(...expected.to),"bishopsB");

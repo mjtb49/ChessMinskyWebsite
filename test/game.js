@@ -69,6 +69,18 @@ test("both colors of pawn advance only one square, including on their first move
   assert.equal((await game.move([0, 1], [0, 2])).ok, true);
 });
 
+test("cancelling an automatic reply while legality loads leaves the board and history intact",async()=>{
+  const game=gameWith([["0,0","queensW"],["0,3","queensB"]]);
+  const before=game.snapshot();let active=true,release;
+  game.store.firstOccupiedOnSegment=()=>new Promise(resolve=>{release=resolve;});
+  const pending=game.move([0,0],[0,3],{isCurrent:()=>active});
+  while(!release)await new Promise(resolve=>setImmediate(resolve));
+  active=false;release(null);
+  const result=await pending;
+  assert.equal(result.ok,false);assert.equal(result.cancelled,true);
+  assert.deepEqual(game.snapshot(),before);assert.equal(game.history.length,0);
+});
+
 test("pawn highlighting excludes double steps and retains diagonal captures", async () => {
   const game = gameWith([["0,0", "pawnsW"], ["1,1", "pawnsB"], ["8,8", "pawnsB"], ["7,7", "pawnsW"]]);
   const bounds = game.store.manifest.bounds;
@@ -88,6 +100,36 @@ test("a sliding piece cannot pass through an occupied square", async () => {
   assert.equal(capture.ok, true);
   assert.equal(capture.message, "Piece captured.");
   assert.equal(await game.pieceAt(0, 2), "rooksW");
+});
+
+test("offscreen sliding pieces retain visible destinations and respect unseen blockers",async()=>{
+  const bounds={minX:5,maxX:8,minY:-2,maxY:2};
+  for(const piece of ["queensW","rooksW"]) {
+    const game=gameWith([["0,0",piece],["7,0","pawnsB"]]);
+    assert.deepEqual(await game.legalMovesInBounds([0,0],bounds),[
+      {x:5,y:0,capture:false},{x:6,y:0,capture:false},{x:7,y:0,capture:true}]);
+    game.dynamic.set("3,0","pawnsB");
+    assert.deepEqual(await game.legalMovesInBounds([0,0],bounds),[],"An unseen occupied square blocks the whole visible ray");
+  }
+  const bishop=gameWith([["10,10","bishopsW"],["6,6","pawnsW"]]);
+  assert.deepEqual(await bishop.legalMovesInBounds([10,10],{minX:4,maxX:8,minY:4,maxY:8}),
+    [{x:8,y:8,capture:false},{x:7,y:7,capture:false}]);
+});
+
+test("a far offscreen ray uses a sparse prefix query instead of scanning the distance",async()=>{
+  const game=gameWith([["-1000000000,0","queensW"]]);let prefixQueries=0,lookups=0;
+  game.store.firstOccupiedOnSegment=async(from,to)=>{prefixQueries++;assert.deepEqual(to,[5,0]);return null;};
+  const original=game.store.staticPieceAt;
+  game.store.staticPieceAt=async(...point)=>{lookups++;return original(...point);};
+  assert.equal((await game.legalMovesInBounds([-1000000000,0],{minX:5,maxX:8,minY:-1,maxY:1})).length,4);
+  assert.equal(prefixQueries,1);assert.ok(lookups<10);
+});
+
+test("truncated visible geometry never invents legal moves through omitted blockers",async()=>{
+  const game=gameWith([["0,0","rooksW"],["2,0","pawnsB"]]);
+  game.store.visiblePieces=()=>({pieces:[[0,0,"rooksW"]],truncated:true});
+  const moves=await game.legalMovesInBounds([0,0],{minX:0,maxX:4,minY:0,maxY:0});
+  assert.deepEqual(moves,[{x:1,y:0,capture:false},{x:2,y:0,capture:true}]);
 });
 
 test("undo restores the sparse base-position overrides", async () => {

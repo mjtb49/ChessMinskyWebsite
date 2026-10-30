@@ -73,10 +73,12 @@ test("opening and approving an audit cannot alter the next main-line moves",asyn
   }
 });
 
-test("pairing-audit UI controls exist and notes render as text",async()=>{
-  const ui=await readFile(new URL("../dist/pairing-audit-ui.js",import.meta.url),"utf8"),html=await readFile(new URL("../dist/index.html",import.meta.url),"utf8");
-  for(const [,id] of ui.matchAll(/\$\("([^"]+)"\)/g))assert.ok(html.includes(`id="${id}"`),id);
-  assert.ok(!ui.includes("innerHTML"));assert.match(html,/Decisions and notes are audit records only/);
+test("main viewer exposes both response strategies and White deviations without the retired pairing modal",async()=>{
+  const app=await readFile(new URL("../dist/app.js",import.meta.url),"utf8"),html=await readFile(new URL("../dist/index.html",import.meta.url),"utf8");
+  assert.doesNotMatch(app,/setupPairingAuditUI|pairing-audit-ui/);assert.doesNotMatch(html,/id="pairing-|Audit defense pairings/);
+  assert.match(html,/Black response strategy under white deviations/);assert.match(html,/White response strategy under black deviations/);
+  const black=html.slice(html.indexOf('<section class="reviewed-strategy"'),html.indexOf('id="white-strategy-opponent"'));
+  assert.match(black,/href="\.\/white-deviations\.html"/);
 });
 
 test("draft notes persist independently of approvals, including changed rules and legacy exports",()=>{

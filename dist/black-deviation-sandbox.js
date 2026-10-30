@@ -1,0 +1,234 @@
+import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
+import {pieceSources} from "./cburnett-pieces.js";
+
+const key=point=>point.join(","),point=value=>value.split(",").map(Number);
+const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
+const moveText=move=>`${pieceName(move.piece)} (${move.from}) ${move.captured?"captures on":"→"} (${move.to})`;
+
+export function createSandboxWorkerClient(WorkerClass=globalThis.Worker) {
+  const worker=new WorkerClass(new URL("./black-deviation-sandbox-worker.js",import.meta.url),{type:"module"}),pending=new Map();let sequence=0;
+  worker.onmessage=({data})=>{const job=pending.get(data.id);if(!job)return;pending.delete(data.id);data.ok?job.resolve(data):job.reject(new Error(data.message));};
+  worker.onerror=event=>{for(const job of pending.values())job.reject(new Error(event.message??"The component worker stopped."));pending.clear();};
+  return {request:payload=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({...payload,id});}),
+    destroy(){worker.terminate();for(const job of pending.values())job.reject(new Error("Sandbox closed."));pending.clear();}};
+}
+
+export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true}={}) {
+  let client;
+  if(!loadInventory || !loadComponent) {
+    client=createSandboxWorkerClient();
+    loadInventory??=async()=>(await client.request({kind:"inventory"})).inventory;
+    loadComponent??=(source,arrangementId)=>client.request({kind:"component",source,arrangementId});
+  }
+  const $=id=>doc.getElementById(id),canvas=$("sandbox-board"),ctx=canvas.getContext("2d",{alpha:false}),win=doc.defaultView??globalThis;
+  const make=(tag,text="")=>{const node=doc.createElement(tag);node.textContent=text;return node;};
+  let inventory=[],session=null,metadata=null,selected=null,activeQueen=null,busy=true,request=0,disposed=false,drag=null,timer=null,replaying=false;
+  let camera={x:0,y:0,scale:24},width=800,height=600;const images=new Map();
+  const say=(text,error=false)=>{$("sandbox-status").textContent=text;$("sandbox-status").dataset.error=String(error);};
+  function stopReplay(){clearTimeout(timer);timer=null;replaying=false;$("sandbox-replay").textContent="Replay turns";}
+  function options(node,items,value) {
+    node.replaceChildren(...items.map(([label,id])=>{const item=make("option",label);item.value=id;return item;}));node.value=value??items[0]?.[1]??"";
+  }
+  function selectedFields(at) {
+    if(!at)return;$("sandbox-from-x").value=String(at[0]);$("sandbox-from-y").value=String(at[1]);
+  }
+  function setupFields() {
+    const queen=session?.queens.find(item=>item.id===$("sandbox-setup-queen").value);
+    if(queen){$("sandbox-setup-x").value=String(queen.initial[0]);$("sandbox-setup-y").value=String(queen.initial[1]);}
+  }
+  const screen=([x,y])=>[width/2+(x-camera.x)*camera.scale,height/2+(camera.y-y-1)*camera.scale];
+  const coordinate=(x,y)=>[Math.floor(camera.x+(x-width/2)/camera.scale),Math.floor(camera.y-(y-height/2)/camera.scale)];
+  function focus(at) {if(at){camera.x=at[0]+.5;camera.y=at[1]+.5;camera.scale=Math.max(18,Math.min(40,camera.scale));draw();}}
+  function fit() {
+    if(!session)return;
+    const b={...session.bounds};for(const at of session.board.keys()){const [x,y]=point(at);b.minX=Math.min(b.minX,x);b.maxX=Math.max(b.maxX,x);b.minY=Math.min(b.minY,y);b.maxY=Math.max(b.maxY,y);}
+    camera={x:(b.minX+b.maxX+1)/2,y:(b.minY+b.maxY+1)/2,scale:Math.max(.05,Math.min(40,width/(b.maxX-b.minX+7),height/(b.maxY-b.minY+7)))};draw();
+  }
+  function local() {
+    if(!session)return;
+    focus(selected??session.turns[session.cursor-1]?.black.to??session.queenPosition(activeQueen)
+      ??point([...session.board].find(([,piece])=>piece.endsWith("B"))?.[0]??"0,0"));
+  }
+  function draw() {
+    if(!ctx || disposed)return;
+    const rect=canvas.getBoundingClientRect();width=Math.max(1,rect.width||800);height=Math.max(1,rect.height||600);
+    const ratio=Math.min(win.devicePixelRatio??1,2);
+    if(canvas.width!==Math.round(width*ratio) || canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.fillStyle="#25221e";ctx.fillRect(0,0,width,height);
+    $("sandbox-stationary-legend").hidden=!session?.stationaryPawns.size;
+    if(!session){ctx.fillStyle="#d5cbb9";ctx.font="15px sans-serif";ctx.fillText(busy?"Preparing local component…":"Choose a component to begin.",24,42);return;}
+    const stationary=session.stationaryPawns;
+    const bottom=coordinate(0,height),top=coordinate(width,0),scale=camera.scale;
+    const cell=(at,color)=>{const [x,y]=screen(at);if(x+scale<0 || y+scale<0 || x>width || y>height)return;ctx.fillStyle=color;ctx.fillRect(x,y,scale+.3,scale+.3);};
+    if(scale>=4)for(let x=bottom[0];x<=top[0];x++)for(let y=bottom[1];y<=top[1];y++)cell([x,y],(x+y)%2?"#aa825c":"#ead7b4");
+    if($("sandbox-regions").checked && metadata?.regions) {
+      const regions=metadata.regions;
+      for(const [name,color] of [["interior","#e9784066"],["corridors","#3998e966"],["transit","#3bb98566"],["uncertain","#a27dd344"]]) {
+        if(regions.runs?.[name])for(const [y,minX,maxX] of regions.runs[name]) {
+          if(y<bottom[1] || y>top[1])continue;
+          const left=Math.max(minX,bottom[0]),right=Math.min(maxX,top[0]);if(left>right)continue;
+          const [x,sy]=screen([left,y]);ctx.fillStyle=color;ctx.fillRect(x,sy,(right-left+1)*scale,scale);
+        } else for(const at of regions[name]??[])cell(Array.isArray(at)?at:point(at),color);
+      }
+      for(const {x,y,direction} of regions.entryRays??[])if(x>=bottom[0] && x<=top[0]) {
+        const lo=direction>0?Math.max(bottom[1],y):bottom[1],hi=direction>0?top[1]:Math.min(top[1],y);
+        if(lo<=hi){const [sx,sy]=screen([x,hi]);ctx.fillStyle="#3998e933";ctx.fillRect(sx,sy,scale,(hi-lo+1)*scale);}
+      }
+    }
+    const b=session.bounds,[bx,by]=screen([b.minX,b.maxY]);ctx.strokeStyle="#bb8d49";ctx.lineWidth=1.5;
+    ctx.strokeRect(bx,by,(b.maxX-b.minX+1)*scale,(b.maxY-b.minY+1)*scale);
+    const turn=session.turns[session.cursor-1];
+    for(const [move,color] of [[turn?.black,"#e8a84488"],[turn?.white,"#61c9d477"]])if(move?.from)for(const at of [move.from,move.to])cell(at,color);
+    if(selected && session.board.get(key(selected))?.endsWith("B")) {
+      cell(selected,"#5eafd6aa");
+      if(scale>=5) {
+        const bounds={minX:bottom[0],maxX:top[0],minY:bottom[1],maxY:top[1]};
+        for(const to of visibleSandboxMoves(session.board,selected,bounds)) {
+          const [x,y]=screen(to);ctx.fillStyle="#164e5980";ctx.beginPath();ctx.arc(x+scale/2,y+scale/2,Math.max(2,scale*.1),0,Math.PI*2);ctx.fill();
+        }
+      }
+    }
+    if(drag?.kind==="piece"&&drag.moved&&drag.to)cell(drag.to,"#5eafd699");
+    for(const [at,piece] of session.board) {
+      const [x,y]=screen(point(at));if(x+scale<0 || y+scale<0 || x>width || y>height)continue;
+      if(stationary.has(at)){ctx.fillStyle="#f478b655";ctx.fillRect(x,y,scale,scale);}
+      const image=images.get(piece);
+      if(image?.complete && image.naturalWidth)ctx.drawImage(image,x,y,scale,scale);
+      else {ctx.fillStyle=piece.endsWith("W")?"#fff":"#111";ctx.strokeStyle=piece.endsWith("W")?"#222":"#ddd";ctx.lineWidth=1;ctx.fillRect(x+scale*.2,y+scale*.2,scale*.6,scale*.6);ctx.strokeRect(x+scale*.2,y+scale*.2,scale*.6,scale*.6);}
+      if(stationary.has(at)){ctx.strokeStyle="#f478b6";ctx.lineWidth=Math.min(3,Math.max(1,scale*.08));ctx.strokeRect(x+scale*.06,y+scale*.06,scale*.88,scale*.88);}
+    }
+    if(scale>=12)for(const queen of session.queens) {
+      const at=session.queenPosition(queen.id);if(!at)continue;
+      const [x,y]=screen(at);ctx.font=`600 ${Math.max(9,Math.min(12,scale*.28))}px sans-serif`;
+      ctx.fillStyle="#30261d";ctx.fillRect(x+scale*.6,y+scale*.66,scale*.55,scale*.4);ctx.fillStyle="#ffe2a3";ctx.fillText(queen.id,x+scale*.63,y+scale*.96);
+    }
+  }
+  function refresh() {
+    const ready=Boolean(session)&&!busy;
+    $("sandbox-component").disabled=!inventory.length;$("sandbox-arrangement").disabled=!inventory.length;
+    $("sandbox-undo").disabled=!ready || !session.canUndo;$("sandbox-redo").disabled=!ready || !session.canRedo;
+    $("sandbox-reset").disabled=!ready;$("sandbox-replay").disabled=!ready || !session.turns.length;$("sandbox-start").disabled=!ready || !session.cursor;
+    $("sandbox-move").disabled=!ready || $("sandbox-setup").checked || Boolean(session?.outcome);
+    $("sandbox-setup").disabled=!ready || !session.queens.some(queen=>!queen.resident);
+    $("sandbox-setup-form").hidden=!$("sandbox-setup").checked;
+    $("sandbox-legend").hidden=!$("sandbox-regions").checked || !metadata?.regions;
+    $("sandbox-turn").textContent=busy?"Preparing experiment":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:$("sandbox-setup").checked?"Exterior setup":"Black to move";
+    if(!session){draw();return;}
+    $("sandbox-relocation").hidden=!session.queens.length;
+    $("sandbox-relocation").textContent=session.relocationUnlocked
+      ?"Relocation is available until White's first actual response. Move a register queen between empty, unguarded exterior or entrance-ray squares; no setup toggle is needed."
+      :"Exterior relocation is locked after White's first response. Legal moves remain available; Undo that response or Reset to unlock relocation.";
+    $("sandbox-selection").textContent=selected?`${pieceName(session.board.get(key(selected)))} selected at (${selected}). Choose a destination, even after panning away.`:"Click a Black piece and its destination, or drag the piece. Drag empty board space to pan.";
+    $("sandbox-queens").replaceChildren(...session.queens.map(queen=>{
+      const at=session.queenPosition(queen.id),button=make("button",queen.id);button.type="button";
+      button.setAttribute("aria-pressed",String(activeQueen===queen.id));button.append(make("span",at?`${queen.resident?"Resident · ":""}(${at})`:"Captured"));
+      button.onclick=()=>{stopReplay();activeQueen=queen.id;if(at){selected=at;selectedFields(at);focus(at);}refresh();};return button;
+    }));
+    $("sandbox-history-count").textContent=`${session.cursor} / ${session.turns.length} turns`;
+    $("sandbox-history").replaceChildren(...(session.turns.length?session.turns.map((turn,index)=>{
+      const li=make("li"),button=make("button",`${turn.kind==="relocation"?"Relocate":"Black"} ${moveText(turn.black)}`);button.type="button";
+      button.append(make("span",turn.kind==="relocation"?"Setup relocation · White did not move":turn.outcome?turn.outcome.reason:turn.white?.from?`White ${moveText(turn.white)}`:"White passes · sandbox convention"));
+      button.setAttribute("aria-current",session.cursor===index+1?"step":"false");button.onclick=()=>seek(index+1);li.append(button);return li;
+    }):[make("li","No moves yet. Select a Black piece to begin.")]));draw();
+  }
+  function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);selected=null;refresh();local();say(cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
+  function play(from,to) {
+    stopReplay();if(busy || !session || $("sandbox-setup").checked)return {ok:false};
+    try {
+      const result=session.play(from,to);say(result.message,!result.ok);
+      if(result.ok){selected=null;refresh();}else draw();return result;
+    } catch(error){say(error.message,true);return {ok:false,message:error.message};}
+  }
+  function place(to) {
+    if(busy || !session || !$("sandbox-setup").checked)return;
+    const result=session.placeQueen($("sandbox-setup-queen").value,to);say(result.message,!result.ok);
+    if(result.ok){activeQueen=$("sandbox-setup-queen").value;selected=[...to];selectedFields(to);setupFields();refresh();}
+  }
+  function click(at) {
+    if(busy || !session)return;stopReplay();
+    if($("sandbox-setup").checked){place(at);return;}
+    const piece=session.board.get(key(at));
+    if(piece?.endsWith("B")) {
+      selected=selected && key(selected)===key(at)?null:at;selectedFields(selected);refresh();
+      say(selected?`Selected Black ${pieceName(piece)} at (${at}). Highlighted squares are legal local destinations.`:"Selection cleared.");return;
+    }
+    if(selected){$("sandbox-to-x").value=String(at[0]);$("sandbox-to-y").value=String(at[1]);play(selected,at);}
+    else say(piece?"White's pieces are controlled by the local response policy. Select a Black piece.":"Select a Black piece first.");
+  }
+  async function chooseComponent() {
+    const ticket=++request;stopReplay();busy=true;session=null;metadata=null;selected=null;$("sandbox-setup").checked=false;refresh();say("Preparing this arrangement and its local White capture policy…");
+    try {
+      const data=await loadComponent($("sandbox-component").value,$("sandbox-arrangement").value);
+      if(ticket!==request || disposed)return;
+      session=new BlackDeviationSession(data);metadata=data;busy=false;activeQueen=session.queens[0]?.id??null;
+      const exterior=session.queens.filter(queen=>!queen.resident),residents=session.queens.length-exterior.length;
+      options($("sandbox-setup-queen"),exterior.map(queen=>[queen.id,queen.id]));setupFields();
+      $("sandbox-queen-count").textContent=session.queens.length?`${session.queens.length} total: ${exterior.length} supplied outside${residents?`, ${residents} resident in the component`:""}. Select a queen to locate it.`:
+        "Transition area: no register queens are supplied. Move its local Black pieces.";
+      $("sandbox-scope").textContent=`${data.template.pieces.length.toLocaleString()} component pieces${data.arrangement.context?`, ${session.componentBoard.size.toLocaleString()} in the joined fixture`:""} · ${data.arrangement.label}`;
+      $("sandbox-context").textContent=[...(data.context?.notes??[]),...(data.arrangement.assumptions??[]),...(data.arrangement.context?.assumptions??[])].filter((text,index,all)=>all.indexOf(text)===index).join(" ");
+      $("sandbox-regions-note").textContent=[data.regions?.definition??data.regions?.caveat??"The region overlay is a geometric aid, not a proof of global reachability or of a winning strategy.",...(data.regions?.uncertainties??[])].join(" ");
+      refresh();local();say("Ready. Play any legal Black move; White plays its prescribed response or an explicit sandbox pass.");
+    } catch(error){if(ticket!==request || disposed)return;busy=false;say(`Could not prepare the component: ${error.message}`,true);refresh();}
+  }
+  function componentChanged() {
+    const entry=inventory.find(item=>item.source===$("sandbox-component").value);
+    options($("sandbox-arrangement"),(entry?.arrangements??[]).map(item=>[item.label,item.id]));return chooseComponent();
+  }
+  $("sandbox-component").onchange=componentChanged;$("sandbox-arrangement").onchange=chooseComponent;
+  $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;selected=null;if($("sandbox-setup").checked){session.reset();setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");refresh();};
+  $("sandbox-setup-queen").onchange=()=>{activeQueen=$("sandbox-setup-queen").value;setupFields();focus(session?.queenPosition(activeQueen));refresh();};
+  const numbers=ids=>ids.map(id=>$(id).value.trim()===""?NaN:Number($(id).value));
+  $("sandbox-setup-form").onsubmit=event=>{event.preventDefault();place(numbers(["sandbox-setup-x","sandbox-setup-y"]));};
+  $("sandbox-move-form").onsubmit=event=>{event.preventDefault();play(numbers(["sandbox-from-x","sandbox-from-y"]),numbers(["sandbox-to-x","sandbox-to-y"]));};
+  $("sandbox-undo").onclick=()=>{if(session?.canUndo)seek(session.cursor-1);};$("sandbox-redo").onclick=()=>{if(session?.canRedo)seek(session.cursor+1);};
+  $("sandbox-start").onclick=()=>seek(0);
+  $("sandbox-reset").onclick=()=>{stopReplay();if(!session)return;session.reset();selected=null;refresh();say("Experiment reset to this arrangement and its chosen exterior setup.");};
+  $("sandbox-replay").onclick=()=>{
+    if(replaying){stopReplay();return;}if(!session?.turns.length || busy)return;
+    session.seek(0);selected=null;replaying=true;$("sandbox-replay").textContent="Pause replay";
+    const advance=()=>{if(!replaying || !session)return;session.redo();refresh();local();say(`Replaying turn ${session.cursor} of ${session.turns.length}.`);
+      if(session.canRedo)timer=setTimeout(advance,800);else stopReplay();};advance();
+  };
+  $("sandbox-fit").onclick=fit;$("sandbox-local").onclick=local;$("sandbox-regions").onchange=refresh;
+  const zoom=(factor,px=width/2,py=height/2)=>{
+    const world=[camera.x+(px-width/2)/camera.scale,camera.y-(py-height/2)/camera.scale];
+    camera.scale=Math.min(90,Math.max(.05,camera.scale*factor));camera.x=world[0]-(px-width/2)/camera.scale;camera.y=world[1]+(py-height/2)/camera.scale;draw();
+  };
+  $("sandbox-zoom-in").onclick=()=>zoom(1.3);$("sandbox-zoom-out").onclick=()=>zoom(1/1.3);
+  canvas.addEventListener("wheel",event=>{event.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-event.deltaY*.001),event.clientX-r.left,event.clientY-r.top);},{passive:false});
+  canvas.addEventListener("pointerdown",event=>{
+    stopReplay();const r=canvas.getBoundingClientRect(),at=coordinate(event.clientX-r.left,event.clientY-r.top);
+    const piece=!busy&&!$("sandbox-setup").checked&&session?.board.get(key(at))?.endsWith("B");
+    drag={x:event.clientX,y:event.clientY,camera:{...camera},moved:false,kind:piece?"piece":"pan",from:at};
+    canvas.setPointerCapture?.(event.pointerId);
+  });
+  canvas.addEventListener("pointermove",event=>{
+    const r=canvas.getBoundingClientRect(),at=coordinate(event.clientX-r.left,event.clientY-r.top);
+    if(drag && (drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4)) {
+      drag.moved=true;
+      if(drag.kind==="piece"){selected=drag.from;selectedFields(selected);drag.to=at;}
+      else {camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
+      draw();
+    }
+    const hover=coordinate(event.clientX-r.left,event.clientY-r.top),piece=session?.board.get(key(hover));
+    $("sandbox-coordinate").textContent=`Local square (${hover})${piece?` · ${piece.endsWith("B")?"Black":"White"} ${pieceName(piece)}`:""}${session?.stationaryPawns.has(key(hover))?" · stationary; never captures":""}`;
+  });
+  canvas.addEventListener("pointerup",event=>{
+    const completed=drag;drag=null;if(!completed)return;
+    const r=canvas.getBoundingClientRect(),to=coordinate(event.clientX-r.left,event.clientY-r.top);
+    if(completed.kind==="piece"&&completed.moved)play(completed.from,to);
+    else if(!completed.moved)click(to);
+  });
+  canvas.addEventListener("pointercancel",()=>{drag=null;});
+  canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){selected=null;refresh();}});
+  win.addEventListener?.("resize",draw);
+  if(loadImages && win.Image)for(const [piece,src] of Object.entries(pieceSources)){const image=new win.Image();image.onload=draw;images.set(piece,image);image.src=src;}
+  const ready=(async()=>{try{inventory=await loadInventory();if(disposed)return;options($("sandbox-component"),inventory.map(item=>[item.source.replace(/\.txt$/,""),item.source]));await componentChanged();}
+    catch(error){if(!disposed){busy=false;say(`Sandbox unavailable: ${error.message}`,true);refresh();}}})();
+  draw();
+  return {ready,play,click,seek,fit,get session(){return session;},get busy(){return busy;},
+    destroy(){disposed=true;request++;stopReplay();client?.destroy();win.removeEventListener?.("resize",draw);}};
+}
+
+if(typeof document!=="undefined" && document.getElementById("sandbox-board"))setupBlackDeviationSandbox();

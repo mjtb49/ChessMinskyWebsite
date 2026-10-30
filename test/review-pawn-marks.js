@@ -22,7 +22,7 @@ const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json
 
 test("one board tool toggles either pawn color by identity and ignores non-pawn squares",async()=>{
   const code=await readFile(new URL("../dist/component-review-ui.js",import.meta.url),"utf8");
-  const html=await readFile(new URL("../dist/component-review.html",import.meta.url),"utf8");
+  const html=await readFile(new URL("../dist/white-deviations.html",import.meta.url),"utf8");
   assert.equal((html.match(/value="ignore-pawn"/g)??[]).length,1);
   assert.ok(!html.includes('value="ignore-black-pawn"'));
   const review=new CaptureReview("combined-tool"),changes=[],messages=[];

@@ -251,7 +251,6 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
 .strategy-preview select { width: 100%; color: var(--text); background: var(--ink); padding: .5rem; }
 .strategy-preview p { font-size: .9rem; line-height: 1.4; }
 .pairing-description { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.55 system-ui, sans-serif; }
-#pairing-notes { width: 100%; color: var(--text); background: var(--ink); padding: .5rem; }
 #pairing-rule { text-overflow: clip; }
 .strategy-alert { position: fixed; z-index: 80; top: 6rem; left: 50%; transform: translateX(-50%); width: min(34rem, calc(100% - 2rem)); padding: 1rem; border: 2px solid #ffb56b; border-radius: .7rem; background: #48291b; color: #fff3df; box-shadow: 0 6px 24px #0009; }
 .strategy-alert[hidden] { display: none; }

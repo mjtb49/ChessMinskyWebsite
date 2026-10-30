@@ -1,0 +1,64 @@
+.sandbox-page { display: grid; grid-template-columns: 22rem minmax(0,1fr); height: 100dvh; }
+.sandbox-sidebar { overflow-y: auto; padding: 1.25rem; background: var(--panel-solid); border-right: 1px solid var(--line); }
+.sandbox-sidebar nav { display: flex; justify-content: space-between; gap: .75rem; }
+.sandbox-sidebar a { color: #aed7fa; font-size: .76rem; }
+.sandbox-eyebrow { margin: 1.4rem 0 .35rem !important; color: #d7ad68 !important; font-size: .67rem !important; letter-spacing: .08em; text-transform: uppercase; }
+.sandbox-sidebar h1 { margin: .3rem 0 .7rem; font: 700 1.8rem/1.12 Georgia,serif; }
+.sandbox-sidebar p { font-size: .8rem; line-height: 1.55; color: #d7d0c4; }
+.sandbox-sidebar .sandbox-note { font-size: .74rem; color: #bcb4a7; }
+.sandbox-sidebar section, .sandbox-assumptions { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .9rem; }
+.sandbox-sidebar h2 { font-size: .88rem; margin: 0 0 .35rem; }
+.sandbox-sidebar label { display: block; font-size: .75rem; margin: .75rem 0 .3rem; }
+.sandbox-sidebar input[type="number"],.sandbox-sidebar select { width: 100%; min-width: 0; padding: .55rem; border: 1px solid #756d60; border-radius: .4rem; background: #25221e; color: var(--text); font: inherit; font-size: .78rem; }
+.sandbox-sidebar button { font-size: .76rem; }
+.sandbox-coordinate-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .6rem; margin-bottom: .65rem; }
+.sandbox-coordinate-inputs label { margin-top: .4rem; }
+.sandbox-coordinate-inputs input { margin-top: .25rem; }
+.sandbox-check { display: flex !important; align-items: center; gap: .4rem; font-size: .75rem; white-space: nowrap; }
+.sandbox-queens { display: flex; flex-wrap: wrap; gap: .35rem; }
+.sandbox-queens button { padding: .5rem; flex: 1; min-width: 5rem; text-align: left; }
+.sandbox-queens button[aria-pressed="true"] { border-color: #e7ba64; color: #ffe1a4; }
+.sandbox-queens button span { display: block; font-size: .63rem; color: #bfb6a8; margin-top: .25rem; }
+.sandbox-assumptions summary { cursor: pointer; font-size: .77rem; color: #e9c58e; }
+.sandbox-assumptions p { font-size: .73rem; }
+.sandbox-main { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; }
+.sandbox-toolbar { display: flex; flex-wrap: wrap; gap: .6rem; padding: .7rem .8rem; border-bottom: 1px solid var(--line); background: #302b25; }
+.sandbox-actions { display: flex; gap: .3rem; }
+.sandbox-toolbar button { padding: .45rem .7rem; min-height: 2.1rem; font-size: .76rem; }
+.sandbox-toolbar .sandbox-check { margin-left: auto; }
+.sandbox-status-strip { display: flex; gap: .9rem; padding: .65rem .9rem; align-items: start; background: #24221e; border-bottom: 1px solid var(--line); }
+#sandbox-turn { color: #e9c58e; white-space: nowrap; font-size: .74rem; font-weight: 700; padding-top: .12rem; }
+#sandbox-status { font-size: .77rem; line-height: 1.4; margin: 0; color: #d8d0c1; overflow-wrap: anywhere; }
+#sandbox-status[data-error="true"] { color: #ffc0ae; }
+.sandbox-board-wrap { position: relative; overflow: hidden; min-height: 0; }
+#sandbox-board { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+#sandbox-board:focus-visible { outline: 2px solid #a7ddf4; outline-offset: -3px; }
+#sandbox-coordinate,.sandbox-legend { position: absolute; background: #25221ee8; border: 1px solid #6d6252; border-radius: .35rem; pointer-events: none; font-size: .67rem; padding: .4rem .55rem; }
+#sandbox-coordinate { left: .7rem; bottom: .6rem; }
+#sandbox-coordinate { max-width: calc(50% - 1.4rem); }
+.sandbox-stationary-legend { position: absolute; right: .7rem; bottom: .6rem; max-width: calc(50% - 1.4rem); display: flex; align-items: center; gap: .4rem; padding: .4rem .55rem; border: 1px solid #f478b6; border-radius: .35rem; background: #25221ee8; font-size: .67rem; pointer-events: none; }
+.sandbox-stationary-legend[hidden] { display: none; }
+.sandbox-stationary-legend i { flex: 0 0 .65rem; height: .65rem; background: #f478b655; border: 2px solid #f478b6; }
+.sandbox-legend { top: .6rem; left: .7rem; right: .7rem; display: flex; flex-wrap: wrap; gap: .65rem; width: fit-content; max-width: calc(100% - 1.4rem); }
+.sandbox-legend[hidden] { display: none; }
+.sandbox-legend span { display: flex; align-items: center; gap: .3rem; }
+.sandbox-legend i { width: .6rem; height: .6rem; border: 1px solid #ffffff99; }
+.sandbox-interior { background: #e97840; }.sandbox-corridor { background: #3998e9; }.sandbox-transit { background: #3bb985; }
+.sandbox-history-panel { background: #302b25; max-height: 12.5rem; overflow-y: auto; padding: .65rem .9rem; border-top: 1px solid var(--line); }
+.sandbox-history-heading { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.sandbox-history-heading h2 { margin: 0 auto 0 0; font-size: .8rem; }
+#sandbox-history-count { color: #b8b0a2; font-weight: 400; margin-left: .5rem; font-size: .71rem; }
+.sandbox-history-heading button { font-size: .7rem; padding: .25rem .5rem; }
+#sandbox-history { padding-left: 1.6rem; margin: .6rem 0 0; }
+#sandbox-history li { font-size: .72rem; color: #bfb8ad; }
+#sandbox-history button { font-size: inherit; padding: .3rem .4rem; text-align: left; border-color: transparent; background: transparent; }
+#sandbox-history button[aria-current="step"] { color: #ffe0a0; border-color: #a8874c; }
+#sandbox-history button span { display: block; font-size: .66rem; color: #c1b7a5; margin-top: .15rem; }
+@media(max-width:1050px) { .sandbox-page { grid-template-columns: 19rem minmax(0,1fr); }.sandbox-sidebar { padding: 1rem; }.sandbox-toolbar .sandbox-check { margin-left: 0; } }
+@media(max-width:680px) {
+  .sandbox-page { grid-template-columns: 1fr; grid-template-rows: 62dvh 38dvh; }
+  .sandbox-main { grid-row: 1; }.sandbox-sidebar { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
+  .sandbox-toolbar { gap: .3rem; padding: .4rem; }.sandbox-toolbar button { font-size: .65rem; padding: .35rem .45rem; min-height: 1.9rem; }
+  .sandbox-status-strip { padding: .45rem .6rem; gap: .5rem; }#sandbox-status { font-size: .68rem; }
+  .sandbox-history-panel { max-height: 7rem; padding: .45rem .6rem; }.sandbox-history-heading h2 { font-size: .7rem; }
+}

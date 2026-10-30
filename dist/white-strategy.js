@@ -1,0 +1,415 @@
+// Deterministic local capture responses. This is a partial reply policy, not
+// a proof of White's eventual win or a search for a route through the machine.
+import {classifyBlackPawnObligation,gateGuardPawnRules} from "./black-deviation-obligations.js";
+import {whiteGuardianException} from "./white-guardian-exceptions.js";
+export const WHITE_CAPTURE_POLICY_VERSION = 2;
+const key = p => `${p[0]},${p[1]}`;
+const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
+const square = p => Array.isArray(p) && p.length===2 && p.every(Number.isSafeInteger);
+const within = (p,b) => p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.maxY;
+const white = p => typeof p==="string" && p.endsWith("W");
+const black = p => typeof p==="string" && p.endsWith("B");
+const allowedTargets = new Set(["queensB","rooksB","bishopsB","pawnsB","kingsB"]);
+const priorities = ["queensW","pawnsW","rooksW","bishopsW","knightsW","kingsW"];
+const axes = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const steps = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+const shortSteps = piece => piece==="pawnsW"?[[-1,1],[1,1]]:piece==="knightsW"?steps:piece==="kingsW"?axes:null;
+const stop = reason => ({ok:false,reason});
+
+function normalized(template) {
+  if (!Number.isSafeInteger(template?.width) || !Number.isSafeInteger(template?.height)
+    || template.width<1 || template.height<1 || !Array.isArray(template.pieces))
+    throw new Error("A White capture policy needs a finite component template.");
+  const pieces=template.pieces.map(([x,y,piece])=>{
+    if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || typeof piece!=="string")
+      throw new Error("Invalid component piece in White capture policy.");
+    return [x,y,piece];
+  }).sort((a,b)=>a[1]-b[1] || a[0]-b[0] || a[2].localeCompare(b[2]));
+  return {source:template.source??"",width:template.width,height:template.height,pieces};
+}
+
+// A deterministic geometry identifier, not an approval or security signature.
+export function whiteGeometryFingerprint(template) {
+  const text=JSON.stringify(normalized(template));
+  let first=0x811c9dc5,second=0x9e3779b9;
+  for(let i=0;i<text.length;i++) {
+    const c=text.charCodeAt(i);
+    first=Math.imul(first^c,0x01000193);
+    second=Math.imul(second^c,0x85ebca6b);
+  }
+  // Geometry identity is independent of the response-rule version. Authored
+  // gate-guard obligations remain bound to exactly these unchanged pieces.
+  return `white-v1:${text.length}:${(first>>>0).toString(16).padStart(8,"0")}${(second>>>0).toString(16).padStart(8,"0")}`;
+}
+
+export function compileWhiteCapturePolicy(template) {
+  const geometry=normalized(template),{width,height,source}=geometry;
+  const bounds={minX:-1,minY:-1,maxX:width,maxY:height};
+  // This template contains the mobile state queen; it is not a wall guardian.
+  const excluded=new Set((template.stateQueenOrigins??[]).filter(square).map(key));
+  const roles={queensW:"wall-queen-guardian",pawnsW:"pawn-capture-guardian",rooksW:"rank-file-guardian",
+    bishopsW:"diagonal-guardian",knightsW:"knight-guardian",kingsW:"adjacent-square-guardian"};
+  const rules={queensW:"queen-rays",pawnsW:"white-pawn-diagonals",rooksW:"orthogonal-rays",
+    bishopsW:"diagonal-rays",knightsW:"knight-jumps",kingsW:"adjacent-squares"};
+  const actors=geometry.pieces.filter(([, ,p])=>white(p))
+    .map(([x,y,piece])=>{
+      const exception=whiteGuardianException(source,[x,y],piece),stateQueen=excluded.has(`${x},${y}`);
+      return {origin:[x,y],piece,enabled:!exception&&!stateQueen,
+        role:exception?.role??(stateQueen?"state-queen":roles[piece]),captureRule:rules[piece],
+        ...(exception?{exceptionId:exception.id,restriction:exception.restriction,reason:exception.reason}:{})};
+    })
+    .sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)
+      || a.origin[1]-b.origin[1] || a.origin[0]-b.origin[0]);
+  return {schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:whiteGeometryFingerprint(geometry),
+    source,bounds,actors,kingOrigins:geometry.pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2)),
+    stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
+    rules:"identity-tracked-guardian-capture-rays/v2",coverage:{maxVacatedWhiteBlockers:null,
+      displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
+}
+
+const roleIndexes=new WeakMap(),compiledRoles=new WeakMap();
+function roleIndex(policy) {
+  let index=roleIndexes.get(policy);if(index)return index;
+  index={origins:new Map(),identities:new Map(),lines:new Map(),jumps:new Map()};
+  const add=(map,k,id)=>{const list=map.get(k)??[];list.push(id);map.set(k,list);};
+  for(const [id,actor] of policy.actors.entries()) {
+    index.identities.set(key(actor.origin),id);
+    if(!actor.enabled)continue;
+    const [x,y]=actor.origin;index.origins.set(key(actor.origin),id);
+    if(["queensW","rooksW"].includes(actor.piece)){add(index.lines,`r${y}`,id);add(index.lines,`c${x}`,id);}
+    if(["queensW","bishopsW"].includes(actor.piece)){add(index.lines,`d${x-y}`,id);add(index.lines,`a${x+y}`,id);}
+    for(const [dx,dy] of shortSteps(actor.piece)??[])add(index.jumps,key([x+dx,y+dy]),id);
+  }
+  roleIndexes.set(policy,index);return index;
+}
+
+// Only touched actors need an override. Identity follows the mover, never a
+// same-kind replacement on its old square. Disabled actors are tracked too so
+// an authored stationary restriction survives any manually played movement.
+function guardianState(policy,history) {
+  const index=roleIndex(policy),changed=new Map(),movedAt=new Map();
+  const at=point=>{
+    const k=key(point),moved=movedAt.get(k);if(moved!==undefined)return moved;
+    const original=index.identities.get(k);return original!==undefined&&!changed.has(original)?original:undefined;
+  };
+  const remove=id=>{
+    const previous=changed.has(id)?changed.get(id):policy.actors[id].origin;
+    if(previous)movedAt.delete(key(previous));changed.set(id,null);
+  };
+  for(const move of history) {
+    if(!square(move.from)||!square(move.to))continue;
+    const actor=at(move.from),victim=at(move.to);
+    if(victim!==undefined&&victim!==actor)remove(victim);
+    if(actor===undefined)continue;
+    remove(actor);
+    if(move.piece!==policy.actors[actor].piece)continue;
+    changed.set(actor,move.to);movedAt.set(key(move.to),actor);
+  }
+  const position=id=>changed.has(id)?changed.get(id):policy.actors[id].origin;
+  return {changed,at,position};
+}
+
+export function whiteGuardianPositions(policy,{history=[]}={}) {
+  const state=guardianState(policy,history);
+  return policy.actors.map((_,id)=>{const at=state.position(id);return at?[...at]:null;});
+}
+
+// Finite inspector drawings only: bounds never restrict actual captures.
+// Potential guard squares have a compact algebraic definition. With a board,
+// stop rays at the first blocker, including that square: a friendly piece there
+// is defended against capture, not a legal White capture target itself.
+export function whiteGuardianSquares(policy,actorIndex,{board=null,history=[]}={}) {
+  const actor=policy.actors[actorIndex];if(!actor?.enabled)return [];
+  const at=guardianState(policy,history).position(actorIndex);if(!at)return [];
+  const [x,y]=at,result=[];
+  const offsets=actor.piece==="pawnsW"?[[-1,1],[1,1]]:actor.piece==="knightsW"?steps:null;
+  if(offsets)return offsets.map(([dx,dy])=>[x+dx,y+dy]).filter(p=>within(p,policy.bounds));
+  const directions=actor.piece==="rooksW"?axes.slice(0,4):actor.piece==="bishopsW"?axes.slice(4):axes;
+  for(const [dx,dy] of directions)for(let n=1;;n++) {
+    const to=[x+n*dx,y+n*dy];if(!within(to,policy.bounds))break;
+    result.push(to);if(actor.piece==="kingsW" || board?.has(key(to)))break;
+  }
+  return result;
+}
+
+// No strategy search occurs here: candidate priority is fixed at compilation.
+// The board-aware form visits only the nearest occupants of eight rays and the
+// eight knight origins, so lookup never expands a square-by-guardian matrix.
+export function whiteCaptureCandidates(policy,to,{board=null,history=[],state=guardianState(policy,history)}={}) {
+  if(!square(to))return [];
+  const index=roleIndex(policy),found=new Set(),add=at=>{
+    const id=state.at(at);if(id!==undefined&&policy.actors[id].enabled)found.add(id);
+  };
+  if(board) {
+    const bounds={minX:Math.min(to[0],policy.bounds.minX),maxX:Math.max(to[0],policy.bounds.maxX),
+      minY:Math.min(to[1],policy.bounds.minY),maxY:Math.max(to[1],policy.bounds.maxY)};
+    for(const point of state.changed.values())if(point){bounds.minX=Math.min(bounds.minX,point[0]);bounds.maxX=Math.max(bounds.maxX,point[0]);
+      bounds.minY=Math.min(bounds.minY,point[1]);bounds.maxY=Math.max(bounds.maxY,point[1]);}
+    if(Math.max(bounds.maxX-bounds.minX,bounds.maxY-bounds.minY)>4096) {
+      // Far exterior targets must not require walking millions of empty squares.
+      const nearest=new Map();
+      for(const [atKey] of board) {
+        const at=atKey.split(",").map(Number),dx=at[0]-to[0],dy=at[1]-to[1],distance=Math.max(Math.abs(dx),Math.abs(dy));
+        if(!distance || (dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy)))continue;
+        const direction=`${Math.sign(dx)},${Math.sign(dy)}`;
+        if(!nearest.has(direction)||nearest.get(direction).distance>distance)nearest.set(direction,{at,distance});
+      }
+      for(const {at} of nearest.values())add(at);
+    } else for(const [dx,dy] of axes)for(let n=1;;n++) {
+      const at=[to[0]+dx*n,to[1]+dy*n];if(!within(at,bounds))break;
+      if(board.has(key(at))){add(at);break;}
+    }
+    for(const [dx,dy] of steps)add([to[0]+dx,to[1]+dy]);
+  } else {
+    for(const line of [`r${to[1]}`,`c${to[0]}`,`d${to[0]-to[1]}`,`a${to[0]+to[1]}`])for(const id of index.lines.get(line)??[])if(!state.changed.has(id))found.add(id);
+    for(const id of index.jumps.get(key(to))??[])if(!state.changed.has(id))found.add(id);
+    for(const [id,at] of state.changed)if(at&&policy.actors[id].enabled)found.add(id);
+  }
+  return [...found].filter(id=>{
+    const {piece}=policy.actors[id],origin=state.position(id);if(!origin)return false;
+    const dx=to[0]-origin[0],dy=to[1]-origin[1],ax=Math.abs(dx),ay=Math.abs(dy);
+    if(!ax&&!ay)return false;
+    if(piece==="pawnsW")return ax===1&&dy===1;
+    if(piece==="knightsW")return ax*ay===2;
+    if(piece==="kingsW")return Math.max(ax,ay)===1;
+    return piece==="rooksW"?(dx===0||dy===0):piece==="bishopsW"?ax===ay:(dx===0||dy===0||ax===ay);
+  }).sort((a,b)=>a-b);
+}
+
+function originalActorAt(origin,piece,history) {
+  let at=origin;
+  for(const move of history) {
+    if(same(move.from,at))at=move.piece===piece?move.to:null;
+    else if(same(move.to,at) && move.captured)at=null;
+    if(!at)break;
+  }
+  return at;
+}
+
+function originalOriginAt(current,piece,history) {
+  let at=current;
+  for(let i=history.length-1;i>=0;i--) {
+    const move=history[i];
+    if(same(move.to,at)) {
+      if(move.piece!==piece||move.deploy||!square(move.from))return null;
+      at=move.from;
+    } else if(same(move.from,at))return null;
+  }
+  return at;
+}
+
+function legalCapture(board,from,to,piece) {
+  if(!black(board.get(key(to))) || same(from,to))return false;
+  const dx=to[0]-from[0],dy=to[1]-from[1],ax=Math.abs(dx),ay=Math.abs(dy);
+  if(piece==="pawnsW")return ax===1 && dy===1;
+  if(piece==="knightsW")return (ax===1 && ay===2)||(ax===2 && ay===1);
+  if(piece==="kingsW")return Math.max(ax,ay)===1;
+  const diagonal=ax===ay && ax>0,straight=(dx===0)!==(dy===0);
+  if(piece==="bishopsW"?!diagonal:piece==="rooksW"?!straight:piece==="queensW"?!(diagonal||straight):true)return false;
+  const distance=Math.max(ax,ay);
+  if(distance>4096) {
+    for(const [atKey] of board) {
+      const [x,y]=atKey.split(",").map(Number),vx=x-from[0],vy=y-from[1],n=Math.max(Math.abs(vx),Math.abs(vy));
+      if(n>0&&n<distance&&vx===n*Math.sign(dx)&&vy===n*Math.sign(dy))return false;
+    }
+  } else for(let n=1;n<distance;n++)if(board.has(key([from[0]+n*Math.sign(dx),from[1]+n*Math.sign(dy)])))return false;
+  return true;
+}
+
+// Offline callers must supply the full local move history when the fixture
+// has changed. An empty history denotes an untouched set of original actors.
+export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null}={}) {
+  if(policy?.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)return stop("Unsupported White capture policy version.");
+  if(!lastMove || !black(lastMove.piece) || !square(lastMove.to))return stop("A recorded Black move is required.");
+  const kings=kingSquares??(policy.kingOrigins??[]).map(origin=>originalActorAt(origin,"kingsB",history));
+  const targets=kings.filter(p=>square(p) && board.get(key(p))==="kingsB")
+    .map(p=>[...p]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+  if(allowedTargets.has(lastMove.piece) && board.get(key(lastMove.to))===lastMove.piece && !targets.some(p=>same(p,lastMove.to)))targets.push(lastMove.to);
+  const excluded=new Set(excludedOrigins.map(key)),state=guardianState(policy,history);
+  let haltContinuation=null;
+  // The state queen is not a wall guardian. It has the separate terminal
+  // obligation from the manuscript: capture the king, or after Qxm17 play
+  // Qn16 (local 24,16 -> 25,15) before the viewer's final king capture.
+  for(const origin of policy.stateQueenOrigins??[]) {
+    const from=originalActorAt(origin,"queensW",history);
+    if(!from||board.get(key(from))!=="queensW")continue;
+    for(const to of targets.filter(to=>board.get(key(to))==="kingsB"))if(legalCapture(board,from,to,"queensW"))
+      return {ok:true,from:[...from],to:[...to],piece:"queensW",captured:"kingsB",actorOrigin:[...origin],
+        role:"state-queen-king-capture",reason:"Capture Black's king with the tracked state queen."};
+    if(policy.source==="State Caps/HALT State Top.txt"&&same(from,[24,16])&&kings.some(p=>square(p)&&board.get(key(p))==="kingsB")&&!board.has("25,15"))
+      haltContinuation={ok:true,from:[...from],to:[25,15],piece:"queensW",captured:null,actorOrigin:[...origin],
+        role:"halt-continuation",reason:"After capturing the HALT entrance pawn, play the manuscript's Qn16 threat (local 25,15); the viewer then continues to king capture."};
+  }
+  for(const to of targets) {
+    if(board.get(key(to))!=="kingsB"&&haltContinuation)return haltContinuation;
+    for(const actorIndex of whiteCaptureCandidates(policy,to,{board,state})) {
+      const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
+      const from=state.position(actorIndex);
+      if(!from || board.get(key(from))!==actor.piece || !legalCapture(board,from,to,actor.piece))continue;
+      return {ok:true,from:[...from],to:[...to],piece:actor.piece,captured:board.get(key(to)),
+        actorOrigin:[...actor.origin],actorIndex,reason:board.get(key(to))==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."};
+    }
+  }
+  if(haltContinuation)return haltContinuation;
+  return stop("No surviving prescribed White guardian can capture; further winning continuations are unsupported.");
+}
+
+export class WhiteStrategy {
+  constructor(store,policies=null) {
+    this.store=store;this.suppliedPolicies=policies;this.policyIndex=null;this.fingerprints=new WeakMap();
+    this.proposals=new WeakSet();
+  }
+  async preparePolicies() {
+    if(this.policyIndex)return;
+    const bundle=this.suppliedPolicies;
+    if(bundle===null){this.policyIndex=new Map();return;}
+    if(!Array.isArray(bundle) && bundle.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)
+      throw new Error("Unsupported White capture policy bundle version.");
+    this.policyIndex=new Map((Array.isArray(bundle)?bundle:bundle.policies).map(policy=>[policy.geometryFingerprint,policy]));
+  }
+  async policyFor(template) {
+    if(this.suppliedPolicies===null) {
+      if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
+      return compiledRoles.get(template);
+    }
+    if(!this.fingerprints.has(template))this.fingerprints.set(template,whiteGeometryFingerprint(template));
+    const policy=this.policyIndex.get(this.fingerprints.get(template));
+    return policy?.schemaVersion===WHITE_CAPTURE_POLICY_VERSION?policy:null;
+  }
+  async propose(game,{isCurrent=()=>true}={}) {
+    const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version && game.store===this.store;
+    const stamped=result=>{
+      const proposal={...result,version};
+      if(proposal.ok) {
+        for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
+        Object.freeze(proposal);this.proposals.add(proposal);
+      }
+      return proposal;
+    };
+    if(!current())return stamped(stop("Position changed."));
+    if(game.turn!=="W" || game.outcome)return stamped(stop("White must be to move in an unfinished game."));
+    const last=game.history.at(-1);
+    if(!last || !black(last.piece))return stamped(stop("A recorded Black move is required."));
+    const kingTargets=[];
+    for(const start of game.store.manifest.kings?.black??[]) {
+      const at=originalActorAt(start,"kingsB",game.history);
+      if(at && await game.pieceAt(...at)==="kingsB")kingTargets.push(at);
+    }
+    // Fixed terminal rule: the tracked state queen may take the king. This
+    // does not authorize state-queen sacrifices or plan a winning route.
+    const stateStart=game.store.manifest.markers?.whiteQueenStart;
+    const stateQueen=stateStart && originalActorAt(stateStart,"queensW",game.history);
+    if(stateQueen && await game.pieceAt(...stateQueen)==="queensW")for(const to of kingTargets) {
+      if(await game.validatePattern("queensW",stateQueen,to,"kingsB") && current())
+        return stamped({ok:true,from:[...stateQueen],to:[...to],piece:"queensW",captured:"kingsB",actorOrigin:[...stateStart],role:"state-queen-king-capture",reason:"Capture Black's king with the tracked state queen."});
+    }
+    let haltContinuation=null,deferredObligation=null;
+    if(stateQueen&&kingTargets.length&&await game.pieceAt(...stateQueen)==="queensW") {
+      const parts=await game.store.componentsFor({minX:stateQueen[0],maxX:stateQueen[0],minY:stateQueen[1],maxY:stateQueen[1]});
+      for(const part of parts)if(game.store.templates[part[1]].source==="State Caps/HALT State Top.txt"&&same(stateQueen,[part[2]+24,part[3]+16])) {
+        const to=[part[2]+25,part[3]+15];
+        if(await game.pieceAt(...to)===null&&await game.validatePattern("queensW",stateQueen,to,null)&&current())
+          haltContinuation={ok:true,from:[...stateQueen],to,piece:"queensW",captured:null,actorOrigin:[...stateStart],component:[...part],
+            role:"halt-continuation",reason:"Continue the HALT state queen to the manuscript's Qn16 threat; the viewer then plays through to king capture."};
+      }
+    }
+    if(last.piece==="pawnsB" && !last.captured && await game.pieceAt(...last.to)==="pawnsB") {
+      const parts=await game.store.componentsFor({minX:last.from[0],maxX:last.from[0],minY:last.from[1],maxY:last.from[1]});
+      for(const part of parts) {
+        const template=game.store.templates[part[1]],local=p=>p?.map((n,i)=>n-part[i+2]);
+        const move={...last,from:local(last.from),to:local(last.to)};
+        if(!gateGuardPawnRules(template).some(rule=>same(rule.from,move.from)&&same(rule.to,move.to)))continue;
+        const board=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+        const bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
+        for(const square of game.removed) {
+          const point=local(square.split(",").map(Number));if(within(point,bounds))board.delete(key(point));
+        }
+        for(const [square,piece] of game.dynamic) {
+          const point=local(square.split(",").map(Number));if(within(point,bounds))board.set(key(point),piece);
+        }
+        board.set(key(move.from),move.piece);board.delete(key(move.to));
+        const obligation=classifyBlackPawnObligation(template,move,{boardBefore:board,
+          history:game.history.slice(0,-1).map(m=>({...m,from:local(m.from),to:local(m.to)})),
+          stateQueenSquares:stateStart?[local(stateStart)]:[]});
+        if(!current())return stamped(stop("Position changed."));
+        if(obligation)deferredObligation={ok:false,deferred:true,reason:obligation.reason,obligation};
+      }
+    }
+    try {await this.preparePolicies();}catch(error){return stamped(stop(error.message));}
+    if(!current())return stamped(stop("Position changed."));
+    const targets=[...kingTargets];
+    if(allowedTargets.has(last.piece) && await game.pieceAt(...last.to)===last.piece && !targets.some(p=>same(p,last.to)))targets.push(last.to);
+    const excluded=[stateStart,game.store.manifest.markers?.clockPawnStart].filter(Boolean);
+    let missingPolicy=false;
+    for(const to of targets) {
+      if(!current())return stamped(stop("Position changed."));
+      if(await game.pieceAt(...to)!=="kingsB") {
+        if(!current())return stamped(stop("Position changed."));
+        if(haltContinuation)return stamped(haltContinuation);
+        if(deferredObligation)return stamped(deferredObligation);
+      }
+      const nearby=new Set();
+      for(const ray of await game.slidingRayLimits(to,"queensB"))if(ray.capture && Number.isFinite(ray.distance))
+        nearby.add(key([to[0]+ray.dx*ray.distance,to[1]+ray.dy*ray.distance]));
+      for(const [dx,dy] of steps) {
+        const at=[to[0]+dx,to[1]+dy];if(await game.pieceAt(...at)==="knightsW")nearby.add(key(at));
+      }
+      // A guardian can have left its template. Trace the actual nearby piece
+      // back to its origin to recover its role, identity and authored exception.
+      const nearbyByOrigin=new Map();
+      for(const atKey of nearby) {
+        const at=atKey.split(",").map(Number),piece=await game.pieceAt(...at);
+        if(!white(piece))continue;
+        const origin=originalOriginAt(at,piece,game.history);
+        if(origin)nearbyByOrigin.set(key(origin),at);
+      }
+      const groups=await Promise.all([...nearbyByOrigin.keys()].map(async atKey=>{
+        const [x,y]=atKey.split(",").map(Number);
+        return (await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y})).filter(part=>{
+          const t=game.store.templates[part[1]];
+          return x>=part[2]&&x<part[2]+t.width&&y>=part[3]&&y<part[3]+t.height;
+        });
+      }));
+      const parts=[...new Map(groups.flat().map(part=>[part.join(","),part])).values()]
+        .sort((a,b)=>a[1]-b[1] || a[3]-b[3] || a[2]-b[2]);
+      const considered=new Set(),candidates=[];
+      for(const part of parts) {
+        let policy;
+        try {policy=await this.policyFor(game.store.templates[part[1]]);}catch(error){return stamped(stop(error.message));}
+        if(!current())return stamped(stop("Position changed."));
+        if(!policy){missingPolicy=true;continue;}
+        for(const [actorIndex,actor] of policy.actors.entries()) {
+          if(!actor.enabled)continue;
+          const origin=[actor.origin[0]+part[2],actor.origin[1]+part[3]],from=nearbyByOrigin.get(key(origin));
+          if(!from || considered.has(key(origin)))continue;considered.add(key(origin));
+          if(excluded.some(start=>same(start,origin)) || !same(originalActorAt(origin,actor.piece,game.history),from)
+            || await game.pieceAt(...from)!==actor.piece)continue;
+          candidates.push({from,origin,actorIndex,actor,policy,part});
+        }
+      }
+      candidates.sort((a,b)=>priorities.indexOf(a.actor.piece)-priorities.indexOf(b.actor.piece)||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
+      const captured=await game.pieceAt(...to);
+      for(const {from,origin,actorIndex,actor,policy,part} of candidates) {
+        if(!allowedTargets.has(captured) || !await game.validatePattern(actor.piece,from,to,captured))continue;
+        if(!current())return stamped(stop("Position changed."));
+        return stamped({ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
+          geometryFingerprint:policy.geometryFingerprint,component:[...part],
+          reason:captured==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."});
+      }
+    }
+    if(!current())return stamped(stop("Position changed."));
+    if(haltContinuation)return stamped(haltContinuation);
+    if(deferredObligation)return stamped(deferredObligation);
+    return stamped(stop(missingPolicy?"This component geometry has no precomputed White capture policy."
+      :"No surviving prescribed White guardian can capture; further winning continuations are unsupported."));
+  }
+  async play(game,proposal,{isCurrent=()=>true}={}) {
+    if(!proposal?.ok || !this.proposals.has(proposal) || !isCurrent() || game.store!==this.store
+      || proposal.version!==game.positionVersion || game.turn!=="W" || game.outcome)
+      return {ok:false,message:"White response is stale, cancelled, or unsupported."};
+    this.proposals.delete(proposal);
+    if(await game.pieceAt(...proposal.from)!==proposal.piece || await game.pieceAt(...proposal.to)!==proposal.captured)
+      return {ok:false,message:"The prescribed White capture is no longer available."};
+    return game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
+  }
+}

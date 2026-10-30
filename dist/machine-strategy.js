@@ -230,28 +230,34 @@ function liveWhiteRouteLocks(route,queen,templates) {
   return matches.length===1 ? choice.branches[matches[0][0]] : route.locks;
 }
 
-function gateRestorationReady(game,rule) {
-  const name=rule.instance.line.restoreAfterPass?.[rule.edge.actor];
-  if(!name || !same(rule.to,rule.instance.square(name)))return true;
-  const blocking=rule.instance.square(name);
-  let bishop=rule.start,queen=game.store.manifest.markers.whiteQueenStart,awaiting=false;
-  // A previous visit cannot authorize this opening's restoration. Replaying
-  // the real actors also makes passage evidence follow Undo and captures.
+function gateRestorationReady(game,{start,to:blocking,cue}) {
+  if(!cue || same(cue,blocking))return false;
+  const direction=cue.map((n,i)=>Math.sign(n-blocking[i]));
+  const length=Math.max(...cue.map((n,i)=>Math.abs(n-blocking[i])));
+  if(!cue.every((n,i)=>n-blocking[i]===direction[i]*length))return false;
+  const axis=direction.findIndex(n=>n!==0);
+  const distance=p=>(p[axis]-blocking[axis])/direction[axis];
+  const along=p=>p.every((n,i)=>n-blocking[i]===direction[i]*distance(p));
+  let bishop=start,queen=game.store.manifest.markers.whiteQueenStart,passed=false;
+  // Restoration on a free tempo is justified only after this opening's
+  // forward passage through the bishop's return square. Entrance-pipe moves,
+  // stops on that square, and moves on its near side instead give Black time
+  // to close the next lock. The authored return cue supplies the orientation;
+  // the same test covers horizontal, vertical and diagonal gates.
   for(const move of game.history) {
     if(move.piece==="bishopsB" && same(move.from,bishop)) {
-      if(same(move.from,blocking))awaiting=true;
-      if(same(move.to,blocking))awaiting=false;
+      if(same(move.from,blocking) || same(move.to,blocking))passed=false;
       bishop=move.to;
-    } else if(move.captured && same(move.to,bishop))bishop=null;
+    } else if(move.captured && same(move.to,bishop)){bishop=null;passed=false;}
     if(move.piece==="queensW" && same(move.from,queen)) {
-      // The first WHITE entrance gate blocks its vertical, upward passage.
-      // Stopping below or on the blocking square has not passed the gate.
-      if(queen[0]===blocking[0] && move.to[0]===blocking[0]
-        && queen[1]<=blocking[1] && move.to[1]>blocking[1])awaiting=false;
+      if(bishop && !same(bishop,blocking) && along(queen) && along(move.to)) {
+        if(distance(queen)<=0 && distance(move.to)>0)passed=true;
+        else if(distance(queen)>=0 && distance(move.to)<0)passed=false;
+      }
       queen=move.to;
     } else if(move.captured && same(move.to,queen))queen=null;
   }
-  return !awaiting;
+  return passed;
 }
 
 function classifyLocal(args,isCurrent) {
@@ -988,9 +994,9 @@ export class ReviewedBlackOpponent {
         const origin=part.slice(1,3),isStart=source.endsWith("Gate-START.txt");
         // Upper/lower are gates. The right bishop is the alternating fork
         // defender, not a gate to restore opportunistically.
-        for(const [open,closed,startsOpen] of [[[8,22],[12,26],isStart],[[14,10],[10,14],false]]) {
+        for(const [open,closed,cue,startsOpen] of [[[8,22],[12,26],[22,26],isStart],[[14,10],[10,14],[4,14],false]]) {
           const from=shift(open,origin),to=shift(closed,origin);
-          const rule={from,to,start:startsOpen?from:to,actor:{piece:"bishopsB"}};
+          const rule={from,to,cue:shift(cue,origin),start:startsOpen?from:to,actor:{piece:"bishopsB"}};
           byOpen.set(key(from),rule);if(startsOpen)initial.push(rule);
         }
       }
@@ -1002,6 +1008,7 @@ export class ReviewedBlackOpponent {
     for(const [square,piece] of game.dynamic)if(piece==="bishopsB" && byOpen.has(square))candidates.add(byOpen.get(square));
     for(const rule of candidates) {
       if(!isCurrent())return stop("Position changed.");
+      if(!gateRestorationReady(game,rule))continue;
       if(!same(trackedActor(rule,game),rule.from) || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;
       const probe=cloneGame(game,{rays:true});
       if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe))continue;
@@ -1013,14 +1020,15 @@ export class ReviewedBlackOpponent {
   async prescribedDefense(game,playback,queen,isCurrent) {
     if(!queen)return null;
     this.defensePlayback=playback;
-    const rules=applicableDefenseRules(playback,game).filter(rule=>gateRestorationReady(game,rule)),targets=[];
+    const rules=applicableDefenseRules(playback,game),targets=[];
     this.defenseRules=mainLineDefenseRules(playback);
     for(const target of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
     const bishops=await bishopThreatRules(game,rules,queen,targets);
     const registers=await registerThreatRules(game,rules,queen,this.leaks??=leakSquares(game.store));
-    // Restore an ordinary gate before taking an otherwise free tempo. Unlike
-    // a lock, its bishop may have to reopen in response to a later threat.
-    // Never spend a required preparatory register tempo on this tidying move.
+    // Once White has crossed the return square, restore an ordinary gate
+    // before taking an otherwise free tempo. An unpassed opening must instead
+    // cost White the next lock. Actual pawn threats below remain reactive;
+    // never spend a required register-preparation tempo on restoration.
     if(!registers.length) {
       const fiftyGate=await this.closeFiftyGate(game,isCurrent);if(fiftyGate)return fiftyGate;
       const seen=new Set();
@@ -1028,6 +1036,7 @@ export class ReviewedBlackOpponent {
         if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start))continue;
         const from=trackedActor(rule,game),to=rule.start,signature=JSON.stringify([from,to]);
         if(!from || same(from,to) || seen.has(signature))continue;seen.add(signature);
+        if(!gateRestorationReady(game,rule))continue;
         if(!rules.some(r=>same(r.start,rule.start) && same(r.to,from)))continue;
         if(await game.pieceAt(...from)!=="bishopsB" || await game.pieceAt(...to))continue;
         const probe=cloneGame(game,{rays:true});
@@ -1342,10 +1351,11 @@ export class ReviewedBlackOpponent {
     if(defense)return stamped(defense);
     return stamped(await this.safeWait(game,playback));
   }
-  async play(game,proposal) {
+  async play(game,proposal,{isCurrent=()=>true}={}) {
+    if(!isCurrent())return {ok:false,cancelled:true,message:"Opponent response cancelled."};
     if(!proposal.ok || proposal.version!==game.positionVersion || game.turn!=="B" || (this.strategy.store && game.store!==this.strategy.store)) return {ok:false,message:"Opponent proposal is stale or unsupported."};
     // Ignore the main-line legality toggle: opponent moves are always checked.
-    const result=await game.move(proposal.from,proposal.to);
+    const result=await game.move(proposal.from,proposal.to,{isCurrent});
     if(result.ok) {
       const move=game.history.at(-1);
       this.playedMoves.add(move);

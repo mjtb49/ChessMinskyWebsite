@@ -154,11 +154,11 @@ test("malformed imports are atomic and storage failures retain exportable decisi
 });
 
 test("the review entry point is separate and every UI selector has an HTML element", async () => {
-  const html = await readFile(new URL("../dist/component-review.html", import.meta.url), "utf8");
+  const html = await readFile(new URL("../dist/white-deviations.html", import.meta.url), "utf8");
   const ui = await readFile(new URL("../dist/component-review-ui.js", import.meta.url), "utf8");
   const index = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
   for (const [, id] of ui.matchAll(/\$\("([a-z-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), id);
-  assert.match(index, /href="\.\/component-review.html" target="_blank" rel="noopener"/);
+  assert.match(index, /href="\.\/white-deviations.html" target="_blank" rel="noopener"/);
   assert.match(html, /No automatic opponent/);
   assert.doesNotMatch(ui, /localStorage\.clear|REVIEW.*opponent/);
 });

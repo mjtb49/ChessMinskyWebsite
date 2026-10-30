@@ -22,7 +22,7 @@ test("legacy gate annotations stay archived instead of translating onto redesign
   assert.equal(restored.marks.get("132,29"),"safe"); assert.equal(restored.marks.size,1);
 });
 test("review UI has no special combined-fixture entry or policy button",async()=>{
-  const html=await readFile(new URL("../dist/component-review.html",import.meta.url),"utf8");
+  const html=await readFile(new URL("../dist/white-deviations.html",import.meta.url),"utf8");
   const js=await readFile(new URL("../dist/component-review-ui.js",import.meta.url),"utf8");
   assert.doesNotMatch(html,/reviewed-gate|strategy-response|Reviewed downward gate \+ lock/);
   assert.doesNotMatch(js,/createReviewCatalogue|proposeGateResponse|reviewed-gate/);

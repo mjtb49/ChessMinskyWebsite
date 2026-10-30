@@ -3,14 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Component strategy review · Minsky chess</title>
+    <title>White deviations · Minsky chess</title>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./component-review.css" />
   </head>
   <body class="review-page">
     <aside class="review-sidebar">
-      <header><a href="./">← Machine viewer</a><small>Developer inspection · isolated sandbox</small><h1>Component strategy review</h1></header>
-      <p id="review-context">Choose a component and local arrangement. Click a square to inspect its automatic refutation. Use Next unapproved scenario to resume your review.</p>
+      <header><a href="./">← Machine viewer</a><small>Developer inspection · isolated sandbox</small><h1>White deviations</h1></header>
+      <p id="review-context">Review White deviations and Black's responses. Choose a component and local arrangement, then click a square to inspect its automatic refutation. Use Next unapproved scenario to resume your review.</p>
+      <p class="review-note"><a href="./black-intrusion-review.html">Review Black intrusions and White captures →</a></p>
       <p class="review-note">The completed redesign approvals are included. Existing browser-local reviews take precedence; editing assumptions or changing geometry can require reapproval. Earlier reviews remain archived, not erased. Export all reviews to preserve your current work and the old evidence.</p>
       <p id="review-progress" role="status">Counting unique arrangements…</p>
       <pre id="review-blocked" class="pairing-description" role="status" hidden></pre>
@@ -104,7 +105,7 @@
       <details><summary>Audit coverage</summary><p>This pass includes every loaded construction component, its complete piece arrangement, the redesigned transition entrances, and through-routes. Individual one-piece generator atoms are reviewed in their assembled components and pipes, not as artificial isolated puzzles. JZDEC and Black input support conditional named off-screen guards. The horizontal connector includes finite neighboring context; its cut outer boundary is not a containment proof. Full-machine neighboring threats, arbitrary pipe lengths and joins, and White's queen-release strategies remain separate obligations.</p><p>Approvals are attached to component geometry, local arrangement, guarding context and markings. Black-input queen occupancy and HALT's king/pawn changes are distinguished as well as bishops. Pawn markings are shared across a component's arrangements. Reviews are browser-local; export all component reviews to share with your coauthor. No new arrangement is approved automatically.</p></details>
     </aside>
     <main class="review-board">
-      <canvas id="review-board" aria-label="Interactive component review chessboard"></canvas>
+      <canvas id="review-board" aria-label="Interactive White deviations review chessboard"></canvas>
       <div class="review-toolbar panel" role="toolbar" aria-label="Review camera">
         <button data-focus="gate">Component</button><button data-focus="all">All</button>
         <button id="review-zoom-out" aria-label="Zoom out">−</button><button id="review-zoom-in" aria-label="Zoom in">+</button>

@@ -47,7 +47,7 @@ test("defense probes reuse unchanged rays and invalidate only rays affected by t
   assert.deepEqual(await game.slidingRayLimits([0,0],"queensW"),before,"The real position's cached rays are unchanged");
 });
 
-test("game simulator replies stay local and choose the same approved gate defense",async t=>{
+test("game simulator replies stay local and close the next lock after an entrance-pipe wait",async t=>{
   t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
   const root=new URL("../dist/data/positions/game-simulator/",import.meta.url);
   const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
@@ -58,8 +58,14 @@ test("game simulator replies stay local and choose the same approved gate defens
   for(let i=0;i<20;i++)assert.equal((await playback.next()).ok,true);
   const instance=playback.active.instance,queen=instance.square("down-right-1");
   assert.equal(playback.choices[0].edge.to,"down-right-2");
+  assert.deepEqual(game.history.at(-1).from,instance.square("down-right-beta"),"The bishop has just opened this gate");
+  assert.notEqual(queen[0],instance.square("down-right-beta")[0],"The entrance file is still before the horizontal crossing");
   const deviation=await game.move(queen,[queen[0],queen[1]+1]);
   assert.equal(deviation.ok,true,deviation.message);
+  const exit=instance.square("exit-upper-2"),lock=manifest.overview.components.find(part=>
+    templates[part[0]].source==="Transitions/Bishop Lock.txt" && part[1]+4===exit[0] && part[2]>exit[1]
+    && part[3].includes(instance.state[0]));
+  assert.ok(lock,"The current state's upcoming transition entrance supplies the lock");
   let pieceQueries=0,rayQueries=0;
   const pieceAt=game.store.staticPieceAt.bind(game.store),ray=game.store.firstOccupiedOnRay.bind(game.store);
   game.store.staticPieceAt=(...args)=>{pieceQueries++;return pieceAt(...args);};
@@ -67,12 +73,14 @@ test("game simulator replies stay local and choose the same approved gate defens
   const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,raw)),start=performance.now();
   const reply=await opponent.propose(game,playback);
   assert.equal(reply.ok,true,reply.reason);
-  assert.deepEqual(reply.from,instance.square("down-right-alpha"));
-  assert.deepEqual(reply.to,instance.square("down-right-beta"));
+  assert.deepEqual(reply.from,[lock[1]+5,lock[2]+9]);
+  assert.deepEqual(reply.to,[lock[1]+4,lock[2]+8]);
+  assert.match(reply.reason,/Close the next bishop lock/);
   assert.ok(pieceQueries<300,`${pieceQueries} point queries must not grow with irrelevant state defenses`);
-  assert.equal(rayQueries,16,"Eight king-threat rays and eight queen rays; the bishop probe reuses unchanged answers");
+  assert.equal(rayQueries,16,"Eight king-threat rays and eight queen rays; the lock probe reuses unchanged answers");
   assert.equal(game.store.generatedPieceLoci.length,14752,"Pipes remain algebraic, never expanded to all pieces");
   assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.equal(await game.pieceAt(...instance.square("down-right-alpha")),"bishopsB","The unpassed local gate stays open");
   assert.equal((await opponent.play(game,reply)).ok,false,"A fast response still rejects stale proposals");
   t.diagnostic(`521-state reply ${(performance.now()-start).toFixed(0)} ms, ${pieceQueries} point queries`);
 });

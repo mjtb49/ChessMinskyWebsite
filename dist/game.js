@@ -188,10 +188,11 @@ export class SparseGame {
     if (this.store.ensureBounds) await this.store.ensureBounds(bounds);
 
     const occupancy = new Map();
-    const hasVisibleIndex = Boolean(this.store.visiblePieces);
+    let hasVisibleIndex = Boolean(this.store.visiblePieces);
     if (hasVisibleIndex) {
       const visible = this.store.visiblePieces(bounds, this.removed, this.dynamic);
       for (const [x, y, occupant] of visible.pieces) occupancy.set(keyOf(x, y), occupant);
+      hasVisibleIndex=!visible.truncated;
     }
     const inside = (x, y) => x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
     const occupantAt = async (x, y) => hasVisibleIndex
@@ -212,10 +213,23 @@ export class SparseGame {
         : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
           : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
       for (const [dx, dy] of directions) {
-        for (let distance = 1; ; distance += 1) {
+        // Intersect this ray with the viewport, even when its origin is far
+        // offscreen. Check the unseen prefix using the normal sparse legality
+        // query before scanning the short visible segment.
+        let first=1,last=Infinity;
+        for(const [origin,step,min,max] of [[x,dx,bounds.minX,bounds.maxX],[y,dy,bounds.minY,bounds.maxY]]) {
+          if(step===0) {if(origin<min||origin>max){last=0;break;}}
+          else {
+            first=Math.max(first,Math.ceil(step>0?min-origin:origin-max));
+            last=Math.min(last,Math.floor(step>0?max-origin:origin-min));
+          }
+        }
+        if(first>last)continue;
+        if(first>1&&!await this.validatePattern(piece,from,[x+dx*first,y+dy*first],null))continue;
+        for (let distance = first; distance<=last; distance += 1) {
           const nx = x + dx * distance;
           const ny = y + dy * distance;
-          if (!inside(nx, ny) || !await add(nx, ny)) break;
+          if (!await add(nx, ny)) break;
         }
       }
     } else if (kind === "knight") {
@@ -237,9 +251,10 @@ export class SparseGame {
     return candidates;
   }
 
-  async move(from, to) {
+  async move(from, to, {isCurrent = () => true} = {}) {
     this.cancelVisualRays();
     const version = this.positionVersion;
+    if (!isCurrent()) return {ok:false,cancelled:true,message:"Move request cancelled."};
     if (!isSquare(from) || !isSquare(to)) return { ok: false, message: "Move coordinates must be exact integers." };
     from = [...from]; to = [...to];
     if (this.outcome) {
@@ -256,6 +271,7 @@ export class SparseGame {
     if (captured && colorOf(captured) === this.turn) return { ok: false, message: "That square contains a friendly piece." };
     if (!await this.validatePattern(piece, from, to, captured)) return { ok: false, message: "That piece cannot move there." };
     if (version !== this.positionVersion) return { ok: false, message: "The position changed while this move was being checked. Try again." };
+    if (!isCurrent()) return {ok:false,cancelled:true,message:"Move request cancelled."};
 
     return this.commitMove(from,to,piece,captured);
   }

@@ -724,12 +724,10 @@ test("a real S guard appears at the recorded tempo and disappears if its externa
   assert.equal((await strategy.context(game,placement)).guards.length,0);
 });
 
-test("a quiet White deviation restores the clock gate, closes the actual next lock, then uses a real king wait",async()=>{
+test("an entrance-pipe wait leaves the clock gate open, closes the actual next lock, then uses a real king wait",async()=>{
   const {game,playback,opponent}=await fixture("Simple INC",true,true),q=game.store.manifest.markers.whiteQueenStart;
+  const gate=playback.active.instance;
   assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);await playback.prepare();
-  const gate=await opponent.propose(game,playback);assert.equal(gate.ok,true,gate.reason);assert.match(gate.reason,/Close the 50-move component/);
-  assert.equal((await opponent.play(game,gate)).ok,true);
-  assert.equal((await game.move([q[0],q[1]+1],[q[0],q[1]+2])).ok,true);playback.sync();
   const closure=await opponent.propose(game,playback);assert.equal(closure.ok,true,closure.reason);assert.match(closure.reason,/Close.*lock/);
   const instruction=[...playback.instructions.values()].flat().find(p=>p.line.id==="increment-traversal");
   const exit=instruction.square("exit-upper-2");
@@ -737,7 +735,8 @@ test("a quiet White deviation restores the clock gate, closes the actual next lo
     && p[1]+4===exit[0] && p[2]>exit[1]);
   assert.deepEqual(closure.to,[next[1]+4,next[2]+8],"Close the upcoming entrance, not the reachable exit lock above this clock gate");
   assert.equal((await opponent.play(game,closure)).ok,true);assert.equal(await game.pieceAt(...closure.to),"bishopsB");
-  assert.equal((await game.move([q[0],q[1]+2],[q[0],q[1]+1])).ok,true);playback.sync();
+  assert.equal(await game.pieceAt(...gate.square("alpha")),"bishopsB","An unpassed clock gate must not consume the free tempo");
+  assert.equal((await game.move([q[0],q[1]+1],[q[0],q[1]+2])).ok,true);playback.sync();
   const wait=await opponent.propose(game,playback);assert.equal(wait.ok,true,wait.reason);assert.match(wait.reason,/king/);
   assert.equal(await game.pieceAt(...wait.from),"kingsB");assert.equal((await opponent.play(game,wait)).ok,true);
 });

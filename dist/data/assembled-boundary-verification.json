@@ -1,0 +1,2566 @@
+{
+  "format": "minsky-assembled-boundary-verification/v1",
+  "scope": "Every initially legal isolated bishop/rook/king boundary move within the two-square audit rim, plus every retained boundary-continuation witness, is replayed against all matching placements in the selected small machines. Missing LEFT-WHITE placements use their concrete connected corridor. Explicit fixture setups remain conditional. A surviving actor is followed with actual neighboring blockers and permitted White captures; unresolved or single-actor containment is never a global certificate.",
+  "summary": {
+    "positions": 5,
+    "sources": 3,
+    "cases": 56,
+    "statuses": {
+      "illegal-in-assembly": 56
+    },
+    "missingSources": []
+  },
+  "positions": [
+    {
+      "id": "small-inc",
+      "initialWhiteMove": [
+        {
+          "piece": "queensW",
+          "from": [
+            154,
+            79
+          ],
+          "to": [
+            172,
+            79
+          ],
+          "captured": null
+        }
+      ]
+    },
+    {
+      "id": "small-dec",
+      "initialWhiteMove": [
+        {
+          "piece": "queensW",
+          "from": [
+            198,
+            79
+          ],
+          "to": [
+            216,
+            79
+          ],
+          "captured": null
+        }
+      ]
+    },
+    {
+      "id": "small-black-io",
+      "initialWhiteMove": [
+        {
+          "piece": "queensW",
+          "from": [
+            110,
+            71
+          ],
+          "to": [
+            128,
+            71
+          ],
+          "captured": null
+        }
+      ]
+    },
+    {
+      "id": "small-white-io",
+      "initialWhiteMove": [
+        {
+          "piece": "queensW",
+          "from": [
+            154,
+            79
+          ],
+          "to": [
+            172,
+            79
+          ],
+          "captured": null
+        }
+      ]
+    },
+    {
+      "id": "four-state-machine-fifty",
+      "initialWhiteMove": [
+        {
+          "piece": "queensW",
+          "from": [
+            506,
+            62
+          ],
+          "to": [
+            524,
+            62
+          ],
+          "captured": null
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            46
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          124
+        ],
+        "to": [
+          44,
+          125
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            47
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          124
+        ],
+        "to": [
+          45,
+          126
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            44
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          124
+        ],
+        "to": [
+          44,
+          123
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            43
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          124
+        ],
+        "to": [
+          45,
+          122
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            41
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          119
+        ],
+        "to": [
+          44,
+          120
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            42
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          119
+        ],
+        "to": [
+          45,
+          121
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            39
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          119
+        ],
+        "to": [
+          44,
+          118
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        0,
+        79
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            38
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          119
+        ],
+        "to": [
+          45,
+          117
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            46
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          107
+        ],
+        "to": [
+          132,
+          108
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            47
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          107
+        ],
+        "to": [
+          133,
+          109
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            44
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          107
+        ],
+        "to": [
+          132,
+          106
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            43
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          107
+        ],
+        "to": [
+          133,
+          105
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            41
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          102
+        ],
+        "to": [
+          132,
+          103
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            42
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          102
+        ],
+        "to": [
+          133,
+          104
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            39
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          102
+        ],
+        "to": [
+          132,
+          101
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-R with White Input.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        88,
+        62
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            38
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          102
+        ],
+        "to": [
+          133,
+          100
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            46
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          45
+        ],
+        "to": [
+          44,
+          46
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            47
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          45
+        ],
+        "to": [
+          45,
+          47
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            44,
+            44
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          45
+        ],
+        "to": [
+          44,
+          44
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            45
+          ],
+          "to": [
+            45,
+            43
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          45
+        ],
+        "to": [
+          45,
+          43
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            41
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          40
+        ],
+        "to": [
+          44,
+          41
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            42
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          40
+        ],
+        "to": [
+          45,
+          42
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            44,
+            39
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          40
+        ],
+        "to": [
+          44,
+          39
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Transition Entrance-L with White Input.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "joined-corridor:Transitions/Transition Entrance-L with White Input.txt",
+      "origin": [
+        0,
+        0
+      ],
+      "scope": "Concrete builder-connected horizontal chain; no complete surrounding machine.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            40
+          ],
+          "to": [
+            45,
+            38
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          43,
+          40
+        ],
+        "to": [
+          45,
+          38
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            16
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          124
+        ],
+        "to": [
+          88,
+          125
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            17
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          124
+        ],
+        "to": [
+          89,
+          126
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            14
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          124
+        ],
+        "to": [
+          88,
+          123
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            13
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          124
+        ],
+        "to": [
+          89,
+          122
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            11
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          119
+        ],
+        "to": [
+          88,
+          120
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            12
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          119
+        ],
+        "to": [
+          89,
+          121
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            9
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          119
+        ],
+        "to": [
+          88,
+          118
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        44,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            8
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          87,
+          119
+        ],
+        "to": [
+          89,
+          117
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            16
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          124
+        ],
+        "to": [
+          132,
+          125
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            17
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          124
+        ],
+        "to": [
+          133,
+          126
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            14
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          124
+        ],
+        "to": [
+          132,
+          123
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            13
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          124
+        ],
+        "to": [
+          133,
+          122
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            11
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          119
+        ],
+        "to": [
+          132,
+          120
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            12
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          119
+        ],
+        "to": [
+          133,
+          121
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            9
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          119
+        ],
+        "to": [
+          132,
+          118
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "small-white-io",
+      "origin": [
+        88,
+        109
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            8
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          131,
+          119
+        ],
+        "to": [
+          133,
+          117
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            16
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          107
+        ],
+        "to": [
+          176,
+          108
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            17
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          107
+        ],
+        "to": [
+          177,
+          109
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            14
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          107
+        ],
+        "to": [
+          176,
+          106
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            13
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          107
+        ],
+        "to": [
+          177,
+          105
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            11
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          102
+        ],
+        "to": [
+          176,
+          103
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            12
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          102
+        ],
+        "to": [
+          177,
+          104
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            9
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          102
+        ],
+        "to": [
+          176,
+          101
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        132,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            8
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          175,
+          102
+        ],
+        "to": [
+          177,
+          100
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-0",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            16
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          107
+        ],
+        "to": [
+          220,
+          108
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-1",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            17
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          107
+        ],
+        "to": [
+          221,
+          109
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-2",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            44,
+            14
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          107
+        ],
+        "to": [
+          220,
+          106
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-3",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            15
+          ],
+          "to": [
+            45,
+            13
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          107
+        ],
+        "to": [
+          221,
+          105
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-4",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            11
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          102
+        ],
+        "to": [
+          220,
+          103
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-5",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            12
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          102
+        ],
+        "to": [
+          221,
+          104
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-6",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            44,
+            9
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "The recorded source/capture occupancy differs from the actual neighboring board.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          102
+        ],
+        "to": [
+          220,
+          101
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      },
+      "actualSource": "bishopsB",
+      "actualTarget": "pawnsB"
+    },
+    {
+      "source": "Transitions/Horizontal White Input Connector.txt",
+      "caseId": "initial-boundary-7",
+      "kind": "initial-boundary-probe",
+      "position": "four-state-machine-fifty",
+      "origin": [
+        176,
+        92
+      ],
+      "scope": "Actual bundled machine, with explicit recorded local setup changes when present.",
+      "setup": [],
+      "witness": [
+        {
+          "side": "B",
+          "from": [
+            43,
+            10
+          ],
+          "to": [
+            45,
+            8
+          ],
+          "piece": "bishopsB",
+          "captured": null
+        }
+      ],
+      "status": "illegal-in-assembly",
+      "step": 0,
+      "reason": "That piece cannot move there.",
+      "move": {
+        "side": "B",
+        "from": [
+          219,
+          102
+        ],
+        "to": [
+          221,
+          100
+        ],
+        "piece": "bishopsB",
+        "captured": null
+      }
+    }
+  ]
+}

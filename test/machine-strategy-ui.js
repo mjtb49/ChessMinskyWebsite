@@ -15,7 +15,7 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
     return elements.get(id);
   };
   const game={store:{},turn:"B",positionVersion:1,history:[{piece:"queensW"}]};
-  let result={ok:true,reason:"Test reply"},playing=false;
+  let result={ok:true,reason:"Test reply"},playing=false,busy=false;
   const scope={componentLabel,document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
     fetch:async url=>{stats.requests.push(url);await onFetch();return {ok:true,text:async()=>"{}"};},
     MachineStrategy:class {
@@ -25,11 +25,30 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
       async at(){stats.inspections++;return null;}
     },ReviewedBlackOpponent:class {async propose(){stats.proposals++;return onPropose ? onPropose() : result;}}};
   vm.createContext(scope);vm.runInContext(code,scope);
-  const ui=scope.setupMachineStrategyUI({getGame:()=>game,getPlayback:()=>({paused:null}),isBusy:()=>false,
+  const ui=scope.setupMachineStrategyUI({getGame:()=>game,getPlayback:()=>({paused:null}),isBusy:()=>busy,
     isPlaying:()=>playing,render(){},pause(){},pieceImages:()=>new Map(),
-    async playResponse(){stats.plays++;if(onPlay)return onPlay(game);game.history.push({piece:"bishopsB"});game.turn="W";game.positionVersion++;return {ok:true,message:"Black replied"};}});
-  return {ui,game,stats,element,setResult:value=>{result=value;},setPlaying:value=>{playing=value;}};
+    async playResponse(activeGame,opponent,proposal,options){stats.plays++;if(onPlay)return onPlay(game,options);game.history.push({piece:"bishopsB"});game.turn="W";game.positionVersion++;return {ok:true,message:"Black replied"};}});
+  return {ui,game,stats,element,setResult:value=>{result=value;},setPlaying:value=>{playing=value;},setBusy:value=>{busy=value;}};
 }
+
+for(const takeover of ["toggle","playback"])test(`${takeover} cancels Black's dispatched response before async legality commits`,async()=>{
+  let release,enter;const entered=new Promise(resolve=>{enter=resolve;}),wait=new Promise(resolve=>{release=resolve;});
+  const f=fixture({onPlay:async(game,{isCurrent=()=>true}={})=>{
+    enter();await wait;if(!isCurrent())return {ok:false,cancelled:true};
+    game.history.push({piece:"bishopsB"});game.turn="W";game.positionVersion++;return {ok:true,message:"Black replied"};
+  }});
+  f.element("strategy-opponent").checked=true;const pending=f.ui.afterWhiteMove();await entered;
+  if(takeover==="toggle"){f.element("strategy-opponent").checked=false;f.element("strategy-opponent").onchange();}
+  else f.setPlaying(true);
+  release();await pending;assert.equal(f.game.history.length,1);assert.equal(f.game.turn,"B");
+  assert.equal(f.element("strategy-alert").hidden,true);
+});
+
+test("a queued Black response retries after another UI action temporarily occupies the board",async()=>{
+  const f=fixture();f.element("strategy-opponent").checked=true;f.ui.frame({},1);
+  f.setBusy(true);await flush();assert.equal(f.stats.plays,0);
+  f.setBusy(false);f.ui.frame({},1);await flush();assert.equal(f.stats.plays,1);
+});
 
 test("enabling automatic Black replies immediately answers a pending main-line turn",async()=>{
   const f=fixture(),auto=f.element("strategy-opponent");
