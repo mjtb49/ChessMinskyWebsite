@@ -31,19 +31,19 @@ test("overview value labels thin by powers of ten", () => {
 });
 
 test("component labels use the construction names", () => {
-  assert.equal(componentDisplayName("Transitions/Transition Entrance-R.txt"), "Transition Entrance-R");
-  assert.equal(componentDisplayName("Transitions/Transition Exit-L with White Input.txt"), "Transition Exit-L with White Input");
-  assert.equal(componentDisplayName("State Blocks/JZ.txt"), "JZ block");
-  assert.equal(componentDisplayName("State Blocks/Black input gate.txt"), "Black input block");
-  assert.equal(componentDisplayName("Transitions/Diagonal Merger-R.txt"), "Merger-R");
+  assert.equal(componentDisplayName("transitions/transition_entrance_r.txt"), "Transition Entrance-R");
+  assert.equal(componentDisplayName("transitions/transition_exit_l_with_white_input.txt"), "Transition Exit-L with White Input");
+  assert.equal(componentDisplayName("state_blocks/jz.txt"), "JZ block");
+  assert.equal(componentDisplayName("state_blocks/black_input_gate.txt"), "Black input block");
+  assert.equal(componentDisplayName("transitions/diagonal_merger_r.txt"), "Merger-R");
 });
 
 test("plain transition and wall crossings are omitted only from the abstract overview", () => {
-  assert.equal(componentVisibleInOverview("Transitions/Crossing.txt"), false);
-  assert.equal(componentVisibleInOverview("Misc/Wall Hole-L.txt"), false);
-  assert.equal(componentVisibleInOverview("Misc/Wall Hole-R.txt"), false);
+  assert.equal(componentVisibleInOverview("transitions/crossing.txt"), false);
+  assert.equal(componentVisibleInOverview("misc/wall_hole_l.txt"), false);
+  assert.equal(componentVisibleInOverview("misc/wall_hole_r.txt"), false);
   assert.equal(componentVisibleInOverview("Pipes/Pipe-L (leak).txt"), true);
-  assert.equal(componentVisibleInOverview("Transitions/Diagonal Turn-L.txt"), true);
+  assert.equal(componentVisibleInOverview("transitions/diagonal_turn_l.txt"), true);
 });
 
 test("structural routes identify the current state's pipes and outgoing transitions", () => {

@@ -40,7 +40,7 @@ test("White capture policy is deterministic, covers the rim, and fingerprints ex
   assert.notEqual(whiteGeometryFingerprint({...t,pieces:[...t.pieces,[4,4,"pawnsW"]]}),policy.geometryFingerprint);
   assert.equal(policy.coverage.maxVacatedWhiteBlockers,null);
   assert.equal(policy.coverage.displacedGuardians,true);
-  const start=compileWhiteCapturePolicy({...t,source:"Transitions/50-Move-Rule Gate-START.txt",pieces:[[4,26,"queensW"]],height:36});
+  const start=compileWhiteCapturePolicy({...t,source:"transitions/fifty_move_rule_gate_start.txt",pieces:[[4,26,"queensW"]],height:36});
   assert.equal(start.actors[0].role,"state-queen");assert.equal(start.actors[0].enabled,false);
   assert.deepEqual(whiteGuardianSquares(start,0),[],"The START state queen is never a wall guardian");
 });
@@ -178,7 +178,7 @@ test("displaced guardians keep original ordering, current capture geometry and p
     assert.deepEqual(whiteCaptureCandidates(policy,to,{history}),[0],piece);
     assert.ok(whiteGuardianSquares(policy,0,{board:current,history}).some(p=>p.join()===to.join()),piece);
   }
-  const source="Transitions/Crossing.txt",policy=compileWhiteCapturePolicy({source,width:45,height:45,pieces:[[20,22,"pawnsW"],[0,0,"queensW"],[2,2,"queensW"]]});
+  const source="transitions/crossing.txt",policy=compileWhiteCapturePolicy({source,width:45,height:45,pieces:[[20,22,"pawnsW"],[0,0,"queensW"],[2,2,"queensW"]]});
   const history=[{piece:"pawnsW",from:[20,22],to:[20,23]},{piece:"queensW",from:[0,0],to:[4,0]}];
   const current=board([[20,23,"pawnsW"],[4,0,"queensW"],[2,2,"queensW"],[4,4,"queensB"]]);
   const reply=chooseWhiteCapture(current,{piece:"queensB",from:[4,8],to:[4,4]},policy,{history});
@@ -223,7 +223,7 @@ test("White never sacrifices the tracked state queen as a local guardian",async(
   assert.equal((await strategy.propose(game)).ok,false);
 });
 
-test("the tracked state queen captures Black's king before an ordinary intrusion",async()=>{
+test("the tracked state queen captures Black's king before an ordinary deviation",async()=>{
   const {game,strategy}=fixture([[1,1,"queensW"],[1,5,"kingsB"],[4,4,"bishopsB"]],[],[0,0],{whiteQueenStart:[1,1]});
   game.turn="B";assert.equal((await game.move([4,4],[3,3])).ok,true);
   const reply=await strategy.propose(game);assert.equal(reply.ok,true,reply.reason);assert.deepEqual(reply.to,[1,5]);

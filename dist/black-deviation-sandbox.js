@@ -1,5 +1,6 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
 import {pieceSources} from "./cburnett-pieces.js";
+import {chooseWhiteQueenRelease} from "./white-queen-release.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
@@ -13,16 +14,21 @@ export function createSandboxWorkerClient(WorkerClass=globalThis.Worker) {
     destroy(){worker.terminate();for(const job of pending.values())job.reject(new Error("Sandbox closed."));pending.clear();}};
 }
 
-export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true}={}) {
-  let client;
+export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true}={}) {
+  let client,pageClient,releaseClient;
   if(!loadInventory || !loadComponent) {
     client=createSandboxWorkerClient();
     loadInventory??=async()=>(await client.request({kind:"inventory"})).inventory;
     loadComponent??=(source,arrangementId)=>client.request({kind:"component",source,arrangementId});
   }
+  loadRelease??=client?async context=>{releaseClient??=createSandboxWorkerClient();return (await releaseClient.request({kind:"release",context})).reply;}:
+    async context=>chooseWhiteQueenRelease(new Map(context.board),context.options);
+  loadConfiguration??=client?(source,configuration)=>client.request({kind:"configuration",source,configuration}):null;
+  loadConfigurationPage??=client?payload=>{pageClient??=createSandboxWorkerClient();return pageClient.request({kind:"configuration-page",...payload});}:null;
   const $=id=>doc.getElementById(id),canvas=$("sandbox-board"),ctx=canvas.getContext("2d",{alpha:false}),win=doc.defaultView??globalThis;
   const make=(tag,text="")=>{const node=doc.createElement(tag);node.textContent=text;return node;};
   let inventory=[],session=null,metadata=null,selected=null,activeQueen=null,busy=true,request=0,disposed=false,drag=null,timer=null,replaying=false;
+  let pageBusy=false,pageRequest=0,pageData=null,pageOffset=0;
   let camera={x:0,y:0,scale:24},width=800,height=600;const images=new Map();
   const say=(text,error=false)=>{$("sandbox-status").textContent=text;$("sandbox-status").dataset.error=String(error);};
   function stopReplay(){clearTimeout(timer);timer=null;replaying=false;$("sandbox-replay").textContent="Replay turns";}
@@ -35,6 +41,45 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   function setupFields() {
     const queen=session?.queens.find(item=>item.id===$("sandbox-setup-queen").value);
     if(queen){$("sandbox-setup-x").value=String(queen.initial[0]);$("sandbox-setup-y").value=String(queen.initial[1]);}
+  }
+  function stateQueenFields() {
+    const value=$("sandbox-state-queen-stop").value;
+    if(value){const at=point(value);$("sandbox-state-queen-x").value=String(at[0]);$("sandbox-state-queen-y").value=String(at[1]);}
+  }
+  function placeStateQueen(to) {
+    if(busy||!session)return;stopReplay();
+    const result=session.configureStateQueen(to,{restart:true});selected=null;say(result.message,!result.ok);
+    if(result.ok&&to)focus(to);refresh();return result;
+  }
+  function cancelConfigurationPage(clear=false) {
+    pageRequest++;pageClient?.destroy();pageClient=null;pageBusy=false;
+    if(clear){pageData=null;pageOffset=0;$("sandbox-config-results").replaceChildren();options($("sandbox-config-select"),[]);}
+    $("sandbox-config-status").textContent=clear?"Configurations are enumerated only when requested.":"Configuration work cancelled. No new test result was recorded.";refresh();
+  }
+  async function configurationPage(offset=0,audit=false) {
+    if(!session||busy||pageBusy)return;
+    if(!loadConfigurationPage){$("sandbox-config-status").textContent="The configuration worker is unavailable.";return;}
+    const ticket=++pageRequest,source=$("sandbox-component").value;
+    pageBusy=true;refresh();$("sandbox-config-status").textContent=audit?"Testing this page against local Black replies in a worker…":"Enumerating interior queen configurations…";
+    try {
+      const data=await loadConfigurationPage({source,arrangementId:$("sandbox-config-scope").value==="all"?null:$("sandbox-arrangement").value,
+        offset,includeDeferredGuards:$("sandbox-config-guards").checked,audit,budget:$("sandbox-config-budget").value==="standard"?"standard":"quick"});
+      if(disposed||ticket!==pageRequest)return;
+      pageBusy=false;pageData=data.page;pageOffset=pageData.offset??offset;
+      options($("sandbox-config-select"),pageData.configurations.map((configuration,index)=>[`${pageOffset+index+1}. ${configuration.label}`,configuration.id]));
+      const end=pageOffset+pageData.configurations.length;
+      $("sandbox-config-status").textContent=pageData.total?`Showing configurations ${pageOffset+1}–${end} of ${pageData.total}. ${pageData.scope??"Each setup combines one queen square with a recorded Black arrangement."}`:"No empty interior queen squares are available in this selection.";
+      if(data.results)$("sandbox-config-status").textContent+=` This run tested ${data.results.length} setups; ${Math.max(0,pageData.total-data.results.length)} configurations outside this page were not tested by this run.`;
+      $("sandbox-config-results").replaceChildren(...(data.results??[]).map((result,index)=>{
+        const coverage=result.coverage??{},item=make("li",`${pageOffset+index+1}. ${result.status??"Bounded result"}: ${coverage.endpoints??0} endpoints, ${coverage.failures??0} failures, ${coverage.inconclusive??0} unresolved; ${coverage.blackMoves??0} Black replies tested.`);
+        if(coverage.uniquePositions!==undefined)item.append(make("p",`${coverage.uniquePositions} distinct positions, ${coverage.transpositionHits??0} repeated positions reused, ${coverage.unexpandedStates??0} unexpanded states.`));
+        for(const evidence of (result.cases??[]).slice(0,3)){
+          item.append(make("p",`${evidence.status}: ${evidence.reason}`));
+          if(evidence.witness?.length){const detail=make("details"),moves=make("ol");detail.append(make("summary","Observed move sequence"));
+            for(const move of evidence.witness)if(move.from&&move.to)moves.append(make("li",`${move.side==="B"?"Black":"White"}: ${moveText(move)}`));detail.append(moves);item.append(detail);}
+        }return item;
+      }));refresh();
+    } catch(error){if(ticket!==pageRequest||disposed)return;pageBusy=false;$("sandbox-config-status").textContent=`Configuration check failed: ${error.message}`;refresh();}
   }
   const screen=([x,y])=>[width/2+(x-camera.x)*camera.scale,height/2+(camera.y-y-1)*camera.scale];
   const coordinate=(x,y)=>[Math.floor(camera.x+(x-width/2)/camera.scale),Math.floor(camera.y-(y-height/2)/camera.scale)];
@@ -79,6 +124,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     ctx.strokeRect(bx,by,(b.maxX-b.minX+1)*scale,(b.maxY-b.minY+1)*scale);
     const turn=session.turns[session.cursor-1];
     for(const [move,color] of [[turn?.black,"#e8a84488"],[turn?.white,"#61c9d477"]])if(move?.from)for(const at of [move.from,move.to])cell(at,color);
+    if(session.stateQueenPosition)cell(session.stateQueenPosition,"#71cbdc99");
     if(selected && session.board.get(key(selected))?.endsWith("B")) {
       cell(selected,"#5eafd6aa");
       if(scale>=5) {
@@ -108,12 +154,31 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-component").disabled=!inventory.length;$("sandbox-arrangement").disabled=!inventory.length;
     $("sandbox-undo").disabled=!ready || !session.canUndo;$("sandbox-redo").disabled=!ready || !session.canRedo;
     $("sandbox-reset").disabled=!ready;$("sandbox-replay").disabled=!ready || !session.turns.length;$("sandbox-start").disabled=!ready || !session.cursor;
-    $("sandbox-move").disabled=!ready || $("sandbox-setup").checked || Boolean(session?.outcome);
+    $("sandbox-move").disabled=!ready || $("sandbox-setup").checked || Boolean(session?.outcome)||Boolean(session?.releaseComplete);
+    $("sandbox-state-queen").disabled=!ready;$("sandbox-state-queen-place").disabled=!ready;
+    $("sandbox-state-queen-form").hidden=!$("sandbox-state-queen").checked;
+    $("sandbox-state-queen-locate").hidden=!session?.stateQueenPosition;
+    $("sandbox-state-queen-locate").disabled=!ready;
+    $("sandbox-config-browse").disabled=!ready||pageBusy;$("sandbox-config-cancel").disabled=!pageBusy;
+    $("sandbox-config-previous").disabled=!ready||pageBusy||!pageData||pageOffset===0;
+    $("sandbox-config-next").disabled=!ready||pageBusy||!pageData||pageData.complete||pageData.nextOffset===null||pageData.nextOffset===undefined;
+    $("sandbox-config-load").disabled=!ready||pageBusy||!pageData?.configurations.length;
+    $("sandbox-config-audit").disabled=!ready||pageBusy||!pageData?.configurations.length;
+    $("sandbox-config-select").disabled=pageBusy||!pageData?.configurations.length;
+    $("sandbox-config-limits").textContent=$("sandbox-config-budget").value==="standard"?
+      "Standard budget: 32 expanded states, 256 Black replies, 24 plies and 64 planning nodes per configuration.":
+      "Quick budget: 4 expanded states, 32 Black replies, 20 plies and 32 planning nodes per configuration.";
     $("sandbox-setup").disabled=!ready || !session.queens.some(queen=>!queen.resident);
     $("sandbox-setup-form").hidden=!$("sandbox-setup").checked;
     $("sandbox-legend").hidden=!$("sandbox-regions").checked || !metadata?.regions;
-    $("sandbox-turn").textContent=busy?"Preparing experiment":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:$("sandbox-setup").checked?"Exterior setup":"Black to move";
+    $("sandbox-turn").textContent=busy?"Preparing experiment":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:session?.releaseComplete?"Queen endpoint":$("sandbox-setup").checked?"Exterior setup":"Black to move";
     if(!session){draw();return;}
+    const release=session.releaseStatus;
+    $("sandbox-release-status").textContent=session.releaseComplete?"Endpoint reached: the first non-state White queen has moved. Undo to inspect another Black response; further play is deferred.":
+      session.stateQueenOrigin?release?`${release.status??"Bounded local result"}: ${release.reason??session.turns[session.cursor-1]?.white?.reason??"Inspect the White response in the history."}`:
+        "State queen probing is active. Local captures take priority, then release and authored continuation checks run in the background worker.":
+      $("sandbox-state-queen").checked?"Choose an empty interior square or a recorded local stop, then restart with the queen there.":"State queen probing is off. White uses the existing local capture policy.";
+    $("sandbox-release-line").replaceChildren(...(release?.sequence??[]).map((move,index)=>make("li",`${index<(release.cursor??0)?"Played":"Planned"}: ${moveText(move)}`)));
     $("sandbox-relocation").hidden=!session.queens.length;
     $("sandbox-relocation").textContent=session.relocationUnlocked
       ?"Relocation is available until White's first actual response. Move a register queen between empty, unguarded exterior or entrance-ray squares; no setup toggle is needed."
@@ -128,16 +193,32 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-history").replaceChildren(...(session.turns.length?session.turns.map((turn,index)=>{
       const li=make("li"),button=make("button",`${turn.kind==="relocation"?"Relocate":"Black"} ${moveText(turn.black)}`);button.type="button";
       button.append(make("span",turn.kind==="relocation"?"Setup relocation · White did not move":turn.outcome?turn.outcome.reason:turn.white?.from?`White ${moveText(turn.white)}`:"White passes · sandbox convention"));
+      if(turn.releaseComplete)button.append(make("span","First non-state White queen move · endpoint reached"));
+      else if(turn.white?.release)button.append(make("span",`${turn.white.release.status??"Release continuation"} · ${turn.white.reason??""}`));
       button.setAttribute("aria-current",session.cursor===index+1?"step":"false");button.onclick=()=>seek(index+1);li.append(button);return li;
     }):[make("li","No moves yet. Select a Black piece to begin.")]));draw();
   }
   function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);selected=null;refresh();local();say(cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
   function play(from,to) {
     stopReplay();if(busy || !session || $("sandbox-setup").checked)return {ok:false};
+    const context=session.queenReleaseRequest(from,to);
+    if(context) {
+      const active=session,ticket=request;busy=true;refresh();say("Checking the state queen's release continuation and Black replies…");
+      return loadRelease(context).then(reply=>{
+        if(disposed||session!==active||ticket!==request)return {ok:false,message:"The experiment changed before this response was ready."};
+        busy=false;return finish(reply);
+      }).catch(error=>{
+        if(session===active&&ticket===request&&!disposed){busy=false;say(`White response check failed: ${error.message}`,true);refresh();}
+        return {ok:false,message:error.message};
+      });
+    }
+    return finish();
+    function finish(releaseReply) {
     try {
-      const result=session.play(from,to);say(result.message,!result.ok);
-      if(result.ok){selected=null;refresh();}else draw();return result;
-    } catch(error){say(error.message,true);return {ok:false,message:error.message};}
+      const result=session.play(from,to,{releaseReply});say(result.message,!result.ok);
+      if(result.ok)selected=null;refresh();return result;
+    } catch(error){say(error.message,true);refresh();return {ok:false,message:error.message};}
+    }
   }
   function place(to) {
     if(busy || !session || !$("sandbox-setup").checked)return;
@@ -155,20 +236,26 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     if(selected){$("sandbox-to-x").value=String(at[0]);$("sandbox-to-y").value=String(at[1]);play(selected,at);}
     else say(piece?"White's pieces are controlled by the local response policy. Select a Black piece.":"Select a Black piece first.");
   }
-  async function chooseComponent() {
-    const ticket=++request;stopReplay();busy=true;session=null;metadata=null;selected=null;$("sandbox-setup").checked=false;refresh();say("Preparing this arrangement and its local White capture policy…");
+  async function chooseComponent(configuration=null) {
+    releaseClient?.destroy();releaseClient=null;
+    if(!configuration?.stateQueenOrigin){configuration=null;cancelConfigurationPage(true);}
+    const ticket=++request;stopReplay();busy=true;session=null;metadata=null;selected=null;$("sandbox-setup").checked=false;$("sandbox-state-queen").checked=false;refresh();say("Preparing this arrangement and its local White capture policy…");
     try {
-      const data=await loadComponent($("sandbox-component").value,$("sandbox-arrangement").value);
+      const data=configuration?await loadConfiguration($("sandbox-component").value,configuration):await loadComponent($("sandbox-component").value,$("sandbox-arrangement").value);
       if(ticket!==request || disposed)return;
       session=new BlackDeviationSession(data);metadata=data;busy=false;activeQueen=session.queens[0]?.id??null;
+      $("sandbox-state-queen").checked=Boolean(session.stateQueenOrigin);
       const exterior=session.queens.filter(queen=>!queen.resident),residents=session.queens.length-exterior.length;
       options($("sandbox-setup-queen"),exterior.map(queen=>[queen.id,queen.id]));setupFields();
+      const stops=session.queenStops.filter(at=>!session.board.has(key(at))||(session.basePolicy.stateQueenOrigins??[]).some(origin=>key(origin)===key(at)));
+      options($("sandbox-state-queen-stop"),[["Custom interior square",""],...stops.map(at=>[`(${at})`,key(at)])],stops.length?key(stops[0]):"");
+      $("sandbox-state-queen-x").value="";$("sandbox-state-queen-y").value="";stateQueenFields();
       $("sandbox-queen-count").textContent=session.queens.length?`${session.queens.length} total: ${exterior.length} supplied outside${residents?`, ${residents} resident in the component`:""}. Select a queen to locate it.`:
         "Transition area: no register queens are supplied. Move its local Black pieces.";
       $("sandbox-scope").textContent=`${data.template.pieces.length.toLocaleString()} component pieces${data.arrangement.context?`, ${session.componentBoard.size.toLocaleString()} in the joined fixture`:""} · ${data.arrangement.label}`;
       $("sandbox-context").textContent=[...(data.context?.notes??[]),...(data.arrangement.assumptions??[]),...(data.arrangement.context?.assumptions??[])].filter((text,index,all)=>all.indexOf(text)===index).join(" ");
       $("sandbox-regions-note").textContent=[data.regions?.definition??data.regions?.caveat??"The region overlay is a geometric aid, not a proof of global reachability or of a winning strategy.",...(data.regions?.uncertainties??[])].join(" ");
-      refresh();local();say("Ready. Play any legal Black move; White plays its prescribed response or an explicit sandbox pass.");
+      refresh();if(session.stateQueenPosition)focus(session.stateQueenPosition);else local();say("Ready. Play any legal Black move; White plays its prescribed response or an explicit sandbox pass.");
     } catch(error){if(ticket!==request || disposed)return;busy=false;say(`Could not prepare the component: ${error.message}`,true);refresh();}
   }
   function componentChanged() {
@@ -179,6 +266,25 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;selected=null;if($("sandbox-setup").checked){session.reset();setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");refresh();};
   $("sandbox-setup-queen").onchange=()=>{activeQueen=$("sandbox-setup-queen").value;setupFields();focus(session?.queenPosition(activeQueen));refresh();};
   const numbers=ids=>ids.map(id=>$(id).value.trim()===""?NaN:Number($(id).value));
+  $("sandbox-state-queen").onchange=()=>{
+    if(busy||!session)return;
+    if(!$("sandbox-state-queen").checked)placeStateQueen(null);
+    else {const at=numbers(["sandbox-state-queen-x","sandbox-state-queen-y"]);if(at.every(Number.isSafeInteger))placeStateQueen(at);else refresh();}
+  };
+  $("sandbox-state-queen-stop").onchange=stateQueenFields;
+  $("sandbox-state-queen-form").onsubmit=event=>{event.preventDefault();placeStateQueen(numbers(["sandbox-state-queen-x","sandbox-state-queen-y"]));};
+  $("sandbox-state-queen-locate").onclick=()=>focus(session?.stateQueenPosition);
+  $("sandbox-config-browse").onclick=()=>configurationPage(0);
+  $("sandbox-config-previous").onclick=()=>configurationPage(Math.max(0,pageOffset-8));
+  $("sandbox-config-next").onclick=()=>configurationPage(pageData?.nextOffset??0);
+  $("sandbox-config-audit").onclick=()=>configurationPage(pageOffset,true);
+  $("sandbox-config-cancel").onclick=()=>cancelConfigurationPage();
+  $("sandbox-config-scope").onchange=()=>cancelConfigurationPage(true);$("sandbox-config-guards").onchange=()=>cancelConfigurationPage(true);
+  $("sandbox-config-budget").onchange=()=>cancelConfigurationPage(true);
+  $("sandbox-config-load").onclick=()=>{
+    const configuration=pageData?.configurations.find(item=>item.id===$("sandbox-config-select").value);
+    if(configuration&&loadConfiguration)return chooseComponent(configuration);
+  };
   $("sandbox-setup-form").onsubmit=event=>{event.preventDefault();place(numbers(["sandbox-setup-x","sandbox-setup-y"]));};
   $("sandbox-move-form").onsubmit=event=>{event.preventDefault();play(numbers(["sandbox-from-x","sandbox-from-y"]),numbers(["sandbox-to-x","sandbox-to-y"]));};
   $("sandbox-undo").onclick=()=>{if(session?.canUndo)seek(session.cursor-1);};$("sandbox-redo").onclick=()=>{if(session?.canRedo)seek(session.cursor+1);};
@@ -228,7 +334,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     catch(error){if(!disposed){busy=false;say(`Sandbox unavailable: ${error.message}`,true);refresh();}}})();
   draw();
   return {ready,play,click,seek,fit,get session(){return session;},get busy(){return busy;},
-    destroy(){disposed=true;request++;stopReplay();client?.destroy();win.removeEventListener?.("resize",draw);}};
+    destroy(){disposed=true;request++;pageRequest++;stopReplay();client?.destroy();pageClient?.destroy();releaseClient?.destroy();win.removeEventListener?.("resize",draw);}};
 }
 
 if(typeof document!=="undefined" && document.getElementById("sandbox-board"))setupBlackDeviationSandbox();

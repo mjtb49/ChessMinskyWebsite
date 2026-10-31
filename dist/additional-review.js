@@ -8,14 +8,14 @@ import {registerGuardRays} from "./external-review-guards.js";
 import {HORIZONTAL_CONNECTOR,connectorReviewBounds} from "./connector-review-context.js";
 import {componentLabel} from "./component-names.js";
 
-const INC_TOP = "State Caps/INC State Top.txt";
+const INC_TOP = "state_caps/inc_state_top.txt";
 const key = p => p.slice(0,2).join(",");
 
 export function additionalReviewEntries(templates) {
   const covered=new Set([...componentLineBindings,...throughRouteBindings].map(b=>b.source));
-  const entries=templates.filter(t=>!t.source.startsWith("Single Pieces/") && (!covered.has(t.source) || t.source===INC_TOP)).map(t=>({
+  const entries=templates.filter(t=>!t.source.startsWith("single_pieces/") && (!covered.has(t.source) || t.source===INC_TOP)).map(t=>({
     id:`inventory:${t.source}`,source:t.source,through:false,
-    label:`${t.source===INC_TOP ? "INC / WHITE top · including upward exits" : componentLabel(t.source)}${t.source.startsWith("Single Pieces/") ? " · building block only" : ""}`,
+    label:`${t.source===INC_TOP ? "INC / WHITE top · including upward exits" : componentLabel(t.source)}${t.source.startsWith("single_pieces/") ? " · building block only" : ""}`,
   }));
   return entries;
 }
@@ -25,16 +25,16 @@ export function additionalReviewEntries(templates) {
 // identifiers for template ownership ONLY; no synthetic machine is played.
 export function instructionReviewArrangements(templates) {
   const specs=[
-    ["increment","INC",null],
-    ["jump if zero & decrement","JZDEC","State Blocks/JZ.txt"],
-    ["readblack","Black Input","State Blocks/Black input gate.txt"],
-    ["halt","HALT",null],
+    ["increment","inc",null],
+    ["jump if zero & decrement","jzdec","state_blocks/jz.txt"],
+    ["readblack","black_input","state_blocks/black_input_gate.txt"],
+    ["halt","halt",null],
   ];
   const states=[],components=[],parts=[];
   for(const [state,[kind,stem,core]] of specs.entries()) {
     states.push([state,0,0,0,0,0,[kind,0,[0,0]]]);
-    const sources=[`State Caps/${stem} State Top.txt`,`Misc/${stem} State Middle.txt`,`State Caps/${stem} State Bottom.txt`,
-      ...(core?[core]:[]),...(kind!=="halt"?["State Blocks/Gate Bottom to Top.txt"]:[])];
+    const sources=[`state_caps/${stem}_state_top.txt`,`misc/${stem}_state_middle.txt`,`state_caps/${stem}_state_bottom.txt`,
+      ...(core?[core]:[]),...(kind!=="halt"?["state_blocks/gate_bottom_to_top.txt"]:[])];
     for(const source of sources) {
       const index=templates.findIndex(t=>t.source===source);
       if(index<0) throw new Error(`Missing instruction review template: ${source}`);
@@ -133,7 +133,7 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
   const contextKeys=[...new Set(recipes.flatMap(r=>r.setup.filter(([square,piece])=>piece!=="bishopsB" && base.get(square)!=="bishopsB").map(([square])=>square)))].sort();
   const catalogue={geometry,manifest,cases:[],configurations:[],annotationFingerprint,generic:true,inventory:true,
     // HALT's king is local, so an assumed external king wait would be unsound.
-    bindingId:entry.id,componentSource:entry.source,pawnChainReview:!inherited && !entry.source.includes("HALT"),
+    bindingId:entry.id,componentSource:entry.source,pawnChainReview:!inherited && !entry.source.includes("halt"),
     reviewBounds:{minX:0,minY:0,maxX:template.width,maxY:template.height},landmarks:{}};
   if(registerGuardRays[entry.source]) catalogue.contextNote="Choose the recapture diagonal for this arrangement. The choice is saved with this position, not a separate scenario. It asserts availability when the relevant sacrifice or pawn recapture can occur, not continuous guarding throughout the passage. ";
   if(connector) {
@@ -149,8 +149,8 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
       conditions:recipe.witness ? "Local arrangement extracted from the recorded instruction graph. The probe queen is illustrative; approval is independent of approach and turn."
         : "Static template arrangement. Approve only the local capture policy; there is no assumed main-line queen stop here.",
       exceptions:"External register guards, component joins, lock selection and king waiting resources are separate obligations. This snapshot does not certify those contexts or enable an opponent."
-        +(entry.source.startsWith("Single Pieces/") ? " A single-piece building block does NOT certify the barriers or rays assembled from it." : "")
-        +(entry.source.includes("HALT") ? " HALT is winning for White: this is not a claim that Black can refute every deviation. Automatic pawn chains with assumed external king waits are disabled here." : "")};
+        +(entry.source.startsWith("single_pieces/") ? " A single-piece building block does NOT certify the barriers or rays assembled from it." : "")
+        +(entry.source.includes("halt") ? " HALT is winning for White: this is not a claim that Black can refute every deviation. Automatic pawn chains with assumed external king waits are disabled here." : "")};
     const pieces=snapshotReviewGeometry(catalogue,item).pieces.map(([x,y,p])=>[x,y-32,p]);
     const bishops=pieces.filter(p=>p[2]==="bishopsB").map(key).sort();
     const board=new Map(pieces.map(p=>[key(p),p[2]]));
@@ -164,7 +164,7 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
     catalogue.cases.push(item);
     const moved=recipe.setup.filter(([,p])=>p==="bishopsB").map(([square])=>`B (${square})`);
     const contextLabel=context.filter(([,p])=>p==="queensB").map(([square])=>`register queen (${square})`);
-    const haltLabel=entry.source==="State Caps/HALT State Top.txt" ? `King (${context.find(([,p])=>p==="kingsB")[0]}) · entrance pawn ${board.has("24,16") ? "intact" : "captured"}` : null;
+    const haltLabel=entry.source==="state_caps/halt_state_top.txt" ? `King (${context.find(([,p])=>p==="kingsB")[0]}) · entrance pawn ${board.has("24,16") ? "intact" : "captured"}` : null;
     catalogue.configurations.push({id:item.configurationId,representative:item.id,bishops,...(context.length?{context}: {}),probes:[item.id],
       label:connector ? recipe.label : haltLabel ?? (contextKeys.length ? `${[...moved,...contextLabel].join(", ") || "Initial / restored arrangement"}${contextLabel.length ? "" : " · register queen outside"}`
         : moved.length ? moved.join("; ") : "Initial / restored arrangement")});

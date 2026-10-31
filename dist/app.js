@@ -216,7 +216,7 @@ for (const [value, label] of [
 for (const binding of componentLineBindings) {
   const option = document.createElement("option");
   option.value = binding.id;
-  option.textContent = binding.source.startsWith("Transitions/")
+  option.textContent = binding.source.startsWith("transitions/")
     ? binding.label
     : `${binding.label} · ${binding.line.title}`;
   demoComponentSelect.append(option);
@@ -511,8 +511,8 @@ function overviewLabelLines(
   stateInfo,
   showKind,
 ) {
-  if (/(^|\/)Bishop Lock\.txt$/i.test(template.source)) return ["Bishop Lock"];
-  if (/(^|\/)(Wall\b[^/]*|Horizontal White Input Connector)\.txt$/i.test(template.source))
+  if (/(^|\/)bishop_lock\.txt$/.test(template.source)) return ["Bishop Lock"];
+  if (/(^|\/)(wall_[^/]*|horizontal_white_input_connector)\.txt$/.test(template.source))
     return [];
   const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
   const lines = [];
@@ -3618,7 +3618,7 @@ const strategyUi=setupMachineStrategyUI({
 });
 
 const whiteStrategyUi=setupWhiteStrategyUI({
-  getGame:()=>game,
+  getGame:()=>game,getPlayback:()=>componentPlayback,
   isBusy:()=>positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || strategyUi.busy || Boolean(document.querySelector("dialog[open]")),
   isPlaying:()=>playbackControls.running || playbackControls.busy,
   render:scheduleRender,pause:()=>playbackControls.pause(),

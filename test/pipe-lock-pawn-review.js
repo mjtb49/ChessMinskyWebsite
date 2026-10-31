@@ -12,7 +12,7 @@ import {finiteMoves,withPawnWallContinuations,boardMove} from "../dist/finite-re
 import {analyzePawnChain} from "../dist/pawn-chain-review.js";
 
 const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates;
-const sources=["L (leak)","L (no leak)","R (leak)","R (no leak)"].map(n=>`Misc/Pipe-${n}.txt`).concat(BISHOP_LOCK_SOURCE);
+const sources=["l_leak","l_no_leak","r_leak","r_no_leak"].map(n=>`misc/pipe_${n}.txt`).concat(BISHOP_LOCK_SOURCE);
 
 for(const source of sources) test(`${source}: chains and previews cover both approaches and every bishop arrangement`,async()=>{
   const bindings=throughRouteBindings.filter(b=>b.source===source);
@@ -110,11 +110,11 @@ test("pipe context never hides damage, omitted pawn captures, overlap, or unrela
   }
   const missing=pieces.filter(([x,y])=>x!==12||y!==40);
   assert.equal(pawnChainOptions(cat,missing).pawnWallContinuations.length,1,"No continuation inferred past a missing terminal pawn");
-  assert.equal(pawnChainOptions({componentSource:"Misc/Unknown.txt"},pieces).pawnWallContinuations.length,0);
+  assert.equal(pawnChainOptions({componentSource:"misc/unknown.txt"},pieces).pawnWallContinuations.length,0);
 });
 
 test("vertical boundary ports and wall spacing match the generator data",async()=>{
-  const quantum=JSON.parse(await readFile(new URL("../data/components/Misc/Pipe Quantum.txt",import.meta.url)));
+  const quantum=JSON.parse(await readFile(new URL("../data/components/misc/pipe_quantum.txt",import.meta.url)));
   assert.deepEqual(quantum.startingPosition,{"0,0":"pawnsW","2,0":"pawnsW"});
   assert.deepEqual(quantum.flags.path.north,["1,0"]);
   for(const source of sources) {
@@ -153,11 +153,11 @@ test("open/locked configurations share annotations but require separate approval
 });
 
 test("the reapproval campaign changes every sign-off while preserving checker-specific versions",async()=>{
-  for(const [source,version] of [[BISHOP_LOCK_SOURCE,8],[sources[0],4],["Transitions/50-Move-Rule Gate.txt",6],["Misc/INC State Middle.txt",2]]) {
+  for(const [source,version] of [[BISHOP_LOCK_SOURCE,8],[sources[0],4],["transitions/fifty_move_rule_gate.txt",6],["misc/inc_state_middle.txt",2]]) {
     const review=new CaptureReview("fixture"),item={configurationId:"bishop",configurationFingerprint:"fixed"};
     const signature=await reviewPolicySignature({componentSource:source},item,review);
     assert.equal(signature,await geometryFingerprint({reviewCampaign:REVIEW_CAMPAIGN,policyReviewVersion:version,configuration:"fixed",marks:[],forbidden:[],ignored:[]}));
     assert.notEqual(signature,await geometryFingerprint({policyReviewVersion:version,configuration:"fixed",marks:[],forbidden:[],ignored:[]}),"Old approvals do not apply even to unchanged geometry");
   }
-  assert.equal(supportsPawnChainReview({componentSource:"Misc/INC State Middle.txt"}),false);
+  assert.equal(supportsPawnChainReview({componentSource:"misc/inc_state_middle.txt"}),false);
 });

@@ -30,6 +30,13 @@ The Python machine descriptions were migrated to inert, ordered JSON. They are n
 executed as source code. Piece templates remain JSON (despite their historical `.txt`
 extension).
 
+Component directories and filename stems use lowercase letters and underscores,
+for example `state_caps/inc_state_top.txt` and
+`transitions/fifty_move_rule_gate.txt`. The naming migration changes no piece
+coordinates. Compatibility aliases at the review-hash boundary preserve the
+141 approved arrangements and existing browser-local annotations; human-readable
+component labels remain separate from filesystem paths.
+
 ## Run
 
 Node.js 20 or newer is required. There are no dependencies to install.
@@ -147,12 +154,26 @@ Q4 route is the intended sole continuation. The viewer retains its documented
 king-capture ending and automatic 100-halfmove draw convention. Regression coverage
 is not an exhaustive proof over all possible deviations on the infinite board.
 
-The last full-suite run on 2026-10-30 passed **772 tests** with
+The earlier full-suite run on 2026-10-30 passed **772 tests** with
 `npm test -- --test-concurrency=2`. The subsequent archive/documentation update
 passed **8 report-generator tests** and the saved-data rendering check without
 rerunning any probe search.
+
+The queen-release and naming update on **2026-10-31** passes **864 tests** with the same
+`npm test -- --test-concurrency=2` command, full generator verification, and the
+standard deviation audit reproducibility check. Its separate release report
+and remaining limits are summarized in [the release evidence snapshot](white-queen-release-results.md).
+
+The release audit schedules both deep continuations and shallow pending replies,
+with exact per-phase immediate-reply counts. Its queue reconstructs positions
+from move histories and uses compact transposition keys. The reviewer displays
+representative examples with their full outcome counts, distinguishes actual
+tested endpoints from unresolved continuations and pending positions, and labels
+previews of untested Black replies explicitly. This offline work does not change
+the main game's planning budgets or load audit reports into the game.
+
 `npm run verify:full` passes the regenerated Python-reference hashes and all large
-position counts. See [the generated findings](black-intrusion-results.md) for the
+position counts. See [the generated findings](black-deviation-results.md) for the
 current component inventory, probe counts and any remaining failures. Captures by
 displaced guardians and HALT fixtures with the actual state queen are implemented;
 finite search limits remain explicit. Browser checks at 1440px and 390px confirm offscreen
@@ -180,16 +201,24 @@ are needed. Press `Ctrl+C` to stop the server.
 The main viewer's **White response strategy under black deviations** section has
 **White replies automatically** and **Play one White response**
 controls for the deterministic local response strategy. Unsupported responses stop
-for manual play. The separate [Black intrusion reviewer](../dist/black-intrusion-review.html)
+with an explanation. When no local capture is required, White also checks a
+state-queen release candidate, prioritizing an unguarded gate bishop, or follows
+a legal recorded White move. Release playback stops exactly at the first move
+by a non-state White queen. Planning runs in a worker loaded on demand; the main
+viewer never loads the combinatorial audit. The separate [Black deviation audit viewer](../dist/black-deviation-review.html)
 shows component tests, their coverage and assumptions, and replayable failures.
 Its **Browse tested scenarios** panel computes pages of individual probes on
 demand. An audit selector loads the standard inventory or the extended
 pipe-crossing report separately. Extended continuation checkpoints stay under
-ignored `.tmp/intrusion-checkpoints/`, outside the served website; see
+ignored `.tmp/deviation-checkpoints/`, outside the served website; see
 [the one-off audit archive](black-deviations.md#extended-pipe-crossing-runs).
 The [Black deviation sandbox](../dist/black-deviation-sandbox.html) lets you
 play Black moves repeatedly, with White making a programmed response or passing.
-Replies are local captures, plus the HALT state queen's authored final threat.
+Replies include local captures and the HALT threat, with optional state-queen
+release play. Its paged configuration selector pairs interior White queen
+squares with recorded Black arrangements and moved bishop-guard-pawn setups.
+Configuration probes and the reviewer's separate **White queen release** report
+show endpoints, failures and unresolved branches under explicit finite limits.
 It includes Undo/Redo, arrangements, exterior queen setup, and region overlays.
 The supplied queens start together near the component. Explicit setup also
 permits unguarded entrance-ray squares. Until White first responds, moving a
@@ -212,6 +241,8 @@ npm run web:white-strategy
 npm run audit:black
 npm run audit:black:check
 npm run audit:black:report
+npm run audit:release
+npm run audit:release:check
 npm run audit:boundaries
 npm run audit:boundaries:check
 ```
@@ -236,19 +267,24 @@ manuscript explicitly permits in pipe crossings. These entries now continue
 toward actual pawn containment outcomes. The extended crossing frontiers are
 archived under the author's explicit-request-only rule, not scheduled work.
 Other unfinished branches and components needing assembled context remain
-documented limitations. The policy does not yet implement general critical-pawn
-liberation or subsequent queen-army winning continuations.
+documented limitations. The separate release layer implements critical-pawn and
+critical-piece candidate lines up to the first non-state queen move. It does not
+establish a complete winning response in every configuration; subsequent
+queen-army play remains deferred. See [release scope and limits](black-deviations.md#state-queen-release-and-moved-bishop-guards).
+The [release evidence snapshot](white-queen-release-results.md) records the
+current continuation results, complete finite setup inventory checks, retained
+sequence replay and live performance measurements.
 
 See [Black deviations and White responses](black-deviations.md) for
 the failure criteria, manuscript distinctions, strategy scope and audit limits.
-The [saved component findings](black-intrusion-results.md) list current
+The [saved component findings](black-deviation-results.md) list current
 failures, deferred pushes and representative witnesses.
 This is a first capture-response layer, not a complete White winning strategy.
 
 ### White deviations and Black responses
 
 The **White deviations** reviewer inspects White deviations and Black's responses.
-Its page is `white-deviations.html`. This naming change preserves saved reviews,
+Its page is `white-deviation-review.html`. This naming change preserves saved reviews,
 approvals, and markings.
 The main GUI links to it directly from **Black response strategy under white
 deviations**. The former **Audit defense pairings** modal has been removed;
@@ -268,7 +304,7 @@ refutations may not leave its bounds. Neighboring
 bishop positions no longer create extra connector configurations.
 Old records, including the first redesign pass, remain exportable evidence but
 do not count as current approvals.
-Open `http://127.0.0.1:4173/white-deviations.html`, use **Next unapproved scenario**
+Open `http://127.0.0.1:4173/white-deviation-review.html`, use **Next unapproved scenario**
 and **Approve & next**, then export `minsky-component-redesign-reviews.json`.
 Unchanged geometry retains annotations as drafts; changed geometry does not
 automatically inherit pawn markings; these migrations are explicitly requested exceptions.
@@ -278,7 +314,7 @@ unchanged. Whole-machine regressions exercise the current layout, clock timing, 
 responses; completing local reviews is not an exhaustive proof of all possible play.
 
 Open **Debugging tools & component demos → Review White deviations** in the
-viewer, or visit <http://127.0.0.1:4173/white-deviations.html>. This opens a separate
+viewer, or visit <http://127.0.0.1:4173/white-deviation-review.html>. This opens a separate
 inspection sandbox, not an automatic opponent. The first catalogue contains ten
 downward-gate situations: nine proposed responses and one unclassified lock-pipe
 capture case. Nothing is approved by default.
@@ -557,7 +593,7 @@ Move commits are held offscreen until their animation is staged, preventing a fl
 at the destination. View changes retain loaded local chunks, and moved/restored
 pieces take priority over static pieces when a dense view reaches its drawing limit.
 
-Recorded local lines cover all four gates inside `Misc/INC State Middle.txt`
+Recorded local lines cover all four gates inside `misc/inc_state_middle.txt`
 (also used for WHITE states), both bottom U-turns, the top U-turn, and the INC entrance,
 as well as full INC core traversals for all three registers. Isolated U-turn demos
 contain five half-moves and the entrance contains nine; these end with Black to move,

@@ -16,7 +16,7 @@ test("legacy red exclusions left of JZ can be cleared, persisted, and exactly re
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
   const strategy=new MachineStrategy({templates},raw);
-  const cat=await strategy.catalogue(strategy.entriesFor("State Blocks/JZ.txt")[0]);
+  const cat=await strategy.catalogue(strategy.entriesFor("state_blocks/jz.txt")[0]);
   const fingerprint=await reviewFingerprint(cat),storage=memoryStorage();
   const review=new CaptureReview(fingerprint,storage);
   review.import(strategy.reviews.get(fingerprint).export());
@@ -27,7 +27,7 @@ test("legacy red exclusions left of JZ can be cleared, persisted, and exactly re
   review.configurationUnsafe[config.id]=[...new Set([...review.configurationUnsafe[config.id],"12,56","14,56","16,56"])].sort();
   review.phaseReviews[config.id]=await reviewPolicySignature(cat,item,review);
   const before=review.export();
-  const board=templates.find(t=>t.source==="State Blocks/JZ.txt").pieces;
+  const board=templates.find(t=>t.source==="state_blocks/jz.txt").pieces;
   assert.ok(!board.some(([x,y])=>x===12 && y===56));
   assert.ok(!blackThreats(board,cat.manifest.bounds,review.ignoredBlackPawns).has("12,56"));
   assert.equal(review.effectiveMarks(config.id).get("12,56"),"unsafe");

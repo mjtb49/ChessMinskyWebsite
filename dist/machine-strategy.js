@@ -41,7 +41,7 @@ function externalGuardPosition(context,name,history) {
   }
   return at;
 }
-export const fiftySources=new Set(["Transitions/50-Move-Rule Gate .txt","Transitions/50-Move-Rule Gate-START.txt"]);
+export const fiftySources=new Set(["transitions/fifty_move_rule_gate.txt","transitions/fifty_move_rule_gate_start.txt"]);
 function equivalentFiftyTemplates(templates) {
   const [ordinary,start]=[...fiftySources].map(source=>templates.find(t=>t.source===source));
   if(!ordinary || !start || ordinary.width!==start.width || ordinary.height!==start.height)return false;
@@ -327,7 +327,7 @@ export class MachineStrategy {
         for(const i of this.store.linesForBounds({minX:x*size,minY:y*size}))indices.add(i);
     for(const i of indices) {
       const line=this.store.manifest.lines[i],t=this.store.templates[line[0]];
-      if(!["Misc/Pipe Quantum.txt","Transitions/Diagonal Pipe Quantum.txt"].includes(t.source) || Math.abs(line[4])!==1 || line[5]<32)continue;
+      if(!["misc/pipe_quantum.txt","transitions/diagonal_pipe_quantum.txt"].includes(t.source) || Math.abs(line[4])!==1 || line[5]<32)continue;
       let lo=0,hi=line[5];
       for(const [start,d,min,max] of [[line[1]-line[6],line[3],bounds.minX-t.width,bounds.maxX],[line[2]-line[7],line[4],bounds.minY-t.height,bounds.maxY]]) {
         if(!d){if(start<min||start>max)hi=-1;}
@@ -552,7 +552,7 @@ export class MachineStrategy {
   }
   async guardedJzCaptures(game,placement,isCurrent=()=>true,target=null) {
     const green=new Map();
-    if(placement.source!=="State Blocks/JZ.txt" || !isCurrent())return green;
+    if(placement.source!=="state_blocks/jz.txt" || !isCurrent())return green;
     const world=p=>shift(p,placement.origin),local=p=>p.map((v,i)=>v-placement.origin[i]);
     const snapshot=machineSnapshot(this.store.manifest,game.history),probe=cloneGame(game);
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
@@ -593,7 +593,7 @@ export class MachineStrategy {
   }
   async guardedLeak(game,context,isCurrent,target=null) {
     const source=context.placement.source;
-    const x=source==="Misc/Pipe-L (leak).txt"?11:source==="Misc/Pipe-R (leak).txt"?19:null;
+    const x=source==="misc/pipe_l_leak.txt"?11:source==="misc/pipe_r_leak.txt"?19:null;
     if(x===null)return null;
     const world=shift([x,21],context.placement.origin),local=context.local(world);
     if(target && !same(target,world))return null;
@@ -700,7 +700,7 @@ export class ReviewedBlackOpponent {
   }
   async nextLock(game,playback) {
     const index=playback?.deviation?.index;
-    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
     this.lockIssue=null;
     const rows=[8],progress=Number.isInteger(index)
       ? lockProgress(game,index,locks,rows) : {retreated:null,passed:new Map(),lastMove:null};
@@ -745,7 +745,7 @@ export class ReviewedBlackOpponent {
   async closeRetreatedLock(game,playback) {
     const index=playback?.deviation?.index;
     if(!Number.isInteger(index))return null;
-    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
     const {retreated}=lockProgress(game,index,locks,[8]);
     if(!retreated)return null;
     const move=lockMove(retreated);
@@ -991,7 +991,7 @@ export class ReviewedBlackOpponent {
       for(const part of game.store.manifest.overview?.components??[]) {
         const source=game.store.templates[part[0]].source;
         if(!fiftySources.has(source))continue;
-        const origin=part.slice(1,3),isStart=source.endsWith("Gate-START.txt");
+        const origin=part.slice(1,3),isStart=source.endsWith("gate_start.txt");
         // Upper/lower are gates. The right bishop is the alternating fork
         // defender, not a gate to restore opportunistically.
         for(const [open,closed,cue,startsOpen] of [[[8,22],[12,26],[22,26],isStart],[[14,10],[10,14],[4,14],false]]) {

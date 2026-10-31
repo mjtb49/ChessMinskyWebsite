@@ -51,8 +51,8 @@ export function templateCatalog(library) {
 
 export function addOverview(part, template, semantic) {
     const source = part.type.source ?? "";
-    const verticalWall = source.endsWith("Wall vertical.txt");
-    const horizontalWall = source.endsWith("Wall horizontal.txt");
+    const verticalWall = source.endsWith("wall_vertical.txt");
+    const horizontalWall = source.endsWith("wall_horizontal.txt");
     if (verticalWall || horizontalWall) {
       const orientation = verticalWall ? "v" : "h";
       const fixed = verticalWall ? part.minX : part.minY;
@@ -66,7 +66,7 @@ export function addOverview(part, template, semantic) {
       } else this.overviewWalls.set(key, [orientation, template, fixed, start, end]);
       return;
     }
-    if (part.type.isSmall || part.type.leakKind === "no-leak" || source.startsWith("Single Pieces/")) return;
+    if (part.type.isSmall || part.type.leakKind === "no-leak" || source.startsWith("single_pieces/")) return;
     const states = semantic?.states?.length ? [...new Set(semantic.states)].sort((a, b) => a - b) : null;
     const connections = semantic?.connections?.length
       ? [...new Map(semantic.connections.map((edge) => [edge.join(","), edge])).values()] : null;

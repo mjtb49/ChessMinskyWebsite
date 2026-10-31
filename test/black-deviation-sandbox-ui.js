@@ -5,28 +5,28 @@ import {setupBlackDeviationSandbox,createSandboxWorkerClient} from "../dist/blac
 import {compileWhiteCapturePolicy} from "../dist/white-strategy.js";
 
 const deferred=()=>{let resolve;return {promise:new Promise(done=>{resolve=done;}),resolve:value=>resolve(value)};};
-const source="Misc/Test.txt",transition="Transitions/Test.txt";
+const source="misc/test.txt",transition="transitions/test.txt";
 function component(name=source,id="a") {
   const template={source:name,width:8,height:8,pieces:name===source?[[1,1,"pawnsW"]]:[[2,3,"pawnsB"]]};
   return {template,arrangement:{id,label:id==="a"?"Initial arrangement":"Second arrangement",setup:[]},
     policy:compileWhiteCapturePolicy(template),regions:{entryRays:[{x:3,y:3,direction:1}],runs:{interior:[[2,2,4]],corridors:[[3,3,3]],transit:[],uncertain:[]}},
     context:{notes:["Exterior access is a local setup assumption."]}};
 }
-function fixture({loadComponent=async(source,id)=>component(source,id)}={}) {
+function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false}={}) {
   const elements=new Map(),ctx=new Proxy({fills:[],arcs:[],arc(...args){this.arcs.push(args);},fillRect(){this.fills.push(this.fillStyle);}},{get:(object,key)=>object[key]??(()=>{})});
   const make=(tag="div")=>({tagName:tag.toUpperCase(),children:[],listeners:{},attributes:{},dataset:{},value:"",textContent:"",disabled:false,hidden:false,checked:false,
     replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);},setAttribute(name,value){this.attributes[name]=value;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),addEventListener(name,fn){this.listeners[name]=fn;}});
   const element=id=>{if(!elements.has(id)){const node=make();if(id==="sandbox-regions")node.checked=true;elements.set(id,node);}return elements.get(id);};
   const doc={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){}}};
-  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadInventory:async()=>[
-    {source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]},{source:transition,arrangements:[{id:"a",label:"Initial"}]}],loadComponent});
+  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,loadInventory:useWorker?undefined:async()=>[
+    {source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]},{source:transition,arrangements:[{id:"a",label:"Initial"}]}],loadComponent:useWorker?undefined:loadComponent});
   return {ui,element,ctx};
 }
 const submit={preventDefault(){}};
 
 test("HALT supplies three register queens and enables their exterior setup",async t=>{
-  const f=fixture({loadComponent:async()=>({...component("State Caps/HALT State Top.txt"),context:{kind:"halt-local",notes:[]}})});
+  const f=fixture({loadComponent:async()=>({...component("state_caps/halt_state_top.txt"),context:{kind:"halt-local",notes:[]}})});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.ui.session.queens.length,3);assert.equal(f.element("sandbox-setup").disabled,false);
   assert.match(f.element("sandbox-queen-count").textContent,/3 total: 3 supplied outside/);
@@ -124,7 +124,7 @@ test("sandbox loads only local template/policy work and explains pass, setup, an
   const [html,worker]=await Promise.all(["black-deviation-sandbox.html","black-deviation-sandbox-worker.js"].map(name=>readFile(new URL(`../dist/${name}`,import.meta.url),"utf8")));
   assert.match(html,/not legal chess pass moves/);assert.match(html,/no move limit or 50-move draw/);
   assert.match(html,/Entering setup restarts this experiment/);assert.match(html,/aria-live="polite"/);
-  assert.doesNotMatch(worker,/white-capture-policies\.json|black-intrusion-audit\.json/);
+  assert.doesNotMatch(worker,/white-capture-policies\.json|black-deviation-audit\.json/);
   assert.match(worker,/compileAuditWhitePolicy\(template,initial,arrangement.context,arrangement\)/);
 });
 
@@ -165,9 +165,101 @@ test("panning a selected queen offscreen retains its visible legal destinations 
 });
 
 test("stationary White pawns have a colored marker and persistent legend independently of audit regions",async t=>{
-  const template={source:"Transitions/Crossing.txt",width:44,height:44,pieces:[[20,22,"pawnsW"],[20,20,"bishopsB"]]};
+  const template={source:"transitions/crossing.txt",width:44,height:44,pieces:[[20,22,"pawnsW"],[20,20,"bishopsB"]]};
   const f=fixture({loadComponent:async()=>({...component(),template,policy:compileWhiteCapturePolicy(template)})});t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.ok(f.ctx.fills.includes("#f478b655"));assert.equal(f.element("sandbox-stationary-legend").hidden,false);
   f.ctx.fills=[];f.element("sandbox-regions").checked=false;f.element("sandbox-regions").onchange();
   assert.ok(f.ctx.fills.includes("#f478b655"));assert.equal(f.element("sandbox-stationary-legend").hidden,false);
+});
+
+test("state queen controls prepare a local probe and wait for the worker before committing a turn",async t=>{
+  const pending=deferred();let sent;
+  const f=fixture({loadComponent:async()=>{
+    const data=component(),template={...data.template,pieces:[[1,1,"pawnsW"],[7,7,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
+  },loadRelease:context=>{sent=context;return pending.promise;}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);assert.equal(f.element("sandbox-state-queen-form").hidden,false);
+  const turn=f.ui.play([7,7],[7,6]);assert.equal(f.ui.busy,true);assert.equal(f.ui.session.cursor,0);
+  assert.deepEqual(sent.options.stateQueen,[3,3]);assert.equal(f.element("sandbox-move").disabled,true);
+  pending.resolve({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null,role:"queen-release",reason:"Checked continuation.",release:{status:"continuing"}});
+  assert.equal((await turn).ok,true);assert.equal(f.ui.busy,false);assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);
+  assert.match(f.element("sandbox-release-status").textContent,/continuing/);
+  f.element("sandbox-undo").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);
+  f.element("sandbox-redo").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);
+  f.element("sandbox-state-queen").checked=false;f.element("sandbox-state-queen").onchange();
+  assert.equal(f.ui.session.stateQueenPosition,null);assert.equal(f.ui.session.cursor,0);
+});
+
+test("sandbox presents a non-state queen endpoint and allows Undo to resume another branch",async t=>{
+  const f=fixture({loadComponent:async()=>{
+    const data=component(),template={...data.template,pieces:[[0,0,"queensW"],[0,3,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
+  }});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  assert.equal(f.ui.play([0,3],[0,2]).ok,true);
+  assert.equal(f.element("sandbox-turn").textContent,"Queen endpoint");assert.equal(f.element("sandbox-move").disabled,true);
+  assert.match(f.element("sandbox-release-status").textContent,/first non-state White queen/);
+  f.element("sandbox-undo").onclick();assert.equal(f.element("sandbox-move").disabled,false);
+  assert.equal(f.element("sandbox-turn").textContent,"Black to move");
+});
+
+test("a late release calculation cannot write into a newly selected arrangement",async t=>{
+  const pending=deferred();
+  const f=fixture({loadComponent:async(source,id)=>{
+    const data=component(source,id),template={...data.template,pieces:[[7,7,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
+  },loadRelease:()=>pending.promise});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  const turn=f.ui.play([7,7],[7,6]);f.element("sandbox-arrangement").value="b";await f.element("sandbox-arrangement").onchange();
+  pending.resolve({ok:false,reason:"Search exhausted.",release:{status:"inconclusive"}});
+  assert.equal((await turn).ok,false);assert.equal(f.ui.session.arrangement.id,"b");assert.equal(f.ui.session.cursor,0);
+  assert.equal(f.ui.session.board.get("7,7"),"pawnsB");assert.equal(f.ui.busy,false);
+});
+
+test("all-interior configuration pages expose bounded evidence and load their exact setup",async t=>{
+  const configuration={id:"inside-1",label:"Initial · queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
+  const f=fixture({loadConfigurationPage:async payload=>{calls.push(payload);return {page:{offset:0,total:1,nextOffset:1,complete:true,configurations:[configuration]},
+    results:payload.audit?[{status:"inconclusive",coverage:{endpoints:1,failures:0,inconclusive:2,blackMoves:32},cases:[{status:"inconclusive",reason:"Unexpanded Black replies remain."}]}]:null};},
+    loadConfiguration:async()=>{const data=component();return {...data,arrangement:configuration,stateQueen:[3,3],queenStops:[[3,3]],
+      policy:compileWhiteCapturePolicy({...data.template,pieces:[...data.template.pieces,[3,3,"queensW"]],stateQueenOrigins:[[3,3]]})};}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  await f.element("sandbox-config-browse").onclick();assert.match(f.element("sandbox-config-status").textContent,/1–1 of 1/);
+  assert.equal(f.element("sandbox-config-next").disabled,true);assert.equal(f.element("sandbox-config-select").children.length,1);
+  await f.element("sandbox-config-audit").onclick();assert.equal(calls[1].audit,true);
+  assert.match(f.element("sandbox-config-results").children[0].textContent,/1 endpoints, 0 failures, 2 unresolved; 32 Black replies/);
+  f.element("sandbox-config-budget").value="standard";f.element("sandbox-config-budget").onchange();
+  await f.element("sandbox-config-browse").onclick();await f.element("sandbox-config-audit").onclick();
+  assert.equal(calls.at(-1).budget,"standard");assert.match(f.element("sandbox-config-limits").textContent,/Standard budget/);
+  await f.element("sandbox-config-load").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);
+  assert.equal(f.element("sandbox-state-queen").checked,true);assert.equal(f.ui.session.arrangement.id,"inside-1");
+});
+
+test("cancelling configuration work discards a late page without changing the board",async t=>{
+  const pending=deferred(),f=fixture({loadConfigurationPage:()=>pending.promise});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const before=new Map(f.ui.session.board),job=f.element("sandbox-config-browse").onclick();assert.equal(f.element("sandbox-config-cancel").disabled,false);
+  f.element("sandbox-config-cancel").onclick();pending.resolve({page:{offset:0,total:0,nextOffset:0,complete:true,configurations:[]}});await job;
+  assert.match(f.element("sandbox-config-status").textContent,/cancelled/);assert.deepEqual(f.ui.session.board,before);
+});
+
+test("changing a component terminates its release worker without blocking inventory work",async t=>{
+  const original=globalThis.Worker,workers=[];
+  globalThis.Worker=class {
+    constructor(){this.messages=[];workers.push(this);}
+    postMessage(message){this.messages.push(message);if(message.kind==="release")return;
+      let data;if(message.kind==="inventory")data={inventory:[{source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]}]};
+      else {data=component(source,message.arrangementId);data.template={...data.template,pieces:[[7,7,"pawnsB"]]};data.policy=compileWhiteCapturePolicy(data.template);data.queenStops=[[3,3]];}
+      queueMicrotask(()=>this.onmessage({data:{id:message.id,ok:true,...data}}));
+    }
+    terminate(){this.stopped=true;}
+  };
+  const f=fixture({useWorker:true});t.after(()=>{f.ui.destroy();globalThis.Worker=original;});await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  const turn=f.ui.play([7,7],[7,6]),releaseWorker=workers.find(worker=>worker.messages.some(message=>message.kind==="release"));assert.ok(releaseWorker);
+  f.element("sandbox-arrangement").value="b";await f.element("sandbox-arrangement").onchange();
+  assert.equal(releaseWorker.stopped,true);assert.equal((await turn).ok,false);
+  assert.equal(f.ui.session.arrangement.id,"b");assert.equal(f.ui.busy,false);assert.equal(workers[0].stopped,undefined);
 });

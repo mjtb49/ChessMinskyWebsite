@@ -30,15 +30,15 @@ test("every existing component route and phase initializes and replays legally w
 });
 
 test("redesigned transition entrances expose every legal bishop arrangement without approval",async()=>{
-  const bindings=componentLineBindings.filter(binding=>binding.source.includes("Transition Entrance"));
+  const bindings=componentLineBindings.filter(binding=>binding.source.includes("transition_entrance"));
   assert.equal(bindings.length,4,"Both directions, with and without WHITE input");
   let arrangements=0;
   for(const binding of bindings) {
     // Catalogue construction replays every path with the live legality checker.
     const catalogue=await createPhaseCatalogue(templates,binding);
     assert.equal(Boolean(catalogue.pendingRedesign),false);
-    assert.equal(catalogue.cases.length,binding.source.includes("White Input") ? 11 : 5,binding.id);
-    assert.equal(catalogue.configurations.length,binding.source.includes("White Input") ? 3 : 2,binding.id);
+    assert.equal(catalogue.cases.length,binding.source.includes("white_input") ? 11 : 5,binding.id);
+    assert.equal(catalogue.configurations.length,binding.source.includes("white_input") ? 3 : 2,binding.id);
     assert.ok(catalogue.cases.every(item=>!item.exceptions.includes("PENDING REDESIGN")));
     const review=new CaptureReview(catalogue.annotationFingerprint);
     assert.deepEqual(review.phaseReviews,{},"Legal main-line playback is not a capture-policy approval");

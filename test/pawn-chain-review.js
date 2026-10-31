@@ -146,7 +146,7 @@ test("known local lock closures change the analyzed board, and missing fixture b
   assert.ok(result.moves.filter(m=>m.kind === "wait").every(m=>m.action === "king-wait"));
   assert.equal(analyze(pieces,new Set(),{waitingLock:{from:[10,8],to:[10,9]}}).status,"unresolved");
   assert.equal(analyze(pieces,new Set(),{waitingLock:{from:[10,8],to:[11,9],closed:true}}).status,"unresolved","A stale closed flag must not permit king waits after the local bishop leaves");
-  const opts=pawnChainOptions({componentSource:"Transitions/Bishop Lock.txt"},waitingChain);
+  const opts=pawnChainOptions({componentSource:"transitions/bishop_lock.txt"},waitingChain);
   assert.equal(opts.allowWaiting,true);
   assert.deepEqual(opts.waitingLock,{from:[5,9],to:[4,8],closed:false});
   assert.equal(analyze(waitingChain,new Set(),opts).status,"unresolved");
@@ -188,11 +188,11 @@ test("named upper pipe ports match the construction flags",async()=>{
 });
 const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates;
 test("redesigned transition entrances use their real terminal pawn and bounded named handoff",async()=>{
-  for(const binding of componentLineBindings.filter(b=>b.source.includes("Transition Entrance"))) {
+  for(const binding of componentLineBindings.filter(b=>b.source.includes("transition_entrance"))) {
     const cat=await createPhaseCatalogue(templates,binding);
     const pieces=cat.geometry.pieces.map(([x,y,p])=>[x,y-32,p]), options=pawnChainOptions(cat,pieces);
     const port=diagonalPawnPorts[binding.source][0];
-    assert.equal(port.at[1],binding.source.includes("Entrance-L") ? 57 : 56,binding.id);
+    assert.equal(port.at[1],binding.source.includes("entrance_l") ? 57 : 56,binding.id);
     assert.equal(options.handoffs.length,1,binding.id);
     assert.equal(options.virtualPieces.length,4,"Two collar quanta only, independent of pipe length");
     const handoff=options.handoffs[0],before=map(pieces);

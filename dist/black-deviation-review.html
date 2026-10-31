@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Black deviation audit · Minsky chess</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./black-deviation-review.css" />
+  </head>
+  <body class="deviation-page">
+    <aside class="deviation-sidebar">
+      <header>
+        <a href="./">← Machine viewer</a>
+        <h1>Black deviation audit</h1>
+        <p>Inspect the bounded local search, its assumptions, and the concrete sequences it retained.</p>
+        <p><a href="./white-deviation-review.html">Review White deviations and Black's responses →</a></p>
+        <p><a href="./black-deviation-sandbox.html">Play Black deviations by hand →</a></p>
+        <p><a href="./white-guardian-review.html">Inspect White guardian roles →</a></p>
+      </header>
+      <label for="deviation-audit">Audit report</label>
+      <select id="deviation-audit">
+        <option value="standard">Standard inventory</option>
+        <option value="extended">Extended pipe crossings</option>
+        <option value="release">White queen release continuations</option>
+      </select>
+      <p id="deviation-summary" role="status">Loading audit…</p>
+      <ul id="deviation-unresolved" hidden aria-label="Unresolved release stops by cause"></ul>
+      <p class="deviation-note">A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Inconclusive and context-required results remain open. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
+      <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this audit.</p>
+      <details id="deviation-explorer">
+        <summary>Browse tested scenarios</summary>
+        <p class="deviation-note">The downloaded report keeps representative witnesses, not every tested move. Generate pages below to inspect individual probes, including ordinary moves and captures. Pages use the saved search settings and are computed in a background worker; later pages may take longer.</p>
+        <label for="deviation-probe-component">Component to explore</label>
+        <select id="deviation-probe-component"></select>
+        <label for="deviation-probe-arrangement">Arrangement</label>
+        <select id="deviation-probe-arrangement"><option value="all">All arrangements</option></select>
+        <label for="deviation-probe-offset">First probe number (starts at 1)</label>
+        <input id="deviation-probe-offset" type="number" min="1" step="1" value="1" />
+        <div class="deviation-links">
+          <button id="deviation-probe-load" type="button">Load 50 probes</button>
+          <button id="deviation-probe-cancel" type="button" disabled>Cancel</button>
+        </div>
+        <div class="deviation-links">
+          <button id="deviation-probe-back" type="button" disabled>← Previous page</button>
+          <button id="deviation-probe-next" type="button" disabled>Next page →</button>
+        </div>
+        <p id="deviation-probe-status" role="status" aria-live="polite">Choose a component to inspect its tested moves.</p>
+        <button id="deviation-retained" type="button">Return to representative records</button>
+      </details>
+      <label for="deviation-status-filter">Result</label>
+      <select id="deviation-status-filter">
+        <option value="all">All results</option>
+        <option value="failure">Counterexamples</option>
+        <option value="defended">Recorded capture responses</option>
+        <option value="endpoint">First non-state queen moved</option>
+        <option value="deferred">Deferred until state-queen arrival</option>
+        <option value="contained">Contained</option>
+        <option value="continued">Continuation explored</option>
+        <option value="inconclusive">Inconclusive</option>
+        <option value="context-required">Context required</option>
+        <option value="bounded-no-counterexample">Bounded passes</option>
+      </select>
+      <label for="deviation-context-filter">Context</label>
+      <select id="deviation-context-filter"><option value="all">All contexts</option></select>
+      <label for="deviation-template-filter">Component</label>
+      <select id="deviation-template-filter"><option value="all">All components</option></select>
+      <label for="deviation-search">Search records</label>
+      <input id="deviation-search" type="search" placeholder="Component, arrangement, or finding" />
+      <p id="deviation-count" role="status"></p>
+      <label for="deviation-case">Representative example</label>
+      <select id="deviation-case" size="7" aria-describedby="deviation-count"></select>
+      <p id="deviation-record-page" class="deviation-note"></p>
+      <div class="deviation-links">
+        <button id="deviation-record-back" type="button" disabled>← Previous example</button>
+        <button id="deviation-record-next" type="button" disabled>Next example →</button>
+      </div>
+      <div class="deviation-links">
+        <button id="deviation-record-page-back" type="button" disabled>← Previous 100</button>
+        <button id="deviation-record-page-next" type="button" disabled>Next 100 →</button>
+      </div>
+      <section aria-labelledby="deviation-title">
+        <div class="deviation-heading"><h2 id="deviation-title">Choose a record</h2><span id="deviation-result"></span></div>
+        <p id="deviation-source" class="deviation-note"></p>
+        <p id="deviation-reason"></p>
+        <section id="deviation-rejected" hidden aria-label="Rejected White continuation">
+          <p id="deviation-rejected-move" class="deviation-note"></p>
+          <ul id="deviation-safety-obstacles"></ul>
+        </section>
+        <p id="deviation-frequency" class="deviation-note" hidden></p>
+        <details id="deviation-represented-reasons" hidden>
+          <summary>Breakdown of represented outcomes</summary>
+          <ul id="deviation-reason-counts"></ul>
+        </details>
+        <p id="deviation-phase-result" class="deviation-note" hidden></p>
+        <button id="deviation-phase-endpoint" type="button" hidden>Show a successful release from this phase</button>
+        <details id="deviation-pending-replies" hidden>
+          <summary>Untested Black replies at this position</summary>
+          <p id="deviation-pending-note" class="deviation-note"></p>
+          <label for="deviation-pending-move">Black reply to inspect</label>
+          <select id="deviation-pending-move"></select>
+          <button id="deviation-pending-preview" type="button">Preview untested reply</button>
+        </details>
+        <p id="deviation-regions-note" class="deviation-note"></p>
+        <h3>Assumptions and context</h3>
+        <ul id="deviation-assumptions"></ul>
+        <details><summary>Detailed coverage and limits</summary><dl id="deviation-coverage"></dl></details>
+        <details id="deviation-candidate-plan" hidden>
+          <summary>White candidate sequence</summary>
+          <p id="deviation-candidate-note" class="deviation-note">Intervening Black moves are unspecified here and may change the continuation. Use the board witness for the actual tested alternating sequence.</p>
+          <ol id="deviation-candidate-sequence"></ol>
+        </details>
+      </section>
+      <details>
+        <summary>Audit scope and limits</summary>
+        <dl id="deviation-options"></dl>
+        <ul id="deviation-scope"></ul>
+      </details>
+      <div class="deviation-links"><button id="deviation-reload" type="button">Reload report</button><a id="deviation-download" href="./data/black-deviation-audit.json" download>Download JSON</a></div>
+    </aside>
+    <main class="deviation-main">
+      <div class="deviation-controls" aria-label="Witness controls">
+        <button id="deviation-first" type="button" disabled>Start</button>
+        <button id="deviation-back" type="button" disabled>← Previous</button>
+        <button id="deviation-play" type="button" disabled>Play witness</button>
+        <button id="deviation-next" type="button" disabled>Next →</button>
+        <label class="deviation-region-toggle"><input id="deviation-regions" type="checkbox" checked /> Show audit regions</label>
+        <label for="deviation-view">View</label>
+        <select id="deviation-view"><option value="local">Local action</option><option value="whole">Whole fixture</option></select>
+        <button id="deviation-zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="deviation-zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="deviation-center" type="button">Recenter</button>
+      </div>
+      <div class="deviation-board-wrap">
+        <canvas id="deviation-board" width="1000" height="700" tabindex="0" aria-label="Local audit board. Use arrow keys to step, space to play, and the mouse wheel to zoom."></canvas>
+        <div id="deviation-region-legend" class="deviation-legend" aria-label="Audit region legend">
+          <span><i class="deviation-interior"></i> Interior criterion</span>
+          <span><i class="deviation-corridor"></i> Entrance rays / squares</span>
+          <span><i class="deviation-transit"></i> Allowed transit</span>
+          <span><i class="deviation-survivor"></i> Reported survivor</span>
+        </div>
+        <output id="deviation-coordinate">Local board coordinates</output>
+        <div id="deviation-stationary-legend" class="deviation-stationary-legend" hidden><i></i> Stationary pawn · never captures</div>
+      </div>
+      <section class="deviation-witness" aria-label="Recorded witness">
+        <p id="deviation-step" role="status" aria-live="polite">Choose a record to inspect its witness.</p>
+        <ol id="deviation-history"></ol>
+      </section>
+    </main>
+    <script type="module" src="./black-deviation-review.js"></script>
+  </body>
+</html>

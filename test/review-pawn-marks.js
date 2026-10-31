@@ -22,7 +22,7 @@ const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json
 
 test("one board tool toggles either pawn color by identity and ignores non-pawn squares",async()=>{
   const code=await readFile(new URL("../dist/component-review-ui.js",import.meta.url),"utf8");
-  const html=await readFile(new URL("../dist/white-deviations.html",import.meta.url),"utf8");
+  const html=await readFile(new URL("../dist/white-deviation-review.html",import.meta.url),"utf8");
   assert.equal((html.match(/value="ignore-pawn"/g)??[]).length,1);
   assert.ok(!html.includes('value="ignore-black-pawn"'));
   const review=new CaptureReview("combined-tool"),changes=[],messages=[];
@@ -124,7 +124,7 @@ test("all configurations retain their component-wide White and Black pawn identi
 });
 
 test("merger turning and translated straight-through views share both colors, including unmarking",async()=>{
-  for(const source of ["Transitions/Diagonal Merger-L.txt","Transitions/Diagonal Merger-R.txt"]) {
+  for(const source of ["transitions/diagonal_merger_l.txt","transitions/diagonal_merger_r.txt"]) {
     const a=await createPhaseCatalogue(templates,componentLineBindings.find(b=>b.source===source));
     const b=await createThroughRouteCatalogue(templates,throughRouteBindings.find(b=>b.source===source));
     const rows=await Promise.all([a,b].map(async catalogue=>({catalogue,review:new CaptureReview(await reviewFingerprint(catalogue))})));

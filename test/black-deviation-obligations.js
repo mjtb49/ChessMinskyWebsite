@@ -24,7 +24,7 @@ test("every explicit deferred guard push matches its original pawn and authored 
 });
 
 test("guard-pawn exception refuses captures, later pushes, replacements, sacrifices, and changed geometry",()=>{
-  const template=templates.find(t=>t.source==="State Caps/INC State Top.txt"),boardBefore=boardOf(template);
+  const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),boardBefore=boardOf(template);
   const move={piece:"pawnsB",from:[17,41],to:[17,40],captured:null};
   const classify=(m=move,options={})=>classifyBlackPawnObligation(template,m,{boardBefore,...options});
   assert.equal(classify()?.status,"deferred");
@@ -44,7 +44,7 @@ test("guard-pawn exception refuses captures, later pushes, replacements, sacrifi
 });
 
 test("an intact authored bishop phase retains the guard-pawn's deferred obligation",()=>{
-  const template=templates.find(t=>t.source==="State Caps/INC State Top.txt"),boardBefore=boardOf(template);
+  const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),boardBefore=boardOf(template);
   boardBefore.delete("16,40");boardBefore.set("12,36","bishopsB");
   const move={piece:"pawnsB",from:[17,41],to:[17,40],captured:null};
   for(const history of [[],[{piece:"bishopsB",from:[16,40],to:[12,36],captured:null}]])
@@ -52,7 +52,7 @@ test("an intact authored bishop phase retains the guard-pawn's deferred obligati
 });
 
 test("audit distinguishes an already-mobile original guard after sacrifices from a newly released pawn",()=>{
-  const template=templates.find(t=>t.source==="State Caps/INC State Top.txt"),initialBoard=boardOf(template),boardBefore=new Map(initialBoard);
+  const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),initialBoard=boardOf(template),boardBefore=new Map(initialBoard);
   const move={piece:"pawnsB",from:[17,41],to:[17,40],captured:null};
   const removedQueen=template.pieces.find(p=>p[2]==="queensW");boardBefore.delete(key(removedQueen.slice(0,2)));
   for(const count of [1,2,3]) {

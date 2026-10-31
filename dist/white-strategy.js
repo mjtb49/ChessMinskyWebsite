@@ -1,7 +1,9 @@
-// Deterministic local capture responses. This is a partial reply policy, not
-// a proof of White's eventual win or a search for a route through the machine.
+// Deterministic local captures, with an on-demand state-queen release adapter.
+// The capture policy below remains independent of the bounded release planner;
+// neither its tests nor a candidate release line prove White's eventual win.
 import {classifyBlackPawnObligation,gateGuardPawnRules} from "./black-deviation-obligations.js";
 import {whiteGuardianException} from "./white-guardian-exceptions.js";
+import {legacyComponentReferences} from "./builder/component-sources.js";
 export const WHITE_CAPTURE_POLICY_VERSION = 2;
 const key = p => `${p[0]},${p[1]}`;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
@@ -30,7 +32,7 @@ function normalized(template) {
 
 // A deterministic geometry identifier, not an approval or security signature.
 export function whiteGeometryFingerprint(template) {
-  const text=JSON.stringify(normalized(template));
+  const text=legacyComponentReferences(JSON.stringify(normalized(template)));
   let first=0x811c9dc5,second=0x9e3779b9;
   for(let i=0;i<text.length;i++) {
     const c=text.charCodeAt(i);
@@ -186,6 +188,19 @@ function originalActorAt(origin,piece,history) {
   return at;
 }
 
+function firstReleasedQueenMove(game) {
+  let queen=game.store.manifest.markers?.whiteQueenStart;
+  const tracked=Boolean(queen);
+  for(const move of game.history) {
+    // No recorded construction line moves a non-state queen. Keep the endpoint
+    // even if the user detaches playback or makes that final move manually.
+    if(move.whiteResponse?.endpoint || (tracked&&move.piece==="queensW"&&!same(move.from,queen)))return move;
+    if(same(move.from,queen))queen=move.piece==="queensW"?move.to:null;
+    else if(same(move.to,queen)&&move.captured)queen=null;
+  }
+  return null;
+}
+
 function originalOriginAt(current,piece,history) {
   let at=current;
   for(let i=history.length-1;i>=0;i--) {
@@ -236,7 +251,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
     for(const to of targets.filter(to=>board.get(key(to))==="kingsB"))if(legalCapture(board,from,to,"queensW"))
       return {ok:true,from:[...from],to:[...to],piece:"queensW",captured:"kingsB",actorOrigin:[...origin],
         role:"state-queen-king-capture",reason:"Capture Black's king with the tracked state queen."};
-    if(policy.source==="State Caps/HALT State Top.txt"&&same(from,[24,16])&&kings.some(p=>square(p)&&board.get(key(p))==="kingsB")&&!board.has("25,15"))
+    if(policy.source==="state_caps/halt_state_top.txt"&&same(from,[24,16])&&kings.some(p=>square(p)&&board.get(key(p))==="kingsB")&&!board.has("25,15"))
       haltContinuation={ok:true,from:[...from],to:[25,15],piece:"queensW",captured:null,actorOrigin:[...origin],
         role:"halt-continuation",reason:"After capturing the HALT entrance pawn, play the manuscript's Qn16 threat (local 25,15); the viewer then continues to king capture."};
   }
@@ -259,6 +274,8 @@ export class WhiteStrategy {
     this.store=store;this.suppliedPolicies=policies;this.policyIndex=null;this.fingerprints=new WeakMap();
     this.proposals=new WeakSet();
   }
+  cancel(){this.continuation?.cancel();}
+  dispose(){this.continuation?.dispose();}
   async preparePolicies() {
     if(this.policyIndex)return;
     const bundle=this.suppliedPolicies;
@@ -276,7 +293,31 @@ export class WhiteStrategy {
     const policy=this.policyIndex.get(this.fingerprints.get(template));
     return policy?.schemaVersion===WHITE_CAPTURE_POLICY_VERSION?policy:null;
   }
-  async propose(game,{isCurrent=()=>true}={}) {
+  async propose(game,{isCurrent=()=>true,playback=null}={}) {
+    if(firstReleasedQueenMove(game))
+      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
+    const version=game.positionVersion;
+    const current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
+    const capture=await this.proposeCapture(game,{isCurrent:current});
+    if(!current())return stop("Position changed.");
+    let result=capture;
+    if(!capture.ok && this.store.manifest.markers?.whiteQueenStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
+      const {WhiteContinuation}=await import("./white-continuation.js");
+      this.continuation??=new WhiteContinuation(this.store);
+      result=await this.continuation.propose(game,{isCurrent:current,playback});
+      if(!result.ok && capture.deferred)result={...result,deferred:true,
+        reason:`${capture.reason} ${result.reason}`};
+    }
+    if(!current())return stop("Position changed.");
+    if(!result.ok)return result;
+    const stateStart=this.store.manifest.markers?.whiteQueenStart;
+    const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
+    const endpoint=result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
+    const proposal={...result,version,endpoint};
+    for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
+    Object.freeze(proposal);this.proposals.add(proposal);return proposal;
+  }
+  async proposeCapture(game,{isCurrent=()=>true}={}) {
     const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version && game.store===this.store;
     const stamped=result=>{
       const proposal={...result,version};
@@ -306,7 +347,7 @@ export class WhiteStrategy {
     let haltContinuation=null,deferredObligation=null;
     if(stateQueen&&kingTargets.length&&await game.pieceAt(...stateQueen)==="queensW") {
       const parts=await game.store.componentsFor({minX:stateQueen[0],maxX:stateQueen[0],minY:stateQueen[1],maxY:stateQueen[1]});
-      for(const part of parts)if(game.store.templates[part[1]].source==="State Caps/HALT State Top.txt"&&same(stateQueen,[part[2]+24,part[3]+16])) {
+      for(const part of parts)if(game.store.templates[part[1]].source==="state_caps/halt_state_top.txt"&&same(stateQueen,[part[2]+24,part[3]+16])) {
         const to=[part[2]+25,part[3]+15];
         if(await game.pieceAt(...to)===null&&await game.validatePattern("queensW",stateQueen,to,null)&&current())
           haltContinuation={ok:true,from:[...stateQueen],to,piece:"queensW",captured:null,actorOrigin:[...stateStart],component:[...part],
@@ -410,6 +451,14 @@ export class WhiteStrategy {
     this.proposals.delete(proposal);
     if(await game.pieceAt(...proposal.from)!==proposal.piece || await game.pieceAt(...proposal.to)!==proposal.captured)
       return {ok:false,message:"The prescribed White capture is no longer available."};
-    return game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
+    const result=await game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
+    if(result.ok) {
+      game.history.at(-1).whiteResponse={role:proposal.role??"guardian-capture",endpoint:proposal.endpoint===true,
+        ...(proposal.release?{release:structuredClone(proposal.release)}:{}),
+        ...(proposal.component?{component:[...proposal.component]}:{})};
+      if(proposal.endpoint)result.message="White moved the first non-state queen. Continuation endpoint reached; further play is deferred.";
+      else if(proposal.role)result.message=proposal.reason;
+    }
+    return result;
   }
 }

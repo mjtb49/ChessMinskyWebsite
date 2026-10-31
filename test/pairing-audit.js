@@ -42,7 +42,7 @@ test("audit includes JZDEC preparatory triggers and BLACK's X resource instead o
 test("translated pairings share approval; changed template geometry requires a fresh sign-off",async()=>{
   const a=await fixture(),b=await fixture("Four state machine");
   const records=await buildPairingAudit(a.game,a.playback),other=await buildPairingAudit(b.game,b.playback);
-  const r=records.find(r=>r.rule.source==="State Caps/INC State Top.txt");
+  const r=records.find(r=>r.rule.source==="state_caps/inc_state_top.txt");
   assert.ok(other.some(o=>o.fingerprint===r.fingerprint && o.origin.join()!==r.origin.join()));
   const decisions=new PairingAuditDecisions();decisions.decide(r,"approved","Verified pawn and both guard endpoints.");
   const translated=other.find(o=>o.fingerprint===r.fingerprint);assert.equal(decisions.status(translated),"approved");
@@ -78,7 +78,7 @@ test("main viewer exposes both response strategies and White deviations without 
   assert.doesNotMatch(app,/setupPairingAuditUI|pairing-audit-ui/);assert.doesNotMatch(html,/id="pairing-|Audit defense pairings/);
   assert.match(html,/Black response strategy under white deviations/);assert.match(html,/White response strategy under black deviations/);
   const black=html.slice(html.indexOf('<section class="reviewed-strategy"'),html.indexOf('id="white-strategy-opponent"'));
-  assert.match(black,/href="\.\/white-deviations\.html"/);
+  assert.match(black,/href="\.\/white-deviation-review\.html"/);
 });
 
 test("draft notes persist independently of approvals, including changed rules and legacy exports",()=>{

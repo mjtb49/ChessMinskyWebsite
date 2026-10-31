@@ -8,14 +8,14 @@ import { BISHOP_LOCK_SOURCE, reviewBishopLock } from "./pawn-chain-ports.js";
 // Ports copied from the source component flags; mergers already carry their
 // straight-through path in the main-line metadata. No paths inferred from hulls.
 const routes = [
-  {id:"crossing-nw",source:"Transitions/Crossing.txt",label:"Transition crossing · NW diagonal",from:[43,1],to:[0,44]},
-  {id:"crossing-ne",source:"Transitions/Crossing.txt",label:"Transition crossing · NE diagonal",from:[0,0],to:[43,43]},
+  {id:"crossing-nw",source:"transitions/crossing.txt",label:"Transition crossing · NW diagonal",from:[43,1],to:[0,44]},
+  {id:"crossing-ne",source:"transitions/crossing.txt",label:"Transition crossing · NE diagonal",from:[0,0],to:[43,43]},
   ...componentLineBindings.filter(b=>b.line.passThrough).map(b=>({id:`${b.id}-straight`,source:b.source,label:`${b.label} · straight through`,...b.line.passThrough})),
-  ...[["L (leak)",11],["L (no leak)",11],["R (leak)",19],["R (no leak)",11]].map(([name,x])=>({id:`pipe-${name.replace(/[^a-z0-9]/gi,"-")}`,source:`Misc/Pipe-${name}.txt`,label:`Pipe crossing ${name}`,from:[x,0],to:[x,37]})),
-  {id:"bishop-lock-through",source:"Transitions/Bishop Lock.txt",label:"Open bishop lock · through pipe",from:[4,0],to:[4,17]},
-  {id:"vertical-pipe-through",source:"Misc/Pipe Quantum.txt",label:"Repeated vertical pipe · 33 quanta",repeat:[0,1],from:[1,0],to:[1,32]},
-  {id:"diagonal-pipe-ne-through",source:"Transitions/Diagonal Pipe Quantum.txt",label:"Repeated diagonal pipe · NE · 33 quanta",repeat:[1,1],from:[0,0],to:[32,32]},
-  {id:"diagonal-pipe-nw-through",source:"Transitions/Diagonal Pipe Quantum.txt",label:"Repeated diagonal pipe · NW · 33 quanta",repeat:[-1,1],from:[0,0],to:[-32,32]},
+  ...[["l_leak","L (leak)",11],["l_no_leak","L (no leak)",11],["r_leak","R (leak)",19],["r_no_leak","R (no leak)",11]].map(([stem,name,x])=>({id:`pipe-${name.replace(/[^a-z0-9]/gi,"-")}`,source:`misc/pipe_${stem}.txt`,label:`Pipe crossing ${name}`,from:[x,0],to:[x,37]})),
+  {id:"bishop-lock-through",source:"transitions/bishop_lock.txt",label:"Open bishop lock · through pipe",from:[4,0],to:[4,17]},
+  {id:"vertical-pipe-through",source:"misc/pipe_quantum.txt",label:"Repeated vertical pipe · 33 quanta",repeat:[0,1],from:[1,0],to:[1,32]},
+  {id:"diagonal-pipe-ne-through",source:"transitions/diagonal_pipe_quantum.txt",label:"Repeated diagonal pipe · NE · 33 quanta",repeat:[1,1],from:[0,0],to:[32,32]},
+  {id:"diagonal-pipe-nw-through",source:"transitions/diagonal_pipe_quantum.txt",label:"Repeated diagonal pipe · NW · 33 quanta",repeat:[-1,1],from:[0,0],to:[-32,32]},
 ];
 export const throughRouteBindings = routes.flatMap(route=>[
   {...route,label:`Through-route · ${route.label}`},

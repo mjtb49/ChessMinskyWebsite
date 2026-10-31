@@ -33,7 +33,7 @@ for (const [id, file, label, fiftyMoveRule] of [["small-inc", "Simple INC", "INC
     assert.equal(catalog.fiftyMoveRule, fiftyMoveRule);
     assert.equal(bundled.fiftyMoveRule, fiftyMoveRule);
     assert.equal(Boolean(clockPawnPosition(bundled)), fiftyMoveRule);
-    assert.equal(bundled.overview.components.some(([index]) => templates[index].source.startsWith("Transitions/50-Move-Rule Gate")), fiftyMoveRule);
+    assert.equal(bundled.overview.components.some(([index]) => templates[index].source.startsWith("transitions/fifty_move_rule_gate")), fiftyMoveRule);
     assert.deepEqual(templates, (await json("dist/data/templates.json")).templates);
     const comparable = (value) => {
       const { id, label, machine, generation, chunks, stateNames, ...geometry } = value;

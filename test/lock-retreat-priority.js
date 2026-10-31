@@ -19,7 +19,7 @@ async function fixture(name,value=0,fiftyMoveRule=true) {
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
   const playback=await MachinePlayback.attach(game);
   const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,reviews));
-  const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+  const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
   return {game,playback,opponent,locks};
 }
 

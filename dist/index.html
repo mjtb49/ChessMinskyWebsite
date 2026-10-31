@@ -322,7 +322,7 @@
           </p>
           <details id="playback-debug">
             <summary>Debugging tools &amp; component demos</summary>
-            <p class="playback-note"><a class="component-review-link" href="./white-deviations.html" target="_blank" rel="noopener">Review White deviations ↗</a> · Inspect Black's responses in a separate sandbox; machine game stays unchanged.</p>
+            <p class="playback-note"><a class="component-review-link" href="./white-deviation-review.html" target="_blank" rel="noopener">Review White deviations ↗</a> · Inspect Black's responses in a separate sandbox; machine game stays unchanged.</p>
             <select
               id="component-line"
               aria-label="Nearby recorded main line"
@@ -357,7 +357,7 @@
           <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
           <label><input id="strategy-opponent" type="checkbox" /> Black replies automatically</label>
           <button id="strategy-reply" type="button">Play one Black response</button>
-          <a class="component-review-link" href="./white-deviations.html" target="_blank" rel="noopener">Review White deviations ↗</a>
+          <a class="component-review-link" href="./white-deviation-review.html" target="_blank" rel="noopener">Review White deviations ↗</a>
           <p id="strategy-response-status" role="status"></p>
           <p id="strategy-status" role="status">Uses approved local policies. Unsupported positions stop; green is not a whole-machine proof.</p>
         </section>
@@ -365,8 +365,8 @@
           <strong>White response strategy under black deviations</strong>
           <label><input id="white-strategy-opponent" type="checkbox" /> White replies automatically</label>
           <button id="white-strategy-reply" type="button">Play one White response</button>
-          <p id="white-strategy-status" role="status">Captures against Black intrusions. Unsupported positions stop for manual play.</p>
-          <a class="component-review-link" href="./black-intrusion-review.html" target="_blank" rel="noopener">Review Black intrusion tests ↗</a>
+            <p id="white-strategy-status" role="status">After a Black deviation, follow White's captures and local release toward the first non-state queen move. Unresolved positions stop with an explanation.</p>
+          <a class="component-review-link" href="./black-deviation-review.html" target="_blank" rel="noopener">Review Black deviation tests ↗</a>
           <a class="component-review-link" href="./black-deviation-sandbox.html" target="_blank" rel="noopener">Play Black deviations by hand ↗</a>
           <a class="component-review-link" href="./white-guardian-review.html" target="_blank" rel="noopener">Inspect White guardian roles ↗</a>
         </section>

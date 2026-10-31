@@ -64,12 +64,12 @@ for (const { id } of catalog) {
     assert.ok(manifest.overview.components.every((component) =>
       component[3]?.length || /Wall/i.test(templates[component[0]].source)));
     const stateComponents = manifest.overview.components.filter(([template]) =>
-      /State (Top|Middle|Bottom)|State Blocks\/|Transitions\/(50-Move-Rule|Transition Entrance|Transition Exit)/i
+      /state_(top|middle|bottom)|state_blocks\/|transitions\/(fifty_move_rule|transition_entrance|transition_exit)/
         .test(templates[template].source));
     assert.ok(stateComponents.length > 0);
     assert.ok(stateComponents.every((component) => component[3]?.length));
     const routedComponents = manifest.overview.components.filter(([template]) =>
-      /Diagonal (Turn|Merger)/i.test(templates[template].source));
+      /diagonal_(turn|merger)/.test(templates[template].source));
     assert.ok(routedComponents.length > 0);
     assert.ok(routedComponents.every((component) => component[3]?.length && component[4]?.length));
     for (const component of routedComponents) {

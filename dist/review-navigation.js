@@ -31,10 +31,10 @@ export async function reviewPolicySignature(catalogue,item,review) {
   // Local policy versions describe the checker; the campaign additionally
   // requires a deliberate fresh sign-off for both new and unchanged components.
   const policyReviewVersion=catalogue.componentSource===BISHOP_LOCK_SOURCE ? 8
-    : catalogue.componentSource?.startsWith("Transitions/") ? 6 : supportsPawnChainReview(catalogue) ? 4 : 2;
+    : catalogue.componentSource?.startsWith("transitions/") ? 6 : supportsPawnChainReview(catalogue) ? 4 : 2;
   // Revoke only the four transition-entrance templates after the author's
   // audit found a construction error. Keep every other current sign-off valid.
-  const entranceCorrection=/^Transitions\/Transition Entrance-[RL](?: with White Input)?\.txt$/.test(catalogue.componentSource??"");
+  const entranceCorrection=/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/.test(catalogue.componentSource??"");
   return geometryFingerprint({reviewCampaign:REVIEW_CAMPAIGN,policyReviewVersion,
     ...(entranceCorrection ? {entranceCorrection:"2026-09-24-v1"} : {}),
     ...(review.ignoredBlackPawns?.size ? {ignoredBlackPawns:[...review.ignoredBlackPawns].sort(),blackPawnPolicy:"inert-white-transparent-v1"} : {}),

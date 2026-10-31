@@ -318,7 +318,7 @@ for(const value of [0,1])test(`JZDEC's dual-gate defense follows the recorded ${
 
 for(const side of ["L","R"])test(`guarding register queen accepts a sacrifice at the Pipe-${side} leak, with a real preview and no new review`,async()=>{
   const {game,playback,strategy,opponent}=await fixture("Simple INC",false);
-  const leaks=leakSquares(game.store).filter(l=>l.source.includes(`Pipe-${side}`));
+  const leaks=leakSquares(game.store).filter(l=>l.source.includes(`pipe_${side.toLowerCase()}`));
   let chosen=null,guard=null;
   for(let n=0;n<150 && !chosen;n++) {
     const {positions}=machineSnapshot(game.store.manifest,game.history);
@@ -350,7 +350,7 @@ for(const side of ["L","R"])test(`guarding register queen accepts a sacrifice at
 
 test("compiled overlay equals full classification, survives quiet queen moves, and never starts a search worker",async()=>{
   const {game,strategy}=await fixture(),q=game.store.manifest.markers.whiteQueenStart;
-  const placement=(await strategy.placements(around(q))).find(p=>p.source.includes("50-Move-Rule Gate-START"));
+  const placement=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
   const full=await strategy.analyze(game,placement),key=await captureOverlayKey(full);
   const classes=new Map([...full.green.values()].map(square=>[square.target.join(),square]));
   const cache={format:CAPTURE_OVERLAY_FORMAT,entries:{[key]:compactCaptureClasses(classes,new Map())}};
@@ -383,10 +383,10 @@ test("packaged overlay covers real clock-gate, JZDEC and BLACK-input arrangement
   globalThis.Worker=class {constructor(){assert.fail("A packaged, unchanged arrangement must not start a search worker");}};
   try {
     for(const [name,fifty,value,source] of [
-      ["Simple INC",true,0,"Transitions/50-Move-Rule Gate-START.txt"],
-      ["Simple JZDEC",false,0,"State Blocks/JZ.txt"],
-      ["Simple JZDEC",false,1,"State Blocks/JZ.txt"],
-      ["Simple BLACK_IO",false,0,"State Blocks/Black input gate.txt"],
+      ["Simple INC",true,0,"transitions/fifty_move_rule_gate_start.txt"],
+      ["Simple JZDEC",false,0,"state_blocks/jz.txt"],
+      ["Simple JZDEC",false,1,"state_blocks/jz.txt"],
+      ["Simple BLACK_IO",false,0,"state_blocks/black_input_gate.txt"],
     ]) {
       const {game,playback,strategy}=await fixture(name,fifty,false,value);strategy.useOverlay(cache);
       const p=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source===source);
@@ -407,8 +407,8 @@ test("packaged overlay covers real clock-gate, JZDEC and BLACK-input arrangement
 
 async function pipeFixture(dx,length=1_000_000_000,crossing=false) {
   const original=(await fixture()).game.store;
-  const id=original.templates.findIndex(t=>t.source==="Transitions/Diagonal Pipe Quantum.txt");
-  const x=crossing && dx<0?244:0,start=[x-dx,-1],crossingId=original.templates.findIndex(t=>t.source==="Transitions/Crossing.txt");
+  const id=original.templates.findIndex(t=>t.source==="transitions/diagonal_pipe_quantum.txt");
+  const x=crossing && dx<0?244:0,start=[x-dx,-1],crossingId=original.templates.findIndex(t=>t.source==="transitions/crossing.txt");
   const chunks=crossing?{"0,0":[[0,crossingId,100,100]]}:{};
   const manifest={...original.manifest,lines:[[id,x,0,dx,1,length,0,0],...(crossing?[[id,dx<0?0:244,0,-dx,1,length,0,0]]:[])],
     chunks:crossing?{"0,0":{file:"in-memory"}}:{},states:[],stateEntries:[],
@@ -455,7 +455,7 @@ for(const dx of [-1,1])test(`${dx<0?"NW":"NE"} pipe overlays exclude crossing sq
   assert.ok(placement);
   const first=await strategy.analyze(game,placement,{overlay:true});
   assert.ok(first?.green.size,"Keep captures on the adjacent real pipe");
-  const crossing=game.store.templates.find(t=>t.source==="Transitions/Crossing.txt");
+  const crossing=game.store.templates.find(t=>t.source==="transitions/crossing.txt");
   for(const [key,square] of first.green) {
     const [x,y]=key.split(",").map(Number);
     assert.ok(x<100 || x>=100+crossing.width || y<100 || y>=100+crossing.height,
@@ -528,7 +528,7 @@ for(const dx of [-1,1])test(`incoming ${dx<0?"NW":"NE"} pawn chain uses the revi
     assert.equal((await game.move(cert.context.world(move.from),cert.context.world(move.to))).ok,true);
     if(child && !child.children.length && !child.handoff)break;
     reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,`${game.history.at(-1).to}: ${reply.reason}`);
-    if(reply.startCertificate?.context.placement?.source==="Transitions/Crossing.txt")entered=true;
+    if(reply.startCertificate?.context.placement?.source==="transitions/crossing.txt")entered=true;
     assert.equal((await opponent.play(game,reply)).ok,true);
     cert=opponent.certificates.at(-1);node=cert.preview.nodes[reply.node??1];
   }
@@ -543,7 +543,7 @@ for(const dx of [-1,1])test(`${dx<0?"NW":"NE"} capture beside a crossing hands o
   playback.deviation.move=game.history[0];
   opponent.wait=async probe=>await probe.pieceAt(999,999)==="kingsB"
     ? {ok:true,from:[999,999],to:[999,1000]} : {ok:true,from:[999,1000],to:[999,999]};
-  const component=[0,game.store.templates.findIndex(t=>t.source==="Transitions/Crossing.txt"),100,100];
+  const component=[0,game.store.templates.findIndex(t=>t.source==="transitions/crossing.txt"),100,100];
   const owned=p=>game.store.componentContainsPoint([component],...p);
   // This target is outside, but its only pipe capturer belongs to the crossing.
   assert.equal(await strategy.at(game,dx<0?[144,102]:[99,101]),null);
@@ -565,7 +565,7 @@ for(const dx of [-1,1])test(`${dx<0?"NW":"NE"} capture beside a crossing hands o
     assert.equal((await game.move(cert.context.world(move.from),cert.context.world(move.to))).ok,true);
     reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
     if(owned(reply.from) || owned(reply.to)) {
-      assert.equal(reply.startCertificate?.context.placement.source,"Transitions/Crossing.txt");
+      assert.equal(reply.startCertificate?.context.placement.source,"transitions/crossing.txt");
       entered=true;
     }
     assert.equal((await opponent.play(game,reply)).ok,true);
@@ -580,7 +580,7 @@ for(const dx of [-1,1])test(`the crossing's approved ${dx<0?"NW":"NE"} exit cont
   assert.equal((await game.move(game.store.manifest.markers.whiteQueenStart,dx<0?[102,142]:[142,142])).ok,true);
   playback.deviation.move=game.history[0];
   let reply=await opponent.propose(game,playback);assert.equal(reply.ok,true,reply.reason);
-  assert.equal(reply.startCertificate.context.placement.source,"Transitions/Crossing.txt");
+  assert.equal(reply.startCertificate.context.placement.source,"transitions/crossing.txt");
   assert.equal((await opponent.play(game,reply)).ok,true);
   let exited=false,continued=0;
   for(let i=0;i<7;i++) {
@@ -592,7 +592,7 @@ for(const dx of [-1,1])test(`the crossing's approved ${dx<0?"NW":"NE"} exit cont
     assert.equal(reply.ok,true,reply.reason);assert.deepEqual(game.snapshot(),before);
     if(node.handoff) {
       assert.match(reply.reason,/Recapture with the next pipe pawn/);
-      if(cert.context.placement?.source==="Transitions/Crossing.txt")exited=true;
+      if(cert.context.placement?.source==="transitions/crossing.txt")exited=true;
       else continued++;
     }
     assert.equal((await opponent.play(game,reply)).ok,true);
@@ -616,7 +616,7 @@ test("full-machine start and changed bishops match signed reviews without modify
   const {game,playback,strategy}=await fixture();
   for(let n=0;n<4;n++) {
     const before=game.snapshot(),history=[...game.history],q=machineSnapshot(game.store.manifest,game.history).positions[0];
-    const p=(await strategy.placements(around(q))).find(p=>p.source.includes("50-Move-Rule Gate-START"));
+    const p=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
     const analysis=await strategy.analyze(game,p);assert.ok(analysis);assert.ok(analysis.green.size>0);
     for(const square of analysis.green.values()) {
       assert.notEqual(analysis.review.marks.get(square.target.join()),"unsafe");
@@ -631,7 +631,7 @@ test("full-machine start and changed bishops match signed reviews without modify
 
 test("missing approvals and changed exact layouts fail closed; current entrances are approved",async()=>{
   const {game,strategy}=await fixture(),q=game.store.manifest.markers.whiteQueenStart;
-  const p=(await strategy.placements(around(q))).find(p=>p.source.includes("50-Move-Rule Gate-START"));
+  const p=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
   const c=await strategy.context(game,p);assert.ok(c);
   assert.equal(await strategy.analyze(game,p,{isCurrent:()=>false}),null);
   const review=c.review,id=configurationKey(c.item),signature=review.phaseReviews[id];
@@ -642,7 +642,7 @@ test("missing approvals and changed exact layouts fail closed; current entrances
   review.phaseReviews[id]=signature;equivalent.review.phaseReviews[otherId]=otherSignature;
   const pawn=c.pieces.find(p=>p[2]==="pawnsB");game.removed.add(c.world(pawn).join());
   assert.equal(await strategy.context(game,p),null);
-  const departure=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source.includes("Transition Entrance"));
+  const departure=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source.includes("transition_entrance"));
   assert.ok(departure);
   const entrance={part:[0,...departure.slice(0,3)],origin:departure.slice(1,3),source:game.store.templates[departure[0]].source};
   const approved=await strategy.context(game,entrance);assert.ok(approved,"The redesigned entrance now has a signed review");
@@ -673,7 +673,7 @@ test("a real White deviation is captured legally; stale proposals and Undo never
 
 test("START reuses an ordinary gate's signed arrangement missing from its initial playback tail",async()=>{
   const {game,playback,strategy}=await fixture(),instance=playback.active.instance;
-  const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.endsWith("Gate-START.txt"));
+  const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.endsWith("gate_start.txt"));
   const initial=await strategy.context(game,p);assert.equal(initial.cat.bindingId,"fifty-start");
   const q=instance.square("1");assert.equal((await game.move(q,[q[0],q[1]+1])).ok,true);
   assert.equal((await game.move(instance.square("gamma"),instance.square("delta"))).ok,true);
@@ -690,16 +690,16 @@ test("START reuses an ordinary gate's signed arrangement missing from its initia
 
 test("clock-template approval sharing requires exact geometry equivalence",async()=>{
   const {game,strategy}=await fixture();assert.equal(strategy.equivalentFifty,true);
-  const templates=game.store.templates.map(t=>t.source.endsWith("Gate-START.txt")
+  const templates=game.store.templates.map(t=>t.source.endsWith("gate_start.txt")
     ? {...t,pieces:t.pieces.filter(([x,y])=>x!==7 || y!==23)} : t);
   const changed=new MachineStrategy({...game.store,templates},raw);
   assert.equal(changed.equivalentFifty,false);
-  assert.ok(changed.entriesFor("Transitions/50-Move-Rule Gate-START.txt").every(e=>e.binding?.id==="fifty-start"));
+  assert.ok(changed.entriesFor("transitions/fifty_move_rule_gate_start.txt").every(e=>e.binding?.id==="fifty-start"));
 });
 
 test("saved S assumption is not a fictitious external queen in the real initial BLACK input block",async()=>{
   const {game,strategy}=await fixture("Simple BLACK_IO");
-  const part=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="State Blocks/Black input gate.txt");
+  const part=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="state_blocks/black_input_gate.txt");
   const placement={part:[0,...part.slice(0,3)],origin:part.slice(1,3),source:game.store.templates[part[0]].source};
   const c=await strategy.context(game,placement);assert.ok(c);
   assert.equal(c.review.configurationGuards[c.item.configurationId],"S");
@@ -708,7 +708,7 @@ test("saved S assumption is not a fictitious external queen in the real initial 
 
 test("a real S guard appears at the recorded tempo and disappears if its external approach is blocked",async()=>{
   const {game,strategy,playback}=await fixture("Simple BLACK_IO");
-  const part=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="State Blocks/Black input gate.txt");
+  const part=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="state_blocks/black_input_gate.txt");
   const placement={part:[0,...part.slice(0,3)],origin:part.slice(1,3),source:game.store.templates[part[0]].source};
   let context;
   for(let i=0;i<65;i++) {
@@ -731,7 +731,7 @@ test("an entrance-pipe wait leaves the clock gate open, closes the actual next l
   const closure=await opponent.propose(game,playback);assert.equal(closure.ok,true,closure.reason);assert.match(closure.reason,/Close.*lock/);
   const instruction=[...playback.instructions.values()].flat().find(p=>p.line.id==="increment-traversal");
   const exit=instruction.square("exit-upper-2");
-  const next=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt"
+  const next=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt"
     && p[1]+4===exit[0] && p[2]>exit[1]);
   assert.deepEqual(closure.to,[next[1]+4,next[2]+8],"Close the upcoming entrance, not the reachable exit lock above this clock gate");
   assert.equal((await opponent.play(game,closure)).ok,true);assert.equal(await game.pieceAt(...closure.to),"bishopsB");
@@ -753,7 +753,7 @@ test(`${name} value ${value}: a deviation below the clock gate closes the next t
     p.line.squares["exit-upper-2"] && (!p.line.branch || p.line.branch===(value?"nonzero":"zero")));
   const exit=instruction.square("exit-upper-2");
   const lock=game.store.manifest.overview.components.find(p=>
-    game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
+    game.store.templates[p[0]].source==="transitions/bishop_lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
   assert.ok(lock,"The state's upcoming transition entrance has a real lock");
   const expected={from:[lock[1]+5,lock[2]+9],to:[lock[1]+4,lock[2]+8]};
   assert.deepEqual(await opponent.nextLock(game,playback),expected);
@@ -848,7 +848,7 @@ test("50-move gate defenses react to repeated backtracking until the actual draw
   assert.ok(game.outcome);assert.equal(game.outcome.result,"draw");assert.equal(game.halfmoves,100);
   // The reactive defense matcher must not turn off-board edits into permission.
   game.outcome=null;
-  const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.includes("Gate-START"));
+  const p=(await strategy.placements(around(instance.square("1")))).find(p=>p.source.includes("gate_start"));
   assert.ok(await strategy.context(game,p,()=>true,{reactiveFifty:true}));
   const pawn=fiftyDefenses[0].pawn.map((v,i)=>v+p.origin[i]);
   assert.equal(await game.pieceAt(...pawn),"pawnsB","Remove a real critical pawn, not an obsolete coordinate");
@@ -884,7 +884,7 @@ test("JZDEC lock discovery works before and after the dual-gate defense on both 
     const lock=await opponent.nextLock(game,playback);
     assert.ok(lock,`value ${value}, after defense ${afterDefense}: ${opponent.lockIssue}`);
     const exit=instruction.square("exit-upper-2");
-    const expected=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
+    const expected=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt" && p[1]+4===exit[0] && p[2]>exit[1]);
     assert.deepEqual(lock,{from:[expected[1]+5,expected[2]+9],to:[expected[1]+4,expected[2]+8]});
     assert.equal((await opponent.wait(game,playback)).ok,true);
     assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
@@ -902,7 +902,7 @@ test("retreating through a lock overrides the forward route, including after a c
     }
     assert.equal(playback.active.steps,2);
     const entry=game.history.findLast(m=>m.piece==="queensW"),q=entry.to;
-    const incoming=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt" && p[1]+4===q[0] && p[2]+8>q[1] && p[2]+8<entry.from[1]);
+    const incoming=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt" && p[1]+4===q[0] && p[2]+8>q[1] && p[2]+8<entry.from[1]);
     assert.ok(incoming);
     const expected={from:[incoming[1]+5,incoming[2]+9],to:[incoming[1]+4,incoming[2]+8]};
     let from=q,forward;
@@ -928,7 +928,7 @@ test("retreating through a lock overrides the forward route, including after a c
 
 test("a downward retreat through a previously upward-crossed exit lock targets that same lock",async()=>{
   const {game,playback,opponent}=await fixture("Simple JZDEC",true,true);
-  const locks=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+  const locks=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
   let crossing,lock;
   for(let n=0;n<180;n++) {
     assert.equal((await playback.next()).ok,true);
@@ -955,7 +955,7 @@ test("unresolved WHITE repeat routes with the same next lock no longer stop look
     if(!await game.pieceAt(...target) && !playback.choices.some(m=>m.to.join()===target.join()) && await game.validatePattern("queensW",q,target,null)){to=target;break;}
   }
   assert.ok(to);assert.equal((await game.move(q,to)).ok,true);await playback.prepare();assert.ok(playback.paused);
-  const shared=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt"
+  const shared=game.store.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt"
     && p[1]+4===game.store.manifest.markers.whiteQueenStart[0]).sort((a,b)=>b[2]-a[2])[0];
   const before=game.snapshot();
   assert.deepEqual(await opponent.nextLock(game,playback),{from:[shared[1]+5,shared[2]+9],to:[shared[1]+4,shared[2]+8]});
@@ -993,7 +993,7 @@ test("certified pawn continuation follows actual White moves and rejects an omit
 
 test("long pipe discovery uses bounded 33-quantum windows, not all pipe pieces",async()=>{
   const {game,strategy}=await fixture();
-  const line=game.store.manifest.lines.find(l=>game.store.templates[l[0]].source==="Misc/Pipe Quantum.txt" && l[5]>=32);
+  const line=game.store.manifest.lines.find(l=>game.store.templates[l[0]].source==="misc/pipe_quantum.txt" && l[5]>=32);
   assert.ok(line);
   const n=Math.floor(line[5]/2),at=[line[1]+n*line[3],line[2]+n*line[4]];
   const windows=(await strategy.placements(around(at))).filter(p=>p.repeat);

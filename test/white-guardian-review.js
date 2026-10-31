@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {compileWhiteCapturePolicy} from "../dist/white-strategy.js";
-import {localAuditArrangements} from "../dist/black-intrusion-audit.js";
+import {localAuditArrangements} from "../dist/black-deviation-audit.js";
 import {guardianArrangementPayload} from "../dist/white-guardian-review-worker.js";
 import {WhiteGuardianModel,guardianRoleName,guardianRuleName} from "../dist/white-guardian-model.js";
 import {setupWhiteGuardianReview,guardianWorkerClient} from "../dist/white-guardian-review.js";
@@ -51,7 +51,7 @@ test("every White actor can be selected and cycled, including other pieces and e
   assert.equal(model.selectActor(-1),false);
   model.setFilter("pawnsW");assert.equal(model.visibleActors.length,2);
   model.inspect([9,9]);assert.equal(model.actor.piece,"knightsW");assert.equal(model.filter,"all");
-  const startTemplate={source:"Transitions/50-Move-Rule Gate-START.txt",width:32,height:32,pieces:[[4,26,"queensW"],[2,2,"pawnsW"]]};
+  const startTemplate={source:"transitions/fifty_move_rule_gate_start.txt",width:32,height:32,pieces:[[4,26,"queensW"],[2,2,"pawnsW"]]};
   const excluded=new WhiteGuardianModel(payload(startTemplate));excluded.setFilter("excluded");
   assert.equal(excluded.actor.enabled,false);assert.equal(guardianRoleName(excluded.actor),"Mobile state queen");
   assert.deepEqual(excluded.squares(),[]);excluded.setMode("potential");assert.deepEqual(excluded.squares(),[]);
@@ -104,7 +104,7 @@ test("coordinate validation, empty component, and excluded actor remain explicit
   ui.destroy();
   const empty=fixture({loadComponent:async()=>payload({...template,pieces:[]})});await empty.ui.ready;
   assert.equal(empty.ui.model.actors.length,0);assert.equal(empty.$("focus").disabled,true);empty.ui.destroy();
-  const state=fixture({loadComponent:async()=>payload({source:"Transitions/50-Move-Rule Gate-START.txt",width:32,height:32,pieces:[[4,26,"queensW"]]})});await state.ui.ready;
+  const state=fixture({loadComponent:async()=>payload({source:"transitions/fifty_move_rule_gate_start.txt",width:32,height:32,pieces:[[4,26,"queensW"]]})});await state.ui.ready;
   assert.match(state.$("enabled").textContent,/not a fixed capture guardian/);assert.equal(state.$("square-count").textContent,"0");
   assert.ok(state.ctx.fills.includes("#ff986638"));assert.ok(state.ctx.fills.includes("#ff9866"),"The selected excluded queen retains an orange corner badge");state.ui.destroy();
 });
@@ -120,7 +120,7 @@ test("clicking a White piece shows its own guardians and supported pieces link t
 
 test("stationary pawns are colored and can be inspected as defended targets without capture coverage",async t=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
-  const crossing=templates.find(item=>item.source==="Transitions/Crossing.txt");
+  const crossing=templates.find(item=>item.source==="transitions/crossing.txt");
   const {ui,$,ctx}=fixture({loadComponent:async()=>payload(crossing)});t.after(()=>ui.destroy());await ui.ready;
   ui.model.inspect([20,22]);$("mode").value="support";$("mode").onchange();
   assert.equal(ui.model.actor.restriction,"never-capture");assert.deepEqual(ui.model.target,[20,22]);
@@ -132,7 +132,7 @@ test("stationary pawns are colored and can be inspected as defended targets with
 
 test("HALT inspector preserves the authored state queen as a separate actor rather than a wall guardian",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
-  const halt=templates.find(item=>item.source==="State Caps/HALT State Top.txt"),arrangements=localAuditArrangements(templates).arrangements.get(halt.source);
+  const halt=templates.find(item=>item.source==="state_caps/halt_state_top.txt"),arrangements=localAuditArrangements(templates).arrangements.get(halt.source);
   const reached=arrangements.filter(item=>item.stateQueenOrigin);assert.ok(reached.length>0);
   for(const arrangement of reached) {
     const model=new WhiteGuardianModel(guardianArrangementPayload(halt,arrangement));
@@ -188,11 +188,11 @@ test("worker client correlates replies and rejects requests on shutdown",async()
 
 test("joined inspector arrangements retain neighboring pieces and translated stationary-pawn exclusions and fit the full fixture",async t=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
-  const primary=templates.find(item=>item.source==="Transitions/Horizontal White Input Connector.txt");
+  const primary=templates.find(item=>item.source==="transitions/horizontal_white_input_connector.txt");
   const arrangement=localAuditArrangements(templates).arrangements.get(primary.source)[0];
   const data=guardianArrangementPayload(primary,arrangement),model=new WhiteGuardianModel(data);
   assert.ok(model.board.size>primary.pieces.length);assert.equal(model.board.get("44,16"),"pawnsB");
-  const entrance=arrangement.context.parts.find(part=>part.source.includes("Transition Entrance"));
+  const entrance=arrangement.context.parts.find(part=>part.source.includes("transition_entrance"));
   const original=[23+entrance.offset[0],12+entrance.offset[1]],id=model.actorAt.get(original.join(","));
   assert.equal(model.selectActor(id),true);assert.equal(model.actor.role,"stationary-pawn");assert.equal(model.actor.enabled,false);
   assert.deepEqual(model.squares(),[]);model.setMode("potential");assert.deepEqual(model.squares(),[]);

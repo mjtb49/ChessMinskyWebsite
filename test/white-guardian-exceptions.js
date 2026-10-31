@@ -32,7 +32,7 @@ test("transition entrance pawn (23,12) never captures but remains a blocking pie
 
 test("both Crossing side pawns are stationary and supply no rook recapture",()=>{
   const pieces=[[20,22,"pawnsW"],[24,22,"pawnsW"]];
-  const policy=compileWhiteCapturePolicy({source:"Transitions/Crossing.txt",width:44,height:47,pieces});
+  const policy=compileWhiteCapturePolicy({source:"transitions/crossing.txt",width:44,height:47,pieces});
   for(const to of [[21,23],[23,23]]) {
     const board=new Map([...pieces,[...to,"rooksB"]].map(([x,y,p])=>[`${x},${y}`,p]));
     assert.equal(chooseWhiteCapture(board,{piece:"rooksB",from:[22,23],to},policy).ok,false);

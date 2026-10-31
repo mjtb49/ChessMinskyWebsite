@@ -123,9 +123,9 @@ test("geometry and rule changes make old approvals stale rather than silently re
   const session = await ReviewSession.create(catalogue, "guard-right"); await finish(session);
   await decisions.set(session, "approved", "Reviewed");
   const modified = structuredClone(templates);
-  modified.find(item => item.source === "Misc/INC State Middle.txt").pieces[0][2] = "rooksW";
+  modified.find(item => item.source === "misc/inc_state_middle.txt").pieces[0][2] = "rooksW";
   // Change a piece inside the extracted gate, not an unrelated part of the parent.
-  const piece = modified.find(item => item.source === "Misc/INC State Middle.txt").pieces.find(([x]) => x === 132);
+  const piece = modified.find(item => item.source === "misc/inc_state_middle.txt").pieces.find(([x]) => x === 132);
   piece[2] = piece[2] === "rooksW" ? "queensW" : "rooksW";
   const changed = await createReviewCatalogue(modified);
   assert.equal(new ReviewDecisions(changed, memory).decision(changed.cases[0]).status, "stale");
@@ -154,11 +154,11 @@ test("malformed imports are atomic and storage failures retain exportable decisi
 });
 
 test("the review entry point is separate and every UI selector has an HTML element", async () => {
-  const html = await readFile(new URL("../dist/white-deviations.html", import.meta.url), "utf8");
+  const html = await readFile(new URL("../dist/white-deviation-review.html", import.meta.url), "utf8");
   const ui = await readFile(new URL("../dist/component-review-ui.js", import.meta.url), "utf8");
   const index = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
   for (const [, id] of ui.matchAll(/\$\("([a-z-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), id);
-  assert.match(index, /href="\.\/white-deviations.html" target="_blank" rel="noopener"/);
+  assert.match(index, /href="\.\/white-deviation-review.html" target="_blank" rel="noopener"/);
   assert.match(html, /No automatic opponent/);
   assert.doesNotMatch(ui, /localStorage\.clear|REVIEW.*opponent/);
 });

@@ -179,7 +179,7 @@ test("INC discovery is cached and never fetches chunks; delay-free variants rema
   const candidates = incrementLines(store.manifest, templates);
   assert.equal(incrementLines(store.manifest, templates), candidates);
   const noDelays = { ...store.manifest, overview: { ...store.manifest.overview,
-    components: store.manifest.overview.components.filter(([index]) => templates[index].source !== "State Blocks/Gate Bottom to Top.txt") } };
+    components: store.manifest.overview.components.filter(([index]) => templates[index].source !== "state_blocks/gate_bottom_to_top.txt") } };
   assert.equal(incrementLines(noDelays, templates)[0].line.sequenceLength, 52);
 });
 

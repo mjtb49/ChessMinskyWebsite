@@ -11,7 +11,7 @@ test("all through-routes are clear and every optional early stop is legal",async
   assert.equal(throughRouteBindings.length,24);
   for(const binding of throughRouteBindings) {
     const c=await createThroughRouteCatalogue(templates,binding);
-    assert.equal(c.configurations.length,binding.source==="Transitions/Bishop Lock.txt" ? 2 : 1,binding.id);
+    assert.equal(c.configurations.length,binding.source==="transitions/bishop_lock.txt" ? 2 : 1,binding.id);
     assert.equal(c.cases[0].scope,"through-route");
     for(const item of c.cases) {
       const s=await ReviewSession.create(c,item.id);
@@ -30,7 +30,7 @@ test("queen position and turn collapse to only main-line bishop arrangements",as
   assert.notEqual(c.cases[0].configurationId,c.cases[2].configurationId);
 });
 test("directions through one crossing share annotations and bishop approval",async()=>{
-  const entries=await Promise.all(throughRouteBindings.filter(b=>b.source==="Transitions/Crossing.txt").map(b=>createThroughRouteCatalogue(templates,b)));
+  const entries=await Promise.all(throughRouteBindings.filter(b=>b.source==="transitions/crossing.txt").map(b=>createThroughRouteCatalogue(templates,b)));
   for(const c of entries) {
     assert.equal(c.annotationFingerprint,entries[0].annotationFingerprint);
     assert.equal(c.cases[0].configurationId,entries[0].cases[0].configurationId);

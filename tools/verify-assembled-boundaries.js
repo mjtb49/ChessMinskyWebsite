@@ -3,9 +3,9 @@ import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 import {SparseGame} from "../dist/game.js";
 import {finiteMoves,inBounds} from "../dist/finite-review-board.js";
-import {horizontalIntrusionContexts} from "../dist/black-intrusion-audit.js";
+import {horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
 import {whiteGuardianException} from "../dist/white-guardian-exceptions.js";
-import {assembledPosition,immediateWhiteCaptures} from "./verify-assembled-intrusions.js";
+import {assembledPosition,immediateWhiteCaptures} from "./verify-assembled-deviations.js";
 
 const key=p=>p.join(","),point=k=>k.split(",").map(Number);
 const localPieces=new Set(["bishopsB","rooksB","kingsB"]);
@@ -113,7 +113,7 @@ async function replayBoundary(fixture,entry) {
 
 export async function verifyAssembledBoundaries({auditReport=null,positionIds=["small-inc","small-dec","small-black-io","small-white-io","four-state-machine-fifty"]}={}) {
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
-  const report=auditReport??JSON.parse(await readFile(new URL("../dist/data/black-intrusion-audit.json",import.meta.url)));
+  const report=auditReport??JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url)));
   const sourceEntries=new Map();
   for(const template of templates){const entries=initialBoundaryMoves(template).map((move,index)=>({id:`initial-boundary-${index}`,kind:"initial-boundary-probe",setup:[],witness:[move]}));
     const saved=report.templates.find(t=>t.source===template.source);
@@ -127,7 +127,7 @@ export async function verifyAssembledBoundaries({auditReport=null,positionIds=["
   }
   const cases=[],missing=[];
   for(const[source,entries]of sourceEntries){const template=templates.find(t=>t.source===source),places=fixtures.get(source);
-    if(!places.length){const context=horizontalIntrusionContexts(template,templates)[0];
+    if(!places.length){const context=horizontalDeviationContexts(template,templates)[0];
       if(context){const game=finiteBoundaryGame(context.pieces,context.bounds);
         places.push({id:`joined-corridor:${source}`,game,origin:[0,0],placements:context.parts.map(part=>({template:templates.find(t=>t.source===part.source),origin:part.offset})),context});
       }else{missing.push(source);continue;}}

@@ -1,15 +1,15 @@
 import {WhiteStrategy} from "./white-strategy.js";
 
-// White's optional responder executes prescribed local captures and the
-// explicitly authored quiet HALT continuation.
+// White's optional responder executes local captures, HALT threats, and the
+// separate queen-release / recorded-route continuation up to its endpoint.
 // Missing coverage is an ordinary stop, never an invented waiting move.
-export function setupWhiteStrategyUI({getGame,isBusy,isPlaying=()=>false,render,pause,playResponse,
+export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlaying=()=>false,render,pause,playResponse,
   createStrategy=store=>new WhiteStrategy(store)}) {
   const auto=document.getElementById("white-strategy-opponent");
   const reply=document.getElementById("white-strategy-reply");
   const status=document.getElementById("white-strategy-status");
   const strategies=new WeakMap(),attemptedTurns=new WeakSet();
-  let request=0,active=null;
+  let request=0,active=null,recentStrategy=null,recentStore=null;
   const lastMove=game=>game?.history.at(-1);
   const available=game=>game && game.turn==="W" && !game.outcome && lastMove(game)?.piece?.endsWith("B");
   const say=(message,error=false)=>{
@@ -20,6 +20,7 @@ export function setupWhiteStrategyUI({getGame,isBusy,isPlaying=()=>false,render,
     const pending=active!==null;
     request++;
     active=null;
+    recentStrategy?.cancel?.();
     reply.disabled=false;
     if(pending)say("White response check cancelled.");
     render();
@@ -41,26 +42,30 @@ export function setupWhiteStrategyUI({getGame,isBusy,isPlaying=()=>false,render,
     };
     let reported=false,dispatched=false;
     const report=(...args)=>{reported=true;say(...args);};
-    reply.disabled=true;pause();say("Checking White's local response…");render();
+    reply.disabled=true;pause();say("Checking White's capture, queen release and recorded continuation…");render();
     try {
       let strategy=strategies.get(game.store);
       if(!strategy){strategy=createStrategy(game.store);strategies.set(game.store,strategy);}
-      const proposal=await strategy.propose(game,{isCurrent:current});
+      if(recentStrategy&&recentStore!==game.store)recentStrategy.dispose?.();
+      recentStrategy=strategy;recentStore=game.store;
+      const proposal=await strategy.propose(game,{isCurrent:current,playback:getPlayback()});
       if(!ready())return;
       if(!proposal?.ok) {
-        report(proposal?.deferred ? proposal.reason ?? "No immediate White response is needed; respond when the state queen arrives."
+        report(proposal?.endpoint ? proposal.reason : proposal?.deferred ? proposal.reason ?? "No immediate White response is needed; respond when the state queen arrives."
           : `No supported White response: ${proposal?.reason ?? "No local policy applies."}`);
         return;
       }
       const haltQuiet=proposal.role==="halt-continuation"&&proposal.piece==="queensW"&&proposal.captured===null;
-      if(!proposal.piece?.endsWith("W") || (!proposal.captured?.endsWith("B")&&!haltQuiet)) {
+      const continuation=["queen-release","main-line-continuation"].includes(proposal.role)&&proposal.captured===null;
+      if(!proposal.piece?.endsWith("W") || (!proposal.captured?.endsWith("B")&&!haltQuiet&&!continuation)) {
         report("White response stopped: the proposed move is neither a White capture nor the authored HALT continuation.",true);return;
       }
       dispatched=true;
       const result=await playResponse(game,strategy,proposal,{isCurrent:()=>current() && !isPlaying()});
       if(result.cancelled){if(current())attemptedTurns.delete(last);return;}
       if(result.ok ? appliedHere() : current())
-        report(result.ok ? haltQuiet?"White played the prescribed HALT continuation.":result.message : `White response stopped: ${result.message}`,!result.ok);
+        report(result.ok ? proposal.endpoint?"White moved the first non-state queen. Endpoint reached; further play is deferred."
+          :haltQuiet?"White played the prescribed HALT continuation.":result.message : `White response stopped: ${result.message}`,!result.ok);
     } catch(error) {
       if(current() || (dispatched && appliedHere()))report(`White response stopped: ${error.message}`,true);
     } finally {
@@ -90,6 +95,7 @@ export function setupWhiteStrategyUI({getGame,isBusy,isPlaying=()=>false,render,
     async afterBlackMove(){if(auto.checked)await respond(true);},
     frame() {
       const game=getGame(),last=lastMove(game);
+      if(recentStrategy&&recentStore!==game?.store){recentStrategy.dispose?.();recentStrategy=null;recentStore=null;}
       if(!auto.checked || !available(game) || active || isBusy() || isPlaying() || attemptedTurns.has(last))return;
       attemptedTurns.add(last);
       const ticket=request,version=game.positionVersion;

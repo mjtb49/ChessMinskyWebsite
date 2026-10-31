@@ -19,7 +19,7 @@ The user's requests and subsequent author corrections govern the work.
 
 - **White deviations and Black replies:** [White deviations](docs/white-deviations.md).
 - **Black deviations and White replies:** [Black deviations](docs/black-deviations.md)
-  and [recorded intrusion results](docs/black-intrusion-results.md).
+  and [recorded deviation results](docs/black-deviation-results.md).
 - **White capture policies:** [Guardian roles](docs/white-guardian-roles.md) and
   [authored exceptions](docs/white-guardian-exceptions.md).
 

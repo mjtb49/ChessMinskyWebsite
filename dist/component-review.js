@@ -96,9 +96,9 @@ function template(templates, source) {
 }
 
 export async function createReviewCatalogue(templates) {
-  const middle = template(templates, "Misc/INC State Middle.txt");
-  const bishopLock = template(templates, "Transitions/Bishop Lock.txt");
-  const halt = template(templates, "State Caps/HALT State Top.txt");
+  const middle = template(templates, "misc/inc_state_middle.txt");
+  const bishopLock = template(templates, "transitions/bishop_lock.txt");
+  const halt = template(templates, "state_caps/halt_state_top.txt");
   // Copy actual generated geometry. The extra pipes are explicit test context,
   // not a claim that this isolated fixture includes a whole machine's threats.
   const gate = middle.pieces.filter(([x, y]) => x >= 132 && x <= 162 && y <= 29)

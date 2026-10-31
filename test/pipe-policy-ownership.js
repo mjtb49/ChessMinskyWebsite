@@ -11,7 +11,7 @@ const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json
 const original=JSON.parse(await readFile(new URL("../dist/data/positions/four-state-machine/manifest.json",import.meta.url)));
 const reviews=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const directions=[[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]];
-const pipeSource=dx=>dx?"Transitions/Diagonal Pipe Quantum.txt":"Misc/Pipe Quantum.txt";
+const pipeSource=dx=>dx?"transitions/diagonal_pipe_quantum.txt":"misc/pipe_quantum.txt";
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
 function fixture(direction,component,origin,center=[0,0],full=true) {
@@ -32,7 +32,7 @@ function fixture(direction,component,origin,center=[0,0],full=true) {
 }
 
 for(const direction of directions)test(`pipe ${direction} respects every component's full rectangle across chunk boundaries`,async()=>{
-  for(const component of templates.filter(t=>!t.source.endsWith("Pipe Quantum.txt"))) {
+  for(const component of templates.filter(t=>!t.source.endsWith("pipe_quantum.txt"))) {
     const origin=[-1,-1],points=[[0,0],[component.width-1,0],[0,component.height-1],
       [component.width-1,component.height-1],[Math.floor(component.width/2),Math.floor(component.height/2)]];
     for(const local of points) {
@@ -63,7 +63,7 @@ for(const direction of directions)test(`pipe ${direction} pawn annotations canno
 });
 
 test("a pipe chain cannot fall back to a generic response inside an unreviewed component",async()=>{
-  const component={source:"Single Pieces/Unreviewed receiver.txt",width:5,height:6,pieces:[
+  const component={source:"single_pieces/unreviewed_receiver.txt",width:5,height:6,pieces:[
     [0,0,"pawnsW"],[1,1,"pawnsW"],[1,2,"pawnsB"],
     [2,2,"pawnsW"],[2,3,"pawnsB"],[3,3,"pawnsW"],[3,4,"pawnsB"]]};
   const {game,opponent}=fixture([1,1],component,[0,0]);

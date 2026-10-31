@@ -1,4 +1,4 @@
-export const HORIZONTAL_CONNECTOR="Transitions/Horizontal White Input Connector.txt";
+export const HORIZONTAL_CONNECTOR="transitions/horizontal_white_input_connector.txt";
 
 // One standalone strip, independent of its position or adjoining components.
 export function connectorReviewBounds(templates) {

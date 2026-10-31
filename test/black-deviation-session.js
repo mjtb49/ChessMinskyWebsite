@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {BlackDeviationSession,legalSandboxMove,visibleSandboxMoves,guardedSandboxSquare,arrangementBoard} from "../dist/black-deviation-session.js";
-import {localAuditArrangements,compileAuditWhitePolicy} from "../dist/black-intrusion-audit.js";
-import {isIntrusionComponent,classifyIntrusionSquare} from "../dist/black-intrusion-regions.js";
+import {localAuditArrangements,compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
+import {isDeviationComponent,classifyDeviationSquare} from "../dist/black-deviation-regions.js";
 
-const template=(pieces,source="Misc/Test component.txt")=>({source,width:8,height:8,pieces});
+const template=(pieces,source="misc/test_component.txt")=>({source,width:8,height:8,pieces});
 const session=(pieces,options={})=>new BlackDeviationSession({template:template(pieces),...options});
 
 test("ordinary components have exactly three total register queens, including a resident queen",()=>{
@@ -21,7 +21,7 @@ test("ordinary components have exactly three total register queens, including a 
 });
 
 test("transition-area components have no exterior register queens",()=>{
-  const game=new BlackDeviationSession({template:template([[1,2,"pawnsB"]],"Transitions/Test gate.txt")});
+  const game=new BlackDeviationSession({template:template([[1,2,"pawnsB"]],"transitions/test_gate.txt")});
   assert.equal(game.queens.length,0);assert.equal([...game.board.values()].includes("queensB"),false);
   assert.equal(game.play([1,2],[1,1]).ok,true);
 });
@@ -142,26 +142,26 @@ test("context neighbors seed the sandbox board before the primary arrangement ch
 
 test("bundled setups place supplied queens adjacently on unguarded exterior and retain joined corridor guardians",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url))),local=localAuditArrangements(templates);
-  for(const primary of templates.filter(isIntrusionComponent)) {
+  for(const primary of templates.filter(isDeviationComponent)) {
     const arrangement=local.arrangements.get(primary.source)[0],board=arrangementBoard(primary,arrangement);
     const policy=compileAuditWhitePolicy(primary,board,arrangement.context);
     const game=new BlackDeviationSession({template:primary,arrangement,policy});
     const supplied=game.queens.filter(queen=>!queen.resident);
-    if(primary.source==="Misc/JZDEC State Middle.txt")for(const queen of supplied) {
+    if(primary.source==="misc/jzdec_state_middle.txt")for(const queen of supplied) {
       const [x,y]=queen.initial,b=game.bounds;
       assert.ok(Math.max(b.minX-x,x-b.maxX,b.minY-y,y-b.maxY)<=5,"Long middle tiles keep their queens beside the component");
     }
     for(const queen of supplied) {
       assert.equal(guardedSandboxSquare(game.board,queen.initial,{vacated:queen.initial}),false,`${primary.source} ${queen.id}`);
-      assert.equal(classifyIntrusionSquare(game.regions,queen.initial),"exterior",`${primary.source} ${queen.id}`);
+      assert.equal(classifyDeviationSquare(game.regions,queen.initial),"exterior",`${primary.source} ${queen.id}`);
     }
     for(let i=1;i<supplied.length;i++)assert.equal(Math.max(...supplied[i].initial.map((n,j)=>Math.abs(n-supplied[i-1].initial[j]))),1);
-    if(primary.source==="Transitions/Horizontal White Input Connector.txt") {
+    if(primary.source==="transitions/horizontal_white_input_connector.txt") {
       assert.ok(game.board.size>primary.pieces.length);
       assert.equal(game.queens.length,0);
       assert.equal(game.board.get("44,16"),"pawnsB");
       assert.equal(game.play([43,15],[44,16]).ok,false,"The joined neighbor blocks the isolated fixture's former bishop escape");
-      const entrance=arrangement.context.parts.find(part=>part.source.includes("Transition Entrance"));
+      const entrance=arrangement.context.parts.find(part=>part.source.includes("transition_entrance"));
       const origin=[entrance.offset[0]+23,entrance.offset[1]+12];
       const guardian=policy.actors.find(actor=>actor.origin[0]===origin[0]&&actor.origin[1]===origin[1]);
       assert.equal(guardian.role,"stationary-pawn");assert.equal(guardian.enabled,false);
@@ -209,7 +209,7 @@ test("a real White capture locks ray relocation and Undo restores it",()=>{
 });
 
 test("stationary pawn markers follow original identity through capture, replacement and Undo",()=>{
-  const primary={source:"Transitions/Crossing.txt",width:44,height:44,pieces:[[20,22,"pawnsW"],[19,21,"pawnsW"],[20,25,"queensB"]]};
+  const primary={source:"transitions/crossing.txt",width:44,height:44,pieces:[[20,22,"pawnsW"],[19,21,"pawnsW"],[20,25,"queensB"]]};
   const game=new BlackDeviationSession({template:primary,queenBudget:1});assert.deepEqual([...game.stationaryPawns],["20,22"]);
   const turn=game.play([20,25],[20,22]);assert.equal(turn.ok,true);assert.equal(game.board.get("20,22"),"pawnsW");
   assert.equal(game.stationaryPawns.size,0,"The replacement White pawn does not inherit the restriction marker");
@@ -218,7 +218,7 @@ test("stationary pawn markers follow original identity through capture, replacem
 
 test("HALT arrangement uses its real state queen for the quiet threat, terminal capture and reversible turns",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
-  const primary=templates.find(item=>item.source==="State Caps/HALT State Top.txt");
+  const primary=templates.find(item=>item.source==="state_caps/halt_state_top.txt");
   const arrangement=localAuditArrangements(templates).arrangements.get(primary.source).find(item=>
     item.stateQueenOrigin?.join(",")==="24,16"&&arrangementBoard(primary,item).get("25,18")==="kingsB");
   const board=arrangementBoard(primary,arrangement),policy=compileAuditWhitePolicy(primary,board,arrangement.context,arrangement);

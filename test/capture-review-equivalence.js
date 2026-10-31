@@ -26,14 +26,14 @@ test("approved top and guarded JZ reviews produce identical full capture records
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
   const strategy=new MachineStrategy({templates},raw);
-  for(const source of ["State Caps/INC State Top.txt","State Blocks/JZ.txt"]) {
+  for(const source of ["state_caps/inc_state_top.txt","state_blocks/jz.txt"]) {
     const cat=await strategy.catalogue(strategy.entriesFor(source)[0]),fingerprint=await reviewFingerprint(cat);
     const review=strategy.reviews.get(fingerprint)??new CaptureReview(fingerprint),item=cat.cases[0];
     const pieces=snapshotReviewGeometry(cat,item).pieces.map(([x,y,p])=>[x,y-32,p]);
-    const guards=source.includes("JZ")?[externalGuard(source,"JA",cat.manifest.bounds)]:[];
+    const guards=source.includes("jz")?[externalGuard(source,"JA",cat.manifest.bounds)]:[];
     const options=captureReviewOptions({...cat,externalGuards:guards},pieces,review.ignoredBlackPawns);
     const queen=cat.manifest.markers.whiteQueenStart,threats=blackThreats(pieces.filter(p=>p[0]!==queen[0]||p[1]!==queen[1]),cat.manifest.bounds,review.ignoredBlackPawns);
-    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("JZ")?{target:"26,51"}:{}];
+    const args=[pieces,cat.manifest.bounds,queen,threats,review.ignoredPawns,options,source.includes("jz")?{target:"26,51"}:{}];
     let start=performance.now();const expected=referenceClassifications(...args),old=performance.now()-start;
     start=performance.now();const actual=classifyQueenCaptures(...args),current=performance.now()-start;
     assert.deepEqual(actual,expected);t.diagnostic(`${source}: reference ${Math.round(old)}ms; cached ${Math.round(current)}ms; identical ${actual.size} squares`);

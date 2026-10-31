@@ -86,12 +86,12 @@ for(const right of [false,true]) {
       assert.equal((await playback.next()).ok,true);
     }
     const instance=playback.active.instance;
-    assert.equal(instance.binding.source,`Transitions/Transition Entrance-${right?"R":"L"}.txt`);
+    assert.equal(instance.binding.source,`transitions/transition_entrance_${right?"r":"l"}.txt`);
     const queen=instance.square("1"),to=[queen[0],instance.origin[1]];
     assert.equal((await game.move(queen,to)).ok,true);await playback.prepare();
     assert.equal(await capturable(game,to),false,"This retreat stops above the departure lock and outside capture squares");
     const nextState=game.store.manifest.stateNames.indexOf("next");
-    const lock=game.store.manifest.overview.components.filter(part=>game.store.templates[part[0]].source==="Transitions/Bishop Lock.txt"
+    const lock=game.store.manifest.overview.components.filter(part=>game.store.templates[part[0]].source==="transitions/bishop_lock.txt"
       && part[3].includes(nextState)).sort((a,b)=>b[2]-a[2])[0];
     const reply=await opponent.propose(game,playback);
     assert.equal(reply.ok,true,reply.reason);assert.deepEqual({from:reply.from,to:reply.to},lockMove(lock));
@@ -123,7 +123,7 @@ for(const [name,value,minimum,fiftyMoveRule=false] of [["Simple INC",0,11],["Sim
       const lastQueen=game.history.findLast(move=>move.piece==="queensW"),from=lastQueen.to;
       const direction=from.map((n,i)=>Math.sign(lastQueen.from[i]-n));
       const instruction=restore.instance,exit=instruction.square("exit-upper-2");
-      const lock=game.store.manifest.overview.components.find(part=>game.store.templates[part[0]].source==="Transitions/Bishop Lock.txt"
+      const lock=game.store.manifest.overview.components.find(part=>game.store.templates[part[0]].source==="transitions/bishop_lock.txt"
         && part[1]+4===exit[0] && part[2]>exit[1]);
       assert.ok(lock,"The instruction has a real upcoming transition-entrance lock");
       let inspected=false;

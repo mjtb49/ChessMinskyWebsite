@@ -3,6 +3,7 @@
 import { registerDestination, validateIncrementEntry } from "./inc-line.js";
 import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } from "./instruction-lines.js";
 import { deviationText, outcomeText } from "./playback-status.js";
+import {componentName} from "./component-names.js";
 export const downwardGate = {
   id: "ordinary-downward-gate",
   title: "Downward one-way gate",
@@ -183,34 +184,35 @@ fiftyStart.restoredActors = {upperBishop:"beta",rightBishop:"delta",lowerBishop:
 export const fiftyRevisit = {...fiftyGate,id:"fifty-revisit",entryChanges:{alpha:null,beta:"bishopsB",gamma:null,delta:"bishopsB"}};
 
 export const componentLineBindings = [
-  { id: "inc-middle-down-right", source: "Misc/INC State Middle.txt", offset: [132, 0], label: "Right downward gate", line: downwardGate },
-  { id: "inc-middle-down-left", source: "Misc/INC State Middle.txt", offset: [44, 0], label: "Left downward gate", line: downwardGate },
-  { id: "inc-middle-up-right", source: "Misc/INC State Middle.txt", offset: [88,0], label: "Right upward gate", line: upwardGate },
-  { id: "inc-middle-up-left", source: "Misc/INC State Middle.txt", offset: [0,0], label: "Left upward gate", line: upwardGate },
-  { id: "inc-bottom-turn-right", source: "State Caps/INC State Bottom.txt", offset: [0,0], label: "Right bottom U-turn", line: bottomTurn },
-  { id: "inc-bottom-turn-left", source: "State Caps/INC State Bottom.txt", offset: [-88,0], label: "Left bottom U-turn", line: bottomTurn },
-  { id: "inc-top-turn", source: "State Caps/INC State Top.txt", offset: [0,0], label: "Top U-turn", line: topTurn },
-  { id: "inc-entrance", source: "State Caps/INC State Top.txt", offset: [0,0], label: "INC entrance", line: incEntrance },
-  {id:"fifty-gate",source:"Transitions/50-Move-Rule Gate .txt",offset:[0,0],label:"50-move-rule component",line:fiftyGate},
-  {id:"fifty-start",source:"Transitions/50-Move-Rule Gate-START.txt",offset:[0,0],label:"50-move-rule component · initial position",line:fiftyStart},
+  { id: "inc-middle-down-right", source: "misc/inc_state_middle.txt", offset: [132, 0], label: "Right downward gate", line: downwardGate },
+  { id: "inc-middle-down-left", source: "misc/inc_state_middle.txt", offset: [44, 0], label: "Left downward gate", line: downwardGate },
+  { id: "inc-middle-up-right", source: "misc/inc_state_middle.txt", offset: [88,0], label: "Right upward gate", line: upwardGate },
+  { id: "inc-middle-up-left", source: "misc/inc_state_middle.txt", offset: [0,0], label: "Left upward gate", line: upwardGate },
+  { id: "inc-bottom-turn-right", source: "state_caps/inc_state_bottom.txt", offset: [0,0], label: "Right bottom U-turn", line: bottomTurn },
+  { id: "inc-bottom-turn-left", source: "state_caps/inc_state_bottom.txt", offset: [-88,0], label: "Left bottom U-turn", line: bottomTurn },
+  { id: "inc-top-turn", source: "state_caps/inc_state_top.txt", offset: [0,0], label: "Top U-turn", line: topTurn },
+  { id: "inc-entrance", source: "state_caps/inc_state_top.txt", offset: [0,0], label: "INC entrance", line: incEntrance },
+  {id:"fifty-gate",source:"transitions/fifty_move_rule_gate.txt",offset:[0,0],label:"50-move-rule component",line:fiftyGate},
+  {id:"fifty-start",source:"transitions/fifty_move_rule_gate_start.txt",offset:[0,0],label:"50-move-rule component · initial position",line:fiftyStart},
   ...[
-    ["transition-turn-right","Diagonal Turn-R.txt","Transition turn · left to right",transitionRightTurn],
-    ["transition-turn-left","Diagonal Turn-L.txt","Transition turn · right to left",transitionLeftTurn],
-    ["transition-merger-right","Diagonal Merger-R.txt","Transition merger · turning right",transitionRightMerger],
-    ["transition-merger-left","Diagonal Merger-L.txt","Transition merger · turning left",transitionLeftMerger],
-    ["transition-depart-right","Transition Entrance-R.txt","Transition Entrance · right-going transition",transitionDepartRight],
-    ["transition-depart-left","Transition Entrance-L.txt","Transition Entrance · left-going transition",transitionDepartLeft],
-    ["transition-arrive-left","Transition Exit-L.txt","Transition Exit · from left",transitionArriveLeft],
-    ["transition-arrive-right","Transition Exit-R.txt","Transition Exit · from right",transitionArriveRight],
-    ["transition-arrive-both-left","Transition Exit.txt","Transition Exit · two-sided block, from left",transitionArriveLeft],
-    ["transition-arrive-both-right","Transition Exit.txt","Transition Exit · two-sided block, from right",transitionArriveRight],
-  ].map(([id,source,label,line])=>({id,source:`Transitions/${source}`,offset:[0,0],label,
-    line: source === "Transition Exit-L.txt" ? {...line,bounds:{...line.bounds,maxX:23}}
-      : source === "Transition Exit-R.txt" ? {...line,bounds:{...line.bounds,maxY:28}} : line})),
-  ...[true,false].map(right=>({id:`transition-depart-white-${right?"right":"left"}`,source:`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`,offset:[0,0],label:"Transition Entrance · WHITE repeat or continue",line:whiteDeparture(right)})),
-  ...["Transition Exit","Transition Exit-R","Transition Exit-L","Transition Exit-START"].flatMap(source=>{
-    const repeat={id:`transition-arrive-white-repeat-${source}`,source:`Transitions/${source} with White Input.txt`,offset:[0,0],label:"Transition Exit · WHITE return to same state",line:whiteRepeatArrival};
-    const directions=source.endsWith("-START")?[]:source.endsWith("-L")?[false]:source.endsWith("-R")?[true]:[false,true];
+    ["transition-turn-right","diagonal_turn_r.txt","Transition turn · left to right",transitionRightTurn],
+    ["transition-turn-left","diagonal_turn_l.txt","Transition turn · right to left",transitionLeftTurn],
+    ["transition-merger-right","diagonal_merger_r.txt","Transition merger · turning right",transitionRightMerger],
+    ["transition-merger-left","diagonal_merger_l.txt","Transition merger · turning left",transitionLeftMerger],
+    ["transition-depart-right","transition_entrance_r.txt","Transition Entrance · right-going transition",transitionDepartRight],
+    ["transition-depart-left","transition_entrance_l.txt","Transition Entrance · left-going transition",transitionDepartLeft],
+    ["transition-arrive-left","transition_exit_l.txt","Transition Exit · from left",transitionArriveLeft],
+    ["transition-arrive-right","transition_exit_r.txt","Transition Exit · from right",transitionArriveRight],
+    ["transition-arrive-both-left","transition_exit.txt","Transition Exit · two-sided block, from left",transitionArriveLeft],
+    ["transition-arrive-both-right","transition_exit.txt","Transition Exit · two-sided block, from right",transitionArriveRight],
+  ].map(([id,source,label,line])=>({id,source:`transitions/${source}`,offset:[0,0],label,
+    line: source === "transition_exit_l.txt" ? {...line,bounds:{...line.bounds,maxX:23}}
+      : source === "transition_exit_r.txt" ? {...line,bounds:{...line.bounds,maxY:28}} : line})),
+  ...[true,false].map(right=>({id:`transition-depart-white-${right?"right":"left"}`,source:`transitions/transition_entrance_${right?"r":"l"}_with_white_input.txt`,offset:[0,0],label:"Transition Entrance · WHITE repeat or continue",line:whiteDeparture(right)})),
+  ...["transition_exit","transition_exit_r","transition_exit_l","transition_exit_start"].flatMap(stem=>{
+    const source=componentName(`transitions/${stem}.txt`);
+    const repeat={id:`transition-arrive-white-repeat-${source}`,source:`transitions/${stem}_with_white_input.txt`,offset:[0,0],label:"Transition Exit · WHITE return to same state",line:whiteRepeatArrival};
+    const directions=stem.endsWith("_start")?[]:stem.endsWith("_l")?[false]:stem.endsWith("_r")?[true]:[false,true];
     return [repeat,...directions.map(right=>({...repeat,id:`transition-arrive-white-${source}-${right?"right":"left"}`,label:`Transition Exit · WHITE arrival from ${right?"right":"left"}`,line:right?transitionArriveRight:transitionArriveLeft}))];
   }),
 ];

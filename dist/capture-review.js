@@ -3,6 +3,7 @@ import { validateAuthorTree } from "./refutation-author.js";
 import { finiteMoves } from "./finite-review-board.js";
 import { analyzePawnChain } from "./pawn-chain-review.js";
 import {addGuardThreats,guardedMoves} from "./external-review-guards.js";
+import {legacyComponentReferences} from "./builder/component-sources.js";
 
 const key = ([x, y]) => `${x},${y}`;
 const inside = ([x, y], b) => x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
@@ -40,7 +41,7 @@ export function blackThreats(pieces, bounds, ignoredBlack = new Set()) {
 }
 
 export async function geometryFingerprint(geometry) {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(geometry))))]
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(legacyComponentReferences(JSON.stringify(geometry)))))]
     .map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 

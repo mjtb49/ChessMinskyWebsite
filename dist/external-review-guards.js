@@ -4,8 +4,8 @@ import {finiteMoves,inBounds} from "./finite-review-board.js";
 // The compact browser templates omit flags; review-context tests compare these
 // definitions with the source flags so a redesign cannot silently keep old rays.
 export const registerGuardRays={
-  "State Blocks/JZ.txt":{JA:[25,52,-1,1],JB:[77,50,1,-1]},
-  "State Blocks/Black input gate.txt":{S:[35,48,1,-1]},
+  "state_blocks/jz.txt":{JA:[25,52,-1,1],JB:[77,50,1,-1]},
+  "state_blocks/black_input_gate.txt":{S:[35,48,1,-1]},
 };
 
 export function externalGuard(source,name,bounds) {

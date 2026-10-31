@@ -1,10 +1,10 @@
 import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
 import { valueAtCoordinate } from "./guide-math.js";
 
-const TOP = "State Caps/INC State Top.txt";
-const MIDDLE = "Misc/INC State Middle.txt";
-const BOTTOM = "State Caps/INC State Bottom.txt";
-const DELAY = "State Blocks/Gate Bottom to Top.txt";
+const TOP = "state_caps/inc_state_top.txt";
+const MIDDLE = "misc/inc_state_middle.txt";
+const BOTTOM = "state_caps/inc_state_bottom.txt";
+const DELAY = "state_blocks/gate_bottom_to_top.txt";
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const cache = new WeakMap();
 

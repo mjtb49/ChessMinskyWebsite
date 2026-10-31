@@ -215,7 +215,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
       inventory=await loadInventory();if(destroyed)return;
       if(!inventory.length)throw new Error("No component templates are available.");
       $("component").replaceChildren(...inventory.map(item=>option(item.source,item.source.replace(/\.txt$/,""))));
-      $("component").value=inventory.find(item=>item.source==="Transitions/Crossing.txt")?.source??inventory.find(item=>item.whitePieces>0)?.source??inventory[0].source;
+      $("component").value=inventory.find(item=>item.source==="transitions/crossing.txt")?.source??inventory.find(item=>item.whitePieces>0)?.source??inventory[0].source;
       $("component").disabled=false;await chooseComponent({resetArrangement:true});
     }catch(error){if(!destroyed)message(error.message);}
   })();

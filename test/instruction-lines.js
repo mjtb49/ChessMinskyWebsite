@@ -88,7 +88,7 @@ test("redesigned register defense targets are the actual threatened pawns protec
   ]) {
     const store=await source(t,id),{game,playback}=await createInstructionDemo(store,0,[value,2,3]);
     const instance=playback.instance,core=store.manifest.overview.components.find(([index])=>
-      templates[index].source===(id==="small-dec"?"State Blocks/JZ.txt":"State Blocks/Black input gate.txt"));
+      templates[index].source===(id==="small-dec"?"state_blocks/jz.txt":"state_blocks/black_input_gate.txt"));
     const target=instance.defenseTargets.registerPawn;
     assert.deepEqual(target.map((v,i)=>v-core[i+1]),expected);
     let verified=false;
@@ -338,12 +338,12 @@ test("BLACK blocked S offsets match the actual JB barrier pawn rows",async t=>{
 
 test("instruction labels track the revised JZ and BLACK core squares",async t=>{
   for(const [id,sourceName,branch,expected] of [
-    ["small-dec","JZ.txt","zero",{"1":[48,55],"3\u2032":[74,49],"5\u2032":[56,34]}],
-    ["small-dec","JZ.txt","nonzero",{"1":[48,55],"3":[28,49],"5":[38,34]}],
-    ["small-black-io","Black input gate.txt",null,{"1":[9,90],"3":[19,80],"4":[27,72],"9":[31,44],X:[35,48]}],
+    ["small-dec","jz.txt","zero",{"1":[48,55],"3\u2032":[74,49],"5\u2032":[56,34]}],
+    ["small-dec","jz.txt","nonzero",{"1":[48,55],"3":[28,49],"5":[38,34]}],
+    ["small-black-io","black_input_gate.txt",null,{"1":[9,90],"3":[19,80],"4":[27,72],"9":[31,44],X:[35,48]}],
   ]){
     const store=await source(t,id),instance=instructionLines(store.manifest,templates).find(candidate=>candidate.line.branch===branch);
-    const core=store.manifest.overview.components.find(([index,,,states])=>templates[index].source==="State Blocks/"+sourceName && states.includes(instance.state[0]));
+    const core=store.manifest.overview.components.find(([index,,,states])=>templates[index].source==="state_blocks/"+sourceName && states.includes(instance.state[0]));
     for(const [label,local] of Object.entries(expected)){
       const name=Object.entries(instance.line.labels).find(([,text])=>text===label)?.[0] ?? label;
       assert.deepEqual(instance.square(name),local.map((n,i)=>n+core[i+1]),id+" "+branch+": "+label);

@@ -37,10 +37,11 @@ below. Reference updates do not automatically update the chess position.
 | Reference topic / searchable TeX label | Implementation to inspect |
 | --- | --- |
 | Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, and the two deviation documents |
-| Gates, queen walls, pipes: `sec:main_components` | JSON templates in `data/components/`; `dist/component-lines.js`; `dist/black-intrusion-regions.js` |
+| White liberation after Black deviations: top-to-bottom gate analysis, critical pipe crossing, and JZ/BLACK critical pawns | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js`; candidate sequences stop at the first non-state queen move and carry explicit coverage limits |
+| Gates, queen walls, pipes: `sec:main_components` | JSON templates in `data/components/`; `dist/component-lines.js`; `dist/black-deviation-regions.js` |
 | INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`; matching component templates |
 | Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/machine-builder.js`, `dist/machine-line.js`, `dist/machine-strategy.js`, and its defense helpers |
-| HALT: `fig:Halt-State` and following analysis | HALT template, authored instruction line, and the terminal fixtures in `dist/black-intrusion-audit.js` |
+| HALT: `fig:Halt-State` and following analysis | HALT template, authored instruction line, and the terminal fixtures in `dist/black-deviation-audit.js` |
 | Fifty-move rule and assembly: `sec:fifty`, `sec:assembly` | `src/machine-builder.js`, clock component lines, `test/verify.js`, generated browser manifests |
 
 Figure file/rank labels are not automatically repository coordinates. Templates
@@ -57,11 +58,11 @@ tools and world coordinates in the assembled machine viewer.
 - [Guardian exceptions](white-guardian-exceptions.md) records explicit author
   corrections; [guardian roles](white-guardian-roles.md) records deterministic
   capture ordering and the inspector's conditional support views.
-- [Current results](black-intrusion-results.md) is generated evidence. Distinguish
+- [Current results](black-deviation-results.md) is generated evidence. Distinguish
   recorded failures, bounded searches, missing assembly context and a proof of
   the manuscript's complete strategy.
 - If geometry changes, regenerate affected browser data and reference evidence.
-  If response rules or fixtures change, regenerate the standard intrusion audit
+  If response rules or fixtures change, regenerate the standard deviation audit
   and render its reports as appropriate. **Exception: the extended pipe-crossing
   audit is an archived one-off; do not rerun, resume, deepen or reproduce it
   without an explicit user request.** If it no longer describes the current

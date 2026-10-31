@@ -8,7 +8,7 @@ const code=(await readFile(new URL("../dist/white-strategy-ui.js",import.meta.ur
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 const deferred=()=>{let resolve;return {promise:new Promise(done=>resolve=done),resolve:value=>resolve(value)};};
 function fixture({onPropose=null,onPlay=null}={}) {
-  const elements=new Map(),stats={proposals:0,plays:0,created:0};
+  const elements=new Map(),stats={proposals:0,plays:0,created:0,cancelled:0,disposed:0};
   const element=id=>{
     if(!elements.has(id))elements.set(id,{checked:false,disabled:false,textContent:"",classList:{toggle(){}}});
     return elements.get(id);
@@ -20,6 +20,7 @@ function fixture({onPropose=null,onPlay=null}={}) {
   const ui=scope.setupWhiteStrategyUI({getGame:()=>game,isBusy:()=>busy,isPlaying:()=>playing,
     render(){},pause(){},createStrategy:()=>{stats.created++;return {
       async propose(current,options){stats.proposals++;return onPropose?onPropose(current,options):proposal;},
+      cancel(){stats.cancelled++;},dispose(){stats.disposed++;},
     };},
     async playResponse(current,strategy,choice,options) {
       stats.plays++;
@@ -154,4 +155,29 @@ test("White reply is unavailable without a preceding Black move, on Black's turn
     const f=fixture();change(f.game);await f.enable();await f.element("white-strategy-reply").onclick();
     f.ui.frame();await flush();assert.equal(f.stats.proposals,0);
   }
+});
+
+test("White UI plays quiet release clearance moves and recorded fallbacks",async()=>{
+  for(const proposal of [
+    {ok:true,piece:"pawnsW",from:[2,2],to:[2,3],captured:null,role:"queen-release"},
+    {ok:true,piece:"bishopsW",from:[2,2],to:[3,3],captured:null,role:"queen-release"},
+    {ok:true,piece:"queensW",from:[2,2],to:[3,3],captured:null,role:"main-line-continuation"},
+  ]) {
+    const f=fixture();f.setProposal(proposal);await f.enable();
+    assert.equal(f.stats.plays,1);assert.equal(f.game.turn,"B");
+  }
+});
+
+test("White UI reports the first non-state queen endpoint without inventing further play",async()=>{
+  const f=fixture();f.setProposal({ok:true,piece:"queensW",from:[2,2],to:[3,3],captured:null,role:"queen-release",endpoint:true});
+  await f.enable();assert.equal(f.stats.plays,1);assert.match(f.element("white-strategy-status").textContent,/Endpoint reached/);
+  f.blackMove();f.setProposal({ok:false,endpoint:true,reason:"First non-state queen endpoint reached."});
+  await f.ui.afterBlackMove();assert.equal(f.stats.plays,1);
+  assert.equal(f.element("white-strategy-status").textContent,"First non-state queen endpoint reached.");
+});
+
+test("changing positions disposes the previous strategy's idle release worker",async()=>{
+  const f=fixture();await f.enable();f.ui.cancel();assert.equal(f.stats.cancelled,1);
+  f.setGame({store:{},history:[],positionVersion:0,turn:"W",outcome:null});f.ui.frame();
+  assert.equal(f.stats.disposed,1);f.ui.frame();assert.equal(f.stats.disposed,1);
 });

@@ -13,6 +13,15 @@ export function deviationText(playback) {
   if (!deviation) return playback.paused;
   const { move, index } = deviation;
   const player = move.piece.endsWith("W") ? "White" : "Black";
+  const response=player==="Black"?playback.game?.history.slice(index+1).findLast(move=>move.whiteResponse)?.whiteResponse:null;
+  if(response) {
+    const start=`Black deviated from the main line at half-move ${index+1}.`;
+    if(response.endpoint)return `${start} White has moved the first non-state queen. The requested continuation ends here; Undo to explore another reply.`;
+    if(response.release?.pendingContinuation)return `${start} White is capturing the unguarded gate bishop first. The subsequent queen-release route is unresolved and will be rechecked after Black's reply.`;
+    const progress=response.release?` White's local release candidate has played ${response.release.cursor} of ${response.release.sequence.length} planned White moves; Black's next reply is checked on the actual board.`
+      :response.role==="main-line-continuation"?" White continued with a legal recorded move.":" White played a local response.";
+    return `${start}${progress} Use the White response controls to continue after Black moves, or Undo to inspect an earlier position.`;
+  }
   return `${player} deviated from the main line at half-move ${index + 1}, moving outside the recorded continuation. Undo to before the deviation to resume the main line, or continue manually.`;
 }
 

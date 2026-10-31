@@ -1,4 +1,4 @@
-import {localAuditArrangements,compileAuditWhitePolicy} from "./black-intrusion-audit.js";
+import {localAuditArrangements,compileAuditWhitePolicy} from "./black-deviation-audit.js";
 import {arrangementBoard} from "./black-deviation-session.js";
 
 export function guardianArrangementPayload(template,arrangement) {

@@ -53,3 +53,16 @@ export function boardMove(board, from, to) {
   next.delete(squareKey(from)); next.set(squareKey(to),piece);
   return {board:next,move};
 }
+
+// Stable move order lets a saved pending cursor be reconstructed from its
+// witness without storing a duplicate list of every untested Black reply.
+// This enumerates legal local moves only; it does not search continuations.
+export function finiteBlackReplies(board,bounds) {
+  const moves=[];
+  for(const [square,piece]of board)if(piece.endsWith("B")) {
+    const from=squarePoint(square);
+    for(const target of finiteMoves(from,piece,board,bounds,true))moves.push({from:[...from],to:squarePoint(target),piece,captured:board.get(target)??null,side:"B"});
+  }
+  return moves.sort((a,b)=>a.from[1]-b.from[1]||a.from[0]-b.from[0]
+    ||(a.piece<b.piece?-1:a.piece>b.piece?1:0)||a.to[1]-b.to[1]||a.to[0]-b.to[0]);
+}

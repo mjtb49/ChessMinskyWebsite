@@ -117,7 +117,7 @@ test("playback cannot rewind the game's history before attachment", async () => 
 
 test("instances are discovered only among supplied local components and use template sources, not ids", () => {
   const middle = templates.findIndex(({ source }) => source === componentLineBindings[0].source);
-  const other = templates.findIndex(({ source }) => source === "State Caps/HALT State Bottom.txt");
+  const other = templates.findIndex(({ source }) => source === "state_caps/halt_state_bottom.txt");
   const components = [[7, middle, 100000000, -100000000], [8, other, 0, 0]];
   const lines = linesForComponents(components, templates);
   assert.equal(lines.length, 4);

@@ -1,7 +1,7 @@
 // Upper diagonal ports copied from data/components/Transitions flags.
 // Tests compare these with the source flags; no exits inferred from bounds.
 export const diagonalPawnPorts = {
-  "Transitions/Crossing.txt": [
+  "transitions/crossing.txt": [
     {
       "at": [
         0,
@@ -25,7 +25,7 @@ export const diagonalPawnPorts = {
       "id": "path:northeast:43,43"
     }
   ],
-  "Transitions/Diagonal Merger-L.txt": [
+  "transitions/diagonal_merger_l.txt": [
     {
       "at": [
         43,
@@ -38,7 +38,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southwest:43,43"
     }
   ],
-  "Transitions/Diagonal Merger-R.txt": [
+  "transitions/diagonal_merger_r.txt": [
     {
       "at": [
         0,
@@ -51,7 +51,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southeast:0,44"
     }
   ],
-  "Transitions/Transition Entrance-L with White Input.txt": [
+  "transitions/transition_entrance_l_with_white_input.txt": [
     {
       "at": [
         0,
@@ -64,7 +64,7 @@ export const diagonalPawnPorts = {
       "id": "pathExit:northwest:0,57"
     }
   ],
-  "Transitions/Transition Entrance-L.txt": [
+  "transitions/transition_entrance_l.txt": [
     {
       "at": [
         0,
@@ -77,7 +77,7 @@ export const diagonalPawnPorts = {
       "id": "pathExit:northwest:0,57"
     }
   ],
-  "Transitions/Transition Entrance-R with White Input.txt": [
+  "transitions/transition_entrance_r_with_white_input.txt": [
     {
       "at": [
         43,
@@ -90,7 +90,7 @@ export const diagonalPawnPorts = {
       "id": "pathExit:northeast:43,56"
     }
   ],
-  "Transitions/Transition Entrance-R.txt": [
+  "transitions/transition_entrance_r.txt": [
     {
       "at": [
         43,
@@ -103,7 +103,7 @@ export const diagonalPawnPorts = {
       "id": "pathExit:northeast:43,56"
     }
   ],
-  "Transitions/Transition Exit with White Input.txt": [
+  "transitions/transition_exit_with_white_input.txt": [
     {
       "at": [
         43,
@@ -127,7 +127,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southeast:0,27"
     }
   ],
-  "Transitions/Transition Exit-L with White Input.txt": [
+  "transitions/transition_exit_l_with_white_input.txt": [
     {
       "at": [
         0,
@@ -140,7 +140,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southeast:0,27"
     }
   ],
-  "Transitions/Transition Exit-L.txt": [
+  "transitions/transition_exit_l.txt": [
     {
       "at": [
         0,
@@ -153,7 +153,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southeast:0,27"
     }
   ],
-  "Transitions/Transition Exit-R with White Input.txt": [
+  "transitions/transition_exit_r_with_white_input.txt": [
     {
       "at": [
         43,
@@ -166,7 +166,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southwest:43,26"
     }
   ],
-  "Transitions/Transition Exit-R.txt": [
+  "transitions/transition_exit_r.txt": [
     {
       "at": [
         43,
@@ -179,7 +179,7 @@ export const diagonalPawnPorts = {
       "id": "pathEntrance:southwest:43,26"
     }
   ],
-  "Transitions/Transition Exit.txt": [
+  "transitions/transition_exit.txt": [
     {
       "at": [
         43,
@@ -205,12 +205,12 @@ export const diagonalPawnPorts = {
   ]
 };
 
-export const BISHOP_LOCK_SOURCE = "Transitions/Bishop Lock.txt";
-const pipeCrossingSources = new Set(["L (leak)","L (no leak)","R (leak)","R (no leak)"]
-  .map(name=>`Misc/Pipe-${name}.txt`));
+export const BISHOP_LOCK_SOURCE = "transitions/bishop_lock.txt";
+const pipeCrossingSources = new Set(["l_leak","l_no_leak","r_leak","r_no_leak"]
+  .map(name=>`misc/pipe_${name}.txt`));
 
 export function supportsPawnChainReview(catalogue) {
-  return Boolean(catalogue.pawnChainReview || catalogue.componentSource?.startsWith("Transitions/") || pipeCrossingSources.has(catalogue.componentSource));
+  return Boolean(catalogue.pawnChainReview || catalogue.componentSource?.startsWith("transitions/") || pipeCrossingSources.has(catalogue.componentSource));
 }
 
 export function captureReviewOptions(catalogue,pieces,ignoredBlack=[]) {
@@ -238,7 +238,7 @@ export function pawnChainOptions(catalogue, pieces) {
   // Source-local upper vertical ports. Never infer a wall from an arbitrary
   // exposed pawn or the viewport bounds. Both final pipe quanta must be intact.
   const upper = pipeCrossingSources.has(catalogue.componentSource)
-    ? [catalogue.componentSource==="Misc/Pipe-R (leak).txt" ? 19 : 11,37]
+    ? [catalogue.componentSource==="misc/pipe_r_leak.txt" ? 19 : 11,37]
     : catalogue.componentSource===BISHOP_LOCK_SOURCE ? [4,17] : null;
   if (upper) for(const dx of [-1,1]) {
     const x=upper[0]+dx-offset[0], y=upper[1]-offset[1];

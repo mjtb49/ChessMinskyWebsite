@@ -1,0 +1,460 @@
+// Offline/worker evidence only. The main viewer does not import this inventory.
+import { componentLineBindings } from "./component-lines.js";
+import { instructionLines } from "./instruction-lines.js";
+import { finiteMoves, finiteBlackReplies, squareKey, squarePoint, inBounds, boardMove } from "./finite-review-board.js";
+import { compileAuditWhitePolicy, horizontalDeviationContexts, localAuditArrangements } from "./black-deviation-audit.js";
+import { chooseWhiteCapture } from "./white-strategy.js";
+import { deviationRegions, deviationContext, isDeviationComponent, serializeDeviationRegions, classifyDeviationSquare } from "./black-deviation-regions.js";
+import { chooseWhiteQueenRelease, localWhiteMainLineMove } from "./white-queen-release.js";
+import { gateGuardPawnRules } from "./black-deviation-obligations.js";
+
+export const WHITE_QUEEN_RELEASE_AUDIT_VERSION = 2;
+export const DEFAULT_RELEASE_AUDIT_OPTIONS = Object.freeze({maxNodes:32,maxEdges:256,maxPlies:24,maxPlanNodes:64});
+const limitFields=Object.keys(DEFAULT_RELEASE_AUDIT_OPTIONS);
+const validateLimits=settings=>{for(const field of limitFields)if(!Number.isSafeInteger(settings[field])||settings[field]<1)throw new Error(`Invalid ${field}`);return settings;};
+const key=squareKey, point=squarePoint;
+const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+const piecesOf=board=>[...board].map(([at,piece])=>[...point(at),piece]);
+const boardOf=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+
+// Page the finite Cartesian setup inventory without allocating its full board
+// copies. These arbitrary interior placements are experiments, not claims that
+// the queen can reach the square safely from an actual assembled main line.
+export function whiteQueenInteriorConfigurations(template,arrangements,{offset=0,limit=50,includeDeferredGuards=true,onConfiguration=null}={}) {
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<0)throw new Error("Invalid interior configuration page");
+  const regions=deviationRegions(template),squares=[...regions.interior].map(point).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+  const configurations=[];let total=0;
+  for(const arrangement of arrangements){
+    const board=boardOf(arrangement.context?.pieces??template.pieces),base=new Map(arrangement.setup??[]);
+    for(const [at,piece]of base)if(piece)board.set(at,piece);else board.delete(at);
+    const originalQueen=arrangement.stateQueenOrigin??(template.source==="transitions/fifty_move_rule_gate_start.txt"?[4,26]:null);
+    if(originalQueen&&board.get(key(originalQueen))==="queensW"){board.delete(key(originalQueen));base.set(key(originalQueen),null);}
+    const guards=includeDeferredGuards?gateGuardPawnRules(template).filter(rule=>board.get(key(rule.from))==="pawnsB"&&!board.has(key(rule.to))):[];
+    for(const guard of [null,...guards]){
+      const variant=new Map(board),changes=new Map(base);
+      if(guard){variant.delete(key(guard.from));variant.set(key(guard.to),"pawnsB");changes.set(key(guard.from),null);changes.set(key(guard.to),"pawnsB");}
+      for(const queen of squares){if(variant.has(key(queen)))continue;
+        const index=total++;
+        onConfiguration?.({queen,arrangement,guard,board:variant,index});
+        if(index<offset||configurations.length>=limit)continue;
+        const setup=new Map(changes);setup.set(key(queen),"queensW");
+        configurations.push({...arrangement,id:`interior-${arrangement.id}-${guard?key(guard.from):"unchanged"}-${key(queen)}`,
+          originalBlackArrangementId:arrangement.originalBlackArrangementId??arrangement.id,
+          label:`${arrangement.label??arrangement.id}; queen (${queen})${guard?`; earlier guard push (${guard.from}) → (${guard.to})`:""}`,
+          setup:[...setup].sort(([a],[b])=>a.localeCompare(b)),stateQueenOrigin:[...queen],configurationIndex:index,
+          ...(guard?{priorGuardPush:{from:guard.from,to:guard.to,piece:"pawnsB",captured:null}}:{}),
+          assumptions:[...(arrangement.assumptions??[]),"The state queen is explicitly placed on this empty geometric interior square. Safety and global reachability are not assumed.",
+            ...(guard?["The named original gate-guard pawn has already made its first legal push. This conditional setup does not assert a previous complete-game line."]:[])]});
+      }
+    }
+  }
+  return {total,offset,configurations,nextOffset:Math.min(total,offset+configurations.length),complete:offset+configurations.length>=total,
+    scope:"Every empty geometric interior square in each supplied Black arrangement, plus each legal single earlier gate-guard push when enabled. Arbitrary multiple prior deviations are outside this setup inventory."};
+}
+
+// A compact, exhaustive check of the finite *setup inventory*, independent of
+// the much larger continuation graph. Rays stop at the nearest actual blocker.
+export function inventoryWhiteQueenInteriorSetups(template,arrangements) {
+  const counts={configurations:0,safeInitialSquares:0,attackedInitialSquares:0,priorGuardPushConfigurations:0,unexpandedContinuations:0};
+  const localBounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
+  const attacked=(queen,board,bounds)=>{
+    const [x,y]=queen;
+    if([-1,1].some(dx=>board.get(key([x+dx,y+1]))==="pawnsB"))return true;
+    for(const [dx,dy]of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]])if(board.get(key([x+dx,y+dy]))==="knightsB")return true;
+    for(const [dx,dy]of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+      for(let n=1;;n++){const at=[x+n*dx,y+n*dy];if(!inBounds(at,bounds))break;
+        const piece=board.get(key(at));if(!piece)continue;
+        if(piece==="queensB"||piece===(dx&&dy?"bishopsB":"rooksB")||n===1&&piece==="kingsB")return true;
+        break;
+      }
+    }return false;
+  };
+  whiteQueenInteriorConfigurations(template,arrangements,{limit:0,onConfiguration:({queen,board,guard,arrangement})=>{
+    counts.configurations++;counts[attacked(queen,board,arrangement.context?.bounds??localBounds)?"attackedInitialSquares":"safeInitialSquares"]++;if(guard)counts.priorGuardPushConfigurations++;
+  }});
+  counts.unexpandedContinuations=counts.configurations;
+  return {...counts,inventoryComplete:true,continuationsComplete:false,
+    meaning:"All enumerated empty interior setups were checked for immediate Black attacks. Safe initial placement is not a queen-release pass; continuation graphs are tested separately and remain unexpanded here."};
+}
+
+export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=false,initialOwners=null}={}) {
+  const deltas=[];
+  for(const at of new Set([...initialBoard.keys(),...node.board.keys()])){
+    const piece=node.board.get(at)??null,identity=node.identities.get(at)??null,original=initialBoard.get(at)??null;
+    if(piece!==original||identity!==(original?`${original}@${at}`:null))deltas.push([at,piece,identity]);
+  }
+  deltas.sort(([a],[b])=>a.localeCompare(b));
+  let continuation=null;
+  if(node.continuation){const {sequence,cursor,expandedNodes,scope,...semantic}=node.continuation;
+    continuation={...semantic,sequence:sequence?.slice(cursor)};}
+  const cleared=new Set(),moved=new Set();
+  for(const move of node.history??[])if(move.piece?.endsWith("W")&&move.piece!=="queensW"&&move.from&&move.to){
+    cleared.add(key(move.from));moved.delete(key(move.from));moved.add(key(move.to));
+  }
+  const owners=[...node.owners].filter(([at,owner])=>node.board.get(at)?.endsWith("B")&&(!initialOwners||owner!==initialOwners.get(at))).sort(([a],[b])=>a.localeCompare(b));
+  // Each search's seen/graph tables belong to one immutable policy and owner
+  // baseline. Repeating thousands of unchanged actors in every key exhausted
+  // memory without adding information. Public cross-policy keys keep that data.
+  return JSON.stringify([deltas,node.queen,owners,continuation,[...cleared].sort(),[...moved].sort(),
+    phasePolicy?null:policy.actors.filter(a=>a.enabled),phasePolicy?null:policy.kingOrigins]);
+}
+
+export function releaseGraphHasCycle(graph) {
+  const degrees=new Map([...graph.keys()].map(k=>[k,0]));
+  for(const children of graph.values())for(const child of children)degrees.set(child,(degrees.get(child)??0)+1);
+  const queue=[...degrees].filter(([,degree])=>!degree).map(([node])=>node);let removed=0;
+  while(queue.length){const node=queue.pop();removed++;for(const child of graph.get(node)??[]){const n=degrees.get(child)-1;degrees.set(child,n);if(!n)queue.push(child);}}
+  return removed<degrees.size;
+}
+
+// Reuse authored graph states, retaining the state queen instead of deleting
+// her as the deviation-only inventory does. Disjoint instruction origins are
+// metadata for ownership, never a playable synthetic machine.
+export function whiteQueenReleaseArrangements(templates) {
+  const result=new Map(templates.filter(isDeviationComponent).map(t=>[t.source,new Map()]));
+  const remember=(template,board,queen,label,provenance)=>{
+    if(!queen||board.get(key(queen))!=="queensW")return;
+    const original=boardOf(template.pieces),setup=[];
+    for(const at of new Set([...original.keys(),...board.keys()]))if(original.get(at)!==board.get(at))setup.push([at,board.get(at)??null]);
+    setup.sort(([a],[b])=>a.localeCompare(b));
+    const signature=JSON.stringify([queen,setup]);
+    const entries=result.get(template.source);if(!entries||entries.has(signature))return;
+    entries.set(signature,{id:`release-${entries.size}`,label,setup,stateQueenOrigin:[...queen],provenance,
+      assumptions:[provenance?.conditional
+        ?"Conditional critical-crossing release setup: the state queen is placed on the named entry square and the relevant register guard is absent. No prior assembled-game route or legal noninterfering Black waiting resource is asserted."
+        :"Exact local piece arrangement and state-queen stop extracted from an authored component/instruction graph. A preceding noninterfering Black tempo is assumed; this is not a reachability certificate for the assembled game."]});
+  };
+  for(const binding of componentLineBindings) {
+    const template=templates.find(t=>t.source===binding.source);if(!template)continue;
+    const line=binding.line,at=name=>line.squares[name]?.map((n,i)=>n+binding.offset[i]);
+    const initial=boardOf(template.pieces),actors={};
+    for(const [name,actor]of Object.entries(line.actors))if(actor.start)actors[name]=at(actor.start);
+    for(const [name,piece]of Object.entries(line.entryChanges??{})){const p=at(name);if(p){if(piece)initial.set(key(p),piece);else initial.delete(key(p));}}
+    if(template.source==="transitions/fifty_move_rule_gate_start.txt")actors.stateQueen=[4,26];
+    const queue=[{node:line.start,board:initial,actors,path:[]}],visited=new Set();
+    while(queue.length){const current=queue.shift(),signature=JSON.stringify([current.node,current.actors,[...current.board]]);
+      if(visited.has(signature))continue;visited.add(signature);if(visited.size>1000)throw new Error(`Unbounded release inventory: ${binding.id}`);
+      remember(template,current.board,current.actors.stateQueen,`${binding.label}: ${current.node}`,{line:line.id,node:current.node,path:current.path});
+      for(const edge of line.nodes[current.node]?.edges??[]){if(edge.capture==="kingsB")continue;
+        const actor=line.actors[edge.actor],to=typeof edge.to==="string"?at(edge.to):edge.to?.actor?current.actors[edge.to.actor]:null;
+        const board=new Map(current.board),actors={...current.actors};
+        if(to){if(actors[edge.actor])board.delete(key(actors[edge.actor]));board.set(key(to),actor.piece);actors[edge.actor]=to;}
+        queue.push({node:edge.next,board,actors,path:[...current.path,edge.id]});
+      }
+    }
+  }
+  const specs=[["increment","inc",null],["jump if zero & decrement","jzdec","state_blocks/jz.txt"],
+    ["readblack","black_input","state_blocks/black_input_gate.txt"],["halt","halt",null]],parts=[],states=[],components=[];
+  for(const [state,[kind,stem,core]]of specs.entries()){
+    states.push([state,0,0,0,0,0,[kind,0,[0,0]]]);
+    for(const source of [`state_caps/${stem}_state_top.txt`,`misc/${stem}_state_middle.txt`,`state_caps/${stem}_state_bottom.txt`,
+      ...(core?[core]:[]),...(kind!=="halt"?["state_blocks/gate_bottom_to_top.txt"]:[])]){
+      const index=templates.findIndex(t=>t.source===source);if(index<0)continue;
+      const part={source,index,x:0,y:-1000*parts.length,state};parts.push(part);components.push([index,part.x,part.y,[state]]);
+    }
+  }
+  for(const instance of instructionLines({states,overview:{components}},templates)){
+    const local=parts.filter(p=>p.state===instance.state[0]);
+    const owner=p=>p&&local.find(part=>p[0]>=part.x&&p[0]<part.x+templates[part.index].width&&p[1]>=part.y&&p[1]<part.y+templates[part.index].height);
+    const actors=Object.fromEntries(Object.entries(instance.line.actors).filter(([,a])=>!a.external).map(([id,a])=>[id,instance.square(a.start)]));
+    const queue=[{node:instance.line.start,actors,boards:local.map(p=>boardOf(templates[p.index].pieces)),path:[]}],visited=new Set();
+    while(queue.length){const current=queue.shift(),signature=JSON.stringify([current.node,current.actors,current.boards.map(b=>[...b])]);
+      if(visited.has(signature))continue;visited.add(signature);if(visited.size>1000)throw new Error("Unbounded instruction release inventory");
+      const part=owner(current.actors.stateQueen);
+      if(part)remember(templates[part.index],current.boards[local.indexOf(part)],current.actors.stateQueen.map((n,i)=>n-[part.x,part.y][i]),
+        `${instance.line.title}: ${current.node}`,{line:instance.line.id,node:current.node,path:current.path});
+      for(const edge of instance.line.nodes[current.node]?.edges??[]){if(edge.capture==="kingsB")continue;
+        const to=typeof edge.to==="string"?instance.square(edge.to):edge.to?.actor?current.actors[edge.to.actor]:null;
+        const next={node:edge.next,actors:{...current.actors},boards:current.boards.map(b=>new Map(b)),path:[...current.path,edge.id]};
+        const set=(p,piece)=>{const part=owner(p);if(!part)return;const board=next.boards[local.indexOf(part)],at=key([p[0]-part.x,p[1]-part.y]);if(piece)board.set(at,piece);else board.delete(at);};
+        set(current.actors[edge.actor],null);set(to,instance.line.actors[edge.actor].piece);next.actors[edge.actor]=to;queue.push(next);
+      }
+    }
+  }
+  for(const [source,x]of [["misc/pipe_r_leak.txt",19],["misc/pipe_l_leak.txt",11]]){
+    const template=templates.find(t=>t.source===source);if(!template)continue;
+    for(const y of [template.height-1,0]){const board=boardOf(template.pieces),queen=[x,y];if(board.has(key(queen)))continue;board.set(key(queen),"queensW");
+      remember(template,board,queen,`Conditional unguarded critical crossing; ${y?"upper":"lower"} entry`,{conditional:true,line:"manuscript-critical-crossing",entry:queen});}
+  }
+  return new Map([...result].map(([source,entries])=>[source,[...entries.values()]]));
+}
+
+export function releaseSafetyViolation(move,regions,bounds,{origin=move.from,afterWhite=false}={}) {
+  if(move.captured==="kingsW")return {kind:"white-king-captured",reason:"Black captured White's king before the requested endpoint."};
+  if(move.piece==="queensB")return null; // Register queens are separately mobile actors.
+  if(move.piece==="pawnsB"&&!afterWhite)return null; // Containment is survival after the prescribed recapture.
+  const confinedOrigin=move.piece!=="pawnsB"||!regions.bounds||classifyDeviationSquare(regions,origin)==="interior";
+  if((regions.entryRays??[]).some(ray=>move.to[0]===ray.x&&(move.to[1]-ray.y)*ray.direction>=0)
+    ||confinedOrigin&&(regions.specialEntrances??[]).some(at=>same(at,move.to)))
+    return {kind:"black-piece-on-entrance-ray",reason:"A confined Black piece can move onto a state-queen entrance ray or authored entrance square before the first non-state queen move."};
+  return null;
+}
+
+export function auditWhiteQueenRelease(template,arrangements,options={},execution={}) {
+  const settings=validateLimits({...DEFAULT_RELEASE_AUDIT_OPTIONS,...options});
+  const choose=execution.chooseResponse??chooseWhiteQueenRelease;
+  const regions=execution.regions??deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin));
+  const bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
+  const coverage={arrangements:arrangements.length,blackMoves:0,whiteMoves:0,endpoints:0,failures:0,inconclusive:0,mainLineResponses:0,states:0,
+    transpositionHits:0,uniquePositions:0,cycleBranches:0,unexpandedStates:0,pendingPositions:0,unexpandedPositions:0,partiallyExpandedPositions:0,
+    knownPendingReplies:0,truncatedPhases:0,rootRepliesTotal:0,rootRepliesTested:0,maximumPlies:0,outcomesByKind:{},unresolvedByKind:{},unresolvedByReason:{},localBlackRepliesOnly:true,searchComplete:true};
+  const cases=[],arrangementCoverage=[],candidateSequences=new Map();
+  for(const arrangement of arrangements){
+    const limits=validateLimits(Object.fromEntries(limitFields.map(field=>[field,options.phaseOptions?.[template.source]?.[arrangement.id]?.[field]??settings[field]])));
+    const board=boardOf(arrangement.context?.pieces??template.pieces);for(const [at,piece]of arrangement.setup??[]){if(piece)board.set(at,piece);else board.delete(at);}
+    const localBounds=arrangement.context?.bounds??bounds,policy=compileAuditWhitePolicy(template,board,arrangement.context??null,arrangement);
+    const initialOwners=new Map([...board].filter(([,piece])=>piece.endsWith("B")).map(([at])=>[at,{...(arrangement.context?.blackActorOwners?.[at]??localBounds),origin:point(at)}]));
+    const initialIdentities=new Map([...board].map(([at,piece])=>[at,at===key(arrangement.stateQueenOrigin)?"state-queen":`${piece}@${at}`]));
+    const compact=({board:_board,owners:_owners,identities:_identities,...node})=>node;
+    const restore=node=>{
+      const currentBoard=new Map(board),owners=new Map(initialOwners),identities=new Map(initialIdentities);
+      for(const move of node.history){const from=key(move.from),to=key(move.to);
+        currentBoard.delete(from);currentBoard.set(to,move.piece);
+        if(move.side==="B"){owners.set(to,owners.get(from));owners.delete(from);}
+        identities.set(to,identities.get(from));identities.delete(from);
+      }
+      return {...node,board:currentBoard,owners,identities};
+    };
+    const stats={id:arrangement.id,blackMoves:0,whiteMoves:0,endpoints:0,failures:0,inconclusive:0,states:0,transpositionHits:0,uniquePositions:0,cycleBranches:0,
+      unexpandedStates:0,pendingPositions:0,unexpandedPositions:0,partiallyExpandedPositions:0,knownPendingReplies:0,maximumPlies:0,deepestPendingPlies:0,
+      outcomesByKind:{},unresolvedByKind:{},unresolvedByReason:{},truncations:[],truncatedPhases:0,effectiveOptions:limits,
+      rootRepliesTotal:0,rootRepliesTested:0,depthCoverage:[]};
+    const depths=new Map(),depthStats=plies=>{if(!depths.has(plies))depths.set(plies,{pliesBeforeBlackReply:plies,expandedPositions:0,knownLegalReplies:0,testedReplies:0,pendingPositions:0,pendingReplies:0});return depths.get(plies);};
+    const retained=new Map();
+    const retain=(status,kind,reason,node,extra={})=>{
+      for(const target of [coverage,stats]){
+        target.outcomesByKind[kind]=(target.outcomesByKind[kind]??0)+1;
+        target.maximumPlies=Math.max(target.maximumPlies,node.history.length);
+        if(status==="inconclusive"){
+          target.unresolvedByKind[kind]=(target.unresolvedByKind[kind]??0)+1;
+          target.unresolvedByReason[reason]=(target.unresolvedByReason[reason]??0)+1;
+        }
+      }
+      if(status==="failure"){coverage.failures++;stats.failures++;}
+      if(status==="inconclusive"){coverage.inconclusive++;stats.inconclusive++;coverage.searchComplete=false;}
+      // Search every branch allowed by the limits, but keep the interface small:
+      // one witness per phase/outcome kind with exact occurrence/reason counts.
+      const existing=retained.get(kind);
+      if(existing){existing.occurrences++;existing.reasonCounts[reason]=(existing.reasonCounts[reason]??0)+1;return;}
+      const entry={id:`${template.id}:${arrangement.id}:${kind}`,arrangementId:arrangement.id,status,kind,reason,occurrences:1,reasonCounts:{[reason]:1},
+        setup:arrangement.setup,pieces:arrangement.context?.pieces, bounds:localBounds,stateQueenOrigin:arrangement.stateQueenOrigin,
+        witness:node.history,assumptions:[...(arrangement.assumptions??[]),"All legal moves of the Black pieces present in this finite fixture are enumerated at expanded states. Arbitrary later deployments of the three register queens and surrounding machine geometry are not included."],...extra};
+      retained.set(kind,entry);cases.push(entry);
+    };
+    const queue=[],seen=new Set(),graph=new Map();let convergenceWitness=null;
+    const white=node=>{
+      if(node.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");retain("inconclusive","ply-limit","The recorded ply limit was reached before the next programmed White response.",node,
+        {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:node.history.length},nextStep:"Increase this phase's ply limit to inspect the next actual White response; this stopped branch is not a proven failure."});return;}
+      const stateQueenPresent=node.queen&&node.board.get(key(node.queen))==="queensW";
+      const last=node.history.at(-1);
+      // The opening already assumes a spent Black tempo. Query an existing
+      // king as a capture target for the terminal/HALT policy without adding
+      // an invented Black move or a chess pass to the retained witness.
+      const captureTarget=last?.side==="B"?last:!last&&policy.kingOrigins?.length?{piece:"kingsB",to:policy.kingOrigins[0]}:null;
+      let reply=captureTarget?chooseWhiteCapture(node.board,captureTarget,policy,{history:node.history,excludedOrigins:[arrangement.stateQueenOrigin]}):null;
+      if(!reply?.ok)reply=choose(node.board,{template,stateQueen:node.queen,stateQueenOrigin:arrangement.stateQueenOrigin,history:node.history,policy,regions,
+        continuation:node.continuation,mainLineMove:localWhiteMainLineMove(template,node.queen,node.board),limits:{maxNodes:limits.maxPlanNodes,maxWhiteMoves:limits.maxPlies}});
+      if(!reply?.ok){
+        const contextRequired=reply?.status==="context-required",planningLimit=reply?.status==="inconclusive";
+        retain("inconclusive",contextRequired?"component-context-required":planningLimit?"release-planning-limit":"unsupported-white-continuation",
+          reply?.reason??reply?.message??"No programmed White continuation is available.",node,{
+            analysis:{...reply?.analysis,stage:reply?.analysis?.stage??(contextRequired?"assembly-context":planningLimit?"release-planning":"white-response"),queen:node.queen,
+              ...(reply?.context?{context:reply.context}:{}),...(reply?.candidateCount!==undefined?{candidateCount:reply.candidateCount}:{}),
+              ...(reply?.limits?{planningLimits:reply.limits}:{})},
+            nextStep:contextRequired?"Continue on the actual adjoining machine geometry. Raising the isolated-component search budget cannot supply that missing board.":
+              planningLimit?"Inspect the candidate plan and probe this configuration with a larger planning budget; no successful complete continuation has been certified.":
+              "Inspect the current board and recorded route: the policy has no legal supported reply here. More Black-response edges alone do not add a White continuation."});
+        return;
+      }
+      if(!node.history.length&&reply.release?.sequence)candidateSequences.set(arrangement.id,{
+        sequence:reply.release.sequence.map(move=>({...move,side:"W"})),status:reply.release.status,endpoint:reply.release.endpoint??null,scope:reply.release.scope});
+      if(node.board.get(key(reply.from))!==reply.piece||(reply.captured??null)!==(node.board.get(key(reply.to))??null)
+        ||!finiteMoves(reply.from,reply.piece,node.board,localBounds,true).has(key(reply.to))){
+        retain("failure","illegal-white-response","The programmed White response is not legal in the full local fixture.",node,{proposedMove:reply});return;}
+      const applied=boardMove(node.board,reply.from,reply.to),move={...applied.move,side:"W",role:reply.role??"guardian-capture"};
+      const identities=new Map(node.identities);identities.set(key(move.to),identities.get(key(move.from)));identities.delete(key(move.from));
+      const next={...node,board:applied.board,history:[...node.history,move],continuation:reply.release??node.continuation,identities};
+      coverage.whiteMoves++;stats.whiteMoves++;
+      if(reply.role?.includes("main-line"))coverage.mainLineResponses++;
+      if(last?.side==="B"&&next.board.get(key(last.to))===last.piece){
+        const owner=node.owners.get(key(last.to))??localBounds;
+        const violation=releaseSafetyViolation(last,regions,localBounds,{origin:owner.origin,afterWhite:true});
+        if(violation){retain("failure",violation.kind,violation.reason,next,{survivor:last.to});return;}
+        if(last.piece==="pawnsB"&&last.to[1]<=owner.minY){retain("failure","pawn-bottom-escape","A Black pawn survives White's response on its original component's bottom row.",next,{survivor:last.to});return;}
+        if(!inBounds(last.to,localBounds)){retain("inconclusive","adjoining-context-required","A Black piece survives outside the finite fixture. Neighboring geometry is required to decide whether it is actually released.",next,
+          {analysis:{stage:"assembly-context"},nextStep:"Continue this position on the adjoining machine board to distinguish a blocked boundary from a genuine escape."});return;}
+      }
+      if(reply.piece==="queensW"&&!same(reply.from,node.queen)){
+        coverage.endpoints++;stats.endpoints++;retain("endpoint","first-non-state-queen-move","White has made the first move by a queen other than the tracked state queen. Play stops at this requested endpoint.",next);return;
+      }
+      if(same(reply.from,node.queen))next.queen=[...reply.to];
+      if(move.captured==="kingsB"){retain("defended","black-king-captured","White captured Black's king under the viewer's terminal convention before the non-state-queen endpoint.",next);return;}
+      if(next.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");retain("inconclusive","ply-limit","The recorded ply limit was reached before the first non-state queen move.",next,
+        {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:next.history.length},nextStep:"Increase this phase's ply limit to examine further actual Black replies; eventual release has not been established on this branch."});return;}
+      const signature=releaseTranspositionKey(next,board,policy,{phasePolicy:true,initialOwners});
+      if(node.signature){if(!graph.has(node.signature))graph.set(node.signature,new Set());graph.get(node.signature).add(signature);}
+      if(!graph.has(signature))graph.set(signature,new Set());
+      if(node.ancestors.has(signature)){coverage.cycleBranches++;stats.cycleBranches++;retain("inconclusive","cycle","This exact actor/continuation state recurs on its own ancestry; eventual release is not established.",next);return;}
+      if(seen.has(signature)){coverage.transpositionHits++;stats.transpositionHits++;convergenceWitness=compact(next);return;}
+      seen.add(signature);coverage.uniquePositions++;stats.uniquePositions++;
+      next.signature=signature;next.ancestors=new Set(node.ancestors);next.ancestors.add(signature);
+      delete next.pendingMoves;delete next.nextCandidate;queue.push(compact(next));
+    };
+    white({board,queen:arrangement.stateQueenOrigin,history:[],continuation:null,owners:initialOwners,identities:initialIdentities,ancestors:new Set()});
+    // Three depth-first replies preserve long liberation witnesses. Every fourth
+    // reply serves the shallowest waiting cursor, so one enormous subtree cannot
+    // hide the other immediate Black responses. At the node limit, finish work
+    // on already expanded cursors instead of stopping at an untouched child.
+    while(queue.length&&stats.blackMoves<limits.maxEdges){
+      let index=-1;
+      for(let i=0;i<queue.length;i++){
+        if(stats.states>=limits.maxNodes&&!queue[i].pendingMoves)continue;
+        if(stats.blackMoves%4!==0||index<0||queue[i].history.length<queue[index].history.length)index=i;
+      }
+      if(index<0)break;
+      const node=restore(queue.splice(index,1)[0]),depth=depthStats(node.history.length);
+      if(!node.pendingMoves){
+        stats.states++;coverage.states++;node.pendingMoves=finiteBlackReplies(node.board,localBounds);node.nextCandidate=0;
+        depth.expandedPositions++;depth.knownLegalReplies+=node.pendingMoves.length;
+        if(node.history.length===1)stats.rootRepliesTotal=node.pendingMoves.length;
+      }
+      if(!node.pendingMoves.length){retain("inconclusive","external-black-turn-required","No local Black move is available. A legal noninterfering move elsewhere requires assembled-game context; a chess pass is not inserted.",node,
+        {analysis:{stage:"assembly-context"},nextStep:"Provide the actual adjoining machine position and a legal Black move there; larger isolated search limits cannot create a waiting resource."});continue;}
+      const move=node.pendingMoves[node.nextCandidate++];
+      if(node.nextCandidate<node.pendingMoves.length)queue.push(compact(node));
+        stats.blackMoves++;coverage.blackMoves++;
+        depth.testedReplies++;if(node.history.length===1)stats.rootRepliesTested++;
+        if(stats.blackMoves%1024===0)execution.onProgress?.({source:template.source,arrangementId:arrangement.id,blackMoves:stats.blackMoves,endpoints:stats.endpoints,states:stats.states,pendingPositions:queue.length});
+        const applied=boardMove(node.board,move.from,move.to),owners=new Map(node.owners);
+        owners.set(key(move.to),owners.get(key(move.from)));owners.delete(key(move.from));
+        const identities=new Map(node.identities);identities.set(key(move.to),identities.get(key(move.from)));identities.delete(key(move.from));
+        const next={...node,board:applied.board,history:[...node.history,move],owners,identities,queen:same(move.to,node.queen)?null:node.queen};
+        const violation=releaseSafetyViolation(move,regions,localBounds,{origin:owners.get(key(move.to))?.origin});
+        if(violation){retain("failure",violation.kind,violation.reason,next,{survivor:move.to});continue;}
+        white(next);
+    }
+    if(queue.length){
+      stats.truncatedPhases=1;coverage.truncatedPhases++;
+      stats.unexpandedStates=stats.pendingPositions=queue.length; // Keep the historical field as a compatibility alias for pending cursors.
+      stats.unexpandedPositions=queue.filter(node=>!node.pendingMoves).length;
+      stats.partiallyExpandedPositions=queue.length-stats.unexpandedPositions;
+      // Count every pending position, but enumerate untouched reply lists only
+      // for the displayed representative. The others remain unsearched; forcing
+      // their legal lists solely for presentation dominated large audit runs.
+      const pending=queue.map(node=>({node,total:node.pendingMoves?.length??null,offset:node.nextCandidate??0})).sort((a,b)=>b.node.history.length-a.node.history.length);
+      const representative=pending[0],moves=representative.node.pendingMoves??finiteBlackReplies(restore(representative.node).board,localBounds);
+      representative.total=moves.length;representative.first=moves[representative.offset];
+      for(const item of pending){const depth=depthStats(item.node.history.length);item.count=item.total===null?0:item.total-item.offset;
+        depth.pendingPositions++;depth.pendingReplies+=item.count;
+        if(!item.node.pendingMoves&&item.total!==null)depth.knownLegalReplies+=item.total;
+      }
+      stats.knownPendingReplies=pending.reduce((n,item)=>n+item.count,0);
+      stats.deepestPendingPlies=pending[0].node.history.length;
+      for(const field of ["unexpandedStates","pendingPositions","unexpandedPositions","partiallyExpandedPositions","knownPendingReplies"])coverage[field]+=stats[field];
+      const limitsReached=[];if(stats.states>=limits.maxNodes)limitsReached.push("maxNodes");if(stats.blackMoves>=limits.maxEdges)limitsReached.push("maxEdges");
+      stats.truncations.push(...limitsReached);
+      for(const {node,total,offset,first}of pending)retain("inconclusive","pending-frontier","The search budget ended at this pending position. Its unexamined legal Black replies can all be inspected from the saved position and reply cursor; this is not a claim that White cannot continue.",node,{
+        analysis:{stage:"continuation-search",limitsReached,pendingPositions:stats.pendingPositions,unexpandedPositions:stats.unexpandedPositions,
+          partiallyExpandedPositions:stats.partiallyExpandedPositions,knownPendingReplies:stats.knownPendingReplies,
+          recordedPlies:node.history.length,expandedPositions:stats.states,blackReplies:stats.blackMoves,
+          positionExpanded:Boolean(node.pendingMoves),...(first?{nextUntestedBlackReply:first}:{})},
+        ...(total!==null?{pendingBlackReplyCursor:{offset,total}}:{}),pendingRepliesTested:false,
+        nextStep:`Probe this phase with a larger ${limitsReached.join(" and ")} budget. Its ${stats.endpoints} completed endpoint branches are separate successes; the remaining branches are untested.`});
+    }
+    if(!stats.cycleBranches&&convergenceWitness&&releaseGraphHasCycle(graph)){coverage.cycleBranches++;stats.cycleBranches++;
+      retain("inconclusive","cycle","The exact-state response graph contains a reachable cycle across merged branches; eventual release is not established.",convergenceWitness);}
+    stats.truncations=[...new Set(stats.truncations)];stats.depthCoverage=[...depths.values()].sort((a,b)=>a.pliesBeforeBlackReply-b.pliesBeforeBlackReply);
+    coverage.rootRepliesTotal+=stats.rootRepliesTotal;coverage.rootRepliesTested+=stats.rootRepliesTested;arrangementCoverage.push(stats);
+    execution.onPhaseComplete?.({source:template.source,arrangementId:arrangement.id,coverage:stats});
+  }
+  if(!arrangements.length){coverage.searchComplete=false;cases.push({id:`${template.id}:missing-state-queen-context`,status:"context-required",kind:"missing-state-queen-context",
+    reason:"No authored state-queen stop has been extracted for this component. Through-routes, critical pipe crossings and assembly primitives need their enclosing route/context; they are not passing release tests.",witness:[]});}
+  const status=coverage.failures?"failure":!arrangements.length?"context-required":coverage.inconclusive?"inconclusive":"bounded-no-counterexample";
+  return {templateId:template.id,source:template.source,width:template.width,height:template.height,pieces:template.pieces,bounds,
+    status,context:deviationContext(template),regions:serializeDeviationRegions(regions),effectiveOptions:settings,coverage:{...coverage,arrangementCoverage},
+    arrangements:arrangements.map(a=>{const plan=candidateSequences.get(a.id);return {...a,...(plan?{candidateWhiteSequence:plan.sequence,
+      candidateWhitePlan:{status:plan.status,endpoint:plan.endpoint,scope:plan.scope}}:{})};}),cases};
+}
+
+export function summarizeWhiteQueenReleaseAudit(rows) {
+  const summary={components:rows.length,arrangements:0,blackMoves:0,whiteMoves:0,endpoints:0,failures:0,inconclusive:0,contextRequired:0,
+    interiorConfigurations:0,safeInitialSquares:0,attackedInitialSquares:0,unexpandedInteriorContinuations:0,transpositionHits:0,uniquePositions:0,
+    unresolvedByKind:{},unresolvedByReason:{},pendingPositions:0,truncatedPhases:0,unresolvedBranchStops:0,rootRepliesTotal:0,rootRepliesTested:0};
+  for(const row of rows){for(const field of ["arrangements","blackMoves","whiteMoves","endpoints","failures","inconclusive"])summary[field]+=row.coverage[field]??0;if(row.status==="context-required")summary.contextRequired++;}
+  for(const row of rows)for(const field of ["unresolvedByKind","unresolvedByReason"])for(const [reason,count]of Object.entries(row.coverage[field]??{}))summary[field][reason]=(summary[field][reason]??0)+count;
+  for(const row of rows){summary.pendingPositions+=row.coverage.pendingPositions;summary.truncatedPhases+=row.coverage.truncatedPhases;summary.rootRepliesTotal+=row.coverage.rootRepliesTotal;summary.rootRepliesTested+=row.coverage.rootRepliesTested;}
+  summary.unresolvedBranchStops=summary.inconclusive-summary.pendingPositions;
+  for(const row of rows){summary.interiorConfigurations+=row.coverage.setupInventory.configurations;summary.safeInitialSquares+=row.coverage.setupInventory.safeInitialSquares;
+    summary.attackedInitialSquares+=row.coverage.setupInventory.attackedInitialSquares;summary.unexpandedInteriorContinuations+=row.coverage.setupInventory.unexpandedContinuations;
+    summary.transpositionHits+=row.coverage.transpositionHits;summary.uniquePositions+=row.coverage.uniquePositions;}
+  return summary;
+}
+
+export function compileWhiteQueenReleaseAudit(templates,options={},onProgress=()=>{},execution={}) {
+  const inventory=whiteQueenReleaseArrangements(templates),blackInventory=localAuditArrangements(templates),rows=[];
+  for(const template of templates.filter(isDeviationComponent)){
+    if(options.sourceFilter&&!template.source.includes(options.sourceFilter))continue;
+    let arrangements=inventory.get(template.source)??[];
+    if(options.arrangementFilter)arrangements=arrangements.filter(a=>a.id===options.arrangementFilter);
+    const contexts=horizontalDeviationContexts(template,templates);
+    if(contexts.length)arrangements=arrangements.map(a=>({...a,context:contexts[0]}));
+    const row=auditWhiteQueenRelease(template,arrangements,options,execution);
+    row.coverage.setupInventory=inventoryWhiteQueenInteriorSetups(template,blackInventory.arrangements.get(template.source)??[]);
+    rows.push(row);onProgress(row,rows.length);
+  }
+  const summary=summarizeWhiteQueenReleaseAudit(rows);
+  return {format:"minsky-black-deviation-audit/v2",auditKind:"white-queen-release",releaseAuditVersion:WHITE_QUEEN_RELEASE_AUDIT_VERSION,
+    retention:{allUnresolved:false,allPendingPositions:false,successfulWitnesses:"representative",unresolvedWitnesses:"representative",pendingWitnesses:"representative"},
+    options:{...DEFAULT_RELEASE_AUDIT_OPTIONS,...options},scope:{endpoint:"Stop exactly when White makes the first move by a queen other than the state queen. A captured Black king is separately terminal.",
+      model:"Each authored local phase assumes a preceding noninterfering Black tempo. Follow the programmed White response against all local legal Black moves at expanded states; finite limits remain explicit.",
+      safety:"A gate bishop, rook or knight reaching an entrance ray is an immediate failure. Pawn containment is checked after White's response; an exterior critical pawn stepping onto a finite ingress threshold is not a newly freed interior piece. Surviving moves beyond available geometry require context.",
+      limits:"This is bounded evidence, not proof over all possible states or infinite-board Black responses. Exterior register-queen deployments, arbitrary changed arrangements and missing through-route contexts remain open.",
+      counters:"Every encountered unresolved branch stop and pending frontier position is counted internally. The interface retains one representative per phase/outcome kind with exact occurrences and reasonCounts. Inconclusive equals unresolvedBranchStops plus pendingPositions; truncatedPhases counts affected searches separately. A pendingBlackReplyCursor reproduces untested legal replies at the displayed representative only, without searching further or counting those moves as tested. Counts are not independent proofs or unique bugs, and future descendants of untested replies remain unknown.",
+      scheduling:"Three replies descend through a continuation; every fourth serves the shallowest pending position. Expanded cursors continue at the node limit. Per-phase rootRepliesTotal/rootRepliesTested and depthCoverage expose immediate-response coverage and deeper untested work separately.",
+      allInteriorInventory:"Every empty geometric interior square in every saved Black arrangement, including each legal single earlier guard push, is checked for immediate Black attacks. These counts certify only the finite setup inventory; safe initial squares are not release passes. The sandbox pages bounded continuation probes separately.",
+      transpositions:"Equivalent post-White states reuse exact actor identities, Black pawn owners, opening data, prior clearance history and remaining continuation. Ancestry and directed-graph checks distinguish genuine cycles from convergent branches. The planner separately caches equivalent opening suffixes.",
+      archive:"The archived extended pipe-crossing audit is not run, modified, resumed, or reproduced by this report."},summary,templates:rows};
+}
+
+// Presentation-only grouping also converts a completed all-records search from
+// an earlier report format without executing or dropping any counted branches.
+export function packWhiteQueenReleaseAudit(report) {
+  return {...report,retention:{allUnresolved:false,allPendingPositions:false,successfulWitnesses:"representative",unresolvedWitnesses:"representative",pendingWitnesses:"representative"},
+    scope:{...report.scope,counters:"Every encountered unresolved branch stop and pending frontier position is counted internally. The interface retains one representative per phase/outcome kind with exact occurrences and reasonCounts. Inconclusive equals unresolvedBranchStops plus pendingPositions; truncatedPhases counts affected searches separately. A pendingBlackReplyCursor reproduces untested legal replies at the displayed representative only, without searching further or counting those moves as tested. Counts are not independent proofs or unique bugs, and future descendants of untested replies remain unknown."},
+    templates:report.templates.map(row=>{
+      const representatives=new Map();
+      for(const item of row.cases){
+        const signature=JSON.stringify([item.arrangementId??null,item.status,item.kind]);
+        const existing=representatives.get(signature);
+        if(!existing){representatives.set(signature,{...item,...(item.arrangementId?{id:`${row.templateId}:${item.arrangementId}:${item.kind}`}:{ }),occurrences:item.occurrences??1,reasonCounts:{...(item.reasonCounts??{[item.reason]:item.occurrences??1})}});continue;}
+        existing.occurrences+=item.occurrences??1;
+        for(const [reason,count]of Object.entries(item.reasonCounts??{[item.reason]:item.occurrences??1}))existing.reasonCounts[reason]=(existing.reasonCounts[reason]??0)+count;
+      }
+      const {mainLineResponses:_mainLineResponses,knownPendingReplies:_knownPendingReplies,...coverage}=row.coverage;
+      if(coverage.arrangementCoverage)coverage.arrangementCoverage=coverage.arrangementCoverage.map(({knownPendingReplies:_known,...phase})=>({...phase,
+        depthCoverage:phase.depthCoverage?.map(({knownLegalReplies:_legal,pendingReplies:_pending,...depth})=>depth)}));
+      return {...row,coverage,cases:[...representatives.values()].map(item=>{
+        if(!item.analysis)return item;const {knownPendingReplies:_known,...analysis}=item.analysis;return {...item,analysis};
+      })};
+    })};
+}
+
+// A final-failure-only policy repair cannot affect phases without failed White
+// decisions. Refresh the affected phase, then preserve all other exact evidence.
+export function replaceWhiteQueenReleasePhase(row,replacement) {
+  if(row.source!==replacement.source||replacement.arrangements.length!==1||replacement.coverage.arrangementCoverage.length!==1)
+    throw new Error("Expected one replacement phase from the same component.");
+  const phase=replacement.arrangements[0],index=row.arrangements.findIndex(a=>a.id===phase.id);
+  if(index<0)throw new Error("Unknown replacement phase.");
+  if(JSON.stringify(row.pieces)!==JSON.stringify(replacement.pieces))throw new Error("Replacement changed the component pieces.");
+  for(const field of ["setup","stateQueenOrigin"])if(JSON.stringify(row.arrangements[index][field])!==JSON.stringify(phase[field]))throw new Error(`Replacement changed phase ${field}.`);
+  if(JSON.stringify(row.regions)!==JSON.stringify(replacement.regions))throw new Error("Replacement changed the audited component regions.");
+  const arrangements=row.arrangements.map((a,i)=>i===index?phase:a),arrangementCoverage=row.coverage.arrangementCoverage.map(a=>a.id===phase.id?replacement.coverage.arrangementCoverage[0]:a);
+  const {mainLineResponses:_mainLineResponses,...coverage}=row.coverage;
+  for(const [field,value]of Object.entries(coverage))if(typeof value==="number"&&field!=="arrangements")coverage[field]=field==="maximumPlies"
+    ?Math.max(0,...arrangementCoverage.map(a=>a[field]??0)):arrangementCoverage.reduce((n,a)=>n+(a[field]??0),0);
+  for(const field of ["outcomesByKind","unresolvedByKind","unresolvedByReason"]){coverage[field]={};for(const a of arrangementCoverage)for(const [key,count]of Object.entries(a[field]??{}))coverage[field][key]=(coverage[field][key]??0)+count;}
+  coverage.arrangementCoverage=arrangementCoverage;coverage.searchComplete=arrangements.length>0&&coverage.inconclusive===0;
+  const cases=arrangements.flatMap(a=>(a.id===phase.id?replacement.cases:row.cases.filter(c=>c.arrangementId===a.id)));
+  return {...row,arrangements,coverage,cases,status:coverage.failures?"failure":coverage.inconclusive?"inconclusive":"bounded-no-counterexample"};
+}

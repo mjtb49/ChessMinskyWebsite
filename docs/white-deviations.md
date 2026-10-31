@@ -22,7 +22,7 @@ strategies; genuine current-position failures are still shown prominently.
 
 ## Component-redesign reapproval pass (updated September 28, 2026)
 
-Open `http://127.0.0.1:4173/white-deviations.html` after starting `npm run web`, then hard-refresh once. The current inventory contains **141 unique arrangements: all 141 approved, none pending**, with no blocked catalogues. The September 28 manual-review export supplies the approvals and pawn markings, with explicitly authorized migrations of all eight JZ arrangements and both wall-hole arrangements to the latest geometry; the older geometry's records remain historical evidence. It also retains the renewed approvals for the updated HALT state top, transition crossing, and right White-input transition entrance, alongside all nine arrangements of the updated 50-move gates and all six White-input entrance arrangements. The prior 119 records, including the JZ and wall-hole migrations, are preserved unchanged in `dist/data/reviews/component-redesign-reviews.json`; one appended JZ record for the latest pawn-to-rook edit brings the total to 120. The standalone connector sign-off is included, covering all placements with one bounded policy instead of four adjoining-context reviews. Existing connector pawn annotations and explicit square markings remain; the old context-specific signatures and exclusions do not certify this new bounded policy. Existing browser-local records retain precedence. The progress counter counts arrangements, not duplicate queen-position/approach probes.
+Open `http://127.0.0.1:4173/white-deviation-review.html` after starting `npm run web`, then hard-refresh once. The current inventory contains **141 unique arrangements: all 141 approved, none pending**, with no blocked catalogues. The September 28 manual-review export supplies the approvals and pawn markings, with explicitly authorized migrations of all eight JZ arrangements and both wall-hole arrangements to the latest geometry; the older geometry's records remain historical evidence. It also retains the renewed approvals for the updated HALT state top, transition crossing, and right White-input transition entrance, alongside all nine arrangements of the updated 50-move gates and all six White-input entrance arrangements. The prior 119 records, including the JZ and wall-hole migrations, are preserved unchanged in `dist/data/reviews/component-redesign-reviews.json`; one appended JZ record for the latest pawn-to-rook edit brings the total to 120. The standalone connector sign-off is included, covering all placements with one bounded policy instead of four adjoining-context reviews. Existing connector pawn annotations and explicit square markings remain; the old context-specific signatures and exclusions do not certify this new bounded policy. Existing browser-local records retain precedence. The progress counter counts arrangements, not duplicate queen-position/approach probes.
 
 At the author's explicit request, the JZ geometry migration carried forward exactly the same 65 ignorable White pawns (including `(49,47)` and `(51,47)`) and 15 expendable Black pawns. Every marked pawn remains at its original coordinate with the same color. The latest replacement of the unmarked White pawn at `(25,62)` with a rook preserves all eight JZ approvals and their settings. The eight JZ approvals and the two wall-hole approvals were rebound to the new geometry, preserving all existing pawn marks, square exclusions, viewed squares, guard choices, and authored data. The wall holes had no marked pawns. Their older same-geometry archives remain intact in the original records. This explicit migration required no new manual review and did not change the general geometry-invalidation rules.
 
@@ -53,7 +53,7 @@ The live Black opponent uses the current approved arrangements and verifies its 
 
 ## Full-machine overlay and Black opponent
 
-The main viewer's **Black response strategy under white deviations** section links directly to the [White-deviation reviewer](../dist/white-deviations.html). White's replies are in the separate **White response strategy under black deviations** section.
+The main viewer's **Black response strategy under white deviations** section links directly to the [White-deviation reviewer](../dist/white-deviation-review.html). White's replies are in the separate **White response strategy under black deviations** section.
 
 - **Show green capture squares** checks nearby component instances against the shared approved export. Zoom in: overview scales do not scan the machine. Green means an approved local queen-sacrifice refutation is available with the current local arrangement; it does not assert that White can reach the square or that every external continuation is implemented.
 - **Inspect refutations (click board)** turns board clicks into read-only previews instead of moves. Click green, choose a capturer and step with Previous/Next. A branch selector exposes White's alternatives. Local detail follows the refutation; Whole component shows the complete fixture. Closing the dialog leaves the live position and history unchanged. External waiting moves and pipe handoffs remain explicitly labelled.
@@ -228,9 +228,9 @@ does not approve anything on the author's behalf.
 ## Initial scope
 
 The gate is extracted from the actual right downward gate in
-`Misc/INC State Middle.txt`. The lock uses the complete revised standalone
-`Transitions/Bishop Lock.txt` component. King waiting uses the generated
-`State Caps/HALT State Top.txt` prison. Two finite pipe extensions supply explicit
+`misc/inc_state_middle.txt`. The lock uses the complete revised standalone
+`transitions/bishop_lock.txt` component. King waiting uses the generated
+`state_caps/halt_state_top.txt` prison. Two finite pipe extensions supply explicit
 test context; these are not a full machine or a proof of its boundary enclosure.
 
 Cases currently cover:
@@ -271,7 +271,7 @@ actual neighboring critical threats, and all component variants. Translation and
 mirror equivalence must be tested before approvals can be inherited.
 
 White's immediate capture responses to Black deviations now have a separate
-[strategy and intrusion audit](black-deviations.md). A later review milestone
+[strategy and deviation audit](black-deviations.md). A later review milestone
 can be ten explicitly identified, mobilized queens with no newly freed
 black non-king pieces except register queens. The definition of a mobilized queen
 and the staging region need author agreement before that milestone is programmed.

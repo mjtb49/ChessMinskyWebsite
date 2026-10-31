@@ -81,7 +81,7 @@ function onRay(point,ray) {
 export function leakSquares(store) {
   return (store.manifest.overview?.components??[]).flatMap(part=>{
     const source=store.templates[part[0]].source;
-    const x=source==="Misc/Pipe-L (leak).txt" ? 11 : source==="Misc/Pipe-R (leak).txt" ? 19 : null;
+    const x=source==="misc/pipe_l_leak.txt" ? 11 : source==="misc/pipe_r_leak.txt" ? 19 : null;
     return x===null ? [] : [{point:[part[1]+x,part[2]+21],part,source}];
   });
 }

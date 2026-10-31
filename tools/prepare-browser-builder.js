@@ -8,7 +8,7 @@ export async function prepareBrowserBuilder() {
   const root = new URL("../", import.meta.url);
   await mkdir(new URL("dist/builder/", root), { recursive: true });
   await mkdir(new URL("dist/data/", root), { recursive: true });
-  for (const name of ["state", "chess-ray", "machine-pieces", "minsky-machine", "machine-data", "machine-builder", "web-position"]) {
+  for (const name of ["state", "chess-ray", "component-sources", "machine-pieces", "minsky-machine", "machine-data", "machine-builder", "web-position"]) {
     await copyFile(new URL(`src/${name}.js`, root), new URL(`dist/builder/${name}.js`, root));
   }
   const pieces = {};

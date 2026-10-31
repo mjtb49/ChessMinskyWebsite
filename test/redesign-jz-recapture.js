@@ -32,15 +32,15 @@ test("the latest JZ export preserves pawn markings and approves all 141 current 
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),
     async cat=>strategy.reviews.get(await reviewFingerprint(cat))??new CaptureReview(await reviewFingerprint(cat)));
   assert.equal(report.total,141);assert.equal(report.approved,141);assert.equal(report.pending,0);assert.deepEqual(report.blocked,[]);
-  const jz=report.queue.filter(row=>row.catalogue.componentSource==="State Blocks/JZ.txt");
+  const jz=report.queue.filter(row=>row.catalogue.componentSource==="state_blocks/jz.txt");
   assert.equal(jz.length,8);assert.ok(jz.every(row=>row.approved));
   const migrated=bundle.reviews.at(-1);
   const current=bundle.reviews.find(review=>review.fingerprint==="cdff36690dee70871ae0f8d01c43f4ed43523a730709831b2d285bed20cbb83d"),previous=bundle.reviews.find(review=>review.fingerprint==="2912744204f8dcad2bd4eecbda5329a1a5a8b94de1c12797da29c2665d1892b9");
   assert.equal(migrated.fingerprint,jz[0].fingerprint);
   for(const [source,oldFingerprint] of [
-    ["State Blocks/JZ.txt","4cd399fd06cdd6f682d43f19163c5fe91be4802a604b7a826e4787eef5900d4a"],
-    ["Misc/Wall Hole-L.txt","6fe065398f607121810af040c8dabe345f7a1c060aa32073065ff67db004e134"],
-    ["Misc/Wall Hole-R.txt","5cffa394156d796a9296ef6e23e8c27d9e2bca81ed68ef8e698feb55f3592289"],
+    ["state_blocks/jz.txt","4cd399fd06cdd6f682d43f19163c5fe91be4802a604b7a826e4787eef5900d4a"],
+    ["misc/wall_hole_l.txt","6fe065398f607121810af040c8dabe345f7a1c060aa32073065ff67db004e134"],
+    ["misc/wall_hole_r.txt","5cffa394156d796a9296ef6e23e8c27d9e2bca81ed68ef8e698feb55f3592289"],
   ]) {
     const row=report.queue.find(row=>row.catalogue.componentSource===source);
     const after=bundle.reviews.find(review=>review.fingerprint===row.fingerprint);
@@ -49,7 +49,7 @@ test("the latest JZ export preserves pawn markings and approves all 141 current 
     for(const field of ["marks","lines","authors","ignoredPawns","ignoredBlackPawns","campaign"])
       assert.deepEqual(after[field],before[field],source+": "+field);
     assert.deepEqual(Object.values(after.configurationGuards),Object.values(before.configurationGuards),source+": guards");
-    if(source==="State Blocks/JZ.txt") {
+    if(source==="state_blocks/jz.txt") {
       assert.deepEqual(after.archivedReviews,before.archivedReviews);
       assert.deepEqual(after.seen,[...before.seen,"26,60","28,60","27,50"]);
       const initial=row.catalogue.configurations.find(c=>c.label==="Initial / restored arrangement").id;
@@ -81,7 +81,7 @@ test("the latest JZ export preserves pawn markings and approves all 141 current 
     [restored]:current.configurationUnsafe[restored].filter(square=>!addedUnsafe.includes(square))};
   assert.deepEqual(Object.values(beforeReapproval),Object.values(previous.configurationUnsafe),
     "Only the initial/restored arrangement gains the 18 reviewed exclusions");
-  const board=new Map(templates.find(t=>t.source==="State Blocks/JZ.txt").pieces.map(([x,y,p])=>[`${x},${y}`,p]));
+  const board=new Map(templates.find(t=>t.source==="state_blocks/jz.txt").pieces.map(([x,y,p])=>[`${x},${y}`,p]));
   assert.equal(current.ignoredPawns.length,65);assert.equal(current.ignoredBlackPawns.length,15);
   for(const square of current.ignoredPawns)assert.equal(board.get(square),"pawnsW",square);
   for(const square of current.ignoredBlackPawns)assert.equal(board.get(square),"pawnsB",square);
@@ -106,7 +106,7 @@ async function fixture(value,name) {
 for(const [value,name] of [[7,"JA"],[0,"JB"]]) {
   test(`${name} recapture works across all JZ bishop arrangements without saved approvals or a guard selection`,async()=>{
     const {game,target,from}=await fixture(value,name),strategy=new MachineStrategy(game.store,empty);
-    const placement=(await strategy.placements(at(target))).find(p=>p.source==="State Blocks/JZ.txt");
+    const placement=(await strategy.placements(at(target))).find(p=>p.source==="state_blocks/jz.txt");
     const cat=await strategy.catalogue(strategy.entriesFor(placement.source)[0]);
     const template=game.store.templates[placement.part[1]],world=p=>p.map((v,i)=>v+placement.origin[i]);
     for(const item of cat.cases) {
@@ -145,7 +145,7 @@ for(const [value,name] of [[7,"JA"],[0,"JB"]]) {
 
   test(`${name} requires the real named-ray queen and an unobstructed capture, with no permission for nearby squares`,async()=>{
     const {game,target,from}=await fixture(value,name),strategy=new MachineStrategy(game.store,empty);
-    const placement=(await strategy.placements(at(target))).find(p=>p.source==="State Blocks/JZ.txt");
+    const placement=(await strategy.placements(at(target))).find(p=>p.source==="state_blocks/jz.txt");
     const blocked=clone(game),blocker=target.map((v,i)=>v+Math.sign(from[i]-v));
     blocked.dynamic.set(blocker.join(),"pawnsB");
     assert.equal((await strategy.guardedJzCaptures(blocked,placement,()=>true,target)).size,0);

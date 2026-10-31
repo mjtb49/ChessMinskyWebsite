@@ -11,31 +11,34 @@ import builtins
 import importlib.util
 import inspect
 import pathlib
+import re
 import sys
 import textwrap
 
 
 def load_python_builder(source_root, component_root):
     aliases = {
-        "BLACK State Top.txt": "Black Input State Top.txt",
-        "BLACK State Middle.txt": "Black Input State Middle.txt",
-        "BLACK State Bottom.txt": "Black Input State Bottom.txt",
-        "Black Input Block.txt": "Black input gate.txt",
-        "JZ Block.txt": "JZ.txt",
-        "Critical Pipe Crossing L.txt": "Pipe-L (leak).txt",
-        "Safe Pipe Crossing L.txt": "Pipe-L (no leak).txt",
-        "Critical Pipe Crossing R.txt": "Pipe-R (leak).txt",
-        "Safe Pipe Crossing R.txt": "Pipe-R (no leak).txt",
-        "50-Move-Rule Gate.txt": "50-Move-Rule Gate .txt",
+        "BLACK State Top.txt": "black_input_state_top.txt",
+        "BLACK State Middle.txt": "black_input_state_middle.txt",
+        "BLACK State Bottom.txt": "black_input_state_bottom.txt",
+        "Black Input Block.txt": "black_input_gate.txt",
+        "JZ Block.txt": "jz.txt",
+        "Critical Pipe Crossing L.txt": "pipe_l_leak.txt",
+        "Safe Pipe Crossing L.txt": "pipe_l_no_leak.txt",
+        "Critical Pipe Crossing R.txt": "pipe_r_leak.txt",
+        "Safe Pipe Crossing R.txt": "pipe_r_no_leak.txt",
+        "50-Move-Rule Gate.txt": "fifty_move_rule_gate.txt",
         # The legacy door spacer is replaced by the Bishop Lock in the adapter below.
-        "Transition Exit Pipe.txt": "Bishop Lock.txt",
+        "Transition Exit Pipe.txt": "bishop_lock.txt",
     }
     templates = {path.name.casefold(): path for path in component_root.rglob("*.txt")}
 
     def open_template(filename, *args, **kwargs):
         path = pathlib.Path(filename)
         if path.parts[0] == "Chess Components":
-            name = aliases.get(path.name, path.name).casefold()
+            # External Python sources retain their historical template names.
+            stem = pathlib.Path(aliases.get(path.name, path.name)).stem.casefold().replace("50", "fifty")
+            name = re.sub(r"[^a-z]+", "_", stem).strip("_") + ".txt"
             if name not in templates:
                 raise FileNotFoundError(f"No current component for {filename}")
             filename = templates[name]
@@ -48,7 +51,7 @@ def load_python_builder(source_root, component_root):
     spec.loader.exec_module(pieces)
     if not hasattr(pieces, "BISHOP_LOCK"):
         pieces.BISHOP_LOCK = pieces.load_machine_piece_type_from_file(
-            str(component_root / "Transitions" / "Bishop Lock.txt")
+            str(component_root / "transitions" / "bishop_lock.txt")
         )
     if pieces.FIFTY_MOVE_RULE_START.mark is None:
         starts = [

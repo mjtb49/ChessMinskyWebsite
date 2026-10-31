@@ -1,5 +1,6 @@
 import {chooseWhiteCapture,compileWhiteCapturePolicy} from "./white-strategy.js";
-import {registerQueenBudget,intrusionRegions,classifyIntrusionSquare} from "./black-intrusion-regions.js";
+import {registerQueenBudget,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
+import {chooseWhiteQueenRelease,localWhiteMainLineMove} from "./white-queen-release.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const square=value=>Array.isArray(value) && value.length===2 && value.every(Number.isSafeInteger);
@@ -11,7 +12,7 @@ const inside=(at,b)=>at[0]>=b.minX&&at[0]<=b.maxX&&at[1]>=b.minY&&at[1]<=b.maxY;
 
 function relocationRegion(regions,at) {
   if(!square(at))return null;
-  const region=classifyIntrusionSquare(regions,at);
+  const region=classifyDeviationSquare(regions,at);
   if(region==="exterior")return region;
   // Finite entrance thresholds do not grant setup access. Only the authored
   // outward ray itself may be used, including its inward endpoint.
@@ -49,7 +50,7 @@ function nearbyExteriorQueens(board,regions,bounds,count) {
   const b=bounds,cx=Math.floor((b.minX+b.maxX)/2),cy=Math.floor((b.minY+b.maxY)/2),safe=new Map();
   const usable=at=>{
     const id=key(at);
-    if(!safe.has(id))safe.set(id,!board.has(id)&&classifyIntrusionSquare(regions,at)==="exterior"&&!guardedSandboxSquare(board,at));
+    if(!safe.has(id))safe.set(id,!board.has(id)&&classifyDeviationSquare(regions,at)==="exterior"&&!guardedSandboxSquare(board,at));
     return safe.get(id);
   };
   // Search beside all four edges before moving farther from the component.
@@ -138,13 +139,15 @@ function reverse(board,move) {
 }
 
 export class BlackDeviationSession {
-  constructor({template,arrangement={id:"initial",label:"Initial arrangement",setup:[]},policy=null,regions=null,queenBudget=registerQueenBudget(template)}) {
+  constructor({template,arrangement={id:"initial",label:"Initial arrangement",setup:[]},policy=null,regions=null,queenBudget=registerQueenBudget(template),queenStops=[],stateQueen=null}) {
     this.template=template;this.arrangement=arrangement;
     this.bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
     this.componentBoard=arrangementBoard(template,arrangement);
-    this.regions=regions?{...regions,bounds:regions.bounds??this.bounds}:intrusionRegions(template);
+    this.regions=regions?{...regions,bounds:regions.bounds??this.bounds}:deviationRegions(template);
     if(arrangement.context&&!policy)throw new Error("An assembled arrangement needs its composite White capture policy.");
     this.policy=policy??compileWhiteCapturePolicy({...template,pieces:[...this.componentBoard].map(([at,piece])=>[...point(at),piece])});
+    this.basePolicy=this.policy;this.baseComponentBoard=new Map(this.componentBoard);
+    this.queenStops=queenStops.filter(square).map(at=>[...at]);this.stateQueenOrigin=null;
     const residents=[...this.componentBoard].filter(([,piece])=>piece==="queensB").map(([at])=>point(at));
     if(residents.length>queenBudget)throw new Error("The arrangement exceeds this component's register-queen budget.");
     this.queens=residents.map((at,i)=>({id:`Q${i+1}`,initial:[...at],resident:true}));
@@ -152,10 +155,56 @@ export class BlackDeviationSession {
     for(let index=residents.length;index<queenBudget;index++)
       this.queens.push({id:`Q${index+1}`,initial:exterior[index-residents.length],resident:false});
     this.turns=[];this.cursor=0;this.outcome=null;this.reset();
+    if(stateQueen){const result=this.configureStateQueen(stateQueen);if(!result.ok)throw new Error(result.message);}
   }
   get history() {return this.turns.slice(0,this.cursor).flatMap(turn=>[turn.black,...(turn.white?.from?[turn.white]:[])]);}
   get canUndo(){return this.cursor>0;}
   get canRedo(){return this.cursor<this.turns.length;}
+  get releaseComplete(){return this.turns[this.cursor-1]?.releaseComplete===true;}
+  get releaseStatus(){return this.turns[this.cursor-1]?.release??null;}
+  get stateQueenPosition() {
+    if(!this.stateQueenOrigin)return null;
+    let at=[...this.stateQueenOrigin];
+    for(const move of this.history) {
+      if(key(move.from)===key(at))at=move.to;
+      else if(move.captured&&key(move.to)===key(at))return null;
+    }
+    return this.board.get(key(at))==="queensW"?[...at]:null;
+  }
+  configureStateQueen(to=null,{restart=false}={}) {
+    if(this.turns.length&&!restart)return {ok:false,message:"Reset the experiment before changing the state queen setup."};
+    const board=new Map(this.baseComponentBoard),oldOrigins=this.basePolicy.stateQueenOrigins??[];
+    if(to) {
+      if(!square(to)||!inside(to,this.bounds)||(!this.queenStops.some(at=>key(at)===key(to))
+        &&!["interior","transit"].includes(classifyDeviationSquare(this.regions,to))))
+        return {ok:false,message:"Place the state queen on an empty interior square or a recorded local stop."};
+      if(board.has(key(to))&&!(board.get(key(to))==="queensW"&&oldOrigins.some(at=>key(at)===key(to))))
+        return {ok:false,message:"The state queen setup square is occupied. No component piece may be replaced."};
+      if(this.queens.some(queen=>!queen.resident&&key(queen.initial)===key(to)))
+        return {ok:false,message:"A register queen already occupies that setup square."};
+      for(const origin of oldOrigins)if(board.get(key(origin))==="queensW")board.delete(key(origin));
+      board.set(key(to),"queensW");
+    }
+    this.stateQueenOrigin=to?[...to]:null;this.componentBoard=board;
+    this.policy=to?{...this.basePolicy,stateQueenOrigins:[[...to]],actors:[
+      ...this.basePolicy.actors.filter(actor=>!oldOrigins.some(at=>key(at)===key(actor.origin))),
+      {origin:[...to],piece:"queensW",enabled:false,role:"state-queen",captureRule:"queen-rays"}
+    ]}:this.basePolicy;
+    this.reset();
+    return {ok:true,message:to?`State queen placed at (${to}). This is an experimental setup, not a claim of main-line reachability.`:"State queen probing is off. The recorded arrangement is restored."};
+  }
+  queenReleaseRequest(from,to) {
+    if(!this.stateQueenOrigin||this.outcome||this.releaseComplete||!square(from)||color(this.board.get(key(from)))!=="B"
+      ||!legalSandboxMove(this.board,from,to)||this.board.get(key(to))==="kingsW")return null;
+    const black={side:"B",from:[...from],to:[...to],piece:this.board.get(key(from)),captured:this.board.get(key(to))??null};
+    const board=new Map(this.board);apply(board,black);const history=[...this.history,black];
+    if(chooseWhiteCapture(board,black,this.policy,{history}).ok)return null;
+    const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
+    const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
+    if(!stateQueen&&!continuation)return null;
+    return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
+      policy:this.policy,regions:this.regions,continuation,mainLineMove:localWhiteMainLineMove(this.template,stateQueen,board)}};
+  }
   get stationaryPawns() {
     const locations=new Set(this.policy.actors.filter(actor=>actor.role==="stationary-pawn"&&actor.piece==="pawnsW").map(actor=>key(actor.origin)));
     for(const move of this.history) {
@@ -204,8 +253,9 @@ export class BlackDeviationSession {
     for(const queen of this.queens)if(!queen.resident)this.board.set(key(queen.initial),"queensB");
     this.turns=[];this.cursor=0;this.outcome=null;
   }
-  play(from,to) {
+  play(from,to,{releaseReply}={}) {
     if(this.outcome)return {ok:false,message:"This experiment ended with a king capture. Undo or reset to continue."};
+    if(this.releaseComplete)return {ok:false,message:"The first non-state White queen has moved. This is the requested endpoint; Undo or Reset to explore another branch."};
     if(!square(from) || color(this.board.get(key(from)))!=="B")return {ok:false,message:"Select a Black piece to move."};
     if(!legalSandboxMove(this.board,from,to)) {
       const allowed=this.relocationCheck(from,to);
@@ -217,21 +267,30 @@ export class BlackDeviationSession {
     }
     const black={side:"B",from:[...from],to:[...to],piece:this.board.get(key(from)),captured:this.board.get(key(to))??null};
     const board=new Map(this.board);apply(board,black);
-    let white=null,outcome=black.captured==="kingsW"?{winner:"B",reason:"Black captured White's king."}:null;
+    let white=null,responseStatus=null,outcome=black.captured==="kingsW"?{winner:"B",reason:"Black captured White's king."}:null;
     if(!outcome) {
-      const reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black]});
+      let reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black]});
+      if(!reply.ok&&this.stateQueenOrigin) {
+        const request=this.queenReleaseRequest(from,to);
+        if(request)reply=releaseReply??chooseWhiteQueenRelease(new Map(request.board),request.options);
+      }
+      if(reply.status)responseStatus={status:reply.status,reason:reply.reason,limits:reply.limits,candidateCount:reply.candidateCount};
       if(reply.ok) {
         const target=board.get(key(reply.to))??null;
         const haltQuiet=reply.role==="halt-continuation"&&reply.piece==="queensW"&&reply.captured===null&&target===null;
+        const releaseQuiet=this.stateQueenOrigin&&(reply.release||reply.role==="main-line-continuation")&&target===null;
         if(color(reply.piece)!=="W" || board.get(key(reply.from))!==reply.piece || target!==(reply.captured??null)
-          || (!haltQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
+          || (!haltQuiet&&!releaseQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
           throw new Error("The local White policy returned an invalid response.");
         white={...cloneMove(reply),side:"W"};apply(board,white);
         if(white.captured==="kingsB")outcome={winner:"W",reason:"White captured Black's king."};
-      } else white={side:"W",kind:"pass",reason:reply.reason};
+      } else white={side:"W",kind:"pass",reason:reply.reason,...(reply.release?{release:reply.release}:{}),...(responseStatus?{releaseStatus:responseStatus}:{})};
     }
-    const turn={black,white,outcome};this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;this.board=board;this.outcome=outcome;
-    return {ok:true,turn,message:outcome?.reason??(white.kind==="pass"?"White passes under the sandbox convention. Black may move again.":white.role==="halt-continuation"?"White played the prescribed HALT continuation. Black may move again.":"White played the prescribed local capture. Black may move again.")};
+    const stateQueen=this.stateQueenPosition,releaseComplete=Boolean(this.stateQueenOrigin&&white?.piece==="queensW"&&white.from&&(!stateQueen||key(white.from)!==key(stateQueen)));
+    const release=white?.release??responseStatus??(releaseComplete?{status:"endpoint",reason:"The first non-state White queen has moved."}:null);
+    const turn={black,white,outcome,...(this.stateQueenOrigin?{releaseComplete,release}:{})};this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;this.board=board;this.outcome=outcome;
+    return {ok:true,turn,message:outcome?.reason??(releaseComplete?"The first non-state White queen has moved. Endpoint reached; further play is deferred.":white.kind==="pass"?
+      `White passes under the sandbox convention. ${white.release||responseStatus?`${white.reason} `:""}Black may move again.`:white.release||responseStatus?`${white.reason} Black may move again.`:white.role==="halt-continuation"?"White played the prescribed HALT continuation. Black may move again.":"White played the prescribed local capture. Black may move again.")};
   }
   undo() {
     if(!this.canUndo)return false;

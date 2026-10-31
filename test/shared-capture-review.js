@@ -54,7 +54,7 @@ test("the old shared baseline remains evidence but approves no redesigned-campai
       if(!review)changed++;
       if(current.phaseReviews[key]===await reviewPolicySignature(cat,item,current))approved++;
       else pending++;
-      if(cat.componentSource.includes("Transition Entrance"))entrances++;
+      if(cat.componentSource.includes("transition_entrance"))entrances++;
       assert.notEqual(current.phaseReviews[key],await reviewPolicySignature(cat,item,current),`Old approval reused: ${label}`);
     }
   }

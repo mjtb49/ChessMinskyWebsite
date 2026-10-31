@@ -24,7 +24,7 @@ async function fixture(fiftyMoveRule=true,self=false,right=false,automatic=false
   const p=await createCustomPosition(definition,"locks",pieces),game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
   const playback=await MachinePlayback.attach(game,{validateMoves:automatic});
   const opponent=new ReviewedBlackOpponent(automatic?new MachineStrategy(game.store,reviews):{store:game.store});
-  const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="Transitions/Bishop Lock.txt");
+  const locks=p.manifest.overview.components.filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
   return {game,playback,opponent,locks};
 }
 
@@ -32,7 +32,7 @@ for(const right of [false,true])for(const fifty of [false,true])for(const repeat
 test(`WHITE entrance 1 → ${repeatFirst?"2 → 2′":"2′ → 2"} closes the live route, then the other lock (${right?"R":"L"}, 50-move ${fifty})`,async()=>{
   const {game,playback,opponent,locks}=await fixture(fifty,false,right,true);await reachChoice(playback);
   const instance=playback.active.instance,first=instance.square(repeatFirst?"repeat":"2"),last=instance.square(repeatFirst?"2":"repeat");
-  assert.equal(instance.binding.source,`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`);
+  assert.equal(instance.binding.source,`transitions/transition_entrance_${right?"r":"l"}_with_white_input.txt`);
   const stateLock=name=>stateEntranceLock(game,locks,name);
   const expected=stateLock(repeatFirst?"inc":"white"),other=stateLock(repeatFirst?"white":"inc");
   const automaticReply=async expectedMove=>{
@@ -297,7 +297,7 @@ test("refutation waits still choose a lock after the state queen is captured",as
 for(const right of [false,true])test(`WHITE repeat-lock selection uses both local resumption cues and live guards (${right?"R":"L"} departure)`,async()=>{
   const {game,playback,opponent}=await fixture(true,false,right);await reachChoice(playback);
   const instance=playback.active.instance,world=name=>instance.square(name);
-  assert.equal(instance.binding.source,`Transitions/Transition Entrance-${right?"R":"L"} with White Input.txt`);
+  assert.equal(instance.binding.source,`transitions/transition_entrance_${right?"r":"l"}_with_white_input.txt`);
   assert.deepEqual(instance.line.repeatResumption.map(r=>instance.line.squares[r.cue]),[[39,25],[39,42]]);
   const index=game.history.length,anchor={deviation:{index}};
   // A legal return to the repeat route, with the earlier WHITE choice retained
@@ -345,7 +345,7 @@ test("a deviation inside the horizontal connector has the repeat arrival's uniqu
     const r=await playback.next(playback.choices.find(c=>c.edge.id==="white-repeat")?.edge.id);assert.equal(r.ok,true,r.message);
   }
   assert.equal(playback.active.instance.line.id,"transition-white-repeat-arrival");
-  const arrival=playback.active.instance,source="Transitions/Horizontal White Input Connector.txt";
+  const arrival=playback.active.instance,source="transitions/horizontal_white_input_connector.txt";
   const connector=game.store.manifest.overview.components.find(p=>game.store.templates[p[0]].source===source);
   const from=playback.choices[0].from,to=[connector[1]+Math.floor(game.store.templates[connector[0]].width/2),from[1]];
   assert.equal((await game.move(from,to)).ok,true);await playback.prepare();

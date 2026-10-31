@@ -55,7 +55,7 @@ for (const fiftyMoveRule of [false, true]) {
     assert.equal(gates.length, fiftyMoveRule ? builder.states.length : 0);
     assert.equal(gates.filter((part) => part.type === library.FIFTY_MOVE_RULE_START).length, fiftyMoveRule ? 1 : 0);
     assert.equal(locks.length, doors.length);
-    assert.ok(builder.parts.every((part) => part.type.source !== "Transitions/Transition Exit Pipe.txt"));
+    assert.ok(builder.parts.every((part) => part.type.source !== "transitions/transition_exit_pipe.txt"));
 
     const locksByUpperPort = new Map(locks.map((lock) => [pointKey(lockPorts(lock)[1]), lock]));
     const attachedLocks = new Set();

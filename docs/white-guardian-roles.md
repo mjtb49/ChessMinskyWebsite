@@ -87,9 +87,13 @@ every position reachable during play.
 
 ## Limits
 
-The ordinary policy follows surviving guardian identities, including displaced
-ones, but does not plan critical-pawn liberation sequences or subsequent
-queen-army routes. The state queen and outside clock pawn are excluded from
+The ordinary capture policy follows surviving guardian identities, including
+displaced ones. The separate `white-queen-release.js` layer plans local
+critical-pawn and critical-piece candidate sequences when no guardian capture
+is required. It prioritizes an unguarded gate bishop and stops at the first
+actual move by a non-state queen. Its bounded audit is separate from guardian
+coverage; a candidate line is not a certificate against every Black reply.
+Subsequent queen-army routes remain deferred. The state queen and outside clock pawn are excluded from
 ordinary guardian replies. The tracked state queen can capture Black's king;
 the HALT audit/sandbox fixture also supports its explicit final approach after
 the authored pawn capture. This is not a general checkmate-search engine.

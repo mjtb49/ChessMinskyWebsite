@@ -31,7 +31,7 @@ test("guard definitions match source special rays and stop at real blockers",asy
 });
 
 test("guard choices belong to arrangements, without Cartesian scenarios or shared mutations",async()=>{
-  const source="State Blocks/JZ.txt",c=await catalogue(source),r=new CaptureReview(c.annotationFingerprint);
+  const source="state_blocks/jz.txt",c=await catalogue(source),r=new CaptureReview(c.annotationFingerprint);
   assert.equal(entries.filter(e=>e.source===source).length,1);assert.equal(c.cases.length,8);
   const [a,b]=c.cases,ka=a.configurationId,kb=b.configurationId;
   r.ignoredPawns.add("1,1");r.marks.set("2,2","unsafe");
@@ -59,7 +59,7 @@ test("guard choices belong to arrangements, without Cartesian scenarios or share
 });
 
 test("S settings do not duplicate a register queen on X",async()=>{
-  const c=await catalogue("State Blocks/Black input gate.txt"),r=new CaptureReview(c.annotationFingerprint);
+  const c=await catalogue("state_blocks/black_input_gate.txt"),r=new CaptureReview(c.annotationFingerprint);
   assert.equal(c.cases.length,8);
   const x=registerGuardRays[c.componentSource].S.slice(0,2);
   assert.deepEqual(x,[35,48],"The redesigned X is the source of the S ray");
@@ -98,7 +98,7 @@ test("external queen can recapture a released pawn, is consumed, and preview che
 });
 
 test("manual tree recorder never turns an off-screen boundary marker into a legal move",async()=>{
-  const c=await catalogue("State Blocks/JZ.txt"),s=await ReviewSession.create(c,c.cases[0].id);
+  const c=await catalogue("state_blocks/jz.txt"),s=await ReviewSession.create(c,c.cases[0].id);
   const tree={id:"external",caseId:s.item.id,target:[1,1],capturer:[2,2],start:{...pack(s.game),turn:"B"},nodes:[{parent:null,move:null,status:"open",notes:""}]};
   const author=new RefutationAuthor(s.game.store,tree);
   const recorded=await author.recordPawnStrategy({moves:[{externalGuard:"JA",from:[-1,70],to:[27,42],piece:"queensB",captured:"pawnsW"}]},"conditional");

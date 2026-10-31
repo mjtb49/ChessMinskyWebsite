@@ -63,7 +63,7 @@ test("game simulator replies stay local and close the next lock after an entranc
   const deviation=await game.move(queen,[queen[0],queen[1]+1]);
   assert.equal(deviation.ok,true,deviation.message);
   const exit=instance.square("exit-upper-2"),lock=manifest.overview.components.find(part=>
-    templates[part[0]].source==="Transitions/Bishop Lock.txt" && part[1]+4===exit[0] && part[2]>exit[1]
+    templates[part[0]].source==="transitions/bishop_lock.txt" && part[1]+4===exit[0] && part[2]>exit[1]
     && part[3].includes(instance.state[0]));
   assert.ok(lock,"The current state's upcoming transition entrance supplies the lock");
   let pieceQueries=0,rayQueries=0;

@@ -1,0 +1,606 @@
+import {pieceSources} from "./cburnett-pieces.js";
+import {createDeviationPageClient} from "./black-deviation-pages.js";
+import {classifyDeviationSquare} from "./black-deviation-regions.js";
+import {whiteGuardianExceptions} from "./white-guardian-exceptions.js";
+import {componentName,componentLabel} from "./component-names.js";
+import {finiteBlackReplies} from "./finite-review-board.js";
+
+export const DEVIATION_AUDIT_FORMAT="minsky-black-deviation-audit/v2";
+const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json"};
+const square=point=>Array.isArray(point) && point.length===2 && point.every(Number.isSafeInteger);
+const key=point=>point.join(",");
+const point=value=>typeof value==="string"?value.split(",").map(Number):value;
+const words=value=>String(value).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[-_]/g," ");
+const description=value=>typeof value==="string"?value:JSON.stringify(value);
+const releaseStopLabel=kind=>({"pending-frontier":"Pending positions at the search limit","ply-limit":"Move limit reached",
+  "unsupported-white-continuation":"No supported White continuation","component-context-required":"Adjoining components required",
+  "release-planning-limit":"White planning budget reached",
+  "external-black-turn-required":"A Black move outside this fixture is required"}[kind]??words(kind));
+export function releaseSafetyObstacle(violation) {
+  const actor=`Black ${words((violation.piece??"piece").replace(/B$/,"").replace(/s$/,""))} at (${violation.from})`;
+  return violation.kind==="state-queen-capturable"?`${actor} could capture the state queen on (${violation.to}).`:
+    violation.kind==="black-piece-can-reach-entrance"?`${actor} could reach the entrance square (${violation.to}).`:
+    violation.kind==="black-piece-needs-neighbor-context"?`${actor} could leave the fixture via (${violation.to}); adjoining geometry is required.`:
+    `${words(violation.kind)}: ${actor}, target (${violation.to}).`;
+}
+export function deviationStatusLabel(status) {
+  return {failure:"Counterexample",defended:"Capture response",endpoint:"First non-state queen moved",contained:"Contained",continued:"Continuation explored",deferred:"Deferred until state-queen arrival",inconclusive:"Inconclusive","context-required":"Context required",
+    "bounded-no-counterexample":"Bounded pass"}[status]??"Unclassified";
+}
+
+const regionLayers=new WeakMap();
+export function deviationRegionLayers(entry) {
+  const regions=entry?.template.regions??{};
+  if(regionLayers.has(regions))return regionLayers.get(regions);
+  const layers=[
+    {id:"interior",label:"Interior criterion",color:"#e9784077"},
+    {id:"entranceCorridors",label:"Entrance rays / squares",color:"#3998e977"},
+    {id:"allowedTransit",label:"Allowed transit",color:"#3bb98577"},
+  ].map(layer=>{
+    const name={entranceCorridors:"corridors",allowedTransit:"transit"}[layer.id]??layer.id;
+    const squares=regions[layer.id]??(regions.runs?.[name]??[]).flatMap(([y,x1,x2])=>Array.from({length:x2-x1+1},(_,i)=>[x1+i,y]));
+    return {...layer,squares};
+  });
+  regionLayers.set(regions,layers);return layers;
+}
+
+export function deviationEntries(report) {
+  if(report?.format!==DEVIATION_AUDIT_FORMAT || !Array.isArray(report.templates))
+    throw new Error("This file is not a supported Black deviation audit.");
+  let ordinal=0;
+  return report.templates.flatMap((template,index)=>{
+    const cases=template.cases?.length?template.cases:[{id:"summary",status:template.status,
+      kind:"Component summary",reason:"No concrete witness was retained for this component.",witness:[]}];
+    return cases.map((item,caseIndex)=>({key:`${index}:${caseIndex}`,ordinal:++ordinal,template,item}));
+  });
+}
+
+export function filterDeviationEntries(entries,{status="all",context="all",template="all",query=""}={}) {
+  const needle=query.trim().toLowerCase();
+  return entries.filter(entry=>(status==="all" || entry.item.status===status)
+    && (context==="all" || (entry.template.context?.kind??"unspecified")===context)
+    && (template==="all" || entry.template.source===template)
+    && (!needle || [entry.template.source,componentLabel(entry.template.source),entry.item.id,entry.item.arrangementId,entry.item.kind,entry.item.reason]
+      .some(value=>String(value??"").toLowerCase().includes(needle))));
+}
+
+export function releasePhaseExplanation(entry) {
+  const coverage=entry?.template.coverage?.arrangementCoverage?.find(row=>(row.id??row.arrangementId)===entry.item.arrangementId);
+  if(!coverage || coverage.endpoints===undefined)return "";
+  const count=value=>Number(value??0).toLocaleString();
+  return `This phase: ${count(coverage.endpoints)} tested continuations reached the first non-state queen move; `+
+    `${count(coverage.blackMoves)} Black replies examined; ${count(coverage.failures)} recorded counterexamples; `+
+    `${count(coverage.inconclusive)} unresolved search stops. `+
+    (coverage.rootRepliesTotal!==undefined?`Immediate Black replies tested: ${count(coverage.rootRepliesTested)} of ${count(coverage.rootRepliesTotal)}. `:"")+
+    (entry.item.kind==="pending-frontier"
+      ?"This record marks where further Black replies remain unexamined. Its short witness does not mean White cannot continue. "
+      :"")+
+    (coverage.truncations?.length?`Reached limits: ${coverage.truncations.map(words).join(", ")}. `:"")+
+    "Successful branches do not settle the unexamined or unresolved branches.";
+}
+
+function legalWitnessMove(board,move) {
+  const {from,to,piece,captured}=move,dx=to[0]-from[0],dy=to[1]-from[1],ax=Math.abs(dx),ay=Math.abs(dy);
+  if(!ax && !ay)return false;
+  if(piece.startsWith("pawns"))return dy===(piece.endsWith("W")?1:-1) && ax===(captured?1:0);
+  if(piece.startsWith("knights"))return ax*ay===2;
+  if(piece.startsWith("kings"))return Math.max(ax,ay)===1;
+  const diagonal=ax===ay && ax>0,straight=(dx===0)!==(dy===0);
+  if(!((piece.startsWith("queens") && (diagonal || straight))
+    || (piece.startsWith("bishops") && diagonal) || (piece.startsWith("rooks") && straight)))return false;
+  const direction=[Math.sign(dx),Math.sign(dy)],length=Math.max(ax,ay);
+  for(const at of board.keys()) {
+    const [x,y]=point(at),offset=[x-from[0],y-from[1]];
+    const distance=direction[0]?offset[0]*direction[0]:offset[1]*direction[1];
+    if(distance>0 && distance<length && offset.every((value,i)=>value===distance*direction[i]))return false;
+  }
+  return true;
+}
+
+// Replay retained evidence without altering its JSON. Waits and later exterior
+// deployments are displayed as explicit model assumptions, not ordinary moves.
+export function deviationReplay(entry,step=0) {
+  const {template,item}=entry,board=new Map(),moves=item.witness??[];
+  const context=item.contextId?template.contexts?.find(context=>context.id===item.contextId):null;
+  if(item.contextId&&!context)throw new Error(`Missing adjoining context ${item.contextId} in the audit fixture.`);
+  const place=(at,piece)=>{
+    if(!square(at) || !Object.hasOwn(pieceSources,piece))throw new Error("Invalid piece in the audit fixture.");
+    board.set(key(at),piece);
+  };
+  for(const [x,y,piece] of item.pieces??context?.pieces??template.pieces??[])place([x,y],piece);
+  for(const [at,piece] of item.setup??[]) {
+    const coordinate=point(at);if(!square(coordinate))throw new Error("Invalid arrangement square in the audit fixture.");
+    if(piece===null)board.delete(key(coordinate));else place(coordinate,piece);
+  }
+  for(const attacker of item.attackers??[]) {
+    if(Array.isArray(attacker))place(attacker.slice(0,2),attacker[2]??"queensB");
+    else place(attacker.position??attacker.from,attacker.piece??"queensB");
+  }
+  const stationaryPawns=new Set();
+  for(const part of context?.parts?.length?context.parts:[{source:template.source,offset:[0,0]}])
+    for(const rule of whiteGuardianExceptions)if(rule.source===part.source&&rule.role==="stationary-pawn"&&rule.piece==="pawnsW") {
+      const at=key(rule.origin.map((n,i)=>n+part.offset[i]));if(board.get(at)==="pawnsW")stationaryPawns.add(at);
+    }
+  if(!Number.isInteger(step) || step<0 || step>moves.length)throw new Error("Invalid witness step.");
+  for(let index=0;index<step;index++) {
+    const move=moves[index];
+    if(move.kind==="wait") {
+      if(move.side!=="W")throw new Error(`Witness step ${index+1} has an unsupported waiting assumption.`);
+      continue;
+    }
+    if(!square(move.from) || !square(move.to))throw new Error(`Witness step ${index+1} has invalid coordinates.`);
+    const from=key(move.from),to=key(move.to);
+    if(move.deploy) {
+      if(move.side!=="B" || move.piece!=="queensB" || (board.has(from) && board.get(from)!==move.piece))
+        throw new Error(`Witness step ${index+1} has an invalid exterior deployment.`);
+      place(move.from,move.piece);
+    }
+    if(board.get(from)!==move.piece || !move.piece?.endsWith(move.side))
+      throw new Error(`Witness step ${index+1} does not match its moving piece.`);
+    const captured=board.get(to)??null;
+    if(captured!==(move.captured??null) || captured?.endsWith(move.side))
+      throw new Error(`Witness step ${index+1} does not match its capture.`);
+    if(!legalWitnessMove(board,move))throw new Error(`Witness step ${index+1} is not a legal local move.`);
+    const stationary=stationaryPawns.delete(from);stationaryPawns.delete(to);if(stationary)stationaryPawns.add(to);
+    board.delete(from);board.set(to,move.piece);
+  }
+  return {board,step,moves,context,stationaryPawns,move:step?moves[step-1]:null,next:moves[step]??null};
+}
+
+export function deviationMoveText(move) {
+  if(move.kind==="wait")return `White wait (model assumption): ${move.reason??"No interference with the local search."}`;
+  const actor=words(move.piece.replace(/[WB]$/,"")),side=move.side==="W"?"White":"Black";
+  return `${side} ${actor}: (${move.from}) ${move.captured?"captures on":"→"} (${move.to})`
+    +(move.deploy?" · exterior deployment (model assumption)":"")
+    +(move.role?` · ${words(move.role)}`:"");
+}
+
+export function deviationPendingReplies(entry) {
+  if(Array.isArray(entry.item.pendingBlackReplies))return entry.item.pendingBlackReplies;
+  const cursor=entry.item.pendingBlackReplyCursor;if(!cursor)return [];
+  if(!Number.isSafeInteger(cursor.offset)||!Number.isSafeInteger(cursor.total)||cursor.offset<0||cursor.total<cursor.offset)
+    throw new Error("The saved pending-reply cursor is invalid.");
+  const bounds=entry.item.bounds??entry.template.bounds;if(!bounds)throw new Error("Pending replies require the saved fixture bounds.");
+  const {board}=deviationReplay(entry,(entry.item.witness??[]).length),moves=finiteBlackReplies(board,bounds);
+  if(moves.length!==cursor.total)throw new Error("The saved pending-reply count does not match the replayed board.");
+  return moves.slice(cursor.offset);
+}
+
+export function setupBlackDeviationReview({document:doc=globalThis.document,
+  fetchReport=async(url,{signal}={})=>{const response=await fetch(url,{cache:"no-cache",signal});
+    if(!response.ok)throw new Error(`Could not load the audit (${response.status}).`);return response.json();},
+  loadImages=true,pageClient=createDeviationPageClient(),search=doc.defaultView?.location?.search??""}={}) {
+  const $=id=>doc.getElementById(id),canvas=$("deviation-board"),ctx=canvas.getContext("2d",{alpha:false});
+  const images=new Map(),window=doc.defaultView??globalThis;
+  let initialLink=new URLSearchParams(search);
+  if(Object.hasOwn(auditReports,initialLink.get("report")))$("deviation-audit").value=initialLink.get("report");
+  let report=null,entries=[],visible=[],selected=null,replay=null,pendingReply=null,step=0,playing=false,timer=null,loadId=0,reportRequest=null;
+  let savedEntries=[],pageMode=false,pageTicket=0,pageBusy=false,pageHasNext=false;
+  const recordPageSize=100;let recordPageStart=0;
+  let camera={x:0,y:0,scale:18},viewWidth=800,viewHeight=600,drag=null,tween=null,animationFrame=null;
+  const make=(tag,text)=>{const element=doc.createElement(tag);element.textContent=text;return element;};
+  function stop() {playing=false;clearTimeout(timer);timer=null;$("deviation-play").textContent="Play witness";}
+  function clearAnimation() {tween=null;if(animationFrame!==null)window.cancelAnimationFrame?.(animationFrame);animationFrame=null;}
+  function fillList(element,values) {element.replaceChildren(...values.map(value=>make("li",description(value))));}
+  function fillDefinitions(element,values) {
+    element.replaceChildren(...Object.entries(values??{}).flatMap(([label,value])=>[make("dt",words(label)),make("dd",description(value))]));
+  }
+  function options(element,items,value="all") {
+    element.replaceChildren(...items.map(([label,id])=>{const option=make("option",label);option.value=id;return option;}));
+    element.value=value;
+  }
+  function fixtureBounds() {
+    const b=selected?.item.bounds??selected?.template.bounds;
+    const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+    const include=([x,y])=>{bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);
+      bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);};
+    for(const at of replay?.board.keys()??[])include(point(at));
+    for(const move of replay?.moves??[])if(move.from && move.to){include(move.from);include(move.to);}
+    if(b){include([b.minX,b.minY]);include([b.maxX,b.maxY]);}
+    return Number.isFinite(bounds.minX)?bounds:{minX:-10,maxX:10,minY:-10,maxY:10};
+  }
+  function focus() {
+    const bounds=fixtureBounds();
+    if($("deviation-view").value==="whole") {
+      camera={x:(bounds.minX+bounds.maxX+1)/2,y:(bounds.minY+bounds.maxY+1)/2,
+        scale:Math.max(.4,Math.min(viewWidth/(bounds.maxX-bounds.minX+5),viewHeight/(bounds.maxY-bounds.minY+5)))};
+    } else {
+      const target=replay?.move?.to??replay?.next?.to??selected?.item.survivor
+        ??[(bounds.minX+bounds.maxX)/2,(bounds.minY+bounds.maxY)/2];
+      camera={x:target[0]+.5,y:target[1]+.5,scale:Math.max(8,Math.min(viewWidth,viewHeight)/27)};
+    }
+  }
+  const screen=([x,y])=>[viewWidth/2+(x-camera.x)*camera.scale,viewHeight/2+(camera.y-y-1)*camera.scale];
+  const coordinate=(x,y)=>[Math.floor(camera.x+(x-viewWidth/2)/camera.scale),Math.floor(camera.y-(y-viewHeight/2)/camera.scale)];
+  function draw() {
+    if(!ctx)return;
+    const rect=canvas.getBoundingClientRect?.()??{width:canvas.width,height:canvas.height};
+    viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);
+    const ratio=Math.min(window.devicePixelRatio??1,2);
+    if(canvas.width!==Math.round(viewWidth*ratio) || canvas.height!==Math.round(viewHeight*ratio)) {
+      canvas.width=Math.round(viewWidth*ratio);canvas.height=Math.round(viewHeight*ratio);
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.fillStyle="#262421";ctx.fillRect(0,0,viewWidth,viewHeight);
+    $("deviation-stationary-legend").hidden=!replay?.stationaryPawns.size;
+    if(!replay) {ctx.fillStyle="#d6cfc4";ctx.font="15px sans-serif";ctx.fillText("No local fixture selected.",24,40);return;}
+    if(camera.scale>=4) {
+      const bottom=coordinate(0,viewHeight),top=coordinate(viewWidth,0);
+      for(let x=bottom[0];x<=top[0];x++)for(let y=bottom[1];y<=top[1];y++) {
+        const [sx,sy]=screen([x,y]);ctx.fillStyle=(x+y)%2?"#a67e5c":"#e5cfaa";ctx.fillRect(sx,sy,camera.scale+.4,camera.scale+.4);
+      }
+    }
+    if($("deviation-regions").checked)for(const layer of deviationRegionLayers(selected)) {
+      ctx.fillStyle=layer.color;
+      for(const at of layer.squares) {
+        const [x,y]=screen(at),scale=camera.scale;
+        if(x+scale<0 || y+scale<0 || x>viewWidth || y>viewHeight)continue;
+        ctx.fillRect(x,y,scale,scale);
+      }
+    }
+    if($("deviation-regions").checked) {
+      const regions=selected.template.regions,local=regions?.bounds;
+      const bottom=coordinate(0,viewHeight),top=coordinate(viewWidth,0);
+      ctx.fillStyle="#3998e977";
+      for(const ray of regions?.entryRays??[]) {
+        if(ray.x<bottom[0]||ray.x>top[0])continue;
+        // The finite masks already draw the part inside the component. Extend
+        // only the exterior part of each semi-infinite ray into this viewport.
+        const low=ray.direction>0?Math.max(bottom[1],ray.y,(local?.maxY??ray.y)+1):bottom[1];
+        const high=ray.direction<0?Math.min(top[1],ray.y,(local?.minY??ray.y)-1):top[1];
+        if(low>high)continue;
+        const [x,y]=screen([ray.x,high]);ctx.fillRect(x,y,camera.scale,(high-low+1)*camera.scale);
+      }
+      ctx.strokeStyle="#c4a6e7";ctx.lineWidth=2;
+      for(const at of regions?.specialEntrances??[]) {
+        const [x,y]=screen(at);if(x+camera.scale<0||y+camera.scale<0||x>viewWidth||y>viewHeight)continue;
+        ctx.strokeRect(x+1,y+1,camera.scale-2,camera.scale-2);
+      }
+    }
+    const move=replay.move;
+    if(move?.from && move?.to)for(const at of [move.from,move.to]) {
+      const [x,y]=screen(at);ctx.fillStyle="#f4c74599";ctx.fillRect(x,y,camera.scale,camera.scale);
+    }
+    const drawPiece=(at,piece)=>{
+      const [x,y]=screen(at),scale=camera.scale;
+      if(x+scale<0 || y+scale<0 || x>viewWidth || y>viewHeight)return;
+      const stationary=replay.stationaryPawns.has(key(at));
+      if(stationary){ctx.fillStyle="#f478b655";ctx.fillRect(x,y,scale,scale);}
+      const img=images.get(piece);
+      if(img?.complete && img.naturalWidth)ctx.drawImage(img,x,y,scale,scale);
+      else {ctx.fillStyle=piece.endsWith("W")?"#fff":"#111";ctx.strokeStyle=piece.endsWith("W")?"#222":"#ddd";
+        ctx.lineWidth=Math.min(1,scale/10);ctx.fillRect(x+scale*.2,y+scale*.2,scale*.6,scale*.6);ctx.strokeRect(x+scale*.2,y+scale*.2,scale*.6,scale*.6);}
+      if(stationary){ctx.strokeStyle="#f478b6";ctx.lineWidth=Math.min(3,Math.max(1,scale*.08));ctx.strokeRect(x+scale*.06,y+scale*.06,scale*.88,scale*.88);}
+    };
+    const progress=tween?Math.min(1,((window.performance?.now()??Date.now())-tween.start)/260):1;
+    for(const [at,piece] of replay.board)if(!tween || at!==key(tween.move.to))drawPiece(point(at),piece);
+    if(tween) {
+      const eased=1-(1-progress)**3;
+      drawPiece(tween.move.from.map((value,i)=>value+(tween.move.to[i]-value)*eased),tween.move.piece);
+      if(progress<1)animationFrame=window.requestAnimationFrame?.(draw)??null;else {tween=null;animationFrame=null;}
+    }
+    if(move?.from && move?.to) {
+      const a=screen(move.from).map(value=>value+camera.scale/2),b=screen(move.to).map(value=>value+camera.scale/2);
+      ctx.strokeStyle="#dd7614";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
+    }
+    const survivor=selected.item.survivor;
+    if(survivor && step===replay.moves.length && replay.board.get(key(survivor))?.endsWith("B")) {
+      const [x,y]=screen(survivor),scale=camera.scale;ctx.strokeStyle="#e677ff";ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(x+scale/2,y+scale/2,scale*.47,0,Math.PI*2);ctx.stroke();
+    }
+  }
+  function controls() {
+    const length=replay?.moves.length??0;
+    $("deviation-first").disabled=!replay || step===0;
+    $("deviation-back").disabled=!replay || step===0;
+    $("deviation-next").disabled=!replay || step>=length;
+    $("deviation-play").disabled=!replay || !length;
+    $("deviation-play").textContent=playing?"Pause witness":"Play witness";
+  }
+  function showStep(next,{animate=false}={}) {
+    if(!selected)return;
+    clearAnimation();
+    try {
+      const entry=pendingReply?{...selected,item:{...selected.item,witness:[...(selected.item.witness??[]),pendingReply]}}:selected;
+      replay=deviationReplay(entry,next);step=next;
+      $("deviation-step").classList.remove("deviation-error");
+      $("deviation-step").textContent=`Step ${step} of ${replay.moves.length}. `+(replay.move?deviationMoveText(replay.move):
+        replay.moves.length?"Starting local arrangement and supplied exterior attackers.":"No move sequence was retained. Inspect the finding and its coverage limits.");
+      if(pendingReply && step===replay.moves.length)$("deviation-step").textContent+=" Untested reply preview: this move is legal in the saved position, but its White continuation has not been evaluated.";
+      for(const [index,button] of [...$("deviation-history").querySelectorAll("button")].entries())
+        button.setAttribute("aria-current",index+1===step?"step":"false");
+      focus();
+      if(animate && replay.move?.from && window.requestAnimationFrame)
+        tween={move:replay.move,start:window.performance?.now()??Date.now()};
+      controls();draw();
+    } catch(error) {
+      stop();clearAnimation();replay=null;controls();draw();
+      $("deviation-step").textContent=`The retained witness cannot be replayed: ${error.message}`;
+      $("deviation-step").classList.add("deviation-error");
+    }
+  }
+  function select(id) {
+    stop();selected=visible.find(entry=>entry.key===id)??null;replay=null;pendingReply=null;step=0;clearAnimation();
+    const recordIndex=visible.indexOf(selected);
+    recordPageStart=Math.floor(Math.max(0,recordIndex)/recordPageSize)*recordPageSize;
+    options($("deviation-case"),visible.slice(recordPageStart,recordPageStart+recordPageSize).map((entry,index)=>[
+      `${deviationStatusLabel(entry.item.status)} #${entry.ordinal??recordPageStart+index+1} · ${entry.item.arrangementId??entry.item.id} · ${words(entry.item.kind??"record")} · ${(entry.item.witness??[]).length} plies · ${componentName(entry.template.source)}`,entry.key]),selected?.key??"");
+    $("deviation-record-page").textContent=visible.length?`Records ${recordPageStart+1}–${Math.min(visible.length,recordPageStart+recordPageSize)} of ${visible.length.toLocaleString()} matching records. Every page is already in the loaded report.`:"";
+    $("deviation-record-back").disabled=recordIndex<=0;
+    $("deviation-record-next").disabled=recordIndex<0 || recordIndex>=visible.length-1;
+    $("deviation-record-page-back").disabled=recordPageStart===0;
+    $("deviation-record-page-next").disabled=recordPageStart+recordPageSize>=visible.length;
+    if(!selected) {
+      $("deviation-title").textContent="No matching record";$("deviation-source").textContent="";
+      $("deviation-result").textContent="";$("deviation-reason").textContent="Try another filter or search.";
+      $("deviation-regions-note").textContent="";$("deviation-region-legend").hidden=true;
+      for(const id of ["deviation-assumptions","deviation-coverage","deviation-history"])$(id).replaceChildren();
+      $("deviation-candidate-plan").hidden=true;$("deviation-candidate-sequence").replaceChildren();
+      $("deviation-phase-result").hidden=true;$("deviation-phase-endpoint").hidden=true;
+      $("deviation-frequency").hidden=true;
+      $("deviation-represented-reasons").hidden=true;$("deviation-reason-counts").replaceChildren();
+      $("deviation-rejected").hidden=true;$("deviation-safety-obstacles").replaceChildren();
+      $("deviation-pending-replies").hidden=true;$("deviation-pending-move").replaceChildren();
+      $("deviation-step").textContent="No matching audit record.";controls();draw();return;
+    }
+    const {template,item}=selected;
+    const arrangement=template.arrangements?.find(a=>a.id===item.arrangementId),candidate=arrangement?.candidateWhiteSequence??[];
+    $("deviation-candidate-plan").hidden=!candidate.length;
+    $("deviation-candidate-note").textContent=(arrangement?.candidateWhitePlan?.endpoint
+      ?"These are White's candidate moves to the first non-state queen move. "
+      :"This is a supported prefix only; a complete route to the first non-state queen move is unresolved. ")+
+      "Intervening Black moves are unspecified and may change the continuation. Use the board witness for the actual tested alternating sequence.";
+    $("deviation-candidate-sequence").replaceChildren(...candidate.map(move=>make("li",deviationMoveText(move))));
+    $("deviation-title").textContent=words(item.kind??item.id??"Audit record");
+    $("deviation-source").textContent=`${componentLabel(template.source)} · ${item.arrangementId??"component context"} · Record ${item.id??selected.key}`;
+    $("deviation-result").textContent=deviationStatusLabel(item.status);$("deviation-result").dataset.status=item.status??"";
+    $("deviation-reason").textContent=item.reason??"No finding text was supplied.";
+    const rejected=item.analysis?.rejectedCandidate;
+    $("deviation-rejected").hidden=!rejected;
+    $("deviation-rejected-move").textContent=rejected?`Rejected candidate, not played: ${deviationMoveText({...rejected,side:"W"})}. These checks explain this refusal; they do not rule out every other White strategy.`:"";
+    fillList($("deviation-safety-obstacles"),(item.analysis?.violations??[]).map(releaseSafetyObstacle));
+    $("deviation-frequency").hidden=!(item.occurrences>1);
+    $("deviation-frequency").textContent=item.occurrences
+      ?`Representative of ${item.occurrences.toLocaleString()} recorded outcomes of this kind in this phase. Only this example's move sequence is shown.`:"";
+    const representedReasons=Object.entries(item.reasonCounts??{});
+    $("deviation-represented-reasons").hidden=!(item.occurrences>1&&representedReasons.length);
+    fillList($("deviation-reason-counts"),representedReasons.map(([reason,count])=>`${count.toLocaleString()}: ${reason}`));
+    const phaseExplanation=report?.auditKind==="white-queen-release"?releasePhaseExplanation(selected):"";
+    $("deviation-phase-result").textContent=phaseExplanation;$("deviation-phase-result").hidden=!phaseExplanation;
+    const endpoint=entries.find(entry=>entry.template===template && entry.item.arrangementId===item.arrangementId && entry.item.status==="endpoint");
+    $("deviation-phase-endpoint").hidden=!phaseExplanation || !endpoint || item.status==="endpoint";
+    $("deviation-phase-endpoint").onclick=()=>{
+      if(!endpoint)return;
+      $("deviation-status-filter").value="all";$("deviation-search").value="";filter();select(endpoint.key);
+    };
+    let pendingMoves=[],pendingError=null;
+    try {pendingMoves=deviationPendingReplies(selected);}catch(error){pendingError=error.message;}
+    $("deviation-pending-replies").hidden=!pendingMoves.length&&!pendingError;
+    $("deviation-pending-preview").disabled=!pendingMoves.length;
+    options($("deviation-pending-move"),pendingMoves.map((move,index)=>[deviationMoveText(move),String(index)]),"0");
+    $("deviation-pending-note").textContent=pendingError?`Pending replies cannot be reconstructed: ${pendingError}`:
+      `All ${pendingMoves.length.toLocaleString()} legal, unexamined Black replies at this pending position are listed. Previewing a move does not run a search or establish a White response.`;
+    $("deviation-pending-move").onchange=()=>{stop();pendingReply=null;showStep((item.witness??[]).length);};
+    $("deviation-pending-preview").onclick=()=>{
+      const move=pendingMoves[Number($("deviation-pending-move").value)];if(!move)return;
+      stop();pendingReply={...move,role:"untested-reply"};showStep((item.witness??[]).length+1);
+    };
+    $("deviation-region-legend").hidden=!$("deviation-regions").checked || !template.regions;
+    $("deviation-regions-note").textContent=template.regions
+      ? `Region method: ${template.regions.method??"unspecified"}. ${template.regions.definition??template.regions.caveat??"Inspect the geometric classification before interpreting an entry finding."}`
+        +(item.survivor?` Reported survivor: (${item.survivor}), marked at the end of the witness.`:"")
+      : "This record does not provide an interior or corridor mask.";
+    const notes=template.context?.notes;
+    const assumptions=[...(item.assumptions??[]),...(Array.isArray(notes)?notes:notes?[notes]:[])];
+    if(item.contextId) {
+      const joined=template.contexts?.find(context=>context.id===item.contextId);
+      assumptions.push(joined?`Joined boundary geometry: ${joined.parts.map(part=>`${part.source} at (${part.offset})`).join("; ")}`
+        :`Missing adjoining context ${item.contextId}; this witness cannot be replayed.`);
+    }
+    assumptions.push(...(template.regions?.uncertainties??[]));
+    if(template.context?.required)assumptions.push("Adjoining context is required; this isolated fixture does not settle the full component.");
+    if(item.manuscriptException)assumptions.push(`Manuscript exception: ${item.manuscriptException}`);
+    if(item.alternativeWhiteCapture) {
+      const capture=item.alternativeWhiteCapture;
+      assumptions.push(`The audit also found an alternative legal White capture by ${words(capture.piece)} from (${capture.from}). This capture differs from the recorded guardian response.`);
+    }
+    if(item.policyDependent)assumptions.push("This finding depends on the chosen guardian policy; it does not show that every White defense fails.");
+    if(item.witness?.some(move=>move.deploy))assumptions.push("Later Black queens may be deployed on named exterior squares. Global reachability of these squares is an assumption.");
+    if(item.witness?.some(move=>move.kind==="wait"))assumptions.push("Recorded White waits represent noninterference outside the local model; they are not asserted to be legal pass moves.");
+    fillList($("deviation-assumptions"),assumptions.length?assumptions:["No additional record-specific assumptions were supplied; the audit's global scope still applies."]);
+    const {arrangementCoverage,...coverage}=template.coverage??{};
+    const selectedCoverage=arrangementCoverage?.find(record=>record.id===item.arrangementId||record.arrangementId===item.arrangementId);
+    fillDefinitions($("deviation-coverage"),{componentResult:deviationStatusLabel(template.status),...coverage,
+      ...(selectedCoverage?{selectedArrangementCoverage:selectedCoverage}:{}),
+      ...(template.effectiveOptions?{searchSettings:template.effectiveOptions}:{}),
+      ...(template.continuation?.checkpoints?{savedContinuations:template.continuation.checkpoints.map(({arrangementId,continuationEdges,pendingStates,droppedStates})=>
+        `${arrangementId}: ${continuationEdges} continuation probes, ${pendingStates} pending states, ${droppedStates} omitted states`)}:{})});
+    $("deviation-history").replaceChildren(...(item.witness??[]).map((move,index)=>{
+      const li=make("li",""),button=make("button",deviationMoveText(move));button.type="button";
+      button.onclick=()=>{stop();showStep(index+1);};li.append(button);return li;
+    }));
+    showStep(0);
+  }
+  function filter() {
+    visible=filterDeviationEntries(entries,{status:$("deviation-status-filter").value,context:$("deviation-context-filter").value,
+      template:$("deviation-template-filter").value,query:$("deviation-search").value});
+    const id=visible.find(entry=>entry.key===selected?.key)?.key??visible[0]?.key??"";
+    $("deviation-count").textContent=pageMode
+      ?`${visible.length} of ${entries.length} probes in this generated page. These include nonterminal moves; component coverage still determines what remains open.`
+      :`${visible.length} of ${entries.length} retained records from ${report?.summary?.blackMoves?.toLocaleString()??"many"} tested Black moves. `+
+        (report?.auditKind==="white-queen-release"
+          ?(report.retention?.allUnresolved&&report.retention?.allPendingPositions
+            ?"All recorded unresolved stops and pending positions are available; successful endpoint witnesses are grouped. Untested replies are listed on each pending position. "
+            :"This report shows representative examples. The counters include every tested branch and pending position recorded by the search; the displayed examples are a smaller selection. ")+
+            "Records stop at the first non-state queen move or a stated failure/limit."
+          :"These are representative witnesses, not the complete search history. Use Browse tested scenarios for individual probes.");
+    select(id);
+  }
+  function pageControls() {
+    const noPaging=report?.auditKind==="white-queen-release";
+    $("deviation-explorer").hidden=Boolean(noPaging);
+    $("deviation-probe-load").disabled=!report || pageBusy || noPaging;$("deviation-probe-cancel").disabled=!pageBusy;
+    $("deviation-probe-back").disabled=!report || pageBusy || Number($("deviation-probe-offset").value)<=1;
+    $("deviation-probe-next").disabled=!report || pageBusy || !pageHasNext;
+    $("deviation-retained").disabled=!report;
+    for(const id of ["deviation-probe-component","deviation-probe-arrangement","deviation-probe-offset"])$(id).disabled=!report;
+  }
+  function cancelPage() {pageTicket++;pageClient.cancel();pageBusy=false;pageControls();}
+  function arrangementOptions() {
+    cancelPage();pageHasNext=false;$("deviation-probe-offset").value="1";
+    const template=report?.templates.find(item=>item.source===$("deviation-probe-component").value);
+    options($("deviation-probe-arrangement"),[["All arrangements","all"],...(template?.arrangements??[]).map(item=>[item.label??item.id,item.id])]);
+    pageControls();
+  }
+  async function loadPage(offset=Number($("deviation-probe-offset").value)-1) {
+    if(!report||report.auditKind==="white-queen-release")return;
+    if(!Number.isSafeInteger(offset) || offset<0) {$("deviation-probe-status").textContent="Enter a positive whole probe number.";return;}
+    cancelPage();const ticket=pageTicket;pageBusy=true;pageControls();
+    const source=$("deviation-probe-component").value,arrangement=$("deviation-probe-arrangement").value;
+    const component=report.templates.find(template=>template.source===source);
+    $("deviation-probe-offset").value=String(offset+1);$("deviation-probe-status").textContent="Starting background search…";
+    try {
+      const result=await pageClient.request({source,arrangements:component?.arrangements,contexts:component?.contexts,
+        options:{...report.options,...component?.effectiveOptions,probeOffset:offset,probeLimit:50},
+        ...(arrangement!=="all"?{arrangementFilter:arrangement}:{})},message=>{if(ticket===pageTicket)$("deviation-probe-status").textContent=message;});
+      if(ticket!==pageTicket || result.cancelled)return;
+      entries=(result.probes??[]).map((item,index)=>({key:`probe:${offset+index}`,template:result,item}));pageMode=true;
+      // A full page may be the last exact page; the next request resolves that
+      // boundary without inventing an uncomputed total.
+      pageHasNext=entries.length===50;
+      $("deviation-probe-status").textContent=entries.length
+        ?`Showing probes ${offset+1}–${offset+entries.length}. This is a page of the bounded search, not all possible play.`
+        :"No probes at this offset within the selected search. Try an earlier number or another arrangement.";
+      for(const id of ["deviation-status-filter","deviation-context-filter","deviation-template-filter"])$(id).value="all";
+      $("deviation-search").value="";filter();
+    } catch(error) {if(ticket===pageTicket)$("deviation-probe-status").textContent=`Could not generate this page: ${error.message}`;}
+    finally {if(ticket===pageTicket){pageBusy=false;pageControls();}}
+  }
+  async function load() {
+    cancelPage();pageMode=false;pageHasNext=false;
+    reportRequest?.abort();reportRequest=new AbortController();
+    const url=auditReports[$("deviation-audit").value]??auditReports.standard;
+    report=null;entries=[];savedEntries=[];visible=[];select("");
+    for(const id of ["deviation-status-filter","deviation-context-filter","deviation-template-filter"])$(id).value="all";
+    $("deviation-search").value="";$("deviation-count").textContent="";
+    $("deviation-unresolved").hidden=true;$("deviation-unresolved").replaceChildren();
+    $("deviation-case").replaceChildren();$("deviation-options").replaceChildren();$("deviation-scope").replaceChildren();
+    options($("deviation-context-filter"),[["All contexts","all"]]);options($("deviation-template-filter"),[["All components","all"]]);
+    options($("deviation-probe-component"),[],"");arrangementOptions();
+    $("deviation-probe-status").textContent="Choose a component to inspect its tested moves.";
+    $("deviation-download").href=url;$("deviation-download").hidden=true;pageControls();
+    const ticket=++loadId;stop();$("deviation-summary").textContent="Loading audit…";
+    $("deviation-summary").classList.remove("deviation-error");
+    try {
+      const next=await fetchReport(url,{signal:reportRequest.signal});if(ticket!==loadId)return;
+      const nextEntries=deviationEntries(next);report=next;entries=nextEntries;savedEntries=nextEntries;
+      $("deviation-deferred-note").textContent=report.auditKind==="white-queen-release"
+        ?"Release evidence starts with the state queen inside the component and stops at the first non-state queen move or a stated terminal result. Black-reply limits, missing context, and unsupported continuations remain visible; this is not a proof over all play."
+        :"Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this audit.";
+      $("deviation-download").hidden=false;
+      const cases=report.templates.flatMap(template=>template.cases??[]);
+      const componentCount=status=>report.templates.filter(template=>template.status===status).length;
+      const retainedCounts=[["failure","counterexamples"],["defended","capture responses"],["endpoint","first non-state queen moves"],["contained","contained"],
+        ["continued","continuations"],["deferred","deferred until state-queen arrival"],["inconclusive","inconclusive"],
+        ["context-required","requiring context"],["bounded-no-counterexample","bounded passes"]]
+        .map(([status,label])=>[cases.filter(item=>item.status===status).length,label]).filter(([count])=>count)
+        .map(([count,label])=>`${count} ${label}`).join(" · ");
+      $("deviation-summary").textContent=`${report.templates.length} components · ${report.summary?.blackMoves?.toLocaleString()??"many"} tested Black moves. `+
+        `Component outcomes: ${componentCount("failure")} failure · ${componentCount("inconclusive")} inconclusive · `+
+        `${componentCount("context-required")} require context · ${componentCount("bounded-no-counterexample")} bounded passes. `+
+        (report.auditKind==="white-queen-release" && report.summary?.endpoints!==undefined
+          ?`Tested outcomes: ${report.summary.endpoints.toLocaleString()} first non-state queen moves · ${(report.summary.failures??0).toLocaleString()} recorded counterexamples. `:"")+
+        `Retained witnesses: ${cases.length}${retainedCounts?` — ${retainedCounts}`:""}. `+
+        (entries.length>cases.length?`${entries.length-cases.length} additional component ${entries.length-cases.length===1?"summary has":"summaries have"} no witness.`:"");
+      const unresolved=Object.entries(report.summary?.unresolvedByKind??{});
+      if(report.auditKind==="white-queen-release" && unresolved.length){
+        const summary=report.summary;
+        $("deviation-summary").textContent+=(summary.pendingPositions!==undefined
+          ?` Search limits left ${summary.pendingPositions.toLocaleString()} pending positions across ${summary.truncatedPhases.toLocaleString()} phases. ${summary.unresolvedBranchStops.toLocaleString()} other encountered continuations stopped for the reasons below. These counts are not distinct bugs. `
+          :` ${summary.inconclusive.toLocaleString()} unresolved search stops; these are not distinct bugs or positions. `)+
+          (report.retention?.allUnresolved&&report.retention?.allPendingPositions?"Every recorded unresolved stop and pending frontier position is available below.":"Representative examples are shown below, with their full outcome counts.");
+        fillList($("deviation-unresolved"),unresolved.map(([kind,count])=>`${releaseStopLabel(kind)}: ${count.toLocaleString()}`));
+        $("deviation-unresolved").hidden=false;
+      }
+      fillDefinitions($("deviation-options"),{...(report.options??{}),...(report.generatedAt?{generatedAt:report.generatedAt}:{})});
+      fillList($("deviation-scope"),Array.isArray(report.scope)?report.scope:Object.entries(report.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`));
+      options($("deviation-context-filter"),[["All contexts","all"],...[...new Set(report.templates.map(template=>template.context?.kind??"unspecified"))].sort().map(value=>[words(value),value])]);
+      options($("deviation-template-filter"),[["All components","all"],...report.templates.map(template=>[componentLabel(template.source),template.source])]);
+      options($("deviation-probe-component"),report.templates.map(template=>[componentLabel(template.source),template.source]),report.templates[0]?.source??"");
+      arrangementOptions();
+      const linkedCase=initialLink?.get("case");
+      if(initialLink) {
+        const component=initialLink.get("component"),status=initialLink.get("status");
+        if(report.templates.some(template=>template.source===component))$("deviation-template-filter").value=component;
+        if(status && entries.some(entry=>entry.item.status===status))$("deviation-status-filter").value=status;
+        initialLink=null;
+      }
+      filter();
+      if(linkedCase){const entry=visible.find(entry=>entry.item.id===linkedCase);if(entry)select(entry.key);}
+    } catch(error) {
+      if(ticket!==loadId)return;
+      $("deviation-summary").textContent=`Audit unavailable: ${error.message}`;$("deviation-summary").classList.add("deviation-error");
+    }
+  }
+  function next() {stop();if(replay && step<replay.moves.length)showStep(step+1,{animate:true});}
+  function previous() {stop();if(step>0)showStep(step-1);}
+  function play() {
+    if(playing){stop();return;}
+    if(!replay?.moves.length)return;
+    if(step===replay.moves.length)showStep(0);
+    playing=true;controls();
+    const advance=()=>{
+      if(!playing || !replay)return;
+      if(step>=replay.moves.length){stop();controls();return;}
+      showStep(step+1,{animate:true});
+      if(playing && replay && step<replay.moves.length)timer=setTimeout(advance,750);else {stop();controls();}
+    };
+    advance();
+  }
+  for(const id of ["deviation-status-filter","deviation-context-filter","deviation-template-filter"])$(id).onchange=filter;
+  $("deviation-search").oninput=filter;$("deviation-case").onchange=()=>select($("deviation-case").value);
+  $("deviation-record-back").onclick=()=>{const entry=visible[visible.indexOf(selected)-1];if(entry)select(entry.key);};
+  $("deviation-record-next").onclick=()=>{const entry=visible[visible.indexOf(selected)+1];if(entry)select(entry.key);};
+  $("deviation-record-page-back").onclick=()=>{const entry=visible[Math.max(0,recordPageStart-recordPageSize)];if(entry)select(entry.key);};
+  $("deviation-record-page-next").onclick=()=>{const entry=visible[recordPageStart+recordPageSize];if(entry)select(entry.key);};
+  $("deviation-probe-component").onchange=arrangementOptions;
+  $("deviation-probe-arrangement").onchange=()=>{cancelPage();pageHasNext=false;$("deviation-probe-offset").value="1";pageControls();};
+  $("deviation-probe-load").onclick=()=>loadPage();
+  $("deviation-probe-back").onclick=()=>loadPage(Math.max(0,Number($("deviation-probe-offset").value)-51));
+  $("deviation-probe-next").onclick=()=>loadPage(Number($("deviation-probe-offset").value)+49);
+  $("deviation-probe-cancel").onclick=()=>{cancelPage();$("deviation-probe-status").textContent="Scenario generation cancelled.";};
+  $("deviation-retained").onclick=()=>{cancelPage();pageMode=false;entries=savedEntries;filter();};
+  $("deviation-audit").onchange=load;$("deviation-reload").onclick=load;$("deviation-first").onclick=()=>{stop();showStep(0);};
+  $("deviation-back").onclick=previous;$("deviation-next").onclick=next;$("deviation-play").onclick=play;
+  $("deviation-view").onchange=()=>{focus();draw();};$("deviation-center").onclick=()=>{focus();draw();};
+  $("deviation-regions").onchange=()=>{
+    $("deviation-region-legend").hidden=!$("deviation-regions").checked || !selected?.template.regions;draw();
+  };
+  const zoom=factor=>{camera.scale=Math.max(.4,Math.min(90,camera.scale*factor));draw();};
+  $("deviation-zoom-in").onclick=()=>zoom(1.3);$("deviation-zoom-out").onclick=()=>zoom(1/1.3);
+  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001));},{passive:false});
+  canvas.addEventListener("pointerdown",event=>{
+    stop();drag={x:event.clientX,y:event.clientY,camera:{...camera}};canvas.setPointerCapture?.(event.pointerId);
+  });
+  canvas.addEventListener("pointermove",event=>{
+    if(drag) {camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;draw();}
+    const rect=canvas.getBoundingClientRect(),at=coordinate(event.clientX-rect.left,event.clientY-rect.top);
+    const region=selected?.template.regions?.bounds?classifyDeviationSquare(selected.template.regions,at):null;
+    $("deviation-coordinate").textContent=`Local square (${at})${region?` · ${region}`:""}${replay?.stationaryPawns.has(key(at))?" · stationary; never captures":""}`;
+  });
+  canvas.addEventListener("pointerup",()=>{drag=null;});canvas.addEventListener("pointercancel",()=>{drag=null;});
+  canvas.addEventListener("keydown",event=>{
+    if(event.key==="ArrowRight"){event.preventDefault();next();}
+    else if(event.key==="ArrowLeft"){event.preventDefault();previous();}
+    else if(event.key===" "){event.preventDefault();play();}
+  });
+  const resize=()=>{draw();focus();draw();};window.addEventListener?.("resize",resize);
+  if(loadImages && window.Image)for(const [piece,src] of Object.entries(pieceSources)) {
+    const image=new window.Image();image.onload=draw;images.set(piece,image);image.src=src;
+  }
+  draw();
+  return {ready:load(),next,previous,select,stop,reload:load,
+    get current(){return selected;},get step(){return step;},get replay(){return replay;},
+    destroy(){loadId++;reportRequest?.abort();cancelPage();stop();clearAnimation();window.removeEventListener?.("resize",resize);}};
+}
+
+if(typeof document!=="undefined" && document.getElementById("deviation-board"))setupBlackDeviationReview();

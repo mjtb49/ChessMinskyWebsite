@@ -7,7 +7,7 @@ import { PositionStore } from "../dist/position-store.js";
 import { SparseGame } from "../dist/game.js";
 
 const { templates }=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
-const bindings=componentLineBindings.filter(binding=>binding.source.startsWith("Transitions/") && !binding.id.startsWith("fifty-"));
+const bindings=componentLineBindings.filter(binding=>binding.source.startsWith("transitions/") && !binding.id.startsWith("fifty-"));
 
 test("WHITE corridor returns accept square 1 and both horizontal neighbors with the same pawn threat",async()=>{
   for(const binding of bindings.filter(binding=>binding.id.startsWith("transition-arrive-white-repeat-"))) {

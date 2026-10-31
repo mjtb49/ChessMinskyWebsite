@@ -40,7 +40,7 @@ test("September 24 changes require fresh sign-off even for unchanged geometry fr
   const review=new CaptureReview("unchanged-geometry");
   review.beginCampaign("component-redesign-2026-09-v1");
   const item={id:"initial",configurationFingerprint:"same-bishops"};
-  const catalogue={componentSource:"Misc/test.txt",cases:[item]};
+  const catalogue={componentSource:"misc/test.txt",cases:[item]};
   const oldSignature=await geometryFingerprint({reviewCampaign:review.campaign,policyReviewVersion:2,
     configuration:item.configurationFingerprint,marks:[],forbidden:[],ignored:[]});
   review.phaseReviews.initial=oldSignature;
@@ -57,7 +57,7 @@ test("redesign campaign includes all 141 arrangements with no legacy approvals o
     async cat=>strategy.reviews.get(await reviewFingerprint(cat))??new CaptureReview(await reviewFingerprint(cat)));
   assert.equal(report.total,141);assert.equal(report.approved,0);assert.equal(report.pending,141);
   assert.deepEqual(report.blocked,[]);
-  assert.equal(report.queue.filter(q=>q.catalogue.componentSource.includes("Transition Entrance")).length,10);
+  assert.equal(report.queue.filter(q=>q.catalogue.componentSource.includes("transition_entrance")).length,10);
 });
 
 test("entrance correction revokes all ten entrance arrangements, preserving the other 131 sign-offs and drafts",async()=>{
@@ -85,7 +85,7 @@ test("entrance correction revokes all ten entrance arrangements, preserving the 
   const saved=[...reviews.values()].map(r=>r.export());
   const after=await reviewInventory(strategy.entries,getCatalogue,getReview);
   assert.equal(after.approved,131);assert.equal(after.pending,10);assert.deepEqual(after.blocked,[]);
-  for(const row of after.queue)assert.equal(row.approved,!row.catalogue.componentSource.includes("Transition Entrance"));
+  for(const row of after.queue)assert.equal(row.approved,!row.catalogue.componentSource.includes("transition_entrance"));
   assert.deepEqual([...reviews.values()].map(r=>r.export()),saved,"Revocation must not erase annotations or prior evidence");
 });
 

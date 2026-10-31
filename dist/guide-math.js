@@ -13,7 +13,7 @@ export function repeatsValueAcrossSquares(name) {
 }
 
 export function componentVisibleInOverview(source = "") {
-  return !(/(^|\/)Crossing\.txt$/i.test(source) || /(^|\/)Wall Hole-[LR]\.txt$/i.test(source));
+  return !(/(^|\/)crossing\.txt$/.test(source) || /(^|\/)wall_hole_[lr]\.txt$/.test(source));
 }
 
 export function structuralLineIsActive(line, activeState) {

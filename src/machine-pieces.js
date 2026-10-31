@@ -131,7 +131,7 @@ export class MachinePiece {
   }
 
   sharesTransitionBoundary(other) {
-    const transition = /^Transitions\/(Crossing|Diagonal (Turn|Merger)-[LR]|Transition (Entrance|Exit))/;
+    const transition = /^transitions\/(crossing|diagonal_(turn|merger)_[lr]|transition_(entrance|exit))/;
     if (!transition.test(this.type.source) || !transition.test(other.type.source)) return false;
     const width = Math.min(this.maxX, other.maxX) - Math.max(this.minX, other.minX);
     const height = Math.min(this.maxY, other.maxY) - Math.max(this.minY, other.minY);
@@ -239,82 +239,82 @@ export async function loadMachinePieceType(path, loadJson) {
 export async function createPieceLibrary(loadJson) {
   const load = (path) => loadMachinePieceType(path, loadJson);
   const library = {};
-  library.INC_TOP = await load("State Caps/INC State Top.txt");
-  library.JZDEC_TOP = await load("State Caps/JZDEC State Top.txt");
-  library.BLACK_IO_TOP = await load("State Caps/Black Input State Top.txt");
+  library.INC_TOP = await load("state_caps/inc_state_top.txt");
+  library.JZDEC_TOP = await load("state_caps/jzdec_state_top.txt");
+  library.BLACK_IO_TOP = await load("state_caps/black_input_state_top.txt");
   library.WHITE_IO_TOP = library.INC_TOP;
-  library.HALT_TOP = await load("State Caps/HALT State Top.txt");
+  library.HALT_TOP = await load("state_caps/halt_state_top.txt");
   library.TOPS = new Map([[State.INC, library.INC_TOP], [State.JZ_DEC, library.JZDEC_TOP],
     [State.BLACK_IO, library.BLACK_IO_TOP], [State.WHITE_IO, library.WHITE_IO_TOP], [State.HALT, library.HALT_TOP]]);
 
-  library.INC_MIDDLE = await load("Misc/INC State Middle.txt");
-  library.JZDEC_MIDDLE = await load("Misc/JZDEC State Middle.txt");
-  library.BLACK_IO_MIDDLE = await load("Misc/Black Input State Middle.txt");
+  library.INC_MIDDLE = await load("misc/inc_state_middle.txt");
+  library.JZDEC_MIDDLE = await load("misc/jzdec_state_middle.txt");
+  library.BLACK_IO_MIDDLE = await load("misc/black_input_state_middle.txt");
   library.WHITE_IO_MIDDLE = library.INC_MIDDLE;
-  library.HALT_MIDDLE = await load("Misc/HALT State Middle.txt");
+  library.HALT_MIDDLE = await load("misc/halt_state_middle.txt");
   library.MIDDLES = new Map([[State.INC, library.INC_MIDDLE], [State.JZ_DEC, library.JZDEC_MIDDLE],
     [State.BLACK_IO, library.BLACK_IO_MIDDLE], [State.WHITE_IO, library.WHITE_IO_MIDDLE], [State.HALT, library.HALT_MIDDLE]]);
 
-  library.INC_BOTTOM = await load("State Caps/INC State Bottom.txt");
-  library.JZDEC_BOTTOM = await load("State Caps/JZDEC State Bottom.txt");
+  library.INC_BOTTOM = await load("state_caps/inc_state_bottom.txt");
+  library.JZDEC_BOTTOM = await load("state_caps/jzdec_state_bottom.txt");
   library.WHITE_IO_BOTTOM = library.INC_BOTTOM;
-  library.BLACK_IO_BOTTOM = await load("State Caps/Black Input State Bottom.txt");
-  library.HALT_BOTTOM = await load("State Caps/HALT State Bottom.txt");
+  library.BLACK_IO_BOTTOM = await load("state_caps/black_input_state_bottom.txt");
+  library.HALT_BOTTOM = await load("state_caps/halt_state_bottom.txt");
   library.BOTTOMS = new Map([[State.WHITE_IO, library.WHITE_IO_BOTTOM], [State.JZ_DEC, library.JZDEC_BOTTOM],
     [State.INC, library.INC_BOTTOM], [State.BLACK_IO, library.BLACK_IO_BOTTOM], [State.HALT, library.HALT_BOTTOM]]);
 
   library.TRANSITION_ENTRANCES = new Map([
-    [true, await load("Transitions/Transition Entrance-R.txt")],
-    [false, await load("Transitions/Transition Entrance-L.txt")],
+    [true, await load("transitions/transition_entrance_r.txt")],
+    [false, await load("transitions/transition_entrance_l.txt")],
   ]);
   library.TRANSITION_ENTRANCES_WHITE_IO = new Map([
-    [true, await load("Transitions/Transition Entrance-R with White Input.txt")],
-    [false, await load("Transitions/Transition Entrance-L with White Input.txt")],
+    [true, await load("transitions/transition_entrance_r_with_white_input.txt")],
+    [false, await load("transitions/transition_entrance_l_with_white_input.txt")],
   ]);
   library.TRANSITION_EXITS = new Map([
-    [3, await load("Transitions/Transition Exit.txt")], [2, await load("Transitions/Transition Exit-R.txt")],
-    [1, await load("Transitions/Transition Exit-L.txt")], [0, await load("Transitions/Transition Exit-START.txt")],
+    [3, await load("transitions/transition_exit.txt")], [2, await load("transitions/transition_exit_r.txt")],
+    [1, await load("transitions/transition_exit_l.txt")], [0, await load("transitions/transition_exit_start.txt")],
   ]);
   library.TRANSITION_EXITS_WHITE_IO = new Map([
-    [3, await load("Transitions/Transition Exit with White Input.txt")],
-    [2, await load("Transitions/Transition Exit-R with White Input.txt")],
-    [1, await load("Transitions/Transition Exit-L with White Input.txt")],
-    [0, await load("Transitions/Transition Exit-START with White Input.txt")],
+    [3, await load("transitions/transition_exit_with_white_input.txt")],
+    [2, await load("transitions/transition_exit_r_with_white_input.txt")],
+    [1, await load("transitions/transition_exit_l_with_white_input.txt")],
+    [0, await load("transitions/transition_exit_start_with_white_input.txt")],
   ]);
-  library.TRANSITION_HORIZONTAL_WHITE_IO = await load("Transitions/Horizontal White Input Connector.txt");
-  library.TURN_LEFT = (await load("Transitions/Diagonal Turn-L.txt")).useConvex();
-  library.TURN_RIGHT = (await load("Transitions/Diagonal Turn-R.txt")).useConvex();
-  library.MERGE_LEFT = (await load("Transitions/Diagonal Merger-L.txt")).useConvex();
-  library.MERGE_RIGHT = (await load("Transitions/Diagonal Merger-R.txt")).useConvex();
-  library.CROSSING = (await load("Transitions/Crossing.txt")).small();
-  library.DIAGONAL_PIPE_ATOM = (await load("Transitions/Diagonal Pipe Quantum.txt")).small();
+  library.TRANSITION_HORIZONTAL_WHITE_IO = await load("transitions/horizontal_white_input_connector.txt");
+  library.TURN_LEFT = (await load("transitions/diagonal_turn_l.txt")).useConvex();
+  library.TURN_RIGHT = (await load("transitions/diagonal_turn_r.txt")).useConvex();
+  library.MERGE_LEFT = (await load("transitions/diagonal_merger_l.txt")).useConvex();
+  library.MERGE_RIGHT = (await load("transitions/diagonal_merger_r.txt")).useConvex();
+  library.CROSSING = (await load("transitions/crossing.txt")).small();
+  library.DIAGONAL_PIPE_ATOM = (await load("transitions/diagonal_pipe_quantum.txt")).small();
 
-  library.WALL_BOTTOM_RIGHT = await load("Misc/Wall Bottom Right Corner.txt");
-  library.WALL_BOTTOM_LEFT = await load("Misc/Wall Bottom Left Corner.txt");
-  library.WALL_HOLE_RIGHT = (await load("Misc/Wall Hole-R.txt")).color("white");
-  library.WALL_HOLE_LEFT = (await load("Misc/Wall Hole-L.txt")).color("white");
-  library.WALL_T_RIGHT = await load("Misc/Wall Right T.txt");
-  library.WALL_T_LEFT = await load("Misc/Wall Left T.txt");
-  library.WALL_UPPER_RIGHT = await load("Misc/Wall Top Right Corner.txt");
-  library.WALL_UPPER_LEFT = await load("Misc/Wall Top Left Corner.txt");
-  library.WALL_HORIZONTAL = await load("Misc/Wall horizontal.txt");
-  library.WALL_VERT = await load("Misc/Wall vertical.txt");
-  library.BLACK_IO_STATE_BLOCK = await load("State Blocks/Black input gate.txt");
-  library.JZDEC_STATE_BLOCK = (await load("State Blocks/JZ.txt")).useConvex();
-  library.GATE_BOTTOM_TOP = (await load("State Blocks/Gate Bottom to Top.txt")).color("yellow");
+  library.WALL_BOTTOM_RIGHT = await load("misc/wall_bottom_right_corner.txt");
+  library.WALL_BOTTOM_LEFT = await load("misc/wall_bottom_left_corner.txt");
+  library.WALL_HOLE_RIGHT = (await load("misc/wall_hole_r.txt")).color("white");
+  library.WALL_HOLE_LEFT = (await load("misc/wall_hole_l.txt")).color("white");
+  library.WALL_T_RIGHT = await load("misc/wall_right_t.txt");
+  library.WALL_T_LEFT = await load("misc/wall_left_t.txt");
+  library.WALL_UPPER_RIGHT = await load("misc/wall_top_right_corner.txt");
+  library.WALL_UPPER_LEFT = await load("misc/wall_top_left_corner.txt");
+  library.WALL_HORIZONTAL = await load("misc/wall_horizontal.txt");
+  library.WALL_VERT = await load("misc/wall_vertical.txt");
+  library.BLACK_IO_STATE_BLOCK = await load("state_blocks/black_input_gate.txt");
+  library.JZDEC_STATE_BLOCK = (await load("state_blocks/jz.txt")).useConvex();
+  library.GATE_BOTTOM_TOP = (await load("state_blocks/gate_bottom_to_top.txt")).color("yellow");
 
-  library.LEAK_SE_NW = (await load("Misc/Pipe-L (leak).txt")).color("white").leak("leak");
-  library.NO_LEAK_SE_NW = (await load("Misc/Pipe-L (no leak).txt")).color("black").leak("no-leak");
-  library.LEAK_SW_NE = (await load("Misc/Pipe-R (leak).txt")).color("white").leak("leak");
-  library.NO_LEAK_SW_NE = (await load("Misc/Pipe-R (no leak).txt")).color("black").leak("no-leak");
-  library.PIPE_VERTICAL_ATOM = (await load("Misc/Pipe Quantum.txt")).small();
-  library.WHITE_PAWN = await load("Single Pieces/White Pawn.txt");
-  library.BLACK_PAWN = await load("Single Pieces/Black Pawn.txt");
-  library.WHITE_QUEEN = await load("Single Pieces/White Queen.txt");
-  library.BLACK_QUEEN = await load("Single Pieces/Black Queen.txt");
-  library.FIFTY_MOVE_RULE = (await load("Transitions/50-Move-Rule Gate .txt")).color("yellow");
-  library.BISHOP_LOCK = await load("Transitions/Bishop Lock.txt");
-  library.FIFTY_MOVE_RULE_START = (await load("Transitions/50-Move-Rule Gate-START.txt")).color("orange");
+  library.LEAK_SE_NW = (await load("misc/pipe_l_leak.txt")).color("white").leak("leak");
+  library.NO_LEAK_SE_NW = (await load("misc/pipe_l_no_leak.txt")).color("black").leak("no-leak");
+  library.LEAK_SW_NE = (await load("misc/pipe_r_leak.txt")).color("white").leak("leak");
+  library.NO_LEAK_SW_NE = (await load("misc/pipe_r_no_leak.txt")).color("black").leak("no-leak");
+  library.PIPE_VERTICAL_ATOM = (await load("misc/pipe_quantum.txt")).small();
+  library.WHITE_PAWN = await load("single_pieces/white_pawn.txt");
+  library.BLACK_PAWN = await load("single_pieces/black_pawn.txt");
+  library.WHITE_QUEEN = await load("single_pieces/white_queen.txt");
+  library.BLACK_QUEEN = await load("single_pieces/black_queen.txt");
+  library.FIFTY_MOVE_RULE = (await load("transitions/fifty_move_rule_gate.txt")).color("yellow");
+  library.BISHOP_LOCK = await load("transitions/bishop_lock.txt");
+  library.FIFTY_MOVE_RULE_START = (await load("transitions/fifty_move_rule_gate_start.txt")).color("orange");
   if (library.FIFTY_MOVE_RULE_START.mark === null) {
     // The START variant identifies its active queen even without a center flag.
     const starts = [...library.FIFTY_MOVE_RULE_START.pieces].filter(([point, piece]) =>

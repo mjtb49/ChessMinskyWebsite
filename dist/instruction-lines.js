@@ -3,7 +3,7 @@ import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
 import { valueAtCoordinate } from "./guide-math.js";
 
 const cache = new WeakMap();
-const DELAY = "State Blocks/Gate Bottom to Top.txt";
+const DELAY = "state_blocks/gate_bottom_to_top.txt";
 // Only linear-size semantic components participate in discovery. No pipe atoms,
 // occupancy queries, or hypothetical input destinations are enumerated here.
 export function instructionLines(manifest, templates) {
@@ -20,16 +20,16 @@ export function instructionLines(manifest, templates) {
   for (const state of manifest.states ?? []) {
     const kind = state[6]?.[0];
     if (kind==="halt") {
-      const top=(byState.get(state[0]) ?? []).find(p=>templates[p[1]].source==="State Caps/HALT State Top.txt");
+      const top=(byState.get(state[0]) ?? []).find(p=>templates[p[1]].source==="state_caps/halt_state_top.txt");
       if(top)lines.push(buildHalt(manifest,templates,state,top));
       continue;
     }
     if (!["jump if zero & decrement","readblack"].includes(kind)) continue;
     const parts = byState.get(state[0]) ?? [];
     const source = name => parts.find(p=>templates[p[1]].source===name);
-    const stem = kind==="readblack" ? "Black Input" : "JZDEC";
-    const top=source(`State Caps/${stem} State Top.txt`), middle=source(`Misc/${stem} State Middle.txt`), bottom=source(`State Caps/${stem} State Bottom.txt`);
-    const core=source(kind==="readblack" ? "State Blocks/Black input gate.txt" : "State Blocks/JZ.txt");
+    const stem = kind==="readblack" ? "black_input" : "jzdec";
+    const top=source(`state_caps/${stem}_state_top.txt`), middle=source(`misc/${stem}_state_middle.txt`), bottom=source(`state_caps/${stem}_state_bottom.txt`);
+    const core=source(kind==="readblack" ? "state_blocks/black_input_gate.txt" : "state_blocks/jz.txt");
     if (!top || !middle || !bottom || !core) continue;
     const delays=parts.filter(p=>templates[p[1]].source===DELAY).sort((a,b)=>a[3]-b[3]);
     for (const branch of kind==="readblack" ? [null] : ["zero","nonzero"]) {

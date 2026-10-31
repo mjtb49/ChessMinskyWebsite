@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {loadPieceLibrary} from "../src/build-chess-machines.js";
-import {horizontalIntrusionContexts} from "../dist/black-intrusion-audit.js";
+import {horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
 import {initialBoundaryMoves,finiteBoundaryGame,traceAssembledBoundary,verifyAssembledBoundaries} from "../tools/verify-assembled-boundaries.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
@@ -15,7 +15,7 @@ test("horizontal audit neighbors exactly match the construction's path attachmen
     const second=first.attachToPath(library.TRANSITION_HORIZONTAL_WHITE_IO,"pathExit",[1,0]);
     const exit=second.attachToPath(library.TRANSITION_EXITS_WHITE_IO.get(2),"pathExit",[1,0]);
     const parts=[input,first,second,exit],template=templates.find(t=>t.source===input.type.source);
-    const context=horizontalIntrusionContexts(template,templates)[0];
+    const context=horizontalDeviationContexts(template,templates)[0];
     assert.deepEqual(context.parts.map(p=>[p.source,...p.offset]),parts.map(p=>[p.type.source,p.minX,p.minY]));
     const assembled=new Map();for(const part of parts)for(const[square,piece]of part.type.pieces){const[x,y]=square.split(",").map(Number);assembled.set(`${x+part.minX},${y+part.minY}`,piece);}
     assert.deepEqual(new Map(context.pieces.map(([x,y,p])=>[`${x},${y}`,p])),assembled);
@@ -47,6 +47,6 @@ test("all initial isolated boundary moves are rejected by concrete assembled nei
   const report=await verifyAssembledBoundaries({auditReport:{templates:[]}});
   assert.equal(report.summary.sources,3);assert.deepEqual(report.summary.missingSources,[]);
   assert.ok(report.summary.cases>=24);assert.ok(report.cases.every(c=>c.status==="illegal-in-assembly"));
-  assert.ok(report.cases.some(c=>c.position==="small-white-io"&&c.source.includes("Connector")));
-  assert.ok(report.cases.some(c=>c.source.includes("Entrance-L with White")));
+  assert.ok(report.cases.some(c=>c.position==="small-white-io"&&c.source.includes("connector")));
+  assert.ok(report.cases.some(c=>c.source.includes("entrance_l_with_white")));
 });
