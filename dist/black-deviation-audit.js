@@ -1,5 +1,6 @@
 import { finiteMoves, squareKey, squarePoint, inBounds } from "./finite-review-board.js";
-import { compileWhiteCapturePolicy, chooseWhiteCapture, WHITE_CAPTURE_POLICY_VERSION } from "./white-strategy.js";
+import { compileWhiteCapturePolicy, chooseWhiteCapture, authoredGateBishopGroups, WHITE_CAPTURE_POLICY_VERSION } from "./white-strategy.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,pieceMobilityOffsets,mobilityDestinations,blackDefendersAfterWhiteCapture} from "./release-invariants.js";
 import { componentLineBindings } from "./component-lines.js";
 import { instructionReviewArrangements } from "./additional-review.js";
 import { classifyBlackPawnObligation, classifyExistingGateGuardObligation } from "./black-deviation-obligations.js";
@@ -45,16 +46,18 @@ export function horizontalDeviationContexts(template,templates) {
 export function compileAuditWhitePolicy(template,board,context=null,arrangement=null) {
   const stateQueenOrigins=arrangement?.stateQueenOrigin?[arrangement.stateQueenOrigin]:template.stateQueenOrigins;
   if(!context)return compileWhiteCapturePolicy({...template,stateQueenOrigins,pieces:pieceList(board)});
-  const actors=new Map(),kings=new Map();
+  const actors=new Map(),kings=new Map(),gateBishops=new Map();
   for(const part of context.parts){const [ox,oy]=part.offset,local=[];
     for(const[key,piece]of board){const[x,y]=squarePoint(key);if(x>=ox&&x<ox+part.width&&y>=oy&&y<oy+part.height)local.push([x-ox,y-oy,piece]);}
     const policy=compileWhiteCapturePolicy({...part,pieces:local});
     for(const actor of policy.actors){const shifted={...actor,origin:[actor.origin[0]+ox,actor.origin[1]+oy],componentSource:part.source,componentOrigin:part.offset};actors.set(squareKey(shifted.origin),shifted);}
     for(const king of policy.kingOrigins){const shifted=[king[0]+ox,king[1]+oy];kings.set(squareKey(shifted),shifted);}
+    for(const bishop of policy.gateBishopOrigins??[]){const shifted=[bishop[0]+ox,bishop[1]+oy];gateBishops.set(squareKey(shifted),shifted);}
   }
   const policy=compileWhiteCapturePolicy({...template,pieces:pieceList(board)});
   policy.actors=[...actors.values()].sort((a,b)=>guardianOrder.indexOf(a.piece)-guardianOrder.indexOf(b.piece)||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
   policy.kingOrigins=[...kings.values()];
+  policy.gateBishopOrigins=[...gateBishops.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
   policy.bounds={minX:context.bounds.minX-1,minY:context.bounds.minY-1,maxX:context.bounds.maxX+1,maxY:context.bounds.maxY+1};
   return policy;
 }
@@ -213,7 +216,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   for(const context of contexts){bounds.minX=Math.min(bounds.minX,context.bounds.minX-2);bounds.minY=Math.min(bounds.minY,context.bounds.minY-2);
     bounds.maxX=Math.max(bounds.maxX,context.bounds.maxX+2);bounds.maxY=Math.max(bounds.maxY,context.bounds.maxY+2);}
   if((execution.resume||execution.checkpoint)&&selectedArrangements.length!==1)throw new Error("A resumable audit requires exactly one selected arrangement.");
-  const checkpointKey=JSON.stringify(["bottom-row-continuation/1",execution.fingerprint??null,template,selectedArrangements,queenStops,Object.fromEntries(Object.entries(settings).filter(([key])=>key!=="maxEdges"))]);
+  const checkpointKey=JSON.stringify(["strict-original-mobility/2",execution.fingerprint??null,template,selectedArrangements,queenStops,Object.fromEntries(Object.entries(settings).filter(([key])=>key!=="maxEdges"))]);
   const resume=execution.resume;
   if(resume&&(resume.format!=="minsky-deviation-checkpoint/v1"||resume.input!==checkpointKey))throw new Error("Checkpoint inputs or search settings changed. Only maxEdges may increase when resuming.");
   if(resume&&settings.maxEdges<resume.maxEdges)throw new Error("A resumed edge budget must not decrease.");
@@ -222,7 +225,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,initialWhiteReplies:0,
     rayRepresentatives:0,rayDestinations:0,statesDiscovered:0,statesExpanded:0,statesDeduplicated:0,closedStates:0,frontierRemaining:0,frontierDropped:0,
     blackMoves:0,whiteReplies:0,whiteQuietReplies:0,queenDeployments:0,maximumQueensUsed:0,maximumQueensSacrificed:0,depthReached:0,forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,
-    byDepth:{},outcomesByKind:{},failures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,
+    byDepth:{},outcomesByKind:{},setupFailuresByKind:{},failures:0,setupFailures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,
     continuationEdges:0,probeCount:0,arrangementCoverage:[],truncations:[],initialExhaustive:false,searchComplete:false,...resume?.coverage};
   let pageStopped=false;
   const makeRecord=(arrangement,node,move,reply,outcome,probeIndex)=>({id:`${template.id}:${outcome.kind}:${probeIndex}`,probeIndex,
@@ -231,7 +234,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     sacrificedQueensBefore:node.sacrificedQueens,queensUsed:node.queensUsed+Number(Boolean(move.deploy)),
     assumptions:[...context.notes,...(arrangement.assumptions??[]),"Exterior queen approaches and White's noninterfering local waits are model assumptions, not assertions of whole-game reachability.",
       "An unrecaptured pawn remains under investigation. Reaching its owning component's bottommost row after White's reply is a pawn escape; blockage does not stop other attackers from moving."],
-    witness:[...node.history,{...move,side:"B"},...(reply?[{...reply,side:"W"}]:outcome.terminal?[]:[{side:"W",kind:"wait",reason:outcome.status==="deferred"?outcome.reason:"No immediate capture supplied by the White guardian policy; continue the local investigation."}])],
+    witness:[...node.history,{...move,side:"B"},...(reply?[{...reply,side:"W"}]:outcome.terminal||outcome.stopBeforeWhite?[]:[{side:"W",kind:"wait",reason:outcome.status==="deferred"?outcome.reason:"No immediate capture supplied by the White guardian policy; continue the local investigation."}])],
     ...outcome.extra,...(outcome.terminal?{terminal:true,winner:outcome.winner}:{})});
   const record=(arrangement,node,move,reply,outcome)=>{
     const index=coverage.probeCount++;coverage.blackMoves++;
@@ -247,7 +250,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       const same=cases.findIndex(c=>c.kind===outcome.kind);
       if(same>=0) {
         if(node.sacrificedQueens>cases[same].sacrificedQueensBefore ||
-          (node.sacrificedQueens===cases[same].sacrificedQueensBefore&&node.history.length+(reply?2:outcome.terminal?1:2)<cases[same].witness.length))
+          (node.sacrificedQueens===cases[same].sacrificedQueensBefore&&node.history.length+(reply?2:outcome.terminal||outcome.stopBeforeWhite?1:2)<cases[same].witness.length))
           cases[same]=makeRecord(arrangement,node,move,reply,outcome,index);
       } else if(cases.length<settings.maxCases)cases.push(makeRecord(arrangement,node,move,reply,outcome,index));
       else if(outcome.status==="failure") {
@@ -266,7 +269,10 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     if(originalArrangement.contextId&&!originalArrangement.context)throw new Error(`Missing context ${originalArrangement.contextId} for ${originalArrangement.id}`);
     const boardContext=originalArrangement.context??null,fixtureBounds=boardContext?.bounds??regions.bounds;
     const searchBounds={minX:fixtureBounds.minX-2,minY:fixtureBounds.minY-2,maxX:fixtureBounds.maxX+2,maxY:fixtureBounds.maxY+2};
-    const initial=boardOf(boardContext?.pieces??template.pieces),setup=new Map(originalArrangement.setup);
+    const originalBoard=boardOf(boardContext?.pieces??template.pieces);
+    const invariantBaseline=compileReleaseInvariants(template,{initialBoard:originalBoard,gateBishopGroups:boardContext?.parts?
+      boardContext.parts.flatMap(part=>authoredGateBishopGroups(part.source).map(group=>group.map(([x,y])=>[x+part.offset[0],y+part.offset[1]]))):template.gateBishopGroups??authoredGateBishopGroups(template.source)});
+    const initial=new Map(originalBoard),setup=new Map(originalArrangement.setup);
     for(const [key,piece] of setup)if(piece===null)initial.delete(key);else initial.set(key,piece);
     // Transition areas contain no register attackers. HALT is deliberately
     // stressed with all three queens, before and after state-queen arrival.
@@ -283,6 +289,33 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     const stats={id:arrangement.id,residentQueens,removedRegisterQueens:removedQueens,statesExpanded:0,continuationEdges:0,forcedPawnSteps:0,seedBlackTurns:0,
       initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,frontierRemaining:0,frontierDropped:0,
       depthReached:0,maximumQueensUsed:residentQueens,maximumQueensSacrificed:0,truncations:[],...resume?.stats};
+    const invariantActorLocations=releaseInvariantActorLocations(initial,{baseline:invariantBaseline});
+    const setupCheck=checkReleaseInvariants(initial,{baseline:invariantBaseline,actorLocations:invariantActorLocations});
+    if(!setupCheck.ok){
+      const kind=setupCheck.violations[0].kind;coverage.failures++;coverage.setupFailures++;
+      coverage.setupFailuresByKind[kind]=(coverage.setupFailuresByKind[kind]??0)+1;
+      stats.setupFailure=true;coverage.arrangementCoverage.push(stats);
+      if(cases.length<settings.maxCases&&!cases.some(c=>c.kind===kind&&c.analysis?.stage==="setup-invariants"))cases.push({id:`${template.id}:${arrangement.id}:setup-invariants`,arrangementId:arrangement.id,
+        ...(arrangement.contextId?{contextId:arrangement.contextId}:{}),status:"failure",kind,
+        reason:"This setup already violates the original Black immobility or actor-identity invariant. No Black probe or White reply was played.",
+        bounds:searchBounds,setup:arrangement.setup,attackers:[],witness:[],assumptions:arrangement.assumptions??[],analysis:{stage:"setup-invariants",violations:setupCheck.violations}});
+      continue;
+    }
+    // Incremental exact check: before every edge, protected actors have zero
+    // moves and retain their original square. Only a changed adjacent/jump
+    // dependency can first create a legal move. Actor IDs distinguish a captured
+    // original from a same-kind replacement. No legal Black move is filtered.
+    const mobilityDependencies=new Map(),gateActorIds=new Map();
+    for(const actor of invariantBaseline.immobileActors)for(const [dx,dy]of pieceMobilityOffsets(actor.piece)){
+      const at=squareKey([actor.origin[0]+dx,actor.origin[1]+dy]),list=mobilityDependencies.get(at)??[];list.push(actor);mobilityDependencies.set(at,list);}
+    for(const actor of invariantBaseline.gateActors){const at=invariantActorLocations.get(actor.id);if(at)gateActorIds.set(`at:${squareKey(at)}`,actor);}
+    const changedInvariants=(board,move)=>{
+      const actors=new Map();for(const square of [move.from,move.to])for(const actor of mobilityDependencies.get(squareKey(square))??[])actors.set(actor.id,actor);
+      const violations=[];for(const actor of actors.values())if(board.actorAt(actor.id)?.id===`at:${actor.id}`){
+        const destinations=mobilityDestinations(board,actor.origin,actor.piece);if(destinations.length)violations.push({kind:"initially-immobile-black-piece-mobile",
+          origin:actor.origin,from:actor.origin,piece:actor.piece,to:destinations[0],destinations});}
+      return violations;
+    };
     const decodeNode=node=>({...node,delta:new Map(node.delta)});
     const localTruncations=new Set(resume?.localTruncations??[]),queues=new Map((resume?.queues??[]).map(([depth,nodes])=>[depth,nodes.map(decodeNode)])),
       active=new Map((resume?.active??[]).map(([depth,cursor])=>[depth,{...cursor,node:decodeNode(cursor.node)}])),seen=new Map(resume?.seen??[]);
@@ -320,7 +353,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       return true;
     };
     const evaluate=(node,move,first,queueSuccessor=true)=>{
-      const before=stateBoard(initial,node.delta),delta=new Map(node.delta),used=node.queensUsed+Number(Boolean(move.deploy));
+      const before=stateBoard(initial,node.delta),used=node.queensUsed+Number(Boolean(move.deploy));let delta=new Map(node.delta);
       if(used>queenBudget)throw new Error("Audit exceeded register queen resources");
       if(first){if(move.deploy){coverage.initialCandidatesTested++;stats.initialCandidatesTested++;}else{coverage.initialLocalMovesTested++;stats.initialLocalMovesTested++;}}
       else{stats.continuationEdges++;coverage.continuationEdges++;}
@@ -330,19 +363,33 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
         ??classifyExistingGateGuardObligation(template,move,{initialBoard:initial,boardBefore:before,history:node.history})):null;
       applyActorMove(initial,delta,move,move.deploy?`reserve:${node.queensUsed}`:null);
       const blackHistory=[...node.history,{...move,side:"B"}],board=stateBoard(initial,delta);
+      const blackViolations=changedInvariants(board,move);
       const blackWin=move.captured==="kingsW";
       const kings=blackActors(initialBlack,board,delta).filter(([,p])=>p==="kingsB").map(([k])=>squarePoint(k));
-      const selected=blackWin?{ok:false}:chooseWhiteCapture(board,move,policy,{history:blackHistory,kingSquares:kings});
-      let reply=null;
-      if(selected.ok){reply={from:selected.from,to:selected.to,piece:selected.piece,captured:board.get(squareKey(selected.to))??null,role:selected.role??"guardian-recapture",actorOrigin:selected.actorOrigin};
-        applyActorMove(initial,delta,reply);coverage.whiteReplies++;if(!reply.captured)coverage.whiteQuietReplies++;if(first)coverage.initialWhiteReplies++;}
+      const selected=blackWin||blackViolations.length?{ok:false}:chooseWhiteCapture(board,move,policy,{history:blackHistory,kingSquares:kings});
+      let reply=null,rejectedGateCapture=null,rejectedMobilityReply=null,whiteViolations=[];
+      if(selected.ok&&board.get(squareKey(selected.to))==="bishopsB"){
+        const actor=gateActorIds.get(board.actorAt(squareKey(selected.to))?.id),defenders=actor?blackDefendersAfterWhiteCapture(board,selected):[];
+        if(defenders.length)rejectedGateCapture={kind:"defended-gate-bishop-capture",origin:actor.origin,from:selected.from,to:selected.to,piece:selected.piece,captured:"bishopsB",defenders};
+      }
+      if(selected.ok&&!rejectedGateCapture){reply={from:selected.from,to:selected.to,piece:selected.piece,captured:board.get(squareKey(selected.to))??null,role:selected.role??"guardian-recapture",actorOrigin:selected.actorOrigin};
+        const proposedDelta=new Map(delta);applyActorMove(initial,proposedDelta,reply);
+        whiteViolations=changedInvariants(stateBoard(initial,proposedDelta),reply);
+        if(whiteViolations.length){rejectedMobilityReply=reply;reply=null;}else{delta=proposedDelta;coverage.whiteReplies++;if(!reply.captured)coverage.whiteQuietReplies++;if(first)coverage.initialWhiteReplies++;}}
       const after=stateBoard(initial,delta),sacrificed=node.sacrificedQueens+Number(reply?.captured==="queensB"),survived=after.get(squareKey(move.to))===move.piece;
       const depth=node.depth+1;coverage.depthReached=Math.max(coverage.depthReached,depth);stats.depthReached=Math.max(stats.depthReached,depth);
       coverage.byDepth[depth]=(coverage.byDepth[depth]??0)+1;
       coverage.maximumQueensUsed=Math.max(coverage.maximumQueensUsed,used);stats.maximumQueensUsed=Math.max(stats.maximumQueensUsed,used);
       coverage.maximumQueensSacrificed=Math.max(coverage.maximumQueensSacrificed,sacrificed);stats.maximumQueensSacrificed=Math.max(stats.maximumQueensSacrificed,sacrificed);
       let outcome={status:"continued",kind:"quiet-local-move",reason:"This legal local move is not an escape; every available attacker remains eligible to continue."};
-      if(blackWin)outcome={status:"failure",kind:"white-king-captured",reason:"Black captures the White king before any White reply.",terminal:true,winner:"B",extra:{survivor:move.to}};
+      if(blackViolations.length)outcome={status:"failure",kind:blackViolations[0].kind,stopBeforeWhite:true,
+        reason:"Black's legal move gives an originally immobile Black non-pawn a legal move. Stop immediately before White can recapture.",extra:{analysis:{stage:"black-response-invariants",violations:blackViolations}}};
+      else if(rejectedGateCapture)outcome={status:"failure",kind:rejectedGateCapture.kind,stopBeforeWhite:true,
+        reason:"The programmed White capture of a defended gate bishop was rejected before play.",extra:{proposedMove:selected,proposedMovePlayed:false,analysis:{stage:"white-capture-invariants",violations:[rejectedGateCapture]}}};
+      else if(whiteViolations.length)outcome={status:"failure",kind:whiteViolations[0].kind,stopBeforeWhite:true,
+        reason:"The proposed White guardian reply would give an originally immobile Black non-pawn a legal move and was rejected before play.",
+        extra:{proposedMove:rejectedMobilityReply,proposedMovePlayed:false,analysis:{stage:"white-response-invariants",violations:whiteViolations}}};
+      else if(blackWin)outcome={status:"failure",kind:"white-king-captured",reason:"Black captures the White king before any White reply.",terminal:true,winner:"B",extra:{survivor:move.to}};
       else if(reply?.captured==="kingsB")outcome={status:"defended",kind:"black-king-captured",reason:"White captures the Black king; this branch ends.",terminal:true,winner:"W"};
       else if(!survived)outcome={status:"defended",kind:move.piece==="queensB"?(sacrificed===3?"third-queen-recaptured":"queen-recaptured"):"local-piece-recaptured",
         reason:"The moved attacker is captured. Other attackers, reserve queens and released pawns remain under investigation."};
@@ -397,6 +444,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
         const actual=move.deploy?new Map([...board,[squareKey(move.from),move.piece]]):board;
         if(!finiteMoves(move.from,move.piece,actual,searchBounds).has(squareKey(move.to)))throw new Error("Illegal audit prefix move");
         applyActorMove(initial,root.delta,move,move.deploy?`reserve:${root.queensUsed}`:null);
+        if(changedInvariants(stateBoard(initial,root.delta),move).length)throw new Error("Audit prefix already violates original Black immobility");
         if(move.deploy)root.queensUsed++;
         if(move.side==="W"&&move.captured==="queensB")root.sacrificedQueens++;
         if(move.captured==="kingsB"||move.captured==="kingsW")throw new Error("A terminal prefix cannot be continued");
@@ -484,11 +532,12 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
 
 export function summarizeBlackDeviation(results) {
   const summary={templates:results.length,arrangements:0,initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,
-    blackMoves:0,whiteReplies:0,whiteQuietReplies:0,failures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,statesExpanded:0,statesDeduplicated:0,
-    forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,frontierRemaining:0,frontierDropped:0,statuses:{},byDepth:{}};
+    blackMoves:0,whiteReplies:0,whiteQuietReplies:0,failures:0,setupFailures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,statesExpanded:0,statesDeduplicated:0,
+    forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,frontierRemaining:0,frontierDropped:0,statuses:{},byDepth:{},setupFailuresByKind:{}};
   for(const result of results){for(const key of Object.keys(summary))if(typeof summary[key]==="number"&&key!=="templates")summary[key]+=result.coverage[key]??0;
     summary.statuses[result.status]=(summary.statuses[result.status]??0)+1;
-    for(const [depth,count]of Object.entries(result.coverage.byDepth))summary.byDepth[depth]=(summary.byDepth[depth]??0)+count;}
+    for(const [depth,count]of Object.entries(result.coverage.byDepth))summary.byDepth[depth]=(summary.byDepth[depth]??0)+count;
+    for(const [kind,count]of Object.entries(result.coverage.setupFailuresByKind??{}))summary.setupFailuresByKind[kind]=(summary.setupFailuresByKind[kind]??0)+count;}
   return summary;
 }
 
@@ -498,8 +547,10 @@ export function compileBlackDeviationAudit(templates,options={},onProgress=()=>{
   for(const template of selected){const result=auditBlackDeviation(template,inventory.arrangements.get(template.source),settings,inventory.queenStops.get(template.source));results.push(result);onProgress(result,results.length,selected.length);}
   const summary=summarizeBlackDeviation(results);
   return {format:BLACK_DEVIATION_AUDIT_FORMAT,whitePolicyVersion:WHITE_CAPTURE_POLICY_VERSION,options:settings,
+    invariants:{version:1,originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true},
     scope:{initial:"Every initial exterior queen-entry destination and local Black move is tested in every selected arrangement, except explicit probe-page requests. Transition components have zero register attackers; HALT is stressed with all three queens, including after state-queen arrival. Single pieces are excluded.",
       sequences:"The graph interleaves every legal local Black move and remaining queen entry. Complete candidate lists are resumed across depths; finite depth, expanded-state, edge, and frontier budgets leave explicit unresolved states. State deduplication preserves all actor identities and used queen resources.",
+      immobility:"The baseline is original component or joined geometry before setup edits. Invalid setups are explicit failures, not tested Black probes. After every actual Black and White move, every originally immobile Black non-pawn must still have zero legal moves. Changed-square dependency checks are exact; legal Black moves which violate the invariant are recorded immediately, never filtered. A defended authored gate bishop may not be captured by any White piece.",
       pawns:"An unrecaptured pawn is not a failure. Continue pushes and captures, including blocked states that other attackers can unlock, until capture, a closed graph, or survival on its original component's actual bottommost row. Side exits and semantic region boundaries alone are not pawn escapes.",
       crossings:"Internal register-queen entries in all four safe/critical pipe crossings are permitted and remain live. Their subsequent queen and pawn moves are explored until a real failure, graph closure or an explicit resource limit.",
       acceleration:"Only a unique quiet pawn push with every reserve queen used may share a scheduling cursor with its next forced push. Every intermediate Black move, White reply, newly available alternative and ordinary ply limit is retained. General multi-square pawn replacement is not sound.",

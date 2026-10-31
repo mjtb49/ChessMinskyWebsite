@@ -15,7 +15,7 @@ Start `npm run web`, then use these pages:
 
 | Page | Purpose |
 | --- | --- |
-| [Black deviation audit viewer](../dist/black-deviation-review.html) | Inspect saved coverage, representative witnesses, assumptions and region overlays. **Browse tested scenarios** computes pages of 50 individual probes, including captures and nonterminal moves. |
+| [Black deviation review](../dist/black-deviation-review.html) | Inspect saved coverage, representative witnesses, assumptions and region overlays. **Browse tested scenarios** computes pages of 50 individual probes, including captures and nonterminal moves. |
 | [Black deviation sandbox](../dist/black-deviation-sandbox.html) | Make your own legal Black moves, with automatic local White responses or explicit sandbox passes. |
 | [White guardian inspector](../dist/white-guardian-review.html) | Inspect every piece's guardians, including direct and reserve support, blockers, roles and target priorities. |
 
@@ -71,7 +71,8 @@ board and participate in moves and White responses; selecting a component does
 not erase the next tile's boundary pawns.
 Gate-guard deferral labels currently refer to the selected component. A guard
 pawn in a neighboring tile may therefore be labelled continued instead of
-deferred; its moves still remain in the search and are not immediate failures.
+deferred; its moves still remain in the search. Deferral never exempts a move
+from the original-immobility invariant.
 
 The sandbox and inspector load templates and derive only the selected
 arrangement's roles in a worker. They do not download a policy matrix or the
@@ -80,12 +81,42 @@ full audit report.
 ## State-queen release and moved bishop guards
 
 The main viewer's **Play one White response** and **White replies automatically**
-now try required guardian captures, local release play, and a legal recorded
-White continuation. An available safe capture of an unguarded gate bishop takes
-precedence over the release sequence. This includes bishops whose guard pawn
+combine guardian captures, local release play, and legal recorded White
+continuations. During an active release, an available safe capture of an
+unguarded gate bishop takes precedence over the release sequence. This includes bishops whose guard pawn
 has advanced. The continuation is then rechecked or replanned from the actual
 board. A gate-guard push away from the state queen still need not receive an
-immediate local capture; White can advance along her recorded route.
+immediate local capture; White can advance along her recorded route. Otherwise,
+a safe actual move by an original non-state queen ends the requested
+continuation immediately, before an optional pawn, rook or bishop recapture
+can prolong the line. If no such endpoint is available, the prescribed guardian
+capture retains priority over ordinary release moves. Actual queen captures
+and king captures remain immediate responses. The game, sandbox and offline
+release audit use this same ordering.
+
+The author's 2026-10-31 correction strengthens the earlier entrance-ray test.
+The original board defines which Black non-pawn pieces are immobile. After
+every ply, each surviving such piece must still have **no legal move**, including
+a capture of an adjacent White piece. A later block or recapture cannot repair
+an earlier violation. The check preserves original identities through moves,
+captures and replacements; a setup cannot redefine the baseline.
+The geometric check also runs on terminal king-capture boards. A failure there
+does not assert that Black receives a move after the game has ended; no terminal
+exception to the author's stronger invariant has been assumed.
+
+White must never capture a defended gate bishop, regardless of the capturing
+piece. Defenders are evaluated after the hypothetical capture, including lines
+uncovered when White vacates its origin. Policy version 3 applies this restriction
+to guardian captures and queen-release planning. A rejected candidate can be
+replaced by another safe move; an already violated position stops continuation.
+The previously suggested transition-exit bishop interposition is withdrawn:
+the earlier defended gate-bishop capture was already forbidden.
+
+The sandbox retains an actual Black move that violates the invariant, labels
+White's response **stopped**, and requires Undo or Reset before another move.
+It never turns an invariant failure into a pass or an artificial game victory.
+Live automatic responses validate the assembled sparse board before proposing
+and committing moves, without enumerating the entire generated position.
 
 The ordinary gate prefix follows the manuscript's Qxt15, Qu15, t15, Qxu14,
 Qxv13, Qu14, v13 motif, translated to actual template coordinates. Further
@@ -114,7 +145,7 @@ configuration; Quick uses 4, 32, 20 and 32 respectively. Both are cancellable.
 Reaching any limit leaves an unresolved result, even when the retained line
 contains successful endpoints.
 
-The Black deviation audit viewer's **White queen release** report loads
+The Black deviation review's **White queen release** report loads
 `dist/data/white-queen-release-audit.json` on demand. It records explicit local
 Black-response branches, replayable endpoints, failures and context gaps.
 
@@ -169,9 +200,66 @@ The older standard and archived extended deviation reports retain their original
 capture-only meaning. The release inventory is separate; none of its commands
 reruns or resumes the archived extended pipe-crossing investigation.
 
+### Finishing short continuations
+
+The release search prioritizes short remaining candidate sequences while still
+serving the shallowest pending position every fourth ordinary reply. Before
+leaving a nearly finished position pending, it can check up to two complete
+Black turns, including White's actual responses. Every tested Black edge uses
+the same phase budget. A bishop sacrifice that forces White to capture first
+therefore remains a branch to check, even when a wall queen can already move.
+
+Only a fully enumerated position whose branches all reach an actual endpoint
+or a terminal king capture earns a reusable positive certificate. Finishing
+the untested suffix of a partially expanded move list does not certify the
+earlier branches. Failures, missing responses, cycles, exhausted budgets and
+positions with no local Black move never become successful certificates.
+The latter require a real move elsewhere in the assembled game, not a chess
+pass. Reused certificates are counted separately from newly tested endpoints.
+
+Exact keys preserve actor identities, pawn ownership, relevant clearance and
+capture history, and the remaining release obligation. Descriptive plan text
+does not distinguish otherwise identical play. An internal index of squares
+touched by the actual history accelerates key construction; tests compare it
+against a full-board scan. This optimization changes the cost of equality,
+not which positions are equal.
+
+The design was checked against [finite reachability-game analysis](https://arxiv.org/abs/2406.05245)
+and [formalized partial-order reduction](https://isa-afp.org/entries/Partial_Order_Reduction.html).
+Merely calling a Black move distant or harmless is insufficient justification
+for omitting it: later guard-pawn moves and bishop sacrifices can interact.
+Any future reduction of those move combinations needs an explicit independence
+and confinement argument. The exact finishing search enumerates the legal
+Black replies instead.
+
+### Expected context and authored decisions
+
+Components with no main-line state-queen stop retain **context required**, with
+`contextExpected: true`. They are expected exclusions from this local release
+inventory, not construction defects or failed searches. A stopped continuation
+after the queen has entered an active phase is a different outcome and retains
+its specific reason and witness.
+
+At a WHITE transition entrance, **continue** and **repeat** are authored input
+choices. The response policy exposes both safe legal moves when a decision is
+needed; it does not silently choose the machine's input. These decisions are
+distinct from exhausted planning limits.
+
+The BLACK-input queen threat has a different meaning: the manuscript permits
+the state queen to be attacked because capturing her lets a prescribed guardian
+recapture and clear a queen blockade. A guarded authored-move record contains
+that capture-response candidate. The main viewer checks every actual attacker,
+including displaced register queens beyond the drawing bounds, and revalidates
+the original guardian and wall-queen identities on a shadow of the assembled
+board. Its White-only clearance suffix is not presented as an alternating
+adversarial proof; subsequent Black moves still require their own responses.
+
 ## Failure criteria
 
-An unrecaptured Black pawn move is **not a failure**. The search follows its
+An unrecaptured Black pawn move is **not a failure merely because it was not
+captured**. The original-immobility check still takes precedence: a pawn move
+that gives a protected Black non-pawn any legal move fails immediately.
+Otherwise, the search follows its
 legal pushes and captures together with other Black moves and remaining queen
 entries. A blocked pawn remains on the board: a queen or another piece may
 later remove its blocker. A pawn fails containment only when it survives White's
@@ -192,7 +280,8 @@ Crossing a component rectangle is not by itself evidence that another confined
 Black piece escapes: adjacent components can block or recapture it. Such moves
 continue within the available joined context and finite exterior halo. Reaching
 an unresolved outer boundary remains a context limitation. Internal bishop and
-king moves are not automatically escapes. The
+king moves are not automatically escapes; they still undergo the strict
+original-immobility check. The
 viewer and audit use king capture as their terminal convention.
 
 Designated **gate-guard pawn pushes** need no immediate White response. Their
@@ -201,8 +290,8 @@ the INC pushes `(17,41) → (17,40)` and `(101,41) → (101,40)`. Their recorded
 obligation is deferred, and the altered position still participates in further
 Black-move exploration. The capture-only audit retains this deferred annotation;
 the separate release layer tests the state queen's response when she is present.
-These annotations do not exempt unrelated pawn captures or later
-pushes from the bottom-exit criterion.
+These annotations do not exempt any move from the immobility invariant, or
+unrelated pawn captures and later pushes from the bottom-exit criterion.
 
 | Result | Meaning |
 | --- | --- |
@@ -225,9 +314,15 @@ It follows queen geometry with White walls fixed and Black pieces treated as
 capturable. Entry corridors and open, boundary-connected exterior space cut off
 the traversal, so it cannot go around an outside corner and turn that exterior
 into a chamber. A vertical entrance ray exists only where an external component
-port connects to a vertical pipe. It extends outward and terminates inward at
-the first White piece, including that piece's square. Connections between gates
-wholly inside a component are interior, not entrance rays.
+port connects to a vertical pipe. Normally it extends outward and terminates
+inward at the first White piece, including that piece's square. The four
+transition entrances have an explicit manuscript boundary: their incoming ray
+is `x = 22, y <= 10`. Figure 22 places the queen's arrival `(22,11)` and the
+bishop's starting/return square `(22,15)` inside the gate. Extending the external
+ray to the distant wall at `(22,36)` incorrectly classified ordinary internal
+play as an escape. Connections between gates wholly inside a component are
+interior, not entrance rays. Black access to the actual incoming pipe remains
+a failure under the release criterion.
 Allowed crossing diagonals are marked separately. Missing or inconsistent route
 metadata is reported as uncertainty. These regions describe geometric access,
 not capture safety or a proof of eventual victory.
@@ -365,6 +460,12 @@ computation, unlike simply opening the report or replaying a retained record.
 If geometry or policy changes make the archive stale, document that fact rather
 than regenerating it automatically. Preserve local checkpoints when available;
 their absence is not a reason to recreate the run.
+
+The archived version-2 policy evidence predates the version-3 defended-gate
+capture restriction and the every-ply original-immobility invariant. It is
+historical evidence, not validation of these stronger rules. The reviewer
+labels that limitation and disables new probe paging of the old report;
+retained witness playback and downloads remain available.
 
 The archived report is `dist/data/black-deviation-deep-audit.json`. It tests all
 four initial crossings and the saved Pipe-R starting histories.

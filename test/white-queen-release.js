@@ -1,16 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {chooseWhiteQueenRelease,chooseNewlyFreedWhiteQueen,listWhiteReleaseCandidates,localWhiteMainLineMove,localWhiteExitContext,legalWhiteReleaseMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
+import {chooseWhiteQueenRelease,chooseNewlyFreedWhiteQueen,listWhiteReleaseCandidates,localWhiteMainLineMove,localWhiteMainLineChoices,localWhiteExitContext,legalWhiteReleaseMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
 import {boardMove,finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture} from "../dist/white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups} from "../dist/white-strategy.js";
+import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
+import {gateGuardObligations} from "../dist/black-deviation-obligations.js";
+import {horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
 const same=(a,b)=>a&&b&&a.join()===b.join();
 function fixture(source,queen){
   const template=templates.find(t=>t.source===source),board=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
   if(queen){assert.ok(!board.has(queen.join())||board.get(queen.join())==="queensW");board.set(queen.join(),"queensW");}
-  return {template,board,stateQueen:queen,history:[],limits:{maxNodes:8,maxWhiteMoves:20}};
+  return {template,board,stateQueen:queen,history:[],limits:{maxNodes:64,maxWhiteMoves:20}};
 }
 function replay(f,reply){
   let board=f.board,queen=f.stateQueen;const history=[];
@@ -21,7 +24,7 @@ function replay(f,reply){
     const stateMove=same(move.from,queen),endpoint=move.piece==="queensW"&&!stateMove;
     assert.equal(endpoint,index===sequence.length-1,"the first non-state queen move is exactly the endpoint");
     const next=boardMove(board,move.from,move.to);board=next.board;history.push(next.move);if(stateMove)queen=move.to;
-    assert.deepEqual(whiteReleaseSafety(board,{template:f.template,stateQueen:queen}).violations,[],`safe stage ${index}`);
+    assert.deepEqual(whiteReleaseSafety(board,{template:f.template,stateQueen:queen,history:[...f.history,...history]}).violations,[],`safe stage ${index}`);
   }
   return {board,queen,history};
 }
@@ -100,7 +103,7 @@ test("JZ critical pawn continuation follows its side file to the queen wall",()=
 
 test("transition entrance blockade removal releases a queen without releasing its bishop",()=>{
   const f=fixture("transitions/transition_entrance_r.txt",[22,11]),reply=chooseWhiteQueenRelease(f.board,f);
-  assert.equal(reply.ok,true);replay(f,reply);
+  assert.equal(reply.ok,true);assert.equal(reply.release.sequence.length,6,"stop after the shorter clearance instead of capturing three unnecessary pawns");replay(f,reply);
 });
 
 test("BLACK input follows the manuscript's two pawn captures and quiet sidestep",()=>{
@@ -264,13 +267,16 @@ test("short and sparse slider validation both use current blockers",()=>{
   }
 });
 
-test("a protected bishop attack can be evaded before resuming the same diagonal clearance endpoint",()=>{
+test("a protected bishop attack is answered by removing its guard while preserving the diagonal clearance endpoint",()=>{
   for(const source of ["transitions/diagonal_turn_l.txt","transitions/diagonal_merger_l.txt"]){
-    const f=fixture(source,[15,15]);f.board=boardMove(f.board,[25,15],[27,13]).board;
+    const f=fixture(source,[15,15]),setup=boardMove(f.board,[25,15],[27,13]);f.board=setup.board;f.history.push(setup.move);
     let continuation=null;
-    const blackMoves=[[[24,16],[24,15]],[[27,13],[26,14]],[[24,15],[24,14]],[[26,14],[24,16]],[[24,16],[21,13]]];
+    const blackMoves=[[[24,16],[24,15]],[[27,13],[24,16]],[[24,15],[24,14]],[[24,16],[21,13]]];
     for(const [from,to]of blackMoves){
       const reply=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(reply.ok,true,reply.reason);
+      // Retain the previously saved interior sidestep as a conditional
+      // position. New plans now keep the safer entrance-side alternative.
+      if(!continuation)reply.release.sequence[1].to=[22,12];
       continuation=reply.release;const white=boardMove(f.board,reply.from,reply.to);f.board=white.board;f.history.push(white.move);
       if(same(reply.from,f.stateQueen))f.stateQueen=reply.to;
       assert.ok(finiteMoves(from,f.board.get(from.join()),f.board,{minX:0,minY:0,maxX:f.template.width-1,maxY:f.template.height-1}).has(to.join()));
@@ -282,12 +288,14 @@ test("a protected bishop attack can be evaded before resuming the same diagonal 
     const supported=chooseWhiteQueenRelease(f.board,{...f,continuation,mainLineMove:fallback});
     assert.equal(supported.role,"main-line-continuation","recovery cannot replace any already-supported response");
     const evasion=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(evasion.ok,true,evasion.reason);
-    assert.equal(evasion.release.evasionDetour,true);assert.deepEqual(evasion.to,[21,12]);
+    assert.equal(evasion.release.clearanceRestart,true);assert.deepEqual(evasion.to,[24,14]);assert.equal(evasion.captured,"pawnsB");
     assert.deepEqual(evasion.release.endpoint,continuation.endpoint);replay(f,evasion);
     const white=boardMove(f.board,evasion.from,evasion.to);f.board=white.board;f.stateQueen=evasion.to;f.history.push(white.move);
     const black=boardMove(f.board,[21,13],[24,16]);f.board=black.board;f.history.push(black.move);
-    const endpoint=chooseWhiteQueenRelease(f.board,{...f,continuation:evasion.release});assert.equal(endpoint.ok,true,endpoint.reason);
-    assert.deepEqual(endpoint.from,[21,6]);assert.deepEqual(endpoint.to,[20,7]);
+    const capture=chooseWhiteQueenRelease(f.board,{...f,continuation:evasion.release});assert.equal(capture.ok,true,capture.reason);
+    assert.equal(capture.piece,"queensW");assert.equal(capture.captured,"bishopsB");assert.deepEqual(capture.to,[24,16]);
+    assert.equal(checkReleaseMove(f.board,capture,{baseline:compileReleaseInvariants(f.template,
+      {gateBishopGroups:authoredGateBishopGroups(f.template.source)}),history:f.history}).ok,true);
   }
 });
 
@@ -303,13 +311,12 @@ test("START's already-present state queen receives its authored first move",()=>
 
 test("a safety-rejected authored move exposes the exact attacker and entrance ray without playing it",()=>{
   for(const [source,queen,blackMove,insert,expected]of [
-    ["transitions/transition_entrance_r.txt",[22,11],[[22,15],[20,13]],null,
-      {kind:"black-piece-can-reach-entrance",from:[20,13],to:[22,11],piece:"bishopsB"}],
     ["state_blocks/black_input_gate.txt",[27,48],null,[[35,48],"queensB"],
       {kind:"state-queen-capturable",from:[35,48],to:[31,44],piece:"queensB"}],
   ]){
     const f=fixture(source,queen);if(blackMove)f.board=boardMove(f.board,...blackMove).board;
     if(insert)f.board.set(insert[0].join(),insert[1]);
+    f.board.set("30,43","pawnsB"); // Obstruct the prescribed capture defense.
     const mainLineMove=localWhiteMainLineMove(f.template,f.stateQueen,f.board),before=[...f.board];
     assert.ok(mainLineMove);assert.equal(legalWhiteReleaseMove(f.board,mainLineMove),true);
     const reply=chooseWhiteQueenRelease(f.board,{...f,mainLineMove});
@@ -319,50 +326,325 @@ test("a safety-rejected authored move exposes the exact attacker and entrance ra
     assert.ok(reply.reason.includes(`(${expected.from})`));assert.ok(reply.reason.includes(`(${reply.analysis.violations[0].to})`));
     assert.deepEqual([...f.board],before,"diagnostics must not play the rejected move");
   }
+  const template={source:"test/diagnostic_entrance.txt",width:10,height:10,pieces:[[3,3,"bishopsB"],[8,2,"queensW"]]},
+    board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p])),regions={bounds:{minX:0,minY:0,maxX:9,maxY:9},entryRays:[{x:4,y:4,direction:1}]},
+    move={from:[8,2],to:[8,4],piece:"queensW",captured:null};
+  const rejected=chooseWhiteQueenRelease(board,{template,stateQueen:[8,2],regions,mainLineMove:move});
+  assert.equal(rejected.ok,false);assert.deepEqual(rejected.analysis.rejectedCandidate,move);
+  assert.ok(rejected.analysis.violations.some(v=>v.kind==="black-piece-can-reach-entrance"&&same(v.from,[3,3])&&same(v.to,[4,4])));
 });
 
-test("INC clearance restarts after its scripted pawn captures a bishop, with every immediate local reply checked",()=>{
+test("INC refuses its formerly scripted defended-bishop capture and keeps every immediate reply confined",()=>{
   const f=fixture("state_caps/inc_state_top.txt",[92,40]);f.limits={maxNodes:64,maxWhiteMoves:48};
-  f.board=boardMove(f.board,[102,40],[106,36]).board;
-  const bounds={minX:0,minY:0,maxX:f.template.width-1,maxY:f.template.height-1};
-  const policy=compileWhiteCapturePolicy({...f.template,stateQueenOrigins:[[92,40]],pieces:[...f.board].map(([at,piece])=>[...at.split(",").map(Number),piece])});
-  const choose=(board,history,continuation)=>{
-    let reply=history.at(-1)?.piece.endsWith("B")?chooseWhiteCapture(board,history.at(-1),policy,{history,excludedOrigins:[[92,40]]}):null;
-    if(!reply?.ok)reply=chooseWhiteQueenRelease(board,{...f,history,continuation});
-    return reply;
-  };
-  let continuation=null;
-  const witness=[[[92,40],[97,35]],[[106,36],[102,40]],[[97,35],[95,37]],[[102,40],[96,34]],
-    [[97,33],[96,34]],[[14,25],[18,21]],[[97,34],[97,35]],[[18,21],[17,22]]];
+  const setup=boardMove(f.board,[102,40],[106,36]);f.board=setup.board;f.history.push(setup.move);
+  const policy=compileWhiteCapturePolicy({...f.template,stateQueenOrigins:[[92,40]]});let continuation=null;
+  const witness=[[[92,40],[97,35]],[[106,36],[102,40]],[[97,35],[95,37]],[[102,40],[96,34]]];
   for(const [index,[from,to]]of witness.entries()){
-    const piece=f.board.get(from.join());assert.ok(finiteMoves(from,piece,f.board,bounds).has(to.join()));
-    if(index%2===0){const reply=choose(f.board,f.history,continuation);assert.equal(reply.ok,true,reply.reason);
-      assert.deepEqual(reply.from,from);assert.deepEqual(reply.to,to);continuation=reply.release??continuation;}
-    const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push({...applied.move,side:index%2?"B":"W"});
-    if(same(from,f.stateQueen))f.stateQueen=to;
+    if(index%2===0){const reply=chooseWhiteQueenRelease(f.board,{...f,continuation,policy});assert.equal(reply.ok,true,reply.reason);
+      assert.deepEqual([reply.from,reply.to],[from,to]);continuation=reply.release;}
+    const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push(applied.move);if(same(from,f.stateQueen))f.stateQueen=to;
   }
-  assert.deepEqual(continuation.sequence[continuation.cursor].from,[97,33]);assert.equal(f.board.has("97,33"),false);
-  const repaired=choose(f.board,f.history,continuation);assert.equal(repaired.ok,true,repaired.reason);
-  assert.equal(repaired.release.clearanceRestart,true);assert.deepEqual(repaired.from,[97,32]);assert.deepEqual(repaired.to,[97,33]);
-  assert.deepEqual(repaired.release.endpoint.from,[98,31]);assert.deepEqual(repaired.release.endpoint.to,[97,32]);replay(f,repaired);
-  const after=boardMove(f.board,repaired.from,repaired.to),history=[...f.history,{...after.move,side:"W"}];
-  let replies=0,endpoints=0,guardianContinuations=0;const unsupported=[];
-  const moves=finiteBlackReplies(after.board,bounds);assert.ok(moves.length);
-    for(const black of moves){replies++;const moved=boardMove(after.board,black.from,black.to),branch=[...history,black];
-      const reply=choose(moved.board,branch,repaired.release);
-      if(!reply.ok){assert.ok(reply.reason);unsupported.push({black,reason:reply.reason});continue;}
-      assert.equal(legalWhiteReleaseMove(moved.board,reply),true);
-      const white=boardMove(moved.board,reply.from,reply.to);
-      assert.deepEqual(whiteReleaseSafety(white.board,{...f,stateQueen:f.stateQueen}).violations,[],JSON.stringify(black));
-      if(reply.piece==="queensW"&&!same(reply.from,f.stateQueen)){endpoints++;continue;}
-      guardianContinuations++;
-      // A forced guardian recapture is a safe intermediate response, not an
-      // endpoint. Its newly freed queen supplies an executable continuation;
-      // further Black turns belong to the full response audit.
-      const freed=chooseNewlyFreedWhiteQueen(white.board,{...f,history:[...branch,{...white.move,side:"W"}]});
-      assert.equal(freed.ok,true);assert.equal(legalWhiteReleaseMove(white.board,freed),true);
-      assert.deepEqual(whiteReleaseSafety(boardMove(white.board,freed.from,freed.to).board,f).violations,[]);
+  const forbidden={from:[97,33],to:[96,34],piece:"pawnsW"};
+  assert.equal(legalWhiteReleaseMove(f.board,forbidden),true);
+  const baseline=compileReleaseInvariants(f.template,{gateBishopGroups:gateGuardObligations[f.template.source].bishopGroups});
+  assert.ok(checkReleaseMove(f.board,forbidden,{baseline,history:f.history}).violations.some(v=>v.kind==="defended-gate-bishop-capture"));
+  assert.equal(chooseWhiteCapture(f.board,f.history.at(-1),policy,{history:f.history,excludedOrigins:[[92,40]]}).ok,false);
+  const reply=chooseWhiteQueenRelease(f.board,{...f,continuation,policy});assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual([reply.from,reply.to],[[97,34],[97,35]]);
+  const after=boardMove(f.board,reply.from,reply.to),history=[...f.history,after.move];
+  assert.equal(checkReleaseInvariants(after.board,{baseline,history}).ok,true);
+  const bounds={minX:0,minY:0,maxX:f.template.width-1,maxY:f.template.height-1},moves=finiteBlackReplies(after.board,bounds);
+  assert.ok(moves.length>20);
+  for(const black of moves){const moved=boardMove(after.board,black.from,black.to),branch=[...history,moved.move];
+    const guardian=chooseWhiteCapture(moved.board,moved.move,policy,{history:branch,excludedOrigins:[[92,40]]});
+    const next=chooseWhiteQueenRelease(moved.board,{...f,history:branch,continuation:reply.release,policy,guardianCapture:guardian});
+    if(!next.ok){assert.ok(next.reason);continue;}
+    assert.equal(legalWhiteReleaseMove(moved.board,next),true);
+    assert.equal(checkReleaseMove(moved.board,next,{baseline,history:branch}).ok,true,JSON.stringify({black,next}));
+  }
+});
+
+test("all six saved bishop-detour planning stops retain the already-captured blockade hole",()=>{
+  for(const type of ["turn","merger"])for(const right of [false,true])for(const startsAtEntry of right?[true]:[true,false]){
+    const source=`transitions/diagonal_${type}_${right?"r":"l"}.txt`,x=right?24:20;
+    const beta=[right?19:25,15],alpha=[right?17:27,13],guard=[right?20:24,16];
+    const approach=[right?15:29,15],crossed=[right?29:15,15];
+    const f=fixture(source,startsAtEntry?approach:crossed);f.limits={maxNodes:64,maxWhiteMoves:48};
+    f.board=boardMove(f.board,beta,alpha).board;let continuation=null;
+    const white=expected=>{const reply=chooseWhiteQueenRelease(f.board,{...f,continuation,mainLineMove:localWhiteMainLineMove(f.template,f.stateQueen,f.board)});
+      assert.equal(reply.ok,true,reply.reason);assert.deepEqual(reply.to,expected);
+      const applied=boardMove(f.board,reply.from,reply.to);f.board=applied.board;f.history.push(applied.move);f.stateQueen=reply.to;continuation=reply.release??continuation;};
+    const black=(from,to)=>{assert.ok(finiteMoves(from,f.board.get(from.join()),f.board,{minX:0,minY:0,maxX:f.template.width-1,maxY:f.template.height-1}).has(to.join()));
+      const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push(applied.move);};
+    if(startsAtEntry)white(crossed);
+    if(startsAtEntry){black(guard,[guard[0],15]);white([x,10]);}
+    else{white([x,10]);black(guard,[guard[0],15]);
+      // Replay the retained pre-fix position, rather than requiring a new
+      // plan to choose the same tactically different queen square.
+      const historical={from:[x,10],to:[22,12],piece:"queensW"};assert.equal(legalWhiteReleaseMove(f.board,historical),true);
+      const applied=boardMove(f.board,historical.from,historical.to);f.board=applied.board;f.history.push(applied.move);f.stateQueen=historical.to;
+      continuation={...continuation,sequence:continuation.sequence.map((move,index)=>index===1?{...move,to:[22,12]}:move),cursor:2};}
+    black(alpha,beta);white(beta);black([guard[0],15],[guard[0],14]);
+    assert.equal(f.history.some(move=>move.piece.endsWith("W")&&move.piece!=="queensW"),false,
+      "the capture hole must be retained before any White guardian has moved");
+    const reply=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(reply.ok,true,`${source}: ${reply.reason}`);
+    assert.equal(reply.release.clearanceRestart,true);assert.equal(reply.piece,"pawnsW");assert.deepEqual(reply.from,[x,9]);assert.deepEqual(reply.to,[x,10]);
+    assert.equal(reply.release.sequence.length,4);replay(f,reply);
+  }
+});
+
+test("an actual original wall-queen endpoint may defer state-queen capture while retaining every confinement check",()=>{
+  const template={source:"test/attacked_state_queen_endpoint.txt",width:10,height:10,
+    pieces:[[0,0,"queensW"],[1,1,"pawnsW"],[5,4,"queensW"],[6,5,"pawnsB"]]};
+  const board=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));board.delete("1,1");board.set("1,2","pawnsW");
+  const history=[{from:[1,1],to:[1,2],piece:"pawnsW",captured:null}],options={template,stateQueen:[5,4],history};
+  assert.ok(whiteReleaseSafety(board,options).violations.some(v=>v.kind==="state-queen-capturable"));
+  const reply=chooseWhiteQueenRelease(board,options);assert.equal(reply.ok,true);assert.deepEqual(reply.from,[0,0]);assert.deepEqual(reply.to,[1,1]);
+  assert.deepEqual(reply.release.endpoint.to,[1,1]);assert.equal(reply.release.sequence.length,1);
+  const after=boardMove(board,reply.from,reply.to).board;
+  assert.ok(whiteReleaseSafety(after,options).violations.some(v=>v.kind==="state-queen-capturable"),"the ordinary pre-endpoint safety predicate is unchanged");
+  board.delete("0,0");
+  const fallback={from:[5,4],to:[7,4],piece:"queensW"};assert.equal(legalWhiteReleaseMove(board,fallback),true);
+  const rejected=chooseWhiteQueenRelease(board,{...options,mainLineMove:fallback});assert.equal(rejected.ok,false);
+  assert.ok(rejected.analysis.violations.some(v=>v.kind==="state-queen-capturable"),"a state-queen move remains subject to attack checks");
+});
+
+test("all four right-diagonal variants reject the old defended-bishop recapture",()=>{
+  for(const type of ["turn","merger"])for(const startsAtEntry of [false,true]){
+    const f=fixture(`transitions/diagonal_${type}_r.txt`,startsAtEntry?[15,15]:[29,15]);f.limits={maxNodes:64,maxWhiteMoves:48};
+    const setup=boardMove(f.board,[19,15],[17,13]);f.board=setup.board;f.history.push(setup.move);
+    const origin=[...f.stateQueen],policy=compileWhiteCapturePolicy({...f.template,stateQueenOrigins:[origin]});let continuation=null;
+    const witness=[...(startsAtEntry?[[[15,15],[29,15]],[[17,13],[18,14]]]:[]),[[29,15],[24,10]],
+      [[startsAtEntry?18:17,startsAtEntry?14:13],[19,15]],[[24,10],[26,12]],[[19,15],[25,9]]];
+    for(const [index,[from,to]]of witness.entries()){
+      if(index%2===0){const reply=chooseWhiteQueenRelease(f.board,{...f,continuation,policy,mainLineMove:localWhiteMainLineMove(f.template,f.stateQueen,f.board)});
+        assert.equal(reply.ok,true,reply.reason);assert.deepEqual([reply.from,reply.to],[from,to]);continuation=reply.release??continuation;}
+      const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push(applied.move);if(same(from,f.stateQueen))f.stateQueen=to;
     }
-  assert.equal(replies,34,"all legal local Black replies to the repaired pawn move are examined");
-  assert.equal(guardianContinuations,1);assert.equal(endpoints,replies-guardianContinuations);assert.deepEqual(unsupported,[]);
+    const forbidden={from:[24,8],to:[25,9],piece:"pawnsW"},baseline=compileReleaseInvariants(f.template,
+      {gateBishopGroups:gateGuardObligations[f.template.source].bishopGroups});
+    assert.equal(legalWhiteReleaseMove(f.board,forbidden),true);
+    assert.ok(checkReleaseMove(f.board,forbidden,{baseline,history:f.history}).violations.some(v=>v.kind==="defended-gate-bishop-capture"));
+    assert.equal(chooseWhiteCapture(f.board,f.history.at(-1),policy,{history:f.history,excludedOrigins:[origin]}).ok,false);
+    const reply=chooseWhiteQueenRelease(f.board,{...f,continuation,policy});assert.equal(reply.ok,true,reply.reason);
+    assert.notDeepEqual([reply.from,reply.to],[forbidden.from,forbidden.to]);
+    assert.equal(checkReleaseMove(f.board,reply,{baseline,history:f.history}).ok,true);
+  }
+});
+
+test("BLACK's defended authored move records each capture, prescribed recapture and original-queen endpoint",()=>{
+  const f=fixture("state_blocks/black_input_gate.txt",[27,48]);f.board.set("35,48","queensB");f.limits={maxNodes:64,maxWhiteMoves:48};
+  const mainLineMove=localWhiteMainLineMove(f.template,f.stateQueen,f.board),reply=chooseWhiteQueenRelease(f.board,{...f,mainLineMove});
+  assert.equal(reply.ok,true,reply.reason);assert.deepEqual(reply.to,[31,44]);assert.equal(reply.release.endpoint,null);
+  assert.equal(reply.release.status,"supported-prefix");assert.equal(reply.guardedStateQueenMove.branches.length,1);
+  const certificate=reply.guardedStateQueenMove,branch=certificate.branches[0];assert.deepEqual(reply.release.guardedStateQueenMove,certificate);
+  assert.deepEqual(branch.capture,{from:[35,48],to:[31,44],piece:"queensB",captured:"queensW"});
+  assert.deepEqual(branch.recapture,{from:[30,43],to:[31,44],piece:"pawnsW",captured:"queensB",actorOrigin:[30,43]});
+  assert.deepEqual(branch.continuation.map(m=>[m.piece,m.to]),[["pawnsW",[30,43]],["queensW",[30,42]]]);
+  assert.deepEqual(branch.endpoint.actorOrigin,[29,41]);
+  const bounds={minX:0,minY:0,maxX:f.template.width-1,maxY:f.template.height-1};
+  let board=f.board;const history=[];
+  for(const move of [certificate.move,branch.capture,branch.recapture]){
+    assert.ok(finiteMoves(move.from,move.piece,board,bounds).has(move.to.join()));
+    const next=boardMove(board,move.from,move.to);board=next.board;history.push(next.move);
+  }
+  const resumed=chooseWhiteQueenRelease(board,{...f,stateQueen:null,stateQueenOrigin:[27,48],history,continuation:reply.release});
+  assert.equal(resumed.ok,true);assert.equal(resumed.release.stateQueenCaptured,true);assert.deepEqual(resumed.release.sequence,branch.continuation);
+  for(const move of branch.continuation){assert.equal(legalWhiteReleaseMove(board,move),true);board=boardMove(board,move.from,move.to).board;
+    assert.deepEqual(whiteReleaseSafety(board,{...f,stateQueen:null}).violations,[]);}
+});
+
+test("a defended authored move is refused if any attacker lacks a legal recapture or the release remains unverified",()=>{
+  for(const variant of ["blocked-recapture","additional-attacker","short-plan"]){
+    const f=fixture("state_blocks/black_input_gate.txt",[27,48]);f.board.set("35,48","queensB");f.limits={maxNodes:64,maxWhiteMoves:48};
+    if(variant==="blocked-recapture")f.board.set("30,43","pawnsB");
+    if(variant==="additional-attacker")f.board.set("29,43","knightsB");
+    if(variant==="short-plan")f.limits.maxWhiteMoves=1;
+    const mainLineMove=localWhiteMainLineMove(f.template,f.stateQueen,f.board),reply=chooseWhiteQueenRelease(f.board,{...f,mainLineMove});
+    assert.equal(reply.ok,false,variant);assert.equal(reply.guardedStateQueenMove,undefined,variant);
+    assert.ok(reply.analysis?.violations.some(v=>v.kind==="state-queen-capturable"),variant);
+  }
+});
+
+test("a guardian queen recapture can itself be the defended-move endpoint",()=>{
+  const f=fixture("state_blocks/black_input_gate.txt",[27,48]);f.board.set("35,48","queensB");
+  // Synthetic guardian variant exercises the immediate endpoint branch;
+  // the production component's corresponding guardian is a pawn.
+  f.template={...f.template,pieces:f.template.pieces.map(([x,y,piece])=>[x,y,x===30&&y===43?"queensW":piece])};
+  f.board.set("30,43","queensW");
+  const mainLineMove=localWhiteMainLineMove(f.template,f.stateQueen,f.board),reply=chooseWhiteQueenRelease(f.board,{...f,mainLineMove});
+  assert.equal(reply.ok,true,reply.reason);const branch=reply.guardedStateQueenMove.branches[0];
+  assert.equal(branch.recapture.piece,"queensW");assert.deepEqual(branch.continuation,[]);
+  assert.deepEqual(branch.endpoint,branch.recapture);assert.deepEqual(branch.endpoint.actorOrigin,[30,43]);
+});
+
+test("WHITE input exposes both safe authored branches without choosing the user's input value",()=>{
+  for(const side of ["r","l"]){
+    const f=fixture(`transitions/transition_entrance_${side}_with_white_input.txt`,[22,11]);
+    const context=horizontalDeviationContexts(f.template,templates)[0];f.board=new Map(context.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+    f.board=boardMove(f.board,[22,15],[20,13]).board;f.board.set("22,11","queensW");
+    const choices=localWhiteMainLineChoices(f.template,f.stateQueen,f.board);
+    assert.deepEqual(choices.map(move=>[move.branch,move.to]),[["continue",[22,35]],["repeat",[22,25]]]);
+    assert.equal(localWhiteMainLineMove(f.template,f.stateQueen,f.board),null);
+    const answer=chooseWhiteQueenRelease(f.board,f);assert.equal(answer.ok,false);assert.equal(answer.status,"authored-choice-required");
+    assert.equal(answer.analysis.stage,"authored-white-choice");assert.deepEqual(answer.choices,choices);
+    for(const choice of choices){
+      assert.equal(legalWhiteReleaseMove(f.board,choice),true);
+      assert.deepEqual(whiteReleaseSafety(boardMove(f.board,choice.from,choice.to).board,{...f,stateQueen:choice.to}).violations,[]);
+      const selected=localWhiteMainLineMove(f.template,f.stateQueen,f.board,{branch:choice.branch});assert.deepEqual(selected.to,choice.to);
+      const reply=chooseWhiteQueenRelease(f.board,{...f,mainLineMove:selected});assert.equal(reply.ok,true);assert.deepEqual(reply.to,choice.to);
+    }
+  }
+});
+
+test("distinct clearance sidesteps preserve entrance protection through every finite Black continuation",async()=>{
+  const {auditWhiteQueenRelease}=await import("../dist/white-queen-release-audit.js");
+  const f=fixture("transitions/diagonal_turn_l.txt",[15,15]);f.board=boardMove(f.board,[25,15],[27,13]).board;
+  f.limits={maxNodes:64,maxWhiteMoves:48};
+  const first=chooseWhiteQueenRelease(f.board,f);assert.equal(first.ok,true);
+  assert.deepEqual(first.release.sequence[1].to,[18,12],"the entrance-side square is retained even though22,12 opens the same pawn push");
+  replay(f,first);
+  const arrangement={id:"distinct-clearance-sidestep",stateQueenOrigin:[15,15],
+    setup:[["15,15","queensW"],["25,15",null],["27,13","bishopsB"]]};
+  const row=auditWhiteQueenRelease(f.template,[arrangement],{maxNodes:2048,maxEdges:4096,maxPlies:48,maxPlanNodes:64});
+  const coverage=row.coverage.arrangementCoverage[0];
+  assert.equal(coverage.rootRepliesTested,coverage.rootRepliesTotal);assert.ok(coverage.blackMoves>500);
+  assert.equal(coverage.pendingPositions,0);assert.equal(coverage.failures,0);
+  assert.ok(coverage.endpoints>0);
+  assert.deepEqual(Object.keys(coverage.unresolvedByKind),["external-black-turn-required"],
+    "remaining leaves require an actual external Black tempo; no chess pass or complete-game proof is inferred");
+  assert.ok(row.cases.every(item=>["first-non-state-queen-move","external-black-turn-required"].includes(item.kind)));
+});
+
+test("every White guardian refuses a defended gate bishop, including a defender uncovered by the capture",()=>{
+  for(const [piece,from]of [["queensW",[5,3]],["rooksW",[5,3]],["bishopsW",[3,3]],
+    ["pawnsW",[4,4]],["knightsW",[3,4]],["kingsW",[4,5]]]){
+    const template={source:"test/defended-gate",width:9,height:9,gateBishopGroups:[[[5,5]]],
+      pieces:[[...from,piece],[5,5,"bishopsB"],[6,6,"pawnsB"]]};
+    const board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p])),policy=compileWhiteCapturePolicy(template);
+    assert.deepEqual(policy.gateBishopOrigins,[[5,5]]);
+    assert.equal(chooseWhiteCapture(board,{from:[7,7],to:[5,5],piece:"bishopsB"},policy).ok,false,piece);
+    board.delete("6,6");
+    const allowed=chooseWhiteCapture(board,{from:[7,7],to:[5,5],piece:"bishopsB"},policy);
+    assert.equal(allowed.ok,true,piece);assert.deepEqual(allowed.to,[5,5]);
+  }
+  const template={source:"test/discovered-gate-defense",width:9,height:9,gateBishopGroups:[[[5,5]]],
+    pieces:[[0,5,"rooksB"],[3,5,"rooksW"],[5,5,"bishopsB"]]},board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));
+  assert.equal(chooseWhiteCapture(board,{to:[5,5],piece:"bishopsB"},compileWhiteCapturePolicy(template)).ok,false);
+});
+
+test("gate identities include entrance, repeat and lock bishops without adding pawn exceptions",()=>{
+  for(const source of ["transitions/transition_entrance_l.txt","transitions/transition_entrance_r.txt",
+    "transitions/transition_entrance_l_with_white_input.txt","transitions/transition_entrance_r_with_white_input.txt"]){
+    const template=templates.find(t=>t.source===source),policy=compileWhiteCapturePolicy(template);
+    assert.ok(policy.gateBishopOrigins.some(origin=>same(origin,[22,15])));
+    assert.equal(policy.gateBishopOrigins.some(origin=>same(origin,[39,40])),source.includes("_with_white_input"));
+    assert.equal(policy.gateBishopOrigins.some(origin=>same(origin,[43,40])||same(origin,[43,45])),false,"joined wall bishops are not gate actors");
+    assert.equal(gateGuardObligations[source],undefined,"identity metadata does not invent a guard-pawn exception");
+  }
+  const lock=templates.find(t=>t.source==="transitions/bishop_lock.txt");
+  assert.deepEqual(compileWhiteCapturePolicy(lock).gateBishopOrigins,[[5,9]]);
+  assert.deepEqual(authoredGateBishopGroups(lock.source),[[[5,9]]]);
+});
+
+test("the mirrored exit capture chains stop at the first defended gate-bishop capture",()=>{
+  const moves=[[[22,14],[19,11]],[[16,14],[14,12]],[[19,11],[20,11]],[[14,12],[16,14]],
+    [[19,10],[19,11]],[[16,14],[17,13]],[[20,11],[20,10]],[[17,13],[18,12]]];
+  for(const side of ["l","r"]){
+    const transform=([x,y])=>[side==="l"?x:44-x,y],origin=transform([22,14]),f=fixture(`transitions/transition_exit_${side}.txt`,origin);
+    const policy=compileWhiteCapturePolicy({...f.template,stateQueenOrigins:[origin]});
+    for(const [from,to]of moves.map(pair=>pair.map(transform))){
+      const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push(applied.move);if(same(from,f.stateQueen))f.stateQueen=to;
+    }
+    const forbidden={ok:true,from:transform([19,11]),to:transform([18,12]),piece:"pawnsW",captured:"bishopsB"};
+    assert.equal(legalWhiteReleaseMove(f.board,forbidden),true,"ordinary geometry permits the erroneous old capture");
+    assert.equal(chooseWhiteCapture(f.board,f.history.at(-1),policy,{history:f.history,excludedOrigins:[origin]}).ok,false);
+    const checked=checkReleaseMove(f.board,forbidden,{baseline:compileReleaseInvariants(f.template,
+      {gateBishopGroups:gateGuardObligations[f.template.source].bishopGroups}),history:f.history});
+    assert.equal(checked.ok,false);assert.ok(checked.violations.some(v=>v.kind==="defended-gate-bishop-capture"));
+    const reply=chooseWhiteQueenRelease(f.board,{...f,policy,stateQueenOrigin:origin,limits:{maxNodes:64,maxWhiteMoves:48}});
+    assert.ok(!reply.ok||!same(reply.from,forbidden.from)||!same(reply.to,forbidden.to),"the old pawn capture is never played");
+  }
+});
+
+test("a trapped original Black rook gaining one legal move stops release immediately",()=>{
+  const template={source:"test/immobile-rook",width:5,height:5,pieces:[[2,2,"rooksB"],[1,2,"pawnsB"],
+    [3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[0,0,"queensW"]]},
+    board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p])),baseline=compileReleaseInvariants(template);
+  assert.equal(checkReleaseInvariants(board,{baseline}).ok,true);
+  const moved=boardMove(board,[3,2],[3,1]),history=[moved.move];
+  assert.equal(checkReleaseInvariants(moved.board,{baseline,history}).ok,false);
+  const reply=chooseWhiteQueenRelease(moved.board,{template,stateQueen:[0,0],history});
+  assert.equal(reply.ok,false);assert.equal(reply.invariantFailure,true);assert.equal(reply.status,"release-invariant-violation");
+  assert.ok(reply.analysis.violations.some(v=>v.piece==="rooksB"));
+});
+
+test("entrance clearance rejects an old unguarded pawn order and reports its bounded Black-reply coverage",async()=>{
+  const f=fixture("transitions/transition_entrance_l.txt",[22,11]);f.limits={maxNodes:64,maxWhiteMoves:48};
+  const first=chooseWhiteQueenRelease(f.board,f);assert.equal(first.ok,true);
+  const oldTail=[{from:[25,9],to:[25,10],piece:"pawnsW",captured:null},
+    {from:[25,8],to:[25,9],piece:"pawnsW",captured:null},{from:[26,7],to:[25,8],piece:"queensW",captured:null}];
+  const continuation={...first.release,sequence:oldTail,cursor:0,endpoint:oldTail.at(-1)};
+  const moves=[[[22,11],[23,10]],[[22,15],[20,17]],[[23,10],[25,10]],[[20,17],[22,15]],[[25,10],[27,10]],[[22,15],[20,13]]];
+  for(const [index,[from,to]]of moves.entries()){
+    // Retain this legal historical placement without requiring the improved
+    // shortest-first planner to choose its unnecessary third pawn capture.
+    if(index%2===0)assert.equal(legalWhiteReleaseMove(f.board,{from,to,piece:"queensW"}),true);
+    const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push({...applied.move,side:index%2?"B":"W"});if(same(from,f.stateQueen))f.stateQueen=to;
+  }
+  // The tempting pawn push is immediately legal and safe, but it blocks the
+  // queen's recapture after the bishop moves to the previously cleared hole.
+  const blocked=boardMove(f.board,[25,9],[25,10]).board;
+  assert.deepEqual(whiteReleaseSafety(blocked,f).violations,[]);
+  const deviation=boardMove(blocked,[20,13],[23,10]).board;
+  assert.ok(whiteReleaseSafety(deviation,f).violations.some(v=>v.kind==="black-piece-can-reach-entrance"));
+  assert.equal(legalWhiteReleaseMove(deviation,{from:[27,10],to:[23,10],piece:"queensW"}),false);
+  const reply=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(reply.ok,true,reply.reason);
+  assert.deepEqual(reply.from,[27,10]);assert.equal(reply.piece,"queensW");
+  replay(f,{...reply,release:{...reply.release,sequence:reply.release.sequence.slice(reply.release.cursor-1)}});
+  const defended=boardMove(f.board,reply.from,reply.to).board,arrived=boardMove(defended,[20,13],[23,10]).board;
+  assert.equal(legalWhiteReleaseMove(arrived,{from:reply.to,to:[23,10],piece:"queensW"}),true,"the chosen queen move retains its recapture on the entrance hole");
+  const {auditWhiteQueenRelease}=await import("../dist/white-queen-release-audit.js");
+  const row=auditWhiteQueenRelease(f.template,[{id:"guarded-entrance-clearance",stateQueenOrigin:[22,11],setup:[["22,11","queensW"]]}],
+    {maxNodes:4096,maxEdges:256,maxPlies:128,maxPlanNodes:64});
+  assert.equal(row.coverage.failures,0);assert.equal(row.coverage.blackMoves,256);
+  assert.equal(row.coverage.rootRepliesTested,row.coverage.rootRepliesTotal);
+  assert.ok(row.coverage.endpoints>0);assert.equal(row.coverage.searchComplete,false);
+  assert.ok(row.cases.every(item=>["first-non-state-queen-move","external-black-turn-required","unsupported-white-continuation","release-planning-limit","pending-frontier"].includes(item.kind)),
+    "unsupported branches and the unexamined frontier remain explicit; this regression is not a complete proof");
+});
+
+test("clearance choices are invariant under board insertion order on cold caches",()=>{
+  for(const [source,queen]of [["misc/inc_state_middle.txt",[154,17]],
+    ["transitions/transition_entrance_l.txt",[22,11]],["transitions/diagonal_turn_l.txt",[15,15]]]){
+    const initial=fixture(source,queen);if(source.includes("diagonal"))initial.board=boardMove(initial.board,[25,15],[27,13]).board;
+    const answers=[];
+    for(const reversed of [false,true]){
+      // Distinct immutable template objects ensure no exact-position cache can
+      // hide a move-order dependence in the actual candidate generator.
+      const template={...initial.template,pieces:initial.template.pieces.map(piece=>[...piece])};
+      const entries=[...initial.board],board=new Map(reversed?entries.reverse():entries);
+      const reply=chooseWhiteQueenRelease(board,{...initial,template,board,limits:{maxNodes:64,maxWhiteMoves:48}});
+      assert.equal(reply.ok,true,reply.reason);answers.push(reply.release.sequence);
+    }
+    assert.deepEqual(answers[0],answers[1],source);
+  }
+});
+
+test("an entrance evasion which abandons a cleared hole is rejected as unresolved",()=>{
+  const f=fixture("transitions/transition_entrance_l.txt",[22,11]);f.limits={maxNodes:64,maxWhiteMoves:48};
+  let continuation=null;
+  for(const [index,[from,to]]of [[[22,11],[23,10]],[[22,15],[13,24]],[[23,10],[25,10]],[[13,24],[22,15]],
+    [[25,10],[24,9]],[[22,15],[20,13]]].entries()){
+    if(index%2===0){const reply=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(reply.ok,true,reply.reason);
+      assert.deepEqual([reply.from,reply.to],[from,to]);continuation=reply.release;}
+    const applied=boardMove(f.board,from,to);f.board=applied.board;f.history.push(applied.move);if(same(from,f.stateQueen))f.stateQueen=to;
+  }
+  const oldMove={from:[24,9],to:[26,11],piece:"queensW"},escaped=boardMove(f.board,oldMove.from,oldMove.to),
+    arrival=boardMove(escaped.board,[20,13],[23,10]);
+  assert.equal(legalWhiteReleaseMove(f.board,oldMove),true,"the old evasion was geometrically legal");
+  assert.ok(whiteReleaseSafety(arrival.board,{...f,stateQueen:oldMove.to,history:[...f.history,escaped.move,arrival.move]}).violations
+    .some(v=>v.kind==="black-piece-can-reach-entrance"&&same(v.from,[23,10])));
+  const reply=chooseWhiteQueenRelease(f.board,{...f,continuation});assert.equal(reply.ok,false);
+  assert.equal(reply.status,"inconclusive");assert.ok(reply.reason,"the missing safe continuation remains explicit instead of playing the old evasion");
 });

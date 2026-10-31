@@ -216,7 +216,7 @@ test("stationary pawn markers follow original identity through capture, replacem
   game.undo();assert.deepEqual([...game.stationaryPawns],["20,22"]);game.redo();assert.equal(game.stationaryPawns.size,0);
 });
 
-test("HALT arrangement uses its real state queen for the quiet threat, terminal capture and reversible turns",()=>{
+test("HALT king-shift setup is rejected when it gives the original immobile rook a legal move",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
   const primary=templates.find(item=>item.source==="state_caps/halt_state_top.txt");
   const arrangement=localAuditArrangements(templates).arrangements.get(primary.source).find(item=>
@@ -224,10 +224,10 @@ test("HALT arrangement uses its real state queen for the quiet threat, terminal 
   const board=arrangementBoard(primary,arrangement),policy=compileAuditWhitePolicy(primary,board,arrangement.context,arrangement);
   const game=new BlackDeviationSession({template:primary,arrangement,policy}),initial=new Map(game.board);
   assert.equal(game.queens.length,3);
-  const first=game.play([25,18],[25,19]);assert.equal(first.ok,true);assert.equal(first.turn.white.role,"halt-continuation");
-  assert.equal(first.turn.white.captured,null);assert.deepEqual(first.turn.white.to,[25,15]);assert.match(first.message,/HALT continuation/);
-  assert.equal(game.outcome,null);const threat=new Map(game.board);
-  game.undo();assert.deepEqual(game.board,initial);game.redo();assert.deepEqual(game.board,threat);
-  const last=game.play([25,19],[25,18]);assert.equal(last.turn.white.captured,"kingsB");assert.equal(game.outcome.winner,"W");
-  game.undo();assert.equal(game.outcome,null);assert.deepEqual(game.board,threat);game.redo();assert.equal(game.outcome.winner,"W");
+  assert.equal(game.releaseStopped,true);assert.equal(game.setupFailure.analysis.stage,"setup");
+  const violation=game.setupFailure.analysis.violations.find(item=>item.piece==="rooksB");
+  assert.deepEqual(violation.origin,[25,20]);assert.deepEqual(violation.to,[25,19]);
+  assert.equal(game.play([25,18],[25,19]).ok,false);assert.equal(game.cursor,0);
+  assert.equal(game.outcome,null);assert.deepEqual(game.board,initial);
+  game.reset();assert.equal(game.releaseStopped,true);assert.deepEqual(game.board,initial);
 });

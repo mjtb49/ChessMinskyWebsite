@@ -34,6 +34,14 @@ piece-kind and original world-coordinate rule. An available Black-king capture
 takes priority over capture of the last moved Black piece. Captured, blocked
 and excluded actors are skipped, so a lower-ranked available guardian can reply.
 
+Policy version 3 also skips every capture of a defended original gate bishop,
+for every White piece kind. The defense test uses the position after the
+hypothetical capture, so discovered defenders count. Gate identities follow
+their recorded moves. The release, sandbox and live-game checks additionally
+forbid giving any originally immobile Black non-pawn piece even one legal move
+after either side's ply. Later interposition or recapture does not erase a
+violation. These restrictions take precedence over guardian priority.
+
 `compileWhiteCapturePolicy` creates the actor records.
 `whiteCaptureCandidates(policy, target, {board})` finds potential capturers in
 that fixed order. With a board it checks the nearest occupants of the relevant

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
-import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture} from "../dist/white-strategy.js";
+import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {registerQueenBudget} from "../dist/black-deviation-regions.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 
@@ -98,14 +99,35 @@ test("crossing rook's harmless internal retreat is unsupported rather than an in
   assert.equal(game.history.length,1);
 });
 
+const invariantStages=new Set(["setup-invariants","black-response-invariants","white-response-invariants","white-capture-invariants"]);
+const sameSquare=(a,b)=>a?.join()===b?.join();
+function assertRecordedInvariant(check,witness,stage,label){
+  assert.equal(check.ok,false,`${label}: the recorded invariant failure must be reproducible`);
+  assert.equal(witness.status,"failure",`${label}: an invariant violation cannot be called defended or inconclusive`);
+  assert.equal(witness.analysis?.stage,stage,`${label}: the first failing stage must match the saved evidence`);
+  assert.ok(check.violations.some(v=>v.kind===witness.kind),`${label}: the saved outcome kind must match the actual violation`);
+  assert.ok(witness.analysis.violations.length,`${label}: invariant failures need an inspectable actor witness`);
+  for(const recorded of witness.analysis.violations)assert.ok(check.violations.some(actual=>actual.kind===recorded.kind&&actual.piece===recorded.piece
+    &&(!recorded.origin||sameSquare(actual.origin,recorded.origin))&&(!recorded.from||sameSquare(actual.from,recorded.from))
+    &&(!recorded.to||sameSquare(actual.to,recorded.to)||actual.destinations?.some(to=>sameSquare(to,recorded.to)))
+    &&(!recorded.defenders||recorded.defenders.every(defender=>actual.defenders?.some(candidate=>candidate.piece===defender.piece&&sameSquare(candidate.from,defender.from))))),
+    `${label}: the recorded actor, destination and defenders must be present in the full replay check`);
+}
+
 for(const artifact of ["black-deviation-audit.json","black-deviation-deep-audit.json"])
-test(`every saved deviation witness in ${artifact} replays legally in the independent live move engine`,async()=>{
+test(`every saved deviation witness in ${artifact} replays legally and current standard evidence preserves its strict invariants`,async t=>{
   const report=JSON.parse(await readFile(new URL(`../dist/data/${artifact}`,import.meta.url)));
-  let replayed=0;
+  // The archive is historical evidence. Never impose the later capture policy
+  // on it or run a search to replace it. Old standard files remain replayable
+  // while a new collector is running; the explicit marker enables strict replay.
+  const strict=artifact==="black-deviation-audit.json"&&Boolean(report.invariants),baselines=new Map();
+  if(strict){assert.equal(report.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);assert.equal(report.invariants.version,1);
+    for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);}
+  let replayed=0,strictPlies=0,strictFailures=0,rejectedCandidates=0;
   for(const component of report.templates)for(const witness of component.cases) {
     const context=witness.contextId?component.contexts?.find(context=>context.id===witness.contextId):null;
     if(witness.contextId)assert.ok(context,`${component.source}: missing joined boundary context ${witness.contextId}`);
-    const base=new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece]));
+    const original=new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece])),base=new Map(original);
     for(const [key,piece] of witness.setup??[])if(piece===null)base.delete(key);else base.set(key,piece);
     for(const [x,y,piece] of witness.attackers??[])base.set(`${x},${y}`,piece);
     const residentQueens=[...base.values()].filter(piece=>piece==="queensB").length;
@@ -114,8 +136,21 @@ test(`every saved deviation witness in ${artifact} replays legally in the indepe
     const game=new SparseGame({manifest:{bounds:witness.bounds,kings:{white:[],black:[]}},
       staticPieceAt:async(x,y)=>base.get(`${x},${y}`)??null});
     game.turn="B";let deployed=0,stateQueenAt=witness.stateQueenOrigin??null;
-    for(const move of witness.witness) {
+    const strictBoard=strict?new Map(base):null,strictHistory=[];let invariantOptions=null,foundInvariantFailure=false;
+    if(strict){const baselineKey=`${component.source}:${context?.id??"component"}`;
+      if(!baselines.has(baselineKey)){const gateBishopGroups=context?.parts?
+        context.parts.flatMap(part=>authoredGateBishopGroups(part.source).map(group=>group.map(at=>at.map((value,index)=>value+part.offset[index])))):
+        component.gateBishopGroups??authoredGateBishopGroups(component.source);
+        baselines.set(baselineKey,compileReleaseInvariants(component,{initialBoard:original,gateBishopGroups}));}
+      const baseline=baselines.get(baselineKey);invariantOptions={baseline,actorLocations:releaseInvariantActorLocations(strictBoard,{baseline})};
+      const setup=checkReleaseInvariants(strictBoard,invariantOptions);
+      if(!setup.ok){assertRecordedInvariant(setup,witness,"setup-invariants",`${component.source}/${witness.id}`);
+        assert.equal(witness.witness.length,0,"An invalid setup must stop before any probe is played");
+        assert.equal(witness.proposedMove,undefined);foundInvariantFailure=true;strictFailures++;}
+    }
+    for(const [ply,move]of witness.witness.entries()) {
       const label=`${component.source} / ${witness.id} / ${move.side} ${move.from} -> ${move.to}`;
+      if(strict)assert.equal(foundInvariantFailure,false,`${label}: play must stop at its first invariant failure`);
       assert.equal(game.turn,move.side,label);
       if(move.kind==="wait") {
         // Explicit local abstraction, not an asserted legal chess pass.
@@ -125,13 +160,24 @@ test(`every saved deviation witness in ${artifact} replays legally in the indepe
         assert.equal(move.side,"B",label);assert.equal(move.piece,"queensB",label);
         assert.equal(await game.pieceAt(...move.from),null,label);
         game.dynamic.set(move.from.join(","),"queensB");deployed++;
+        if(strict)strictBoard.set(move.from.join(","),"queensB");
         assert.ok(residentQueens+deployed<=queenBudget,label);
       }
       assert.equal(await game.pieceAt(...move.from),move.piece,label);
       assert.equal(await game.pieceAt(...move.to),move.captured??null,label);
+      if(strict&&move.side==="W")assert.equal(checkReleaseMove(strictBoard,move,{...invariantOptions,history:strictHistory}).ok,true,
+        `${label}: an unsafe White candidate must be recorded as rejected, never included among played plies`);
       const stateQueenMoved=stateQueenAt?.join()===move.from.join();
       const result=await game.move(move.from,move.to);
       assert.equal(result.ok,true,`${label}: ${result.message}`);
+      if(strict){strictBoard.delete(move.from.join(","));strictBoard.set(move.to.join(","),move.piece);strictHistory.push(move);strictPlies++;
+        // The producer uses changed-square dependencies. This independent full
+        // actor scan checks that no first release or captured/replaced identity
+        // was missed by that incremental optimization.
+        const after=checkReleaseInvariants(strictBoard,{...invariantOptions,history:strictHistory});
+        if(!after.ok){assertRecordedInvariant(after,witness,move.side==="B"?"black-response-invariants":"white-response-invariants",label);
+          assert.equal(ply,witness.witness.length-1,`${label}: no White wait or later move may hide this first failure`);
+          foundInvariantFailure=true;strictFailures++;}}
       if(move.side==="W"&&!move.captured) {
         assert.equal(component.source,"state_caps/halt_state_top.txt",label);
         assert.equal(move.role,"halt-continuation",label);
@@ -143,6 +189,18 @@ test(`every saved deviation witness in ${artifact} replays legally in the indepe
       if(stateQueenMoved)stateQueenAt=move.to;
       else if(stateQueenAt?.join()===move.to.join())stateQueenAt=null;
     }
+    if(strict&&witness.proposedMovePlayed===false){const proposed=witness.proposedMove,label=`${component.source}/${witness.id}: unplayed White candidate`;
+      assert.equal(foundInvariantFailure,false,`${label}: a candidate cannot follow an earlier actual invariant failure`);
+      assert.ok(proposed);assert.equal(proposed.piece?.endsWith("W"),true);assert.equal(witness.witness.at(-1)?.side,"B");
+      assert.equal(await game.pieceAt(...proposed.from),proposed.piece,label);assert.equal(await game.pieceAt(...proposed.to),proposed.captured??null,label);
+      assert.equal(await game.validatePattern(proposed.piece,proposed.from,proposed.to,proposed.captured??null),true,label);
+      const before=new Map(strictBoard),rejected=checkReleaseMove(strictBoard,proposed,{...invariantOptions,history:strictHistory});
+      const stage=rejected.violations.some(v=>v.kind==="defended-gate-bishop-capture")?"white-capture-invariants":"white-response-invariants";
+      assertRecordedInvariant(rejected,witness,stage,label);assert.deepEqual(strictBoard,before,"Checking a rejected move must leave the replay position unchanged");
+      foundInvariantFailure=true;strictFailures++;rejectedCandidates++;
+    }
+    if(strict)assert.equal(foundInvariantFailure,invariantStages.has(witness.analysis?.stage),
+      `${component.source}/${witness.id}: saved invariant failures must match the first actual or rejected-candidate violation`);
     if(witness.survivor)assert.ok((await game.pieceAt(...witness.survivor))?.endsWith("B"),witness.id);
     if(witness.kind==="pawn-bottom-escape"){
       assert.equal(witness.survivor[1],witness.bottomRow,witness.id);
@@ -155,6 +213,8 @@ test(`every saved deviation witness in ${artifact} replays legally in the indepe
     replayed++;
   }
   assert.ok(replayed>0,"The report must contain actual inspectable witness sequences");
+  t.diagnostic(strict?`Strict replay: ${strictPlies} actual plies, ${strictFailures} matched invariant failures, ${rejectedCandidates} unplayed rejected candidates.`:
+    "Historical legality replay only; this artifact has no current-standard strict invariant marker.");
   if(artifact.includes("deep")){
     assert.equal(report.templates.length,4);
     const seeded=report.templates.flatMap(t=>t.coverage.arrangementCoverage.filter(a=>a.seedBlackTurns>0));

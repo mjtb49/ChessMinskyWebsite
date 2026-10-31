@@ -3,7 +3,7 @@
 // state-queen stops. Metadata is bundled here so browser and CLI agree even when
 // exported templates omit flags. Queen reachability is geometric, not a claim
 // that a queen survives Black's replies or wins after capturing a guarded piece.
-export const BLACK_DEVIATION_REGION_VERSION=2;
+export const BLACK_DEVIATION_REGION_VERSION=3;
 export const authoredDeviationGeometry=Object.fromEntries([
   ["state_caps/inc_state_top.txt",{"size":[220,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[154,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[154,0,0,-1,"pathExit"]],"seeds":[[110,40],[92,40],[66,14],[154,40],[136,40],[136,25],[150,25],[154,21],[22,25],[8,25],[8,40],[22,40]]}],
   ["state_caps/jzdec_state_top.txt",{"size":[352,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[286,0,0,1,"pathEntrance"],[198,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[286,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[198,0,0,-1,"pathExit"]],"seeds":[[198,40],[184,40],[184,25],[198,25],[286,25],[272,25],[272,40],[286,40],[110,40],[92,40],[66,14],[22,25],[8,25],[8,40],[22,40]]}],
@@ -17,10 +17,10 @@ export const authoredDeviationGeometry=Object.fromEntries([
   ["state_caps/jzdec_state_bottom.txt",{"size":[352,77],"ports":[[52,76,0,-1,"pathEntrance"],[140,76,0,-1,"pathEntrance"],[184,76,0,-1,"pathEntrance"],[8,76,0,1,"pathExit"],[96,76,0,1,"pathExit"],[272,76,0,1,"pathExit"]],"seeds":[[184,64],[202,64],[202,48],[220,48],[220,32],[238,32],[238,16],[256,16],[272,32],[140,16],[122,16],[96,42],[52,16],[34,16],[8,42]]}],
   ["state_caps/black_input_state_bottom.txt",{"size":[176,63],"ports":[[96,62,0,-1,"pathEntrance"],[8,62,0,1,"pathExit"]],"seeds":[[96,50],[78,50],[78,34],[60,34],[60,16],[42,16],[8,50]]}],
   ["state_caps/halt_state_bottom.txt",{"size":[88,10],"ports":[],"seeds":[]}],
-  ["transitions/transition_entrance_r.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,56,1,1,"pathExit"]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
-  ["transitions/transition_entrance_l.txt",{"size":[32,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
-  ["transitions/transition_entrance_r_with_white_input.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,42,1,0,"pathExit"],[43,56,1,1,"pathExit"]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
-  ["transitions/transition_entrance_l_with_white_input.txt",{"size":[44,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"],[43,42,1,0,"pathExit"]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_r.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,56,1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_l.txt",{"size":[32,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_r_with_white_input.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,42,1,0,"pathExit"],[43,56,1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_l_with_white_input.txt",{"size":[44,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"],[43,42,1,0,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
   ["transitions/transition_exit.txt",{"size":[44,30],"ports":[[43,26,-1,-1,"pathEntrance"],[0,27,1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[13,14],[22,14],[31,14]],"center":[[22,5]]}],
   ["transitions/transition_exit_r.txt",{"size":[44,29],"ports":[[43,26,-1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[31,14],[22,14]],"center":[[22,5]]}],
   ["transitions/transition_exit_l.txt",{"size":[24,30],"ports":[[0,27,1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[13,14],[22,14]],"center":[[22,5]]}],
@@ -128,6 +128,8 @@ export function regionRuns(squares) {
  * External vertical ports define semi-infinite entry rays, ending at the first
  * White piece encountered inside the component, including that endpoint. Pipes
  * joining gates within a component are interior, not additional entry rays.
+ * Transition entrances have an authored cutoff below their internal Q1 square;
+ * their vertical gate passage is not an extension of the external pipe.
  * The JZ/register and Black-input interfaces have authored finite thresholds;
  * geometric reach beyond their outward side is explicitly exterior.
  */
@@ -149,6 +151,13 @@ export function deviationRegions(template,queenStops=[]) {
     while(inBounds([x,end],bounds)&&!whiteBlocked([x,end]))end+=inward;
     // A pipe without a White cap continues through the full local rectangle.
     if(!inBounds([x,end],bounds))end-=inward;
+    // Manuscript Fig. 22 (PDF p. 48), transition-entrance analysis: Q1
+    // (22,11) is inside the gate and is intentionally attacked by B-alpha
+    // (20,13); B-beta (22,15) is the bishop's trapped original/return square.
+    // Only these four authored templates stop the incoming pipe at (22,10),
+    // before Q1, instead of extending it through the gate to the White cap.
+    const cap=authored?.entryRayCaps?.find(([file,,direction])=>file===x&&direction===-inward);
+    if(cap&&(cap[1]-end)*inward<0)end=cap[1];
     const ray={x,y:end,direction:-inward};
     if(!entryRays.some(r=>r.x===x&&r.y===end&&r.direction===ray.direction))entryRays.push(ray);
   }
@@ -231,7 +240,7 @@ export function deviationRegions(template,queenStops=[]) {
   return {version:BLACK_DEVIATION_REGION_VERSION,source,bounds,entryRays,specialEntrances,ports:ports.map(p=>[...p]),seeds,
     interior,corridors,transit,exterior,uncertain,uncertainties,complete:uncertainties.length===0,
     method:"authored-state-queen-reachability",
-    definition:"Queen-only geometric reachability with fixed White walls and capturable Black pieces, cut off from open exterior and authored interface thresholds. External vertical entry rays end at the first White piece inclusive; internal gate connectors are interior. Capture safety and an eventual winning strategy are separate obligations.",
+    definition:"Queen-only geometric reachability with fixed White walls and capturable Black pieces, cut off from open exterior and authored interface thresholds. External vertical entry rays end at the first White piece inclusive, except the four transition entrances whose incoming pipe ends immediately before the internal Q1 gate square. Internal gate connectors are interior. Capture safety and an eventual winning strategy are separate obligations.",
     runs:{interior:regionRuns(interior),corridors:regionRuns(corridors),transit:regionRuns(transit),uncertain:regionRuns(uncertain)}};
 }
 

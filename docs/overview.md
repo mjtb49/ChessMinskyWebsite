@@ -159,10 +159,14 @@ The earlier full-suite run on 2026-10-30 passed **772 tests** with
 passed **8 report-generator tests** and the saved-data rendering check without
 rerunning any probe search.
 
-The queen-release and naming update on **2026-10-31** passes **864 tests** with the same
-`npm test -- --test-concurrency=2` command, full generator verification, and the
-standard deviation audit reproducibility check. Its separate release report
-and remaining limits are summarized in [the release evidence snapshot](white-queen-release-results.md).
+The stricter queen-release update on **2026-10-31** passes **952 tests** with
+`npm test -- --test-concurrency=2`, full generator verification and the 56 saved
+assembled-boundary checks. Current deviation searches check original Black
+immobility after every ply and reject White captures of defended gate bishops.
+Passing implementation tests include correct detection of construction
+failures; they do not certify that every continuation is safe. Current counts
+and remaining limits appear in [the release evidence snapshot](white-queen-release-results.md)
+and [standard review results](black-deviation-results.md).
 
 The release audit schedules both deep continuations and shallow pending replies,
 with exact per-phase immediate-reply counts. Its queue reconstructs positions
@@ -171,6 +175,15 @@ representative examples with their full outcome counts, distinguishes actual
 tested endpoints from unresolved continuations and pending positions, and labels
 previews of untested Black replies explicitly. This offline work does not change
 the main game's planning budgets or load audit reports into the game.
+
+The live strategy checks the original sparse-board identities and only the
+neighborhoods affected by each move. Manual Black moves also trigger a read-only
+construction-rule diagnostic when automatic White replies are off. Undo restores
+the previous diagnostic state. The HALT king shuffle currently violates the
+stronger rook-immobility rule and is shown as a failure; it has no exception.
+The earlier exit bishop-block repair is withdrawn because its prefix had already
+captured a defended gate bishop. The archived extended crossing evidence predates
+these stricter rules and remains explicitly historical, without a rerun.
 
 `npm run verify:full` passes the regenerated Python-reference hashes and all large
 position counts. See [the generated findings](black-deviation-results.md) for the
@@ -205,7 +218,7 @@ with an explanation. When no local capture is required, White also checks a
 state-queen release candidate, prioritizing an unguarded gate bishop, or follows
 a legal recorded White move. Release playback stops exactly at the first move
 by a non-state White queen. Planning runs in a worker loaded on demand; the main
-viewer never loads the combinatorial audit. The separate [Black deviation audit viewer](../dist/black-deviation-review.html)
+viewer never loads the combinatorial audit. The separate [Black deviation review](../dist/black-deviation-review.html)
 shows component tests, their coverage and assumptions, and replayable failures.
 Its **Browse tested scenarios** panel computes pages of individual probes on
 demand. An audit selector loads the standard inventory or the extended

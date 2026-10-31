@@ -108,3 +108,15 @@ test("outcome summaries account for every probe and reject inconsistent saved co
   report.templates[0].coverage.outcomesByKind["queen-entry-continues"]++;
   assert.throws(()=>blackDeviationMarkdown(report,assembled),/do not account for every Black-move probe/);
 });
+
+test("strict reports distinguish unplayed invalid setups from probe outcomes",()=>{
+  const {report,assembled}=fixture();report.invariants={originalBlackImmobility:true};report.whitePolicyVersion=3;
+  report.summary.setupFailures=1;report.summary.setupFailuresByKind={"initially-immobile-black-piece-mobile":1};
+  report.templates[0].coverage.outcomesByKind={"pawn-bottom-escape":2,"queen-entry-continues":1232};
+  const markdown=blackDeviationMarkdown(report,assembled);
+  assert.match(markdown,/1 invalid initial arrangements/);
+  assert.match(markdown,/setup records contain no played move/);
+  assert.match(markdown,/Even one newly available move is a failure/);
+  assert.match(markdown,/No HALT exception is granted/);
+  assert.match(markdown,/\*\*Total\*\* \| \*\*1,234\*\*/);
+});

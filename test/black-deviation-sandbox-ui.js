@@ -206,6 +206,40 @@ test("sandbox presents a non-state queen endpoint and allows Undo to resume anot
   assert.equal(f.element("sandbox-turn").textContent,"Black to move");
 });
 
+test("an unsafe guardian continuation is displayed as stopped, without a sandbox pass or game outcome",async t=>{
+  const f=fixture({loadComponent:async()=>{
+    const data=component(),template={...data.template,pieces:[[7,7,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
+  },loadRelease:async()=>({ok:false,status:"unsafe-guardian-capture",reason:"The capture exposes a rook to the entrance ray."})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  assert.equal((await f.ui.play([7,7],[7,6])).ok,true);
+  assert.equal(f.element("sandbox-turn").textContent,"White stopped");assert.equal(f.element("sandbox-move").disabled,true);
+  assert.match(f.element("sandbox-release-status").textContent,/Stopped:.*entrance ray/);
+  assert.match(f.element("sandbox-release-status").textContent,/No win or loss is inferred/);
+  const label=f.element("sandbox-history").children[0].children[0].children[0].textContent;
+  assert.match(label,/White stopped/);assert.doesNotMatch(label,/passes/);assert.equal(f.ui.session.outcome,null);
+  assert.equal(f.ui.play([7,6],[7,5]).ok,false);assert.equal(f.ui.session.cursor,1);
+  f.element("sandbox-undo").onclick();assert.equal(f.element("sandbox-move").disabled,false);
+  f.element("sandbox-redo").onclick();assert.equal(f.element("sandbox-turn").textContent,"White stopped");
+  assert.equal(f.element("sandbox-move").disabled,true);
+});
+
+test("an edited setup that unlocks an original Black rook remains visible and stops play even with release probing off",async t=>{
+  const f=fixture({loadComponent:async()=>{
+    const data=component(),template={...data.template,pieces:[[3,3,"rooksB"],[2,3,"pawnsB"],[4,3,"pawnsB"],[3,2,"pawnsB"],[3,4,"pawnsB"],[7,7,"pawnsB"]]};
+    return {...data,template,arrangement:{...data.arrangement,setup:[["3,2",null]]},policy:compileWhiteCapturePolicy(template)};
+  }});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.ui.session.stateQueenOrigin,null);assert.equal(f.ui.session.board.get("3,3"),"rooksB");
+  assert.equal(f.element("sandbox-turn").textContent,"Invalid setup");assert.equal(f.element("sandbox-move").disabled,true);
+  assert.match(f.element("sandbox-release-status").textContent,/Invalid setup:.*originally immobile Black rook/);
+  assert.equal(f.ui.play([7,7],[7,6]).ok,false);assert.equal(f.ui.session.history.length,0);
+  f.element("sandbox-reset").onclick();assert.equal(f.element("sandbox-turn").textContent,"Invalid setup");
+  assert.match(f.element("sandbox-status").textContent,/Invalid setup/);
+  assert.equal(f.ui.session.outcome,null);assert.equal(f.element("sandbox-move").disabled,true);
+});
+
 test("a late release calculation cannot write into a newly selected arrangement",async t=>{
   const pending=deferred();
   const f=fixture({loadComponent:async(source,id)=>{

@@ -48,7 +48,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   }
   function placeStateQueen(to) {
     if(busy||!session)return;stopReplay();
-    const result=session.configureStateQueen(to,{restart:true});selected=null;say(result.message,!result.ok);
+    const result=session.configureStateQueen(to,{restart:true});selected=null;say(result.message,!result.ok||session.releaseStopped);
     if(result.ok&&to)focus(to);refresh();return result;
   }
   function cancelConfigurationPage(clear=false) {
@@ -154,7 +154,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-component").disabled=!inventory.length;$("sandbox-arrangement").disabled=!inventory.length;
     $("sandbox-undo").disabled=!ready || !session.canUndo;$("sandbox-redo").disabled=!ready || !session.canRedo;
     $("sandbox-reset").disabled=!ready;$("sandbox-replay").disabled=!ready || !session.turns.length;$("sandbox-start").disabled=!ready || !session.cursor;
-    $("sandbox-move").disabled=!ready || $("sandbox-setup").checked || Boolean(session?.outcome)||Boolean(session?.releaseComplete);
+    $("sandbox-move").disabled=!ready || $("sandbox-setup").checked || Boolean(session?.outcome)||Boolean(session?.releaseComplete)||Boolean(session?.releaseStopped);
     $("sandbox-state-queen").disabled=!ready;$("sandbox-state-queen-place").disabled=!ready;
     $("sandbox-state-queen-form").hidden=!$("sandbox-state-queen").checked;
     $("sandbox-state-queen-locate").hidden=!session?.stateQueenPosition;
@@ -171,12 +171,13 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-setup").disabled=!ready || !session.queens.some(queen=>!queen.resident);
     $("sandbox-setup-form").hidden=!$("sandbox-setup").checked;
     $("sandbox-legend").hidden=!$("sandbox-regions").checked || !metadata?.regions;
-    $("sandbox-turn").textContent=busy?"Preparing experiment":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:session?.releaseComplete?"Queen endpoint":$("sandbox-setup").checked?"Exterior setup":"Black to move";
+    $("sandbox-turn").textContent=busy?"Preparing experiment":session?.setupFailure?"Invalid setup":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:session?.releaseComplete?"Queen endpoint":session?.releaseStopped?"White stopped":$("sandbox-setup").checked?"Exterior setup":"Black to move";
     if(!session){draw();return;}
     const release=session.releaseStatus;
     $("sandbox-release-status").textContent=session.releaseComplete?"Endpoint reached: the first non-state White queen has moved. Undo to inspect another Black response; further play is deferred.":
+      session.releaseStopped?`${session.setupFailure?"Invalid setup":"Stopped"}: ${release?.reason??"The prescribed White capture is unsafe."} Undo, Reset or select another setup. No win or loss is inferred.`:
       session.stateQueenOrigin?release?`${release.status??"Bounded local result"}: ${release.reason??session.turns[session.cursor-1]?.white?.reason??"Inspect the White response in the history."}`:
-        "State queen probing is active. Local captures take priority, then release and authored continuation checks run in the background worker.":
+        "State queen probing is active. During a release, the planner checks undefended gate bishops and safe newly freed wall-queen moves before further non-queen captures. Queen captures and captures of Black’s king keep priority.":
       $("sandbox-state-queen").checked?"Choose an empty interior square or a recorded local stop, then restart with the queen there.":"State queen probing is off. White uses the existing local capture policy.";
     $("sandbox-release-line").replaceChildren(...(release?.sequence??[]).map((move,index)=>make("li",`${index<(release.cursor??0)?"Played":"Planned"}: ${moveText(move)}`)));
     $("sandbox-relocation").hidden=!session.queens.length;
@@ -192,13 +193,13 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-history-count").textContent=`${session.cursor} / ${session.turns.length} turns`;
     $("sandbox-history").replaceChildren(...(session.turns.length?session.turns.map((turn,index)=>{
       const li=make("li"),button=make("button",`${turn.kind==="relocation"?"Relocate":"Black"} ${moveText(turn.black)}`);button.type="button";
-      button.append(make("span",turn.kind==="relocation"?"Setup relocation · White did not move":turn.outcome?turn.outcome.reason:turn.white?.from?`White ${moveText(turn.white)}`:"White passes · sandbox convention"));
+      button.append(make("span",turn.kind==="relocation"?"Setup relocation · White did not move":turn.outcome?turn.outcome.reason:turn.white?.from?`White ${moveText(turn.white)}`:turn.white?.kind==="stopped"?`White stopped · ${turn.white.reason}`:"White passes · sandbox convention"));
       if(turn.releaseComplete)button.append(make("span","First non-state White queen move · endpoint reached"));
       else if(turn.white?.release)button.append(make("span",`${turn.white.release.status??"Release continuation"} · ${turn.white.reason??""}`));
       button.setAttribute("aria-current",session.cursor===index+1?"step":"false");button.onclick=()=>seek(index+1);li.append(button);return li;
     }):[make("li","No moves yet. Select a Black piece to begin.")]));draw();
   }
-  function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);selected=null;refresh();local();say(cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
+  function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);selected=null;refresh();local();say(session.releaseStopped?"White is stopped at this position. Undo or Reset to explore another branch.":cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
   function play(from,to) {
     stopReplay();if(busy || !session || $("sandbox-setup").checked)return {ok:false};
     const context=session.queenReleaseRequest(from,to);
@@ -215,14 +216,14 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     return finish();
     function finish(releaseReply) {
     try {
-      const result=session.play(from,to,{releaseReply});say(result.message,!result.ok);
+      const result=session.play(from,to,{releaseReply});say(result.message,!result.ok||session.releaseStopped);
       if(result.ok)selected=null;refresh();return result;
     } catch(error){say(error.message,true);refresh();return {ok:false,message:error.message};}
     }
   }
   function place(to) {
     if(busy || !session || !$("sandbox-setup").checked)return;
-    const result=session.placeQueen($("sandbox-setup-queen").value,to);say(result.message,!result.ok);
+    const result=session.placeQueen($("sandbox-setup-queen").value,to);say(result.message,!result.ok||session.releaseStopped);
     if(result.ok){activeQueen=$("sandbox-setup-queen").value;selected=[...to];selectedFields(to);setupFields();refresh();}
   }
   function click(at) {
@@ -255,7 +256,9 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
       $("sandbox-scope").textContent=`${data.template.pieces.length.toLocaleString()} component pieces${data.arrangement.context?`, ${session.componentBoard.size.toLocaleString()} in the joined fixture`:""} · ${data.arrangement.label}`;
       $("sandbox-context").textContent=[...(data.context?.notes??[]),...(data.arrangement.assumptions??[]),...(data.arrangement.context?.assumptions??[])].filter((text,index,all)=>all.indexOf(text)===index).join(" ");
       $("sandbox-regions-note").textContent=[data.regions?.definition??data.regions?.caveat??"The region overlay is a geometric aid, not a proof of global reachability or of a winning strategy.",...(data.regions?.uncertainties??[])].join(" ");
-      refresh();if(session.stateQueenPosition)focus(session.stateQueenPosition);else local();say("Ready. Play any legal Black move; White plays its prescribed response or an explicit sandbox pass.");
+      refresh();if(session.stateQueenPosition)focus(session.stateQueenPosition);else local();
+      say(session.setupFailure?`Invalid setup: ${session.setupFailure.reason} Select another arrangement or inspect the rejected configuration.`:
+        "Ready. Play any legal Black move; White plays its prescribed response or an explicit sandbox pass.",Boolean(session.setupFailure));
     } catch(error){if(ticket!==request || disposed)return;busy=false;say(`Could not prepare the component: ${error.message}`,true);refresh();}
   }
   function componentChanged() {
@@ -263,7 +266,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     options($("sandbox-arrangement"),(entry?.arrangements??[]).map(item=>[item.label,item.id]));return chooseComponent();
   }
   $("sandbox-component").onchange=componentChanged;$("sandbox-arrangement").onchange=chooseComponent;
-  $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;selected=null;if($("sandbox-setup").checked){session.reset();setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");refresh();};
+  $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;selected=null;if($("sandbox-setup").checked){session.reset();setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");
+    if(session.setupFailure)say(`Invalid setup: ${session.setupFailure.reason} Select another setup to play.`,true);refresh();};
   $("sandbox-setup-queen").onchange=()=>{activeQueen=$("sandbox-setup-queen").value;setupFields();focus(session?.queenPosition(activeQueen));refresh();};
   const numbers=ids=>ids.map(id=>$(id).value.trim()===""?NaN:Number($(id).value));
   $("sandbox-state-queen").onchange=()=>{
@@ -289,7 +293,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   $("sandbox-move-form").onsubmit=event=>{event.preventDefault();play(numbers(["sandbox-from-x","sandbox-from-y"]),numbers(["sandbox-to-x","sandbox-to-y"]));};
   $("sandbox-undo").onclick=()=>{if(session?.canUndo)seek(session.cursor-1);};$("sandbox-redo").onclick=()=>{if(session?.canRedo)seek(session.cursor+1);};
   $("sandbox-start").onclick=()=>seek(0);
-  $("sandbox-reset").onclick=()=>{stopReplay();if(!session)return;session.reset();selected=null;refresh();say("Experiment reset to this arrangement and its chosen exterior setup.");};
+  $("sandbox-reset").onclick=()=>{stopReplay();if(!session)return;session.reset();selected=null;refresh();say(session.setupFailure?
+    `Invalid setup: ${session.setupFailure.reason} Select another setup to play.`:"Experiment reset to this arrangement and its chosen exterior setup.",Boolean(session.setupFailure));};
   $("sandbox-replay").onclick=()=>{
     if(replaying){stopReplay();return;}if(!session?.turns.length || busy)return;
     session.seek(0);selected=null;replaying=true;$("sandbox-replay").textContent="Pause replay";

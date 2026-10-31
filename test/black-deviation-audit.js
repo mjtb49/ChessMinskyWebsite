@@ -3,12 +3,24 @@ import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {auditBlackDeviation,outsideQueenProbes,localAuditArrangements,horizontalDeviationContexts,compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
-import {packDeviationCheckpoint,unpackDeviationCheckpoint} from "../tools/compile-black-deviation-audit.js";
+import {packDeviationCheckpoint,unpackDeviationCheckpoint,mergeArrangementAudits} from "../tools/compile-black-deviation-audit.js";
 
 const initial=[{id:"initial",label:"Initial",setup:[]}];
 const fixture=(pieces,width=5,height=5,source="Synthetic chamber")=>({id:0,source,width,height,pieces});
 const small={maxQueens:0,maxPlies:16,maxNodes:100,maxEdges:1000,maxFrontier:1000,maxCases:20};
 const blackMoves=entry=>entry.witness.filter(m=>m.side==="B");
+
+test("standard audit tests legal Black blocker moves and reports mobility before any White recapture",()=>{
+  const t=fixture([[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[6,6,"queensW"]],8,8);
+  const report=auditBlackDeviation(t,initial,{...small,maxNodes:0,maxEdges:0,probeLimit:100});
+  const released=report.probes.find(p=>p.witness[0].from.join()==="3,2"&&p.witness[0].to.join()==="3,1");
+  assert.ok(released);assert.equal(released.status,"failure");assert.equal(released.kind,"initially-immobile-black-piece-mobile");assert.equal(released.witness.length,1);
+  assert.equal(report.coverage.initialLocalMovesTested,report.coverage.initialLocalMoves,"forbidden releases are tested Black moves, not removed from the move list");
+  const invalid=auditBlackDeviation(t,[{id:"invalid",setup:[["3,2",null]]}],small);
+  assert.equal(invalid.coverage.setupFailures,1);assert.equal(invalid.coverage.blackMoves,0);assert.equal(invalid.cases[0].witness.length,0);
+  assert.deepEqual(invalid.coverage.outcomesByKind,{});assert.equal(invalid.coverage.setupFailuresByKind[invalid.cases[0].kind],1,"unplayed setup failures are not counted as Black probes");
+  const merged=mergeArrangementAudits([invalid,invalid],small);assert.equal(merged.coverage.setupFailures,2);assert.equal(merged.coverage.setupFailuresByKind[invalid.cases[0].kind],2);assert.deepEqual(merged.coverage.outcomesByKind,{});
+});
 
 test("outside ray representatives cover capture endpoints and merge equivalent local destinations",()=>{
   const result=outsideQueenProbes(new Map([["1,1","pawnsW"],["2,1","pawnsB"]]),{minX:0,minY:0,maxX:2,maxY:2});
@@ -106,6 +118,8 @@ test("joined WHITE corridors block every spurious seam-bishop opening and preser
       const policy=compileAuditWhitePolicy(template,new Map(context.pieces.map(([x,y,p])=>[`${x},${y}`,p])),context);
       const entrance=context.parts.find(p=>p.source.includes("entrance_")),guard=[entrance.offset[0]+23,entrance.offset[1]+12];
       assert.equal(policy.actors.find(a=>a.origin.join()===guard.join()).enabled,false);
+      const exit=context.parts.find(p=>p.source.includes("transition_exit_"));
+      assert.ok(policy.gateBishopOrigins.some(p=>p.join()===`${exit.offset[0]+28},${exit.offset[1]+14}`),"the adjoining exit gate keeps its translated Black bishop identity");
       assert.ok(report.coverage.initialLocalMoves>0,"Neighboring mobile bishops remain active rather than frozen");
     }
   }
@@ -130,7 +144,7 @@ test("every JZ local phase includes either critical pawn absent and both absent"
   }
 });
 
-test("HALT retains the arrived state queen, follows Qn16, and closes every legal local continuation",async()=>{
+test("HALT retains its state queen but reports the original rook released by king departure without an exception",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const template=templates.find(t=>t.source==="state_caps/halt_state_top.txt"),inventory=localAuditArrangements(templates);
   const arrangements=inventory.arrangements.get(template.source);
@@ -146,11 +160,12 @@ test("HALT retains the arrived state queen, follows Qn16, and closes every legal
     }
   }
   const report=auditBlackDeviation(template,arrangements,{...small,maxQueens:0,probeLimit:100},inventory.queenStops.get(template.source));
-  assert.equal(report.coverage.failures,0);assert.equal(report.coverage.searchComplete,true);
+  assert.equal(report.coverage.setupFailures,3);assert.ok(report.coverage.failures>report.coverage.setupFailures);assert.equal(report.coverage.searchComplete,true);
   assert.equal(report.coverage.registerQueenBudget,0);
-  assert.ok(report.coverage.whiteQuietReplies>0);
-  assert.ok(report.probes.some(p=>p.witness.some(m=>m.role==="halt-continuation")));
-  assert.ok(report.probes.some(p=>p.terminal&&p.winner==="W"));
+  const departure=report.probes.find(p=>p.witness.length===1&&p.witness[0].piece==="kingsB");assert.ok(departure);
+  assert.equal(departure.analysis.stage,"black-response-invariants");assert.ok(departure.analysis.violations.some(v=>v.origin.join()==="25,20"&&v.to.join()==="25,19"));
+  assert.ok(report.cases.some(p=>p.analysis?.stage==="setup-invariants"&&p.witness.length===0));
+  const rejected=report.probes.find(p=>p.proposedMovePlayed===false);assert.ok(rejected);assert.equal(rejected.witness.at(-1).side,"B");
   const stressed=auditBlackDeviation(template,arrangements,{...small,maxQueens:3,maxNodes:0,maxEdges:0},inventory.queenStops.get(template.source));
   assert.equal(stressed.coverage.registerQueenBudget,3);assert.ok(stressed.coverage.initialCandidates>0);
   assert.equal(stressed.coverage.initialExhaustive,true);

@@ -5,6 +5,7 @@ import {isDeviationComponent,registerQueenBudget,deviationContext,deviationRegio
 import {componentLineBindings} from "../dist/component-lines.js";
 import {instructionLines} from "../dist/instruction-lines.js";
 import {finiteMoves,boardMove} from "../dist/finite-review-board.js";
+import {whiteReleaseSafety} from "../dist/white-queen-release.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
 const bySource=new Map(templates.map(t=>[t.source,t]));
@@ -110,6 +111,40 @@ test("external vertical entry rays include their first White cap and stop there"
   for(const [source,point]of [["state_caps/inc_state_top.txt",[136,30]],["state_blocks/black_input_gate.txt",[27,65]],
     ["state_blocks/jz.txt",[48,60]],["transitions/fifty_move_rule_gate.txt",[22,20]]])
     assert.equal(classifyDeviationSquare(regions.get(source),point),"interior",`${source}: internal connector remains interior`);
+});
+
+test("the transition entrance pipe ends before its internal queen arrival and trapped bishop endpoints",()=>{
+  const sources=["transitions/transition_entrance_r.txt","transitions/transition_entrance_l.txt",
+    "transitions/transition_entrance_r_with_white_input.txt","transitions/transition_entrance_l_with_white_input.txt"];
+  for(const source of sources) {
+    const template=bySource.get(source),r=regions.get(source);
+    assert.deepEqual(r.entryRays,[{x:22,y:10,direction:-1}],source);
+    for(const y of [-100,0,9,10])assert.equal(classifyDeviationSquare(r,[22,y]),"entry",`${source}: incoming pipe ${y}`);
+    for(const at of [[22,11],[22,15],[20,13],[22,25]])assert.equal(classifyDeviationSquare(r,at),"interior",`${source}: internal gate square ${at}`);
+    assert.equal(classifyDeviationSquare(r,[22,35]),"entry","The outgoing diagonal keeps its separately authored corridor");
+    const board=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+    board.delete("22,15");board.set("20,13","bishopsB");board.set("22,11","queensW");
+    const before=whiteReleaseSafety(board,{template,stateQueen:[22,11],regions:r});
+    assert.ok(before.violations.some(v=>v.kind==="state-queen-capturable"&&v.from.join()==="20,13"&&v.to.join()==="22,11"),
+      "The manuscript's intentional attack on Q1 must still force the state queen to move");
+    for(const to of [[22,35],...(source.includes("white_input")?[[22,25]]:[])]) {
+      const after=boardMove(board,[22,11],to).board;
+      const gateViolations=position=>whiteReleaseSafety(position,{template,stateQueen:to,regions:r}).violations.filter(v=>
+        v.kind==="state-queen-capturable"||["20,13","22,15"].includes(v.from.join()));
+      // The WHITE variant's cut horizontal corridor independently needs its
+      // neighboring pieces. This check certifies only the actual gate actors.
+      assert.deepEqual(gateViolations(after),[],`${source}: authored forward move ${to}`);
+      for(const target of finiteMoves([20,13],"bishopsB",after,r.bounds,true))
+        assert.equal(classifyDeviationSquare(r,target.split(",").map(Number)),"interior",`${source}: alpha remains confined at ${target}`);
+      const restored=boardMove(after,[20,13],[22,15]).board;
+      assert.deepEqual(gateViolations(restored),[],`${source}: beta closes the internal gate`);
+      // A changed board really threatening the incoming pipe must still fail.
+      const escape=new Map(after);escape.set("23,9","bishopsB");
+      assert.ok(whiteReleaseSafety(escape,{template,stateQueen:to,regions:r}).violations.some(v=>
+        v.kind==="black-piece-can-reach-entrance"&&v.from.join()==="23,9"&&v.to.join()==="22,10"),
+        `${source}: the real external entrance remains strictly protected`);
+    }
+  }
 });
 
 test("capturing a Black boundary piece cannot flood through exterior and re-enter a second chamber",()=>{

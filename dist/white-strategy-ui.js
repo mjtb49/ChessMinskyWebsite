@@ -16,6 +16,13 @@ export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlay
     status.textContent=message;
     status.classList.toggle("strategy-error",error);
   };
+  const invariantMessage=result=>`Construction rule violation: ${result.reason??result.message??"An original Black piece was released or a defended gate bishop was captured."}`;
+  function strategyFor(game) {
+    let strategy=strategies.get(game.store);
+    if(!strategy){strategy=createStrategy(game.store);strategies.set(game.store,strategy);}
+    if(recentStrategy&&recentStore!==game.store)recentStrategy.dispose?.();
+    recentStrategy=strategy;recentStore=game.store;return strategy;
+  }
   function cancel() {
     const pending=active!==null;
     request++;
@@ -44,15 +51,12 @@ export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlay
     const report=(...args)=>{reported=true;say(...args);};
     reply.disabled=true;pause();say("Checking White's capture, queen release and recorded continuation…");render();
     try {
-      let strategy=strategies.get(game.store);
-      if(!strategy){strategy=createStrategy(game.store);strategies.set(game.store,strategy);}
-      if(recentStrategy&&recentStore!==game.store)recentStrategy.dispose?.();
-      recentStrategy=strategy;recentStore=game.store;
+      const strategy=strategyFor(game);
       const proposal=await strategy.propose(game,{isCurrent:current,playback:getPlayback()});
       if(!ready())return;
       if(!proposal?.ok) {
-        report(proposal?.endpoint ? proposal.reason : proposal?.deferred ? proposal.reason ?? "No immediate White response is needed; respond when the state queen arrives."
-          : `No supported White response: ${proposal?.reason ?? "No local policy applies."}`);
+        report(proposal?.invariantFailure?invariantMessage(proposal):proposal?.endpoint ? proposal.reason : proposal?.deferred ? proposal.reason ?? "No immediate White response is needed; respond when the state queen arrives."
+          : `No supported White response: ${proposal?.reason ?? "No local policy applies."}`,Boolean(proposal?.invariantFailure));
         return;
       }
       const haltQuiet=proposal.role==="halt-continuation"&&proposal.piece==="queensW"&&proposal.captured===null;
@@ -65,7 +69,7 @@ export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlay
       if(result.cancelled){if(current())attemptedTurns.delete(last);return;}
       if(result.ok ? appliedHere() : current())
         report(result.ok ? proposal.endpoint?"White moved the first non-state queen. Endpoint reached; further play is deferred."
-          :haltQuiet?"White played the prescribed HALT continuation.":result.message : `White response stopped: ${result.message}`,!result.ok);
+          :haltQuiet?"White played the prescribed HALT continuation.":result.message : result.invariantFailure?invariantMessage(result):`White response stopped: ${result.message}`,!result.ok);
     } catch(error) {
       if(current() || (dispatched && appliedHere()))report(`White response stopped: ${error.message}`,true);
     } finally {
@@ -73,6 +77,32 @@ export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlay
         if(!reported)say("White response check cancelled; the position changed or playback took over.");
         active=null;reply.disabled=false;render();
       }
+    }
+  }
+  // Manual exploration remains unrestricted. This diagnostic only checks the
+  // two construction invariants; it neither plans nor plays a White response.
+  async function inspectAfterBlackMove() {
+    const game=getGame(),last=lastMove(game);
+    if(active||auto.checked||!game||!last?.piece?.endsWith("B")||isBusy()||isPlaying())return;
+    const ticket=++request,version=game.positionVersion,length=game.history.length,job={ticket};active=job;
+    const current=()=>active===job&&request===ticket&&getGame()===game&&!auto.checked
+      &&game.positionVersion===version&&game.history.length===length&&lastMove(game)===last&&!isBusy()&&!isPlaying();
+    let reported=false;
+    reply.disabled=true;say("Checking construction rules after Black's move…");render();
+    try {
+      const rules=await strategyFor(game).worldInvariants();
+      if(!current())return;
+      const result=await rules.inspect(game,{isCurrent:current});
+      if(!current())return;
+      reported=true;
+      say(result.invariantFailure?invariantMessage(result):result.ok?
+        "No construction rule violation detected. Automatic White responses are off.":
+        `Construction rule check stopped: ${result.reason??"No result was available."}`,!result.ok);
+    } catch(error) {
+      if(current()){reported=true;say(`Construction rule check unavailable: ${error.message}`,true);}
+    } finally {
+      if(active===job){if(!reported)say("Construction rule check cancelled; the position changed or playback took over.");
+        active=null;reply.disabled=false;render();}
     }
   }
   auto.onchange=()=>{
@@ -92,7 +122,7 @@ export function setupWhiteStrategyUI({getGame,getPlayback=()=>null,isBusy,isPlay
       const last=lastMove(getGame());if(last)attemptedTurns.add(last);
       say("Move undone. White waits until a new Black move or an explicit reply.");
     },
-    async afterBlackMove(){if(auto.checked)await respond(true);},
+    async afterBlackMove(){if(auto.checked)await respond(true);else await inspectAfterBlackMove();},
     frame() {
       const game=getGame(),last=lastMove(game);
       if(recentStrategy&&recentStore!==game?.store){recentStrategy.dispose?.();recentStrategy=null;recentStore=null;}

@@ -133,6 +133,24 @@ test("audit selection loads only the chosen report, resets filters and downloads
   assert.doesNotMatch(coverage,/private-state/);
 });
 
+test("policy-v2 archives stay historical, preserve saved evidence and cannot launch new probes",async t=>{
+  const archived=reportFixture(),current=reportFixture();archived.whitePolicyVersion=2;current.whitePolicyVersion=3;
+  const original=structuredClone(archived);let requests=0;
+  const f=uiFixture(archived,{search:"?report=extended",fetchReport:async url=>url.includes("deep-audit")?archived:current,
+    pageClient:{cancel(){},request(){requests++;throw new Error("Historical evidence must not launch a fresh search");}}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.match(f.element("deviation-summary").textContent,/Historical policy v2 results/);
+  assert.equal(f.element("deviation-policy-note").hidden,false);
+  assert.match(f.element("deviation-policy-note").textContent,/do not verify the current rule.*initially immobile.*defended gate bishops/);
+  assert.equal(f.element("deviation-explorer").hidden,true);assert.equal(f.element("deviation-probe-load").disabled,true);
+  await f.element("deviation-probe-load").onclick();assert.equal(requests,0);
+  assert.equal(f.element("deviation-download").hidden,false);assert.deepEqual(archived,original);
+  assert.ok(f.element("deviation-assumptions").children.some(item=>item.textContent.includes("Historical evidence")));
+  f.element("deviation-audit").value="standard";await f.element("deviation-audit").onchange();
+  assert.equal(f.element("deviation-policy-note").hidden,true);assert.equal(f.element("deviation-policy-note").textContent,"");
+  assert.equal(f.element("deviation-probe-load").disabled,false);
+});
+
 test("release evidence loads lazily, labels its endpoint, and cannot trigger deviation probe searches",async t=>{
   const standard=reportFixture(),release=reportFixture(),urls=[];let requests=0;
   release.auditKind="white-queen-release";release.templates[0].cases[0].status="endpoint";
@@ -157,10 +175,11 @@ test("release phase explanations distinguish a truncated frontier from an inabil
 
 test("release deep links select the requested report, component and witness without loading other reports",async t=>{
   const report=reportFixture(),urls=[];report.auditKind="white-queen-release";
-  const f=uiFixture(report,{search:"?report=release&component=Transitions%2FTest%20gate.txt&status=inconclusive&case=limit",
+  const f=uiFixture(report,{search:"?report=release&component=transitions%2Ftest_gate.txt&status=inconclusive&case=limit",
     fetchReport:async url=>{urls.push(url);return report;}});t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.deepEqual(urls,["./data/white-queen-release-audit.json"]);
   assert.equal(f.ui.current.item.id,"limit");assert.equal(f.element("deviation-status-filter").value,"inconclusive");
+  assert.equal(f.element("deviation-template-filter").value,"transitions/test_gate.txt");
   f.element("deviation-audit").value="standard";await f.element("deviation-audit").onchange();
   assert.equal(f.element("deviation-status-filter").value,"all","Links apply only to the first load");
 });
@@ -182,10 +201,79 @@ test("release totals count unresolved stops separately from representative recor
   const f=uiFixture(report,{search:"?report=release&status=inconclusive"});t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.match(f.element("deviation-summary").textContent,/8 unresolved search stops.*not distinct bugs or positions/);
   assert.match(f.element("deviation-summary").textContent,/Tested outcomes: 900 first non-state queen moves · 0 recorded counterexamples/);
-  assert.deepEqual(f.element("deviation-unresolved").children.map(row=>row.textContent),["Pending positions at the search limit: 2","Adjoining components required: 6"]);
+  assert.deepEqual(f.element("deviation-unresolved").children.map(row=>row.textContent),["Pending positions at the search limit: 2","Continuation needs adjoining components: 6"]);
   assert.match(f.element("deviation-frequency").textContent,/Representative of 6.*Only this example/);
   assert.equal(f.element("deviation-reason-counts").children[0].textContent,"6: Adjoining crossing is absent.");
   assert.match(f.element("deviation-count").textContent,/representative examples.*every tested branch/);
+});
+
+test("confirmed components without a main-line stop are expected exclusions, while active context stops remain unresolved",async t=>{
+  const report=reportFixture();report.auditKind="white-queen-release";
+  const excluded=report.templates[1];excluded.contextExpected=true;excluded.arrangements=[];
+  excluded.cases=[{id:"no-stop",status:"context-required",contextExpected:true,kind:"missing-state-queen-context",
+    reason:"There is no main-line state-queen stop in this component.",witness:[]}];
+  report.templates[0].cases[1].kind="component-context-required";
+  const original=structuredClone(report),f=uiFixture(report,{search:"?report=release&status=context-required"});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-result").textContent,"Context required · expected (no main-line stop)");
+  assert.equal(f.element("deviation-result").dataset.status,"context-expected");
+  assert.match(f.element("deviation-summary").textContent,/0 require context · 1 expected exclusions \(no main-line stop\)/);
+  assert.match(f.element("deviation-summary").textContent,/Retained witnesses: 2/);
+  assert.match(f.element("deviation-summary").textContent,/1 additional component summary has no witness/);
+  assert.match(f.element("deviation-step").textContent,/No standalone release sequence is expected here/);
+  assert.ok(f.element("deviation-assumptions").children.some(row=>/neither a failed continuation nor a release pass/.test(row.textContent)));
+  f.element("deviation-status-filter").value="inconclusive";f.element("deviation-status-filter").onchange();
+  assert.equal(f.ui.current.item.kind,"component-context-required");
+  assert.equal(f.element("deviation-result").textContent,"Inconclusive");
+  assert.equal(f.element("deviation-result").dataset.status,"inconclusive");
+  assert.deepEqual(report,original,"Presentation must preserve the saved evidence and its statuses");
+});
+
+test("a missing local arrangement alone does not turn a genuine context requirement into an expected exclusion",async t=>{
+  const report=reportFixture();report.auditKind="white-queen-release";report.templates[1].arrangements=[];
+  const f=uiFixture(report,{search:"?report=release&status=context-required"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-result").textContent,"Context required");
+  assert.equal(f.element("deviation-result").dataset.status,"context-required");
+  assert.doesNotMatch(f.element("deviation-summary").textContent,/expected exclusions/);
+  assert.doesNotMatch(f.element("deviation-step").textContent,/No standalone release sequence is expected/);
+});
+
+test("authored WHITE input choices display both named moves without choosing or relabeling them as no-stop exclusions",async t=>{
+  const report=reportFixture();report.auditKind="white-queen-release";
+  report.summary={endpoints:0,failures:0,inconclusive:1,unresolvedByKind:{"authored-white-choice-required":1}};
+  const item=report.templates[0].cases[1];Object.assign(item,{kind:"authored-white-choice-required",contextExpected:true,
+    reason:"Choose the authored WHITE input.",choices:[
+      {from:[0,0],to:[0,2],piece:"queensW",captured:null,branch:"continue",label:"Finish this WHITE input."},
+      {from:[0,0],to:[2,2],piece:"queensW",captured:null,branch:"repeat",label:"Add one more on the next traversal."},
+    ],analysis:{stage:"authored-white-choice"}});
+  const original=structuredClone(report),f=uiFixture(report,{search:"?report=release&status=inconclusive"});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-result").textContent,"WHITE input choice required");
+  assert.equal(f.element("deviation-result").dataset.status,"choice-required");
+  assert.equal(f.element("deviation-authored-choice").hidden,false);
+  const choices=f.element("deviation-authored-choices").children.map(row=>row.textContent);
+  assert.equal(choices.length,2);assert.match(choices[0],/Continue to the next state: White queens: \(0,0\).*\(0,2\)/);
+  assert.match(choices[1],/Repeat this WHITE state: White queens: \(0,0\).*\(2,2\)/);
+  assert.match(f.element("deviation-step").textContent,/Neither option has been played/);
+  assert.equal(f.ui.replay.board.get("0,0"),"queensW");assert.equal(f.ui.replay.moves.length,0);
+  assert.equal(f.element("deviation-unresolved").children[0].textContent,"WHITE input choices awaiting selection: 1");
+  assert.doesNotMatch(f.element("deviation-title").textContent,/no main-line.*stop/);
+  assert.deepEqual(report,original);assert.equal(item.status,"inconclusive");
+  f.element("deviation-status-filter").value="failure";f.element("deviation-status-filter").onchange();
+  assert.equal(f.element("deviation-authored-choice").hidden,true);assert.equal(f.element("deviation-authored-choices").children.length,0);
+});
+
+test("a guarded candidate prefix stays separate from the tested alternating witness",async t=>{
+  const report=reportFixture();report.auditKind="white-queen-release";
+  report.templates[0].arrangements=[{id:"open",candidateWhiteSequence:[{side:"W",from:[0,0],to:[0,1],piece:"queensW",captured:null}],
+    candidateWhitePlan:{status:"supported-prefix",endpoint:null,scope:"Immediate captures are verified; later Black replies require separate testing."}}];
+  const original=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-candidate-plan").hidden,false);
+  assert.match(f.element("deviation-candidate-note").textContent,/supported prefix only.*complete route.*unresolved/);
+  assert.match(f.element("deviation-candidate-note").textContent,/Intervening Black moves are unspecified/);
+  assert.equal(f.element("deviation-candidate-sequence").children.length,1);
+  assert.equal(f.ui.replay.moves.length,4);assert.deepEqual(f.ui.replay.moves[0].from,[2,2]);
+  assert.equal(f.ui.replay.board.get("0,0"),"queensW");assert.deepEqual(report,original);
 });
 
 test("every saved unresolved case remains selectable, and pending Black replies are clearly untested previews",async t=>{
@@ -223,6 +311,49 @@ test("a refused continuation shows its exact safety obstacle without adding an u
   assert.match(f.element("deviation-rejected-move").textContent,/Rejected candidate, not played.*22,35/);
   assert.match(f.element("deviation-safety-obstacles").children[0].textContent,/Black bishop at \(20,13\).*entrance square \(22,11\)/);
   assert.equal(f.ui.replay.moves.length,0);assert.equal(f.element("deviation-play").disabled,true);
+});
+
+test("actual HALT setup and Black-move violations show the original immobile rook without a rejected candidate",async t=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),halt=templates.find(item=>item.source==="state_caps/halt_state_top.txt");
+  for(const phase of ["setup","black","terminal"]) {
+    const setup=phase==="setup",terminal=phase==="terminal";
+    const report=reportFixture(),item={id:"halt-rook-mobile",status:"failure",kind:"initially-immobile-black-piece-mobile",
+      reason:"The original rook has gained a legal move.",witness:setup?[]:terminal?
+        [{side:"W",from:[25,15],to:[25,19],piece:"queensW",captured:"kingsB"}]:[{side:"B",from:[25,19],to:[25,18],piece:"kingsB",captured:null}],
+      ...(setup?{setup:[["25,19",null],["25,18","kingsB"]]}:terminal?{setup:[["25,15","queensW"]]}:{}),
+      analysis:{stage:setup?"setup-invariants":terminal?"white-response-invariants":"black-response-invariants",
+        violations:[{kind:"initially-immobile-black-piece-mobile",piece:"rooksB",origin:[25,20],from:[25,20],to:[25,19],destinations:[[25,19]]}]}};
+    report.templates=[{...halt,status:"failure",cases:[item]}];const before=structuredClone(report);
+    const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+    assert.equal(f.element("deviation-rejected").hidden,false);
+    assert.match(f.element("deviation-rejected-move").textContent,setup?/initial setup/:terminal?
+      /geometric invariant failure on a terminal king-capture board; no later Black move is asserted/:/after the recorded Black move.*before White responds/);
+    if(!terminal)assert.doesNotMatch(f.element("deviation-rejected-move").textContent,/terminal king-capture/);
+    assert.doesNotMatch(f.element("deviation-rejected-move").textContent,/Rejected candidate/);
+    assert.match(f.element("deviation-safety-obstacles").children[0].textContent,/initially immobile Black rook.*originally at \(25,20\).*now at \(25,20\).*legal move to \(25,19\)/);
+    assert.equal(f.ui.replay.moves.length,setup?0:1);if(!setup)f.element("deviation-next").onclick();
+    if(!terminal)assert.equal(f.ui.replay.board.get("25,18"),"kingsB");
+    assert.equal(f.ui.replay.board.get("25,20"),"rooksB","The rook's geometric capture/move is not played by inspection");
+    assert.equal(f.ui.replay.board.get("25,19"),terminal?"queensW":undefined);
+    assert.equal(f.element("deviation-result").textContent,"Counterexample","Terminal geometry retains the same failure criterion");
+    assert.deepEqual(report,before);
+  }
+});
+
+test("standard rejected capture metadata shows the White capturer and Black defenders without replaying the proposal",async t=>{
+  const report=reportFixture(),item={id:"defended-bishop",status:"failure",kind:"defended-gate-bishop-capture",reason:"Rejected defended gate-bishop capture.",
+    witness:[{side:"B",from:[8,8],to:[8,7],piece:"pawnsB",captured:null}],
+    proposedMove:{from:[3,3],to:[4,4],piece:"pawnsW",captured:"bishopsB"},proposedMovePlayed:false,
+    analysis:{stage:"white-capture-invariants",violations:[{kind:"defended-gate-bishop-capture",from:[3,3],to:[4,4],origin:[4,4],
+      piece:"pawnsW",captured:"bishopsB",defenders:[{from:[5,5],to:[4,4],piece:"pawnsB"}]}]}};
+  report.templates=[{source:"transitions/test_gate.txt",pieces:[[3,3,"pawnsW"],[4,4,"bishopsB"],[5,5,"pawnsB"],[8,8,"pawnsB"]],status:"failure",cases:[item]}];
+  const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-rejected").hidden,false);
+  assert.match(f.element("deviation-rejected-move").textContent,/Rejected candidate, not played.*White pawns.*\(3,3\).*\(4,4\)/);
+  assert.match(f.element("deviation-safety-obstacles").children[0].textContent,/White pawn from \(3,3\).*defended gate bishop on \(4,4\).*Defenders after the capture: Black pawn at \(5,5\)/);
+  assert.equal(f.ui.replay.moves.length,1);f.element("deviation-next").onclick();
+  assert.equal(f.ui.replay.board.get("4,4"),"bishopsB");assert.equal(f.ui.replay.board.get("3,3"),"pawnsW");
+  assert.deepEqual(report,before,"Normalizing the display must not rewrite saved metadata or witness moves");
 });
 
 test("compact pending cursors reconstruct every legal reply in stable order and reject inconsistent evidence",()=>{
@@ -275,21 +406,29 @@ test("a failed selected report leaves no stale board or probe settings and remai
   }});t.after(()=>f.ui.destroy());await f.ui.ready;
   f.element("deviation-audit").value="extended";await f.element("deviation-audit").onchange();
   assert.equal(f.ui.current,null);assert.equal(f.element("deviation-probe-load").disabled,true);
-  assert.match(f.element("deviation-summary").textContent,/Audit unavailable: Missing extended report/);
+  assert.match(f.element("deviation-summary").textContent,/Review unavailable: Missing extended report/);
   fail=false;await f.element("deviation-reload").onclick();assert.equal(f.ui.current.item.id,"capture");
 });
 
 test("summary separates overall component outcomes from retained witness statuses and empty summaries",async t=>{
-  const report=reportFixture();report.templates[0].status="inconclusive";
-  report.templates[0].cases.forEach(item=>item.status="defended");
+  const report=reportFixture();report.summary={blackMoves:3108823,failures:22734,setupFailures:3};
+  report.templates[0].cases.forEach(item=>item.status="failure");
   report.templates[1].cases=[];
   const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   const summary=f.element("deviation-summary").textContent;
-  assert.match(summary,/Component outcomes: 0 failure · 1 inconclusive · 1 require context · 0 bounded passes/);
-  assert.match(summary,/Retained witnesses: 2 — 2 capture responses/);
+  assert.ok(summary.includes(`${(3108823).toLocaleString()} tested Black moves`));
+  assert.match(summary,/Component outcomes: 1 failure · 0 inconclusive · 1 require context · 0 bounded passes/);
+  assert.ok(summary.includes(`Recorded failure outcomes: ${(22734).toLocaleString()}, including 3 invalid initial setups checked before any Black move`));
+  assert.match(summary,/Retained witnesses: 2 — 2 counterexamples/);
   assert.match(summary,/1 additional component summary has no witness/);
   assert.doesNotMatch(summary,/Retained witnesses:.*requiring context/);
   assert.equal(f.element("deviation-case").children.length,3,"Summary records remain inspectable without inflating witness counts");
+  report.templates[0].status="inconclusive";report.templates[0].cases.forEach(item=>item.status="defended");
+  report.summary.failures=0;delete report.summary.setupFailures;
+  await f.element("deviation-reload").onclick();const older=f.element("deviation-summary").textContent;
+  assert.match(older,/Component outcomes: 0 failure · 1 inconclusive · 1 require context/);
+  assert.match(older,/Recorded failure outcomes: 0\. Retained witnesses: 2 — 2 capture responses/);
+  assert.doesNotMatch(older,/invalid initial setups|undefined|NaN/);
 });
 
 test("stationary pawn review markers and their legend remain visible with region overlay disabled",async t=>{
@@ -394,10 +533,11 @@ test("review UI exposes malformed retained evidence as an error and disables fur
 
 test("review page provides bounded-result wording and isolates coordinates from inspection text",async()=>{
   const html=await readFile(new URL("../dist/black-deviation-review.html",import.meta.url),"utf8");
+  assert.match(html,/<h1>Black deviation review<\/h1>/);
   assert.match(html,/bounded pass means no counterexample was found within the recorded search limits/);
   assert.match(html,/id="deviation-coordinate"/);assert.match(html,/id="deviation-assumptions"/);
   assert.match(html,/value="context-required"/);assert.match(html,/aria-live="polite"/);
   assert.match(html,/value="deferred"/);
-  assert.match(html,/id="deviation-audit"/);assert.match(html,/Extended pipe crossings/);
+  assert.match(html,/id="deviation-audit"/);assert.match(html,/Archived extended pipe crossings/);
   assert.match(html,/id="deviation-download"/);
 });

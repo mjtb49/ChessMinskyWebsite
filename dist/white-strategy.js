@@ -1,10 +1,11 @@
 // Deterministic local captures, with an on-demand state-queen release adapter.
 // The capture policy below remains independent of the bounded release planner;
 // neither its tests nor a candidate release line prove White's eventual win.
-import {classifyBlackPawnObligation,gateGuardPawnRules} from "./black-deviation-obligations.js";
+import {classifyBlackPawnObligation,gateGuardPawnRules,gateGuardObligations} from "./black-deviation-obligations.js";
+import {blackDefendersAfterWhiteCapture} from "./release-invariants.js";
 import {whiteGuardianException} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 2;
+export const WHITE_CAPTURE_POLICY_VERSION = 3;
 const key = p => `${p[0]},${p[1]}`;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const square = p => Array.isArray(p) && p.length===2 && p.every(Number.isSafeInteger);
@@ -17,6 +18,17 @@ const axes = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const steps = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 const shortSteps = piece => piece==="pawnsW"?[[-1,1],[1,1]]:piece==="knightsW"?steps:piece==="kingsW"?axes:null;
 const stop = reason => ({ok:false,reason});
+
+// Gate identity is broader than the authored guard-pawn exceptions. These
+// entrance/lock actors also obey the defended-bishop capture prohibition, but
+// this metadata does not create a new deferred Black pawn obligation.
+export function authoredGateBishopGroups(source) {
+  const groups=gateGuardObligations[source]?.bishopGroups??[];
+  if(/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/.test(source))
+    return [[[22,15],[20,13]],...(source.includes("_with_white_input")?[[[39,40],[31,32]]]:[])];
+  if(source==="transitions/bishop_lock.txt")return [[[5,9]]];
+  return groups;
+}
 
 function normalized(template) {
   if (!Number.isSafeInteger(template?.width) || !Number.isSafeInteger(template?.height)
@@ -62,10 +74,12 @@ export function compileWhiteCapturePolicy(template) {
     })
     .sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)
       || a.origin[1]-b.origin[1] || a.origin[0]-b.origin[0]);
+  const gateSquares=new Set((template.gateBishopGroups??authoredGateBishopGroups(source)).flat().map(key));
   return {schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:whiteGeometryFingerprint(geometry),
     source,bounds,actors,kingOrigins:geometry.pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2)),
+    gateBishopOrigins:geometry.pieces.filter(([x,y,piece])=>piece==="bishopsB"&&gateSquares.has(key([x,y]))).map(p=>p.slice(0,2)),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
-    rules:"identity-tracked-guardian-capture-rays/v2",coverage:{maxVacatedWhiteBlockers:null,
+    rules:"identity-tracked-guardian-capture-rays/v3",coverage:{maxVacatedWhiteBlockers:null,
       displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
 }
 
@@ -241,6 +255,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
     .map(p=>[...p]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
   if(allowedTargets.has(lastMove.piece) && board.get(key(lastMove.to))===lastMove.piece && !targets.some(p=>same(p,lastMove.to)))targets.push(lastMove.to);
   const excluded=new Set(excludedOrigins.map(key)),state=guardianState(policy,history);
+  const gateBishops=new Set((policy.gateBishopOrigins??[]).map(origin=>originalActorAt(origin,"bishopsB",history)).filter(Boolean).map(key));
   let haltContinuation=null;
   // The state queen is not a wall guardian. It has the separate terminal
   // obligation from the manuscript: capture the king, or after Qxm17 play
@@ -261,6 +276,11 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
       const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
       const from=state.position(actorIndex);
       if(!from || board.get(key(from))!==actor.piece || !legalCapture(board,from,to,actor.piece))continue;
+      // A gate bishop may be taken only after every Black defender is gone.
+      // Evaluate the resulting occupancy: moving this guardian can uncover a
+      // defender that could not capture the bishop's friendly occupied square.
+      if(board.get(key(to))==="bishopsB"&&gateBishops.has(key(to))
+        &&blackDefendersAfterWhiteCapture(board,{from,to,piece:actor.piece}).length)continue;
       return {ok:true,from:[...from],to:[...to],piece:actor.piece,captured:board.get(key(to)),
         actorOrigin:[...actor.origin],actorIndex,reason:board.get(key(to))==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."};
     }
@@ -293,23 +313,36 @@ export class WhiteStrategy {
     const policy=this.policyIndex.get(this.fingerprints.get(template));
     return policy?.schemaVersion===WHITE_CAPTURE_POLICY_VERSION?policy:null;
   }
+  async worldInvariants(){
+    await this.preparePolicies();
+    if(!this.worldRules){const {WhiteWorldInvariants}=await import("./white-world-invariants.js");
+      this.worldRules=new WhiteWorldInvariants(this.store,{policyFor:template=>this.policyFor(template)});}
+    return this.worldRules;
+  }
   async propose(game,{isCurrent=()=>true,playback=null}={}) {
-    if(firstReleasedQueenMove(game))
-      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
     const version=game.positionVersion;
     const current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
+    let invariants;try{invariants=await this.worldInvariants();}catch(error){return stop(error.message);}
+    const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return existing;
+    if(firstReleasedQueenMove(game))
+      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
     const capture=await this.proposeCapture(game,{isCurrent:current});
     if(!current())return stop("Position changed.");
+    if(capture.invariantFailure&&!capture.analysis?.rejectedCandidate)return capture;
     let result=capture;
-    if(!capture.ok && this.store.manifest.markers?.whiteQueenStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
+    const activeRelease=game.history.some(move=>move.whiteResponse?.release);
+    const checkEndpoint=capture.ok&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
+    if((!capture.ok||checkEndpoint) && this.store.manifest.markers?.whiteQueenStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store);
-      result=await this.continuation.propose(game,{isCurrent:current,playback});
+      result=await this.continuation.propose(game,{isCurrent:current,playback,...(checkEndpoint?{guardianCapture:capture}:{})});
+      if(!result.ok&&checkEndpoint&&!result.invariantFailure&&result.status!=="unsafe-guardian-capture")result=capture;
       if(!result.ok && capture.deferred)result={...result,deferred:true,
         reason:`${capture.reason} ${result.reason}`};
     }
     if(!current())return stop("Position changed.");
     if(!result.ok)return result;
+    const checked=await invariants.inspect(game,{move:result,isCurrent:current});if(!checked.ok)return checked;
     const stateStart=this.store.manifest.markers?.whiteQueenStart;
     const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
     const endpoint=result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
@@ -329,6 +362,8 @@ export class WhiteStrategy {
     };
     if(!current())return stamped(stop("Position changed."));
     if(game.turn!=="W" || game.outcome)return stamped(stop("White must be to move in an unfinished game."));
+    let invariants;try{invariants=await this.worldInvariants();}catch(error){return stamped(stop(error.message));}
+    const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return stamped(existing);
     const last=game.history.at(-1);
     if(!last || !black(last.piece))return stamped(stop("A recorded Black move is required."));
     const kingTargets=[];
@@ -381,7 +416,7 @@ export class WhiteStrategy {
     const targets=[...kingTargets];
     if(allowedTargets.has(last.piece) && await game.pieceAt(...last.to)===last.piece && !targets.some(p=>same(p,last.to)))targets.push(last.to);
     const excluded=[stateStart,game.store.manifest.markers?.clockPawnStart].filter(Boolean);
-    let missingPolicy=false;
+    let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(!current())return stamped(stop("Position changed."));
       if(await game.pieceAt(...to)!=="kingsB") {
@@ -433,14 +468,18 @@ export class WhiteStrategy {
       for(const {from,origin,actorIndex,actor,policy,part} of candidates) {
         if(!allowedTargets.has(captured) || !await game.validatePattern(actor.piece,from,to,captured))continue;
         if(!current())return stamped(stop("Position changed."));
-        return stamped({ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
+        const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
           geometryFingerprint:policy.geometryFingerprint,component:[...part],
-          reason:captured==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."});
+          reason:captured==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."};
+        const checked=await invariants.inspect(game,{move:candidate,isCurrent:current});
+        if(!checked.ok){if(checked.cancelled)return stamped(checked);rejectedCapture??=checked;continue;}
+        return stamped(candidate);
       }
     }
     if(!current())return stamped(stop("Position changed."));
     if(haltContinuation)return stamped(haltContinuation);
     if(deferredObligation)return stamped(deferredObligation);
+    if(rejectedCapture)return stamped(rejectedCapture);
     return stamped(stop(missingPolicy?"This component geometry has no precomputed White capture policy."
       :"No surviving prescribed White guardian can capture; further winning continuations are unsupported."));
   }
@@ -451,6 +490,9 @@ export class WhiteStrategy {
     this.proposals.delete(proposal);
     if(await game.pieceAt(...proposal.from)!==proposal.piece || await game.pieceAt(...proposal.to)!==proposal.captured)
       return {ok:false,message:"The prescribed White capture is no longer available."};
+    const invariants=await this.worldInvariants(),checked=await invariants.inspect(game,{move:proposal,
+      isCurrent:()=>isCurrent()&&proposal.version===game.positionVersion});
+    if(!checked.ok)return {...checked,message:checked.reason};
     const result=await game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
     if(result.ok) {
       game.history.at(-1).whiteResponse={role:proposal.role??"guardian-capture",endpoint:proposal.endpoint===true,

@@ -3,6 +3,10 @@ import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
 const outcomeMeaning={
+  "initially-immobile-black-piece-mobile":"An original immobile Black non-pawn has gained a legal move; immediate invariant failure.",
+  "initially-immobile-black-piece-moved":"An original immobile Black non-pawn has moved; invariant failure.",
+  "release-actor-identity-unknown":"An original protected Black actor cannot be identified; the setup or continuation is invalid.",
+  "defended-gate-bishop-capture":"White's proposed capture of a defended gate bishop is forbidden.",
   "queen-entry-continues":"Queen survives on an allowed approach/transit square; follow-ups remain relevant.",
   "queen-recaptured":"White captures the moved register queen; fewer than three queens have been captured in this line.",
   "third-queen-recaptured":"White captures the third register queen in this line; local Black pieces can remain active.",
@@ -64,12 +68,14 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
     ...rows.map(t=>`| ${cell(t.source.replace(/\.txt$/,""))} | ${number(t.coverage.arrangements)} | ${number(t.coverage.blackMoves)} | ${number(t.coverage.whiteReplies)} | ${number(t.coverage.pawnMoves)} | ${number(t.coverage.pawnCaptures)} | ${number(t.coverage.depthReached)} |`),"",
   ];
   const finalBlack=c=>c.witness.filter(m=>m.side==="B"&&m.from&&m.to).at(-1);
-  const qualifications=(t,c)=>[t.source==="state_caps/halt_state_top.txt"?(c.stateQueenOrigin?"Actual HALT state queen and authored winning continuation included":"Before state-queen arrival; entrance pawn intact"):null,
+  const qualifications=(t,c)=>[t.source==="state_caps/halt_state_top.txt"?(c.stateQueenOrigin?
+    report.invariants?.originalBlackImmobility?"Actual HALT state queen; authored continuation checked against strict invariants":"Actual HALT state queen and authored winning continuation included"
+    :"Before state-queen arrival; entrance pawn intact"):null,
     c.contextId?"Concrete joined horizontal corridor; neighboring Black actors remain active":null,
     t.context.required?"Requires assembly context":null,c.manuscriptException?"Manuscript crossing allowance":null,
     reviewedBlackInputReply(t,c)?"Earlier displaced-guardian capture is available; fixed-origin policy gap":null,
     c.alternativeWhiteCapture?"An alternative White capture exists":null].filter(Boolean).join("; ")||"Selected local response policy";
-  const lines=["# Black deviation audit results","",
+  const lines=["# Black deviation review results","",
     "Generated from the saved v2 audit reports. `npm run audit:black:report` renders these saved files without executing any probes.","",
     "**Author instruction, 2026-10-30: the extended L/R pipe-crossing investigation (with and without leaks) is an archived one-off. Do not rerun, resume, deepen, or reproduce it without an explicit user request for extended pipe-crossing testing.** "+
       "This includes `--deep-pipes --check`, equivalent large-budget filtered searches and automated extended probe paging. General requests to run tests or refresh reports do not authorize those operations. "+
@@ -77,6 +83,19 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
       "See [the archive policy](black-deviations.md#extended-pipe-crossing-runs).","",
     `Inventory: **${number(included.length)} tested components** and **${number(summary.arrangements)} local arrangements**. `+
       "Single Pieces are excluded. Components, including HALT before and after state-queen arrival, use at most three register queens total, including resident queens. Transition-area components use zero register queens.","",
+    ...(report.invariants?.originalBlackImmobility?[
+      "The current report checks original Black immobility after every actual ply and forbids White captures of defended gate bishops. " +
+      "Even one newly available move is a failure; a later recapture cannot repair it. Original actor identities are preserved through captures and replacements. " +
+      "The geometric check also applies to terminal king-capture boards; such a failure does not assert that Black can move after the game ends.","",
+      `There are **${number(summary.setupFailures)} invalid initial arrangements**, counted separately from Black-move probes. `+
+      "Their setup records contain no played move. Total failure counts include these invalid arrangements as well as failed continuation probes.","",
+      ...(Object.entries(summary.setupFailuresByKind??{}).length?["| Invalid setup reason | Arrangements |","| --- | ---: |",
+        ...Object.entries(summary.setupFailuresByKind).map(([kind,count])=>`| \`${cell(kind)}\` | ${number(count)} |`),""]:[]),
+    ]:[]),
+    ...(deep&&deep.whitePolicyVersion!==report.whitePolicyVersion?[
+      "The archived extended report uses an earlier White policy. It does not validate the new immobility and defended-gate rules. " +
+      "Its evidence remains unchanged and historical; new probe paging is disabled in the reviewer.","",
+    ]:[]),
     `The audit evaluated **${number(summary.blackMoves)} Black-move probes** and **${number(summary.whiteReplies)} White replies**, `+
       `including **${number(summary.whiteQuietReplies)} authored quiet HALT continuations**. `+
       `Initial coverage comprises **${number(summary.initialCandidatesTested)} queen-entry destinations** and **${number(summary.initialLocalMovesTested)} local Black moves**; `+
@@ -101,7 +120,7 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
     `| **Total** | **${outcomes?number(summary.blackMoves):"Not recorded"}** | **${deepOutcomes?number(deep.summary.blackMoves):"Not recorded"}** | Counts cover all saved probes, not just retained witnesses. |`,"",
     "## Standard probe coverage by component","",
     ...probeCoverage(included),
-    "Zero probes means the selected zero-queen fixture had no legal local Black move; it is not evidence about every assembled context. "+
+    "Zero probes can mean an invalid initial setup or a selected zero-queen fixture with no legal local Black move; it is not evidence about every assembled context. "+
       "Maximum depth describes the deepest explored line, not all move orders at that depth. The component findings below retain pending and omitted counts.","",
     "## Saved evidence and inspection","",
     "| Saved artifact in `dist/data/` | Coverage | Retained records |",
@@ -116,7 +135,7 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
       "Local compressed checkpoints preserve unfinished search state, not a complete historical probe log, and stay outside the served website.","",
     "## Inspectable records","",
     `The artifact retains **${number(retained)} representative witnesses**, with up to ${number(settings.maxCases)} case kinds per component. `+
-      "This is a storage limit, not the number of searched probes. In the [Black deviation audit viewer](../dist/black-deviation-review.html), "+
+      "This is a storage limit, not the number of searched probes. In the [Black deviation review](../dist/black-deviation-review.html), "+
       "**Browse tested scenarios** computes pages of 50 individual outcomes in a worker, including ordinary moves, captures and nonterminal continuations. "+
       "The worker replays the bounded search to the requested page; the browser does not download every move history.","",
     "Use the [manual sandbox](../dist/black-deviation-sandbox.html) to continue an experiment with your own Black moves, "+
@@ -133,8 +152,19 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
     "Surviving White guardians continue to capture after moving. Their original identity, role, stationary exceptions and priority remain attached to the piece; "+
       "another piece arriving on a captured guardian's old square does not inherit its identity. The live strategy, sandbox and audit share these rules.","",
     "HALT includes both intact pre-arrival king phases and four phases with the actual state queen after capturing the entrance pawn. "+
-      "The queen on `(24,16)` continues to `(25,15)`, the manuscript's Qn16 threat, and then captures Black's king under the viewer's ending convention. "+
-      "The removed-pawn fixtures no longer omit this queen. All actual legal Black continuations remain in the graph.","",
+      "Its authored threat is `Q(24,16) → (25,15)`, the manuscript's Qn16 move, followed by a king capture under the viewer's ending convention. "+
+      "The removed-pawn fixtures retain this queen. Current invariant checks can reject a setup or stop a continuation before that ending; legal Black moves are never filtered to hide a failure.","",
+    ...(report.invariants?.originalBlackImmobility?[
+      "HALT is subject to the same strict rule: `K(25,19) → (25,18)` makes `R(25,20) → (25,19)` available. " +
+      "This is a recorded construction failure, even if White could subsequently capture the king. No HALT exception is granted.","",
+    ]:[]),
+    ...(report.invariants?.originalBlackImmobility&&failures.some(t=>["transitions/transition_entrance_r_with_white_input.txt","transitions/horizontal_white_input_connector.txt"].includes(t.source))?[
+      "The WHITE-input entrance and connector share another retained failure. After the original gate bishop from `(22,15)` reaches `(35,44)`, " +
+      "the only legal White capture is `P(36,43)×B(35,44)`, and the bishop is undefended. Black then plays `P(36,44)–(36,43)`, " +
+      "giving the originally immobile bishop on `(37,45)` a move to `(36,44)`. The decisive squares lie inside the entrance, so a clipped boundary does not cause this failure. " +
+      "The earlier bishop journey uses abstract White waits: this is a failure of the partial capture-only policy, not a proof that every White strategy fails or that the assembled game reaches this position. " +
+      "The connector record is the same mechanism in translated joined geometry.","",
+    ]:[]),
     "## Pawn movement and continued crossing entries","",
     "A pawn succeeds only after reaching its original component's actual bottommost row and surviving White's response. The semantic interior/exterior mask and a joined fixture's distant bottom do not replace that row. "+
       "Register queens are permitted inside all four pipe crossings; those entries remain live and their subsequent moves, sacrifices and pawn continuations are explored.","",
@@ -189,11 +219,11 @@ export function blackDeviationMarkdown(report,assembled,boundaries=null,deep=nul
     "## Component findings","",
     `Component statuses: **${number(summary.statuses.failure)} failure**, **${number(summary.statuses.inconclusive)} inconclusive**, `+
       `**${number(summary.statuses["context-required"])} context required**, and **${number(summary.statuses["bounded-no-counterexample"])} bounded no counterexample**.`,"",
-    `**${number(failures.length)} components have recorded failing probes**. Counts can repeat the same issue across arrangements. `+
+    `**${number(failures.length)} components have recorded failures**. Counts include invalid setups and can repeat the same issue across arrangements. `+
       "A defended probe does not close other branches, and a component with missing context or unfinished work is not certified. "+
       "Pipe-crossing register-queen entries are permitted continuations. "+
       "HALT records the actual state queen and its authored continuation; its before-arrival phases retain the entrance pawn.","",
-    "| Component | Result | All probes | Failing probes | Deferred probes | Pending states | Omitted states | Search complete |",
+    "| Component | Result | All probes | Failures including setups | Deferred probes | Pending states | Omitted states | Search complete |",
     "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
     ...included.map(t=>`| ${cell(t.source.replace(/\.txt$/,""))} | ${t.status} | ${number(t.coverage.blackMoves)} | ${number(t.coverage.failures)} | ${number(t.coverage.deferred)} | ${number(t.coverage.frontierRemaining)} | ${number(t.coverage.frontierDropped)} | ${t.coverage.searchComplete?"Yes":"No"} |`),"",
     "## Representative failure witnesses","",

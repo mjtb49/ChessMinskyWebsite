@@ -9,7 +9,7 @@ export const DEEP_PIPE_OPTIONS=Object.freeze({...DEFAULT_DEVIATION_OPTIONS,maxPl
 const deepOutput=new URL("../dist/data/black-deviation-deep-audit.json",import.meta.url);
 const checkpointRoot=new URL("../.tmp/deviation-checkpoints/",import.meta.url);
 async function engineFingerprint(){
-  const files=["black-deviation-audit.js","black-deviation-regions.js","white-strategy.js","white-guardian-exceptions.js","black-deviation-obligations.js","finite-review-board.js","game.js"];
+  const files=["black-deviation-audit.js","black-deviation-regions.js","white-strategy.js","white-guardian-exceptions.js","black-deviation-obligations.js","release-invariants.js","finite-review-board.js","game.js"];
   const hash=createHash("sha256");for(const file of files)hash.update(await readFile(new URL(`../dist/${file}`,import.meta.url)));return hash.digest("hex");
 }
 // Histories share long prefixes. Store their moves once as a parent-linked
@@ -41,7 +41,7 @@ export function mergeArrangementAudits(results,settings){
   for(const result of results){
     for(const [key,value]of Object.entries(result.coverage)){
       if(typeof value==="number")coverage[key]=key==="registerQueenBudget"?value:/^(maximum|depthReached)/.test(key)?Math.max(coverage[key]??0,value):(coverage[key]??0)+value;
-      else if(key==="byDepth"||key==="outcomesByKind"){coverage[key]??={};for(const[k,n]of Object.entries(value))coverage[key][k]=(coverage[key][k]??0)+n;}
+      else if(key==="byDepth"||key==="outcomesByKind"||key==="setupFailuresByKind"){coverage[key]??={};for(const[k,n]of Object.entries(value))coverage[key][k]=(coverage[key][k]??0)+n;}
       else if(key==="arrangementCoverage")coverage[key]=[...(coverage[key]??[]),...value.map(stats=>({...stats,
         ...Object.fromEntries(["pawnMoves","pawnCaptures","pawnBottomEscapes","closedStates","exhaustedClosedStates","permittedCrossingEntries"].map(field=>[field,result.coverage[field]??0]))}))];
       else if(key==="truncations")coverage[key]=[...new Set([...(coverage[key]??[]),...value])].sort();
@@ -135,7 +135,7 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
   const output=new URL("../dist/data/black-deviation-audit.json",import.meta.url),json=JSON.stringify(result)+"\n";
   if(check) {
     const previous=await readFile(output,"utf8");
-    if(previous!==json)throw new Error("Black deviation audit artifact is stale; run npm run audit:black.");
+    if(previous!==json)throw new Error("Black deviation review evidence is stale; run npm run audit:black.");
   } else await writeFile(output,json);
   console.log(JSON.stringify(result.summary));
   if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.status)))throw new Error("Strict audit requires no failures, inconclusive searches, or missing assembly contexts among included components.");

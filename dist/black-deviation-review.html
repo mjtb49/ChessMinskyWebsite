@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Black deviation audit · Minsky chess</title>
+    <title>Black deviation review · Minsky chess</title>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./black-deviation-review.css" />
   </head>
@@ -11,22 +11,23 @@
     <aside class="deviation-sidebar">
       <header>
         <a href="./">← Machine viewer</a>
-        <h1>Black deviation audit</h1>
+        <h1>Black deviation review</h1>
         <p>Inspect the bounded local search, its assumptions, and the concrete sequences it retained.</p>
         <p><a href="./white-deviation-review.html">Review White deviations and Black's responses →</a></p>
         <p><a href="./black-deviation-sandbox.html">Play Black deviations by hand →</a></p>
         <p><a href="./white-guardian-review.html">Inspect White guardian roles →</a></p>
       </header>
-      <label for="deviation-audit">Audit report</label>
+      <label for="deviation-audit">Review report</label>
       <select id="deviation-audit">
         <option value="standard">Standard inventory</option>
-        <option value="extended">Extended pipe crossings</option>
+        <option value="extended">Archived extended pipe crossings</option>
         <option value="release">White queen release continuations</option>
       </select>
-      <p id="deviation-summary" role="status">Loading audit…</p>
+      <p id="deviation-summary" role="status">Loading review…</p>
+      <p id="deviation-policy-note" class="deviation-note" hidden></p>
       <ul id="deviation-unresolved" hidden aria-label="Unresolved release stops by cause"></ul>
-      <p class="deviation-note">A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Inconclusive and context-required results remain open. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
-      <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this audit.</p>
+      <p class="deviation-note">Current-policy reviews fail as soon as an originally immobile Black non-pawn gains any legal move, and reject White captures of defended gate bishops. A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Expected exclusions have no main-line state-queen stop and are outside this release review. Inconclusive continuations and genuine context requirements remain open. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
+      <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this review.</p>
       <details id="deviation-explorer">
         <summary>Browse tested scenarios</summary>
         <p class="deviation-note">The downloaded report keeps representative witnesses, not every tested move. Generate pages below to inspect individual probes, including ordinary moves and captures. Pages use the saved search settings and are computed in a background worker; later pages may take longer.</p>
@@ -57,7 +58,7 @@
         <option value="contained">Contained</option>
         <option value="continued">Continuation explored</option>
         <option value="inconclusive">Inconclusive</option>
-        <option value="context-required">Context required</option>
+        <option value="context-required">Context required / expected exclusions</option>
         <option value="bounded-no-counterexample">Bounded passes</option>
       </select>
       <label for="deviation-context-filter">Context</label>
@@ -82,7 +83,11 @@
         <div class="deviation-heading"><h2 id="deviation-title">Choose a record</h2><span id="deviation-result"></span></div>
         <p id="deviation-source" class="deviation-note"></p>
         <p id="deviation-reason"></p>
-        <section id="deviation-rejected" hidden aria-label="Rejected White continuation">
+        <section id="deviation-authored-choice" hidden aria-label="Authored WHITE input choices">
+          <p class="deviation-note">This is an explicit WHITE-input decision, not a search failure or a component without a main-line stop. Choose continue or repeat using the main viewer's WHITE-input controls. The review does not choose or play either move automatically; both post-choice phases are included separately in the release inventory.</p>
+          <ul id="deviation-authored-choices"></ul>
+        </section>
+        <section id="deviation-rejected" hidden aria-label="Construction rule and safety checks">
           <p id="deviation-rejected-move" class="deviation-note"></p>
           <ul id="deviation-safety-obstacles"></ul>
         </section>
@@ -111,7 +116,7 @@
         </details>
       </section>
       <details>
-        <summary>Audit scope and limits</summary>
+        <summary>Review scope and limits</summary>
         <dl id="deviation-options"></dl>
         <ul id="deviation-scope"></ul>
       </details>
@@ -123,7 +128,7 @@
         <button id="deviation-back" type="button" disabled>← Previous</button>
         <button id="deviation-play" type="button" disabled>Play witness</button>
         <button id="deviation-next" type="button" disabled>Next →</button>
-        <label class="deviation-region-toggle"><input id="deviation-regions" type="checkbox" checked /> Show audit regions</label>
+        <label class="deviation-region-toggle"><input id="deviation-regions" type="checkbox" checked /> Show tested regions</label>
         <label for="deviation-view">View</label>
         <select id="deviation-view"><option value="local">Local action</option><option value="whole">Whole fixture</option></select>
         <button id="deviation-zoom-out" type="button" aria-label="Zoom out">−</button>
@@ -131,8 +136,8 @@
         <button id="deviation-center" type="button">Recenter</button>
       </div>
       <div class="deviation-board-wrap">
-        <canvas id="deviation-board" width="1000" height="700" tabindex="0" aria-label="Local audit board. Use arrow keys to step, space to play, and the mouse wheel to zoom."></canvas>
-        <div id="deviation-region-legend" class="deviation-legend" aria-label="Audit region legend">
+        <canvas id="deviation-board" width="1000" height="700" tabindex="0" aria-label="Local review board. Use arrow keys to step, space to play, and the mouse wheel to zoom."></canvas>
+        <div id="deviation-region-legend" class="deviation-legend" aria-label="Tested region legend">
           <span><i class="deviation-interior"></i> Interior criterion</span>
           <span><i class="deviation-corridor"></i> Entrance rays / squares</span>
           <span><i class="deviation-transit"></i> Allowed transit</span>

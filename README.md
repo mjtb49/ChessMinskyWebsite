@@ -13,6 +13,6 @@ rebuilding its data. Press **Ctrl+C** to stop the server.
 | --- | --- |
 | [Machine viewer](http://127.0.0.1:4173/) | Open examples or create a machine, inspect the full position, play moves, follow the main line, and enable automatic Black or White replies. |
 | [White deviations](http://127.0.0.1:4173/white-deviation-review.html) | Inspect White deviations and Black responses; play component examples, author capture trees, and review or export annotations. |
-| [Black deviation audit](http://127.0.0.1:4173/black-deviation-review.html) | Inspect capture and queen-release results, replay retained witnesses, and read the archived pipe-crossing evidence. |
+| [Black deviation review](http://127.0.0.1:4173/black-deviation-review.html) | Inspect capture and queen-release results, replay retained witnesses, and read the archived pipe-crossing evidence. |
 | [Black deviation sandbox](http://127.0.0.1:4173/black-deviation-sandbox.html) | Experiment with Black moves and White's local responses, with exterior queen placement, Undo/Redo, and entrance/interior overlays. |
 | [White guardian inspector](http://127.0.0.1:4173/white-guardian-review.html) | Inspect White roles, direct and reserve support, capture priority, restrictions, and the guardians of any piece. |

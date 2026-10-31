@@ -1,4 +1,4 @@
-import {chooseWhiteQueenRelease} from "./white-queen-release.js";
+import {chooseWhiteQueenRelease,localWhiteMainLineMove} from "./white-queen-release.js";
 // Reuse template identity across structured-cloned requests so the planner's
 // bounded geometry and exact-position caches survive ordinary game turns.
 const templates=new Map();
@@ -10,6 +10,7 @@ self.onmessage=({data})=>{
       if(templates.size>4)templates.delete(templates.keys().next().value);
     }
     const options={...data.options,template:templates.get(signature)};
+    if(options.mainLineMove===undefined)options.mainLineMove=localWhiteMainLineMove(options.template,options.stateQueen,data.board);
     self.postMessage({result:chooseWhiteQueenRelease(data.board,options)});
   }
   catch(error){self.postMessage({error:error.message});}

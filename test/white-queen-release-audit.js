@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {whiteQueenReleaseArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseSafetyViolation,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+import {whiteQueenReleaseArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseSafetyViolation,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
 import {deviationReplay} from "../dist/black-deviation-review.js";
 import {finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
 import {localAuditArrangements,compileAuditWhitePolicy,deviationRegions} from "../dist/black-deviation-audit.js";
@@ -9,6 +9,24 @@ import {chooseWhiteCapture} from "../dist/white-strategy.js";
 
 const fixture=pieces=>({id:"test",source:"transitions/synthetic_release.txt",width:6,height:6,pieces});
 const initial={id:"start",label:"State queen in chamber",stateQueenOrigin:[1,1],setup:[]};
+
+test("audit rejects invalid setup and first Black or White ply which frees an originally immobile actor",()=>{
+  const pieces=[[6,6,"queensW"],[7,7,"queensW"],[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[5,2,"queensW"]];
+  const template={...fixture(pieces),width:9,height:9},arrangement={...initial,stateQueenOrigin:[6,6]},regions={bounds:{minX:0,minY:0,maxX:8,maxY:8},corridors:new Set(),entryRays:[]};
+  const first=()=>({ok:true,from:[6,6],to:[6,5],piece:"queensW",captured:null});
+  const setup=auditWhiteQueenRelease(template,[{...arrangement,setup:[["3,2",null]]}],{}, {regions,chooseResponse:first});
+  assert.equal(setup.coverage.blackMoves,0);assert.equal(setup.coverage.whiteMoves,0);assert.equal(setup.cases[0].analysis.stage,"setup-invariants");
+  const black=auditWhiteQueenRelease(template,[arrangement],{maxNodes:8,maxEdges:32}, {regions,chooseResponse:(board,{history})=>history.length?{ok:false,reason:"Synthetic later continuation"}:first()});
+  const released=black.cases.find(c=>c.analysis?.stage==="black-response-invariants");assert.ok(released);assert.equal(released.kind,"initially-immobile-black-piece-mobile");assert.equal(released.witness.length,2);assert.equal(released.witness.at(-1).side,"B");
+  const white=auditWhiteQueenRelease(template,[arrangement],{}, {regions,chooseResponse:()=>({ok:true,from:[5,2],to:[3,2],piece:"queensW",captured:"pawnsB"})});
+  assert.equal(white.cases[0].analysis.stage,"white-response-invariants");assert.equal(white.coverage.endpoints,0);assert.equal(white.coverage.whiteMoves,1);
+});
+
+test("audit refuses a defended gate bishop capture before recording a White endpoint",()=>{
+  const template={...fixture([[6,6,"queensW"],[3,1,"queensW"],[2,2,"bishopsB"],[4,2,"rooksB"]]),width:9,height:9,gateBishopGroups:[[[2,2],[1,3]]]},arrangement={...initial,stateQueenOrigin:[6,6]};
+  const result=auditWhiteQueenRelease(template,[arrangement],{}, {chooseResponse:()=>({ok:true,from:[3,1],to:[2,2],piece:"queensW",captured:"bishopsB"})});
+  assert.equal(result.coverage.endpoints,0);assert.equal(result.coverage.whiteMoves,0);assert.equal(result.cases[0].kind,"defended-gate-bishop-capture");assert.equal(result.cases[0].proposedMovePlayed,false);assert.deepEqual(result.cases[0].witness,[]);
+});
 
 test("representative evidence preserves all internal outcome counts and distinct reasons",()=>{
   const first={id:"old:1",arrangementId:"phase",status:"inconclusive",kind:"unsupported-white-continuation",reason:"First reason",occurrences:1,reasonCounts:{"First reason":1},witness:[]};
@@ -29,6 +47,9 @@ test("refreshing one phase matches a complete fresh small audit while preserving
   const endpoint=()=>({ok:true,from:[4,4],to:[4,3],piece:"queensW",captured:null});
   const changed=(board,{stateQueen})=>stateQueen[0]===2?{ok:false,reason:"A specific updated policy stop."}:endpoint();
   const base=auditWhiteQueenRelease(template,arrangements,options,{regions,chooseResponse:endpoint});
+  const split=arrangements.map(a=>auditWhiteQueenRelease(template,[a],options,{regions,chooseResponse:endpoint}));
+  assert.deepEqual(combineWhiteQueenReleasePhases(split),base,"checkpointed phases reproduce the complete component search exactly");
+  assert.throws(()=>combineWhiteQueenReleasePhases([split[0],split[0]]),/Duplicate/);
   const replacement=auditWhiteQueenRelease(template,[arrangements[2]],options,{regions,chooseResponse:changed});
   const merged=replaceWhiteQueenReleasePhase(base,replacement),fresh=auditWhiteQueenRelease(template,arrangements,options,{regions,chooseResponse:changed});
   const packed=row=>packWhiteQueenReleaseAudit({scope:{},templates:[row]}).templates[0];
@@ -50,13 +71,29 @@ test("release audit stops on the actual first non-state queen move and retains l
   assert.equal(deviationReplay({template:report,item:entry},1).board.get("4,3"),"queensW");
 });
 
+test("every actual White endpoint is checked for Black entrance access before it is counted",()=>{
+  const template=fixture([[1,1,"queensW"],[3,2,"queensW"],[0,2,"rooksB"]]);
+  const response=()=>({ok:true,from:[3,2],to:[3,3],piece:"queensW",captured:null});
+  const bounds={minX:0,minY:0,maxX:5,maxY:5};
+  const failed=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(["4,2"]),entryRays:[]}});
+  assert.equal(failed.coverage.endpoints,0);assert.equal(failed.coverage.failures,1);
+  const item=failed.cases[0];assert.equal(item.kind,"black-piece-can-reach-entrance");assert.equal(item.witness.length,1);
+  assert.equal(item.threatenedMovePlayed,false);const threat=item.analysis.threatenedBlackMove;
+  const {board}=deviationReplay({template:failed,item},1);assert.ok(finiteMoves(threat.from,threat.piece,board,bounds,true).has(threat.to.join(",")));
+  const missing=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(),entryRays:[]}});
+  assert.equal(missing.coverage.failures,0);assert.equal(missing.coverage.endpoints,0);assert.equal(missing.cases[0].kind,"adjoining-context-required");
+  const attacked=fixture([[1,1,"queensW"],[4,4,"queensW"],[2,2,"pawnsB"]]);
+  const reached=auditWhiteQueenRelease(attacked,[initial],{}, {chooseResponse:()=>({ok:true,from:[4,4],to:[4,3],piece:"queensW",captured:null}),regions:{bounds}});
+  assert.equal(reached.coverage.endpoints,1,"state-queen attack alone is deferred once the actual non-state queen has moved");
+});
+
 test("release audit enumerates every present Black actor reply before reporting unsupported continuations",()=>{
-  const template=fixture([[1,1,"queensW"],[4,4,"bishopsB"],[5,4,"pawnsB"]]);
+  const template=fixture([[1,1,"queensW"],[4,4,"pawnsB"],[5,4,"pawnsB"]]);
   const report=auditWhiteQueenRelease(template,[initial],{maxNodes:1,maxEdges:100,maxPlies:8}, {chooseResponse:(board,{history})=>history.length
     ?{ok:false,reason:"No authored continuation in synthetic fixture."}
     :{ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null,role:"state-queen-release"}});
-  const board=new Map([["1,2","queensW"],["4,4","bishopsB"],["5,4","pawnsB"]]),bounds={minX:0,minY:0,maxX:5,maxY:5};
-  const expected=finiteMoves([4,4],"bishopsB",board,bounds,true).size+finiteMoves([5,4],"pawnsB",board,bounds,true).size;
+  const board=new Map([["1,2","queensW"],["4,4","pawnsB"],["5,4","pawnsB"]]),bounds={minX:0,minY:0,maxX:5,maxY:5};
+  const expected=finiteMoves([4,4],"pawnsB",board,bounds,true).size+finiteMoves([5,4],"pawnsB",board,bounds,true).size;
   assert.equal(report.coverage.blackMoves,expected);assert.equal(report.status,"inconclusive");
   assert.ok(report.cases.some(c=>c.kind==="unsupported-white-continuation"));
   assert.equal(Object.values(report.coverage.unresolvedByKind).reduce((a,b)=>a+b,0),report.coverage.inconclusive);
@@ -84,6 +121,9 @@ test("release audit preserves exact per-phase limits and explains a pending fron
     const moves=finiteBlackReplies(board,item.bounds);assert.equal(moves.length,item.pendingBlackReplyCursor.total);
     for(const move of moves.slice(item.pendingBlackReplyCursor.offset))assert.ok(finiteMoves(move.from,move.piece,board,item.bounds,true).has(move.to.join(",")));}
   assert.throws(()=>auditWhiteQueenRelease(template,[initial],{phaseOptions:{[template.source]:{start:{maxEdges:0}}}}),/Invalid maxEdges/);
+  const plyLimited=auditWhiteQueenRelease(template,[initial],{maxPlies:1},{chooseResponse:()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null})});
+  assert.equal(plyLimited.coverage.unresolvedByKind["ply-limit"],1);assert.equal(plyLimited.coverage.pendingPositions,0);
+  assert.equal(plyLimited.coverage.truncatedPhases,1,"a ply cutoff is still a truncated search even with no queued frontier");
 });
 
 test("missing adjoining geometry and exhausted White planning have different actionable outcomes",()=>{
@@ -93,6 +133,10 @@ test("missing adjoining geometry and exhausted White planning have different act
     const item=report.cases[0];assert.equal(item.kind,kind);assert.equal(item.analysis.stage,stage);assert.equal(item.occurrences,1);
     assert.equal(report.coverage.unresolvedByKind[kind],1);assert.equal(report.coverage.unresolvedByReason["Specific diagnostic"],1);
   }
+  const choices=[{from:[1,1],to:[1,2],piece:"queensW",captured:null,branch:"continue"},{from:[1,1],to:[2,1],piece:"queensW",captured:null,branch:"repeat"}];
+  const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:false,status:"authored-choice-required",reason:"Choose the authored input.",choices})});
+  assert.equal(report.cases[0].kind,"authored-white-choice-required");assert.equal(report.cases[0].contextExpected,true);
+  assert.deepEqual(report.cases[0].choices,choices);assert.equal(report.coverage.unresolvedByKind["unsupported-white-continuation"],undefined);
 });
 
 test("fair release scheduling tests every immediate Black response while retaining deep queen endpoints",()=>{
@@ -119,6 +163,52 @@ test("release audit never treats missing Black waits or absent state-queen conte
   const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null})});
   assert.equal(report.status,"inconclusive");assert.ok(report.cases.some(c=>c.kind==="external-black-turn-required"));
   assert.equal(auditWhiteQueenRelease(template,[]).status,"context-required");
+  assert.equal(auditWhiteQueenRelease(template,[]).contextExpected,undefined,"an unknown missing fixture is not automatically an expected omission");
+  const primitive=auditWhiteQueenRelease({...template,source:"misc/wall_horizontal.txt"},[]);
+  assert.equal(primitive.contextExpected,true);assert.equal(primitive.cases[0].contextExpected,true);
+  assert.match(primitive.cases[0].reason,/omission.*expected/);
+});
+
+test("exact finishing checks close every Black reply after the branch-node cap without hiding extra edges",()=>{
+  const template=fixture([[1,1,"queensW"],[3,0,"queensW"],[2,0,"pawnsW"],[4,5,"pawnsB"],[5,5,"pawnsB"]]);
+  const endpoint={from:[3,0],to:[2,0],piece:"queensW",captured:null};
+  const chooseResponse=(board,{history})=>!history.length?{ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null}:
+    board.get("2,0")==="pawnsW"?{ok:true,from:[2,0],to:[2,1],piece:"pawnsW",captured:null,
+      release:{endpoint,sequence:[endpoint],cursor:0}}:{ok:true,...endpoint};
+  const options={maxNodes:1,maxEdges:20,maxPlies:12},execution={chooseResponse,regions:{}};
+  const limited=auditWhiteQueenRelease(template,[initial],options,{...execution,tailSearch:false});
+  assert.equal(limited.coverage.pendingPositions,2);assert.equal(limited.coverage.endpoints,0);
+  const finished=auditWhiteQueenRelease(template,[initial],options,execution),phase=finished.coverage.arrangementCoverage[0];
+  assert.equal(phase.rootRepliesTested,phase.rootRepliesTotal);assert.equal(phase.states,1);
+  assert.equal(phase.tailClosed,2);assert.equal(phase.tailEdges,4);assert.equal(phase.blackMoves,6);assert.equal(phase.endpoints,4);
+  assert.equal(finished.coverage.pendingPositions,0);assert.equal(finished.status,"bounded-no-counterexample");
+  for(const item of finished.cases)deviationReplay({template:finished,item},item.witness.length);
+  const stopped=auditWhiteQueenRelease(template,[initial],{...options,maxEdges:3},execution);
+  assert.equal(stopped.coverage.blackMoves,3,"finishing checks obey the unchanged global edge limit");
+  assert.ok(stopped.coverage.pendingPositions>0);assert.equal(stopped.coverage.tailClosed,0);
+  for(const item of stopped.cases.filter(c=>c.kind==="pending-frontier")){
+    const {board}=deviationReplay({template:stopped,item},item.witness.length);
+    assert.equal(finiteBlackReplies(board,item.bounds).length,item.pendingBlackReplyCursor.total);
+  }
+  const unsupported=auditWhiteQueenRelease(template,[initial],options,{...execution,chooseResponse:(board,opts)=>
+    opts.history.at(-1)?.from.join(",")==="4,4"?{ok:false,reason:"One concrete finishing reply is unsupported."}:chooseResponse(board,opts)});
+  assert.equal(unsupported.status,"inconclusive");assert.equal(unsupported.coverage.tailClosed,1);
+  assert.equal(unsupported.coverage.unresolvedByKind["unsupported-white-continuation"],1);
+  assert.equal(unsupported.coverage.endpoints,3,"a failed finishing branch cannot be counted as a queen endpoint");
+});
+
+test("an active release delegates nonqueen guardian captures so a safe queen endpoint can take priority",()=>{
+  const template=fixture([[1,1,"queensW"],[4,4,"queensW"],[2,0,"pawnsW"],[3,2,"pawnsB"]]);let delegated=0;
+  const report=auditWhiteQueenRelease(template,[initial],{maxNodes:4,maxEdges:8,maxPlies:12},{regions:{},chooseResponse:(board,{history,guardianCapture})=>{
+    if(!history.length)return {ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null,
+      release:{version:1,source:template.source,stateQueenOrigin:[1,1],sequence:[],cursor:0,endpoint:null}};
+    assert.ok(guardianCapture?.ok);assert.equal(guardianCapture.piece,"pawnsW");assert.equal(guardianCapture.captured,"pawnsB");delegated++;
+    return {ok:true,from:[4,4],to:[4,3],piece:"queensW",captured:null};
+  }});
+  assert.equal(delegated,1);assert.equal(report.coverage.endpoints,1);assert.equal(report.coverage.blackMoves,1);
+  const witness=report.cases.find(c=>c.status==="endpoint").witness;
+  assert.equal(witness.at(-1).piece,"queensW");assert.equal(witness.some(m=>m.piece==="pawnsW"),false);
+  deviationReplay({template:report,item:report.cases.find(c=>c.status==="endpoint")},witness.length);
 });
 
 test("release audit catches illegal programmed White responses as failures",()=>{
@@ -128,7 +218,7 @@ test("release audit catches illegal programmed White responses as failures",()=>
 });
 
 test("a captured state queen can release a guardian queen and is not automatically a failure",()=>{
-  const template=fixture([[1,1,"queensW"],[3,1,"queensW"],[2,4,"rooksB"]]);
+  const template=fixture([[1,1,"queensW"],[3,1,"queensW"],[2,4,"rooksB"],[1,4,"pawnsW"],[3,4,"pawnsW"],[2,5,"pawnsW"],[0,3,"pawnsW"],[4,3,"pawnsW"]]);
   const report=auditWhiteQueenRelease(template,[initial],{maxNodes:1,maxEdges:100,maxPlies:8},{chooseResponse:(board,{history})=>history.length
     ?{ok:false,reason:"No synthetic continuation"}:{ok:true,from:[1,1],to:[2,2],piece:"queensW",captured:null}});
   assert.equal(report.coverage.failures,0);
@@ -189,6 +279,13 @@ test("release transpositions retain actor identity, Black ownership and the unpl
   assert.notEqual(releaseTranspositionKey({...node,owners:new Map([["4,4",{origin:[4,5],minY:2}]])},board,policy),signature,"pawn bottom-exit ownership is material");
   assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,sequence:[{...move,to:[2,1]}]}},board,policy),signature,"different future White responses cannot share a certificate");
   assert.equal(releaseTranspositionKey({...node,continuation:{...continuation,sequence:[{...move,from:[9,9]},move],cursor:1}},board,policy),signature,"an irrelevant consumed script prefix is normalized away");
+  assert.equal(releaseTranspositionKey({...node,continuation:{...continuation,status:"candidate-line",limits:{maxNodes:200},expandedNodes:99,
+    scope:"Descriptive evidence",bishopDetour:true,clearanceRestart:true,evasionDetour:true,confinementDetour:true,stateQueenCaptured:true}},board,policy),signature,
+    "search provenance and presentation fields cannot prevent reuse of identical future policy state");
+  const suspended={...continuation,pendingContinuation:true,resumeCandidate:continuation};
+  assert.equal(releaseTranspositionKey({...node,continuation:{...suspended,resumeCandidate:{...continuation,sequence:[move,move],cursor:1,status:"inconclusive"}}},board,policy),
+    releaseTranspositionKey({...node,continuation:suspended},board,policy),"a suspended bishop-detour plan also normalizes only its consumed prefix and annotations");
+  assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,futurePolicyFlag:true}},board,policy),signature,"unknown fields remain semantic until reviewed");
 });
 
 test("release transpositions preserve the opening pocket and historical clearance used after a state-queen capture",async()=>{
@@ -204,6 +301,9 @@ test("release transpositions preserve the opening pocket and historical clearanc
     "equal occupancy and actor identities do not erase the prior clearance squares consumed by the rescue planner");
   assert.notEqual(releaseTranspositionKey({...node,continuation:null,history},board,policy),releaseTranspositionKey({...node,continuation:null},board,policy),
     "remote guardian vacancies remain policy evidence before any scripted release prefix exists");
+  const captures=[{from:[1,0],to:[1,1],piece:"queensW",captured:"pawnsB"}];
+  assert.notEqual(releaseTranspositionKey({...node,history:captures},board,policy),signature,
+    "a queen-captured Black blockade remains a known clearance hole even without any non-queen White movement");
 });
 
 test("phase-local keys omit repeated policy and owner baselines without merging changed actor ownership",async()=>{
@@ -216,6 +316,64 @@ test("phase-local keys omit repeated policy and owner baselines without merging 
   assert.ok(compact.length*100<full.length,"thousands of immutable guardians must not be repeated for each searched position");
   assert.notEqual(releaseTranspositionKey({...node,owners:new Map([["4,4",{origin:[4,5],minY:1}]])},board,policy,options),compact);
   assert.notEqual(releaseTranspositionKey(node,board,{...policy,kingOrigins:[[0,0]]}),full,"public cross-policy keys still retain policy semantics");
+});
+
+test("history-indexed internal keys are exactly equal to full-board keys after captures and returns",async()=>{
+  const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
+  const initialBoard=new Map([["1,1","queensW"],["2,2","pawnsB"],["3,3","bishopsB"],["4,4","bishopsW"],["5,3","pawnsW"]]);
+  const initialOwners=new Map([["2,2",{origin:[2,2]}],["3,3",{origin:[3,3]}]]),policy={actors:[],kingOrigins:[]};
+  const node={board:new Map(initialBoard),owners:new Map(initialOwners),identities:new Map([...initialBoard].map(([at,piece])=>[at,at==="1,1"?"state-queen":`${piece}@${at}`])),
+    queen:[1,1],history:[],continuation:null};
+  const options={phasePolicy:true,initialOwners},fast={...options,stateQueenOrigin:[1,1]};
+  const moves=[{piece:"queensW",from:[1,1],to:[2,2],captured:"pawnsB"},{piece:"bishopsB",from:[3,3],to:[2,2],captured:"queensW"},
+    {piece:"bishopsW",from:[4,4],to:[3,3],captured:null},{piece:"bishopsB",from:[2,2],to:[3,3],captured:"bishopsW"},
+    {piece:"pawnsW",from:[5,3],to:[5,4],captured:null}];
+  for(const move of [null,...moves]){
+    if(move){const from=move.from.join(","),to=move.to.join(",");
+      node.board.delete(from);node.board.set(to,move.piece);node.identities.set(to,node.identities.get(from));node.identities.delete(from);
+      if(move.piece.endsWith("B")){node.owners.set(to,node.owners.get(from));node.owners.delete(from);}
+      node.history.push({...move,side:move.piece.at(-1)});
+      if(node.queen?.join(",")===from)node.queen=move.to;else if(node.queen?.join(",")===to)node.queen=null;
+    }
+    assert.equal(releaseTranspositionKey(node,initialBoard,policy,fast),releaseTranspositionKey(node,initialBoard,policy,options));
+  }
+});
+
+test("an exit phase exhausts its finite continuation graph while honestly retaining external-turn context",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="transitions/transition_exit_l.txt"),arrangements=whiteQueenReleaseArrangements(templates).get(template.source);
+  const report=auditWhiteQueenRelease(template,[arrangements[0]],{maxNodes:1024,maxEdges:1024,maxPlies:48},
+    {regions:deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin)),verifyKeys:true});
+  const phase=report.coverage.arrangementCoverage[0];
+  assert.equal(phase.pendingPositions,0);assert.deepEqual(phase.truncations,[]);assert.ok(phase.blackMoves<1024);
+  assert.equal(phase.failures,0);assert.ok(phase.endpoints>0);assert.equal(phase.rootRepliesTested,phase.rootRepliesTotal);
+  assert.ok(phase.tailClosed>0);assert.ok(phase.tailCacheClosures>0);
+  assert.deepEqual(Object.keys(phase.unresolvedByKind),["external-black-turn-required"]);
+  assert.equal(report.status,"inconclusive","a closed finite local frontier does not invent a Black waiting move elsewhere");
+  for(const item of report.cases)deviationReplay({template:report,item},item.witness.length);
+});
+
+test("staged edge budgets continue the same live phase and stop extending after its frontier closes",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="transitions/transition_exit_l.txt"),arrangements=whiteQueenReleaseArrangements(templates).get(template.source),extensions=[];
+  const report=auditWhiteQueenRelease(template,[arrangements[0]],{maxNodes:64,maxEdges:512,maxPlies:48,edgeSchedule:[512,2048,8192]},
+    {regions:deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin)),onBudgetExtension:step=>extensions.push(step)});
+  const phase=report.coverage.arrangementCoverage[0];
+  assert.equal(phase.pendingPositions,0);assert.equal(extensions.length,1);assert.equal(extensions[0].afterBlackMoves,512);
+  assert.equal(extensions[0].maxEdges,2048);assert.equal(phase.effectiveOptions.maxEdges,2048);assert.equal(phase.effectiveOptions.maxNodes,8192);
+  assert.ok(phase.blackMoves>512&&phase.blackMoves<2048);assert.equal(phase.depthCoverage.reduce((n,d)=>n+d.testedReplies,0),phase.blackMoves);
+  assert.equal(report.cases.filter(c=>c.status==="endpoint").reduce((n,c)=>n+c.occurrences,0),phase.endpoints);
+  assert.throws(()=>auditWhiteQueenRelease(template,[arrangements[0]],{edgeSchedule:[1024,512]}),/edgeSchedule/);
+});
+
+test("completed phase checkpoints are reused without repeating White decisions or changing evidence",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),template=templates.find(t=>t.source==="transitions/transition_exit_l.txt");
+  const options={maxNodes:4,maxEdges:8,maxPlies:12,sourceFilter:template.source},cache=new Map();let saves=0,reuses=0;
+  const hooks={loadPhase:({arrangement})=>cache.get(arrangement.id),savePhase:({arrangement},row)=>{saves++;cache.set(arrangement.id,row);}};
+  const first=compileWhiteQueenReleaseAudit(templates,options,()=>{},hooks);
+  assert.ok(saves>1);assert.equal(saves,first.summary.arrangements);
+  const second=compileWhiteQueenReleaseAudit(templates,options,()=>{},{...hooks,onPhaseReused:()=>reuses++,chooseResponse:()=>{throw new Error("A completed phase must not run again.");}});
+  assert.equal(reuses,saves);assert.deepEqual(second,first);
 });
 
 test("the BLACK exterior critical pawn entering its finite threshold is recaptured instead of escaping",async()=>{
@@ -244,6 +402,7 @@ test("the whole finite interior inventory is attack-checked without labelling it
   for(const template of templates.filter(t=>!t.source.startsWith("single_pieces/"))){
     const row=inventoryWhiteQueenInteriorSetups(template,inventory.arrangements.get(template.source));
     assert.equal(row.safeInitialSquares+row.attackedInitialSquares,row.configurations,template.source);
+    assert.equal(row.invariantValidInitialSetups+row.invariantInvalidInitialSetups,row.configurations,template.source);
     assert.equal(row.unexpandedContinuations,row.configurations);assert.equal(row.continuationsComplete,false);assert.equal(row.inventoryComplete,true);
     total+=row.configurations;attacked+=row.attackedInitialSquares;guards+=row.priorGuardPushConfigurations;
   }

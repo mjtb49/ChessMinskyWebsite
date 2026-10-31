@@ -2,15 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
+import {SparseGame} from "../dist/game.js";
+import {PositionStore} from "../dist/position-store.js";
+import {WhiteStrategy} from "../dist/white-strategy.js";
 
 const code=(await readFile(new URL("../dist/white-strategy-ui.js",import.meta.url),"utf8"))
   .replace(/^import .*\r?\n/gm,"").replace("export function setupWhiteStrategyUI","function setupWhiteStrategyUI");
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 const deferred=()=>{let resolve;return {promise:new Promise(done=>resolve=done),resolve:value=>resolve(value)};};
-function fixture({onPropose=null,onPlay=null}={}) {
-  const elements=new Map(),stats={proposals:0,plays:0,created:0,cancelled:0,disposed:0};
+function fixture({onPropose=null,onPlay=null,onInspect=null,makeStrategy=null}={}) {
+  const elements=new Map(),stats={proposals:0,plays:0,inspections:0,created:0,cancelled:0,disposed:0};
   const element=id=>{
-    if(!elements.has(id))elements.set(id,{checked:false,disabled:false,textContent:"",classList:{toggle(){}}});
+    if(!elements.has(id)){const classes=new Set();elements.set(id,{checked:false,disabled:false,textContent:"",classList:{
+      toggle(name,enabled){if(enabled)classes.add(name);else classes.delete(name);},contains:name=>classes.has(name)}});}
     return elements.get(id);
   };
   let game={store:{},history:[{piece:"queensB"}],positionVersion:1,turn:"W",outcome:null},busy=false,playing=false;
@@ -18,8 +22,9 @@ function fixture({onPropose=null,onPlay=null}={}) {
   const scope={document:{getElementById:element},queueMicrotask};
   vm.createContext(scope);vm.runInContext(code,scope);
   const ui=scope.setupWhiteStrategyUI({getGame:()=>game,isBusy:()=>busy,isPlaying:()=>playing,
-    render(){},pause(){},createStrategy:()=>{stats.created++;return {
+    render(){},pause(){},createStrategy:store=>{stats.created++;return makeStrategy?makeStrategy(store):{
       async propose(current,options){stats.proposals++;return onPropose?onPropose(current,options):proposal;},
+      async worldInvariants(){return {inspect:async(current,options)=>{stats.inspections++;return onInspect?onInspect(current,options):{ok:true};}};},
       cancel(){stats.cancelled++;},dispose(){stats.disposed++;},
     };},
     async playResponse(current,strategy,choice,options) {
@@ -65,6 +70,59 @@ test("missing capture coverage stops once and does not manufacture a waiting mov
   await f.enable();f.ui.frame();await flush();
   assert.equal(f.stats.proposals,1);assert.equal(f.stats.plays,0);assert.equal(f.game.history.length,1);
   assert.match(f.element("white-strategy-status").textContent,/No supported White response.*displaced guardian/);
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),false);
+});
+
+test("a construction invariant failure is visibly distinct from missing White response coverage",async()=>{
+  const f=fixture();f.setProposal({ok:false,invariantFailure:true,reason:"An originally immobile Black rook has a legal move."});
+  await f.enable();assert.equal(f.stats.plays,0);assert.equal(f.game.history.length,1);
+  assert.match(f.element("white-strategy-status").textContent,/Construction rule violation:.*immobile Black rook/);
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),true);
+});
+
+test("manual Black moves run only the invariant diagnostic when automatic White replies are off",async()=>{
+  const f=fixture({onInspect:async()=>({ok:false,invariantFailure:true,reason:"A boxed bishop gained a legal move."})});
+  const before=structuredClone(f.game);await f.ui.afterBlackMove();
+  assert.equal(f.stats.inspections,1);assert.equal(f.stats.proposals,0);assert.equal(f.stats.plays,0);
+  assert.deepEqual(f.game,before);assert.equal(f.ui.busy,false);assert.equal(f.element("white-strategy-reply").disabled,false);
+  assert.match(f.element("white-strategy-status").textContent,/Construction rule violation:.*boxed bishop/);
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),true);
+  await f.enable();assert.equal(f.stats.created,1,"The explicit responder reuses the lazy strategy instance");
+});
+
+test("a successful manual diagnostic records no White move and does not claim release coverage",async()=>{
+  const f=fixture(),before=structuredClone(f.game);await f.ui.afterBlackMove();
+  assert.equal(f.stats.inspections,1);assert.equal(f.stats.proposals,0);assert.equal(f.stats.plays,0);
+  assert.deepEqual(f.game,before);assert.match(f.element("white-strategy-status").textContent,/No construction rule violation detected.*responses are off/);
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),false);
+});
+
+test("a real manual Black pawn move exposes the boxed original rook in the UI before any White response",async()=>{
+  const template={source:"test/world_ui",width:10,height:10,pieces:[[5,5,"rooksB"],
+    [4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],[0,0,"queensW"]]};
+  const manifest={bounds:{minX:0,minY:0,maxX:9,maxY:9},chunkSize:512,chunks:{"0,0":{file:"memory"}},
+    maxComponentWidth:10,maxComponentHeight:10,lines:[],states:[],kings:{white:[],black:[]},markers:{},fiftyMoveRule:false};
+  const game=new SparseGame(new PositionStore(manifest,[template],"",{"0,0":[[0,0,0,0]]}));
+  game.turn="B";assert.equal((await game.move([5,4],[5,3])).ok,true);
+  const f=fixture({makeStrategy:store=>new WhiteStrategy(store)});f.setGame(game);
+  const before=game.snapshot();await f.ui.afterBlackMove();
+  assert.equal(game.history.length,1);assert.equal(game.turn,"W");assert.equal(f.stats.plays,0);
+  assert.deepEqual(game.snapshot(),before);
+  assert.match(f.element("white-strategy-status").textContent,/Construction rule violation:.*initially immobile Black/);
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),true);
+  assert.equal(game.undo(),true);f.ui.afterUndo();
+  assert.equal(f.element("white-strategy-status").classList.contains("strategy-error"),false);
+});
+
+test("Undo cancels an unfinished manual invariant diagnostic without publishing its late failure",async()=>{
+  const entered=deferred(),wait=deferred();
+  const f=fixture({onInspect:async(game,{isCurrent})=>{entered.resolve();await wait.promise;
+    assert.equal(isCurrent(),false);return {ok:false,invariantFailure:true,reason:"Stale violation"};}});
+  const pending=f.ui.afterBlackMove();await entered.promise;
+  f.game.history.pop();f.game.positionVersion++;f.game.turn="B";f.ui.afterUndo();wait.resolve();await pending;
+  assert.match(f.element("white-strategy-status").textContent,/Move undone/);
+  assert.doesNotMatch(f.element("white-strategy-status").textContent,/Stale violation/);
+  assert.equal(f.stats.plays,0);assert.equal(f.ui.busy,false);
 });
 
 test("a designated gate-guard pawn push reports its deferred response without changing the game",async()=>{

@@ -19,6 +19,7 @@
 #deviation-result[data-status="deferred"] { color: #d6c6f5; border-color: #a794cb; }
 #deviation-result[data-status="bounded-no-counterexample"] { color: #b8e49f; border-color: #759f61; }
 #deviation-result[data-status="inconclusive"], #deviation-result[data-status="context-required"] { color: #ffda91; border-color: #ad8b4d; }
+#deviation-result[data-status="context-expected"], #deviation-result[data-status="choice-required"] { color: #c7d2dc; border-color: #7d8c99; }
 .deviation-sidebar details { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .6rem; }
 .deviation-sidebar summary { cursor: pointer; font-size: .8rem; }
 .deviation-sidebar dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .25rem .6rem; }
