@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {auditWhiteQueenRelease} from "../dist/white-queen-release-audit.js";
 import {BLUE_ENTRANCE_EXEMPT_ACTORS,BLUE_ENTRANCE_EXEMPT_PAWN_SOURCES} from "../dist/black-component-criteria.js";
 
-const same=(a,b)=>a?.join()===b?.join();
 function auditArrival({source,piece,from,to,whiteTarget=null}){
   const template={id:"exemption-fixture",source,width:50,height:50,pieces:[
     [1,1,"queensW"],[2,6,"queensW"],[...from,piece],...(whiteTarget?[[...whiteTarget,"pawnsW"]]:[])]};
