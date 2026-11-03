@@ -1,7 +1,10 @@
 import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups} from "./white-strategy.js";
 import {registerQueenBudget,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
-import {chooseWhiteQueenRelease,localWhiteMainLineMove,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
+import {localWhiteMainLineMove,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
+import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
+import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "./gate-bishop-entrance.js";
+import {compileBlackComponentBoundary,checkBlackComponentBoundary,trackBlackComponentActors} from "./black-component-boundary.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const square=value=>Array.isArray(value) && value.length===2 && value.every(Number.isSafeInteger);
@@ -140,13 +143,27 @@ function reverse(board,move) {
 }
 
 function invariantStop(check,stage,rejectedCandidate=null) {
-  const reason=check.violations.map(violation=>{
+  const certain=check.violations.filter(violation=>!violation.requiresAdjoiningGeometry),
+    violations=certain.length?certain:check.violations,contextRequired=!certain.length;
+  const reason=violations.map(violation=>{
     if(violation.kind==="defended-gate-bishop-capture")return `White cannot capture the defended gate bishop on (${violation.to}).`;
     if(violation.kind==="release-actor-identity-unknown")return `The original Black ${violation.piece.replace(/sB$/,"")} at (${violation.origin}) has no verified identity in this setup.`;
+    if(violation.kind==="halt-rook-left-shuffle")return "The original HALT rook moved outside (25,20)/(25,19).";
+    if(violation.kind==="halt-king-left-shuffle")return "The HALT king left (25,19)/(25,18) without an immediate White capture.";
+    if(violation.kind==="black-piece-on-entrance-ray")return `The local Black ${violation.piece.replace(/sB$/,"")} occupies blue entrance (${violation.from}).`;
+    if(violation.kind==="black-pawn-survived-entrance")return `White's next move did not capture the local Black pawn on blue entrance (${violation.from}).`;
+    if(violation.kind==="black-piece-reached-component-boundary")return violation.setup?
+      `The conditional setup places the Black ${violation.piece.replace(/sB$/,"")} on or beyond its original component edge at (${violation.to}).`:
+      violation.requiresAdjoiningGeometry?`The Black ${violation.piece.replace(/sB$/,"")} moved beyond its original component to (${violation.to}), but the path or landing needs adjoining geometry.`:
+      `The Black ${violation.piece.replace(/sB$/,"")} actually moved onto or beyond its original component edge at (${violation.to}).`;
+    if(violation.kind==="black-component-owner-unknown")return `The original component owner of the Black ${violation.piece.replace(/sB$/,"")} at (${violation.from}) is unknown.`;
+    if(violation.kind==="black-component-actor-identity-unknown")return `The original Black ${violation.piece.replace(/sB$/,"")} at (${violation.origin}) has no verified identity in this position.`;
     return `The originally immobile Black ${violation.piece.replace(/sB$/,"")} at (${violation.origin}) ${violation.to?`now has a legal move to (${violation.to})`:"has moved"}.`;
   }).join(" ");
-  return {status:"release-invariant-violation",invariantFailure:true,reason,
-    analysis:{stage,violations:check.violations,...(rejectedCandidate?{rejectedCandidate:cloneMove(rejectedCandidate)}:{})}};
+  const threat=violations.find(violation=>violation.threatenedMove);
+  return {status:contextRequired?"context-required":"release-invariant-violation",invariantFailure:!contextRequired,reason,
+    analysis:{stage,violations,...(threat?{threatenedMove:threat.threatenedMove,threatenedMovePlayed:false}:{}),
+      ...(rejectedCandidate?{rejectedCandidate:cloneMove(rejectedCandidate)}:{})}};
 }
 
 export class BlackDeviationSession {
@@ -158,10 +175,14 @@ export class BlackDeviationSession {
     // Joined corridors supply their complete original neighboring geometry.
     const original=new Map((arrangement.context?.pieces??template.pieces).map(([x,y,piece])=>[`${x},${y}`,piece]));
     const parts=arrangement.context?.parts??[{source:template.source,offset:[0,0]}];
-    const gateBishopGroups=parts.flatMap(part=>authoredGateBishopGroups(part.source)
-      .map(group=>group.map(at=>at.map((n,i)=>n+part.offset[i]))));
-    this.invariantBaseline=compileReleaseInvariants(template,{initialBoard:original,gateBishopGroups});
+    const gateBishopGroups=arrangement.context?.parts?parts.flatMap(part=>authoredGateBishopGroups(part.source)
+      .map(group=>group.map(at=>at.map((n,i)=>n+part.offset[i])))):template.gateBishopGroups??authoredGateBishopGroups(template.source);
+    this.invariantBaseline=compileReleaseInvariants(template,{initialBoard:original,gateBishopGroups,parts});
     this.regions=regions?{...regions,bounds:regions.bounds??this.bounds}:deviationRegions(template);
+    const components=(arrangement.context?.parts??[]).map(part=>part.regions?part:{...part,regions:deviationRegions({...part,
+      pieces:[...original].map(([at,piece])=>[...point(at),piece]).filter(([x,y])=>x>=part.offset[0]&&x<part.offset[0]+part.width
+        &&y>=part.offset[1]&&y<part.offset[1]+part.height).map(([x,y,piece])=>[x-part.offset[0],y-part.offset[1],piece])})});
+    this.entranceGeometry=compileGateBishopEntranceGeometry({regions:this.regions,components});
     if(arrangement.context&&!policy)throw new Error("An assembled arrangement needs its composite White capture policy.");
     this.policy=policy??compileWhiteCapturePolicy({...template,pieces:[...this.componentBoard].map(([at,piece])=>[...point(at),piece])});
     this.basePolicy=this.policy;this.baseComponentBoard=new Map(this.componentBoard);
@@ -182,6 +203,15 @@ export class BlackDeviationSession {
   get releaseStopped(){return Boolean(this.setupFailure)||this.turns[this.cursor-1]?.white?.kind==="stopped";}
   get releaseStatus(){return this.turns[this.cursor-1]?.release??this.setupFailure??null;}
   invariantOptions(history=this.history){return {baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,history};}
+  checkPosition(board,history,{includeEntranceContext=true,allowPendingPawnCapture=true,...options}={}) {
+    const invariants=checkReleaseInvariants(board,{...this.invariantOptions(history),...options});
+    if(!invariants.ok)return invariants;
+    const tracking={baseline:this.boundaryBaseline,history,trackedStates:trackBlackComponentActors(this.boundaryBaseline,this.boundaryBaseline.actorLocations,history)};
+    const entrances=checkBlackPieceEntrances(board,{...tracking,geometry:this.entranceGeometry,allowPendingPawnCapture});
+    const boundaries=checkBlackComponentBoundary(board,tracking),all=[...entrances.violations,...boundaries.violations];
+    const violations=includeEntranceContext?all:all.filter(violation=>!violation.requiresAdjoiningGeometry);
+    return {ok:violations.length===0,violations};
+  }
   get stateQueenPosition() {
     if(!this.stateQueenOrigin)return null;
     let at=[...this.stateQueenOrigin];
@@ -219,7 +249,7 @@ export class BlackDeviationSession {
       ||!legalSandboxMove(this.board,from,to)||this.board.get(key(to))==="kingsW")return null;
     const black={side:"B",from:[...from],to:[...to],piece:this.board.get(key(from)),captured:this.board.get(key(to))??null};
     const board=new Map(this.board);apply(board,black);const history=[...this.history,black];
-    if(!checkReleaseInvariants(board,this.invariantOptions(history)).ok)return null;
+    if(!this.checkPosition(board,history).ok)return null;
     const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
     const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history});
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
@@ -227,7 +257,7 @@ export class BlackDeviationSession {
     // requested endpoint. Keep queen captures and Black-king captures first;
     // otherwise let the release policy compare that endpoint with a further
     // non-queen guardian capture, retaining the capture when no endpoint exists.
-    if(guardianCapture.ok&&(!active||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
+    if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
     const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
     if(!stateQueen&&!continuation)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
@@ -288,7 +318,9 @@ export class BlackDeviationSession {
   }
   checkSetupInvariants() {
     this.invariantActorLocations=releaseInvariantActorLocations(this.board,{baseline:this.invariantBaseline});
-    const invariant=checkReleaseInvariants(this.board,this.invariantOptions([]));
+    this.boundaryBaseline=compileBlackComponentBoundary(this.template,{board:this.board,parts:this.arrangement.context?.parts,
+      ownerBySquare:this.arrangement.context?.blackActorOwners,originalActors:this.invariantBaseline.actors,actorLocations:this.invariantActorLocations});
+    const invariant=this.checkPosition(this.board,[],{includeEntranceContext:false,allowPendingPawnCapture:false});
     this.setupFailure=invariant.ok?null:invariantStop(invariant,"setup");
   }
   play(from,to,{releaseReply}={}) {
@@ -301,7 +333,7 @@ export class BlackDeviationSession {
       if(!allowed.ok)return {ok:false,message:`Illegal move. ${allowed.message}`};
       const black={side:"B",kind:"relocation",from:[...from],to:[...to],piece:"queensB",captured:null};
       const turn={kind:"relocation",black,white:null,outcome:null};apply(this.board,black);
-      const invariant=checkReleaseInvariants(this.board,this.invariantOptions([...this.history,black]));
+      const invariant=this.checkPosition(this.board,[...this.history,black]);
       if(!invariant.ok){turn.release=invariantStop(invariant,"after-relocation");
         turn.white={side:"W",kind:"stopped",reason:turn.release.reason,releaseStatus:turn.release};}
       this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;
@@ -310,17 +342,24 @@ export class BlackDeviationSession {
     }
     const black={side:"B",from:[...from],to:[...to],piece:this.board.get(key(from)),captured:this.board.get(key(to))??null};
     const board=new Map(this.board);apply(board,black);
-    const history=[...this.history,black],afterBlack=checkReleaseInvariants(board,this.invariantOptions(history));
+    const history=[...this.history,black],afterBlack=this.checkPosition(board,history);
     let white=null,responseStatus=null,outcome=afterBlack.ok&&black.captured==="kingsW"?{winner:"B",reason:"Black captured White's king."}:null;
     if(!afterBlack.ok){responseStatus=invariantStop(afterBlack,"after-black");white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};}
     else if(!outcome) {
       let reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black]});
       if(this.stateQueenOrigin) {
         const request=this.queenReleaseRequest(from,to);
-        if(request)reply=releaseReply??chooseWhiteQueenRelease(new Map(request.board),request.options);
+        if(request)reply=releaseReply??chooseWhiteQueenReleaseResponse(new Map(request.board),request.options).reply;
       }
+      // Older planner diagnostics can reject a candidate merely for targeting
+      // blue. That conservative planning stop is not an actual entry failure.
+      const preventiveStop=!reply.ok&&reply.status==="unsafe-guardian-capture"&&reply.analysis?.violations?.length
+        &&reply.analysis.violations.every(v=>["black-piece-can-reach-entrance","gate-bishop-can-reach-entrance"].includes(v.kind));
+      if(preventiveStop)reply={...reply,status:"bounded-no-local-plan",invariantFailure:false,release:undefined,
+        reason:"White's conservative planner rejected a candidate that targets blue. No supported continuation was selected; no actual blue entry has occurred.",
+        analysis:{...reply.analysis,hypotheticalPreventiveCheck:true}};
       if(reply.status)responseStatus={status:reply.status,reason:reply.reason,limits:reply.limits,candidateCount:reply.candidateCount,
-        ...(reply.analysis?{analysis:reply.analysis}:{}),...(reply.invariantFailure?{invariantFailure:true}:{})};
+        ...(reply.analysis?{analysis:reply.analysis}:{}),...(reply.invariantFailure!==undefined?{invariantFailure:Boolean(reply.invariantFailure)}:{})};
       if(reply.ok) {
         const target=board.get(key(reply.to))??null;
         const haltQuiet=reply.role==="halt-continuation"&&reply.piece==="queensW"&&reply.captured===null&&target===null;
@@ -333,14 +372,19 @@ export class BlackDeviationSession {
           white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};
         }else{
           white={...cloneMove(reply),side:"W"};apply(board,white);
-          if(white.captured==="kingsB")outcome={winner:"W",reason:"White captured Black's king."};
+          const afterWhite=this.checkPosition(board,[...history,white],{allowPendingKingCapture:false,allowPendingPawnCapture:false});
+          if(!afterWhite.ok){responseStatus=invariantStop(afterWhite,"after-white");
+            white={...white,kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus,release:responseStatus};
+          }else if(white.captured==="kingsB")outcome={winner:"W",reason:"White captured Black's king."};
         }
-      } else white={side:"W",kind:reply.status==="unsafe-guardian-capture"||reply.invariantFailure?"stopped":"pass",reason:reply.reason,
+      } else white={side:"W",kind:preventiveStop||reply.status==="unsafe-guardian-capture"||reply.invariantFailure?"stopped":"pass",reason:reply.reason,
         ...(reply.release?{release:reply.release}:{}),...(responseStatus?{releaseStatus:responseStatus}:{})};
     }
-    const stateQueen=this.stateQueenPosition,releaseComplete=Boolean(this.stateQueenOrigin&&white?.piece==="queensW"&&white.from&&(!stateQueen||key(white.from)!==key(stateQueen)));
+    if(!outcome&&white?.kind==="pass"){const settled=this.checkPosition(board,history,{allowPendingKingCapture:false,allowPendingPawnCapture:false});
+      if(!settled.ok){responseStatus=invariantStop(settled,"after-white-pass");white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};}}
+    const stateQueen=this.stateQueenPosition,releaseComplete=Boolean(this.stateQueenOrigin&&white?.kind!=="stopped"&&white?.piece==="queensW"&&white.from&&(!stateQueen||key(white.from)!==key(stateQueen)));
     const release=white?.release??responseStatus??(releaseComplete?{status:"endpoint",reason:"The first non-state White queen has moved."}:null);
-    const turn={black,white,outcome,...(this.stateQueenOrigin||responseStatus?.invariantFailure?{releaseComplete,release}:{})};this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;this.board=board;this.outcome=outcome;
+    const turn={black,white,outcome,...(this.stateQueenOrigin||responseStatus?{releaseComplete,release}:{})};this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;this.board=board;this.outcome=outcome;
     return {ok:true,turn,message:outcome?.reason??(releaseComplete?"The first non-state White queen has moved. Endpoint reached; further play is deferred.":white.kind==="stopped"?
       `White's release continuation is stopped. ${white.reason} Undo or Reset to explore another branch.`:white.kind==="pass"?
       `White passes under the sandbox convention. ${white.release||responseStatus?`${white.reason} `:""}Black may move again.`:white.release||responseStatus?`${white.reason} Black may move again.`:white.role==="halt-continuation"?"White played the prescribed HALT continuation. Black may move again.":"White played the prescribed local capture. Black may move again.")};

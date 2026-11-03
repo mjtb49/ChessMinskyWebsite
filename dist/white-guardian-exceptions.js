@@ -1,7 +1,22 @@
 // Small authored exceptions to the generic White capture roles. Coordinates
 // are local to the named template, never global board coordinates. Keep the
 // matching human-readable explanations in docs/white-guardian-exceptions.md.
-export const WHITE_GUARDIAN_EXCEPTION_VERSION=1;
+export const WHITE_GUARDIAN_EXCEPTION_VERSION=3;
+const entrance=/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/;
+
+// This is a target-square exception, independent of which eligible White
+// guardian reaches it. The distinct stationary pawn at (23,12) stays excluded.
+export function authoredWhiteCaptureExceptions(source,offset=[0,0]) {
+  if(source==="state_blocks/black_input_gate.txt")return [{id:"black-input-pawn-recapture",to:[35+offset[0],78+offset[1]],targets:["pawnsB"],
+    reason:"Capture a Black pawn on Black-input square (35,78) before continuing a queen release.",authority:"Author instruction, 2026-11-03"}];
+  return entrance.test(source)?[{id:"transition-entrance-recapture",to:[13+offset[0],24+offset[1]],
+    targets:["bishopsB","pawnsB"],reason:"Always capture a Black bishop or pawn on entrance square (13,24), including with the pawn from (12,23), even when defended.",
+    authority:"Author instruction, 2026-11-03"}]:[];
+}
+
+export function isAuthoredWhiteCapture(move,exceptions=[]) {
+  return move.piece?.endsWith("W")&&exceptions.some(rule=>rule.to[0]===move.to[0]&&rule.to[1]===move.to[1]&&rule.targets.includes(move.captured));
+}
 export const whiteGuardianExceptions=Object.freeze([
   ...[
     "transitions/transition_entrance_r.txt",

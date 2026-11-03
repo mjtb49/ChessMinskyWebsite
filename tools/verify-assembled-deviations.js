@@ -103,7 +103,7 @@ export async function verifyAssembledDeviations(ids=["small-inc","small-dec","sm
   const statuses={};for(const item of cases)statuses[item.status]=(statuses[item.status]??0)+1;
   return {format:ASSEMBLED_DEVIATION_FORMAT,
     scope:"One representative placement per template source in the selected bundled small machines, after its first legal authored White move. Only initially legal isolated Black pawn moves without any local White recapture are inspected. No extra queens or later arrangements are assumed.",
-    conclusion:"A deferred gate-guard push requires no immediate White response: its effect matters when the state queen reaches the gate (manuscript one-way-gate analysis, n19 pawn). Other unrecapturable moves require continuation analysis, not an immediate failure. A blocked pawn is acceptable if it cannot be freed by further Black moves; only a surviving bottom exit is a pawn failure. This initial assembled check does not analyze those continuations.",
+    conclusion:"This diagnostic checks immediate recapture availability and deferred gate-guard obligations after the first authored White move. It does not test blue-square or original-component-edge arrival criteria and does not certify pawn containment or queen release. A deferred guard push matters when the state queen reaches its gate; other unrecapturable moves require continuation analysis in the current component audits.",
     summary:{positions:positions.length,templates:sources.size,cases:cases.length,statuses},positions,cases};
 }
 

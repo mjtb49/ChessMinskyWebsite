@@ -62,12 +62,65 @@ test("mirrored EXIT pawn captures release the original boxed bishop immediately,
   }
 });
 
-test("HALT king departure has no exception to the original rook immobility invariant",async()=>{
+test("HALT permits the king and original rook shuttles while retaining their original identities",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),t=templates.find(t=>t.source==="state_caps/halt_state_top.txt");
   const board=boardOf(t.pieces),baseline=compileReleaseInvariants(t);
   const rook=baseline.immobileActors.find(a=>a.origin.join(",")==="25,20");assert.equal(rook.piece,"rooksB");
   assert.equal(checkReleaseInvariants(board,{baseline}).ok,true);
   const move={from:[25,19],to:[25,18],piece:"kingsB"};assert.ok(finiteMoves(move.from,move.piece,board,{minX:0,minY:0,maxX:t.width-1,maxY:t.height-1},true).has("25,18"));
-  const violation=checkReleaseMove(board,move,{baseline}).violations.find(v=>v.origin.join(",")==="25,20");
-  assert.equal(violation.kind,"initially-immobile-black-piece-mobile");assert.ok(violation.destinations.some(p=>p.join(",")==="25,19"));
+  assert.equal(checkReleaseMove(board,move,{baseline}).ok,true);
+  const shifted=boardMove(board,move.from,move.to).board,history=[move];
+  assert.equal(checkReleaseMove(shifted,{from:[25,18],to:[25,19],piece:"kingsB"},{baseline,history}).ok,true);
+  let current=shifted;
+  for(const [from,to]of [[[25,20],[25,19]],[[25,19],[25,20]],[[25,20],[25,19]]]){
+    const played={from,to,piece:"rooksB",captured:null};
+    assert.equal(checkReleaseMove(current,played,{baseline,history}).ok,true);
+    current=boardMove(current,from,to).board;history.push(played);
+    assert.equal(checkReleaseInvariants(current,{baseline,history}).ok,true);
+  }
+  assert.deepEqual(rook.rookShuffle.squares,[[25,20],[25,19]]);
+  assert.equal(checkReleaseInvariants(current,{baseline}).ok,true,"A conditional rook19/king18 setup still maps to original rook20.");
+  const departure={from:[25,18],to:[25,17],piece:"kingsB",captured:null};
+  assert.equal(checkReleaseMove(current,departure,{baseline,history}).ok,true,"Rook availability on18 does not reject the pending king capture.");
+  current=boardMove(current,departure.from,departure.to).board;history.push(departure);
+  assert.equal(checkReleaseMove(current,{from:[26,16],to:[25,17],piece:"pawnsW"},{baseline,history}).ok,true);
+});
+
+test("HALT rook departures remain violations after a return or capture, and replacement rooks keep separate identity",()=>{
+  const pieces=[[25,20,"rooksB"],[25,19,"kingsB"],[24,20,"pawnsB"],[26,20,"pawnsB"],[25,21,"pawnsB"],
+    [23,18,"queensW"],[28,19,"rooksB"]],t={source:"state_caps/halt_state_top.txt",width:88,height:36,pieces},baseline=compileReleaseInvariants(t);
+  const start=[{from:[25,19],to:[25,18],piece:"kingsB",captured:null},{from:[25,20],to:[25,19],piece:"rooksB",captured:null}];
+  let board=boardOf(pieces);for(const move of start)board=boardMove(board,move.from,move.to).board;
+  assert.equal(checkReleaseInvariants(board,{baseline,history:start}).ok,true,"Extra rook mobility is allowed until actually used.");
+  const out={from:[25,19],to:[24,19],piece:"rooksB",captured:null};
+  assert.equal(checkReleaseMove(board,out,{baseline,history:start}).violations[0].kind,"halt-rook-left-shuffle");
+  for(const end of [{from:[24,19],to:[25,19],piece:"rooksB",captured:null},
+    {from:[23,18],to:[24,19],piece:"queensW",captured:"rooksB"}]){
+    const history=[...start,out,end];let final=board;
+    for(const move of [out,end])final=boardMove(final,move.from,move.to).board;
+    const violation=checkReleaseInvariants(final,{baseline,history}).violations.find(v=>v.kind==="halt-rook-left-shuffle");
+    assert.ok(violation);assert.deepEqual(violation.move,out);assert.deepEqual(violation.origin,[25,20]);
+  }
+  // Separate finite identity fixture: an originally mobile rook may replace a
+  // captured HALT rook, but never inherits its shuttle restriction.
+  const replacement=[...start,{from:[23,18],to:[23,19],piece:"queensW",captured:null},
+    {from:[23,19],to:[25,19],piece:"queensW",captured:"rooksB"},
+    {from:[28,19],to:[25,19],piece:"rooksB",captured:"queensW"},
+    {from:[25,19],to:[27,19],piece:"rooksB",captured:null}];
+  let replaced=boardOf(pieces);for(const move of replacement){
+    assert.ok(finiteMoves(move.from,move.piece,replaced,{minX:0,maxX:87,minY:0,maxY:35}).has(move.to.join(",")));
+    replaced=boardMove(replaced,move.from,move.to).board;
+  }
+  assert.equal(checkReleaseInvariants(replaced,{baseline,history:replacement}).violations.some(v=>v.kind==="halt-rook-left-shuffle"),false);
+});
+
+test("HALT king outside its shuffle squares must be captured on White's immediate response",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),t=templates.find(t=>t.source==="state_caps/halt_state_top.txt");
+  const baseline=compileReleaseInvariants(t),moves=[{from:[25,19],to:[25,18],piece:"kingsB"},{from:[25,18],to:[25,17],piece:"kingsB"}];
+  let board=boardOf(t.pieces);for(const move of moves)board=boardMove(board,move.from,move.to).board;
+  assert.equal(checkReleaseInvariants(board,{baseline,history:moves}).ok,true,"The Black ply allows its immediate White capture.");
+  assert.equal(checkReleaseInvariants(board,{baseline,history:moves,allowPendingKingCapture:false}).violations[0].kind,"halt-king-left-shuffle");
+  assert.equal(checkReleaseMove(board,{from:[26,16],to:[25,17],piece:"pawnsW"},{baseline,history:moves}).ok,true);
+  const quiet={from:[26,16],to:[26,17],piece:"pawnsW"};
+  assert.ok(checkReleaseMove(board,quiet,{baseline,history:moves}).violations.some(v=>v.kind==="halt-king-left-shuffle"));
 });

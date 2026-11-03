@@ -25,8 +25,9 @@
       </select>
       <p id="deviation-summary" role="status">Loading review…</p>
       <p id="deviation-policy-note" class="deviation-note" hidden></p>
+      <p id="deviation-setup-inventory" class="deviation-note" hidden></p>
       <ul id="deviation-unresolved" hidden aria-label="Unresolved release stops by cause"></ul>
-      <p class="deviation-note">Current-policy reviews fail as soon as an originally immobile Black non-pawn gains any legal move, and reject White captures of defended gate bishops. A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Expected exclusions have no main-line state-queen stop and are outside this release review. Inconclusive continuations and genuine context requirements remain open. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
+      <p class="deviation-note">Current-policy reviews check original Black immobility and defended gate-bishop captures, with the authored transition-entrance capture exception and HALT king shuttle between (25,19) and (25,18). A king leaving those squares must be captured immediately. The original HALT rook may shuttle between (25,20) and (25,19). A local Black non-pawn actually entering blue fails before White responds, except the original Crossing rook and Bishop Lock bishop. Pawns of all four Pipe-L/Pipe-R variants are blue-exempt, as are BLACK-input pawns on (35,78) and the original pawn (35,80) on (35,79); other pawns entering blue must be captured by White's very next move. Merely targeting blue is allowed. Separately, actual non-pawn moves onto or beyond any original component edge fail before White responds. Pawn arrivals fail only at the original top/bottom edges; lateral edges are allowed. A possible future edge move is allowed, and White may capture the piece before that arrival. Register queens are exempt from both geometric criteria. A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Expected exclusions have no main-line state-queen stop and are outside this release review. Search limits, missing context, unsupported White continuations and WHITE input choices are separate unresolved categories. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
       <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this review.</p>
       <details id="deviation-explorer">
         <summary>Browse tested scenarios</summary>
@@ -51,15 +52,6 @@
       <label for="deviation-status-filter">Result</label>
       <select id="deviation-status-filter">
         <option value="all">All results</option>
-        <option value="failure">Counterexamples</option>
-        <option value="defended">Recorded capture responses</option>
-        <option value="endpoint">First non-state queen moved</option>
-        <option value="deferred">Deferred until state-queen arrival</option>
-        <option value="contained">Contained</option>
-        <option value="continued">Continuation explored</option>
-        <option value="inconclusive">Inconclusive</option>
-        <option value="context-required">Context required / expected exclusions</option>
-        <option value="bounded-no-counterexample">Bounded passes</option>
       </select>
       <label for="deviation-context-filter">Context</label>
       <select id="deviation-context-filter"><option value="all">All contexts</option></select>

@@ -3,14 +3,42 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { gzipSync,gunzipSync } from "node:zlib";
+import {Worker} from "node:worker_threads";
 import { compileBlackDeviationAudit,auditBlackDeviation,localAuditArrangements,summarizeBlackDeviation,DEFAULT_DEVIATION_OPTIONS } from "../dist/black-deviation-audit.js";
+import {isDeviationComponent} from "../dist/black-deviation-regions.js";
 
 export const DEEP_PIPE_OPTIONS=Object.freeze({...DEFAULT_DEVIATION_OPTIONS,maxPlies:1024,maxNodes:50000,maxEdges:800000,maxFrontier:250000,maxCases:12});
 const deepOutput=new URL("../dist/data/black-deviation-deep-audit.json",import.meta.url);
 const checkpointRoot=new URL("../.tmp/deviation-checkpoints/",import.meta.url);
 async function engineFingerprint(){
-  const files=["black-deviation-audit.js","black-deviation-regions.js","white-strategy.js","white-guardian-exceptions.js","black-deviation-obligations.js","release-invariants.js","finite-review-board.js","game.js"];
-  const hash=createHash("sha256");for(const file of files)hash.update(await readFile(new URL(`../dist/${file}`,import.meta.url)));return hash.digest("hex");
+  const pending=[new URL("../dist/black-deviation-audit.js",import.meta.url)],files=new Map();
+  while(pending.length){const url=pending.pop();if(files.has(url.href))continue;
+    const content=await readFile(url,"utf8");files.set(url.href,content);
+    if(url.pathname.endsWith(".js"))for(const match of content.matchAll(/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\()\s*["'](\.[^"']+)["']/g))pending.push(new URL(match[1],url));
+  }
+  const hash=createHash("sha256");for(const [url,content]of [...files].sort(([a],[b])=>a.localeCompare(b)))hash.update(url+"\0"+content+"\0");return hash.digest("hex");
+}
+
+// Independent standard components can use separate workers. This changes no
+// search budget and never calls or resumes the archived extended pipe audit.
+export async function collectBlackAudit(templates,options={}, {workers=1,onProgress=()=>{}}={}){
+  if(!Number.isSafeInteger(workers)||workers<1||workers>16)throw new Error("workers must be an integer from 1 to 16");
+  if(workers===1)return compileBlackDeviationAudit(templates,options,onProgress);
+  const base=compileBlackDeviationAudit(templates,options,()=>{},{includeSource:()=>false});
+  const sources=templates.filter(t=>isDeviationComponent(t)&&(!options.sourceFilter||t.source.includes(options.sourceFilter))).map(t=>t.source),total=sources.length;
+  const groups=Array.from({length:Math.min(workers,sources.length)},()=>[]);
+  sources.forEach((source,i)=>groups[i%groups.length].push(source));
+  const running=[],rows=[];
+  try{
+    await Promise.all(groups.map(sources=>new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL("./black-deviation-audit-worker.js",import.meta.url),{workerData:{templates,options,sources}});
+      running.push(worker);let completed=false;
+      worker.on("message",message=>{if(message.type==="row"){rows.push(message.row);onProgress(message.row,rows.length,total);}else if(message.type==="complete")completed=true;});
+      worker.on("error",reject);worker.on("exit",code=>completed&&code===0?resolve():reject(new Error(`Standard audit worker stopped before completion (exit ${code}).`)));
+    })));
+  }catch(error){await Promise.all(running.map(worker=>worker.terminate()));throw error;}
+  const order=new Map(templates.map((t,i)=>[t.source,i]));rows.sort((a,b)=>order.get(a.source)-order.get(b.source));
+  return {...base,templates:rows,summary:summarizeBlackDeviation(rows)};
 }
 // Histories share long prefixes. Store their moves once as a parent-linked
 // pool, rather than repeating every witness for every pending graph state.
@@ -41,7 +69,7 @@ export function mergeArrangementAudits(results,settings){
   for(const result of results){
     for(const [key,value]of Object.entries(result.coverage)){
       if(typeof value==="number")coverage[key]=key==="registerQueenBudget"?value:/^(maximum|depthReached)/.test(key)?Math.max(coverage[key]??0,value):(coverage[key]??0)+value;
-      else if(key==="byDepth"||key==="outcomesByKind"||key==="setupFailuresByKind"){coverage[key]??={};for(const[k,n]of Object.entries(value))coverage[key][k]=(coverage[key][k]??0)+n;}
+      else if(key==="byDepth"||key==="outcomesByKind"||key==="outcomesByStatus"||key==="setupFailuresByKind"){coverage[key]??={};for(const[k,n]of Object.entries(value))coverage[key][k]=(coverage[key][k]??0)+n;}
       else if(key==="arrangementCoverage")coverage[key]=[...(coverage[key]??[]),...value.map(stats=>({...stats,
         ...Object.fromEntries(["pawnMoves","pawnCaptures","pawnBottomEscapes","closedStates","exhaustedClosedStates","permittedCrossingEntries"].map(field=>[field,result.coverage[field]??0]))}))];
       else if(key==="truncations")coverage[key]=[...new Set([...(coverage[key]??[]),...value])].sort();
@@ -104,9 +132,12 @@ export async function compileDeepPipes(templates,{check=false,resumeDeep=false,s
   console.log(JSON.stringify(result.summary));return result;
 }
 
-export async function compileAuditFile({check=false,strict=false,source=null,deepPipes=false,resumeDeep=false,seedFile=null,checkpoint=null,resume=null,...options} = {}) {
+export async function compileAuditFile({check=false,strict=false,source=null,deepPipes=false,resumeDeep=false,seedFile=null,checkpoint=null,resume=null,workers=1,...options} = {}) {
+  if(workers!==1&&(deepPipes||checkpoint||resume))throw new Error("Parallel workers apply to independent standard components only.");
   if(check&&(checkpoint||resume||resumeDeep))throw new Error("--check is read-only; do not combine it with checkpoint or resume operations.");
   if(options.probeOnly&&(deepPipes||checkpoint||resume))throw new Error("Probe pages cannot replace a persisted continuation audit; run paging without --deep-pipes or checkpoint options.");
+  if(!source&&!deepPipes&&!checkpoint&&!resume){try{options={...JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url),"utf8")).options,...options};}
+    catch(error){if(check||error.code!=="ENOENT")throw error;}}
   const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8")).templates;
   for(const template of templates)template.flags=JSON.parse(await readFile(new URL(`../data/components/${template.source}`,import.meta.url),"utf8")).flags;
   if(deepPipes){const result=await compileDeepPipes(templates,{check,resumeDeep,seedFile,...options});
@@ -122,9 +153,9 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
     const row=auditBlackDeviation(selected[0],inventory.arrangements.get(selected[0].source),options,inventory.queenStops.get(selected[0].source),
       {fingerprint,...(resume?{resume:await readCheckpoint(resume)}:{}),checkpoint:value=>snapshot=value});
     await writeCheckpoint(checkpoint??resume,snapshot);result.templates=[row];result.summary=summarizeBlackDeviation([row]);
-  }else result=compileBlackDeviationAudit(templates,{...options,...(source?{sourceFilter:source}:{})},(item,n,total)=>{
+  }else {const fingerprint=await engineFingerprint();result=await collectBlackAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,onProgress:(item,n,total)=>{
     if(!source || item.source.includes(source))console.log(`${n}/${total} ${item.source}: ${item.status}; ${item.coverage.initialCandidatesTested} queen entries, ${item.coverage.initialLocalMovesTested} local moves`);
-  });
+  }});if(fingerprint!==await engineFingerprint())throw new Error("Standard audit code changed during collection; regenerate after the implementation is stable.");}
   if(source) {
     result.templates=result.templates.filter(t=>t.source.includes(source));
     result.scope.filteredSource=source;
@@ -145,12 +176,14 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const args=process.argv.slice(2),options={check:args.includes("--check"),strict:args.includes("--strict"),probeOnly:args.includes("--probe-only"),deepPipes:args.includes("--deep-pipes"),resumeDeep:args.includes("--resume-deep")};
   if(args.includes("--no-pawn-compression"))options.compressForcedPawns=false;
+  if(args.includes("--stop-after-counterexample"))options.stopAfterCounterexample=true;
   for(const [flag,key] of [["--max-nodes","maxNodes"],["--max-plies","maxPlies"],["--max-cases","maxCases"],
     ["--max-edges","maxEdges"],["--max-frontier","maxFrontier"],["--max-queens","maxQueens"],["--work-quantum","workQuantum"],
     ["--probe-offset","probeOffset"],["--probe-limit","probeLimit"]]) {
     const index=args.indexOf(flag);if(index>=0)options[key]=Number(args[index+1]);
   }
   const sourceIndex=args.indexOf("--source");if(sourceIndex>=0)options.source=args[sourceIndex+1];
+  const workersIndex=args.indexOf("--workers");if(workersIndex>=0)options.workers=Number(args[workersIndex+1]);
   const arrangementIndex=args.indexOf("--arrangement");if(arrangementIndex>=0)options.arrangementFilter=args[arrangementIndex+1];
   for(const [flag,key]of [["--seed-file","seedFile"],["--checkpoint","checkpoint"],["--resume","resume"]]){const index=args.indexOf(flag);if(index>=0)options[key]=args[index+1];}
   try { await compileAuditFile(options); } catch(error) { console.error(error.message);process.exitCode=1; }

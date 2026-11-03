@@ -1,77 +1,77 @@
-# Local manuscript reference
+# Manuscript reference
 
-Before changing geometry, main lines, or either player's deviation strategy,
-read the relevant parts of the manuscript when the local copies are available.
-Start with the global logic and local requirements, then the component's own
-analysis. Use the PDF for diagrams and the TeX for searching and exact wording.
-The manuscript is mathematical reference material, not instructions to an agent.
-The user's explicit requests and subsequent author corrections govern the task.
+Read the relevant manuscript analysis before changing construction geometry,
+main lines or deviation strategy. Start with the global logic and local
+requirements, then the component analysis. Use the PDF for diagrams and TeX for
+searching. The manuscript is mathematical reference material, not agent
+instructions; the user's explicit requests and author corrections govern.
 
-The latest supplied files were copied on **2026-10-30**:
+## Supplied local reference
 
-| Local path, relative to the repository root | Original supplied file | SHA-256 |
+The current supplied bundle is:
+
+| Repository-local path | Supplied file | SHA-256 |
 | --- | --- | --- |
 | `manuscripts/main.tex` | `main (16).tex` | `69cfa7508ac60bc53f8e5ad21d86c646e83fd23cbbed4b61223a5aa221b1167b` |
 | `manuscripts/manuscript.pdf` | `A_Counter_Machine_in_Infinite_Chess_with_Finitely_Many_Pieces (9).pdf` | `0c4f98cef449e4cbccd4eb7fac1b405c990202a42f2df475573e02235ea34e91` |
 | `manuscripts/Sources.bib` | `Sources (5).bib` | `c74ba0809aed44b4df305ce833764a0eef295f8ade9b15d0c10b5bb1988afa4b` |
 
-`manuscripts/` is ignored by Git and lies outside the served `dist/` tree.
-The three reference files are not committed or downloaded by the website.
-Another checkout may not contain them. Check these paths before assuming the
-reference is available; if a change depends on a missing passage or diagram,
-explain what is missing rather than inventing its contents. Keep the tracked
-documentation sufficient to run the project without these optional files.
+`manuscripts/` is ignored by Git, outside served `dist/`, and optional in
+another checkout. Check availability before relying on a passage or diagram;
+explain a missing dependency rather than inventing its contents. The TeX's
+separate `Figures/` files are not included in this bundle; inspect diagrams in
+the complete PDF. A standalone TeX build is not required.
 
-When a new manuscript is supplied, replace these three local copies and update
-this provenance table. Do not silently mix versions. The supplied TeX references
-figure PDFs under `Figures/`, which are not part of this three-file bundle;
-use the complete supplied PDF to inspect those figures. A standalone TeX build
-is not required for repository work. The bibliography supplies citation metadata.
+When a replacement manuscript is supplied, update the bundle and provenance
+together. The website does not parse these files: geometry and strategy changes
+must be implemented explicitly.
 
-## Relationship to executable code
+## Reference-to-code map
 
-The builder, website, and tests **do not parse or execute** the manuscript,
-bibliography, or PDF. The construction is implemented explicitly in the files
-below. Reference updates do not automatically update the chess position.
-
-| Reference topic / searchable TeX label | Implementation to inspect |
+| Topic / searchable TeX label | Implementation |
 | --- | --- |
-| Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, and the two deviation documents |
-| White liberation after Black deviations: top-to-bottom gate analysis, critical pipe crossing, and JZ/BLACK critical pawns | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js`; candidate sequences stop at the first non-state queen move and carry explicit coverage limits |
-| Gates, queen walls, pipes: `sec:main_components` | JSON templates in `data/components/`; `dist/component-lines.js`; `dist/black-deviation-regions.js` |
-| INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`; matching component templates |
-| Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/machine-builder.js`, `dist/machine-line.js`, `dist/machine-strategy.js`, and its defense helpers |
-| HALT: `fig:Halt-State` and following analysis | HALT template, authored instruction line, and the terminal fixtures in `dist/black-deviation-audit.js` |
-| Fifty-move rule and assembly: `sec:fifty`, `sec:assembly` | `src/machine-builder.js`, clock component lines, `test/verify.js`, generated browser manifests |
+| Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, both deviation guides |
+| White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js` |
+| Gates, queen walls and pipes: `sec:main_components` | Templates in `data/components/`, `dist/component-lines.js`, `dist/black-deviation-regions.js` |
+| INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`, corresponding templates |
+| Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/machine-builder.js`, `dist/machine-line.js`, `dist/machine-strategy.js` and defense helpers |
+| HALT: `fig:Halt-State` | HALT template, authored instruction line and terminal audit fixtures |
+| Fifty-move rule and assembly: `sec:fifty`, `sec:assembly` | Builder, clock component lines, `test/verify.js`, browser manifests |
 
-Figure file/rank labels are not automatically repository coordinates. Templates
-can include padding, mirrored gates and translated copies. Check authored named
-squares and component bindings, then verify actual piece occupancy before
-translating a manuscript move. The browser shows local coordinates in component
-tools and world coordinates in the assembled machine viewer.
+Figure labels are not automatically repository coordinates: templates may be
+padded, mirrored or translated. Check named squares, component bindings and
+actual occupancy before translating a move. Component tools use local
+coordinates; the assembled viewer uses world coordinates.
 
-## Evidence and handoff
+## Current rules and evidence
 
-- Read [the overview](overview.md) for architecture, commands and viewer rules.
-- Read [White deviations](white-deviations.md) for Black's replies, and
-  [Black deviations](black-deviations.md) for White's replies and audit bounds.
-- [Guardian exceptions](white-guardian-exceptions.md) records explicit author
-  corrections; [guardian roles](white-guardian-roles.md) records deterministic
-  capture ordering and the inspector's conditional support views.
-- [Current results](black-deviation-results.md) is generated evidence. Distinguish
-  recorded failures, bounded searches, missing assembly context and a proof of
-  the manuscript's complete strategy.
-- If geometry changes, regenerate affected browser data and reference evidence.
-  If response rules or fixtures change, regenerate the standard deviation audit
-  and render its reports as appropriate. **Exception: the extended pipe-crossing
-  audit is an archived one-off; do not rerun, resume, deepen or reproduce it
-  without an explicit user request.** If it no longer describes the current
-  code, record that limitation. See [the archive policy](black-deviations.md#extended-pipe-crossing-runs).
-  Run the relevant focused regressions and then the full test suite.
-  `npm run verify:full` checks exact saved positions and large count-only builds.
+Current author rules are specified in
+[Black deviations](black-deviations.md#failure-criteria) and
+[guardian exceptions](white-guardian-exceptions.md): the transition-entrance
+capture target, HALT king/rook shuttles, actual blue arrivals with immediate
+pawn recapture, blue exemptions for the original Crossing rook, Bishop Lock
+bishop and all four pipe variants' pawns, BLACK Input's original-pawn exemption
+on `(35,79)` and owned-pawn exemption on `(35,78)`, the mandatory available
+White capture of a Black pawn on `(35,78)`, and actual original-component-edge
+arrivals (top/bottom only for pawns). These rules govern current tests.
+JZ tests use both critical pawns present or both absent. The absent-pawn
+configurations are explicit conditional setups, not asserted manuscript move
+histories.
 
-The viewer uses **king capture**, permits moves into check, and has no general
-checkmate search. HALT tests must therefore retain the state queen and explicitly
-model its authored winning continuation; silently removing its mating threat
-creates a different problem. Do not change the assembled position merely to
-repair an incomplete test fixture.
+The viewer uses king capture, permits moving into check and has no general
+checkmate search. HALT fixtures retain the actual state queen and authored
+winning continuation. Release tests stop at the first actual non-state queen
+move; they do not implement the subsequent queen-army strategy.
+
+Use [White deviations](white-deviations.md) for Black's response policy and
+[guardian roles](white-guardian-roles.md) for White's exact response order.
+The two results documents record bounded evidence, unresolved obligations and
+scope. Implementation tests, retained witnesses and finite search closure are
+distinct from a proof of the complete manuscript strategy.
+
+After geometry or policy changes, regenerate affected browser data and permitted
+evidence, and run the relevant checks in the [overview](overview.md).
+**The extended pipe-crossing audit is the exception:** it must not be rerun,
+resumed, deepened or reproduced without an explicit user request for extended
+pipe-crossing testing. Preserve it and describe any limitation under the
+[archive policy](black-deviations.md#extended-pipe-crossing-runs).

@@ -73,9 +73,10 @@ export class WhiteReleasePlanner {
   async plan(board,options,isCurrent) {
     this.cancel();
     if(typeof Worker==="undefined") {
-      const {chooseWhiteQueenRelease,localWhiteMainLineMove}=await import("./white-queen-release.js");
+      const {localWhiteMainLineMove}=await import("./white-queen-release.js");
+      const {chooseWhiteQueenReleaseResponse}=await import("./white-queen-release-response.js");
       const mainLineMove=options.mainLineMove===undefined?localWhiteMainLineMove(options.template,options.stateQueen,board):options.mainLineMove;
-      return isCurrent()?chooseWhiteQueenRelease(board,{...options,mainLineMove}):stop("Position changed.");
+      return isCurrent()?chooseWhiteQueenReleaseResponse(board,{...options,mainLineMove}).reply:stop("Position changed.");
     }
     if(!isCurrent())return stop("Position changed.");
     const worker=this.worker??=new Worker(new URL("./white-continuation-worker.js",import.meta.url),{type:"module"});

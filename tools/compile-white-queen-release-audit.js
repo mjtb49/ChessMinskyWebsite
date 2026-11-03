@@ -3,7 +3,39 @@ import {writeFileSync,readFileSync,mkdirSync} from "node:fs";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {resolve,join,relative} from "node:path";
 import {createHash} from "node:crypto";
+import {Worker} from "node:worker_threads";
 import {compileWhiteQueenReleaseAudit,packWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+
+// Each component owns independent phase state. Workers return raw rows; the
+// main thread restores template order so serial and parallel reports are exact.
+export async function collectReleaseAudit(templates,options,{workers=1,phaseCheckpoints=null,runtimeFingerprint=null,onProgress=()=>{},onPhaseProgress=()=>{}}={}) {
+  if(!Number.isSafeInteger(workers)||workers<1||workers>16)throw new Error("workers must be an integer from 1 to 16");
+  const cache=()=>phaseCheckpoints?releaseAuditPhaseCache(phaseCheckpoints,runtimeFingerprint):{};
+  if(workers===1)return compileWhiteQueenReleaseAudit(templates,options,onProgress,{...cache(),onProgress:onPhaseProgress});
+  const sources=templates.filter(t=>!options.sourceFilter||t.source.includes(options.sourceFilter)).map(t=>t.source);
+  const groups=Array.from({length:Math.min(workers,sources.length)},()=>[]);
+  sources.forEach((source,i)=>groups[i%groups.length].push(source));
+  const running=[],rows=[];
+  try {
+    await Promise.all(groups.map(sources=>new Promise((resolveWorker,reject)=>{
+      const worker=new Worker(new URL("./white-queen-release-worker.js",import.meta.url),{workerData:{templates,options,sources,phaseCheckpoints,runtimeFingerprint}});
+      running.push(worker);let completed=false;
+      worker.on("message",message=>{
+        if(message.type==="row"){rows.push(message.row);onProgress(message.row);}
+        else if(message.type==="progress")onPhaseProgress(message.phase);
+        else if(message.type==="complete")completed=true;
+      });
+      worker.on("error",reject);
+      worker.on("exit",code=>completed&&code===0?resolveWorker():reject(new Error(`Release audit worker stopped before completion (exit ${code}).`)));
+    })));
+  }catch(error){await Promise.all(running.map(worker=>worker.terminate()));throw error;}
+  // Building the empty report supplies the same schema/scope as serial mode,
+  // without traversing any phase. Completed rows stay in deterministic order.
+  const base=compileWhiteQueenReleaseAudit(templates,options,()=>{},{includeSource:()=>false});
+  const order=new Map(templates.map((t,i)=>[t.source,i]));rows.sort((a,b)=>order.get(a.source)-order.get(b.source));
+  const {summarizeWhiteQueenReleaseAudit}=await import("../dist/white-queen-release-audit.js");
+  return {...base,templates:rows,summary:summarizeWhiteQueenReleaseAudit(rows)};
+}
 
 export async function releaseAuditRuntimeFingerprint() {
   const root=fileURLToPath(new URL("../",import.meta.url)),pending=[new URL("../dist/white-queen-release-audit.js",import.meta.url),new URL("../dist/data/templates.json",import.meta.url)],files=new Map();
@@ -37,22 +69,20 @@ export function releaseAuditPhaseCache(directory,runtimeFingerprint,{onReuse=()=
   };
 }
 
-export async function compileWhiteQueenReleaseAuditFile({check=false,source=null,checkpoint=null,phaseCheckpoints=null,...options}={}) {
+export async function compileWhiteQueenReleaseAuditFile({check=false,source=null,checkpoint=null,phaseCheckpoints=null,workers=1,...options}={}) {
   const output=new URL("../dist/data/white-queen-release-audit.json",import.meta.url);
   // A normal refresh preserves explicitly recorded phase budgets as well as a
   // check. A targeted --source diagnostic uses only its requested limits.
   if(!source){try{options={...JSON.parse(await readFile(output,"utf8")).options,...options};}catch(error){if(check||error.code!=="ENOENT")throw error;}}
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
-  const runtimeFingerprint=phaseCheckpoints?await releaseAuditRuntimeFingerprint():null;
-  const phaseCache=phaseCheckpoints?releaseAuditPhaseCache(phaseCheckpoints,runtimeFingerprint,{onReuse:phase=>console.log(`  Reused completed phase ${phase.source} / ${phase.arrangementId}`)}):{};
+  const runtimeFingerprint=await releaseAuditRuntimeFingerprint();
   const completedRows=[];
-  const raw=compileWhiteQueenReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},row=>{
+  const raw=await collectReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,phaseCheckpoints,runtimeFingerprint,onProgress:row=>{
     completedRows.push(row);
     if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:false,options,templates:completedRows})+"\n");
     console.log(`${row.source}: ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks`);
-  },{...phaseCache,onProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`),
-    onBudgetExtension:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: resume ${phase.pendingPositions} pending positions after ${phase.afterBlackMoves} tested replies; edge ceiling ${phase.previousMaxEdges} -> ${phase.maxEdges}`)});
-  if(phaseCheckpoints&&runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
+  },onPhaseProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`)});
+  if(runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
   const report=packWhiteQueenReleaseAudit(raw);
   const json=JSON.stringify(report)+"\n";
   if(source)console.log(JSON.stringify(report.summary));
@@ -66,11 +96,14 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const args=process.argv.slice(2),options={};
   for(let i=0;i<args.length;i++){
     const arg=args[i];if(arg==="--check")options.check=true;
+    else if(arg==="--stop-after-counterexample")options.stopAfterCounterexample=true;
+    else if(arg==="--search-order")options.searchOrder=args[++i];
     else if(arg==="--source")options.source=args[++i];
     else if(arg==="--arrangement")options.arrangementFilter=args[++i];
     else if(arg==="--phase-options")options.phaseOptions=JSON.parse(await readFile(args[++i],"utf8"));
     else if(arg==="--checkpoint")options.checkpoint=args[++i];
     else if(arg==="--phase-checkpoints")options.phaseCheckpoints=args[++i];
+    else if(arg==="--workers")options.workers=Number(args[++i]);
     else if(arg==="--edge-schedule")options.edgeSchedule=args[++i].split(",").map(Number);
     else if(["--max-nodes","--max-edges","--max-plies","--max-plan-nodes"].includes(arg))options[arg.slice(2).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=Number(args[++i]);
     else throw new Error(`Unknown option: ${arg}`);

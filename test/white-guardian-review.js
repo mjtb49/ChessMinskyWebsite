@@ -84,6 +84,7 @@ test("inspector controls expose role, target priority, mode and keyboard access"
   assert.match($("piece-title").textContent,/Queen \(1, 1\)/);
   assert.match($("squares").textContent,/\(3, 1\)/);
   assert.equal($("actor").children.length,7);assert.match($("board").attributes["aria-label"],/arrow keys pan/);
+  assert.deepEqual($("filter").children.map(option=>option.value),["all","queensW","pawnsW","other"],"An empty excluded-piece filter is omitted");
   $("x").value="3";$("y").value="1";$("search").onsubmit({preventDefault(){}});
   assert.equal($("target-list").children.length,2);assert.match($("target-note").textContent,/not legal White capture targets/);
   $("target-list").children[1].children[0].onclick();assert.equal(ui.model.actor.piece,"pawnsW");
@@ -105,6 +106,7 @@ test("coordinate validation, empty component, and excluded actor remain explicit
   const empty=fixture({loadComponent:async()=>payload({...template,pieces:[]})});await empty.ui.ready;
   assert.equal(empty.ui.model.actors.length,0);assert.equal(empty.$("focus").disabled,true);empty.ui.destroy();
   const state=fixture({loadComponent:async()=>payload({source:"transitions/fifty_move_rule_gate_start.txt",width:32,height:32,pieces:[[4,26,"queensW"]]})});await state.ui.ready;
+  assert.deepEqual(state.$("filter").children.map(option=>option.value),["all","queensW","excluded"]);
   assert.match(state.$("enabled").textContent,/not a fixed capture guardian/);assert.equal(state.$("square-count").textContent,"0");
   assert.ok(state.ctx.fills.includes("#ff986638"));assert.ok(state.ctx.fills.includes("#ff9866"),"The selected excluded queen retains an orange corner badge");state.ui.destroy();
 });

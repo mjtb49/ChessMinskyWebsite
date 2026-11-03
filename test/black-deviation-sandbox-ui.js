@@ -101,6 +101,20 @@ test("region overlays toggle without altering the experiment or history",async t
   assert.deepEqual(f.ui.session.board,before);assert.equal(f.ui.session.cursor,0);
 });
 
+test("sandbox displays actual blue entry while permitting an available blue target",async t=>{
+  const template={source:transition,width:8,height:8,pieces:[[2,2,"bishopsB"],[1,1,"pawnsW"],[1,3,"pawnsW"],[3,1,"pawnsW"],[6,6,"pawnsB"]],gateBishopGroups:[[[2,2]]]},
+    regions={bounds:{minX:0,maxX:7,minY:0,maxY:7},runs:{corridors:[[5,5,5]],interior:[],transit:[]},entryRays:[]};
+  const f=fixture({loadComponent:async()=>({template,arrangement:{id:"a",setup:[]},policy:compileWhiteCapturePolicy(template),regions,context:{notes:[]}})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("sandbox-rule-diagnostics").hidden,true);
+  assert.equal(f.ui.play([2,2],[5,5]).ok,true);assert.equal(f.ui.session.releaseStopped,true);
+  assert.equal(f.element("sandbox-rule-diagnostics").hidden,false);
+  assert.match(f.element("sandbox-rule-diagnostics").children[0].textContent,/Black bishop.*actually occupies blue entrance square \(5,5\)/);
+  assert.equal(f.ui.session.board.get("2,2"),undefined);assert.equal(f.ui.session.board.get("5,5"),"bishopsB");
+  assert.equal(f.ui.session.history.length,1,"Only the actual Black bishop move belongs to played history");
+  f.element("sandbox-undo").onclick();assert.equal(f.element("sandbox-rule-diagnostics").hidden,true);
+});
+
 test("component switches cancel history autoplay rather than advancing the new board",async t=>{
   const f=fixture();t.after(()=>f.ui.destroy());await f.ui.ready;
   const from=f.ui.session.queenPosition("Q1"),to=[from[0]-1,from[1]];f.ui.play(from,to);f.ui.play(to,from);
@@ -175,7 +189,7 @@ test("stationary White pawns have a colored marker and persistent legend indepen
 test("state queen controls prepare a local probe and wait for the worker before committing a turn",async t=>{
   const pending=deferred();let sent;
   const f=fixture({loadComponent:async()=>{
-    const data=component(),template={...data.template,pieces:[[1,1,"pawnsW"],[7,7,"pawnsB"]]};
+    const data=component(),template={...data.template,width:10,height:10,pieces:[[1,1,"pawnsW"],[7,7,"pawnsB"]]};
     return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
   },loadRelease:context=>{sent=context;return pending.promise;}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
@@ -194,12 +208,12 @@ test("state queen controls prepare a local probe and wait for the worker before 
 
 test("sandbox presents a non-state queen endpoint and allows Undo to resume another branch",async t=>{
   const f=fixture({loadComponent:async()=>{
-    const data=component(),template={...data.template,pieces:[[0,0,"queensW"],[0,3,"pawnsB"]]};
+    const data=component(),template={...data.template,width:10,height:10,pieces:[[1,1,"queensW"],[1,4,"pawnsB"]]};
     return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
   }});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
-  assert.equal(f.ui.play([0,3],[0,2]).ok,true);
+  assert.equal(f.ui.play([1,4],[1,3]).ok,true);
   assert.equal(f.element("sandbox-turn").textContent,"Queen endpoint");assert.equal(f.element("sandbox-move").disabled,true);
   assert.match(f.element("sandbox-release-status").textContent,/first non-state White queen/);
   f.element("sandbox-undo").onclick();assert.equal(f.element("sandbox-move").disabled,false);
@@ -208,7 +222,7 @@ test("sandbox presents a non-state queen endpoint and allows Undo to resume anot
 
 test("an unsafe guardian continuation is displayed as stopped, without a sandbox pass or game outcome",async t=>{
   const f=fixture({loadComponent:async()=>{
-    const data=component(),template={...data.template,pieces:[[7,7,"pawnsB"]]};
+    const data=component(),template={...data.template,width:10,height:10,pieces:[[7,7,"pawnsB"]]};
     return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
   },loadRelease:async()=>({ok:false,status:"unsafe-guardian-capture",reason:"The capture exposes a rook to the entrance ray."})});
   t.after(()=>f.ui.destroy());await f.ui.ready;
@@ -227,7 +241,7 @@ test("an unsafe guardian continuation is displayed as stopped, without a sandbox
 
 test("an edited setup that unlocks an original Black rook remains visible and stops play even with release probing off",async t=>{
   const f=fixture({loadComponent:async()=>{
-    const data=component(),template={...data.template,pieces:[[3,3,"rooksB"],[2,3,"pawnsB"],[4,3,"pawnsB"],[3,2,"pawnsB"],[3,4,"pawnsB"],[7,7,"pawnsB"]]};
+    const data=component(),template={...data.template,width:10,height:10,pieces:[[3,3,"rooksB"],[2,3,"pawnsB"],[4,3,"pawnsB"],[3,2,"pawnsB"],[3,4,"pawnsB"],[7,7,"pawnsB"]]};
     return {...data,template,arrangement:{...data.arrangement,setup:[["3,2",null]]},policy:compileWhiteCapturePolicy(template)};
   }});
   t.after(()=>f.ui.destroy());await f.ui.ready;
@@ -243,7 +257,7 @@ test("an edited setup that unlocks an original Black rook remains visible and st
 test("a late release calculation cannot write into a newly selected arrangement",async t=>{
   const pending=deferred();
   const f=fixture({loadComponent:async(source,id)=>{
-    const data=component(source,id),template={...data.template,pieces:[[7,7,"pawnsB"]]};
+    const data=component(source,id),template={...data.template,width:10,height:10,pieces:[[7,7,"pawnsB"]]};
     return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
   },loadRelease:()=>pending.promise});
   t.after(()=>f.ui.destroy());await f.ui.ready;
@@ -257,9 +271,9 @@ test("a late release calculation cannot write into a newly selected arrangement"
 test("all-interior configuration pages expose bounded evidence and load their exact setup",async t=>{
   const configuration={id:"inside-1",label:"Initial · queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
   const f=fixture({loadConfigurationPage:async payload=>{calls.push(payload);return {page:{offset:0,total:1,nextOffset:1,complete:true,configurations:[configuration]},
-    results:payload.audit?[{status:"inconclusive",coverage:{endpoints:1,failures:0,inconclusive:2,blackMoves:32},cases:[{status:"inconclusive",reason:"Unexpanded Black replies remain."}]}]:null};},
+    results:payload.audit?[{status:"inconclusive",coverage:{endpoints:1,failures:0,inconclusive:1,unresolved:2,blackMoves:32},cases:[{status:"inconclusive",reason:"Unexpanded Black replies remain."}]}]:null};},
     loadConfiguration:async()=>{const data=component();return {...data,arrangement:configuration,stateQueen:[3,3],queenStops:[[3,3]],
-      policy:compileWhiteCapturePolicy({...data.template,pieces:[...data.template.pieces,[3,3,"queensW"]],stateQueenOrigins:[[3,3]]})};}});
+      policy:compileWhiteCapturePolicy({...data.template,width:10,height:10,pieces:[...data.template.pieces,[3,3,"queensW"]],stateQueenOrigins:[[3,3]]})};}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   await f.element("sandbox-config-browse").onclick();assert.match(f.element("sandbox-config-status").textContent,/1–1 of 1/);
   assert.equal(f.element("sandbox-config-next").disabled,true);assert.equal(f.element("sandbox-config-select").children.length,1);
@@ -279,13 +293,26 @@ test("cancelling configuration work discards a late page without changing the bo
   assert.match(f.element("sandbox-config-status").textContent,/cancelled/);assert.deepEqual(f.ui.session.board,before);
 });
 
+test("configuration pages explain provided setup counts without turning them into tested continuation results",async t=>{
+  const configuration={id:"interior",label:"Queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
+  const f=fixture({loadConfigurationPage:async request=>{calls.push(request);return {
+    page:{offset:0,total:1,complete:true,configurations:[configuration]},
+    setupInventory:{configurations:1,confinementValidInitialSetups:0,confinementInvalidInitialSetups:0,confinementContextInitialSetups:1,unexpandedContinuations:1}
+  };}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;await f.element("sandbox-config-browse").onclick();
+  assert.equal(calls.length,1);assert.equal(calls[0].audit,false,"Rendering counts must not trigger continuation testing");
+  assert.match(f.element("sandbox-config-status").textContent,/0 valid, 0 violations, 1 requiring context.*1 continuations were not expanded/);
+  assert.match(f.element("sandbox-config-status").textContent,/not a successful queen-release continuation/);
+  assert.equal(f.element("sandbox-config-results").children.length,0);
+});
+
 test("changing a component terminates its release worker without blocking inventory work",async t=>{
   const original=globalThis.Worker,workers=[];
   globalThis.Worker=class {
     constructor(){this.messages=[];workers.push(this);}
     postMessage(message){this.messages.push(message);if(message.kind==="release")return;
       let data;if(message.kind==="inventory")data={inventory:[{source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]}]};
-      else {data=component(source,message.arrangementId);data.template={...data.template,pieces:[[7,7,"pawnsB"]]};data.policy=compileWhiteCapturePolicy(data.template);data.queenStops=[[3,3]];}
+      else {data=component(source,message.arrangementId);data.template={...data.template,width:10,height:10,pieces:[[7,7,"pawnsB"]]};data.policy=compileWhiteCapturePolicy(data.template);data.queenStops=[[3,3]];}
       queueMicrotask(()=>this.onmessage({data:{id:message.id,ok:true,...data}}));
     }
     terminate(){this.stopped=true;}

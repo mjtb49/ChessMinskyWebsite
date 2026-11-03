@@ -1,6 +1,7 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
 import {pieceSources} from "./cburnett-pieces.js";
 import {chooseWhiteQueenRelease} from "./white-queen-release.js";
+import {releaseSafetyObstacle,setupInventoryExplanation} from "./deviation-diagnostics.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
@@ -70,8 +71,10 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
       const end=pageOffset+pageData.configurations.length;
       $("sandbox-config-status").textContent=pageData.total?`Showing configurations ${pageOffset+1}–${end} of ${pageData.total}. ${pageData.scope??"Each setup combines one queen square with a recorded Black arrangement."}`:"No empty interior queen squares are available in this selection.";
       if(data.results)$("sandbox-config-status").textContent+=` This run tested ${data.results.length} setups; ${Math.max(0,pageData.total-data.results.length)} configurations outside this page were not tested by this run.`;
+      const setupNote=setupInventoryExplanation(data.setupInventory??pageData.setupInventory);
+      if(setupNote)$("sandbox-config-status").textContent+=" "+setupNote;
       $("sandbox-config-results").replaceChildren(...(data.results??[]).map((result,index)=>{
-        const coverage=result.coverage??{},item=make("li",`${pageOffset+index+1}. ${result.status??"Bounded result"}: ${coverage.endpoints??0} endpoints, ${coverage.failures??0} failures, ${coverage.inconclusive??0} unresolved; ${coverage.blackMoves??0} Black replies tested.`);
+        const coverage=result.coverage??{},item=make("li",`${pageOffset+index+1}. ${result.status??"Bounded result"}: ${coverage.endpoints??0} endpoints, ${coverage.failures??0} failures, ${coverage.unresolved??coverage.inconclusive??0} unresolved; ${coverage.blackMoves??0} Black replies tested.`);
         if(coverage.uniquePositions!==undefined)item.append(make("p",`${coverage.uniquePositions} distinct positions, ${coverage.transpositionHits??0} repeated positions reused, ${coverage.unexpandedStates??0} unexpanded states.`));
         for(const evidence of (result.cases??[]).slice(0,3)){
           item.append(make("p",`${evidence.status}: ${evidence.reason}`));
@@ -180,6 +183,9 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         "State queen probing is active. During a release, the planner checks undefended gate bishops and safe newly freed wall-queen moves before further non-queen captures. Queen captures and captures of Black’s king keep priority.":
       $("sandbox-state-queen").checked?"Choose an empty interior square or a recorded local stop, then restart with the queen there.":"State queen probing is off. White uses the existing local capture policy.";
     $("sandbox-release-line").replaceChildren(...(release?.sequence??[]).map((move,index)=>make("li",`${index<(release.cursor??0)?"Played":"Planned"}: ${moveText(move)}`)));
+    const diagnostics=release?.analysis?.violations??[];
+    $("sandbox-rule-diagnostics").replaceChildren(...diagnostics.map(violation=>make("li",releaseSafetyObstacle(violation))));
+    $("sandbox-rule-diagnostics").hidden=!diagnostics.length;
     $("sandbox-relocation").hidden=!session.queens.length;
     $("sandbox-relocation").textContent=session.relocationUnlocked
       ?"Relocation is available until White's first actual response. Move a register queen between empty, unguarded exterior or entrance-ray squares; no setup toggle is needed."
@@ -335,7 +341,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){selected=null;refresh();}});
   win.addEventListener?.("resize",draw);
   if(loadImages && win.Image)for(const [piece,src] of Object.entries(pieceSources)){const image=new win.Image();image.onload=draw;images.set(piece,image);image.src=src;}
-  const ready=(async()=>{try{inventory=await loadInventory();if(disposed)return;options($("sandbox-component"),inventory.map(item=>[item.source.replace(/\.txt$/,""),item.source]));await componentChanged();}
+  const ready=(async()=>{try{inventory=(await loadInventory()).filter(item=>item.arrangements?.length);if(disposed)return;options($("sandbox-component"),inventory.map(item=>[item.source.replace(/\.txt$/,""),item.source]));await componentChanged();}
     catch(error){if(!disposed){busy=false;say(`Sandbox unavailable: ${error.message}`,true);refresh();}}})();
   draw();
   return {ready,play,click,seek,fit,get session(){return session;},get busy(){return busy;},

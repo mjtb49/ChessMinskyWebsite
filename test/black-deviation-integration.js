@@ -1,3 +1,4 @@
+import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -6,8 +7,30 @@ import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {registerQueenBudget} from "../dist/black-deviation-regions.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
+import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+
+test("a real HALT rook19 setup retains original rook20 identity in the standard audit",async()=>{
+  const {auditBlackDeviation}=await import("../dist/black-deviation-audit.js");
+  const {BlackDeviationSession}=await import("../dist/black-deviation-session.js");
+  const template=templates.find(t=>t.source==="state_caps/halt_state_top.txt"),arrangement={id:"rook-shuffled-side-open",
+    setup:[["25,20",null],["25,19","rooksB"],["25,18","kingsB"],["24,19",null]]};
+  // Removing this adjacent pawn is a conditional setup, not a claim that the
+  // original chamber reaches it. Availability is permitted for the HALT rook;
+  // an actual move out of the pair must still identify original rook25,20.
+  const row=auditBlackDeviation(template,[arrangement],{maxQueens:0,maxPlies:2,maxNodes:200,maxEdges:500,maxFrontier:200,maxCases:100,probeLimit:100});
+  assert.equal(row.coverage.setupFailures,0);
+  const rookProbes=row.probes.filter(item=>item.witness[0]?.piece==="rooksB");
+  const back=rookProbes.find(item=>item.witness[0].to.join(",")==="25,20");assert.ok(back);assert.notEqual(back.status,"failure");
+  const outside=rookProbes.find(item=>item.witness[0].to.join(",")==="24,19");assert.ok(outside);assert.equal(outside.kind,"halt-rook-left-shuffle");
+  assert.deepEqual(outside.analysis.violations[0].origin,[25,20]);assert.deepEqual(outside.analysis.violations[0].from,[25,19]);
+  const session=new BlackDeviationSession({template,arrangement,queenBudget:0});assert.equal(session.releaseStopped,false);
+  assert.equal(session.play([25,19],[25,20]).ok,true);assert.equal(session.releaseStopped,false);session.undo();
+  assert.equal(session.play([25,19],[24,19]).ok,true);assert.equal(session.releaseStopped,true);
+  assert.deepEqual(session.releaseStatus.analysis.violations[0].origin,[25,20]);
+  assert.equal(session.releaseStatus.analysis.violations[0].kind,outside.kind);
+});
 
 function localGame(source,setup=[],markers={}) {
   const original=templates.find(t=>t.source===source),base=new Map(original.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
@@ -103,13 +126,31 @@ const invariantStages=new Set(["setup-invariants","black-response-invariants","w
 const sameSquare=(a,b)=>a?.join()===b?.join();
 function assertRecordedInvariant(check,witness,stage,label){
   assert.equal(check.ok,false,`${label}: the recorded invariant failure must be reproducible`);
-  assert.equal(witness.status,"failure",`${label}: an invariant violation cannot be called defended or inconclusive`);
+  const certain=check.violations.filter(v=>!v.requiresAdjoiningGeometry);
+  assert.equal(witness.status,certain.length?"failure":"context-required",`${label}: definite and conditional violations need distinct outcomes`);
+  if(witness.kind==="halt-king-left-shuffle"&&!witness.analysis){
+    assert.equal(stage,"white-response-invariants");assert.ok(check.violations.some(v=>v.kind===witness.kind&&sameSquare(v.from,witness.survivor)));return;
+  }
   assert.equal(witness.analysis?.stage,stage,`${label}: the first failing stage must match the saved evidence`);
-  assert.ok(check.violations.some(v=>v.kind===witness.kind),`${label}: the saved outcome kind must match the actual violation`);
+  if(certain.length)assert.ok(certain.some(v=>v.kind===witness.kind),`${label}: the saved outcome kind must match the actual violation`);
+  else assert.equal(witness.kind,"black-component-confinement-context-required");
   assert.ok(witness.analysis.violations.length,`${label}: invariant failures need an inspectable actor witness`);
+  const positionMatches=(actual,recorded)=>{
+    if(["initially-immobile-black-piece-moved","halt-rook-left-shuffle"].includes(recorded.kind)&&recorded.to){
+      // The incremental producer records the forbidden move's from/to; the
+      // independent actor scan reports the actor's resulting location in from.
+      // Validate both against the actual final ply instead of conflating them.
+      const move=witness.witness.at(-1);
+      return move?.piece===recorded.piece&&sameSquare(move.from,recorded.from)&&sameSquare(move.to,recorded.to)
+        &&sameSquare(actual.from,recorded.to);
+    }
+    return (!recorded.from||sameSquare(actual.from,recorded.from))
+      &&(!recorded.to||sameSquare(actual.to,recorded.to)||actual.destinations?.some(to=>sameSquare(to,recorded.to)));
+  };
   for(const recorded of witness.analysis.violations)assert.ok(check.violations.some(actual=>actual.kind===recorded.kind&&actual.piece===recorded.piece
-    &&(!recorded.origin||sameSquare(actual.origin,recorded.origin))&&(!recorded.from||sameSquare(actual.from,recorded.from))
-    &&(!recorded.to||sameSquare(actual.to,recorded.to)||actual.destinations?.some(to=>sameSquare(to,recorded.to)))
+    &&(!recorded.origin||sameSquare(actual.origin,recorded.origin))&&positionMatches(actual,recorded)
+    &&(!recorded.owner||["source","minX","maxX","minY","maxY"].every(field=>actual.owner?.[field]===recorded.owner[field]))
+    &&Boolean(actual.requiresAdjoiningGeometry)===Boolean(recorded.requiresAdjoiningGeometry)
     &&(!recorded.defenders||recorded.defenders.every(defender=>actual.defenders?.some(candidate=>candidate.piece===defender.piece&&sameSquare(candidate.from,defender.from))))),
     `${label}: the recorded actor, destination and defenders must be present in the full replay check`);
 }
@@ -120,9 +161,12 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const strict=artifact==="black-deviation-audit.json"&&Boolean(report.invariants),baselines=new Map();
-  if(strict){assert.equal(report.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);assert.equal(report.invariants.version,1);
-    for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);}
+  const strict=artifact==="black-deviation-audit.json"&&report.whitePolicyVersion===WHITE_CAPTURE_POLICY_VERSION&&report.invariants?.version===5,baselines=new Map();
+  assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
+  assert.ok((report.invariants?.version??0)<=5,"Future confinement evidence needs an explicitly updated replay checker");
+  if(strict){assert.equal(report.invariants?.version,5,"Current evidence must include the current confinement marker");
+    for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
+    assert.ok(hasCurrentBlackComponentCriteria(report.invariants),"Current confinement metadata must declare the identity/source exemptions and pawn top/bottom rule");}
   let replayed=0,strictPlies=0,strictFailures=0,rejectedCandidates=0;
   for(const component of report.templates)for(const witness of component.cases) {
     const context=witness.contextId?component.contexts?.find(context=>context.id===witness.contextId):null;
@@ -136,14 +180,22 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     const game=new SparseGame({manifest:{bounds:witness.bounds,kings:{white:[],black:[]}},
       staticPieceAt:async(x,y)=>base.get(`${x},${y}`)??null});
     game.turn="B";let deployed=0,stateQueenAt=witness.stateQueenOrigin??null;
-    const strictBoard=strict?new Map(base):null,strictHistory=[];let invariantOptions=null,foundInvariantFailure=false;
+    const strictBoard=strict?new Map(base):null,strictHistory=[];let invariantOptions=null,confinementBaseline=null,foundInvariantFailure=false;
+    const fullCheck=({afterWhite=false,setup=false}={})=>{
+      const original=checkReleaseInvariants(strictBoard,{...invariantOptions,history:strictHistory,allowPendingKingCapture:!afterWhite});
+      const confined=checkBlackComponentConfinement(strictBoard,{baseline:confinementBaseline,history:strictHistory,allowPendingPawnCapture:!afterWhite});
+      const violations=[...original.violations,...confined.violations.filter(v=>!setup||!v.requiresAdjoiningGeometry)];
+      return {ok:violations.length===0,violations};
+    };
     if(strict){const baselineKey=`${component.source}:${context?.id??"component"}`;
       if(!baselines.has(baselineKey)){const gateBishopGroups=context?.parts?
         context.parts.flatMap(part=>authoredGateBishopGroups(part.source).map(group=>group.map(at=>at.map((value,index)=>value+part.offset[index])))):
         component.gateBishopGroups??authoredGateBishopGroups(component.source);
-        baselines.set(baselineKey,compileReleaseInvariants(component,{initialBoard:original,gateBishopGroups}));}
+        baselines.set(baselineKey,compileReleaseInvariants(component,{initialBoard:original,gateBishopGroups,parts:context?.parts}));}
       const baseline=baselines.get(baselineKey);invariantOptions={baseline,actorLocations:releaseInvariantActorLocations(strictBoard,{baseline})};
-      const setup=checkReleaseInvariants(strictBoard,invariantOptions);
+      confinementBaseline=compileBlackComponentConfinement(component,{board:strictBoard,parts:context?.parts,ownerBySquare:context?.blackActorOwners,
+        originalActors:baseline.actors,actorLocations:invariantOptions.actorLocations,regions:component.regions,bounds:component.regions.bounds});
+      const setup=fullCheck({afterWhite:true,setup:true});
       if(!setup.ok){assertRecordedInvariant(setup,witness,"setup-invariants",`${component.source}/${witness.id}`);
         assert.equal(witness.witness.length,0,"An invalid setup must stop before any probe is played");
         assert.equal(witness.proposedMove,undefined);foundInvariantFailure=true;strictFailures++;}
@@ -154,7 +206,12 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       assert.equal(game.turn,move.side,label);
       if(move.kind==="wait") {
         // Explicit local abstraction, not an asserted legal chess pass.
-        assert.equal(move.side,"W",label);game.turn="B";continue;
+        assert.equal(move.side,"W",label);game.turn="B";
+        if(strict){strictHistory.push(move);const after=fullCheck({afterWhite:true});
+          if(!after.ok){assertRecordedInvariant(after,witness,"white-response-invariants",label);
+            assert.equal(ply,witness.witness.length-1,`${label}: a failed mandatory recapture cannot be carried into another turn`);
+            foundInvariantFailure=true;strictFailures++;}}
+        continue;
       }
       if(move.deploy) {
         assert.equal(move.side,"B",label);assert.equal(move.piece,"queensB",label);
@@ -174,7 +231,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
         // The producer uses changed-square dependencies. This independent full
         // actor scan checks that no first release or captured/replaced identity
         // was missed by that incremental optimization.
-        const after=checkReleaseInvariants(strictBoard,{...invariantOptions,history:strictHistory});
+        const after=fullCheck({afterWhite:move.side==="W"});
         if(!after.ok){assertRecordedInvariant(after,witness,move.side==="B"?"black-response-invariants":"white-response-invariants",label);
           assert.equal(ply,witness.witness.length-1,`${label}: no White wait or later move may hide this first failure`);
           foundInvariantFailure=true;strictFailures++;}}
@@ -199,7 +256,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       assertRecordedInvariant(rejected,witness,stage,label);assert.deepEqual(strictBoard,before,"Checking a rejected move must leave the replay position unchanged");
       foundInvariantFailure=true;strictFailures++;rejectedCandidates++;
     }
-    if(strict)assert.equal(foundInvariantFailure,invariantStages.has(witness.analysis?.stage),
+    if(strict)assert.equal(foundInvariantFailure,invariantStages.has(witness.analysis?.stage)||witness.kind==="halt-king-left-shuffle",
       `${component.source}/${witness.id}: saved invariant failures must match the first actual or rejected-candidate violation`);
     if(witness.survivor)assert.ok((await game.pieceAt(...witness.survivor))?.endsWith("B"),witness.id);
     if(witness.kind==="pawn-bottom-escape"){
@@ -213,8 +270,8 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     replayed++;
   }
   assert.ok(replayed>0,"The report must contain actual inspectable witness sequences");
-  t.diagnostic(strict?`Strict replay: ${strictPlies} actual plies, ${strictFailures} matched invariant failures, ${rejectedCandidates} unplayed rejected candidates.`:
-    "Historical legality replay only; this artifact has no current-standard strict invariant marker.");
+  t.diagnostic(strict?`Strict replay: ${strictPlies} actual plies, ${strictFailures} matched invariant/confinement stops, ${rejectedCandidates} unplayed rejected candidates; White waits also settle mandatory captures.`:
+    `Historical legality replay only; artifact capture policy ${report.whitePolicyVersion} predates current policy ${WHITE_CAPTURE_POLICY_VERSION}.`);
   if(artifact.includes("deep")){
     assert.equal(report.templates.length,4);
     const seeded=report.templates.flatMap(t=>t.coverage.arrangementCoverage.filter(a=>a.seedBlackTurns>0));
@@ -224,4 +281,28 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     assert.equal(pending.length,6);assert.ok(pending.every(c=>c.depth>=40));
     assert.ok(pending.filter(c=>c.arrangementId==="prior-interior-entry").every(c=>c.depth>=100),"Deep seeded follow-through is directly inspectable and independently replayed");
   }
+});
+
+test("saved standard outcome totals count every probe and invalid setup independently of retained examples",async()=>{
+  const report=JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url)));
+  assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Saved count accounting remains checkable while prior-policy evidence awaits refresh");
+  const sum=counts=>Object.values(counts??{}).reduce((total,count)=>total+count,0),totals={};
+  let blackMoves=0,setupFailures=0;
+  for(const component of report.templates){
+    const coverage=component.coverage,label=component.source;
+    assert.ok(coverage.outcomesByStatus,`${label}: current reports need complete outcome totals`);
+    for(const [status,count]of Object.entries(coverage.outcomesByStatus)){
+      assert.ok(Number.isSafeInteger(count)&&count>=0,`${label}/${status}: outcome counts must be nonnegative integers`);
+      totals[status]=(totals[status]??0)+count;
+    }
+    assert.equal(sum(coverage.outcomesByStatus),coverage.blackMoves+coverage.setupFailures,`${label}: one status per tested probe or invalid setup`);
+    assert.equal(sum(coverage.outcomesByKind),coverage.blackMoves,`${label}: probe-kind totals independently reconcile with tested Black moves`);
+    assert.equal(coverage.outcomesByStatus.failure??0,coverage.failures,`${label}: every actual/setup failure is counted`);
+    assert.equal(sum(coverage.setupFailuresByKind),coverage.setupFailures,`${label}: invalid setups are not counted as played probes`);
+    blackMoves+=coverage.blackMoves;setupFailures+=coverage.setupFailures;
+  }
+  assert.deepEqual(report.summary.outcomesByStatus,totals);
+  assert.equal(report.summary.blackMoves,blackMoves);assert.equal(report.summary.setupFailures,setupFailures);
+  assert.equal(sum(report.summary.outcomesByStatus),blackMoves+setupFailures);
+  assert.equal(report.summary.outcomesByStatus.failure??0,report.summary.failures);
 });

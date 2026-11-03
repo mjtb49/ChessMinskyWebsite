@@ -1,6 +1,7 @@
 import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
-import {pieceMobilityOffsets as offsets} from "./release-invariants.js";
+import {pieceMobilityOffsets as offsets,allowedInvariantActorMove} from "./release-invariants.js";
+import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(",");
@@ -24,6 +25,8 @@ function failed(violation,extra={}){
   return {ok:false,invariantFailure:true,status:"release-invariant-violation",reason:violation.kind==="defended-gate-bishop-capture"
     ?"White must not capture a defended gate bishop. The proposed capture is rejected."
     :violation.kind==="release-actor-identity-unknown"?"The setup removed or relocated a protected original Black piece without a recorded capture. Its original identity cannot be verified."
+    :violation.kind==="halt-king-left-shuffle"?"The HALT king left its two shuffle squares without an immediate White capture."
+    :violation.kind==="halt-rook-left-shuffle"?"The original HALT rook moved outside its two shuffle squares."
     :"An initially immobile Black non-pawn piece has gained a legal move. This continuation violates the construction rule.",
     analysis:{stage:"release-invariants",violations:[violation],...extra}};
 }
@@ -35,7 +38,7 @@ function failed(violation,extra={}){
 export class WhiteWorldInvariants {
   constructor(store,{policyFor}){
     this.store=store;this.policyFor=policyFor;this.initial=new SparseGame(store);
-    this.baseline=new Map();this.histories=new WeakMap();this.gates=new Map();
+    this.baseline=new Map();this.histories=new WeakMap();this.gates=new Map();this.haltRules=new Map();
   }
   async mobility(game,from,piece){
     const destinations=offsets(piece).map(([dx,dy])=>[from[0]+dx,from[1]+dy]);
@@ -66,10 +69,39 @@ export class WhiteWorldInvariants {
   }
   async captureViolation(game,move,history){
     if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
+    if(await this.captureException(move))return null;
     const defenders=await whitePieceAttackersAfter(game,move);
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
   }
-  async changedPositionViolation(game,squares,history,isCurrent){
+  async captureException(move){
+    if(!move.piece?.endsWith("W")||!['bishopsB','pawnsB'].includes(move.captured))return null;
+    const [x,y]=move.to,parts=await this.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
+    return parts.flatMap(part=>authoredWhiteCaptureExceptions(this.store.templates[part[1]]?.source,[part[2],part[3]]))
+      .find(rule=>isAuthoredWhiteCapture(move,[rule]))??null;
+  }
+  async haltRule(origin,piece){
+    if(piece!=="kingsB"&&piece!=="rooksB")return null;
+    const signature=`${piece}@${key(origin)}`;if(this.haltRules.has(signature))return this.haltRules.get(signature);
+    const [x,y]=origin,parts=await this.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
+    const part=parts.find(part=>this.store.templates[part[1]]?.source==="state_caps/halt_state_top.txt"
+      &&same(origin,[part[2]+25,part[3]+(piece==="kingsB"?19:20)]));
+    const rule=part?{origin:[...origin],squares:(piece==="kingsB"?[[25,19],[25,18]]:[[25,20],[25,19]])
+      .map(at=>[at[0]+part[2],at[1]+part[3]])}:null;
+    this.haltRules.set(signature,rule);return rule;
+  }
+  async actorMoveViolation(move,history){
+    if(!blackNonPawn(move.piece)||!offsets(move.piece).length)return null;
+    const origin=originalOrigin(move.from,move.piece,history);if(!origin)return null;
+    const rookShuffle=move.piece==="rooksB"?await this.haltRule(origin,move.piece):null;
+    if(rookShuffle){
+      return allowedInvariantActorMove({piece:move.piece,rookShuffle},move)?null:
+        {kind:"halt-rook-left-shuffle",piece:move.piece,origin:[...origin],from:[...move.from],move:{...move}};
+    }
+    return await this.initiallyImmobile(origin,move.piece)?
+      {kind:"initially-immobile-black-piece-moved",piece:move.piece,origin:[...origin],from:[...move.from],
+        moves:[{from:[...move.from],to:[...move.to],piece:move.piece}]}:null;
+  }
+  async changedPositionViolation(game,squares,history,isCurrent,allowPendingKingCapture=true){
     // A setup must not make a protected original disappear and then call its
     // relocated replacement a new, already-mobile actor. Actual recorded
     // captures may remove an original; arbitrary sparse setup edits may not.
@@ -79,15 +111,23 @@ export class WhiteWorldInvariants {
       if(!blackNonPawn(piece))continue;
       const immobile=await this.initiallyImmobile(origin,piece);
       const gate=piece==="bishopsB"&&await this.gateBishop(origin,[]);
-      if(!immobile&&!gate)continue;
-      let at=origin,moved=false;
+      const king=piece==="kingsB"&&await this.haltRule(origin,piece);
+      const rookShuffle=piece==="rooksB"&&await this.haltRule(origin,piece);
+      if(!immobile&&!gate&&!king&&!rookShuffle)continue;
+      let at=origin,moved=false,forbiddenRookMove=null;
       for(const played of history){
-        if(same(played.from,at)&&played.piece===piece){at=played.to;moved=true;}
+        if(same(played.from,at)&&played.piece===piece){
+          if(rookShuffle&&!allowedInvariantActorMove({piece,rookShuffle},played))forbiddenRookMove??=played;
+          at=played.to;moved=true;
+        }
         else if(same(played.to,at)&&played.captured===piece){at=null;break;}
       }
+      if(forbiddenRookMove)return {kind:"halt-rook-left-shuffle",piece,origin:[...origin],from:at?[...at]:null,move:forbiddenRookMove};
       if(!at)continue;
-      if(moved&&immobile)return {kind:"initially-immobile-black-piece-moved",piece,origin:[...origin],from:[...at]};
+      if(moved&&immobile&&!rookShuffle)return {kind:"initially-immobile-black-piece-moved",piece,origin:[...origin],from:[...at]};
       if(await game.pieceAt(...at)!==piece)return {kind:"release-actor-identity-unknown",piece,origin:[...origin],from:[...at]};
+      if(king&&!king.squares.some(square=>same(square,at))){const last=history.at(-1);
+        if(!allowPendingKingCapture||last?.piece!=="kingsB"||!same(last.to,at))return {kind:"halt-king-left-shuffle",piece,origin:[...origin],from:[...at]};}
     }
     const candidates=new Map();
     for(const square of squares)for(const [dx,dy]of [[0,0],...adjacent,...knights]){
@@ -96,13 +136,30 @@ export class WhiteWorldInvariants {
     for(const at of candidates.values()){
       if(!isCurrent())return null;
       const piece=await game.pieceAt(...at);if(!blackNonPawn(piece)||!offsets(piece).length)continue;
-      const origin=originalOrigin(at,piece,history);if(!origin||!await this.initiallyImmobile(origin,piece))continue;
+      const origin=originalOrigin(at,piece,history);if(!origin)continue;
+      if(piece==="kingsB"){const rule=await this.haltRule(origin,piece),last=history.at(-1);
+        if(rule&&!rule.squares.some(square=>same(square,at))&&(!allowPendingKingCapture||last?.piece!=="kingsB"||!same(last.to,at)))
+          return {kind:"halt-king-left-shuffle",piece,origin:[...origin],from:[...at]};}
+      if(!await this.initiallyImmobile(origin,piece))continue;
+      // Availability alone is permitted for the original HALT rook. Its
+      // actual history and proposed moves enforce the two-square shuttle.
+      if(piece==="rooksB"&&await this.haltRule(origin,piece))continue;
       const moves=await this.mobility(game,at,piece);
       if(moves.length)return {kind:"initially-immobile-black-piece-mobile",piece,origin:[...origin],from:[...at],
         to:moves[0].to,destinations:moves.map(move=>move.to),moves};
-    }return null;
+    }
+    // A quiet White reply may be far from the escaped king. Check the pending
+    // king obligation independently of the changed-square mobility window.
+    const lastKing=history.findLast(move=>move.piece==="kingsB");
+    if(lastKing&&await game.pieceAt(...lastKing.to)==="kingsB"){
+      const index=history.lastIndexOf(lastKing),origin=originalOrigin(lastKing.from,"kingsB",history.slice(0,index));
+      const rule=origin&&await this.haltRule(origin,"kingsB");
+      if(rule&&!rule.squares.some(square=>same(square,lastKing.to))&&(!allowPendingKingCapture||history.at(-1)!==lastKing))
+        return {kind:"halt-king-left-shuffle",piece:"kingsB",origin:[...origin],from:[...lastKing.to]};
+    }
+    return null;
   }
-  async inspect(game,{move=null,isCurrent=()=>true}={}){
+  async inspect(game,{move=null,isCurrent=()=>true,allowPendingKingCapture=true}={}){
     if(!isCurrent())return cancelled();
     let state=this.histories.get(game);
     if(!state||state.refs.length>game.history.length||state.refs.some((entry,index)=>entry!==game.history[index])){
@@ -119,14 +176,9 @@ export class WhiteWorldInvariants {
           if(!isCurrent())return cancelled();
           if(violation){state.refs.push(played);return state.failure=failed(violation,{setup:true,recordedPly:index});}}
       }
-      if(blackNonPawn(played.piece)&&offsets(played.piece).length){
-        const origin=originalOrigin(played.from,played.piece,prior);
-        if(origin&&await this.initiallyImmobile(origin,played.piece)){
-          if(!isCurrent())return cancelled();state.refs.push(played);
-          return state.failure=failed({kind:"initially-immobile-black-piece-moved",piece:played.piece,origin:[...origin],
-            from:[...played.from],moves:[{from:[...played.from],to:[...played.to],piece:played.piece}]},{recordedPly:index+1});
-        }
-      }
+      const movedActor=await this.actorMoveViolation(played,prior);
+      if(!isCurrent())return cancelled();
+      if(movedActor){state.refs.push(played);return state.failure=failed(movedActor,{recordedPly:index+1});}
       const forbidden=await this.captureViolation(state.probe,played,prior);
       if(!isCurrent())return cancelled();
       if(forbidden){state.refs.push(played);return state.failure=failed(forbidden,{recordedPly:index+1});}
@@ -144,9 +196,16 @@ export class WhiteWorldInvariants {
       const violation=await this.changedPositionViolation(game,changed,game.history,isCurrent);
       if(!isCurrent())return cancelled();if(violation)return failed(violation,{setup:true});
     }
-    if(!move)return {ok:true};
+    if(!move){
+      if(!allowPendingKingCapture){const last=game.history.at(-1);
+        if(last?.piece==="kingsB"){const violation=await this.changedPositionViolation(game,[last.from,last.to],game.history,isCurrent,false);
+          if(violation)return failed(violation);}}
+      return {ok:true};
+    }
     const forbidden=await this.captureViolation(game,move,game.history);
     if(!isCurrent())return cancelled();if(forbidden)return failed(forbidden,{rejectedCandidate:move});
+    const movedActor=await this.actorMoveViolation(move,game.history);
+    if(!isCurrent())return cancelled();if(movedActor)return failed(movedActor,{rejectedCandidate:move});
     const probe=new SparseGame(this.store);probe.restore(game.snapshot());probe.applySparseMove(move.from,move.to,move.piece,move.captured??null);
     const violation=await this.changedPositionViolation(probe,[move.from,move.to],[...game.history,move],isCurrent);
     if(!isCurrent())return cancelled();return violation?failed(violation,{rejectedCandidate:move}):{ok:true};

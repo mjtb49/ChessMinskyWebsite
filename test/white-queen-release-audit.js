@@ -1,17 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {whiteQueenReleaseArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseSafetyViolation,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+import {whiteQueenReleaseArrangements,expandJzCriticalPawnArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseSafetyViolation,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
 import {deviationReplay} from "../dist/black-deviation-review.js";
 import {finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
 import {localAuditArrangements,compileAuditWhitePolicy,deviationRegions} from "../dist/black-deviation-audit.js";
 import {chooseWhiteCapture} from "../dist/white-strategy.js";
 
-const fixture=pieces=>({id:"test",source:"transitions/synthetic_release.txt",width:6,height:6,pieces});
+// Keep the search fixtures' actors away from component edges; confinement is
+// tested explicitly below rather than accidentally invalidating setup.
+const fixture=pieces=>({id:"test",source:"transitions/synthetic_release.txt",width:8,height:8,pieces});
 const initial={id:"start",label:"State queen in chamber",stateQueenOrigin:[1,1],setup:[]};
 
 test("audit rejects invalid setup and first Black or White ply which frees an originally immobile actor",()=>{
-  const pieces=[[6,6,"queensW"],[7,7,"queensW"],[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[5,2,"queensW"]];
+  const pieces=[[6,6,"queensW"],[7,7,"queensW"],[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[5,2,"queensW"],[2,0,"pawnsW"]];
   const template={...fixture(pieces),width:9,height:9},arrangement={...initial,stateQueenOrigin:[6,6]},regions={bounds:{minX:0,minY:0,maxX:8,maxY:8},corridors:new Set(),entryRays:[]};
   const first=()=>({ok:true,from:[6,6],to:[6,5],piece:"queensW",captured:null});
   const setup=auditWhiteQueenRelease(template,[{...arrangement,setup:[["3,2",null]]}],{}, {regions,chooseResponse:first});
@@ -23,7 +25,8 @@ test("audit rejects invalid setup and first Black or White ply which frees an or
 });
 
 test("audit refuses a defended gate bishop capture before recording a White endpoint",()=>{
-  const template={...fixture([[6,6,"queensW"],[3,1,"queensW"],[2,2,"bishopsB"],[4,2,"rooksB"]]),width:9,height:9,gateBishopGroups:[[[2,2],[1,3]]]},arrangement={...initial,stateQueenOrigin:[6,6]};
+  const template={...fixture([[6,6,"queensW"],[3,1,"queensW"],[2,2,"bishopsB"],[4,2,"rooksB"],
+    [1,1,"pawnsW"],[1,3,"pawnsW"],[3,3,"pawnsW"],[4,1,"pawnsW"],[4,3,"pawnsW"],[5,2,"pawnsW"]]),width:9,height:9,gateBishopGroups:[[[2,2],[1,3]]]},arrangement={...initial,stateQueenOrigin:[6,6]};
   const result=auditWhiteQueenRelease(template,[arrangement],{}, {chooseResponse:()=>({ok:true,from:[3,1],to:[2,2],piece:"queensW",captured:"bishopsB"})});
   assert.equal(result.coverage.endpoints,0);assert.equal(result.coverage.whiteMoves,0);assert.equal(result.cases[0].kind,"defended-gate-bishop-capture");assert.equal(result.cases[0].proposedMovePlayed,false);assert.deepEqual(result.cases[0].witness,[]);
 });
@@ -71,20 +74,35 @@ test("release audit stops on the actual first non-state queen move and retains l
   assert.equal(deviationReplay({template:report,item:entry},1).board.get("4,3"),"queensW");
 });
 
-test("every actual White endpoint is checked for Black entrance access before it is counted",()=>{
-  const template=fixture([[1,1,"queensW"],[3,2,"queensW"],[0,2,"rooksB"]]);
-  const response=()=>({ok:true,from:[3,2],to:[3,3],piece:"queensW",captured:null});
-  const bounds={minX:0,minY:0,maxX:5,maxY:5};
-  const failed=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(["4,2"]),entryRays:[]}});
-  assert.equal(failed.coverage.endpoints,0);assert.equal(failed.coverage.failures,1);
-  const item=failed.cases[0];assert.equal(item.kind,"black-piece-can-reach-entrance");assert.equal(item.witness.length,1);
-  assert.equal(item.threatenedMovePlayed,false);const threat=item.analysis.threatenedBlackMove;
-  const {board}=deviationReplay({template:failed,item},1);assert.ok(finiteMoves(threat.from,threat.piece,board,bounds,true).has(threat.to.join(",")));
-  const missing=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(),entryRays:[]}});
-  assert.equal(missing.coverage.failures,0);assert.equal(missing.coverage.endpoints,0);assert.equal(missing.cases[0].kind,"adjoining-context-required");
+test("a White endpoint may expose a possible edge move while an actual Black edge arrival fails immediately",()=>{
+  const template=fixture([[1,1,"queensW"],[3,3,"queensW"],[2,3,"rooksB"],[1,3,"pawnsW"],[2,2,"pawnsW"],[2,4,"pawnsW"]]);
+  const response=()=>({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null});
+  const bounds={minX:0,minY:0,maxX:7,maxY:7};
+  const endpoint=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(["5,3"]),entryRays:[]}});
+  assert.equal(endpoint.coverage.endpoints,1);assert.equal(endpoint.coverage.failures,0,"An unplayed edge move does not invalidate the actual White queen endpoint");
+  const failed=auditWhiteQueenRelease(template,[{...initial,stateQueenOrigin:[3,3]}],{maxNodes:1,maxEdges:100,maxPlies:8},
+    {chooseResponse:(board,{history})=>history.length?{ok:false,reason:"No further synthetic White continuation"}:response(),regions:{bounds,corridors:new Set(),entryRays:[]}});
+  const item=failed.cases.find(item=>item.kind==="black-piece-reached-component-boundary"&&item.witness.at(-1)?.to.join()==="7,3");assert.ok(item);
+  assert.equal(item.witness.length,2);assert.equal(item.analysis.stage,"black-response-invariants");
+  assert.equal(item.threatenedMove,undefined);
+  const {board}=deviationReplay({template:failed,item},2);assert.equal(board.get("7,3"),"rooksB");assert.equal(board.get("2,3"),undefined);
+  assert.ok(item.analysis.violations.some(violation=>violation.kind===item.kind&&violation.actualMovePlayed===true));
+  const confined={...template,pieces:[...template.pieces,[6,3,"pawnsW"]]};
+  const allowed=auditWhiteQueenRelease(confined,[initial],{}, {chooseResponse:response,regions:{bounds,corridors:new Set(["5,3"]),entryRays:[]}});
+  assert.equal(allowed.coverage.failures,0);assert.equal(allowed.coverage.endpoints,1,"Mere targeting of blue and the edge is allowed");
   const attacked=fixture([[1,1,"queensW"],[4,4,"queensW"],[2,2,"pawnsB"]]);
   const reached=auditWhiteQueenRelease(attacked,[initial],{}, {chooseResponse:()=>({ok:true,from:[4,4],to:[4,3],piece:"queensW",captured:null}),regions:{bounds}});
   assert.equal(reached.coverage.endpoints,1,"state-queen attack alone is deferred once the actual non-state queen has moved");
+});
+
+test("a pawn actually entering its component edge fails before a possible White capture, even on blue",()=>{
+  const template=fixture([[1,1,"queensW"],[4,2,"queensW"],[4,1,"pawnsB"]]),regions={bounds:{minX:0,minY:0,maxX:7,maxY:7},corridors:new Set(["4,0"]),entryRays:[]};
+  const report=auditWhiteQueenRelease(template,[initial],{maxNodes:1,maxEdges:10,maxPlies:8},
+    {regions,chooseResponse:()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null})});
+  const item=report.cases.find(item=>item.kind==="black-piece-reached-component-boundary");assert.ok(item);
+  assert.equal(item.witness.length,2);assert.equal(item.witness.at(-1).side,"B");assert.deepEqual(item.witness.at(-1).to,[4,0]);
+  assert.equal(report.coverage.endpoints,0);const {board}=deviationReplay({template:report,item},2);
+  assert.ok(finiteMoves([4,2],"queensW",board,regions.bounds,true).has("4,0"),"The next White capture exists but cannot undo an actual edge arrival");
 });
 
 test("release audit enumerates every present Black actor reply before reporting unsupported continuations",()=>{
@@ -94,12 +112,13 @@ test("release audit enumerates every present Black actor reply before reporting 
     :{ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null,role:"state-queen-release"}});
   const board=new Map([["1,2","queensW"],["4,4","pawnsB"],["5,4","pawnsB"]]),bounds={minX:0,minY:0,maxX:5,maxY:5};
   const expected=finiteMoves([4,4],"pawnsB",board,bounds,true).size+finiteMoves([5,4],"pawnsB",board,bounds,true).size;
-  assert.equal(report.coverage.blackMoves,expected);assert.equal(report.status,"inconclusive");
+  assert.equal(report.coverage.blackMoves,expected);assert.equal(report.status,"unsupported-policy");
   assert.ok(report.cases.some(c=>c.kind==="unsupported-white-continuation"));
-  assert.equal(Object.values(report.coverage.unresolvedByKind).reduce((a,b)=>a+b,0),report.coverage.inconclusive);
-  assert.equal(Object.values(report.coverage.unresolvedByReason).reduce((a,b)=>a+b,0),report.coverage.inconclusive);
-  assert.equal(report.cases.filter(c=>c.status==="inconclusive").reduce((n,c)=>n+c.occurrences,0),report.coverage.inconclusive);
-  assert.ok(report.cases.filter(c=>c.status==="inconclusive").length<report.coverage.inconclusive,"the interface uses representatives while counting all internal branch stops");
+  assert.equal(Object.values(report.coverage.unresolvedByKind).reduce((a,b)=>a+b,0),report.coverage.unresolved);
+  assert.equal(Object.values(report.coverage.unresolvedByReason).reduce((a,b)=>a+b,0),report.coverage.unresolved);
+  assert.equal(report.coverage.inconclusive,0,"a missing policy is a diagnosed limitation, not a search cutoff or a pass");
+  assert.equal(report.cases.filter(c=>c.status==="unsupported-policy").reduce((n,c)=>n+c.occurrences,0),report.coverage.unresolved);
+  assert.ok(report.cases.filter(c=>c.status==="unsupported-policy").length<report.coverage.unresolved,"the interface uses representatives while counting all internal branch stops");
   assert.equal(new Set(report.cases.map(c=>c.id)).size,report.cases.length);
   for(const item of report.cases)deviationReplay({template:report,item},item.witness.length);
 });
@@ -131,11 +150,14 @@ test("missing adjoining geometry and exhausted White planning have different act
   for(const [status,kind,stage]of [["context-required","component-context-required","assembly-context"],["inconclusive","release-planning-limit","release-planning"]]){
     const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:false,status,reason:"Specific diagnostic",context:{kind:"adjoining-component-required"},limits:{maxNodes:64}})});
     const item=report.cases[0];assert.equal(item.kind,kind);assert.equal(item.analysis.stage,stage);assert.equal(item.occurrences,1);
+    assert.equal(item.status,status);assert.equal(report.status,status);assert.equal(report.coverage.unresolved,1);
+    assert.equal(report.coverage.inconclusive,Number(status==="inconclusive"));assert.equal(report.coverage.searchComplete,false);
     assert.equal(report.coverage.unresolvedByKind[kind],1);assert.equal(report.coverage.unresolvedByReason["Specific diagnostic"],1);
   }
   const choices=[{from:[1,1],to:[1,2],piece:"queensW",captured:null,branch:"continue"},{from:[1,1],to:[2,1],piece:"queensW",captured:null,branch:"repeat"}];
   const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:false,status:"authored-choice-required",reason:"Choose the authored input.",choices})});
   assert.equal(report.cases[0].kind,"authored-white-choice-required");assert.equal(report.cases[0].contextExpected,true);
+  assert.equal(report.cases[0].status,"choice-required");assert.equal(report.status,"choice-required");assert.equal(report.coverage.inconclusive,0);
   assert.deepEqual(report.cases[0].choices,choices);assert.equal(report.coverage.unresolvedByKind["unsupported-white-continuation"],undefined);
 });
 
@@ -161,7 +183,7 @@ test("fair release scheduling tests every immediate Black response while retaini
 test("release audit never treats missing Black waits or absent state-queen contexts as passes",()=>{
   const template=fixture([[1,1,"queensW"]]);
   const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null})});
-  assert.equal(report.status,"inconclusive");assert.ok(report.cases.some(c=>c.kind==="external-black-turn-required"));
+  assert.equal(report.status,"context-required");assert.ok(report.cases.some(c=>c.kind==="external-black-turn-required"));
   assert.equal(auditWhiteQueenRelease(template,[]).status,"context-required");
   assert.equal(auditWhiteQueenRelease(template,[]).contextExpected,undefined,"an unknown missing fixture is not automatically an expected omission");
   const primitive=auditWhiteQueenRelease({...template,source:"misc/wall_horizontal.txt"},[]);
@@ -192,13 +214,13 @@ test("exact finishing checks close every Black reply after the branch-node cap w
   }
   const unsupported=auditWhiteQueenRelease(template,[initial],options,{...execution,chooseResponse:(board,opts)=>
     opts.history.at(-1)?.from.join(",")==="4,4"?{ok:false,reason:"One concrete finishing reply is unsupported."}:chooseResponse(board,opts)});
-  assert.equal(unsupported.status,"inconclusive");assert.equal(unsupported.coverage.tailClosed,1);
+  assert.equal(unsupported.status,"unsupported-policy");assert.equal(unsupported.coverage.tailClosed,1);
   assert.equal(unsupported.coverage.unresolvedByKind["unsupported-white-continuation"],1);
   assert.equal(unsupported.coverage.endpoints,3,"a failed finishing branch cannot be counted as a queen endpoint");
 });
 
 test("an active release delegates nonqueen guardian captures so a safe queen endpoint can take priority",()=>{
-  const template=fixture([[1,1,"queensW"],[4,4,"queensW"],[2,0,"pawnsW"],[3,2,"pawnsB"]]);let delegated=0;
+  const template=fixture([[1,1,"queensW"],[4,4,"queensW"],[2,1,"pawnsW"],[3,3,"pawnsB"]]);let delegated=0;
   const report=auditWhiteQueenRelease(template,[initial],{maxNodes:4,maxEdges:8,maxPlies:12},{regions:{},chooseResponse:(board,{history,guardianCapture})=>{
     if(!history.length)return {ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null,
       release:{version:1,source:template.source,stateQueenOrigin:[1,1],sequence:[],cursor:0,endpoint:null}};
@@ -218,12 +240,13 @@ test("release audit catches illegal programmed White responses as failures",()=>
 });
 
 test("a captured state queen can release a guardian queen and is not automatically a failure",()=>{
-  const template=fixture([[1,1,"queensW"],[3,1,"queensW"],[2,4,"rooksB"],[1,4,"pawnsW"],[3,4,"pawnsW"],[2,5,"pawnsW"],[0,3,"pawnsW"],[4,3,"pawnsW"]]);
+  const template=fixture([[1,1,"queensW"],[3,1,"queensW"],[3,3,"pawnsB"]]);
   const report=auditWhiteQueenRelease(template,[initial],{maxNodes:1,maxEdges:100,maxPlies:8},{chooseResponse:(board,{history})=>history.length
     ?{ok:false,reason:"No synthetic continuation"}:{ok:true,from:[1,1],to:[2,2],piece:"queensW",captured:null}});
   assert.equal(report.coverage.failures,0);
   assert.ok(report.coverage.endpoints>0);
   const endpoint=report.cases.find(c=>c.status==="endpoint");assert.ok(endpoint);
+  assert.ok(report.cases.some(c=>c.status==="endpoint"&&c.witness.some(move=>move.side==="B"&&move.captured==="queensW")),"A concrete Black capture of the state queen reaches a different queen's endpoint");
   for(const item of report.cases)deviationReplay({template:report,item},item.witness.length);
 });
 
@@ -250,6 +273,81 @@ test("release inventory retains actual state queens and bishop phases in both co
   assert.equal(inventory.get("misc/pipe_l_leak.txt").length,2,"Critical crossings have explicitly conditional upper/lower entry fixtures");
   assert.ok(inventory.get("misc/pipe_l_leak.txt").every(a=>a.provenance.conditional));
   assert.equal(inventory.get("misc/pipe_l_no_leak.txt").length,0,"Safe through-pipes require adjoining main-line context");
+});
+
+test("every authored JZ release phase has exactly intact and both-absent critical-pawn variants",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),template=templates.find(t=>t.source==="state_blocks/jz.txt");
+  const arrangements=whiteQueenReleaseArrangements(templates).get(template.source),intact=arrangements.filter(a=>a.criticalPawnVariant==="intact");
+  assert.deepEqual(intact.map(a=>a.id),Array.from({length:29},(_,i)=>`release-${i}`),"Existing phase IDs and ordering remain stable.");
+  assert.equal(arrangements.length,2*intact.length);assert.equal(new Set(arrangements.map(a=>a.id)).size,arrangements.length);
+  const boardOf=arrangement=>{const board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));for(const[at,piece]of arrangement.setup)if(piece)board.set(at,piece);else board.delete(at);return board;};
+  for(const base of intact){const variants=arrangements.filter(a=>a.originalReleaseArrangementId===base.id),original=boardOf(base);
+    assert.deepEqual(variants.map(a=>a.criticalPawnVariant),["intact","both-absent"]);
+    for(const variant of variants){const board=boardOf(variant),absent=new Set(variant.criticalPawnsAbsent.map(at=>at.join()));
+      assert.equal(board.get(variant.stateQueenOrigin.join()),"queensW");assert.deepEqual(variant.stateQueenOrigin,base.stateQueenOrigin);
+      for(const at of ["26,51","76,51"])assert.equal(board.has(at),!absent.has(at));
+      for(const at of new Set([...original.keys(),...board.keys()]))if(!["26,51","76,51"].includes(at))assert.equal(board.get(at),original.get(at),`${variant.id}: only the named pawns change`);
+      assert.equal(variant.provenance.line,base.provenance.line);assert.equal(variant.provenance.node,base.provenance.node);assert.deepEqual(variant.provenance.path,base.provenance.path);
+      if(absent.size){assert.equal(variant.id,`${base.id}-critical-${variant.criticalPawnVariant}`);assert.equal(variant.provenance.conditional,true);
+        assert.equal(variant.provenance.baseArrangementId,base.id);assert.match(variant.assumptions[0],/does not assert an earlier capture sequence/);}
+    }
+  }
+});
+
+test("a manual single-absent JZ setup adds only the both-absent inventory variant and preserves its state queen",()=>{
+  const template={source:"state_blocks/jz.txt",width:100,height:80,pieces:[[26,51,"pawnsB"],[76,51,"pawnsB"]]};
+  const phase={id:"captured-ja",label:"State queen after the JA capture",stateQueenOrigin:[26,51],setup:[["26,51","queensW"]],provenance:{line:"test-capture",node:"after-capture",path:["capture-ja"]}};
+  const before=structuredClone({template,phase}),variants=expandJzCriticalPawnArrangements(template,[phase]);
+  assert.deepEqual(variants.map(a=>a.criticalPawnVariant),["both-absent"]);
+  assert.equal(variants[0].id,"captured-ja-critical-both-absent");
+  for(const variant of variants){assert.deepEqual(variant.setup.find(([at])=>at==="26,51"),["26,51","queensW"]);assert.deepEqual(variant.stateQueenOrigin,[26,51]);}
+  assert.deepEqual({template,phase},before,"Inventory expansion must not edit the original geometry or input phase.");
+});
+
+test("standard and release JZ inventories cover exactly the same Black arrangements in the two pawn conditions",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),template=templates.find(t=>t.source==="state_blocks/jz.txt");
+  const base=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+  const boardOf=arrangement=>{const board=new Map(base);for(const[at,piece]of arrangement.setup)if(piece)board.set(at,piece);else board.delete(at);return board;};
+  const signature=board=>JSON.stringify([...board].sort(([a],[b])=>a.localeCompare(b)));
+  const standard=localAuditArrangements(templates).arrangements.get(template.source),release=whiteQueenReleaseArrangements(templates).get(template.source);
+  const standardBoards=new Set(standard.map(arrangement=>signature(boardOf(arrangement)))),releaseBoards=new Set();
+  assert.equal(standard.length,16);assert.equal(standardBoards.size,standard.length,"Eight distinct Black arrangements each retain two critical-pawn conditions.");
+  for(const arrangement of release){const board=boardOf(arrangement);assert.equal(board.get(arrangement.stateQueenOrigin.join()),"queensW");
+    board.delete(arrangement.stateQueenOrigin.join());const key=signature(board);
+    assert.ok(standardBoards.has(key),`${arrangement.id}: removing only the mobile state queen must recover a tested standard arrangement`);releaseBoards.add(key);
+  }
+  assert.deepEqual(releaseBoards,standardBoards,"No standard JZ Black arrangement or missing-pawn condition is omitted from release phases.");
+});
+
+test("JZ missing-pawn variants retain the original Black immobility baseline",()=>{
+  const template={id:0,source:"state_blocks/jz.txt",width:100,height:80,pieces:[[26,51,"pawnsB"],[76,51,"pawnsB"],
+    [76,52,"rooksB"],[75,52,"pawnsB"],[77,52,"pawnsB"],[76,53,"pawnsB"]]};
+  const phase={id:"original",label:"Conditional baseline check",stateQueenOrigin:[1,1],setup:[["1,1","queensW"]]};
+  const variants=expandJzCriticalPawnArrangements(template,[phase]),limits={maxNodes:2,maxEdges:2,maxPlies:4,maxPlanNodes:2};
+  const intact=auditWhiteQueenRelease(template,[variants[0]],limits,{chooseResponse:()=>({ok:false,status:"unsupported",reason:"No continuation supplied by this test."})});
+  assert.equal(intact.coverage.failures,0);
+  const absent=auditWhiteQueenRelease(template,[variants.find(a=>a.criticalPawnVariant==="both-absent")],limits,
+    {chooseResponse:()=>{throw new Error("An invalid setup must stop before a White decision.");}});
+  assert.equal(absent.coverage.failures,1);assert.equal(absent.coverage.blackMoves,0);
+  assert.equal(absent.cases[0].analysis.stage,"setup-invariants");assert.equal(absent.cases[0].kind,"initially-immobile-black-piece-mobile");
+  assert.deepEqual(absent.cases[0].analysis.violations[0].origin,[76,52]);
+});
+
+test("real JZ intact and both-absent phases both reach legal queen-release endpoints under Black replies",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),template=templates.find(t=>t.source==="state_blocks/jz.txt");
+  const arrangements=whiteQueenReleaseArrangements(templates).get(template.source),limits={maxNodes:16,maxEdges:64,maxPlies:32,maxPlanNodes:128};
+  const options={maxNodes:1,maxEdges:1,maxPlies:2,maxPlanNodes:1,phaseOptions:{[template.source]:{"release-20":limits}}};
+  for(const id of ["release-20","release-20-critical-both-absent"]){
+    const phase=arrangements.find(a=>a.id===id),report=auditWhiteQueenRelease(template,[phase],options);
+    assert.deepEqual(report.coverage.arrangementCoverage[0].effectiveOptions,limits,"Missing-pawn variants inherit the intact phase's configured search budget.");
+    assert.ok(report.coverage.blackMoves>0&&report.coverage.blackMoves<=limits.maxEdges);
+    assert.ok(report.coverage.endpoints>0,`${id}: actually move a non-state queen after tested Black replies`);
+    assert.equal(report.coverage.failures,0);assert.ok(report.coverage.pendingPositions>0,"This small regression budget does not claim full graph closure.");
+    const first=report.arrangements[0].candidateWhiteSequence[0];assert.deepEqual(first.from,[28,49]);assert.deepEqual(first.to,[26,51]);
+    assert.equal(first.captured,phase.criticalPawnVariant==="intact"?"pawnsB":null,"The absent-pawn route enters the empty square without an invented capture.");
+    assert.equal(report.arrangements[0].criticalPawnVariant,phase.criticalPawnVariant);
+    for(const item of report.cases)assert.doesNotThrow(()=>deviationReplay({template:report,item},item.witness.length));
+  }
 });
 
 test("all-interior setup pages are deterministic, include earlier guard pushes, and never overwrite occupants",async()=>{
@@ -339,17 +437,23 @@ test("history-indexed internal keys are exactly equal to full-board keys after c
   }
 });
 
-test("an exit phase exhausts its finite continuation graph while honestly retaining external-turn context",async()=>{
+test("an exit phase exhausts its graph under actual-arrival criteria while retaining external-turn context",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const template=templates.find(t=>t.source==="transitions/transition_exit_l.txt"),arrangements=whiteQueenReleaseArrangements(templates).get(template.source);
   const report=auditWhiteQueenRelease(template,[arrangements[0]],{maxNodes:1024,maxEdges:1024,maxPlies:48},
     {regions:deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin)),verifyKeys:true});
   const phase=report.coverage.arrangementCoverage[0];
   assert.equal(phase.pendingPositions,0);assert.deepEqual(phase.truncations,[]);assert.ok(phase.blackMoves<1024);
-  assert.equal(phase.failures,0);assert.ok(phase.endpoints>0);assert.equal(phase.rootRepliesTested,phase.rootRepliesTotal);
+  assert.equal(phase.failures,0);assert.equal(phase.inconclusive,0);
+  assert.ok(phase.endpoints>0);assert.equal(phase.rootRepliesTested,phase.rootRepliesTotal);
   assert.ok(phase.tailClosed>0);assert.ok(phase.tailCacheClosures>0);
   assert.deepEqual(Object.keys(phase.unresolvedByKind),["external-black-turn-required"]);
-  assert.equal(report.status,"inconclusive","a closed finite local frontier does not invent a Black waiting move elsewhere");
+  assert.equal(report.status,"context-required","Closing the frontier does not invent a Black waiting move elsewhere");
+  const external=report.cases.find(item=>item.kind==="external-black-turn-required");assert.ok(external);
+  assert.equal(external.analysis.stage,"assembly-context");assert.equal(external.witness.at(-1).side,"W");
+  assert.ok(external.witness.some(move=>move.side==="W"&&move.captured==="bishopsB"),"The actual guardian recapture remains playable before any edge arrival");
+  const {board}=deviationReplay({template:report,item:external},external.witness.length);
+  assert.equal(finiteBlackReplies(board,external.bounds).length,0,"An external tempo is a context obligation, not an invented local pass");
   for(const item of report.cases)deviationReplay({template:report,item},item.witness.length);
 });
 

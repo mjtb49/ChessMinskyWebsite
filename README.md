@@ -16,3 +16,11 @@ rebuilding its data. Press **Ctrl+C** to stop the server.
 | [Black deviation review](http://127.0.0.1:4173/black-deviation-review.html) | Inspect capture and queen-release results, replay retained witnesses, and read the archived pipe-crossing evidence. |
 | [Black deviation sandbox](http://127.0.0.1:4173/black-deviation-sandbox.html) | Experiment with Black moves and White's local responses, with exterior queen placement, Undo/Redo, and entrance/interior overlays. |
 | [White guardian inspector](http://127.0.0.1:4173/white-guardian-review.html) | Inspect White roles, direct and reserve support, capture priority, restrictions, and the guardians of any piece. |
+
+Start with the [project overview](docs/overview.md) for architecture, commands and
+the test matrix. The current policy references are [White deviations and Black
+responses](docs/white-deviations.md), [White guardian roles](docs/white-guardian-roles.md)
+and [authored exceptions](docs/white-guardian-exceptions.md). [Black deviations](docs/black-deviations.md)
+defines test regions, criteria and audit workflows; the [standard](docs/black-deviation-results.md)
+and [queen-release](docs/white-queen-release-results.md) results record their saved
+evidence and remaining limits.

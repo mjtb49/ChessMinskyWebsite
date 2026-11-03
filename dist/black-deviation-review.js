@@ -4,11 +4,15 @@ import {classifyDeviationSquare} from "./black-deviation-regions.js";
 import {whiteGuardianExceptions} from "./white-guardian-exceptions.js";
 import {componentName,componentLabel} from "./component-names.js";
 import {finiteBlackReplies} from "./finite-review-board.js";
+import {releaseSafetyObstacle,setupInventoryExplanation} from "./deviation-diagnostics.js";
+import {hasCurrentBlackComponentCriteria} from "./black-component-criteria.js";
+export {releaseSafetyObstacle};
 
 export const DEVIATION_AUDIT_FORMAT="minsky-black-deviation-audit/v2";
 const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json"};
-const historicalPolicy=report=>Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<3;
-const historicalPolicyNote=report=>`Historical evidence under White policy v${report.whitePolicyVersion}. These saved results do not verify the current rule that initially immobile Black non-pawns must never gain a legal move, or the ban on capturing defended gate bishops. Retained witnesses remain available; this archive has not been rerun.`;
+const historicalPolicy=report=>Boolean(Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<6
+  ||report?.invariants?.originalBlackImmobility&&!hasCurrentBlackComponentCriteria(report.invariants));
+const historicalPolicyNote=report=>`Historical evidence under ${Number.isInteger(report.whitePolicyVersion)?`White policy v${report.whitePolicyVersion}`:"earlier recorded invariant criteria"}. These saved results do not verify all current rules for initially immobile Black actors, defended gate bishops, the HALT king and rook shuttles, and geometry, including the Crossing rook/Bishop Lock bishop and pipe-pawn blue exemptions, the BLACK-input pawn identity/square-specific blue exemptions, and pawn top/bottom-only boundaries. Retained witnesses remain available; this archive has not been rerun.`;
 const square=point=>Array.isArray(point) && point.length===2 && point.every(Number.isSafeInteger);
 const key=point=>point.join(",");
 const point=value=>typeof value==="string"?value.split(",").map(Number):value;
@@ -19,34 +23,11 @@ const releaseStopLabel=kind=>({"pending-frontier":"Pending positions at the sear
   "release-planning-limit":"White planning budget reached",
   "authored-white-choice-required":"WHITE input choices awaiting selection",
   "external-black-turn-required":"A Black move outside this fixture is required"}[kind]??words(kind));
-export function releaseSafetyObstacle(violation) {
-  const pieceName=piece=>words((piece??"piece").replace(/[WB]$/,"").replace(/s$/,""));
-  const position=at=>square(at)?`(${at})`:"an unknown square";
-  const name=pieceName(violation.piece),actor=`Black ${name} at ${position(violation.from)}`;
-  if(violation.kind==="defended-gate-bishop-capture") {
-    const defenders=(violation.defenders??[]).map(defender=>`Black ${pieceName(defender.piece)} at ${position(defender.from)}`).join(", ");
-    return `White ${name} from ${position(violation.from)} may not capture the defended gate bishop on ${position(violation.to)}`+
-      (square(violation.origin)?` (original bishop square ${position(violation.origin)})`:"")+". "+
-      (defenders?`Defenders after the capture: ${defenders}.`:"The capture is forbidden because the bishop is defended.");
-  }
-  if(violation.kind==="release-actor-identity-unknown")
-    return `The original Black ${name} at ${position(violation.origin)} cannot be identified in this position.`;
-  if(violation.kind==="initially-immobile-black-piece-moved")
-    return `The initially immobile Black ${name} has moved from its original square ${position(violation.origin)} to ${position(violation.from)}.`;
-  if(["initially-immobile-black-piece-mobile","initially-immobile-black-piece-released"].includes(violation.kind)) {
-    const target=violation.to??violation.destinations?.[0]??violation.moves?.[0]?.to;
-    return `The initially immobile Black ${name}, originally at ${position(violation.origin)} and now at ${position(violation.from)}, `+
-      (square(target)?`has a legal move to ${position(target)}.`:"has gained a legal move.");
-  }
-  return violation.kind==="state-queen-capturable"?`${actor} could capture the state queen on (${violation.to}).`:
-    violation.kind==="black-piece-can-reach-entrance"?`${actor} could reach the entrance square (${violation.to}).`:
-    violation.kind==="black-piece-needs-neighbor-context"?`${actor} could leave the fixture via (${violation.to}); adjoining geometry is required.`:
-    `${words(violation.kind)}: ${actor}, target (${violation.to}).`;
-}
 export function deviationStatusLabel(status,contextExpected=false) {
   if(status==="context-required"&&contextExpected)return "Context required · expected (no main-line stop)";
   return {failure:"Counterexample",defended:"Capture response",endpoint:"First non-state queen moved",contained:"Contained",continued:"Continuation explored",deferred:"Deferred until state-queen arrival",inconclusive:"Inconclusive","context-required":"Context required",
-    "bounded-no-counterexample":"Bounded pass"}[status]??"Unclassified";
+    "bounded-no-counterexample":"Bounded pass","choice-required":"WHITE input choice required",
+    "unsupported-policy":"Unsupported White continuation"}[status]??words(status??"Unclassified");
 }
 
 const expectedContextEntry=entry=>entry?.item.status==="context-required"&&(entry.item.contextExpected??entry.template.contextExpected)===true;
@@ -73,10 +54,78 @@ export function deviationEntries(report) {
     throw new Error("This file is not a supported Black deviation review report.");
   let ordinal=0;
   return report.templates.flatMap((template,index)=>{
-    const cases=template.cases?.length?template.cases:[{id:"summary",status:template.status,
-      kind:"Component summary",reason:"No concrete witness was retained for this component.",witness:[]}];
+    const cases=template.cases??[];
+    if(!cases.length)ordinal++; // Preserve historical example numbers after omitted summaries.
     return cases.map((item,caseIndex)=>({key:`${index}:${caseIndex}`,ordinal:++ordinal,template,item}));
   });
+}
+
+// New reports count statuses before witness retention. Older reports retain
+// exact counts by kind; only map kinds whose meaning is unambiguous. In
+// particular a boundary continuation can be either continued or inconclusive.
+const historicalOutcomeStatuses={
+  "queen-recaptured":"defended","third-queen-recaptured":"defended","local-piece-recaptured":"defended","black-king-captured":"defended",
+  "gate-guard-pawn-push":"deferred","existing-gate-guard-push":"deferred",
+  "queen-entry-continues":"continued","quiet-local-move":"continued","pawn-blocked":"continued","pawn-continues":"continued",
+  "permitted-crossing-entry":"continued","halt-winning-continuation":"continued","uncertain-queen-square":"inconclusive",
+  "first-non-state-queen-move":"endpoint",
+};
+export function deviationOutcomeCount(template,status) {
+  const coverage=template.coverage??{};
+  if(coverage.outcomesByStatus)return coverage.outcomesByStatus[status]??0;
+  const field={failure:"failures",deferred:"deferred",endpoint:"endpoints"}[status];
+  if(field&&Number.isFinite(coverage[field]))return coverage[field];
+  if(coverage.endpoints!==undefined&&status==="inconclusive"&&Number.isFinite(coverage.inconclusive))return coverage.inconclusive;
+  const outcomes=coverage.outcomesByKind;
+  if(outcomes) {
+    if(["continued","inconclusive"].includes(status)&&outcomes["local-piece-boundary-continuation"])return null;
+    const known=Object.entries(outcomes).filter(([kind])=>historicalOutcomeStatuses[kind]===status);
+    if(known.length)return known.reduce((sum,[,count])=>sum+count,0);
+  }
+  // Release representatives explicitly carry their full represented frequency.
+  const cases=(template.cases??[]).filter(item=>item.status===status&&item.kind!=="missing-state-queen-context");
+  if(cases.length&&cases.every(item=>Number.isFinite(item.occurrences)))return cases.reduce((sum,item)=>sum+item.occurrences,0);
+  return cases.length?null:0;
+}
+
+const filterStatusLabels={failure:"Counterexamples",defended:"Recorded capture responses",endpoint:"First non-state queen moved",
+  deferred:"Deferred until state-queen arrival",contained:"Contained",continued:"Continuation explored",inconclusive:"Inconclusive",
+  "context-required":"Context required / expected exclusions","bounded-no-counterexample":"Bounded passes",
+  "choice-required":"WHITE input choice required","unsupported-policy":"Unsupported White continuation"};
+export function deviationFilterOptions(report,entries,filters={}, {pageMode=false}={}) {
+  const selected={status:"all",context:"all",template:"all",query:"",...filters};
+  const total=(candidateEntries,dimension,value)=>{
+    const status=dimension==="status"?value:selected.status;
+    if(pageMode)return `${candidateEntries.length.toLocaleString()} ${candidateEntries.length===1?"probe":"probes"} on this page`;
+    const context=dimension==="context"?value:selected.context,source=dimension==="template"?value:selected.template;
+    const templates=(report?.templates??[]).filter(template=>(context==="all"||(template.context?.kind??"unspecified")===context)
+      &&(source==="all"||template.source===source));
+    const counts=templates.map(template=>status==="all"?template.coverage?.blackMoves:deviationOutcomeCount(template,status));
+    if(!counts.length)return "0";
+    if(counts.some(count=>!Number.isFinite(count)))return "total not recorded";
+    const sum=counts.reduce((sum,value)=>sum+value,0),count=sum.toLocaleString();
+    const contexts=status==="context-required"?templates.filter(template=>template.cases?.some(item=>item.kind==="missing-state-queen-context")).length:0;
+    if(contexts)return `${sum?`${count} outcomes + `:""}${contexts.toLocaleString()} component context ${contexts===1?"record":"records"}`;
+    return `${count} ${status==="all"?"tested Black moves":status==="inconclusive"?"unresolved stops":"outcomes"}`;
+  };
+  const build=(dimension,allLabel,getValue,label)=>{
+    const matching=filterDeviationEntries(entries,{...selected,[dimension]:"all"});
+    const values=[...new Set(matching.map(getValue))];
+    if(dimension==="status")values.sort((a,b)=>{
+      const order=Object.keys(filterStatusLabels),ai=order.indexOf(a),bi=order.indexOf(b);
+      return (ai<0?order.length:ai)-(bi<0?order.length:bi)||a.localeCompare(b);
+    });
+    else if(dimension==="context")values.sort();
+    return [[`${total(matching,dimension,"all")} · ${allLabel}`,"all"],...values.map(value=>{
+      const candidates=matching.filter(entry=>getValue(entry)===value);
+      return [`${total(candidates,dimension,value)} · ${label(value)}`,value];
+    })];
+  };
+  return {
+    status:build("status","All results",entry=>entry.item.status,value=>filterStatusLabels[value]??deviationStatusLabel(value)),
+    context:build("context","All contexts",entry=>entry.template.context?.kind??"unspecified",words),
+    template:build("template","All components",entry=>entry.template.source,componentLabel),
+  };
 }
 
 export function filterDeviationEntries(entries,{status="all",context="all",template="all",query=""}={}) {
@@ -88,20 +137,31 @@ export function filterDeviationEntries(entries,{status="all",context="all",templ
       .some(value=>String(value??"").toLowerCase().includes(needle))));
 }
 
+function counterexampleStopExplanation(coverage,{aggregate=false,unit="phase"}={}) {
+  if(!coverage?.counterexampleStops)return "";
+  const count=value=>Number(value??0).toLocaleString(),stops=coverage.counterexampleStops;
+  return (aggregate?`${count(stops)} ${unit}${stops===1?"":"s"} stopped after confirmed counterexamples. `:"This phase stopped after a confirmed counterexample. ")+
+    `${count(coverage.retiredPositionsAfterCounterexample)} queued positions were retired without examination; `+
+    `${count(coverage.knownRepliesAfterCounterexample)} already enumerated Black replies remain untested. `+
+    "Reply counts for unopened positions are not included. The all-replies claim is settled as a failure; retired work is neither a pass nor a tested outcome. A zero pending count does not establish a complete search. ";
+}
+
 export function releasePhaseExplanation(entry) {
   const coverage=entry?.template.coverage?.arrangementCoverage?.find(row=>(row.id??row.arrangementId)===entry.item.arrangementId);
-  if(!coverage || coverage.endpoints===undefined)return "";
+  if(!coverage)return "";
+  const settlement=counterexampleStopExplanation(coverage);
+  if(coverage.endpoints===undefined)return settlement;
   const count=value=>Number(value??0).toLocaleString();
   return `This phase: ${count(coverage.endpoints)} tested continuations reached the first non-state queen move; `+
     `${count(coverage.blackMoves)} Black replies examined; ${count(coverage.failures)} recorded counterexamples; `+
-    `${count(coverage.inconclusive)} unresolved search stops. `+
+    `${count(coverage.unresolved??coverage.inconclusive)} unresolved search stops. `+
     (coverage.rootRepliesTotal!==undefined?`Immediate Black replies tested: ${count(coverage.rootRepliesTested)} of ${count(coverage.rootRepliesTotal)}. `:"")+
     (entry.item.kind==="pending-frontier"
       ?"This record marks where further Black replies remain unexamined. Its short witness does not mean White cannot continue. "
       :"")+
     (authoredChoiceEntry(entry)?"This position awaits the player's continue-or-repeat choice; increasing a search budget does not choose the WHITE input. ":"")+
     (coverage.truncations?.length?`Reached limits: ${coverage.truncations.map(words).join(", ")}. `:"")+
-    "Successful branches do not settle the unexamined or unresolved branches.";
+    settlement+(settlement?"Successful branches do not erase this counterexample.":"Successful branches do not settle the unexamined or unresolved branches.");
 }
 
 function legalWitnessMove(board,move) {
@@ -392,6 +452,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     }):[]);
     const rejected=item.analysis?.rejectedCandidate??(item.proposedMovePlayed===false?item.proposedMove:null);
     const violations=item.analysis?.violations??[],stage=item.analysis?.stage??"";
+    const entranceThreats=violations.filter(violation=>["gate-bishop-can-reach-entrance","black-piece-can-reach-component-boundary"].includes(violation.kind)&&!violation.onEntrance);
     $("deviation-rejected").hidden=!rejected&&!violations.length;
     $("deviation-rejected-move").textContent=rejected?`Rejected candidate, not played: ${deviationMoveText({...rejected,side:"W"})}. These checks explain this refusal; they do not rule out every other White strategy.`:
       violations.length?(stage==="setup-invariants"||stage==="setup"||item.analysis?.setup===true
@@ -399,6 +460,16 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         :stage==="black-response-invariants"||stage==="after-black"
           ?"Construction rule violation after the recorded Black move. The witness stops at that move, before White responds."
           :"Construction rule or safety violation in the recorded position. The witness shows the actual moves played."):"";
+    if(!rejected&&entranceThreats.length){
+      const boundary=entranceThreats.some(violation=>violation.kind==="black-piece-can-reach-component-boundary");
+      if(entranceThreats.every(violation=>violation.requiresAdjoiningGeometry))$("deviation-rejected-move").textContent=
+        `Possible ${boundary?"original component edge":"blue entrance"} access in the recorded position needs adjoining geometry. The displayed threat move was not played.`;
+      else $("deviation-rejected-move").textContent+=boundary?" The displayed move to the original component edge is an available threat, not a played move.":
+        " The displayed bishop move to the blue entrance is an available threat, not a played move.";
+    }
+    if(!rejected&&violations.some(violation=>violation.kind==="black-piece-reached-component-boundary")
+      &&violations.every(violation=>violation.requiresAdjoiningGeometry))
+      $("deviation-rejected-move").textContent="The recorded local edge arrival requires adjoining geometry to verify its path. This record is a context obligation, not a confirmed counterexample.";
     const lastActualMove=item.witness?.findLast(move=>move.from&&move.to);
     if(!rejected&&violations.length&&item.status==="failure"&&stage==="white-response-invariants"
       &&lastActualMove?.piece?.endsWith("W")&&lastActualMove.captured==="kingsB")
@@ -410,7 +481,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     const representedReasons=Object.entries(item.reasonCounts??{});
     $("deviation-represented-reasons").hidden=!(item.occurrences>1&&representedReasons.length);
     fillList($("deviation-reason-counts"),representedReasons.map(([reason,count])=>`${count.toLocaleString()}: ${reason}`));
-    const phaseExplanation=report?.auditKind==="white-queen-release"?releasePhaseExplanation(selected):"";
+    const phaseExplanation=releasePhaseExplanation(selected);
     $("deviation-phase-result").textContent=phaseExplanation;$("deviation-phase-result").hidden=!phaseExplanation;
     const endpoint=entries.find(entry=>entry.template===template && entry.item.arrangementId===item.arrangementId && entry.item.status==="endpoint");
     $("deviation-phase-endpoint").hidden=!phaseExplanation || !endpoint || item.status==="endpoint";
@@ -458,6 +529,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     const {arrangementCoverage,...coverage}=template.coverage??{};
     const selectedCoverage=arrangementCoverage?.find(record=>record.id===item.arrangementId||record.arrangementId===item.arrangementId);
     fillDefinitions($("deviation-coverage"),{componentResult:deviationStatusLabel(template.status,template.contextExpected===true),...coverage,
+      ...(coverage.setupInventory?{initialSetupChecks:setupInventoryExplanation(coverage.setupInventory)}:{}),
       ...(selectedCoverage?{selectedArrangementCoverage:selectedCoverage}:{}),
       ...(template.effectiveOptions?{searchSettings:template.effectiveOptions}:{}),
       ...(template.continuation?.checkpoints?{savedContinuations:template.continuation.checkpoints.map(({arrangementId,continuationEdges,pendingStates,droppedStates})=>
@@ -469,6 +541,15 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     showStep(0);
   }
   function filter() {
+    const filters={status:$("deviation-status-filter").value,context:$("deviation-context-filter").value,
+      template:$("deviation-template-filter").value,query:$("deviation-search").value};
+    let menus=deviationFilterOptions(report,entries,filters,{pageMode});
+    for(const name of Object.keys(menus))if(!menus[name].some(([,value])=>value===filters[name]))filters[name]="all";
+    menus=deviationFilterOptions(report,entries,filters,{pageMode});
+    for(const [name,items] of Object.entries(menus)) {
+      const value=items.some(([,value])=>value===filters[name])?filters[name]:"all";
+      options($("deviation-"+name+"-filter"),items,value);
+    }
     visible=filterDeviationEntries(entries,{status:$("deviation-status-filter").value,context:$("deviation-context-filter").value,
       template:$("deviation-template-filter").value,query:$("deviation-search").value});
     const id=visible.find(entry=>entry.key===selected?.key)?.key??visible[0]?.key??"";
@@ -480,7 +561,8 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
             ?"All recorded unresolved stops and pending positions are available; successful endpoint witnesses are grouped. Untested replies are listed on each pending position. "
             :"This report shows representative examples. The counters include every tested branch and pending position recorded by the search; the displayed examples are a smaller selection. ")+
             "Records stop at the first non-state queen move or a stated failure/limit."
-          :"These are representative witnesses, not the complete search history. Use Browse tested scenarios for individual probes.");
+          :"These are representative witnesses, not the complete search history. Use Browse tested scenarios for individual probes.")+
+        " Dropdown totals cover the selected components and contexts before the text search; options without examples are omitted.";
     select(id);
   }
   function pageControls() {
@@ -496,7 +578,13 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   function arrangementOptions() {
     cancelPage();pageHasNext=false;$("deviation-probe-offset").value="1";
     const template=report?.templates.find(item=>item.source===$("deviation-probe-component").value);
-    options($("deviation-probe-arrangement"),[["All arrangements","all"],...(template?.arrangements??[]).map(item=>[item.label??item.id,item.id])]);
+    const arrangements=(template?.arrangements??[]).filter(item=>template.cases?.some(record=>record.arrangementId===item.id));
+    options($("deviation-probe-arrangement"),[[`${Number.isFinite(template?.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves · `:""}All arrangements`,"all"],...arrangements.map(item=>{
+      const coverage=template.coverage?.arrangementCoverage?.find(row=>(row.id??row.arrangementId)===item.id);
+      const count=coverage?.blackMoves??(coverage&&["initialCandidatesTested","initialLocalMovesTested","continuationEdges"].every(key=>Number.isFinite(coverage[key]))
+        ?coverage.initialCandidatesTested+coverage.initialLocalMovesTested+coverage.continuationEdges:null);
+      return [`${count!==null&&count!==undefined?`${count.toLocaleString()} tested Black moves · `:""}${item.label??item.id}`,item.id];
+    })]);
     pageControls();
   }
   async function loadPage(offset=Number($("deviation-probe-offset").value)-1) {
@@ -532,7 +620,9 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     $("deviation-search").value="";$("deviation-count").textContent="";
     $("deviation-unresolved").hidden=true;$("deviation-unresolved").replaceChildren();
     $("deviation-policy-note").hidden=true;$("deviation-policy-note").textContent="";
+    $("deviation-setup-inventory").hidden=true;$("deviation-setup-inventory").textContent="";
     $("deviation-case").replaceChildren();$("deviation-options").replaceChildren();$("deviation-scope").replaceChildren();
+    options($("deviation-status-filter"),[["All results","all"]]);
     options($("deviation-context-filter"),[["All contexts","all"]]);options($("deviation-template-filter"),[["All components","all"]]);
     options($("deviation-probe-component"),[],"");arrangementOptions();
     $("deviation-probe-status").textContent="Choose a component to inspect its tested moves.";
@@ -544,6 +634,8 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const nextEntries=deviationEntries(next);report=next;entries=nextEntries;savedEntries=nextEntries;
       $("deviation-policy-note").hidden=!historicalPolicy(report);
       $("deviation-policy-note").textContent=historicalPolicy(report)?historicalPolicyNote(report):"";
+      const setupNote=setupInventoryExplanation(report.summary);
+      $("deviation-setup-inventory").hidden=!setupNote;$("deviation-setup-inventory").textContent=setupNote;
       $("deviation-deferred-note").textContent=report.auditKind==="white-queen-release"
         ?"Release evidence starts with the state queen inside the component and stops at the first non-state queen move or a stated terminal result. Black-reply limits, missing context, and unsupported continuations remain visible; this is not a proof over all play."
         :"Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this review.";
@@ -553,35 +645,45 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const expectedContexts=report.templates.filter(template=>template.status==="context-required"&&template.contextExpected===true).length;
       const retainedCounts=[["failure","counterexamples"],["defended","capture responses"],["endpoint","first non-state queen moves"],["contained","contained"],
         ["continued","continuations"],["deferred","deferred until state-queen arrival"],["inconclusive","inconclusive"],
-        ["context-required","requiring context"],["bounded-no-counterexample","bounded passes"]]
+        ["context-required","requiring context"],["choice-required","WHITE input choices"],["unsupported-policy","unsupported White continuations"],
+        ["bounded-no-counterexample","bounded passes"]]
         .map(([status,label])=>[cases.filter(item=>item.status===status).length,label]).filter(([count])=>count)
         .map(([count,label])=>`${count} ${label}`).join(" · ");
-      $("deviation-summary").textContent=(historicalPolicy(report)?`Historical policy v${report.whitePolicyVersion} results. `:"")+`${report.templates.length} components · ${report.summary?.blackMoves?.toLocaleString()??"many"} tested Black moves. `+
+      $("deviation-summary").textContent=(historicalPolicy(report)?(Number.isInteger(report.whitePolicyVersion)?`Historical policy v${report.whitePolicyVersion} results. `:"Historical invariant results. "):"")+`${report.templates.length} components · ${report.summary?.blackMoves?.toLocaleString()??"many"} tested Black moves. `+
         `Component outcomes: ${componentCount("failure")} failure · ${componentCount("inconclusive")} inconclusive · `+
         `${componentCount("context-required")-expectedContexts} require context`+
-        (expectedContexts?` · ${expectedContexts} expected exclusions (no main-line stop)`:"")+` · ${componentCount("bounded-no-counterexample")} bounded passes. `+
+        (expectedContexts?` · ${expectedContexts} expected exclusions (no main-line stop)`:"")+` · ${componentCount("bounded-no-counterexample")} bounded passes`+
+        (componentCount("unsupported-policy")?` · ${componentCount("unsupported-policy")} unsupported White continuations`:"")+
+        (componentCount("choice-required")?` · ${componentCount("choice-required")} WHITE input choices`:"")+". "+
         (report.auditKind==="white-queen-release" && report.summary?.endpoints!==undefined
           ?`Tested outcomes: ${report.summary.endpoints.toLocaleString()} first non-state queen moves · ${(report.summary.failures??0).toLocaleString()} recorded counterexamples. `:"")+
         (report.auditKind!=="white-queen-release"&&report.summary?.failures!==undefined
           ?`Recorded failure outcomes: ${report.summary.failures.toLocaleString()}`+
             (report.summary.setupFailures?`, including ${report.summary.setupFailures.toLocaleString()} invalid initial ${report.summary.setupFailures===1?"setup":"setups"} checked before any Black move`:"")+". ":"")+
         `Retained witnesses: ${cases.length}${retainedCounts?` — ${retainedCounts}`:""}. `+
-        (entries.length>cases.length?`${entries.length-cases.length} additional component ${entries.length-cases.length===1?"summary has":"summaries have"} no witness.`:"");
+        ((()=>{const count=report.templates.filter(template=>!template.cases?.length).length+entries.length-cases.length;
+          return count?`${count} additional component ${count===1?"summary has":"summaries have"} no witness.`:"";})());
+      const retirement=Object.fromEntries(["counterexampleStops","retiredPositionsAfterCounterexample","knownRepliesAfterCounterexample"].map(field=>
+        [field,report.summary?.[field]??report.templates.reduce((n,template)=>n+(template.coverage?.[field]??0),0)]));
+      const retirementNote=counterexampleStopExplanation(retirement,{aggregate:true,unit:report.auditKind==="white-queen-release"?"phase":"arrangement"});
+      if(retirementNote)$("deviation-summary").textContent+=" "+retirementNote;
       const unresolved=Object.entries(report.summary?.unresolvedByKind??{});
       if(report.auditKind==="white-queen-release" && unresolved.length){
         const summary=report.summary;
         $("deviation-summary").textContent+=(summary.pendingPositions!==undefined
           ?` Search limits left ${summary.pendingPositions.toLocaleString()} pending positions across ${summary.truncatedPhases.toLocaleString()} phases. ${summary.unresolvedBranchStops.toLocaleString()} other encountered continuations stopped for the reasons below. These counts are not distinct bugs. `
-          :` ${summary.inconclusive.toLocaleString()} unresolved search stops; these are not distinct bugs or positions. `)+
+          :` ${(summary.unresolved??summary.inconclusive).toLocaleString()} unresolved search stops; these are not distinct bugs or positions. `)+
           (report.retention?.allUnresolved&&report.retention?.allPendingPositions?"Every recorded unresolved stop and pending frontier position is available below.":"Representative examples are shown below, with their full outcome counts.");
         fillList($("deviation-unresolved"),unresolved.map(([kind,count])=>`${releaseStopLabel(kind)}: ${count.toLocaleString()}`));
         $("deviation-unresolved").hidden=false;
       }
       fillDefinitions($("deviation-options"),{...(report.options??{}),...(report.generatedAt?{generatedAt:report.generatedAt}:{})});
       fillList($("deviation-scope"),Array.isArray(report.scope)?report.scope:Object.entries(report.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`));
-      options($("deviation-context-filter"),[["All contexts","all"],...[...new Set(report.templates.map(template=>template.context?.kind??"unspecified"))].sort().map(value=>[words(value),value])]);
-      options($("deviation-template-filter"),[["All components","all"],...report.templates.map(template=>[componentLabel(template.source),template.source])]);
-      options($("deviation-probe-component"),report.templates.map(template=>[componentLabel(template.source),template.source]),report.templates[0]?.source??"");
+      const menus=deviationFilterOptions(report,entries);
+      for(const [name,items] of Object.entries(menus))options($("deviation-"+name+"-filter"),items);
+      const probeTemplates=report.templates.filter(template=>template.cases?.length);
+      options($("deviation-probe-component"),probeTemplates.map(template=>[
+        `${Number.isFinite(template.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves · `:""}${componentLabel(template.source)}`,template.source]),probeTemplates[0]?.source??"");
       arrangementOptions();
       const linkedCase=initialLink?.get("case");
       if(initialLink) {

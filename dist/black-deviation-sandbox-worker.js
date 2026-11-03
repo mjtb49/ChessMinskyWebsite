@@ -1,7 +1,7 @@
 import {localAuditArrangements,compileAuditWhitePolicy} from "./black-deviation-audit.js";
 import {isDeviationComponent,deviationRegions,deviationContext,registerQueenBudget,serializeDeviationRegions} from "./black-deviation-regions.js";
 import {arrangementBoard} from "./black-deviation-session.js";
-import {chooseWhiteQueenRelease} from "./white-queen-release.js";
+import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
 import {whiteQueenInteriorConfigurations,auditWhiteQueenRelease} from "./white-queen-release-audit.js";
 
 let inventory;
@@ -27,7 +27,7 @@ self.onmessage=async({data})=>{
         if(releaseTemplates.size>4)releaseTemplates.delete(releaseTemplates.keys().next().value);
       }
       const options={...data.context.options,template:releaseTemplates.get(signature)};
-      self.postMessage({id,ok:true,reply:chooseWhiteQueenRelease(new Map(data.context.board),options)});
+      self.postMessage({id,ok:true,reply:chooseWhiteQueenReleaseResponse(new Map(data.context.board),options).reply});
       return;
     }
     const loaded=await load();

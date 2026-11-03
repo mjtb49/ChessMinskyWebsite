@@ -164,6 +164,12 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     try {
       const payload=await loadComponent({source,arrangementId});if(destroyed||ticket!==generation)return;
       model=new WhiteGuardianModel(payload);$("arrangement").disabled=item.arrangements.length<2;
+      const filters=[["all","All White pieces",model.actors.length],
+        ["queensW","Queens",model.actors.filter(actor=>actor.piece==="queensW").length],
+        ["pawnsW","Pawns",model.actors.filter(actor=>actor.piece==="pawnsW").length],
+        ["other","Rooks, bishops, knights and kings",model.actors.filter(actor=>!["queensW","pawnsW"].includes(actor.piece)).length],
+        ["excluded","Excluded from capture policy",model.actors.filter(actor=>!actor.enabled).length]];
+      $("filter").replaceChildren(...filters.filter(([value,,count])=>value==="all"||count).map(([value,label,count])=>option(value,`${label} · ${count}`)));
       $("arrangement-note").textContent=(payload.arrangement?.label??"Initial template")+(payload.arrangement?.context?" · joined fixture":"");
       $("coordinate").textContent="Local component coordinates";render();fit();message(`${model.actors.length} White pieces · read-only component view. Select a piece to inspect its capture role.`);
     }catch(error){if(destroyed||ticket!==generation)return;$("arrangement").disabled=item.arrangements.length<2;$("piece-title").textContent="Arrangement unavailable";message(error.message);}
@@ -212,7 +218,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   if(loadImages&&win.Image)for(const [piece,src] of Object.entries(pieceSources)){const img=new win.Image();img.onload=()=>{images.set(piece,img);draw();};img.src=src;}
   const ready=(async()=>{
     try {
-      inventory=await loadInventory();if(destroyed)return;
+      inventory=(await loadInventory()).filter(item=>item.arrangements?.length&&item.whitePieces!==0);if(destroyed)return;
       if(!inventory.length)throw new Error("No component templates are available.");
       $("component").replaceChildren(...inventory.map(item=>option(item.source,item.source.replace(/\.txt$/,""))));
       $("component").value=inventory.find(item=>item.source==="transitions/crossing.txt")?.source??inventory.find(item=>item.whitePieces>0)?.source??inventory[0].source;

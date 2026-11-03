@@ -1,122 +1,181 @@
+import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blackDeviationMarkdown} from "../tools/render-black-deviation-report.js";
 
-function fixture() {
-  const move={side:"B",piece:"pawnsB",from:[2,0],to:[2,-1]},failure={id:"pawn-exit",status:"failure",kind:"pawn-bottom-escape",witness:[move]};
-  const component={source:"state_blocks/example.txt",status:"failure",context:{required:false},
-    coverage:{failures:2,deferred:3,frontierRemaining:4,searchComplete:false,continuationEdges:101,depthReached:7},
-    cases:[failure,{...failure,id:"same-kind-second"},{id:"blocked",status:"continued",kind:"pawn-blocked",witness:[move]}]};
-  return {report:{format:"minsky-black-deviation-audit/v2",options:{maxPlies:256,maxNodes:1024,maxEdges:20000,maxFrontier:25000,maxCases:8,workQuantum:16},
-    summary:{templates:2,arrangements:4,blackMoves:1234,whiteReplies:111,initialCandidatesTested:1000,initialLocalMovesTested:133,
-      pawnMoves:50,pawnCaptures:8,pawnBlockedOutcomes:12,pawnBottomEscapes:2,statesExpanded:31,statesDeduplicated:9,frontierRemaining:4,frontierDropped:6,
+const rules=()=>({...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,
+  transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}});
+function fixture(){
+  const move={side:"B",piece:"pawnsB",from:[2,1],to:[2,0],captured:null};
+  const failure={id:"edge-arrival",status:"failure",kind:"black-piece-reached-component-boundary",witness:[move],
+    analysis:{violations:[{kind:"black-piece-reached-component-boundary",actualMovePlayed:true,move,owner:{minX:0,maxX:7,minY:0,maxY:7}}]}};
+  const component={source:"state_blocks/example.txt",status:"failure",context:{required:false},coverage:{
+    arrangements:4,blackMoves:1234,whiteReplies:111,failures:2,setupFailures:0,deferred:3,frontierRemaining:4,frontierDropped:6,
+    searchComplete:false,continuationEdges:101,depthReached:7,
+    outcomesByKind:{"black-piece-reached-component-boundary":2,"queen-entry-continues":1232}},
+    cases:[failure,{...failure,id:"same-kind-second"},{id:"continued",status:"continued",kind:"queen-entry-continues",witness:[move]}]};
+  return {report:{format:"minsky-black-deviation-audit/v2",whitePolicyVersion:6,invariants:rules(),
+    options:{maxPlies:256,maxNodes:1024,maxEdges:20000,maxFrontier:25000,maxCases:8,workQuantum:16},
+    summary:{templates:2,arrangements:4,blackMoves:1234,whiteReplies:111,whiteQuietReplies:2,failures:2,setupFailures:0,
+      initialCandidatesTested:1000,initialLocalMovesTested:133,pawnMoves:50,pawnCaptures:8,statesExpanded:31,statesDeduplicated:9,
+      frontierRemaining:4,frontierDropped:6,counterexampleStops:0,retiredPositionsAfterCounterexample:0,knownRepliesAfterCounterexample:0,
       statuses:{failure:1,excluded:1}},templates:[component,{source:"single_pieces/black_pawn.txt",status:"excluded",coverage:{},cases:[]}]},
-    assembled:{summary:{templates:3,positions:2,statuses:{"deferred-gate-guard":7,"continuation-required":2}}}};
+    assembled:{summary:{templates:3,positions:2,cases:9,statuses:{"deferred-gate-guard":7,"continuation-required":2}}}};
 }
 
-test("v2 report separates tested components, graph probes and retained witnesses",()=>{
+test("current report separates probes, setup failures, representatives and one component table",()=>{
   const {report,assembled}=fixture(),markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/\*\*1 tested components\*\*/);assert.match(markdown,/\*\*1,234 Black-move probes\*\*/);
-  assert.match(markdown,/\*\*101 continuation probes\*\*/);assert.match(markdown,/\*\*3 representative witnesses\*\*/);
-  assert.match(markdown,/\*\*2 surviving arrivals on the bottommost row\*\*/);assert.match(markdown,/\*\*12 blocked outcomes\*\*/);
-  assert.match(markdown,/\*\*2 moves needing further continuation analysis\*\*/);
-  assert.match(markdown,/An unrecaptured move or temporary blockage is not itself a pawn failure/);
-  assert.match(markdown,/pages of 50 individual outcomes/);assert.match(markdown,/zero register queens/);
-  assert.doesNotMatch(markdown,/single_pieces\/black_pawn|sacrifice sweeps|unrecapturable-black-pawn|immediate-recapture failures/);
+  assert.match(markdown,/Tested components \/ arrangements \| 1 \/ 4/);
+  assert.match(markdown,/Black-move probes \| 1,234/);
+  assert.match(markdown,/Continuation probes \| 101/);
+  assert.match(markdown,/Retained representative records \| 3/);
+  assert.match(markdown,/White replies \/ authored quiet replies \| 111 \/ 2/);
+  assert.equal(markdown.match(/^\| Component \|/gm)?.length,1);
+  assert.doesNotMatch(markdown,/single_pieces\/black_pawn|same-kind-second|Standard probe coverage by component|Policy v[0-9]/);
+  assert.match(markdown,/white-guardian-roles\.md#response-order/);
+  assert.match(markdown,/black-deviations\.md#regions-and-square-labels/);
+  assert.match(markdown,/status=failure&case=edge-arrival/);
 });
 
-test("failure rows retain witness IDs and qualifications without claiming all White responses were exhausted",()=>{
-  const {report,assembled}=fixture(),component=report.templates[0];component.context.required=true;
-  component.cases[0].manuscriptException="Crossing allowance";
-  const markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/\(2,0\) → \(2,-1\) \| `pawn-exit`/);
-  assert.match(markdown,/Requires assembly context; Manuscript crossing allowance/);
-  assert.doesNotMatch(markdown,/same-kind-second|No local White capture is available/);
-  assert.match(markdown,/Alternative earlier White replies or assembled geometry can change the outcome/);
-});
-
-test("old immediate-pawn-failure reports must be regenerated before publishing results",()=>{
-  const {report,assembled}=fixture();report.format="minsky-black-deviation-audit/v1";
-  assert.throws(()=>blackDeviationMarkdown(report,assembled),/current v2 continuation criteria/);
-});
-
-test("HALT findings describe the actual queen and authored continuation rather than the obsolete missing-queen fixture",()=>{
-  const {report,assembled}=fixture();report.templates[0].source="state_caps/halt_state_top.txt";
-  report.templates[0].cases[0].stateQueenOrigin=[24,16];report.summary.whiteQuietReplies=2;
-  const markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/Actual HALT state queen and authored winning continuation included/);
-  assert.match(markdown,/2 authored quiet HALT continuations/);
-  assert.doesNotMatch(markdown,/winning-line arrangements omit|arrangement omits the state queen/);
-  assert.match(markdown,/Their original identity, role, stationary exceptions and priority remain attached/);
-  assert.match(markdown,/including HALT before and after state-queen arrival.*at most three register queens/);
-});
-
-test("boundary evidence distinguishes real assembled blockers from bounded follow-up claims",()=>{
-  const {report,assembled}=fixture(),boundaries={summary:{cases:56,sources:3,positions:5,statuses:{"illegal-in-assembly":56},missingSources:[]}};
-  const markdown=blackDeviationMarkdown(report,assembled,boundaries);
-  assert.match(markdown,/56 placement\/witness combinations/);assert.match(markdown,/56 moves or histories invalid/);
-  assert.match(markdown,/0 confirmed departures/);assert.match(markdown,/Black pawns belonging to the next connector or exit/);
-  assert.match(markdown,/does not rule out another Black piece unlocking it/);
-  assert.match(markdown,/\(26,51\).*\(76,51\).*both absent/);
-});
-
-test("reviewed Black-input findings disclose the earlier displaced-guardian reply only while it survives",()=>{
-  const {report,assembled}=fixture(),component=report.templates[0];
-  component.source="state_blocks/black_input_gate.txt";
-  const witness=[
-    {side:"W",piece:"queensW",from:[37,77],to:[36,78],captured:"pawnsB"},
-    {side:"B",piece:"queensB",from:[35,48],to:[35,79],captured:"pawnsW"},
-    {side:"W",kind:"wait"},
-    {side:"B",piece:"queensB",from:[35,79],to:[34,79]},
-  ];
-  component.cases=[{id:"reviewed",status:"failure",kind:"surviving-interior-queen",witness}];
-  let markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/Earlier displaced-guardian capture is available; fixed-origin policy gap/);
-  assert.match(markdown,/supported displaced-guardian regression/);
-  assert.match(markdown,/not a construction counterexample/);
-  witness.splice(1,0,{side:"B",piece:"pawnsB",from:[35,79],to:[36,78],captured:"queensW"});
-  markdown=blackDeviationMarkdown(report,assembled);
-  assert.doesNotMatch(markdown,/Earlier displaced-guardian capture|supported displaced-guardian regression/);
-});
-
-test("extended crossing results separate exhausted branches, pending frontier and seeded continuations",()=>{
-  const {report,assembled}=fixture();
-  const deep={options:{maxPlies:1024,maxNodes:50000,maxEdges:800000,maxFrontier:250000},summary:{templates:4,arrangements:6,blackMoves:9000,pawnMoves:123,pawnCaptures:12,
-    permittedCrossingEntries:9,failures:0,pawnBottomEscapes:0,exhaustedClosedStates:17,frontierRemaining:100,frontierDropped:2},
-    templates:[{source:"misc/pipe_r_leak.txt",coverage:{arrangementCoverage:[{id:"prior-interior-entry",seedBlackTurns:17,depthReached:115,continuationEdges:200000,
-      exhaustedClosedStates:7,frontierRemaining:50,frontierDropped:0}]},continuation:{resumeCommand:"node tools/compile-black-deviation-audit.js --deep-pipes --resume-deep --max-edges 1600000"}}]};
-  const markdown=blackDeviationMarkdown(report,assembled,null,deep);
-  assert.match(markdown,/17 closed states with all register resources used/);assert.match(markdown,/100 pending states/);
-  assert.match(markdown,/A closed branch does not certify the other branches/);assert.match(markdown,/conditional continuations of exact earlier lines/);
-  assert.match(markdown,/--resume-deep --max-edges 1600000/);assert.match(markdown,/every intermediate Black move and White response/);
-  assert.match(markdown,/original component's actual bottommost row/);
-  assert.match(markdown,/archived one-off.*Do not rerun, resume, deepen, or reproduce/);
-  assert.match(markdown,/General requests to run tests or refresh reports do not authorize/);
-  assert.match(markdown,/Historical continuation command, retained for provenance only/);
-  assert.match(markdown,/`--deep-pipes --check` performs the whole search again/);
-  assert.doesNotMatch(markdown,/Resume the saved profile with a larger/);
-});
-
-test("outcome summaries account for every probe and reject inconsistent saved counts without running an audit",()=>{
-  const {report,assembled}=fixture();
-  report.templates[0].coverage.outcomesByKind={"pawn-bottom-escape":2,"queen-entry-continues":1232};
-  const markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/`pawn-bottom-escape` \| 2 \| Not recorded/);
-  assert.match(markdown,/`queen-entry-continues` \| 1,232 \| Not recorded/);
+test("all-probe accounting checks component totals and the global total",()=>{
+  const {report}=fixture(),markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/\x60black-piece-reached-component-boundary\x60 \| 2 \|/);
+  assert.match(markdown,/\x60queen-entry-continues\x60 \| 1,232 \|/);
   assert.match(markdown,/\*\*Total\*\* \| \*\*1,234\*\*/);
-  assert.match(markdown,/Do not add these columns or earlier runs as independent scenarios/);
   report.templates[0].coverage.outcomesByKind["queen-entry-continues"]++;
-  assert.throws(()=>blackDeviationMarkdown(report,assembled),/do not account for every Black-move probe/);
+  assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in state_blocks\/example/);
+  report.templates[0].coverage.outcomesByKind["queen-entry-continues"]--;
+  report.summary.blackMoves++;
+  assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in the saved summary/);
 });
 
-test("strict reports distinguish unplayed invalid setups from probe outcomes",()=>{
-  const {report,assembled}=fixture();report.invariants={originalBlackImmobility:true};report.whitePolicyVersion=3;
-  report.summary.setupFailures=1;report.summary.setupFailuresByKind={"initially-immobile-black-piece-mobile":1};
-  report.templates[0].coverage.outcomesByKind={"pawn-bottom-escape":2,"queen-entry-continues":1232};
-  const markdown=blackDeviationMarkdown(report,assembled);
-  assert.match(markdown,/1 invalid initial arrangements/);
-  assert.match(markdown,/setup records contain no played move/);
-  assert.match(markdown,/Even one newly available move is a failure/);
-  assert.match(markdown,/No HALT exception is granted/);
+test("missing, negative and fractional outcome counts cannot be published",()=>{
+  for(const bad of [undefined,{"quiet-local-move":-1},{"quiet-local-move":1234.5}]){
+    const {report}=fixture();report.templates[0].coverage.outcomesByKind=bad;
+    assert.throws(()=>blackDeviationMarkdown(report),/Missing all-probe|Invalid outcome count/);
+  }
+});
+
+test("opposing component errors cannot cancel out in the global outcome total",()=>{
+  const {report}=fixture(),first=report.templates[0],second=structuredClone(first);
+  second.source="state_blocks/other.txt";report.templates=[first,second];report.summary.blackMoves*=2;
+  first.coverage.outcomesByKind["queen-entry-continues"]++;
+  second.coverage.outcomesByKind["queen-entry-continues"]--;
+  assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in state_blocks\/example/);
+});
+
+test("publication requires complete current standard rule metadata",()=>{
+  for(const change of [
+    r=>r.format="minsky-black-deviation-audit/v1",
+    r=>r.auditKind="white-queen-release",
+    r=>r.whitePolicyVersion=5,
+    r=>delete r.invariants.blueEntrances,
+    r=>r.invariants.version=4,
+    r=>r.invariants.blueEntrances.exemptOriginalActors.pop(),
+    r=>r.invariants.blueEntrances.exemptPawnSources.pop(),
+    r=>r.invariants.componentEdges.pawnEdges="all",
+    r=>r.invariants.componentEdges.criterion="legal-move-onto-or-beyond-original-edge",
+    r=>r.invariants.blueEntrances.pawns="forbidden",
+    r=>r.invariants.haltRookShuffle=[[25,20]],
+    r=>r.invariants.checkedAfterEveryPly=false,
+  ]){
+    const {report}=fixture();change(report);const before=structuredClone(report);
+    assert.throws(()=>blackDeviationMarkdown(report),/Current-rule standard audit metadata/);
+    assert.deepEqual(report,before);
+  }
+});
+
+test("representative failures are one per kind across components with contextual qualifications",()=>{
+  const {report}=fixture(),first=report.templates[0],second=structuredClone(first);
+  first.context.required=true;first.cases[0].contextId="joined";first.cases[0].alternativeWhiteCapture={};
+  second.source="state_blocks/other.txt";second.cases[0].id="same-kind-other-component";
+  report.templates=[first,second];report.summary.blackMoves*=2;
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/Requires assembly context/);assert.match(markdown,/Joined fixture; original component ownership retained/);
+  assert.match(markdown,/An alternative White capture is recorded/);
+  assert.doesNotMatch(markdown,/same-kind-second|same-kind-other-component/);
+  assert.match(markdown,/counterexample does not exhaust alternative White responses/);
+});
+
+test("a rejected White candidate is not presented as the last played move",()=>{
+  const {report}=fixture(),record=report.templates[0].cases[0];
+  Object.assign(record,{kind:"defended-gate-bishop-capture",proposedMove:{piece:"pawnsW",from:[4,4],to:[5,5],captured:"bishopsB"},proposedMovePlayed:false});
+  record.analysis={stage:"white-capture-invariants",violations:[]};
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/\x60edge-arrival\x60 \| Black pawnsB \(2,1\) -> \(2,0\) \| Rejected White candidate \(not played\): White pawnsW \(4,4\) -> \(5,5\)/);
+  assert.doesNotMatch(markdown,/\x60edge-arrival\x60 \| White/);
+});
+
+test("a failure after White identifies that White move and labels a newly available Black move unplayed",()=>{
+  const {report}=fixture(),record=report.templates[0].cases[0];
+  record.kind="initially-immobile-black-piece-mobile";
+  record.witness.push({side:"W",piece:"rooksW",from:[3,3],to:[3,4],captured:null});
+  record.analysis={violations:[{kind:record.kind,piece:"bishopsB",from:[4,4],to:[5,5]}]};
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/\x60edge-arrival\x60 \| White rooksW \(3,3\) -> \(3,4\)/);
+  assert.match(markdown,/Newly available move \(not played\): bishopsB \(4,4\) -> \(5,5\)/);
+});
+
+test("invalid setups have no fabricated move and do not inflate probe accounting",()=>{
+  const {report}=fixture(),component=report.templates[0];
+  report.summary.setupFailures=1;report.summary.failures=3;report.summary.setupFailuresByKind={"initially-immobile-black-piece-mobile":1};
+  component.coverage.setupFailures=1;component.coverage.failures=3;
+  component.cases.unshift({id:"invalid-setup",kind:"initially-immobile-black-piece-mobile",status:"failure",witness:[],
+    analysis:{stage:"setup-invariants",violations:[]}});
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/Invalid setups \(not Black probes\) \| 1/);
+  assert.match(markdown,/\x60invalid-setup\x60 \| None \(setup\) \| Invalid setup; no move played/);
   assert.match(markdown,/\*\*Total\*\* \| \*\*1,234\*\*/);
+});
+
+test("actual edge arrival retains original ownership without a hypothetical threat narrative",()=>{
+  const {report}=fixture(),markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/Actual edge arrival: Black pawnsB \(2,1\) -> \(2,0\)/);
+  assert.match(markdown,/Original component x=0\.\.7, y=0\.\.7/);
+  assert.doesNotMatch(markdown,/Unplayed boundary threat|hypothetical-edge|withdrawn|fixed-origin policy gap/);
+});
+
+test("deployments and abstract waits remain assumptions, not fabricated played moves",()=>{
+  const {report}=fixture(),record=report.templates[0].cases[0];
+  record.witness=[{side:"B",piece:"queensB",from:[-3,2],to:[1,2],deploy:true},{side:"W",kind:"wait"}];
+  record.analysis={violations:[]};
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/None recorded; see setup\/deployment/);
+  assert.match(markdown,/Exterior deployment assumption; Abstract White wait in witness/);
+  assert.doesNotMatch(markdown,/\| Black queensB \(-3,2\) -> \(1,2\)/);
+});
+
+test("retirement is separate from actual tests and cannot make zero pending a complete search",()=>{
+  const {report}=fixture();Object.assign(report.summary,{counterexampleStops:2,retiredPositionsAfterCounterexample:80,knownRepliesAfterCounterexample:21,frontierRemaining:0});
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/2 arrangements stopped after confirmed counterexamples/);
+  assert.match(markdown,/80 queued positions were retired without examination; 21 already enumerated Black replies remain untested/);
+  assert.match(markdown,/Retired work is neither a pass nor a tested outcome/);
+  assert.match(markdown,/zero pending count does not establish a complete search/);
+  assert.match(markdown,/Black-move probes \| 1,234/);
+});
+
+test("assembled diagnostics disclose scope and missing current confinement declarations",()=>{
+  const {report,assembled}=fixture(),boundaries={summary:{cases:56,sources:3,positions:5,statuses:{"illegal-in-assembly":56}}};
+  const markdown=blackDeviationMarkdown(report,assembled,boundaries);
+  assert.match(markdown,/continuation-required: 2; deferred-gate-guard: 7 \| No/);
+  assert.match(markdown,/illegal-in-assembly: 56 \| No/);
+  assert.match(markdown,/not additional standard probes or proofs over all Black interleavings/);
+  assert.match(markdown,/without declared current confinement checks does not certify those criteria/);
+  const absent=blackDeviationMarkdown(report);
+  assert.match(absent,/Initial pawn moves \| - \| - \| Not supplied \| No/);
+});
+
+test("preserved archive has separate counts and no runnable resumption recipe",()=>{
+  const {report,assembled}=fixture(),deep={summary:{templates:4,arrangements:6,blackMoves:9000,failures:0,frontierRemaining:100,frontierDropped:2},
+    templates:[{continuation:{resumeCommand:"node tools/compile-black-deviation-audit.js --deep-pipes --resume-deep --max-edges 1600000"}}]};
+  const before=structuredClone({report,assembled,deep}),markdown=blackDeviationMarkdown(report,assembled,null,deep);
+  assert.match(markdown,/4 crossings, 6 arrangements, 9,000 Black probes and 0 failures/);
+  assert.match(markdown,/100 pending and 2 omitted states/);
+  assert.match(markdown,/inconclusive frontiers are archive limits, not a backlog/);
+  assert.match(markdown,/Do not rerun, resume, deepen or reproduce.*explicit user request for extended pipe-crossing testing/);
+  assert.match(markdown,/General test or report-refresh requests do not authorize it/);
+  assert.match(markdown,/equivalent large-budget filtered runs and automated extended probe paging/);
+  assert.doesNotMatch(markdown,/--resume-deep|1600000|Historical continuation command|\x60\x60\x60powershell/);
+  assert.deepEqual({report,assembled,deep},before);
 });

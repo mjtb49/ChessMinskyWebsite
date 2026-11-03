@@ -86,8 +86,8 @@ test("king captures end the experiment without a fake pass and remain reversible
   const black=session([[0,0,"queensB"],[0,2,"kingsW"]]);
   const win=black.play([0,0],[0,2]);assert.equal(win.turn.white,null);assert.equal(black.outcome.winner,"B");
   assert.equal(black.play([0,2],[0,3]).ok,false);black.undo();assert.equal(black.outcome,null);black.redo();assert.equal(black.outcome.winner,"B");
-  const white=session([[0,0,"queensW"],[2,0,"kingsB"],[0,3,"knightsB"]],{queenBudget:0});
-  const reply=white.play([0,3],[1,5]);assert.equal(reply.turn.white.captured,"kingsB");assert.equal(white.outcome.winner,"W");
+  const white=new BlackDeviationSession({template:{source:"test/king-capture",width:12,height:12,pieces:[[2,2,"queensW"],[4,2,"kingsB"],[4,5,"knightsB"]]},queenBudget:0});
+  const reply=white.play([4,5],[5,7]);assert.equal(reply.turn.white.captured,"kingsB");assert.equal(white.outcome.winner,"W");
 });
 
 test("sparse legality rejects friendly capture, pawn double steps, blocked rays and invalid coordinates",()=>{
@@ -216,7 +216,7 @@ test("stationary pawn markers follow original identity through capture, replacem
   game.undo();assert.deepEqual([...game.stationaryPawns],["20,22"]);game.redo();assert.equal(game.stationaryPawns.size,0);
 });
 
-test("HALT king-shift setup is rejected when it gives the original immobile rook a legal move",()=>{
+test("HALT king-shift setup permits its shuffle and the authored queen's winning continuation",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
   const primary=templates.find(item=>item.source==="state_caps/halt_state_top.txt");
   const arrangement=localAuditArrangements(templates).arrangements.get(primary.source).find(item=>
@@ -224,10 +224,9 @@ test("HALT king-shift setup is rejected when it gives the original immobile rook
   const board=arrangementBoard(primary,arrangement),policy=compileAuditWhitePolicy(primary,board,arrangement.context,arrangement);
   const game=new BlackDeviationSession({template:primary,arrangement,policy}),initial=new Map(game.board);
   assert.equal(game.queens.length,3);
-  assert.equal(game.releaseStopped,true);assert.equal(game.setupFailure.analysis.stage,"setup");
-  const violation=game.setupFailure.analysis.violations.find(item=>item.piece==="rooksB");
-  assert.deepEqual(violation.origin,[25,20]);assert.deepEqual(violation.to,[25,19]);
-  assert.equal(game.play([25,18],[25,19]).ok,false);assert.equal(game.cursor,0);
-  assert.equal(game.outcome,null);assert.deepEqual(game.board,initial);
-  game.reset();assert.equal(game.releaseStopped,true);assert.deepEqual(game.board,initial);
+  assert.equal(game.releaseStopped,false);assert.equal(game.setupFailure,null);
+  assert.equal(game.play([25,18],[25,19]).ok,true);assert.equal(game.cursor,1);
+  assert.equal(game.turns[0].white.role,"halt-continuation");
+  assert.equal(game.play([25,19],[25,18]).ok,true);assert.equal(game.outcome.winner,"W");
+  game.reset();assert.equal(game.releaseStopped,false);assert.deepEqual(game.board,initial);
 });

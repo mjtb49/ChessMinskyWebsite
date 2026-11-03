@@ -11,7 +11,7 @@ const small={maxQueens:0,maxPlies:16,maxNodes:100,maxEdges:1000,maxFrontier:1000
 const blackMoves=entry=>entry.witness.filter(m=>m.side==="B");
 
 test("standard audit tests legal Black blocker moves and reports mobility before any White recapture",()=>{
-  const t=fixture([[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[6,6,"queensW"]],8,8);
+  const t=fixture([[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[2,0,"pawnsW"],[6,6,"queensW"]],8,8);
   const report=auditBlackDeviation(t,initial,{...small,maxNodes:0,maxEdges:0,probeLimit:100});
   const released=report.probes.find(p=>p.witness[0].from.join()==="3,2"&&p.witness[0].to.join()==="3,1");
   assert.ok(released);assert.equal(released.status,"failure");assert.equal(released.kind,"initially-immobile-black-piece-mobile");assert.equal(released.witness.length,1);
@@ -20,6 +20,8 @@ test("standard audit tests legal Black blocker moves and reports mobility before
   assert.equal(invalid.coverage.setupFailures,1);assert.equal(invalid.coverage.blackMoves,0);assert.equal(invalid.cases[0].witness.length,0);
   assert.deepEqual(invalid.coverage.outcomesByKind,{});assert.equal(invalid.coverage.setupFailuresByKind[invalid.cases[0].kind],1,"unplayed setup failures are not counted as Black probes");
   const merged=mergeArrangementAudits([invalid,invalid],small);assert.equal(merged.coverage.setupFailures,2);assert.equal(merged.coverage.setupFailuresByKind[invalid.cases[0].kind],2);assert.deepEqual(merged.coverage.outcomesByKind,{});
+  assert.equal(Object.values(report.coverage.outcomesByStatus).reduce((a,b)=>a+b,0),report.coverage.blackMoves);
+  assert.deepEqual(merged.coverage.outcomesByStatus,{failure:2},"invalid setups contribute result counts without inventing Black probes");
 });
 
 test("outside ray representatives cover capture endpoints and merge equivalent local destinations",()=>{
@@ -31,11 +33,11 @@ test("outside ray representatives cover capture endpoints and merge equivalent l
   assert.ok(result.moves.every(m=>m.to.join()!=="2,1"));
 });
 
-test("an unrecaptured pawn continues until its actual bottom escape",()=>{
+test("an unrecaptured pawn fails only when its actual move reaches the component edge",()=>{
   const report=auditBlackDeviation(fixture([[2,2,"pawnsB"]]),initial,small);
-  const escape=report.cases.find(c=>c.kind==="pawn-bottom-escape");
+  const escape=report.cases.find(c=>c.kind==="black-piece-reached-component-boundary");
   assert.ok(escape);assert.deepEqual(blackMoves(escape).map(m=>m.to),[[2,1],[2,0]]);
-  assert.equal(report.coverage.pawnBottomEscapes,1);
+  assert.equal(escape.threatenedMove,undefined);assert.equal(escape.analysis.violations[0].actualMovePlayed,true);
   assert.equal(report.coverage.outcomesByKind["unrecapturable-black-pawn"],undefined);
 });
 
@@ -49,19 +51,19 @@ test("a blocked forward push can capture once and become blocked without a false
   assert.equal(report.coverage.searchComplete,true,"The blocked pawn has no remaining queen or local move to unlock it");
 });
 
-test("a side exit is continued and only the later bottom crossing is a pawn failure",()=>{
+test("a side capture beyond the original component is rejected when actually played",()=>{
   const arrangements=[{id:"side",label:"Neighbor guardian",setup:[["-1,1","pawnsW"]]}];
   const report=auditBlackDeviation(fixture([[0,2,"pawnsB"],[0,1,"pawnsW"]]),arrangements,{...small,probeLimit:100});
-  const side=report.probes.find(p=>blackMoves(p).at(-1).to.join()==="-1,1");
-  assert.ok(side);assert.notEqual(side.status,"failure");
-  const escape=report.cases.find(c=>c.kind==="pawn-bottom-escape");
-  assert.ok(escape);assert.deepEqual(escape.survivor,[-1,0]);
+  assert.equal(report.coverage.setupFailures,0);assert.equal(report.coverage.blackMoves,1);
+  const violation=report.cases[0].analysis.violations[0];assert.equal(violation.kind,"black-piece-reached-component-boundary");
+  assert.deepEqual(violation.to,[-1,1]);assert.equal(violation.move.captured,"pawnsW");assert.equal(report.cases[0].witness.length,1);
+  assert.equal(violation.requiresAdjoiningGeometry,false,"The occupied exterior capture target is supplied explicitly");
 });
 
 test("both pawn-move orderings are evaluated before equal actor states merge",()=>{
-  const report=auditBlackDeviation(fixture([[0,2,"pawnsB"],[2,2,"pawnsB"]]),initial,{...small,probeLimit:100});
+  const report=auditBlackDeviation(fixture([[1,4,"pawnsB"],[3,4,"pawnsB"]],5,6),initial,{...small,probeLimit:100});
   const orders=new Set(report.probes.filter(p=>blackMoves(p).length===2).map(p=>blackMoves(p).map(m=>m.from[0]).join()));
-  assert.ok(orders.has("0,2"));assert.ok(orders.has("2,0"));
+  assert.ok(orders.has("1,3"));assert.ok(orders.has("3,1"));
   assert.ok(report.coverage.statesDeduplicated>0);
   assert.equal(report.coverage.searchComplete,true);
 });
@@ -70,10 +72,10 @@ test("a blocked pawn stays live while a queen can unlock its route",()=>{
   const report=auditBlackDeviation(fixture([[2,3,"pawnsB"],[2,2,"pawnsW"]]),initial,
     {...small,maxQueens:1,maxPlies:14,maxNodes:300,maxEdges:5000});
   assert.equal(report.coverage.initialLocalMoves,0);
-  const escape=report.cases.find(c=>c.kind==="pawn-bottom-escape");
+  const escape=report.cases.find(c=>c.kind==="black-piece-reached-component-boundary");
   assert.ok(escape,"Do not close a blocked pawn branch while a register queen remains available");
   assert.ok(blackMoves(escape).some(m=>m.piece==="queensB"));
-  assert.ok(blackMoves(escape).filter(m=>m.piece==="pawnsB").length>=3);
+  assert.ok(blackMoves(escape).filter(m=>m.piece==="pawnsB").length>=2);
 });
 
 test("transition components have no external or resident register attackers",()=>{
@@ -84,22 +86,20 @@ test("transition components have no external or resident register attackers",()=
   assert.ok(report.probes.every(p=>blackMoves(p).every(m=>m.piece!=="queensB")));
 });
 
-test("White recaptures beyond the visual policy rim prevent false local-piece escapes",()=>{
-  const template=fixture([[0,0,"bishopsB"],[1,1,"queensW"]],3,3,"transitions/synthetic.txt");
+test("White may recapture a bishop before it plays an available component-edge move",()=>{
+  const template=fixture([[2,2,"bishopsB"],[3,3,"pawnsW"],[1,1,"pawnsW"],[1,3,"pawnsW"],[3,1,"queensW"]],5,5,"transitions/synthetic.txt");
   const report=auditBlackDeviation(template,initial,{...small,maxNodes:0,maxEdges:0,probeLimit:100});
-  const entry=report.probes.find(p=>blackMoves(p).at(-1).to.join()==="-2,-2");
-  assert.ok(entry);
-  assert.equal(entry.status,"defended");
-  const reply=entry.witness.at(-1);
-  assert.equal(reply.side,"W");assert.deepEqual(reply.from,[1,1]);assert.deepEqual(reply.to,[-2,-2]);
+  const entry=report.probes.find(p=>blackMoves(p).at(-1).to.join()==="3,3");assert.ok(entry);
+  assert.equal(entry.status,"defended");assert.equal(entry.witness.length,2);
+  assert.equal(entry.witness[1].captured,"bishopsB");assert.deepEqual(entry.witness[1].to,[3,3]);
 });
 
-test("a bare fixture-edge crossing continues and is inconclusive at the finite exterior bound",()=>{
+test("a bare bishop's actual edge arrival is definite while an unsupported exterior arrival needs context",()=>{
   const report=auditBlackDeviation(fixture([[0,0,"bishopsB"]],3,3,"transitions/synthetic.txt"),initial,{...small,maxNodes:0,maxEdges:0,probeLimit:100});
-  const first=report.probes.find(p=>blackMoves(p).at(-1).to.join()==="-1,-1");
-  const limit=report.probes.find(p=>blackMoves(p).at(-1).to.join()==="-2,-2");
-  assert.equal(first.status,"continued");assert.equal(limit.status,"inconclusive");
-  assert.equal(report.coverage.failures,0);assert.ok(report.coverage.truncations.includes("finite-local-piece-motion-bound"));
+  assert.equal(report.coverage.setupFailures,0);assert.ok(report.coverage.blackMoves>0);
+  const edge=report.probes.find(p=>p.witness[0]?.to.join()==="2,2"),outside=report.probes.find(p=>p.witness[0]?.to.join()==="-1,-1");
+  assert.equal(edge.status,"failure");assert.equal(edge.analysis.violations[0].requiresAdjoiningGeometry,false);assert.equal(edge.witness.length,1);
+  assert.equal(outside.status,"context-required");assert.equal(outside.analysis.violations[0].requiresAdjoiningGeometry,true);
 });
 
 test("joined WHITE corridors block every spurious seam-bishop opening and preserve shifted exceptions",async()=>{
@@ -130,21 +130,22 @@ test("single pieces are excluded from component deviation analysis",()=>{
   assert.equal(report.status,"excluded");assert.equal(report.coverage.blackMoves,0);assert.deepEqual(report.cases,[]);
 });
 
-test("every JZ local phase includes either critical pawn absent and both absent",async()=>{
+test("every JZ local phase includes exactly both critical pawns present or both absent",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const arrangements=localAuditArrangements(templates).arrangements.get("state_blocks/jz.txt");
   const phases=arrangements.filter(a=>!a.criticalPawnsAbsent);
-  assert.ok(phases.length>1);
-  for(const phase of phases)for(const removed of [[[26,51]],[[76,51]],[[26,51],[76,51]]]) {
+  assert.equal(phases.length,8);assert.equal(arrangements.length,16);
+  for(const phase of phases){const removed=[[26,51],[76,51]];
     const expected=new Map(phase.setup);for(const square of removed)expected.set(square.join(","),null);
     const matched=arrangements.find(a=>a.setup.length===expected.size&&a.setup.every(([key,value])=>expected.get(key)===value));
     assert.ok(matched,`${phase.id}: ${removed}`);
     assert.deepEqual(matched.criticalPawnsAbsent,removed);
     assert.ok(matched.assumptions.some(note=>note.includes("without asserting")));
   }
+  assert.ok(arrangements.every(a=>!a.criticalPawnsAbsent||a.criticalPawnsAbsent.length===2));
 });
 
-test("HALT retains its state queen but reports the original rook released by king departure without an exception",async()=>{
+test("HALT retains its state queen and accepts only the two-square king shuffle or immediate king capture",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const template=templates.find(t=>t.source==="state_caps/halt_state_top.txt"),inventory=localAuditArrangements(templates);
   const arrangements=inventory.arrangements.get(template.source);
@@ -160,12 +161,14 @@ test("HALT retains its state queen but reports the original rook released by kin
     }
   }
   const report=auditBlackDeviation(template,arrangements,{...small,maxQueens:0,probeLimit:100},inventory.queenStops.get(template.source));
-  assert.equal(report.coverage.setupFailures,3);assert.ok(report.coverage.failures>report.coverage.setupFailures);assert.equal(report.coverage.searchComplete,true);
+  assert.equal(report.coverage.setupFailures,0);
   assert.equal(report.coverage.registerQueenBudget,0);
-  const departure=report.probes.find(p=>p.witness.length===1&&p.witness[0].piece==="kingsB");assert.ok(departure);
-  assert.equal(departure.analysis.stage,"black-response-invariants");assert.ok(departure.analysis.violations.some(v=>v.origin.join()==="25,20"&&v.to.join()==="25,19"));
-  assert.ok(report.cases.some(p=>p.analysis?.stage==="setup-invariants"&&p.witness.length===0));
-  const rejected=report.probes.find(p=>p.proposedMovePlayed===false);assert.ok(rejected);assert.equal(rejected.witness.at(-1).side,"B");
+  const departure=report.probes.find(p=>p.witness[0]?.piece==="kingsB"&&p.witness[0].to.join()==="25,18");assert.ok(departure);
+  assert.notEqual(departure.status,"failure");
+  assert.ok(!report.cases.some(p=>p.analysis?.stage==="setup-invariants"));
+  assert.ok(report.probes.some(p=>p.kind==="black-king-captured"));
+  const rookShuffle=report.probes.find(p=>p.witness[0]?.piece==="rooksB"&&p.witness[0].from.join()==="25,20"&&p.witness[0].to.join()==="25,19");
+  assert.ok(rookShuffle);assert.notEqual(rookShuffle.status,"failure","The original rook's actual move inside its shuttle pair is permitted.");
   const stressed=auditBlackDeviation(template,arrangements,{...small,maxQueens:3,maxNodes:0,maxEdges:0},inventory.queenStops.get(template.source));
   assert.equal(stressed.coverage.registerQueenBudget,3);assert.ok(stressed.coverage.initialCandidates>0);
   assert.equal(stressed.coverage.initialExhaustive,true);
@@ -188,7 +191,7 @@ test("large second-move lists cannot starve actual three-queen sacrifices",()=>{
 });
 
 test("deterministic probe pages include benign outcomes and do not depend on representative limits",()=>{
-  const template=fixture([[0,2,"pawnsB"],[2,2,"pawnsB"]]);
+  const template=fixture([[1,4,"pawnsB"],[3,4,"pawnsB"]],5,6);
   const all=auditBlackDeviation(template,initial,{...small,probeLimit:100});
   const page=auditBlackDeviation(template,initial,{...small,maxCases:0,probeOffset:3,probeLimit:4,probeOnly:true});
   assert.deepEqual(page.probes,all.probes.slice(3,7));
@@ -204,7 +207,7 @@ test("capturing the White king ends a witness without an invented White response
 });
 
 test("a terminal White king capture is included in the saved witness",()=>{
-  const report=auditBlackDeviation(fixture([[1,1,"kingsB"],[1,3,"queensW"]]),initial,{...small,probeLimit:100});
+  const report=auditBlackDeviation(fixture([[3,3,"kingsB"],[3,5,"queensW"]],7,7),initial,{...small,probeLimit:100});
   const terminal=report.probes.find(c=>c.kind==="black-king-captured");
   assert.ok(terminal);assert.equal(terminal.terminal,true);assert.equal(terminal.winner,"W");
   assert.equal(terminal.witness.length,2);
@@ -226,16 +229,18 @@ test("saved successor histories retain capture identities across entry and recap
   }
 });
 
-test("bottom escape uses the pawn's original component row after White's reply, not the fixture or semantic edge",()=>{
+test("actual edge arrivals use the pawn's original component row and stop before White's reply",()=>{
   const template=fixture([[2,4,"pawnsB"]],5,6,"transitions/synthetic.txt");
   const context={id:"shifted-owner",bounds:{minX:0,minY:-4,maxX:4,maxY:5},pieces:template.pieces,
     parts:[{source:template.source,offset:[0,0],width:5,height:6}],
     blackActorOwners:{"2,4":{source:"Translated neighbor",minX:0,minY:2,maxX:4,maxY:5}}};
   const report=auditBlackDeviation(template,[{...initial[0],context,contextId:context.id}],small);
-  const escape=report.cases.find(c=>c.kind==="pawn-bottom-escape");
-  assert.deepEqual(escape.survivor,[2,2]);assert.equal(escape.bottomRow,2);
+  const escape=report.cases.find(c=>c.kind==="black-piece-reached-component-boundary");
+  assert.deepEqual(escape.witness.at(-1).from,[2,3]);assert.deepEqual(escape.witness.at(-1).to,[2,2]);
+  assert.equal(escape.analysis.violations[0].owner.minY,2);assert.deepEqual(blackMoves(escape).map(m=>m.to),[[2,3],[2,2]]);
   const guarded=auditBlackDeviation(fixture([[2,1,"pawnsB"],[0,0,"rooksW"]]),initial,small);
-  assert.equal(guarded.coverage.pawnBottomEscapes,0,"A pawn captured on row zero has not escaped");
+  assert.equal(guarded.coverage.setupFailures,0);const failed=guarded.cases.find(c=>c.kind==="black-piece-reached-component-boundary");
+  assert.ok(failed);assert.equal(failed.witness.length,1,"The actual edge arrival fails before White could capture there");
 });
 
 test("forced pawn scheduling preserves all intermediate boards, replies and complete outcomes",()=>{
@@ -243,7 +248,7 @@ test("forced pawn scheduling preserves all intermediate boards, replies and comp
     [[2,8,"pawnsB"]],
     [[2,8,"pawnsB"],[1,3,"pawnsW"],[2,3,"pawnsW"],[1,2,"pawnsW"]],
     [[2,8,"pawnsB"],[0,3,"rooksW"]],
-    [[0,4,"pawnsB"],[2,4,"pawnsB"]]
+    [[1,4,"pawnsB"],[3,4,"pawnsB"]]
   ]) {
     const template=fixture(pieces,5,10),options={...small,maxPlies:40,maxNodes:2000,maxEdges:10000,probeLimit:100};
     const ordinary=auditBlackDeviation(template,initial,{...options,compressForcedPawns:false});
@@ -273,7 +278,7 @@ test("a general multi-square pawn replacement loses a legal queen interleaving",
 });
 
 test("resuming a partial quantum reproduces uninterrupted probes, identities, closure and witnesses",()=>{
-  const template=fixture([[0,4,"pawnsB"],[2,4,"pawnsB"]]),options={...small,maxPlies:30,probeLimit:100,workQuantum:3};
+  const template=fixture([[1,5,"pawnsB"],[3,5,"pawnsB"]],5,7),options={...small,maxPlies:30,probeLimit:100,workQuantum:3};
   let checkpoint;
   auditBlackDeviation(template,initial,{...options,maxEdges:5},[],{checkpoint:value=>checkpoint=JSON.parse(JSON.stringify(value))});
   assert.ok(checkpoint.frontier>0);
@@ -293,16 +298,18 @@ test("a saved legal prefix preserves used queens and original guardian history f
   assert.equal(report.coverage.arrangementCoverage[0].seedBlackTurns,1);
   assert.equal(report.coverage.initialCandidates,0,"The original reserve has already been deployed");
   assert.ok(report.probes.every(p=>JSON.stringify(p.witness.slice(0,2))===JSON.stringify(prefix)));
-  assert.ok(report.cases.some(p=>p.kind==="pawn-bottom-escape"));
+  assert.ok(report.cases.some(p=>p.kind==="black-piece-reached-component-boundary"));
 });
 
-test("continuation prefixes cannot invent an inside queen, skip a guardian response or pass a terminal bottom arrival",()=>{
+test("continuation prefixes cannot invent an inside queen, skip a guardian response or pass an actual edge arrival",()=>{
   const template=fixture([[2,2,"pawnsW"],[0,2,"rooksW"]]);
   const attack={side:"B",piece:"queensB",from:[2,5],to:[2,2],captured:"pawnsW",deploy:true};
   const wait={side:"W",kind:"wait"};
   const run=prefix=>auditBlackDeviation(template,[{id:"invalid",setup:[],prefix}],{...small,maxQueens:1});
   assert.throws(()=>run([{...attack,from:[1,2]},wait]),/Invalid prefix queen deployment/);
   assert.throws(()=>run([attack,wait]),/deterministic White response/);
-  const pawn=fixture([[2,1,"pawnsB"]]);
-  assert.throws(()=>auditBlackDeviation(pawn,[{id:"ended",setup:[],prefix:[{side:"B",piece:"pawnsB",from:[2,1],to:[2,0],captured:null},wait]}],small),/bottom-row pawn/);
+  const pawn=fixture([[2,2,"pawnsB"]]);
+  const prefix=[{side:"B",piece:"pawnsB",from:[2,2],to:[2,1],captured:null},wait];
+  assert.doesNotThrow(()=>auditBlackDeviation(pawn,[{id:"inside",setup:[],prefix}],small));
+  assert.throws(()=>auditBlackDeviation(pawn,[{id:"ended",setup:[],prefix:[...prefix,{side:"B",piece:"pawnsB",from:[2,1],to:[2,0],captured:null},wait]}],small),/component confinement/);
 });

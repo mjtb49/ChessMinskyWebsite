@@ -40,9 +40,10 @@
         <button id="sandbox-state-queen-locate" type="button" hidden>Locate state queen</button>
         <p id="sandbox-release-status" class="sandbox-note" role="status" aria-live="polite">State queen probing is off. White uses the existing local capture policy.</p>
         <ol id="sandbox-release-line" class="sandbox-note" aria-label="White release candidate sequence"></ol>
+        <ul id="sandbox-rule-diagnostics" class="sandbox-note" aria-label="Recorded rule and safety diagnostics" hidden></ul>
         <details>
           <summary>All interior queen configurations</summary>
-          <p class="sandbox-note">Browse every empty geometric interior square against the recorded Black arrangements. Earlier gate-guard pawn pushes can be included. These are conditional setups; arbitrary historical piece combinations are not certified.</p>
+          <p class="sandbox-note">Browse every empty geometric interior square against the recorded Black arrangements. Earlier gate-guard pawn pushes can be included. Browsing enumerates configurations; Test this page checks the selected setups and their bounded continuations. A setup passing queen-attack, immobility or blue-entry/edge checks is not a successful release continuation. These are conditional setups; arbitrary historical piece combinations are not certified.</p>
           <label for="sandbox-config-scope">Black arrangements</label>
           <select id="sandbox-config-scope"><option value="current">Selected arrangement</option><option value="all">All recorded arrangements</option></select>
           <label class="sandbox-check"><input id="sandbox-config-guards" type="checkbox" checked /> Include earlier guard-pawn pushes</label>

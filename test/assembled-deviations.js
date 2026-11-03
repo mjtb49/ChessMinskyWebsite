@@ -45,8 +45,8 @@ for(const x of [17,101])test(`INC top guard pawn ${x},41 needs no local recaptur
 test("assembled pawn findings explicitly distinguish immediate recapture from escape or victory",async()=>{
   const report=JSON.parse(await readFile(new URL("../dist/data/assembled-pawn-deviations.json",import.meta.url),"utf8"));
   assert.equal(report.format,ASSEMBLED_DEVIATION_FORMAT);
-  assert.match(report.conclusion,/not an immediate failure/);
-  assert.match(report.conclusion,/only a surviving bottom exit/i);
+  assert.match(report.conclusion,/does not test blue-square or original-component-edge arrival criteria/);
+  assert.match(report.conclusion,/does not certify pawn containment or queen release/);
   assert.equal(report.summary.statuses["unrecapturable-in-assembly"]??0,0);
   assert.equal(report.summary.statuses["deferred-gate-guard"],66);
   for(const x of [17,101])assert.ok(report.cases.some(c=>c.position==="small-inc" && c.source==="state_caps/inc_state_top.txt"

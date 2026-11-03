@@ -4,6 +4,10 @@ import {readFile} from "node:fs/promises";
 import {whiteGuardianExceptions,validateWhiteGuardianExceptions} from "../dist/white-guardian-exceptions.js";
 import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares} from "../dist/white-strategy.js";
 import {WhiteGuardianModel,guardianRoleName} from "../dist/white-guardian-model.js";
+import {authoredGateBishopGroups} from "../dist/white-strategy.js";
+import {compileReleaseInvariants,checkReleaseMove,blackDefendersAfterWhiteCapture} from "../dist/release-invariants.js";
+import {compileAuditWhitePolicy,horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
+import {boardMove} from "../dist/finite-review-board.js";
 
 test("every authored exception matches the expected piece in current component geometry",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
@@ -47,4 +51,38 @@ test("exceptions do not disable neighboring pawns or unrelated templates",()=>{
   assert.deepEqual(chooseWhiteCapture(current,move,policy).from,[21,12]);
   const other=compileWhiteCapturePolicy({source:"Test/ordinary pawn",width:44,height:60,pieces:[pieces[0]]});
   assert.deepEqual(chooseWhiteCapture(current,move,other).from,[23,12]);
+});
+
+test("all four entrances capture the defended bishop on (13,24) with their pawn from (12,23)",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  for(const t of templates.filter(t=>/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/.test(t.source))){
+    const initial=new Map(t.pieces.map(([x,y,p])=>[`${x},${y}`,p])),move={from:[22,15],to:[13,24],piece:"bishopsB",captured:null};
+    const board=boardMove(initial,move.from,move.to).board,policy=compileWhiteCapturePolicy(t),history=[move];
+    const reply=chooseWhiteCapture(board,move,policy,{history});
+    assert.equal(reply.ok,true,t.source);assert.deepEqual(reply.from,[12,23]);assert.deepEqual(reply.to,[13,24]);
+    assert.equal(reply.authoredCaptureException,"transition-entrance-recapture");
+    assert.ok(blackDefendersAfterWhiteCapture(board,reply).some(defender=>defender.piece==="pawnsB"));
+    assert.equal(chooseWhiteCapture(board,move,{...policy,captureExceptions:[]},{history}).ok,false,"This is the exact previously rejected capture.");
+    const baseline=compileReleaseInvariants(t,{gateBishopGroups:authoredGateBishopGroups(t.source)});
+    assert.equal(checkReleaseMove(board,reply,{baseline,history}).ok,true);
+    const pawnBoard=new Map(initial);pawnBoard.set("13,24","pawnsB");
+    assert.deepEqual(chooseWhiteCapture(pawnBoard,{piece:"pawnsB",to:[13,24]},policy).from,[12,23]);
+    const displaced=new Map(board);displaced.delete("13,24");displaced.set("11,24","bishopsB");displaced.set("10,25","pawnsB");
+    const otherHistory=[{...move,to:[11,24]}];
+    assert.equal(chooseWhiteCapture(displaced,otherHistory[0],policy,{history:otherHistory}).authoredCaptureException,undefined,"The exception is target-specific.");
+  }
+});
+
+test("joined corridor contexts translate the entrance capture exception with the component",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="transitions/horizontal_white_input_connector.txt");
+  for(const context of horizontalDeviationContexts(template,templates)){
+    const entrance=context.parts.find(part=>part.source.includes("transition_entrance")),shift=p=>p.map((n,i)=>n+entrance.offset[i]);
+    const initial=new Map(context.pieces.map(([x,y,p])=>[`${x},${y}`,p])),move={from:shift([22,15]),to:shift([13,24]),piece:"bishopsB",captured:null};
+    const board=boardMove(initial,move.from,move.to).board,policy=compileAuditWhitePolicy(template,initial,context),history=[move];
+    const reply=chooseWhiteCapture(board,move,policy,{history});assert.equal(reply.ok,true);assert.deepEqual(reply.from,shift([12,23]));
+    const groups=context.parts.flatMap(part=>authoredGateBishopGroups(part.source).map(group=>group.map(p=>p.map((n,i)=>n+part.offset[i]))));
+    const baseline=compileReleaseInvariants(template,{initialBoard:initial,parts:context.parts,gateBishopGroups:groups});
+    assert.equal(checkReleaseMove(board,reply,{baseline,history}).ok,true);
+  }
 });

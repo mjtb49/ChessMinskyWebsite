@@ -1,112 +1,224 @@
-# White guardian roles
+# White response policy
 
-White's automatic replies use compact roles derived from the component's
-already-loaded pieces. No policy files, shards or square-by-guardian matrices
-are downloaded. The runtime caches the derived policy for each template;
-the component tools derive the selected arrangement's policy in a worker.
-`npm run web:white-strategy` validates the roles without writing files.
+This page defines White's current automatic response to Black deviations.
+The exact component coordinates are in [piece and square rules](white-guardian-exceptions.md).
+[Black deviations](black-deviations.md) defines the tested deviations, board
+regions, outcomes and search coverage. Human chess moves remain separate from
+the programmed policy: the viewer uses king capture and permits moves into check.
 
-Each actor records its original square, piece kind, enabled flag, role and
-capture rule. The rules use ordinary capture geometry: sliding rays can reach
-beyond the component, subject to the actual blockers. Only the inspector's
-drawing is clipped to the component or joined corridor and its one-square rim.
+## Response order
 
-| Piece | Role | Capture rule |
+First check the original Black-piece invariants under [checks and scope](#checks-and-scope).
+An already-invalid position is not repaired by pretending that White recaptured
+earlier. A release continuation ends when an original White queen other than
+the tracked state queen actually moves.
+
+The capture dispatcher uses this order. It skips an unavailable capture and
+tries the next eligible guardian or target.
+
+| Order | Response |
+| --- | --- |
+| 1 | Capture a surviving original Black king with the tracked state queen, if legal. |
+| 2 | Capture a surviving original Black king with an eligible guardian. |
+| 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on BLACK-input `(35,78)`. Check these targets even when Black's latest move was elsewhere. |
+| 4 | In HALT, after the state queen reaches `(24,16)`, play the authored quiet approach to `(25,15)` if available. |
+| 5 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops, pawns and kings. A moved Black knight has no generic target rule here. |
+
+Target priority is separate from guardian priority: an available king capture
+beats an ordinary capture by a higher-ranked piece. Authored captures on `(13,24)`
+and `(35,78)` use
+the normal eligible-guardian order; it does not enable stationary pawns or turn
+the state queen into a wall guardian.
+
+Finite king targets are sorted by current Y then X; the live viewer uses the
+position manifest's king order. The ordinary construction has one Black king.
+Multiple live authored exception targets are ordered by world Y then X; joined
+finite policies retain their compiled exception order.
+
+There is one live-viewer deferral before step 5. A recorded first quiet push by
+an original gate-guard pawn may be left alone when the surrounding original gate
+is intact, its bishop remains on an authored phase square, and no earlier
+capture, deployment or displacement invalidates that classification. Its purpose
+is to weaken the bishop's defense for the arriving state queen. The exact
+source/destination pairs are the `guards` records in
+[black-deviation-obligations.js](../dist/black-deviation-obligations.js).
+This does not defer king captures or authored `(13,24)` / `(35,78)` captures. The standard finite
+audit still tries its guardian reply and uses this obligation to classify a
+surviving pawn; a changed gate is not thereby certified safe.
+
+The standard deviation audit uses this capture policy, including HALT's quiet
+approach. The separate queen-release audit, sandbox and live continuation add
+the [release policy](#release-continuation-order) when needed. Before release is
+active, a successful prescribed capture takes priority. During an active
+release, captures by a White queen, captures of Black's king, and authored
+`(13,24)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
+the release chooser so a ready queen endpoint can take priority over it.
+
+## Guardian order
+
+For one target, use the first legal, enabled, surviving original guardian in
+this order. Within a piece kind, sort by its **original** Y coordinate, then X.
+Joined fixtures and the live viewer use translated world coordinates for this
+comparison. Movement does not change a guardian's rank.
+
+| Rank | White piece | Capture geometry |
 | --- | --- | --- |
-| White queen | `wall-queen-guardian` | Rank, file and diagonal rays. |
-| White pawn | `pawn-capture-guardian` | The two forward diagonals, toward increasing local Y. |
-| White rook | `rank-file-guardian` | Rank and file rays. |
-| White bishop | `diagonal-guardian` | Diagonal rays. |
-| White knight | `knight-guardian` | Knight jumps. |
-| White king | `adjacent-square-guardian` | Adjacent squares under the viewer's king-capture convention. |
-| Mobile state queen | `state-queen` | Excluded from ordinary fixed-guardian replies. |
-| Authored stationary pawn | `stationary-pawn` | Never captures; it remains an occupied blocking square. |
+| 1 | Wall queen | Rank, file and diagonal rays. |
+| 2 | Pawn | One square diagonally forward: `(x-1,y+1)` or `(x+1,y+1)`. |
+| 3 | Rook | Rank and file rays. |
+| 4 | Bishop | Diagonal rays. |
+| 5 | Knight | The eight knight jumps. |
+| 6 | King | The eight adjacent squares. |
 
-The [authored exception list](white-guardian-exceptions.md) overrides generic
-roles for specific pieces. The inspector displays each restriction and reason.
+Sliding rays stop at actual blockers; capture legality is not clipped to the
+component rectangle. Guardians can recapture after displacement and outside
+their original component. Captured identities stay captured: a same-kind
+replacement on the old square does not inherit the original guardian's role.
 
-These are implementation roles, not a complete semantic annotation of every
-piece in the manuscript. Guardian candidates have deterministic priority:
-queens, pawns, rooks, bishops, knights, then kings; within a kind, increasing Y
-then X at the actor's original square. Surviving guardians keep this priority
-after moving. The live viewer orders candidates across components by the same
-piece-kind and original world-coordinate rule. An available Black-king capture
-takes priority over capture of the last moved Black piece. Captured, blocked
-and excluded actors are skipped, so a lower-ranked available guardian can reply.
+The mobile state queen is excluded from these six ranks. The live viewer also
+excludes the original outside clock pawn. Explicitly stationary pawns never
+capture, including a king, and the release planner never moves them. They remain
+occupied blocking squares with their normal physical chess attacks. See the
+[exact exclusions](white-guardian-exceptions.md#fixed-piece-and-square-rules).
 
-Policy version 3 also skips every capture of a defended original gate bishop,
-for every White piece kind. The defense test uses the position after the
-hypothetical capture, so discovered defenders count. Gate identities follow
-their recorded moves. The release, sandbox and live-game checks additionally
-forbid giving any originally immobile Black non-pawn piece even one legal move
-after either side's ply. Later interposition or recapture does not erase a
-violation. These restrictions take precedence over guardian priority.
+An original authored gate bishop may be captured only when no Black piece
+defends the capturing White piece **after** that proposed capture. Vacating the
+White source can uncover a defender, so checking the position before capture
+is insufficient. The target-square exception at `(13,24)` overrides this
+defended-bishop restriction. Other Black bishops do not acquire gate identity
+merely by occupying a former gate square.
 
-`compileWhiteCapturePolicy` creates the actor records.
-`whiteCaptureCandidates(policy, target, {board})` finds potential capturers in
-that fixed order. With a board it checks the nearest occupants of the relevant
-rays instead of expanding a target matrix. Sliding captures have no historical
-six-blocker cutoff: their legality depends on the current blockers.
-`chooseWhiteCapture` then checks the original actor's identity, follows its
-current square through history and checks legal capture. `whiteGuardianPositions`
-exposes these tracked positions; captured actors return no position. A replacement
-of the same piece kind on an original square does not inherit that guardian's
-identity. Captures by displaced guardians are supported in the audit, sandbox
-and live viewer, including captures outside the guardian's original component.
+## Release continuation order
 
-## Inspecting coverage
+The release objective is the first actual move of an original non-state White
+queen. The planner proposes White moves; the audit separately explores Black's
+responses. A proposed sequence or a quiet state-queen move alone is not success.
 
-Run `npm run web` and open the
-[White guardian inspector](../dist/white-guardian-review.html). Choose a component
-and arrangement, then click any piece to see its guardians. Clicking a White
-piece also selects its own role and coverage. You can
-filter piece types, cycle through actors, locate the selected piece, pan and
-zoom, or inspect an exact target coordinate and its ordered guardian candidates.
-Joined horizontal-corridor arrangements include neighboring pieces and their
-own component restrictions. The inspector identifies each neighbor's source
-component and offset; authored exception coordinates remain local to that
-source component. **Fit arrangement** includes the entire joined fixture.
+After the immediate captures above, the chooser takes the first supported row:
 
-The default **Wall support** view shows direct defense in green and reserve
-support in blue. It looks beyond friendly blockers to the first Black piece.
-Each deeper guardian lists the exact intervening blockers; those pieces must
-leave or be captured before it can respond. This is conditional coverage, not
-permission to capture through pieces or proof that a particular clearing sequence
-is possible. It does not change the response policy. The selected guardian's
-**Pieces supported** list includes directly defended White pieces and deeper
-pieces behind friendly blockers; selecting an entry shows that piece's guardians.
-Lists are expanded in small batches and computed only for the current selection.
+| Order | Candidate or response |
+| --- | --- |
+| 1 | Safely capture an original unguarded gate bishop with the state queen. Before detouring to a different bishop, first take the safe prescribed original-guardian recapture of Black's just-moved bishop, if supplied during an active release. Prefer a checked capture-and-return continuation for the state queen; take her safe bishop capture even if its later continuation still needs replanning. |
+| 2 | Move an original non-state queen onto an empty square vacated by an original non-queen White guardian. This is the endpoint. |
+| 3 | Play the supplied ordinary non-queen guardian capture during an active release, if it passes the release checks. |
+| 4 | If the active suffix has more than two White moves remaining and the configured White-move budget allows at least two, try a checked two-move shortcut: move an original pawn, rook, bishop or knight into a square vacated earlier in the current line, then move the queen it releases. Kings and stationary actors are excluded. |
+| 5 | Continue the next saved move, rechecking legality, identity and defense of cleared squares. Replan that clearance if its defense changed; otherwise try the return from a pending bishop-capture detour. |
+| 6 | If the state queen was captured during an active release, try the remaining guardian clearance from the actual recorded vacancies. Stop if unsupported; do not assign her identity to another queen. |
+| 7 | Try new release openings in the ranked order below. |
+| 8 | Take a safe authored main-line move. If the route exits the supplied component, report missing adjoining geometry. |
+| 9 | For an active release, try a safe state-queen evasion followed by a validated suffix, then recovery from the actual guardian-clearance history. |
+| 10 | Try an authored state-queen move with a verified guardian recapture and candidate release continuation for every current immediate local capture of that queen. |
+| 11 | Request an explicit authored WHITE-input choice when applicable. Otherwise report the concrete missing context, unsupported response or planning limit. |
 
-**Current** shows immediate geometric defenses only. **Potential** ignores both
-White and Black blockers and is deliberately more permissive than Wall support.
-All target lists retain the policy's fixed priority order, with direct/blocked
-status beside each candidate. An orange background and corner badge identify
-every excluded actor, including mobile state queens; the badge remains visible
-when the piece is selected or targeted. Stationary pawns additionally retain
-their rose background and outline. Such a pawn can still be selected as a defended target.
+Every saved move is checked again after Black's actual reply. The two-move
+shortcut supplies a candidate, not permission to skip Black's intervening turn.
+The bishop recapture preference prevents a Transition Exit invader from escaping
+while White captures the other gate bishop: after `B(15,13)×P(13,15)`, White
+plays the original `B(14,16)×B(13,15)` before a state-queen detour to `(30,12)`.
+The White bishop then blocks the Black pawn on `(13,16)`. The same rule applies
+to the mirrored gate and to the exit with a WHITE-input corridor; it is an
+identity-checked response rule, not a square-specific confinement exemption.
+For step 2, empty vacancy keys are considered in string order, then eligible
+queens by current Y and X. The queen must retain an original wall-queen identity;
+pre-existing exterior mobility is not evidence that it was newly freed.
 
-`whiteGuardianSquares(policy, actorIndex, {board})` supplies the inspector's
-finite drawing of the guard map. A sliding ray includes its first occupied square and stops
-there. A friendly piece on that square is defended; White cannot capture it.
-**Potential** coverage omits blockers and shows where the same rule could reach
-if they vacated, within the drawing boundary. It does not establish a legal sequence that removes them.
-The inspector is read-only and shows the chosen arrangement, not a claim about
-every position reachable during play.
+The shared planning wrapper starts at the configured budget (normally 64
+positions), then retries unresolved concrete openings at 256, 1024 and 4096.
+It does not resolve missing geometry or choose a WHITE input by increasing the
+budget. The live viewer can retain its original non-queen guardian capture if
+the local continuation is merely unsupported; invariant failures and unsafe
+guardian proposals are not bypassed. The finite release audit and sandbox use
+the returned release response directly.
 
-## Limits
+## Release candidates
 
-The ordinary capture policy follows surviving guardian identities, including
-displaced ones. The separate `white-queen-release.js` layer plans local
-critical-pawn and critical-piece candidate sequences when no guardian capture
-is required. It prioritizes an unguarded gate bishop and stops at the first
-actual move by a non-state queen. Its bounded audit is separate from guardian
-coverage; a candidate line is not a certificate against every Black reply.
-Subsequent queen-army routes remain deferred. The state queen and outside clock pawn are excluded from
-ordinary guardian replies. The tracked state queen can capture Black's king;
-the HALT audit/sandbox fixture also supports its explicit final approach after
-the authored pawn capture. This is not a general checkmate-search engine.
+New openings are ordered by this table, then target Y and X. Their exact named
+routes are in [release squares](white-guardian-exceptions.md#named-release-routes).
 
-A missing response is a limitation of this partial policy, not a proof that no
-White move exists. The [Black deviation tools](black-deviations.md) expose those
-limits, retain altered positions after sacrifices and distinguish bounded
-evidence from a proof of the manuscript's complete winning strategy.
+| Rank | Opening |
+| --- | --- |
+| 1 | Critical gate pawn matching the translated or reflected pawn-staircase pattern. |
+| 2 | Critical Pipe-L or Pipe-R crossing route. |
+| 3 | JZ critical-register-pawn route, or BLACK-input critical pawn/queen route. |
+| 4 | Another locally capturable Black bishop or queen whose removal admits a complete clearance candidate. |
+| 5 | A Black blockade pawn adjacent to a White piece, again requiring a complete clearance candidate. |
+
+Within a clearance search, a safe non-state queen move into a newly cleared
+originally occupied square takes priority. Otherwise try waiting/displaced
+non-state pieces: pawns before rooks, bishops and knights. Kings and stationary
+pawns are excluded. Only when none of these moves exists does the planner try
+further state-queen captures or useful repositioning. It searches the opening's
+local pocket (Chebyshev distance at most 16), extended by distance 4 around
+cleared squares. Distance here is `max(|dx|,|dy|)`. Candidates prefer shorter
+White sequences; equal lengths prefer the larger value of
+`4 × moved guardians + cleared squares`. This is a bounded candidate generator, not an
+exhaustive search over every possible White strategy.
+
+The precise within-position clearance scores are: wall-queen endpoint 1000;
+waiting pawn 50; waiting rook/bishop/knight 20. Those moves are considered before
+state-queen options. Within the latter, a quiet reposition that opens a waiting
+White move scores 100, a capture directly above a White pawn 80, another capture
+35, and other useful repositioning 0. Equal scores use target Y, target X,
+source Y, source X, then piece name. The two-move shortcut separately prefers
+shorter guardian movement, then the same coordinate ordering.
+
+## Checks and scope
+
+| Check | Live automatic White | Finite audits and sandbox |
+| --- | --- | --- |
+| Original Black non-pawn immobility and identity | Enforced after moves and before proposed replies. | Enforced at setup and after each actual ply. |
+| Defended original gate-bishop capture restriction, with `(13,24)` exception | Enforced. | Enforced. |
+| HALT king pair and original rook pair | Enforced; exact pairs below. | Enforced; exact pairs below. |
+| Actual local Black arrival on blue entrance squares | Not a general live-viewer restriction. | Non-pawns fail immediately except the original Crossing rook and Bishop Lock bishop. Pawns of all four pipe variants and BLACK-input pawns on `(35,78)` are blue-exempt; original BLACK-input pawn `(35,80)` is additionally exempt on `(35,79)`. Other pawn arrivals require immediate White capture. |
+| Actual local Black move onto/beyond its original component edge | Not a general live-viewer restriction. | Non-pawns fail at any edge; pawns fail only at top/bottom, with lateral arrivals allowed. Untouched original edge occupants are allowed. |
+
+The exact HALT rules and their original identities are in the
+[exception table](white-guardian-exceptions.md#fixed-piece-and-square-rules).
+Register queens are exempt from the two finite geometric criteria. Original
+component ownership and blue exemptions persist in joined fixtures; replacements
+do not inherit them. The two exempt non-pawns still have all-edge restrictions,
+and blue-exempt pipe pawns still have top/bottom restrictions. White waiting or supplying no
+reply does not satisfy a required immediate pawn/king capture.
+
+Release **candidate safety** is deliberately more conservative than these
+actual-arrival tests. It rejects an exposed state queen before the endpoint,
+and candidate positions giving a local Black bishop, rook or knight an entrance
+target or an unsupported exterior move. Thus a legal candidate can remain
+unsupported or require context although no actual blue/edge violation occurred.
+The audits do not turn these hypothetical targets into played counterexamples.
+At a non-state-queen endpoint, a later capture of the state queen is deferred;
+the other candidate and actual-position checks still apply.
+
+## Guardian inspector
+
+Open the [White guardian inspector](../dist/white-guardian-review.html) after
+`npm run web`. Select a component, arrangement and target to see the ordered
+guardians and their current blockers. Joined arrangements retain each piece's
+component source and translated exception coordinates.
+
+| View | Meaning |
+| --- | --- |
+| Current | Immediate geometric defense, stopping at the first blocker. |
+| Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |
+| Potential | Geometry with all blockers ignored; not a claim that those blockers can be removed. |
+| Excluded actors | State queens and stationary pawns, with the reason they are not capture guardians. |
+
+The inspector is read-only. Its finite overlay is a drawing limit, not a limit
+on actual guardian rays or a proof about every reachable position.
+
+## Validation
+
+The executable capture order is in [white-strategy.js](../dist/white-strategy.js);
+the release order is in [white-queen-release.js](../dist/white-queen-release.js)
+and its [shared budget wrapper](../dist/white-queen-release-response.js).
+`npm run web:white-strategy` validates derived roles against current templates.
+
+Focused regressions cover [guardian order and identity](../test/white-strategy.js),
+[exact square exceptions](../test/white-guardian-exceptions.js),
+[release routes and interruptions](../test/white-queen-release.js),
+[short guardian clearance](../test/guardian-clearance-shortcut.js),
+[original invariants](../test/release-invariants.js),
+[live invariants](../test/white-world-invariants.js), and
+[actual blue/edge audit behavior](../test/black-confinement-audits.js).
+Passing these implementation tests and bounded audits does not prove the full
+assembled machine's winning strategy or the later queen-army route.
