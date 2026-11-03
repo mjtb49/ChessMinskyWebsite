@@ -108,14 +108,25 @@ function attacks(board,from,piece,to) {
 
 export function whiteReleaseSafety(board,{template,stateQueen,regions=null,history=[],baseline=null,actorLocations}={}) {
   regions??=regionsFor(template);
-  const bounds=boundsOf(template),violations=[...checkReleaseInvariants(board,{baseline:baseline??invariantsFor(template),history,actorLocations}).violations];
+  baseline??=invariantsFor(template);
+  const bounds=boundsOf(template),violations=[...checkReleaseInvariants(board,{baseline,history,actorLocations}).violations];
+  // Only the two authored original actors waive blue planning restrictions.
+  // Their descriptors retain joined-component offsets, and replaying identity
+  // prevents a captured actor's replacement from inheriting the exemption.
+  const blueExempt=new Set();
+  for(const actor of baseline.blueEntranceExemptActors??[]){
+    const start=actorLocations instanceof Map&&actorLocations.has(actor.id)?actorLocations.get(actor.id):
+      actorLocations&&Object.hasOwn(actorLocations,actor.id)?actorLocations[actor.id]:actor.origin;
+    const at=tracked(start,actor.piece,history);
+    if(at&&board.get(key(at))===actor.piece)blueExempt.add(key(at));
+  }
   for(const [square,piece]of board)if(black(piece)){
     const from=point(square);
     if(stateQueen&&attacks(board,from,piece,stateQueen))violations.push({kind:"state-queen-capturable",from,piece,to:[...stateQueen]});
     if(!["bishopsB","rooksB","knightsB"].includes(piece)||!inBounds(from,bounds))continue;
     for(const target of finiteMoves(from,piece,board,bounds,true)){
       const to=point(target),classification=classifyDeviationSquare(regions,to),entry=classification==="entry";
-      if(entry)violations.push({kind:"black-piece-can-reach-entrance",from,to,piece});
+      if(entry&&!blueExempt.has(square))violations.push({kind:"black-piece-can-reach-entrance",from,to,piece});
       else if(!inBounds(to,bounds))violations.push({kind:"black-piece-needs-neighbor-context",from,to,piece});
     }
   }

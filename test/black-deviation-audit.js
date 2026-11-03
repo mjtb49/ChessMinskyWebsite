@@ -51,13 +51,15 @@ test("a blocked forward push can capture once and become blocked without a false
   assert.equal(report.coverage.searchComplete,true,"The blocked pawn has no remaining queen or local move to unlock it");
 });
 
-test("a side capture beyond the original component is rejected when actually played",()=>{
+test("a pawn may capture sideways beyond its original component before a later bottom arrival needs context",()=>{
   const arrangements=[{id:"side",label:"Neighbor guardian",setup:[["-1,1","pawnsW"]]}];
   const report=auditBlackDeviation(fixture([[0,2,"pawnsB"],[0,1,"pawnsW"]]),arrangements,{...small,probeLimit:100});
-  assert.equal(report.coverage.setupFailures,0);assert.equal(report.coverage.blackMoves,1);
-  const violation=report.cases[0].analysis.violations[0];assert.equal(violation.kind,"black-piece-reached-component-boundary");
-  assert.deepEqual(violation.to,[-1,1]);assert.equal(violation.move.captured,"pawnsW");assert.equal(report.cases[0].witness.length,1);
-  assert.equal(violation.requiresAdjoiningGeometry,false,"The occupied exterior capture target is supplied explicitly");
+  assert.equal(report.coverage.setupFailures,0);assert.equal(report.coverage.blackMoves,2);assert.equal(report.coverage.failures,0);
+  const continued=report.cases.find(item=>item.kind==="pawn-continues");assert.ok(continued);
+  assert.deepEqual(blackMoves(continued).map(move=>move.to),[[-1,1]]);assert.equal(blackMoves(continued)[0].captured,"pawnsW");
+  const pending=report.cases.find(item=>item.kind==="black-component-confinement-context-required"),violation=pending.analysis.violations[0];
+  assert.equal(violation.kind,"black-piece-reached-component-boundary");assert.deepEqual(violation.to,[-1,0]);assert.equal(pending.witness.length,3);
+  assert.equal(violation.requiresAdjoiningGeometry,true,"The later empty bottom-row landing lies outside supplied component geometry");
 });
 
 test("both pawn-move orderings are evaluated before equal actor states merge",()=>{

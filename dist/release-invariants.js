@@ -3,6 +3,7 @@
 // an adjacent ray square is empty or occupied by the other colour.
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {trackReleaseInvariantActors} from "./release-actor-tracking.js";
+import {BLUE_ENTRANCE_EXEMPT_ACTORS} from "./black-component-criteria.js";
 const straight=[[1,0],[-1,0],[0,1],[0,-1]];
 const diagonal=[[1,1],[1,-1],[-1,1],[-1,-1]];
 const around=[...straight,...diagonal];
@@ -29,6 +30,10 @@ export function compileReleaseInvariants(template,{initialBoard=null,gateBishopG
   const board=initialBoard??new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
   parts??=[{source:template.source,offset:[0,0]}];
   const captureExceptions=parts.flatMap(part=>authoredWhiteCaptureExceptions(part.source,part.offset));
+  const blueEntranceExemptActors=parts.flatMap(part=>BLUE_ENTRANCE_EXEMPT_ACTORS.filter(rule=>rule.source===part.source).flatMap(rule=>{
+    const origin=rule.localOrigin.map((n,i)=>n+part.offset[i]),id=key(origin);
+    return board.get(id)===rule.piece?[{id,origin,piece:rule.piece,source:rule.source}]:[];
+  }));
   const kingShuffles=parts.filter(part=>part.source==="state_caps/halt_state_top.txt").map(part=>{
     const shifted=p=>p.map((n,i)=>n+part.offset[i]);
     return {origin:shifted([25,19]),squares:[[25,19],[25,18]].map(shifted),rook:shifted([25,20])};
@@ -46,7 +51,7 @@ export function compileReleaseInvariants(template,{initialBoard=null,gateBishopG
       ...(kingShuffle?{kingShuffle}:{}),...(rookShuffle?{rookShuffle}:{}),setupSquares:kingShuffle?.squares??rookShuffle?.squares??groups.get(at)??[origin]});
   }
   actors.sort((a,b)=>a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
-  return {version:3,source:template.source,actors,captureExceptions,kingShuffles,
+  return {version:3,source:template.source,actors,captureExceptions,kingShuffles,blueEntranceExemptActors,
     immobileActors:actors.filter(a=>a.initiallyImmobile),gateActors:actors.filter(a=>a.gateBishop)};
 }
 
