@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {whiteQueenReleaseArrangements,expandJzCriticalPawnArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseSafetyViolation,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+import {whiteQueenReleaseArrangements,expandJzCriticalPawnArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
 import {deviationReplay} from "../dist/black-deviation-review.js";
 import {finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
 import {localAuditArrangements,compileAuditWhitePolicy,deviationRegions} from "../dist/black-deviation-audit.js";
@@ -250,12 +250,17 @@ test("a captured state queen can release a guardian queen and is not automatical
   for(const item of report.cases)deviationReplay({template:report,item},item.witness.length);
 });
 
-test("gate bishops on entrance rays fail even before they can be recaptured",()=>{
-  const regions={entryRays:[{x:3,y:5,direction:1}],specialEntrances:[[2,2]]},bounds={minX:0,minY:0,maxX:8,maxY:8};
-  assert.equal(releaseSafetyViolation({piece:"bishopsB",from:[1,3],to:[3,5]},regions,bounds).kind,"black-piece-on-entrance-ray");
-  assert.equal(releaseSafetyViolation({piece:"bishopsB",from:[1,1],to:[2,2]},regions,bounds).kind,"black-piece-on-entrance-ray");
-  assert.equal(releaseSafetyViolation({piece:"queensB",from:[1,3],to:[3,5]},regions,bounds),null);
-  assert.equal(releaseSafetyViolation({piece:"bishopsB",from:[1,1],to:[9,9]},regions,bounds),null,"A fixture-edge crossing alone needs context, not a false escape claim");
+test("Black capturing White's king ends a geometrically valid release branch before another White response",()=>{
+  const template=fixture([[1,1,"queensW"],[3,4,"knightsB"],[4,2,"kingsW"]]);
+  const regions={bounds:{minX:0,minY:0,maxX:7,maxY:7},corridors:new Set(),entryRays:[],complete:true};
+  const report=auditWhiteQueenRelease(template,[initial],{maxNodes:8,maxEdges:64,maxPlies:8},{regions,
+    chooseResponse:(board,{history})=>history.length?{ok:false,reason:"No later synthetic response"}:
+      {ok:true,piece:"queensW",from:[1,1],to:[1,2],captured:null}});
+  const terminal=report.cases.find(item=>item.kind==="white-king-captured");
+  assert.ok(terminal);assert.equal(terminal.status,"failure");assert.equal(terminal.witness.length,2);
+  assert.deepEqual(terminal.witness.at(-1),{side:"B",piece:"knightsB",from:[3,4],to:[4,2],captured:"kingsW"});
+  assert.equal(report.coverage.whiteMoves,1,"No White reply may repair or follow the king capture");
+  deviationReplay({template:report,item:terminal},terminal.witness.length);
 });
 
 test("release inventory retains actual state queens and bishop phases in both component and instruction graphs",async()=>{

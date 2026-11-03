@@ -244,7 +244,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     ...(arrangement.stateQueenOrigin?{stateQueenOrigin:arrangement.stateQueenOrigin}:{}),
     sacrificedQueensBefore:node.sacrificedQueens,queensUsed:node.queensUsed+Number(Boolean(move.deploy)),
     assumptions:[...context.notes,...(arrangement.assumptions??[]),"Exterior queen approaches and White's noninterfering local waits are model assumptions, not assertions of whole-game reachability.",
-      "An unrecaptured pawn remains under investigation. Reaching its owning component's bottommost row after White's reply is a pawn escape; blockage does not stop other attackers from moving."],
+      "An unrecaptured pawn remains under investigation. Actual arrivals at its original component's top or bottom edge fail immediately; left/right arrivals are permitted. Blockage does not stop other attackers from moving."],
     witness:[...node.history,{...move,side:"B"},...(reply?[{...reply,side:"W"}]:outcome.terminal||outcome.stopBeforeWhite?[]:[{side:"W",kind:"wait",reason:outcome.status==="deferred"?outcome.reason:"No immediate capture supplied by the White guardian policy; continue the local investigation."}])],
     ...outcome.extra,...(outcome.terminal?{terminal:true,winner:outcome.winner}:{})});
   const record=(arrangement,node,move,reply,outcome)=>{

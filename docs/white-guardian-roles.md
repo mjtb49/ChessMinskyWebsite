@@ -183,7 +183,8 @@ reply does not satisfy a required immediate pawn/king capture.
 Release **candidate safety** is deliberately more conservative than these
 actual-arrival tests. It rejects an exposed state queen before the endpoint,
 and candidate positions giving a local Black bishop, rook or knight an entrance
-target or an unsupported exterior move. Thus a legal candidate can remain
+target or an unsupported exterior move, while honoring the named original-actor
+blue exemptions. Thus a legal candidate can remain
 unsupported or require context although no actual blue/edge violation occurred.
 The audits do not turn these hypothetical targets into played counterexamples.
 At a non-state-queen endpoint, a later capture of the state queen is deferred;

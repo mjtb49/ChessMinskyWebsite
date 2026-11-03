@@ -88,7 +88,8 @@ A `candidateWhiteSequence` is a White-only plan. It is checked for move
 legality but is neither an alternating witness nor a certificate against Black
 replies. The bounded release search supplies the alternating evidence. Planning
 can conservatively reject candidates that expose a possible future entrance or
-outside move; this is distinct from the actual-arrival failure criteria below.
+outside move, while honoring the named original-actor blue exemptions; this is
+distinct from the actual-arrival failure criteria below.
 A policy with no supported continuation is reported explicitly.
 
 Authored WHITE input requires a player choice. Both post-choice phases are
