@@ -1,7 +1,9 @@
 import {readFile,writeFile} from "node:fs/promises";
+import {evidenceRefreshMarkdown} from "./audit-evidence-refresh.js";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
 
 const meanings={
   "initially-immobile-black-piece-mobile":"An original immobile Black non-pawn gained a legal move.",
@@ -13,6 +15,9 @@ const meanings={
   "black-piece-on-entrance-ray":"A local Black non-pawn actually arrived on blue before White could reply.",
   "black-pawn-survived-entrance":"A pawn entered blue and was not captured by White's very next move.",
   "black-piece-reached-component-boundary":"A local Black piece actually reached its original component edge or beyond.",
+  "black-piece-can-reach-other-interior":"At setup or on Black's next turn, a local actor has a legal move from its original interior into another interior.",
+  "black-piece-crossed-interior":"A local Black actor actually crossed into a different original interior.",
+  "black-piece-in-other-interior":"A local Black actor occupies another interior in the supplied position.",
   "black-component-confinement-context-required":"Original ownership or supplied adjoining geometry is insufficient.",
   "black-component-owner-unknown":"The original component owner is unknown.",
   "black-component-actor-identity-unknown":"An original actor cannot be identified for confinement checking.",
@@ -22,6 +27,7 @@ const meanings={
   "third-queen-recaptured":"White captured the third register queen; local actors may remain active.",
   "local-piece-recaptured":"White captured the moved local Black piece.",
   "quiet-local-move":"Local Black motion continues without an immediate White capture.",
+  "abstract-black-pass":"Black spends a turn elsewhere; local occupancy is unchanged and White still responds.",
   "gate-guard-pawn-push":"The designated guard push defers the state-queen obligation.",
   "existing-gate-guard-push":"An originally available guard push defers the changed-gate obligation.",
   "pawn-blocked":"The pawn is blocked; another attacker may still unlock it.",
@@ -48,7 +54,7 @@ function requireCurrentStandard(report){
     ||!same(rules.transitionEntranceCaptureSquare,[13,24])||!same(rules.haltKingShuffle,[[25,19],[25,18]])
     ||!same(rules.haltRookShuffle,[[25,20],[25,19]])
     ||!same(rules.blackInputCapture,{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}))
-    throw new Error("Current-rule standard audit metadata is required before rendering: original invariants, authored exceptions, actual blue arrivals and actual component-edge arrivals.");
+    throw new Error("Current-rule standard audit metadata is required before rendering: original invariants, authored exceptions, actual blue arrivals, actual component-edge arrivals and distinct-interior confinement.");
 }
 function recordedOutcomes(report,rows){
   const counts={};let probes=0;
@@ -67,6 +73,7 @@ function recordedOutcomes(report,rows){
   return counts;
 }
 function moveText(move){
+  if(move.pass)return "Black abstract pass (board unchanged)";
   return `${move.side==="B"?"Black":move.side==="W"?"White":"Piece"} ${move.piece??""} ${point(move.from)} -> ${point(move.to)}${move.captured?` captures ${move.captured}`:""}`;
 }
 function witnessDetails(row,record){
@@ -81,6 +88,8 @@ function witnessDetails(row,record){
   if(record.alternativeWhiteCapture)notes.push("An alternative White capture is recorded");
   if(history.some(m=>m.deploy))notes.push("Exterior deployment assumption");
   if(history.some(m=>m.kind==="wait"))notes.push("Abstract White wait in witness");
+  if(history.some(m=>m.pass))notes.push("Abstract Black pass in witness; a move elsewhere leaves this board unchanged");
+  if(record.interiorAreaId)notes.push(`Separate interior projection: ${record.interiorScope?.label??record.interiorAreaId}`);
   const proposed=record.proposedMove??record.analysis?.proposedMove;
   if(proposed&&record.proposedMovePlayed!==true&&record.analysis?.proposedMovePlayed!==true)
     notes.push(`Rejected White candidate (not played): ${moveText({...proposed,side:"W"})}`);
@@ -91,6 +100,7 @@ function witnessDetails(row,record){
     }
     if(violation.kind==="initially-immobile-black-piece-mobile"&&(violation.to||violation.destinations?.length))
       notes.push(`Newly available move (not played): ${violation.piece} ${point(violation.from??violation.origin)} -> ${point(violation.to??violation.destinations[0])}`);
+    if(violation.fromArea&&violation.toArea)notes.push(`Interior owner ${violation.fromArea}; destination ${violation.toArea}; ${violation.actualMovePlayed?"played crossing":"available target, not played"}`);
     if(violation.requiresAdjoiningGeometry)notes.push("Adjoining path geometry required");
   }
   return {last:setup?"None (setup)":last?moveText(last):"None recorded; see setup/deployment",notes:[...new Set(notes)].join("; ")||"See the retained alternating witness"};
@@ -100,6 +110,7 @@ function statusText(statuses){
 }
 
 export function blackDeviationMarkdown(report,assembled=null,boundaries=null,deep=null){
+  report=decodeAuditReport(report);assembled=decodeAuditReport(assembled);boundaries=decodeAuditReport(boundaries);deep=decodeAuditReport(deep);
   requireCurrentStandard(report);
   const rows=report.templates.filter(row=>row.status!=="excluded"),summary=report.summary,settings=report.options;
   const outcomes=recordedOutcomes(report,rows),sum=field=>rows.reduce((n,row)=>n+(row.coverage[field]??0),0);
@@ -109,14 +120,20 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     "# Black deviation review results","",
     "Current standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. "+
       "Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.","",
-    "The declared checks cover original immobility and identities, authored capture/HALT exceptions, actual blue arrivals with the Crossing rook, Bishop Lock bishop, pipe-pawn and BLACK-input pawn destination exemptions, immediate recapture of other blue pawns, and actual original-component-edge arrivals (top/bottom only for pawns). "+
+    "The separate [larger standard followups](black-deviation-followups.md) preserve higher-budget non-pipe investigations, including HALT failures after the queen-release endpoint under both the earlier and corrected local policies. Those results do not replace the standard-budget counts below.","",
+    ...evidenceRefreshMarkdown(report),
+    ...(report.publication?.format==="compact-audit-publication/v1"?[
+      "This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.",""]:[]),
+    "The declared checks cover original immobility and identities, authored capture/HALT exceptions, actual blue arrivals with the Crossing rook, Bishop Lock bishop, pipe-pawn and BLACK-input pawn destination exemptions, immediate recapture of other blue pawns, actual original-component-edge arrivals (top/bottom only for pawns), actual cross-area arrivals after every ply, and every legal cross-area Black target at setup or whenever Black moves next. "+
       "Exact [criteria and scope](black-deviations.md#failure-criteria), [regions](black-deviations.md#regions-and-square-labels) and "+
       "[ranked White responses](white-guardian-roles.md#response-order) are defined in the guides.","",
     ...(settings.sourceFilter?[`This is a filtered inventory: \`${cell(settings.sourceFilter)}\`.`,""]:[]),
     "## Coverage","",
     "| Measure | Recorded count |","| --- | ---: |",
     metric("Tested components / arrangements",`${number(rows.length)} / ${number(summary.arrangements)}`),
-    metric("Black-move probes",number(summary.blackMoves)),
+    metric("Black-turn probes (piece moves and abstract passes)",number(summary.blackMoves)),
+    metric("Abstract Black passes",number(summary.abstractBlackPasses??0)),
+    metric("Original arrangements / interior projections",`${number(summary.originalArrangements??summary.arrangements)} / ${number(summary.interiorProjections??0)}`),
     metric("Initial queen-entry / local-move probes",`${number(summary.initialCandidatesTested)} / ${number(summary.initialLocalMovesTested)}`),
     metric("Continuation probes",number(sum("continuationEdges"))),
     metric("White replies / authored quiet replies",`${number(summary.whiteReplies)} / ${number(summary.whiteQuietReplies)}`),
@@ -130,6 +147,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     metric("Retained representative records",number(retained)),"",
     `Component statuses: ${statusText(summary.statuses)}. Single-piece exclusions are not tested components. `+
       "Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.","",
+    ...(settings.isolateInteriors?["Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and unassigned actors remain available. The results do not certify arbitrary interleavings of White wall changes between interiors.",""]:[]),
     ...(Object.keys(summary.setupFailuresByKind??{}).length?[`Invalid setup reasons: ${statusText(summary.setupFailuresByKind)}.`,""]:[]),
     "## Outcomes of every tested Black probe","",
     "Each probe has exactly one outcome below. The renderer verifies each component's sum and the total against the saved Black-move counts. "+
@@ -192,7 +210,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [report,assembled,boundaries,deep]=await Promise.all(["black-deviation-audit.json","assembled-pawn-deviations.json","assembled-boundary-verification.json","black-deviation-deep-audit.json"].map(async name=>
-    JSON.parse(await readFile(new URL(`../dist/data/${name}`,import.meta.url),"utf8"))));
+    decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${name}`,import.meta.url),"utf8")))));
   const output=new URL("../docs/black-deviation-results.md",import.meta.url),text=blackDeviationMarkdown(report,assembled,boundaries,deep);
   if(process.argv.includes("--check")){
     if(await readFile(output,"utf8")!==text)throw new Error("Black deviation results document is stale; run npm run audit:black:report.");

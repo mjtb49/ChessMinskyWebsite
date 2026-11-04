@@ -1,7 +1,16 @@
 import { colorOf, kindOf } from "./game.js";
 
 export const squareKey = p => p.join(",");
-export const squarePoint = k => k.split(",").map(Number);
+const parsedSquares=new Map();
+export function squarePoint(k) {
+  const saved=parsedSquares.get(k);if(saved)return [...saved];
+  const value=k.split(",").map(Number);
+  if(typeof k==="string"){
+    if(parsedSquares.size>=32768)parsedSquares.delete(parsedSquares.keys().next().value);
+    parsedSquares.set(k,[...value]);
+  }
+  return value;
+}
 export const inBounds = ([x,y], b) => x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
 
 // Occupancy of an intact upward vertical pipe wall, without enumerating it.

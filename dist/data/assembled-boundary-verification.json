@@ -1,6 +1,6 @@
 {
   "format": "minsky-assembled-boundary-verification/v1",
-  "scope": "Every initially legal isolated bishop/rook/king boundary move within the two-square audit rim, plus every retained boundary-continuation witness, is replayed against all matching placements in the selected small machines. Missing LEFT-WHITE placements use their concrete connected corridor. Explicit fixture setups remain conditional. A surviving actor is followed with actual neighboring blockers and permitted White captures; unresolved or single-actor containment is never a global certificate.",
+  "scope": "Every initially legal isolated bishop/rook/king boundary move within the two-square audit rim, plus every retained boundary-continuation witness, is replayed against all matching placements in the selected small machines. Missing LEFT-WHITE placements use their concrete connected corridor. Explicit fixture setups remain conditional. Abstract Black passes and White waits are local turn assumptions, not chess moves. A surviving actor is followed with actual neighboring blockers and permitted White captures; unresolved or single-actor containment is never a global certificate.",
   "summary": {
     "positions": 5,
     "sources": 3,

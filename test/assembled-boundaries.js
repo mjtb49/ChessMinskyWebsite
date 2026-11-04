@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {loadPieceLibrary} from "../src/build-chess-machines.js";
 import {horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
-import {initialBoundaryMoves,finiteBoundaryGame,traceAssembledBoundary,verifyAssembledBoundaries} from "../tools/verify-assembled-boundaries.js";
+import {initialBoundaryMoves,finiteBoundaryGame,traceAssembledBoundary,replayBoundary,verifyAssembledBoundaries} from "../tools/verify-assembled-boundaries.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 
@@ -41,6 +41,27 @@ test("one-actor containment and exhausted continuation budgets never claim globa
   const closed=await traceAssembledBoundary(blocked,[2,2]);assert.equal(closed.status,"contained-single-actor");assert.match(closed.limitation,/another Black actor/);
   const limited=await traceAssembledBoundary(finiteBoundaryGame([[2,2,"bishopsB"]],bounds),[2,2],[],{maxNodes:0});
   assert.equal(limited.status,"unresolved-continuation");assert.equal(limited.coverage.complete,false);
+});
+
+test("boundary witness replay preserves occupancy across explicit Black passes and retains the actual actor",async()=>{
+  const bounds={minX:0,minY:0,maxX:6,maxY:6},pass={side:"B",kind:"pass",pass:true,role:"abstract-black-pass"};
+  const captured=finiteBoundaryGame([[3,3,"bishopsB"],[2,2,"queensW"]],bounds);
+  const afterCapture=await replayBoundary({game:captured,origin:[0,0],placements:[]},{witness:[pass,
+    {side:"W",from:[2,2],to:[3,3],piece:"queensW",captured:"bishopsB"}]});
+  assert.equal(afterCapture.status,"captured-in-witness");
+  assert.equal(await captured.pieceAt(3,3),"bishopsB","Replay must not mutate the supplied fixture.");
+  const moving=finiteBoundaryGame([[2,2,"bishopsB"],[5,5,"rooksW"]],bounds);
+  const replayed=await replayBoundary({game:moving,origin:[0,0],placements:[]},{witness:[
+    {side:"B",from:[2,2],to:[3,3],piece:"bishopsB",captured:null},{side:"W",kind:"wait"},pass,
+    {side:"W",from:[5,5],to:[5,4],piece:"rooksW",captured:null}]});
+  assert.equal(replayed.status,"confirmed-escape-in-assembly");
+  assert.deepEqual(replayed.followup.find(move=>move.side==="B").from,[3,3]);
+  for(const malformed of [{...pass,from:[1,1]},{...pass,captured:null},{...pass,side:"W"},{...pass,kind:"move"},{...pass,pass:false}]){
+    const rejected=await replayBoundary({game:moving,origin:[0,0],placements:[]},{witness:[malformed]});
+    assert.equal(rejected.status,"illegal-in-assembly");assert.match(rejected.reason,/abstract Black pass/);
+  }
+  const outOfTurn=await replayBoundary({game:moving,origin:[0,0],placements:[]},{witness:[pass,pass]});
+  assert.equal(outOfTurn.status,"illegal-in-assembly");assert.equal(outOfTurn.step,1);
 });
 
 test("all initial isolated boundary moves are rejected by concrete assembled neighbors",async()=>{

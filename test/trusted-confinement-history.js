@@ -13,8 +13,8 @@ function fixture(pieces,extra={}){
   return {template,board,baseline,fast:createTrustedBlackComponentConfinementChecker(board,{baseline})};
 }
 function compare(position,history,{baseline,fast}){
-  for(const allowPendingPawnCapture of [false,true])assert.deepEqual(fast(position,{history,allowPendingPawnCapture}),
-    checkBlackComponentConfinement(position,{baseline,history,allowPendingPawnCapture}),JSON.stringify(history));
+  for(const allowPendingPawnCapture of [false,true])for(const blackToMove of [false,true])assert.deepEqual(fast(position,{history,allowPendingPawnCapture,blackToMove}),
+    checkBlackComponentConfinement(position,{baseline,history,allowPendingPawnCapture,blackToMove}),JSON.stringify(history));
 }
 
 test("trusted histories preserve the first edge arrival through returns, captures, replacements and White waits",()=>{

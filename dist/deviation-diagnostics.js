@@ -29,6 +29,12 @@ export function releaseSafetyObstacle(violation) {
   const pieceName=piece=>words((piece??"piece").replace(/[WB]$/,"").replace(/s$/,""));
   const position=at=>square(at)?`(${at})`:"an unknown square";
   const name=pieceName(violation.piece),actor=`Black ${name} at ${position(violation.from)}`;
+  if(["black-piece-can-reach-other-interior","black-piece-crossed-interior","black-piece-in-other-interior"].includes(violation.kind)){
+    const original=`Original Black ${name} from ${position(violation.origin)}`,ownership=`Original interior: ${violation.fromArea??"unknown"}; target interior: ${violation.toArea??"unknown"}.`;
+    if(violation.kind==="black-piece-crossed-interior")return `${original} actually crossed from ${position(violation.move?.from??violation.from)} to ${position(violation.to)}. ${ownership} A later capture or return cannot erase this crossing.`;
+    if(violation.kind==="black-piece-in-other-interior")return `${original} occupies ${position(violation.to)} in another original interior. ${ownership} No extra move is added to the witness.`;
+    return `${original}, now at ${position(violation.from)}, has a legal move to ${position(violation.to)} in another original interior. ${ownership} With Black next to move, this available target is forbidden before the move is played; the target move is not added to the witness. White-to-move positions instead check actual crossing and occupancy until White responds. Register queens are exempt.`;
+  }
   if(violation.kind==="black-piece-on-entrance-ray")return `${actor} actually occupies blue entrance square ${position(violation.to??violation.from)}. This local Black non-pawn may not enter blue, even if White could recapture it next. Register queens, the original Crossing rook and original Bishop Lock bishop are exempt.`;
   if(violation.kind==="black-pawn-survived-entrance")return `${actor} remains on blue entrance square ${position(violation.to??violation.from)}. This Black pawn entering blue must be captured by White's very next move. Original pawns of all four Pipe-L/Pipe-R variants are blue-exempt, as are BLACK-input pawns on (35,78) and the original pawn (35,80) on (35,79).`;
   if(violation.kind==="black-piece-reached-component-boundary"){
@@ -77,4 +83,18 @@ export function releaseSafetyObstacle(violation) {
     violation.kind==="black-piece-can-reach-entrance"?`${actor} could reach the entrance square (${violation.to}).`:
     violation.kind==="black-piece-needs-neighbor-context"?`${actor} could leave the fixture via (${violation.to}); adjoining geometry is required.`:
     `${words(violation.kind)}: ${actor}, target (${violation.to}).`;
+}
+
+// A guardian veto is evidence about an unplayed two-move alternative. Keep
+// that conditional board separate from the actual board shown by the replay.
+export function guardianRejectionDiagnostic(record,formatMove) {
+  const analysis=record?.analysis,rejection=analysis?.guardianRejection??
+    (record?.guardianCaptureRejected||analysis?.stage==="guardian-reply-safety"?analysis:null);
+  if(!rejection?.rejectedCandidate)return null;
+  const next=rejection.blackReply;
+  const note=`Rejected guardian capture, not played: ${formatMove({...rejection.rejectedCandidate,side:"W"})}. `+
+    (next?`Hypothetical Black reply after that capture: ${formatMove({...next,side:"B"})}. Neither move was played or added to the witness. The violation below belongs to that hypothetical position, not the displayed board.`:
+      "This candidate was not added to the witness. Its rejection does not rule out every other White strategy.");
+  const violations=rejection.violations??analysis?.violations??[];
+  return {note,obstacles:violations.map(violation=>(next?"Hypothetical result after those two unplayed moves: ":"")+releaseSafetyObstacle(violation))};
 }

@@ -35,6 +35,19 @@ test("captured immobile actors disappear without transferring their identity to 
   assert.equal(checkReleaseInvariants(board,{baseline,history,actorLocations}).ok,true);
 });
 
+test("implicit actor-start reconstruction ignores abstract passes and waits while preserving capture identities",()=>{
+  const pieces=[[0,0,"rooksB"],[1,0,"pawnsB"],[-1,0,"pawnsB"],[0,1,"pawnsB"],[0,-1,"pawnsB"],[2,2,"knightsW"],[3,3,"rooksB"]];
+  const base=boardOf(pieces),baseline=compileReleaseInvariants(template(pieces));
+  const history=[{side:"B",kind:"pass",pass:true,role:"abstract-black-pass"},
+    {side:"W",from:[2,2],to:[0,0],piece:"knightsW",captured:"rooksB"},
+    {side:"B",from:[3,3],to:[0,0],piece:"rooksB",captured:"knightsW"},{side:"W",kind:"wait"}];
+  let board=base;for(const move of history)if(move.from)board=boardMove(board,move.from,move.to).board;
+  const before=new Map(board),explicit=checkReleaseInvariants(board,{baseline,history,actorLocations:releaseInvariantActorLocations(base,{baseline})});
+  assert.deepEqual(checkReleaseInvariants(board,{baseline,history}),explicit);assert.equal(explicit.ok,true);
+  assert.deepEqual(board,before,"Reconstructing setup starts cannot mutate the current position");
+  assert.equal(checkReleaseInvariants(base,{baseline,history:[history[0],history[3]]}).ok,true);
+});
+
 test("authored gate setup plus actual history tracks defended captures beyond alpha and beta",()=>{
   const pieces=[[0,0,"bishopsB"],[4,2,"rooksB"],[3,1,"pawnsW"]],baseline=compileReleaseInvariants(template(pieces),{gateBishopGroups:[[[0,0],[1,1]]]}),setup=boardOf(pieces);
   setup.delete("0,0");setup.set("1,1","bishopsB");const actorLocations=releaseInvariantActorLocations(setup,{baseline});assert.deepEqual(actorLocations.get("0,0"),[1,1]);

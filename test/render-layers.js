@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {guardAttacks} from "../dist/external-review-guards.js";
+import {paintCheckerboard} from "../dist/interior-area-view.js";
 
 async function renderer(file,scope) {
   const source=await readFile(new URL(`../dist/${file}`,import.meta.url),"utf8");
@@ -69,7 +70,7 @@ test("square shading retains continuous and spaced register/S value numbers",asy
 });
 
 test("component reviewer draws transit and remote-queen guide rays below piece sprites",async()=>{
-  const calls=[],scope={width:100,height:100,camera:{scale:20},
+  const calls=[],scope={width:100,height:100,camera:{scale:20},$:()=>({checked:false}),document:{},paintCheckerboard,
     ctx:{fillRect(){},setLineDash(){},beginPath(){},moveTo(){},lineTo(){},stroke(){calls.push(`ray:${this.strokeStyle}`);}},
     square:()=>[0,0],point:p=>p,preview:null,animation:null,author:null,selected:[1,1],
     session:{game:{removed:new Set(),dynamic:new Map(),store:{visiblePieces:()=>({pieces:[[1,1,"pawnsB"]]})}},nextMove:null},
@@ -89,7 +90,7 @@ test("component reviewer draws transit and remote-queen guide rays below piece s
 
 test("component guard rays retain offscreen blockers when the board is panned",async()=>{
   const ends=[],fixtureBounds={minX:0,minY:0,maxX:10,maxY:10},guard={from:[-1,-1],direction:[1,1],name:"S"};
-  const scope={width:100,height:100,camera:{scale:20},
+  const scope={width:100,height:100,camera:{scale:20},$:()=>({checked:false}),document:{},paintCheckerboard,
     ctx:{fillRect(){},setLineDash(){},beginPath(){},moveTo(){},lineTo(...at){ends.push(at);},stroke(){}},
     square:(x,y)=>y===100?[8,8]:[10,10],point:p=>p,preview:null,animation:null,author:null,selected:null,
     session:{game:{removed:new Set(),dynamic:new Map(),store:{visiblePieces:bounds=>({pieces:bounds===fixtureBounds?[[2,2,"pawnsW"],[9,9,"pawnsB"]]:[[9,9,"pawnsB"]]})}},nextMove:null},

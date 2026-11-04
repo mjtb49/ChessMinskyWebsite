@@ -1,5 +1,7 @@
 import {pieceSources} from "./cburnett-pieces.js";
 import {WhiteGuardianModel,guardianPieceName,guardianRoleName,guardianRuleName} from "./white-guardian-model.js";
+import {deviationRegions} from "./black-deviation-regions.js";
+import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,paintCheckerboard,forEachVisibleRegionRun} from "./interior-area-view.js";
 
 const key=at=>at.join(","),coordinate=at=>`(${at[0]}, ${at[1]})`;
 const pieceLabel=actor=>`${guardianPieceName(actor.piece)} ${coordinate(actor.origin)}${actor.enabled?"":" · excluded"}`;
@@ -30,15 +32,28 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   loadComponent??=({source,arrangementId})=>client.request({kind:"component",source,arrangementId});
   let inventory=[],model=null,generation=0,destroyed=false,hover=null,drag=null,renderedFilter=null;
   let defendedLimit=40,defendedActor=null;
+  let regions=null,areaLayers=[],frame=null,coverage=null;
+  let viewWidth=800,viewHeight=600,viewportRect=null;
   const camera={x:0,y:0,scale:12},images=new Map();
-  const size=()=>{const r=canvas.getBoundingClientRect();return {width:r.width||800,height:r.height||600};};
-  const screen=at=>{const {width,height}=size();return [width/2+(at[0]-camera.x)*camera.scale,height/2+(camera.y-at[1]-1)*camera.scale];};
-  const cell=(x,y)=>{const {width,height}=size();return [Math.floor(camera.x+(x-width/2)/camera.scale),Math.floor(camera.y-(y-height/2)/camera.scale)];};
+  const viewport=(fresh=false)=>{
+    if(fresh||!viewportRect)viewportRect=canvas.getBoundingClientRect();
+    viewWidth=viewportRect.width||800;viewHeight=viewportRect.height||600;return viewportRect;
+  };
+  const size=()=>{viewport();return {width:viewWidth,height:viewHeight};};
+  // Share one layout measurement across an input burst and its paint. Commit
+  // events and resize/scroll refresh it; the next frame never inherits it.
+  const screen=at=>[viewWidth/2+(at[0]-camera.x)*camera.scale,viewHeight/2+(camera.y-at[1]-1)*camera.scale];
+  const cell=(x,y)=>[Math.floor(camera.x+(x-viewWidth/2)/camera.scale),Math.floor(camera.y-(y-viewHeight/2)/camera.scale)];
   const message=text=>{$("status").textContent=text;};
   const option=(value,label)=>{const node=doc.createElement("option");node.value=value;node.textContent=label;return node;};
   function draw() {
+    if(destroyed||frame!==null)return;
+    if(win.requestAnimationFrame)frame=win.requestAnimationFrame(()=>{frame=null;paintFrame();});
+    else paintFrame();
+  }
+  function paintFrame() {
     if(destroyed)return;
-    const {width,height}=size(),dpr=Math.min(win.devicePixelRatio||1,2);
+    const {width,height}=size(),dpr=Math.min(win.devicePixelRatio||1,2);viewportRect=null;
     const physical=[Math.round(width*dpr),Math.round(height*dpr)];
     if(canvas.width!==physical[0])canvas.width=physical[0];if(canvas.height!==physical[1])canvas.height=physical[1];
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#242622";ctx.fillRect(0,0,width,height);
@@ -49,21 +64,29 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     const outline=(at,color,line=2)=>{if(!visible(at))return;const [x,y]=screen(at);ctx.strokeStyle=color;ctx.lineWidth=line;ctx.strokeRect(x+1,y+1,Math.max(1,scale-2),Math.max(1,scale-2));};
     // Bound iteration by viewport size, including when a coordinate near the
     // integer precision limit cannot advance by one with x++.
-    if(scale>=4)for(let ix=0;ix<=Math.ceil(width/scale)+1;ix++)for(let iy=0;iy<=Math.ceil(height/scale)+1;iy++) {
+    if(scale>=4&&!paintCheckerboard(doc,ctx,{width,height,scale,origin:screen([0,0]),light:"#48493e",dark:"#3a3b32"}))
+      for(let ix=0;ix<=Math.ceil(width/scale)+1;ix++)for(let iy=0;iy<=Math.ceil(height/scale)+1;iy++) {
       const x=low[0]+ix,y=low[1]+iy;paint([x,y],(x+y)%2?"#3a3b32":"#48493e");
     }
+    $("interior-legend").hidden=!$("interiors").checked;
+    if($("interiors").checked)for(const layer of areaLayers)forEachVisibleRegionRun(layer,
+      {minX:low[0],maxX:high[0],minY:low[1],maxY:high[1]},(y,left,right)=>{
+      const [x,sy]=screen([left,y]);ctx.fillStyle=layer.color;ctx.fillRect(x,sy,(right-left+1)*scale,scale);
+    });
     const [bx,by]=screen([0,model.template.height-1]);
     ctx.strokeStyle="#d3c5a253";ctx.lineWidth=1;ctx.strokeRect(bx,by,model.template.width*scale,model.template.height*scale);
+    if(coverage?.model!==model||coverage.selected!==model.selected||coverage.mode!==model.mode)
+      coverage={model,selected:model.selected,mode:model.mode,squares:model.squares(),
+        current:model.mode==="support"?new Set(model.squares(model.selected,"current").map(key)):null};
     if(model.mode==="support") {
-      const current=new Set(model.squares(model.selected,"current").map(key));
-      for(const at of model.squares())paint(at,current.has(key(at))?"#62c8a76b":"#78b7ca63");
-    } else for(const at of model.squares())paint(at,model.mode==="current"?"#62c8a76b":"#78b7ca63");
+      for(const at of coverage.squares)paint(at,coverage.current.has(key(at))?"#62c8a76b":"#78b7ca63");
+    } else for(const at of coverage.squares)paint(at,model.mode==="current"?"#62c8a76b":"#78b7ca63");
     for(const actor of model.actors)if(!actor.enabled)paint(actor.origin,"#ff986638");
     for(const actor of model.actors)if(actor.restriction==="never-capture")paint(actor.origin,"#f478b638");
     if(model.actor)paint(model.actor.origin,"#d8a73e9c");
     if(model.target)paint(model.target,"#b59bef70");
-    for(const [at,piece] of model.board) {
-      const point=at.split(",").map(Number);if(!visible(point))continue;
+    for(const [px,py,piece] of model.pieceEntries) {
+      const point=[px,py];if(!visible(point))continue;
       const [x,y]=screen(point),img=images.get(piece);
       if(img&&scale>=5)ctx.drawImage(img,x,y,scale,scale);
       else {ctx.fillStyle=piece.endsWith("W")?"#f0eadb":"#171c19";const inset=scale>=5?scale*.13:0;ctx.fillRect(x+inset,y+inset,Math.max(1,scale-2*inset),Math.max(1,scale-2*inset));}
@@ -84,7 +107,10 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     if(scale>=35 && hover) {
       const [x,y]=screen(hover);ctx.font="10px ui-monospace, monospace";ctx.fillStyle="#ffffff";ctx.fillText(key(hover),x+3,y+scale-4);
     }
-    canvas.setAttribute("aria-label",`${model.template.source}. ${model.actor?pieceLabel(model.actor)+", "+guardianRoleName(model.actor):"No White piece selected"}. ${model.squares().length} ${model.mode} guarded squares. Drag to pan; arrow keys pan; plus and minus zoom; F fits; N and P cycle White pieces. Coordinate form and target list provide the same inspection without the canvas.`);
+    if(hover){const occupant=model.board.get(key(hover)),area=interiorAreaLabelAt(regions,hover);
+      $("coordinate").textContent=`${coordinate(hover)}${area?` · ${area}`:""}${occupant?` · ${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:" · empty"}`;}
+    const label=`${model.template.source}. ${model.actor?pieceLabel(model.actor)+", "+guardianRoleName(model.actor):"No White piece selected"}. ${coverage.squares.length} ${model.mode} guarded squares. Drag to pan; arrow keys pan; plus and minus zoom; F fits; N and P cycle White pieces. Coordinate form and target list provide the same inspection without the canvas.`;
+    if(label!==canvas.getAttribute?.("aria-label"))canvas.setAttribute("aria-label",label);
   }
   function fit() {
     if(!model)return;
@@ -160,10 +186,12 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     if(!item)return;
     if(resetArrangement){$("arrangement").replaceChildren(...item.arrangements.map(a=>option(a.id,a.label)));$("arrangement").value=item.arrangements[0]?.id??"";}
     const arrangementId=$("arrangement").value;
-    model=null;hover=null;renderedFilter=null;defendedActor=null;$("arrangement").disabled=true;render();message("Deriving White capture roles for this arrangement…");
+    model=null;regions=null;areaLayers=[];$("interior-legend").replaceChildren();hover=null;renderedFilter=null;defendedActor=null;$("arrangement").disabled=true;render();message("Deriving White capture roles for this arrangement…");
     try {
       const payload=await loadComponent({source,arrangementId});if(destroyed||ticket!==generation)return;
       model=new WhiteGuardianModel(payload);$("arrangement").disabled=item.arrangements.length<2;
+      regions=payload.regions??deviationRegions(payload.template);areaLayers=interiorAreaLayers(regions);
+      renderRegionLegend(doc,$("interior-legend"),areaLayers);
       const filters=[["all","All White pieces",model.actors.length],
         ["queensW","Queens",model.actors.filter(actor=>actor.piece==="queensW").length],
         ["pawnsW","Pawns",model.actors.filter(actor=>actor.piece==="pawnsW").length],
@@ -189,20 +217,30 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     model.inspect(at,{pick:"target"});render();focus(at);message(`Inspecting target ${coordinate(at)}. The ordered guardian list is below the coordinate fields.`);
   };
   $("fit").onclick=fit;$("zoom-in").onclick=()=>zoom(1.35);$("zoom-out").onclick=()=>zoom(1/1.35);
-  const relative=event=>{const r=canvas.getBoundingClientRect();return [event.clientX-r.left,event.clientY-r.top];};
+  $("interiors").onchange=draw;
+  const relative=(event,fresh=false)=>{const r=viewport(fresh);
+    return [event.clientX-r.left,event.clientY-r.top];};
   canvas.addEventListener("pointerdown",event=>{
     if(event.button!==undefined&&event.button!==0)return;
     if(drag)return;
-    const [x,y]=relative(event);drag={id:event.pointerId,x,y,startX:x,startY:y,moved:false};canvas.setPointerCapture?.(event.pointerId);
+    relative(event,true);const x=event.clientX,y=event.clientY;
+    drag={id:event.pointerId,x,y,startX:x,startY:y,moved:false};canvas.setPointerCapture?.(event.pointerId);draw();
   });
   canvas.addEventListener("pointermove",event=>{
     const [x,y]=relative(event);hover=cell(x,y);
-    if(drag&&drag.id===event.pointerId){if(Math.hypot(x-drag.startX,y-drag.startY)>4)drag.moved=true;if(drag.moved){camera.x-=(x-drag.x)/camera.scale;camera.y+=(y-drag.y)/camera.scale;}drag.x=x;drag.y=y;hover=cell(x,y);}
-    const occupant=model?.board.get(key(hover));$("coordinate").textContent=`${coordinate(hover)}${occupant?` · ${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:" · empty"}`;draw();
+    if(drag&&drag.id===event.pointerId){
+      const clientX=event.clientX,clientY=event.clientY;
+      if(Math.hypot(clientX-drag.startX,clientY-drag.startY)>4)drag.moved=true;
+      if(drag.moved){camera.x-=(clientX-drag.x)/camera.scale;camera.y+=(clientY-drag.y)/camera.scale;}
+      drag.x=clientX;drag.y=clientY;hover=cell(x,y);
+    }
+    draw();
   });
   canvas.addEventListener("pointerup",event=>{
     if(!drag||drag.id!==event.pointerId)return;const moved=drag.moved;drag=null;
-    if(!moved&&model){const at=cell(...relative(event));model.inspect(at);render();message(model.pick==="piece"&&model.actorAt.has(key(at))?`Selected ${pieceLabel(model.actor)}.`:`Inspecting target ${coordinate(at)}.`);}
+    const point=relative(event,true);
+    if(!moved&&model){const at=cell(...point);model.inspect(at);render();message(model.pick==="piece"&&model.actorAt.has(key(at))?`Selected ${pieceLabel(model.actor)}.`:`Inspecting target ${coordinate(at)}.`);}
+    draw();
   });
   canvas.addEventListener("pointercancel",()=>{drag=null;});canvas.addEventListener("pointerleave",()=>{if(!drag){hover=null;draw();}});
   canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-Math.max(-100,Math.min(100,event.deltaY))*.003),...relative(event));},{passive:false});
@@ -214,7 +252,8 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     else if(event.key.toLowerCase()==="f"){event.preventDefault();fit();}
     else if(["n","p"].includes(event.key.toLowerCase())){event.preventDefault();cycle(event.key.toLowerCase()==="n"?1:-1);}
   });
-  win.addEventListener?.("resize",draw);
+  const viewportChanged=()=>{viewportRect=null;draw();};
+  win.addEventListener?.("resize",viewportChanged);win.addEventListener?.("scroll",viewportChanged,true);
   if(loadImages&&win.Image)for(const [piece,src] of Object.entries(pieceSources)){const img=new win.Image();img.onload=()=>{images.set(piece,img);draw();};img.src=src;}
   const ready=(async()=>{
     try {
@@ -226,7 +265,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     }catch(error){if(!destroyed)message(error.message);}
   })();
   return {ready,get model(){return model;},get camera(){return {...camera};},chooseComponent,draw,
-    destroy(){destroyed=true;generation++;client?.destroy();win.removeEventListener?.("resize",draw);}};
+    destroy(){destroyed=true;generation++;if(frame!==null)win.cancelAnimationFrame?.(frame);frame=null;client?.destroy();win.removeEventListener?.("resize",viewportChanged);win.removeEventListener?.("scroll",viewportChanged,true);}};
 }
 
 if(typeof document!=="undefined"&&document.getElementById("guardian-board"))setupWhiteGuardianReview();

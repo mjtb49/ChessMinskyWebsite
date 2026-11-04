@@ -41,7 +41,7 @@ function fixture(source,mirror=false){
       queen:same(move.from,n.queen)?move.to:same(move.to,n.queen)&&applied.move.captured?null:n.queen,
       continuation:move.release??n.continuation};
     assert.deepEqual(checkReleaseInvariants(next.board,options(next)).violations,[]);
-    assert.deepEqual(checkBlackComponentConfinement(next.board,{baseline:confinement,history:next.history,allowPendingPawnCapture:side==="B"}).violations,[]);
+    assert.deepEqual(checkBlackComponentConfinement(next.board,{baseline:confinement,history:next.history,allowPendingPawnCapture:side==="B",blackToMove:side==="W"}).violations,[]);
     return next;
   };
   let before={board:initial,queen:origin,history:[],continuation:null};

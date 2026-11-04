@@ -2,6 +2,7 @@ import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} 
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
@@ -157,16 +158,23 @@ function assertRecordedInvariant(check,witness,stage,label){
 
 for(const artifact of ["black-deviation-audit.json","black-deviation-deep-audit.json"])
 test(`every saved deviation witness in ${artifact} replays legally and current standard evidence preserves its strict invariants`,async t=>{
-  const report=JSON.parse(await readFile(new URL(`../dist/data/${artifact}`,import.meta.url)));
+  const report=decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${artifact}`,import.meta.url))));
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const strict=artifact==="black-deviation-audit.json"&&report.whitePolicyVersion===WHITE_CAPTURE_POLICY_VERSION&&report.invariants?.version===5,baselines=new Map();
+  const strict=artifact==="black-deviation-audit.json"&&report.whitePolicyVersion===WHITE_CAPTURE_POLICY_VERSION&&[6,7].includes(report.invariants?.version),baselines=new Map();
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
-  assert.ok((report.invariants?.version??0)<=5,"Future confinement evidence needs an explicitly updated replay checker");
-  if(strict){assert.equal(report.invariants?.version,5,"Current evidence must include the current confinement marker");
+  assert.ok((report.invariants?.version??0)<=7,"Future confinement evidence needs an explicitly updated replay checker");
+  if(strict){assert.ok([6,7].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
     for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
-    assert.ok(hasCurrentBlackComponentCriteria(report.invariants),"Current confinement metadata must declare the identity/source exemptions and pawn top/bottom rule");}
+    const current=currentBlackComponentCriteriaMetadata();
+    if(report.invariants.version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
+      criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"});
+    const historicalPartition=report.invariants.version===7&&report.invariants.interiors?.partitionVersion===1;
+    if(historicalPartition)assert.deepEqual(report.invariants.interiors,{...current.interiors,partitionVersion:1},
+      "Historical v7 partition-1 evidence keeps its recorded geometry and turn-aware targets");
+    assert.ok(hasCurrentBlackComponentCriteria(report.invariants.version===6||historicalPartition?{...report.invariants,version:current.version,interiors:current.interiors}:report.invariants),
+      "Strict confinement metadata must declare the identity/source exemptions and pawn top/bottom rule");}
   let replayed=0,strictPlies=0,strictFailures=0,rejectedCandidates=0;
   for(const component of report.templates)for(const witness of component.cases) {
     const context=witness.contextId?component.contexts?.find(context=>context.id===witness.contextId):null;
@@ -183,7 +191,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     const strictBoard=strict?new Map(base):null,strictHistory=[];let invariantOptions=null,confinementBaseline=null,foundInvariantFailure=false;
     const fullCheck=({afterWhite=false,setup=false}={})=>{
       const original=checkReleaseInvariants(strictBoard,{...invariantOptions,history:strictHistory,allowPendingKingCapture:!afterWhite});
-      const confined=checkBlackComponentConfinement(strictBoard,{baseline:confinementBaseline,history:strictHistory,allowPendingPawnCapture:!afterWhite});
+      const confined=checkBlackComponentConfinement(strictBoard,{baseline:confinementBaseline,history:strictHistory,allowPendingPawnCapture:!afterWhite,blackToMove:report.invariants.version===6||afterWhite});
       const violations=[...original.violations,...confined.violations.filter(v=>!setup||!v.requiresAdjoiningGeometry)];
       return {ok:violations.length===0,violations};
     };
@@ -210,6 +218,16 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
         if(strict){strictHistory.push(move);const after=fullCheck({afterWhite:true});
           if(!after.ok){assertRecordedInvariant(after,witness,"white-response-invariants",label);
             assert.equal(ply,witness.witness.length-1,`${label}: a failed mandatory recapture cannot be carried into another turn`);
+            foundInvariantFailure=true;strictFailures++;}}
+        continue;
+      }
+      if(move.pass||move.kind==="pass") {
+        assert.equal(move.side,"B",label);assert.equal(move.pass,true,label);assert.equal(move.kind,"pass",label);
+        for(const field of ["from","to","captured"])assert.ok(!move[field],`${label}: an abstract pass cannot change the board`);
+        game.turn="W";
+        if(strict){strictHistory.push(move);strictPlies++;const after=fullCheck();
+          if(!after.ok){assertRecordedInvariant(after,witness,"black-response-invariants",label);
+            assert.equal(ply,witness.witness.length-1,`${label}: no abstract turn may hide an invariant failure`);
             foundInvariantFailure=true;strictFailures++;}}
         continue;
       }
@@ -284,7 +302,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
 });
 
 test("saved standard outcome totals count every probe and invalid setup independently of retained examples",async()=>{
-  const report=JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url)));
+  const report=decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url))));
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Saved count accounting remains checkable while prior-policy evidence awaits refresh");
   const sum=counts=>Object.values(counts??{}).reduce((total,count)=>total+count,0),totals={};
   let blackMoves=0,setupFailures=0;

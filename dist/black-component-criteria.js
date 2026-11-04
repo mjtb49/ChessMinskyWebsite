@@ -1,6 +1,6 @@
 // Shared current audit criteria. Exemptions belong to original actors and
 // original component sources, never whichever piece occupies a square later.
-export const BLACK_COMPONENT_INVARIANTS_VERSION=5;
+export const BLACK_COMPONENT_INVARIANTS_VERSION=7;
 export const BLUE_ENTRANCE_EXEMPT_ACTORS=Object.freeze([
   Object.freeze({source:"transitions/crossing.txt",piece:"rooksB",localOrigin:Object.freeze([22,23])}),
   Object.freeze({source:"transitions/bishop_lock.txt",piece:"bishopsB",localOrigin:Object.freeze([5,9])}),
@@ -22,11 +22,13 @@ export function currentBlackComponentCriteriaMetadata(){
       exemptPawnSources:[...BLUE_ENTRANCE_EXEMPT_PAWN_SOURCES],
       exemptOriginalArrivals:BLUE_ENTRANCE_EXEMPT_ARRIVALS.map(actor=>({...actor,localOrigin:[...actor.localOrigin],localDestination:[...actor.localDestination]})),
       exemptPawnSquares:BLUE_ENTRANCE_EXEMPT_PAWN_SQUARES.map(rule=>({...rule,localDestination:[...rule.localDestination]}))},
-    componentEdges:{criterion:"actual-move-onto-or-beyond-original-edge",registerQueens:"exempt",pawnEdges:"top-and-bottom-only",nonPawnEdges:"all"}};
+    componentEdges:{criterion:"actual-move-onto-or-beyond-original-edge",registerQueens:"exempt",pawnEdges:"top-and-bottom-only",nonPawnEdges:"all"},
+    interiors:{partitionVersion:2,criterion:"black-turn-legal-target-in-another-original-interior-forbidden",
+      actualCrossing:"forbidden-after-every-ply",actualOccupancy:"forbidden-after-every-ply",ownership:"original-actor",registerQueens:"exempt"}};
 }
 
 export function hasCurrentBlackComponentCriteria(rules){
-  const blue=rules?.blueEntrances,edges=rules?.componentEdges;
+  const blue=rules?.blueEntrances,edges=rules?.componentEdges,interiors=rules?.interiors;
   return rules?.version===BLACK_COMPONENT_INVARIANTS_VERSION
     &&blue?.nonPawns==="actual-arrival-forbidden"&&blue.pawns==="immediate-white-capture"&&blue.registerQueens==="exempt"
     &&Array.isArray(blue.exemptOriginalActors)&&blue.exemptOriginalActors.length===BLUE_ENTRANCE_EXEMPT_ACTORS.length
@@ -41,5 +43,8 @@ export function hasCurrentBlackComponentCriteria(rules){
     &&BLUE_ENTRANCE_EXEMPT_PAWN_SQUARES.every(expected=>blue.exemptPawnSquares.some(actual=>actual?.source===expected.source
       &&Array.isArray(actual.localDestination)&&actual.localDestination.length===2&&actual.localDestination.every((n,i)=>n===expected.localDestination[i])))
     &&edges?.criterion==="actual-move-onto-or-beyond-original-edge"&&edges.registerQueens==="exempt"
-    &&edges.pawnEdges==="top-and-bottom-only"&&edges.nonPawnEdges==="all";
+    &&edges.pawnEdges==="top-and-bottom-only"&&edges.nonPawnEdges==="all"
+    &&interiors?.partitionVersion===2&&interiors.criterion==="black-turn-legal-target-in-another-original-interior-forbidden"
+    &&interiors.actualCrossing==="forbidden-after-every-ply"&&interiors.actualOccupancy==="forbidden-after-every-ply"
+    &&interiors.ownership==="original-actor"&&interiors.registerQueens==="exempt";
 }

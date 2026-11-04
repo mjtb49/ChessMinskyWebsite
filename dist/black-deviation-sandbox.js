@@ -1,7 +1,8 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
 import {pieceSources} from "./cburnett-pieces.js";
 import {chooseWhiteQueenRelease} from "./white-queen-release.js";
-import {releaseSafetyObstacle,setupInventoryExplanation} from "./deviation-diagnostics.js";
+import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
+import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
@@ -31,6 +32,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   let inventory=[],session=null,metadata=null,selected=null,activeQueen=null,busy=true,request=0,disposed=false,drag=null,timer=null,replaying=false;
   let pageBusy=false,pageRequest=0,pageData=null,pageOffset=0;
   let camera={x:0,y:0,scale:24},width=800,height=600;const images=new Map();
+  let renderFrame=null,viewport={left:0,top:0},hover=null,boardPieces=null,drawnRegions=null,regionLayers=[];
   const say=(text,error=false)=>{$("sandbox-status").textContent=text;$("sandbox-status").dataset.error=String(error);};
   function stopReplay(){clearTimeout(timer);timer=null;replaying=false;$("sandbox-replay").textContent="Replay turns";}
   function options(node,items,value) {
@@ -79,7 +81,11 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         for(const evidence of (result.cases??[]).slice(0,3)){
           item.append(make("p",`${evidence.status}: ${evidence.reason}`));
           if(evidence.witness?.length){const detail=make("details"),moves=make("ol");detail.append(make("summary","Observed move sequence"));
-            for(const move of evidence.witness)if(move.from&&move.to)moves.append(make("li",`${move.side==="B"?"Black":"White"}: ${moveText(move)}`));detail.append(moves);item.append(detail);}
+            for(const move of evidence.witness){
+              if(move.pass&&move.side==="B")moves.append(make("li","Black: abstract pass (a move elsewhere; local board unchanged)."));
+              else if(move.kind==="wait")moves.append(make("li","White: abstract wait (local board unchanged)."));
+              else if(move.from&&move.to)moves.append(make("li",`${move.side==="B"?"Black":"White"}: ${moveText(move)}`));
+            }detail.append(moves);item.append(detail);}
         }return item;
       }));refresh();
     } catch(error){if(ticket!==pageRequest||disposed)return;pageBusy=false;$("sandbox-config-status").textContent=`Configuration check failed: ${error.message}`;refresh();}
@@ -89,6 +95,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   function focus(at) {if(at){camera.x=at[0]+.5;camera.y=at[1]+.5;camera.scale=Math.max(18,Math.min(40,camera.scale));draw();}}
   function fit() {
     if(!session)return;
+    const rect=canvas.getBoundingClientRect();width=Math.max(1,rect.width||800);height=Math.max(1,rect.height||600);
     const b={...session.bounds};for(const at of session.board.keys()){const [x,y]=point(at);b.minX=Math.min(b.minX,x);b.maxX=Math.max(b.maxX,x);b.minY=Math.min(b.minY,y);b.maxY=Math.max(b.maxY,y);}
     camera={x:(b.minX+b.maxX+1)/2,y:(b.minY+b.maxY+1)/2,scale:Math.max(.05,Math.min(40,width/(b.maxX-b.minX+7),height/(b.maxY-b.minY+7)))};draw();
   }
@@ -99,24 +106,35 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   }
   function draw() {
     if(!ctx || disposed)return;
-    const rect=canvas.getBoundingClientRect();width=Math.max(1,rect.width||800);height=Math.max(1,rect.height||600);
+    if(!win.requestAnimationFrame){paint();return;}
+    if(renderFrame!==null)return;
+    renderFrame=win.requestAnimationFrame(()=>{renderFrame=null;if(!disposed)paint();});
+  }
+  function paint() {
+    const rect=canvas.getBoundingClientRect();viewport=rect;width=Math.max(1,rect.width||800);height=Math.max(1,rect.height||600);
     const ratio=Math.min(win.devicePixelRatio??1,2);
     if(canvas.width!==Math.round(width*ratio) || canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.fillStyle="#25221e";ctx.fillRect(0,0,width,height);
+    if(hover) {
+      const at=coordinate(hover.x-(rect.left??0),hover.y-(rect.top??0)),piece=session?.board.get(key(at));
+      const area=interiorAreaLabelAt(metadata?.regions,at);
+      $("sandbox-coordinate").textContent=`Local square (${at})${area?` · ${area}`:""}${piece?` · ${piece.endsWith("B")?"Black":"White"} ${pieceName(piece)}`:""}${session?.stationaryPawns.has(key(at))?" · stationary; never captures":""}`;
+    }
     $("sandbox-stationary-legend").hidden=!session?.stationaryPawns.size;
     if(!session){ctx.fillStyle="#d5cbb9";ctx.font="15px sans-serif";ctx.fillText(busy?"Preparing local component…":"Choose a component to begin.",24,42);return;}
     const stationary=session.stationaryPawns;
     const bottom=coordinate(0,height),top=coordinate(width,0),scale=camera.scale;
     const cell=(at,color)=>{const [x,y]=screen(at);if(x+scale<0 || y+scale<0 || x>width || y>height)return;ctx.fillStyle=color;ctx.fillRect(x,y,scale+.3,scale+.3);};
-    if(scale>=4)for(let x=bottom[0];x<=top[0];x++)for(let y=bottom[1];y<=top[1];y++)cell([x,y],(x+y)%2?"#aa825c":"#ead7b4");
+    if(scale>=4&&!paintCheckerboard(doc,ctx,{width,height,scale,origin:screen([0,0]),light:"#ead7b4",dark:"#aa825c"}))for(let x=bottom[0];x<=top[0];x++)for(let y=bottom[1];y<=top[1];y++)cell([x,y],(x+y)%2?"#aa825c":"#ead7b4");
     if($("sandbox-regions").checked && metadata?.regions) {
       const regions=metadata.regions;
-      for(const [name,color] of [["interior","#e9784066"],["corridors","#3998e966"],["transit","#3bb98566"],["uncertain","#a27dd344"]]) {
-        if(regions.runs?.[name])for(const [y,minX,maxX] of regions.runs[name]) {
-          if(y<bottom[1] || y>top[1])continue;
-          const left=Math.max(minX,bottom[0]),right=Math.min(maxX,top[0]);if(left>right)continue;
-          const [x,sy]=screen([left,y]);ctx.fillStyle=color;ctx.fillRect(x,sy,(right-left+1)*scale,scale);
-        } else for(const at of regions[name]??[])cell(Array.isArray(at)?at:point(at),color);
+      if(drawnRegions!==regions){drawnRegions=regions;regionLayers=[...interiorAreaLayers(regions,"66"),...[
+        ["corridors","#3998e966"],["transit","#3bb98566"],["uncertain","#a27dd344"]
+      ].map(([name,color])=>({color,runs:regions.runs?.[name],squares:regions[name]}))];}
+      const bounds={minX:bottom[0],minY:bottom[1],maxX:top[0],maxY:top[1]};
+      for(const layer of regionLayers) {
+        ctx.fillStyle=layer.color;
+        forEachVisibleRegionRun(layer,bounds,(y,left,right)=>{const [x,sy]=screen([left,y]);ctx.fillRect(x,sy,(right-left+1)*scale,scale);});
       }
       for(const {x,y,direction} of regions.entryRays??[])if(x>=bottom[0] && x<=top[0]) {
         const lo=direction>0?Math.max(bottom[1],y):bottom[1],hi=direction>0?top[1]:Math.min(top[1],y);
@@ -138,8 +156,9 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
       }
     }
     if(drag?.kind==="piece"&&drag.moved&&drag.to)cell(drag.to,"#5eafd699");
-    for(const [at,piece] of session.board) {
-      const [x,y]=screen(point(at));if(x+scale<0 || y+scale<0 || x>width || y>height)continue;
+    boardPieces??=[...session.board].map(([at,piece])=>[at,point(at),piece]);
+    for(const [at,coords,piece] of boardPieces) {
+      const [x,y]=screen(coords);if(x+scale<0 || y+scale<0 || x>width || y>height)continue;
       if(stationary.has(at)){ctx.fillStyle="#f478b655";ctx.fillRect(x,y,scale,scale);}
       const image=images.get(piece);
       if(image?.complete && image.naturalWidth)ctx.drawImage(image,x,y,scale,scale);
@@ -153,6 +172,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     }
   }
   function refresh() {
+    boardPieces=null;
     const ready=Boolean(session)&&!busy;
     $("sandbox-component").disabled=!inventory.length;$("sandbox-arrangement").disabled=!inventory.length;
     $("sandbox-undo").disabled=!ready || !session.canUndo;$("sandbox-redo").disabled=!ready || !session.canRedo;
@@ -174,6 +194,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-setup").disabled=!ready || !session.queens.some(queen=>!queen.resident);
     $("sandbox-setup-form").hidden=!$("sandbox-setup").checked;
     $("sandbox-legend").hidden=!$("sandbox-regions").checked || !metadata?.regions;
+    renderRegionLegend(doc,$("sandbox-legend"),[...interiorAreaLayers(metadata?.regions),
+      {label:"Entrance rays / squares",color:"#3998e9"},{label:"Allowed transit",color:"#3bb985"}]);
     $("sandbox-turn").textContent=busy?"Preparing experiment":session?.setupFailure?"Invalid setup":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:session?.releaseComplete?"Queen endpoint":session?.releaseStopped?"White stopped":$("sandbox-setup").checked?"Exterior setup":"Black to move";
     if(!session){draw();return;}
     const release=session.releaseStatus;
@@ -183,8 +205,9 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         "State queen probing is active. During a release, the planner checks undefended gate bishops and safe newly freed wall-queen moves before further non-queen captures. Queen captures and captures of Black’s king keep priority.":
       $("sandbox-state-queen").checked?"Choose an empty interior square or a recorded local stop, then restart with the queen there.":"State queen probing is off. White uses the existing local capture policy.";
     $("sandbox-release-line").replaceChildren(...(release?.sequence??[]).map((move,index)=>make("li",`${index<(release.cursor??0)?"Played":"Planned"}: ${moveText(move)}`)));
-    const diagnostics=release?.analysis?.violations??[];
-    $("sandbox-rule-diagnostics").replaceChildren(...diagnostics.map(violation=>make("li",releaseSafetyObstacle(violation))));
+    const guardianDiagnostic=guardianRejectionDiagnostic(release,moveText);
+    const diagnostics=guardianDiagnostic?[guardianDiagnostic.note,...guardianDiagnostic.obstacles]:(release?.analysis?.violations??[]).map(releaseSafetyObstacle);
+    $("sandbox-rule-diagnostics").replaceChildren(...diagnostics.map(text=>make("li",text)));
     $("sandbox-rule-diagnostics").hidden=!diagnostics.length;
     $("sandbox-relocation").hidden=!session.queens.length;
     $("sandbox-relocation").textContent=session.relocationUnlocked
@@ -313,39 +336,40 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     camera.scale=Math.min(90,Math.max(.05,camera.scale*factor));camera.x=world[0]-(px-width/2)/camera.scale;camera.y=world[1]+(py-height/2)/camera.scale;draw();
   };
   $("sandbox-zoom-in").onclick=()=>zoom(1.3);$("sandbox-zoom-out").onclick=()=>zoom(1/1.3);
-  canvas.addEventListener("wheel",event=>{event.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-event.deltaY*.001),event.clientX-r.left,event.clientY-r.top);},{passive:false});
+  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001),event.clientX-viewport.left,event.clientY-viewport.top);},{passive:false});
   canvas.addEventListener("pointerdown",event=>{
-    stopReplay();const r=canvas.getBoundingClientRect(),at=coordinate(event.clientX-r.left,event.clientY-r.top);
+    stopReplay();viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
+    const at=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
     const piece=!busy&&!$("sandbox-setup").checked&&session?.board.get(key(at))?.endsWith("B");
     drag={x:event.clientX,y:event.clientY,camera:{...camera},moved:false,kind:piece?"piece":"pan",from:at};
     canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove",event=>{
-    const r=canvas.getBoundingClientRect(),at=coordinate(event.clientX-r.left,event.clientY-r.top);
+    const at=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
     if(drag && (drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4)) {
       drag.moved=true;
       if(drag.kind==="piece"){selected=drag.from;selectedFields(selected);drag.to=at;}
       else {camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
-      draw();
     }
-    const hover=coordinate(event.clientX-r.left,event.clientY-r.top),piece=session?.board.get(key(hover));
-    $("sandbox-coordinate").textContent=`Local square (${hover})${piece?` · ${piece.endsWith("B")?"Black":"White"} ${pieceName(piece)}`:""}${session?.stationaryPawns.has(key(hover))?" · stationary; never captures":""}`;
+    hover={x:event.clientX,y:event.clientY};draw();
   });
   canvas.addEventListener("pointerup",event=>{
     const completed=drag;drag=null;if(!completed)return;
-    const r=canvas.getBoundingClientRect(),to=coordinate(event.clientX-r.left,event.clientY-r.top);
+    viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
+    const to=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
     if(completed.kind==="piece"&&completed.moved)play(completed.from,to);
     else if(!completed.moved)click(to);
   });
   canvas.addEventListener("pointercancel",()=>{drag=null;});
   canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){selected=null;refresh();}});
   win.addEventListener?.("resize",draw);
+  win.addEventListener?.("scroll",draw,{passive:true});
   if(loadImages && win.Image)for(const [piece,src] of Object.entries(pieceSources)){const image=new win.Image();image.onload=draw;images.set(piece,image);image.src=src;}
   const ready=(async()=>{try{inventory=(await loadInventory()).filter(item=>item.arrangements?.length);if(disposed)return;options($("sandbox-component"),inventory.map(item=>[item.source.replace(/\.txt$/,""),item.source]));await componentChanged();}
     catch(error){if(!disposed){busy=false;say(`Sandbox unavailable: ${error.message}`,true);refresh();}}})();
   draw();
   return {ready,play,click,seek,fit,get session(){return session;},get busy(){return busy;},
-    destroy(){disposed=true;request++;pageRequest++;stopReplay();client?.destroy();pageClient?.destroy();releaseClient?.destroy();win.removeEventListener?.("resize",draw);}};
+    destroy(){disposed=true;request++;pageRequest++;stopReplay();if(renderFrame!==null)win.cancelAnimationFrame?.(renderFrame);renderFrame=null;client?.destroy();pageClient?.destroy();releaseClient?.destroy();win.removeEventListener?.("resize",draw);win.removeEventListener?.("scroll",draw);}};
 }
 
 if(typeof document!=="undefined" && document.getElementById("sandbox-board"))setupBlackDeviationSandbox();

@@ -18,13 +18,14 @@ canonical priority order and the distinction between live and finite checks.
 | Assembled machine | Original outside clock pawn from the position manifest | Excluded from automatic guardian replies. |
 | HALT | Original Black king `(25,19)` | May move between `(25,19)` and `(25,18)`. Any move elsewhere requires White to capture that king on the very next move. A White wait or another reply fails this condition. |
 | HALT | Original Black rook `(25,20)` | May actually move only between `(25,20)` and `(25,19)`. Other available moves alone are allowed; any actual departure fails, even if the rook later returns or is captured. |
-| HALT | State queen on `(24,16)` after the entrance-pawn capture | If no king capture is available, the authored quiet approach is `(24,16)` to `(25,15)`, followed by explicit king-capture play. |
+| HALT | Tracked state queen on `(24,16)` after the entrance-pawn capture | If no king capture is available, use the authored approach to `(25,15)`. A capture by an existing eligible guardian comes first only when it removes every register-queen attack on that proposed approach; otherwise retain the quiet fallback. See the [exact response order](white-guardian-roles.md#response-order). |
 | Crossing (`transitions/crossing.txt`) | Original Black rook `(22,23)` | Exempt from the finite audit/sandbox blue-entry prohibition. Original component-edge restrictions still apply. |
 | Bishop Lock (`transitions/bishop_lock.txt`) | Original Black bishop `(5,9)` | Exempt from the finite audit/sandbox blue-entry prohibition. Original component-edge restrictions still apply. |
 | Pipe-L and Pipe-R, each with or without leaks | Every original Black pawn belonging to that pipe component | Blue entry does not require an immediate White capture. Actual arrival onto/beyond the original top/bottom edge still fails; lateral edges are allowed. |
 | BLACK Input (`state_blocks/black_input_gate.txt`) | Original Black pawn `(35,80)` while on `(35,79)` | Blue-exempt at this destination only by original identity. No special capture priority is imposed on `(35,79)`. A replacement pawn does not inherit this identity exemption. |
 | BLACK Input | Any original pawn belonging to this component while on `(35,78)` | Blue-exempt on this square, including a different BLACK-input pawn recapturing onto it. Top/bottom boundary restrictions remain. The exemption does not extend to `(35,77)` or pawns owned by another component. |
 | BLACK Input | Target `(35,78)` occupied by any Black pawn | White takes an available eligible guardian capture with authored priority before continuing the release or taking an optional queen endpoint. King captures retain priority. This capture rule is separate from the geometric blue exemption. |
+| BLACK Input | State queen `(27,48)`, Black register queen `(31,44)`, offered original White pawn `(30,43)` capture | Before a release is active, prefer state queen `(27,48)` ? `(31,44)` only when this is the supplied next authored move and passes all existing release safety checks. Otherwise keep the prescribed pawn capture. This avoids placing the pawn on the next state-queen route square. |
 | Every component | Other local Black pawns | Actual blue entry requires White's very next move to capture that pawn. Boundary failure applies only to actual top/bottom arrival, not lateral arrival. |
 
 The entrance target `(13,24)` is distinct from the stationary pawn `(23,12)`.
@@ -50,6 +51,16 @@ The HALT identity and motion checks are in
 [release-invariants.js](../dist/release-invariants.js) and
 [white-world-invariants.js](../dist/white-world-invariants.js).
 
+The BLACK-input route-square preference is shared by the queen-release audit,
+live continuation and sandbox. It is restricted to the exact source, tracked
+state queen, target and original pawn offer above; translations add the component
+offset. It does not change ordinary guardian ranking, active-release priority,
+king captures, or the mandatory `(35,78)` pawn capture. The chosen state-queen
+move is an authored continuation, not a released-queen endpoint or a proof of
+complete local release. In the retained obstructed line, the following bishop
+move `(15,46)` to `(17,48)` then permits the state queen to continue from `(31,44)`
+to `(31,33)`. Other unresolved input and adjoining-component obligations remain.
+
 ## Named release routes
 
 These are candidate state-queen routes, in destination order. Each move must
@@ -64,6 +75,7 @@ first non-state queen has already moved.
 | JZ, side JA | Critical pawn `(26,51)` → side-file turn `(26,61)` → blockade `(27,61)`. |
 | JZ, side JB | Critical pawn `(76,51)` → side-file turn `(76,61)` → blockade `(75,61)`. |
 | BLACK Input | Pawn `(35,80)` → quiet sidestep `(37,80)` → blockade `(36,80)`. If the input queen remains on `(35,48)`, capture it first and follow the same route. |
+| Right diagonal turn and merger (`transitions/diagonal_turn_r.txt`, `transitions/diagonal_merger_r.txt`) | When the existing candidate offers the quiet state-queen sidestep `(24,10)` → `(22,12)`, prefer `(26,12)` if that move and the complete remaining White suffix pass every existing release and clearance-defense check. Otherwise keep the existing response. |
 
 For JZ, an absent critical pawn makes the first move quiet. A state queen
 already on one of the route squares uses its remaining suffix. Other occupants

@@ -25,7 +25,10 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
+| [Larger standard followups](black-deviation-followups.md) | Explicit non-pipe deeper attempts, remaining limits and retained HALT failures after queen release under the earlier and corrected policies. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuation evidence through the first non-state queen move. |
+| [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
+| [Deeper release followup inventory](../dist/data/white-queen-release-deeper-followup.json) | Completed deeper attempts, partial fresh JZ evidence, remaining frontiers and original runtime provenance. The full release baseline predates the latest JZ repairs. |
 | [Lazy generation](lazy-generation.md) | Current generation and sparse-board architecture, performance scope and remaining construction limits. |
 
 Coordinates in component documentation are template-local `(x,y)`, unless stated
@@ -45,7 +48,7 @@ hypothetical review placements.
 | `dist/component-lines.js`, `dist/inc-line.js`, `dist/instruction-lines.js`, `dist/machine-line.js` | Authored local moves, instruction traversals and assembly into machine playback. |
 | `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
 | `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
-| `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/release-*.js` | Finite setups, original component ownership, arrival exceptions, search queues, exact transpositions, completion certificates, review pages and sandbox. |
+| `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
 | `tools/` | Browser-data generation, audit collection/rendering, diagnostics and the local server. |
 | `test/` | Implementation regressions, generator references and finite integration fixtures. |
 
@@ -74,13 +77,21 @@ evidence. Changes to geometry, policy or search semantics can invalidate saved
 evidence; a successful test run does not refresh an audit report automatically.
 Audit checkpoints require matching geometry, runtime and options.
 
+Full audit output belongs in ignored `audit-results/` or `.tmp/`. Collectors
+archive full results locally and publish compact summaries and representative
+GUI examples. Exact totals and unresolved inventories remain available upstream;
+the smaller example lists do not represent complete search logs. Install the
+versioned commit hook with `npm run hooks:install`, then run `npm run check:size`
+before committing or pushing. See [audit storage](audit-storage.md) for limits,
+publication provenance and reproduction details.
+
 ## Validation and evidence
 
 Run checks relevant to the changed behavior, then the full implementation suite
 when the change spans shared policy or board logic:
 
 ```powershell
-npm test -- --test-concurrency=2
+node --test --test-concurrency=2
 npm run verify
 ```
 
@@ -89,9 +100,11 @@ npm run verify
 | Generator compatibility | `npm run verify`; `npm run verify:full` for the larger count checks | Saved Python-reference hashes, dimensions and piece counts. |
 | Sparse board and playback | `test/position-store.js`, `test/machine-line.js`, `test/abstract-machine.js` | Legal/sparse moves, instruction branches, inputs, clock behavior and Undo. |
 | White deviations / Black replies | `test/machine-strategy.js`, `test/gate-wait-priority.js`, `test/redesign-register-defense.js`, `test/pawn-chain-review.js` | Dispatch order, approved certificates, defenses, locks, waiting and bounded pawn containment. |
-| Black deviations / White replies | `test/white-strategy.js`, `test/white-guardian-exceptions.js`, `test/white-continuation.js`, `test/guardian-clearance-shortcut.js`, `test/transition-exit-bishop-recapture.js` | Capture priorities, original actor identity, authored exceptions and actual release continuations. |
+| Black deviations / White replies | `test/white-strategy.js`, `test/white-guardian-exceptions.js`, `test/white-continuation.js`, `test/guardian-clearance-shortcut.js`, `test/transition-exit-bishop-recapture.js`, `test/jz-dual-fork-recovery.js`, `test/jz-guardian-endpoint-priority.js` | Capture priorities, original actor identity, authored exceptions and actual release continuations. |
 | Finite confinement | `test/release-invariants.js`, `test/gate-bishop-entrance.js`, `test/black-component-boundary.js`, `test/black-component-exemptions.js`, `test/white-queen-interior-confinement.js` | Original immobility, actual blue/edge arrivals, identity and destination exceptions, pawn recapture timing and setup classification. |
+| Interior partition | `test/black-interior-partition.js`, `test/interior-confinement-audit.js` | Disjoint complete areas, authored gate ownership, all supplied setup checks and legal cross-area destinations before reply filtering. |
 | Search correctness | `test/release-search-queue.js`, `test/release-proof-graph.js`, `test/release-tail-equivalence.js`, `test/release-horizon.js` | Queue order, complete legal-reply obligations, bounded tail equivalence and transposition depth allowance. |
+| Interior projections and abstract Black turns | `test/interior-analysis.js`, `test/interior-release-analysis.js` | Fixed actor ownership through moves/captures, included register queens and explicit no-board-change passes; a projected result is not an all-interleavings proof. |
 | Standard finite audit | `npm run audit:black`; `npm run audit:black:check` | Standard-budget component/queen probes and their bounded continuations. |
 | Queen-release audit | `npm run audit:release`; `npm run audit:release:check` | Finite local release phases, including JZ with both critical pawns present or both absent. |
 | Assembled fixtures | `npm run audit:assembled`; `npm run audit:boundaries`; `npm run audit:boundaries:check` | Explicit joins, ports and tested machine-boundary fixtures. |
@@ -163,12 +176,54 @@ concrete counterexample are different outcomes. A failure witness refutes an
 all-replies claim without examining every remaining branch.
 
 Exact transpositions and completed continuation certificates reduce repeated
-work. Disjoint-looking remote bishop pockets have not been proved independent:
-guardian captures can change their walls and release additional pawns. The
-current reproducible JZ diagnostics are
+work. Interior subdivision was tested first on the two local gates of
+`gate_bottom_to_top` and then applied throughout the component inventory.
+Each local gate bishop has its own area except JZ's shared dual gate.
+BLACK Input further separates its former Interior 4 at `y=67/68`, retaining
+the lower area's color and assigning the upper chamber color 7. The full
+two-gate Transition Exit variants split at the central blue `x=22` entrance.
+Review overlays distinguish these areas. Both clock placements also color the
+right bishop's complete enclosed chamber as Interior 3, including squares beyond
+the state-queen route mask; this is a Black confinement domain, not a claim of
+White reachability. The criterion checks every actual cross-area arrival after
+each ply and every legal cross-area target whenever Black moves next, including
+Black-to-move setups. It runs on the full board, including actors omitted from
+an individual projected reply inventory.
+
+Review canvases reuse a world-aligned checkerboard tile, draw only visible
+compressed pocket rows, and retain legend nodes while panning. The Black review,
+sandbox and guardian inspector combine pointer and wheel events into one draw
+per animation frame; camera changes reuse parsed piece coordinates and do not
+recompute audit or guardian coverage. The White reviewer also batches drawing
+and omits the fine checkerboard below four pixels per square. GUI regressions
+cover clipping, stable colors, frame coalescing and cache refresh after play.
+In a 1200×800 mock-canvas benchmark of the Black review and sandbox, a burst
+of 100 pan and 100 wheel events fell from 200 paints and 300 layout reads to
+one paint and one layout read. The guardian inspector's full gesture test
+includes pointerdown and pointerup: those two commit events refresh layout,
+while the 200 motion events and their single paint share those measurements.
+The cached canvas origin expires after each frame and on resize or nested
+scroll, so moving the container does not leave stale pointer coordinates.
+JZ's drawing calls fell from 3,544,035 to 4,070; INC top's fell from 8,633,523 to
+5,111. These are deterministic drawing-operation counts, not measured browser
+frame rates; a usable browser surface was unavailable for visual timing checks.
+Loading a large saved report still requires parsing its JSON, but pan and zoom
+operate on the selected fixture without rescanning other report cases.
+
+Production audit entry points enable separate interior projections and abstract
+Black passes; low-level audit functions retain opt-in options for controlled
+comparisons. Each projection retains register queens and unassigned actors.
+Black actors assigned to other interiors cannot initiate moves in that
+projection; White still acts on the full board and may capture or alter those
+pieces. Such projections do not establish
+that arbitrary interleavings of guardian-induced wall changes commute. Saved
+reports identify their criteria and search options; earlier reports retain
+historical labels until refreshed under the current rules.
+The current reproducible JZ diagnostics are
 `node tools/analyze-jz-release-pockets.js` and
 `node tools/analyze-jz-guardian-clearance.js`; they state their finite scope and
-write optional results under `.tmp/`. They do not replace full phase coverage.
+write optional results under `.tmp/`. They do not replace full phase coverage
+or prove that JZ's interior analyses can be combined under arbitrary joint play.
 
 The live Black opponent remains incomplete for arbitrary White deviations,
 especially unreviewed non-pawn releases, unavailable remote resources and

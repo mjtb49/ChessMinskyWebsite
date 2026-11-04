@@ -2,6 +2,7 @@ import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} 
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blackDeviationMarkdown} from "../tools/render-black-deviation-report.js";
+import {prepareAuditPublication} from "../tools/compact-audit-publication.js";
 
 const rules=()=>({...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,
   transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}});
@@ -26,7 +27,7 @@ function fixture(){
 test("current report separates probes, setup failures, representatives and one component table",()=>{
   const {report,assembled}=fixture(),markdown=blackDeviationMarkdown(report,assembled);
   assert.match(markdown,/Tested components \/ arrangements \| 1 \/ 4/);
-  assert.match(markdown,/Black-move probes \| 1,234/);
+  assert.match(markdown,/Black-turn probes \(piece moves and abstract passes\) \| 1,234/);
   assert.match(markdown,/Continuation probes \| 101/);
   assert.match(markdown,/Retained representative records \| 3/);
   assert.match(markdown,/White replies \/ authored quiet replies \| 111 \/ 2/);
@@ -47,6 +48,15 @@ test("all-probe accounting checks component totals and the global total",()=>{
   report.templates[0].coverage.outcomesByKind["queen-entry-continues"]--;
   report.summary.blackMoves++;
   assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in the saved summary/);
+});
+
+test("compact report rendering restores shared fields and distinguishes original evidence hashes from sampled rows",()=>{
+  const report=prepareAuditPublication(fixture().report);
+  const before=structuredClone(report),markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/Black-turn probes \(piece moves and abstract passes\) \| 1,234/);
+  assert.match(markdown,/compact publication preserves exact recorded totals.*representative examples/);
+  assert.match(markdown,/source hashes identify the unsampled full evidence.*not the shortened published rows/);
+  assert.deepEqual(report,before);
 });
 
 test("missing, negative and fractional outcome counts cannot be published",()=>{
@@ -71,6 +81,14 @@ test("publication requires complete current standard rule metadata",()=>{
     r=>r.whitePolicyVersion=5,
     r=>delete r.invariants.blueEntrances,
     r=>r.invariants.version=4,
+    r=>r.invariants.version=5,
+    r=>r.invariants.version=6,
+    r=>delete r.invariants.interiors,
+    r=>r.invariants.interiors.partitionVersion=0,
+    r=>r.invariants.interiors.partitionVersion=1,
+    r=>delete r.invariants.interiors.actualCrossing,
+    r=>delete r.invariants.interiors.actualOccupancy,
+    r=>r.invariants.interiors.criterion="actual-arrival-forbidden",
     r=>r.invariants.blueEntrances.exemptOriginalActors.pop(),
     r=>r.invariants.blueEntrances.exemptPawnSources.pop(),
     r=>r.invariants.componentEdges.pawnEdges="all",
@@ -145,6 +163,26 @@ test("deployments and abstract waits remain assumptions, not fabricated played m
   assert.doesNotMatch(markdown,/\| Black queensB \(-3,2\) -> \(1,2\)/);
 });
 
+test("interior projections report abstract passes and hypothetical cross-area targets separately from played moves",()=>{
+  const {report}=fixture(),component=report.templates[0],record=component.cases[0];
+  report.options={...report.options,isolateInteriors:true,allowBlackPass:true};
+  report.summary.abstractBlackPasses=12;report.summary.originalArrangements=2;report.summary.interiorProjections=4;
+  record.interiorAreaId="source@0,0/interior-1";record.interiorScope={label:"Lower interior"};
+  record.kind="black-piece-can-reach-other-interior";
+  record.witness=[{side:"B",kind:"pass",pass:true,role:"abstract-black-pass"}];
+  record.analysis={violations:[{kind:record.kind,piece:"bishopsB",from:[3,3],to:[4,4],
+    fromArea:record.interiorAreaId,toArea:"source@0,0/interior-2",actualMovePlayed:false}]};
+  component.coverage.outcomesByKind={...component.coverage.outcomesByKind,"abstract-black-pass":12,"queen-entry-continues":1220};
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/Abstract Black passes \| 12/);
+  assert.match(markdown,/Original arrangements \/ interior projections \| 2 \/ 4/);
+  assert.match(markdown,/Abstract Black pass in witness; a move elsewhere leaves this board unchanged/);
+  assert.match(markdown,/Separate interior projection: Lower interior/);
+  assert.match(markdown,/destination source@0,0\/interior-2; available target, not played/);
+  assert.match(markdown,/\x60abstract-black-pass\x60 \| 12 \| Black spends a turn elsewhere/);
+  assert.doesNotMatch(markdown,/unknown square/);
+});
+
 test("retirement is separate from actual tests and cannot make zero pending a complete search",()=>{
   const {report}=fixture();Object.assign(report.summary,{counterexampleStops:2,retiredPositionsAfterCounterexample:80,knownRepliesAfterCounterexample:21,frontierRemaining:0});
   const markdown=blackDeviationMarkdown(report);
@@ -152,7 +190,7 @@ test("retirement is separate from actual tests and cannot make zero pending a co
   assert.match(markdown,/80 queued positions were retired without examination; 21 already enumerated Black replies remain untested/);
   assert.match(markdown,/Retired work is neither a pass nor a tested outcome/);
   assert.match(markdown,/zero pending count does not establish a complete search/);
-  assert.match(markdown,/Black-move probes \| 1,234/);
+  assert.match(markdown,/Black-turn probes \(piece moves and abstract passes\) \| 1,234/);
 });
 
 test("assembled diagnostics disclose scope and missing current confinement declarations",()=>{

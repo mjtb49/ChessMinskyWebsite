@@ -29,6 +29,35 @@ Use the overview's commands for checks relevant to the change. Keep the overview
 and affected documents current, including remaining limitations. Distinguish
 passing implementation tests and bounded search results from a complete proof.
 
+### Keep the repository lean
+
+Full audit results, exhaustive logs, search frontiers, checkpoints and runtime
+snapshots belong in ignored `audit-results/` or `.tmp/`, never in commits.
+Preserve existing full evidence locally before replacing a tracked report.
+Do not evade this policy with Git LFS, compression, base64 encoding or many
+small shards of the complete results. This applies to Git history as well as
+the final working tree: amend an unpublished oversized commit before pushing;
+do not add a later deletion that leaves its large blobs in the pushed history.
+
+Tracked reports must contain exact aggregate and per-component/pocket counts,
+limits, runtime provenance, unresolved inventories, and small representative
+replay examples across components, pockets and outcome types. Keep failure
+witnesses and distinguish historical policies, bounded searches, sampled
+examples and incomplete refreshes. The GUIs must work from this compact data
+in a fresh upstream checkout, without the ignored local files.
+
+Never remove construction templates, capture approvals, deviation policies,
+regression fixtures or mathematical caveats merely to save space. Document
+reproduction commands and the location/hash of any local full evidence in
+[audit storage](docs/audit-storage.md).
+
+Run `npm run hooks:install` once per checkout. Before every commit/push run
+`npm run check:size`; the versioned pre-commit hook checks the actual staged
+blobs. Audit JSON is limited to 3 MiB per file and 6 MiB in total; other blobs
+are limited to 5 MiB. Any essential-data exception must be an explicit path,
+size and rationale in `tools/repository-size-policy.json`. Do not increase
+limits or add exceptions for bulk audit output.
+
 ### Archived pipe-crossing audit
 
 **Do not rerun, resume, deepen or reproduce the extended pipe-crossing search

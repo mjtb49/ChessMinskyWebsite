@@ -3,7 +3,9 @@
 // state-queen stops. Metadata is bundled here so browser and CLI agree even when
 // exported templates omit flags. Queen reachability is geometric, not a claim
 // that a queen survives Black's replies or wins after capturing a guarded piece.
-export const BLACK_DEVIATION_REGION_VERSION=3;
+import {buildInteriorAreas} from "./black-interior-partition.js";
+export {interiorAreaAt} from "./black-interior-partition.js";
+export const BLACK_DEVIATION_REGION_VERSION=4;
 export const authoredDeviationGeometry=Object.fromEntries([
   ["state_caps/inc_state_top.txt",{"size":[220,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[154,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[154,0,0,-1,"pathExit"]],"seeds":[[110,40],[92,40],[66,14],[154,40],[136,40],[136,25],[150,25],[154,21],[22,25],[8,25],[8,40],[22,40]]}],
   ["state_caps/jzdec_state_top.txt",{"size":[352,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[286,0,0,1,"pathEntrance"],[198,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[286,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[198,0,0,-1,"pathExit"]],"seeds":[[198,40],[184,40],[184,25],[198,25],[286,25],[272,25],[272,40],[286,40],[110,40],[92,40],[66,14],[22,25],[8,25],[8,40],[22,40]]}],
@@ -116,6 +118,36 @@ export function regionRuns(squares) {
     if(row.length)runs.push([y,first,last]);
   }
   return runs;
+}
+
+// The clock's right bishop lives in a chamber disconnected from the state
+// queen route. Its exact quiet domain is already computed by the partition.
+// Include adjacent empty cells only inside finite orthogonally connected
+// chambers, treating every fixed piece and every blue corridor as a barrier.
+// A component touching the rectangle edge contributes only the actual bishop
+// domain, never an unbounded exterior flood or unrelated nearby wall squares.
+function clockBishopChamberSquares(template,board,bounds,corridors,areas){
+  const right=areas.find(area=>area.gateBishopGroups.some(group=>group.some(at=>key(at)==="30,18")));
+  if(!right)return new Set();
+  const vacant=new Map(board);
+  for(const at of right.gateBishopGroups.flat())if(vacant.get(key(at))==="bishopsB")vacant.delete(key(at));
+  const quiet=new Set((right.gateQuietRuns??[]).flatMap(([y,x1,x2])=>
+    Array.from({length:x2-x1+1},(_,i)=>`${x1+i},${y}`)).filter(at=>!corridors.has(at)));
+  const chamber=new Set(quiet),seen=new Set();
+  for(const start of quiet){
+    if(seen.has(start))continue;const queue=[start];seen.add(start);let open=false;
+    for(let cursor=0;cursor<queue.length;cursor++){
+      const [x,y]=point(queue[cursor]);
+      if(x===bounds.minX||x===bounds.maxX||y===bounds.minY||y===bounds.maxY)open=true;
+      for(const [dx,dy]of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const to=[x+dx,y+dy],at=key(to);
+        if(!inBounds(to,bounds)||corridors.has(at)||vacant.has(at)||seen.has(at))continue;
+        seen.add(at);queue.push(at);
+      }
+    }
+    if(!open)for(const at of queue)chamber.add(at);
+  }
+  return chamber;
 }
 
 /**
@@ -235,12 +267,19 @@ export function deviationRegions(template,queenStops=[]) {
     uncertainties.push("No authored state-queen route or pipe ports are available; unoccupied in-bounds squares are unclassified.");
     for(let y=0;y<template.height;y++)for(let x=0;x<template.width;x++)if(!whiteBlocked([x,y]))uncertain.add(`${x},${y}`);
   }
+  let interiorAreas=buildInteriorAreas(template,interior),blackChamberRuns;
+  if(/^transitions\/fifty_move_rule_gate(?:_start)?\.txt$/.test(source)){
+    const chamber=clockBishopChamberSquares(template,board,bounds,corridors,interiorAreas);
+    for(const at of chamber){interior.add(at);exterior.delete(at);uncertain.delete(at);}
+    blackChamberRuns=regionRuns(chamber);
+    interiorAreas=buildInteriorAreas(template,interior);
+  }
   const context=deviationContext(template);
   if(context.required)uncertainties.push("This assembly primitive has no standalone containment certificate.");
   return {version:BLACK_DEVIATION_REGION_VERSION,source,bounds,entryRays,specialEntrances,ports:ports.map(p=>[...p]),seeds,
-    interior,corridors,transit,exterior,uncertain,uncertainties,complete:uncertainties.length===0,
-    method:"authored-state-queen-reachability",
-    definition:"Queen-only geometric reachability with fixed White walls and capturable Black pieces, cut off from open exterior and authored interface thresholds. External vertical entry rays end at the first White piece inclusive, except the four transition entrances whose incoming pipe ends immediately before the internal Q1 gate square. Internal gate connectors are interior. Capture safety and an eventual winning strategy are separate obligations.",
+    interior,interiorAreas,...(blackChamberRuns?{blackChamberRuns}:{}),corridors,transit,exterior,uncertain,uncertainties,complete:uncertainties.length===0,
+    method:blackChamberRuns?"authored-state-queen-reachability-and-clock-bishop-chamber":"authored-state-queen-reachability",
+    definition:"Queen-only geometric reachability with fixed White walls and capturable Black pieces, cut off from open exterior and authored interface thresholds. External vertical entry rays end at the first White piece inclusive, except the four transition entrances whose incoming pipe ends immediately before the internal Q1 gate square. Internal gate connectors are interior. Capture safety and an eventual winning strategy are separate obligations."+(blackChamberRuns?" The clock also includes the right gate bishop\'s quiet domain and its enclosed adjacent empty chamber cells. That disconnected Black chamber is not asserted reachable by the state queen.":""),
     runs:{interior:regionRuns(interior),corridors:regionRuns(corridors),transit:regionRuns(transit),uncertain:regionRuns(uncertain)}};
 }
 
@@ -258,6 +297,6 @@ export function classifyDeviationSquare(regions,square) {
 }
 
 export function serializeDeviationRegions(regions) {
-  const {version,source,bounds,entryRays,specialEntrances,method,definition,uncertainties,complete,runs}=regions;
-  return {version,source,bounds,entryRays,specialEntrances,method,definition,uncertainties,complete,runs};
+  const {version,source,bounds,entryRays,specialEntrances,method,definition,uncertainties,complete,runs,interiorAreas,blackChamberRuns}=regions;
+  return {version,source,bounds,entryRays,specialEntrances,method,definition,uncertainties,complete,runs,interiorAreas,...(blackChamberRuns?{blackChamberRuns}:{})};
 }

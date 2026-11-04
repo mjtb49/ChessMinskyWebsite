@@ -49,3 +49,15 @@ export function validateWhiteGuardianExceptions(templates) {
       throw new Error(`White guardian exception ${rule.id} no longer matches ${rule.source} at (${rule.origin}).`);
   }
 }
+
+// An exact admission gate for the state queen's authored next route square.
+// The release chooser still verifies the actual route, occupancy and safety.
+// In particular, the separate mandatory (35,78) pawn capture never matches.
+export function blackInputRouteCapture({source,stateQueen,guardianCapture,offset=[0,0]}={}) {
+  if(source!=="state_blocks/black_input_gate.txt"||!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isSafeInteger))return null;
+  const at=(point,x,y)=>Array.isArray(point)&&point[0]===x+offset[0]&&point[1]===y+offset[1];
+  const guardian=guardianCapture;
+  if(!at(stateQueen,27,48)||!guardian?.ok||guardian.authoredCaptureException||guardian.piece!=="pawnsW"||guardian.captured!=="queensB"
+    ||!at(guardian.from,30,43)||!at(guardian.to,31,44)||guardian.actorOrigin&&!at(guardian.actorOrigin,30,43))return null;
+  return {from:[27+offset[0],48+offset[1]],to:[31+offset[0],44+offset[1]],piece:"queensW",captured:"queensB"};
+}

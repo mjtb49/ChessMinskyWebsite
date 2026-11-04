@@ -1,10 +1,13 @@
-import {readFile,writeFile} from "node:fs/promises";
+import {readFile} from "node:fs/promises";
 import {writeFileSync,readFileSync,mkdirSync} from "node:fs";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {resolve,join,relative} from "node:path";
 import {createHash} from "node:crypto";
 import {Worker} from "node:worker_threads";
 import {compileWhiteQueenReleaseAudit,packWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {auditPublicationMatches} from "./audit-publication-check.js";
+import {publishAuditReport} from "./compact-audit-publication.js";
 
 // Each component owns independent phase state. Workers return raw rows; the
 // main thread restores template order so serial and parallel reports are exact.
@@ -73,7 +76,7 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   const output=new URL("../dist/data/white-queen-release-audit.json",import.meta.url);
   // A normal refresh preserves explicitly recorded phase budgets as well as a
   // check. A targeted --source diagnostic uses only its requested limits.
-  if(!source){try{options={...JSON.parse(await readFile(output,"utf8")).options,...options};}catch(error){if(check||error.code!=="ENOENT")throw error;}}
+  if(!source){try{options={...decodeAuditReport(JSON.parse(await readFile(output,"utf8"))).options,...options};}catch(error){if(check||error.code!=="ENOENT")throw error;}}
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const runtimeFingerprint=await releaseAuditRuntimeFingerprint();
   const completedRows=[];
@@ -86,8 +89,9 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   const report=packWhiteQueenReleaseAudit(raw);
   const json=JSON.stringify(report)+"\n";
   if(source)console.log(JSON.stringify(report.summary));
-  else if(check){if(await readFile(output,"utf8")!==json)throw new Error("White queen release evidence is stale; run npm run audit:release.");}
-  else await writeFile(output,json);
+  else if(check){if(!auditPublicationMatches(JSON.parse(await readFile(output,"utf8")),report))throw new Error("White queen release evidence is stale; run npm run audit:release.");}
+  else {const published=await publishAuditReport({report,output:fileURLToPath(output),archiveDirectory:"audit-results",rawText:json});
+    console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
   if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:true,report})+"\n");
   console.log(JSON.stringify(report.summary));return report;
 }
@@ -96,6 +100,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const args=process.argv.slice(2),options={};
   for(let i=0;i<args.length;i++){
     const arg=args[i];if(arg==="--check")options.check=true;
+    else if(arg==="--joint-interiors")options.isolateInteriors=false;
+    else if(arg==="--isolate-interiors")options.isolateInteriors=true;
+    else if(arg==="--no-black-pass")options.allowBlackPass=false;
+    else if(arg==="--allow-black-pass")options.allowBlackPass=true;
     else if(arg==="--stop-after-counterexample")options.stopAfterCounterexample=true;
     else if(arg==="--search-order")options.searchOrder=args[++i];
     else if(arg==="--source")options.source=args[++i];

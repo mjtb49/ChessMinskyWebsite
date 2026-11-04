@@ -152,10 +152,15 @@ function suppliedPath(move,components){
 
 // One replay serves the actual-blue and actual-edge checks. The first original
 // actor arrival is retained even if a later capture or return removes it.
-export function trackBlackComponentActors(baseline,actorLocations=baseline.actorLocations,history=[]){
+export function trackBlackComponentActors(baseline,actorLocations=baseline.actorLocations,history=[],interiorPartition=null){
   return trackReleaseInvariantActors(baseline.actors,actorLocations,history,{onMove:(state,move,index)=>{
     if(state.actor.owner&&actorBoundary(move.to,state.actor))state.firstBoundaryArrival??={recordedPly:index+1,
       move:{from:[...move.from],to:[...move.to],piece:move.piece,captured:move.captured??null,side:"B"}};
+    if(interiorPartition){
+      const fromArea=interiorPartition.actorAreas.get(state.actor.id),toArea=interiorPartition.areaAt(move.to);
+      if(fromArea&&toArea&&fromArea!==toArea)state.firstInteriorCrossing??={recordedPly:index+1,fromArea,toArea,
+        move:{from:[...move.from],to:[...move.to],piece:move.piece,captured:move.captured??null,side:"B"}};
+    }
   }});
 }
 

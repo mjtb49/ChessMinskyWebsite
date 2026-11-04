@@ -110,7 +110,9 @@
         <button data-focus="gate">Component</button><button data-focus="all">All</button>
         <button id="review-zoom-out" aria-label="Zoom out">−</button><button id="review-zoom-in" aria-label="Zoom in">+</button>
         <button id="review-coordinates" aria-pressed="false">Coordinates</button>
+        <label class="review-interior-toggle" title="Interior area colors appear beneath capture annotations. Hide the capture overlay for a clearer area map."><input id="review-interiors" type="checkbox" /> Interior areas</label>
       </div>
+      <div id="review-interior-legend" class="review-interior-legend panel" aria-label="Component interior areas" hidden></div>
       <div id="review-coordinate" class="review-coordinate panel">Drag to pan · Scroll to zoom · Amber: important pawns · Cyan: next authored move</div>
     </main>
     <script type="module" src="./component-review-ui.js"></script>

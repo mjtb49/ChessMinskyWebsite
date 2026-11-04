@@ -16,6 +16,16 @@ const release={version:WHITE_QUEEN_RELEASE_VERSION,source,stateQueenOrigin:[10,1
   endpoint:{from:[8,8],to:[8,9],piece:"queensW",captured:null},status:"candidate-line"};
 const opening={ok:true,...release.sequence[0],role:"queen-release",release};
 
+test("an abstract Black pass still triggers the mandatory pawn78 capture",()=>{
+  const t={...template,pieces:[[35,78,"pawnsB"],[36,77,"pawnsW"],[10,10,"queensW"]]};
+  const pass={side:"B",kind:"pass",pass:true};
+  const reply=chooseWhiteCapture(boardOf(t),pass,compileWhiteCapturePolicy(t),{history:[pass]});
+  assert.equal(reply.ok,true);assert.equal(reply.authoredCaptureException,"black-input-pawn-recapture");
+  assert.deepEqual(reply.from,[36,77]);assert.deepEqual(reply.to,[35,78]);
+  assert.equal(chooseWhiteCapture(boardOf(t),{...pass,to:[35,78]},compileWhiteCapturePolicy(t)).ok,false,
+    "a pass cannot secretly carry a move or capture target");
+});
+
 test("the real BLACK-input pawn79 has no added priority, while pawn78 has the exact original guardian capture",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),real=templates.find(t=>t.source===source);
   const policy=compileWhiteCapturePolicy(real),first=boardMove(boardOf(real),[35,80],[35,79]),history=[{...first.move,side:"B"}];

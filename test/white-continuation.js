@@ -89,6 +89,29 @@ test("broad spatial chunks never trigger planning in unrelated leaky crossings",
   assert.deepEqual(sources,["misc/inc_state_middle.txt"],"Only the actual current/target component is a planning context");
 });
 
+test("live adapters preserve a guardian veto through context, choice and planning diagnostics",async t=>{
+  const {game,store,playback}=await createGateDemo(templates);await playback.next();
+  game.dynamic.set("1000,1000","knightsB");await game.move([1000,1000],[1002,1001]);
+  const strategy=new WhiteStrategy(store);await strategy.play(game,await strategy.propose(game,{playback}));
+  await game.move([1002,1001],[1000,1000]);
+  const guardian={ok:true,from:[151,13],to:[150,14],piece:"pawnsW",captured:"bishopsB"};
+  t.mock.method(strategy,"proposeCapture",async()=>guardian);
+  t.mock.method(await strategy.worldInvariants(),"inspect",async(_game,{move}={})=>{
+    assert.equal(move,undefined,"The rejected capture must never be restored as a proposed move.");return {ok:true};
+  });
+  for(const status of ["context-required","authored-choice-required","inconclusive","unsafe-guardian-capture"]){
+    const analysis={stage:"synthetic-adapter-diagnostic",guardianRejection:{rejectedCandidate:guardian,
+      blackReply:{from:[150,15],to:[150,14],piece:"pawnsB"},violations:[{kind:"initially-immobile-black-piece-mobile"}]}};
+    strategy.continuation.planner.plan=async(_board,options)=>{
+      assert.deepEqual(options.guardianCapture.from,guardian.from);
+      return {ok:false,status,reason:"The context is unresolved and this guardian capture is unsafe.",guardianCaptureRejected:true,analysis};
+    };
+    const reply=await strategy.propose(game,{playback});
+    assert.equal(reply.ok,false);assert.equal(reply.status,status);assert.equal(reply.guardianCaptureRejected,true);
+    assert.deepEqual(reply.analysis,analysis);assert.ok(reply.component,"The local diagnostic retains its component coordinates.");
+  }
+});
+
 test("live release worker is reused between turns, cancelled promptly, and disposed on replacement",async t=>{
   const previous=globalThis.Worker,workers=[];
   t.after(()=>{if(previous===undefined)delete globalThis.Worker;else globalThis.Worker=previous;});

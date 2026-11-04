@@ -6,6 +6,9 @@ import { gzipSync,gunzipSync } from "node:zlib";
 import {Worker} from "node:worker_threads";
 import { compileBlackDeviationAudit,auditBlackDeviation,localAuditArrangements,summarizeBlackDeviation,DEFAULT_DEVIATION_OPTIONS } from "../dist/black-deviation-audit.js";
 import {isDeviationComponent} from "../dist/black-deviation-regions.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {auditPublicationMatches} from "./audit-publication-check.js";
+import {publishAuditReport} from "./compact-audit-publication.js";
 
 export const DEEP_PIPE_OPTIONS=Object.freeze({...DEFAULT_DEVIATION_OPTIONS,maxPlies:1024,maxNodes:50000,maxEdges:800000,maxFrontier:250000,maxCases:12});
 const deepOutput=new URL("../dist/data/black-deviation-deep-audit.json",import.meta.url);
@@ -87,7 +90,7 @@ export function mergeArrangementAudits(results,settings){
 export async function compileDeepPipes(templates,{check=false,resumeDeep=false,seedFile=null,...options}={}){
   const inventory=localAuditArrangements(templates),fingerprint=await engineFingerprint();
   let previous=null;
-  try{previous=JSON.parse(await readFile(deepOutput,"utf8"));}catch(error){if(error.code!=="ENOENT")throw error;}
+  try{previous=decodeAuditReport(JSON.parse(await readFile(deepOutput,"utf8")));}catch(error){if(error.code!=="ENOENT")throw error;}
   const settings={...DEEP_PIPE_OPTIONS,...((resumeDeep||check)?previous?.options:{}),...options};
   const seeds=seedFile?JSON.parse(await readFile(seedFile,"utf8")):null;
   const base=compileBlackDeviationAudit(templates,{...settings,sourceFilter:"__empty_for_scope__"}),rows=[];
@@ -127,8 +130,9 @@ export async function compileDeepPipes(templates,{check=false,resumeDeep=false,s
   const result={...base,options:settings,scope:{...base.scope,extended:"All four pipe crossings receive a larger bounded graph search. The two previously retained Pipe-R interior-entry lines are also replayed as exact prefixes and continued separately, with all queen resources and original actor identities preserved.",
     checkpoints:"Frontier files live only under ignored .tmp/deviation-checkpoints and are never downloaded by the website. The served artifact contains summaries, setup prefixes and representative witnesses."},templates:rows,summary:summarizeBlackDeviation(rows)};
   const json=JSON.stringify(result)+"\n";
-  if(check){if(await readFile(deepOutput,"utf8")!==json)throw new Error("Extended pipe audit is stale; rebuild with --deep-pipes.");}
-  else await writeFile(deepOutput,json);
+  if(check){if(!auditPublicationMatches(JSON.parse(await readFile(deepOutput,"utf8")),result))throw new Error("Extended pipe audit is stale; another extended search requires explicit authorization.");}
+  else {const published=await publishAuditReport({report:result,output:fileURLToPath(deepOutput),archiveDirectory:"audit-results",rawText:json});
+    console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
   console.log(JSON.stringify(result.summary));return result;
 }
 
@@ -136,12 +140,13 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
   if(workers!==1&&(deepPipes||checkpoint||resume))throw new Error("Parallel workers apply to independent standard components only.");
   if(check&&(checkpoint||resume||resumeDeep))throw new Error("--check is read-only; do not combine it with checkpoint or resume operations.");
   if(options.probeOnly&&(deepPipes||checkpoint||resume))throw new Error("Probe pages cannot replace a persisted continuation audit; run paging without --deep-pipes or checkpoint options.");
-  if(!source&&!deepPipes&&!checkpoint&&!resume){try{options={...JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url),"utf8")).options,...options};}
+  if(!source&&!deepPipes&&!checkpoint&&!resume){try{options={...decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url),"utf8"))).options,...options};}
     catch(error){if(check||error.code!=="ENOENT")throw error;}}
   const templates=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8")).templates;
   for(const template of templates)template.flags=JSON.parse(await readFile(new URL(`../data/components/${template.source}`,import.meta.url),"utf8")).flags;
   if(deepPipes){const result=await compileDeepPipes(templates,{check,resumeDeep,seedFile,...options});
     if(strict&&result.templates.some(t=>t.status!=="bounded-no-counterexample"))throw new Error("Extended search still has failures, context gaps or unfinished work.");return result;}
+  options={isolateInteriors:true,allowBlackPass:true,...options};
   const selected=source?templates.filter(t=>t.source.includes(source)):templates;
   if(!selected.length)throw new Error(`No template matches ${source}`);
   // Build arrangements against the complete inventory, even for a filtered run.
@@ -165,9 +170,10 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
   }
   const output=new URL("../dist/data/black-deviation-audit.json",import.meta.url),json=JSON.stringify(result)+"\n";
   if(check) {
-    const previous=await readFile(output,"utf8");
-    if(previous!==json)throw new Error("Black deviation review evidence is stale; run npm run audit:black.");
-  } else await writeFile(output,json);
+    const previous=JSON.parse(await readFile(output,"utf8"));
+    if(!auditPublicationMatches(previous,result))throw new Error("Black deviation review evidence is stale; run npm run audit:black.");
+  } else {const published=await publishAuditReport({report:result,output:fileURLToPath(output),archiveDirectory:"audit-results",rawText:json});
+    console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
   console.log(JSON.stringify(result.summary));
   if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.status)))throw new Error("Strict audit requires no failures, inconclusive searches, or missing assembly contexts among included components.");
   return result;
@@ -176,6 +182,8 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const args=process.argv.slice(2),options={check:args.includes("--check"),strict:args.includes("--strict"),probeOnly:args.includes("--probe-only"),deepPipes:args.includes("--deep-pipes"),resumeDeep:args.includes("--resume-deep")};
   if(args.includes("--no-pawn-compression"))options.compressForcedPawns=false;
+  if(args.includes("--joint-interiors"))options.isolateInteriors=false;
+  if(args.includes("--no-black-pass"))options.allowBlackPass=false;
   if(args.includes("--stop-after-counterexample"))options.stopAfterCounterexample=true;
   for(const [flag,key] of [["--max-nodes","maxNodes"],["--max-plies","maxPlies"],["--max-cases","maxCases"],
     ["--max-edges","maxEdges"],["--max-frontier","maxFrontier"],["--max-queens","maxQueens"],["--work-quantum","workQuantum"],

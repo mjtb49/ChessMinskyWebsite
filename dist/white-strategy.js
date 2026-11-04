@@ -3,8 +3,9 @@
 // neither its tests nor a candidate release line prove White's eventual win.
 import {classifyBlackPawnObligation,gateGuardPawnRules,gateGuardObligations} from "./black-deviation-obligations.js";
 import {blackDefendersAfterWhiteCapture} from "./release-invariants.js";
-import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,blackInputRouteCapture} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
+import {SparseGame} from "./game.js";
 export const WHITE_CAPTURE_POLICY_VERSION = 6;
 const key = p => `${p[0]},${p[1]}`;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
@@ -18,6 +19,27 @@ const axes = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const steps = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 const shortSteps = piece => piece==="pawnsW"?[[-1,1],[1,1]]:piece==="knightsW"?steps:piece==="kingsW"?axes:null;
 const stop = reason => ({ok:false,reason});
+
+// HALT's manuscript approach assumes that no register queen can enter this
+// chamber. The stronger local audit permits such arrivals. Keep an existing
+// guardian capture ahead of the quiet approach only when it removes every
+// register-queen attack on that approach square.
+const haltApproachQueens=(board,approach)=>blackDefendersAfterWhiteCapture(board,approach).filter(actor=>actor.piece==="queensB");
+function protectsHaltApproach(board,approach,capture) {
+  const after=new Map(board);after.delete(key(capture.from));after.set(key(capture.to),capture.piece);
+  return haltApproachQueens(after,approach).length===0;
+}
+async function worldHaltApproachQueens(game,approach,capture=null) {
+  const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+  if(capture)probe.applySparseMove(capture.from,capture.to,capture.piece,capture.captured);
+  probe.applySparseMove(approach.from,approach.to,approach.piece,null);
+  const result=[];
+  for(const ray of await probe.slidingRayLimits(approach.to,"queensW"))if(ray.capture&&Number.isFinite(ray.distance)) {
+    const at=[approach.to[0]+ray.dx*ray.distance,approach.to[1]+ray.dy*ray.distance];
+    if(await probe.pieceAt(...at)==="queensB")result.push(at);
+  }
+  return result;
+}
 
 // Gate identity is broader than the authored guard-pawn exceptions. These
 // entrance/lock actors also obey the defended-bishop capture prohibition, but
@@ -250,12 +272,16 @@ function legalCapture(board,from,to,piece) {
 // has changed. An empty history denotes an untouched set of original actors.
 export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null}={}) {
   if(policy?.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)return stop("Unsupported White capture policy version.");
-  if(!lastMove || !black(lastMove.piece) || !square(lastMove.to))return stop("A recorded Black move is required.");
+  const abstractPass=lastMove?.side==="B"&&lastMove.pass===true&&!lastMove.from&&!lastMove.to&&!lastMove.piece&&!lastMove.captured;
+  if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
   const kings=kingSquares??(policy.kingOrigins??[]).map(origin=>originalActorAt(origin,"kingsB",history));
   const targets=kings.filter(p=>square(p) && board.get(key(p))==="kingsB")
     .map(p=>[...p]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
-  for(const rule of policy.captureExceptions??[])if(rule.targets.includes(board.get(key(rule.to)))&&!targets.some(p=>same(p,rule.to)))targets.push(rule.to);
-  if(allowedTargets.has(lastMove.piece) && board.get(key(lastMove.to))===lastMove.piece && !targets.some(p=>same(p,lastMove.to)))targets.push(lastMove.to);
+  const mandatoryKeys=new Set();
+  for(const rule of policy.captureExceptions??[])if(rule.targets.includes(board.get(key(rule.to)))) {
+    mandatoryKeys.add(key(rule.to));if(!targets.some(p=>same(p,rule.to)))targets.push(rule.to);
+  }
+  if(!abstractPass&&allowedTargets.has(lastMove.piece) && board.get(key(lastMove.to))===lastMove.piece && !targets.some(p=>same(p,lastMove.to)))targets.push(lastMove.to);
   const excluded=new Set(excludedOrigins.map(key)),state=guardianState(policy,history);
   const gateBishops=new Set((policy.gateBishopOrigins??[]).map(origin=>originalActorAt(origin,"bishopsB",history)).filter(Boolean).map(key));
   let haltContinuation=null;
@@ -272,12 +298,18 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
       haltContinuation={ok:true,from:[...from],to:[25,15],piece:"queensW",captured:null,actorOrigin:[...origin],
         role:"halt-continuation",reason:"After capturing the HALT entrance pawn, play the manuscript's Qn16 threat (local 25,15); the viewer then continues to king capture."};
   }
-  for(const to of targets) {
-    if(board.get(key(to))!=="kingsB"&&haltContinuation)return haltContinuation;
+  const haltThreats=haltContinuation?haltApproachQueens(board,haltContinuation).map(actor=>actor.from):[],haltThreatKeys=new Set(haltThreats.map(key));
+  const orderedTargets=haltThreats.length?[...targets.filter(to=>board.get(key(to))==="kingsB"),
+    ...targets.filter(to=>board.get(key(to))!=="kingsB"&&mandatoryKeys.has(key(to))),
+    ...haltThreats.filter(to=>!mandatoryKeys.has(key(to))),
+    ...targets.filter(to=>board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&!haltThreatKeys.has(key(to)))]:targets;
+  for(const to of orderedTargets) {
+    if(board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&haltContinuation&&!haltThreatKeys.has(key(to)))return haltContinuation;
     for(const actorIndex of whiteCaptureCandidates(policy,to,{board,state})) {
       const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
       const from=state.position(actorIndex);
       if(!from || board.get(key(from))!==actor.piece || !legalCapture(board,from,to,actor.piece))continue;
+      if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&!protectsHaltApproach(board,haltContinuation,{from,to,piece:actor.piece}))continue;
       // A gate bishop may be taken only after every Black defender is gone.
       // Evaluate the resulting occupancy: moving this guardian can uncover a
       // defender that could not capture the bishop's friendly occupied square.
@@ -358,11 +390,15 @@ export class WhiteStrategy {
     let result=capture;
     const activeRelease=game.history.some(move=>move.whiteResponse?.release);
     const checkEndpoint=capture.ok&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
-    if((!capture.ok||checkEndpoint) && this.store.manifest.markers?.whiteQueenStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
+    const routeStart=this.store.manifest.markers?.whiteQueenStart,part=capture.component;
+    const routeCandidate=!activeRelease&&part&&routeStart&&blackInputRouteCapture({source:this.store.templates[part[1]]?.source,
+      stateQueen:originalActorAt(routeStart,"queensW",game.history),guardianCapture:capture,offset:part.slice(2,4)});
+    const checkContinuation=checkEndpoint||Boolean(routeCandidate);
+    if((!capture.ok||checkContinuation) && routeStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store);
-      result=await this.continuation.propose(game,{isCurrent:current,playback,...(checkEndpoint?{guardianCapture:capture}:{})});
-      if(!result.ok&&checkEndpoint&&!result.invariantFailure&&result.status!=="unsafe-guardian-capture")result=capture;
+      result=await this.continuation.propose(game,{isCurrent:current,playback,...(checkContinuation?{guardianCapture:capture}:{})});
+      if(!result.ok&&checkContinuation&&!result.invariantFailure&&!result.guardianCaptureRejected&&result.status!=="unsafe-guardian-capture")result=capture;
       if(!result.ok && capture.deferred)result={...result,deferred:true,
         reason:`${capture.reason} ${result.reason}`};
     }
@@ -441,7 +477,10 @@ export class WhiteStrategy {
     if(!current())return stamped(stop("Position changed."));
     const mandatoryTargets=await this.authoredCaptureTargets(game),mandatoryKeys=new Set(mandatoryTargets.map(key));
     if(!current())return stamped(stop("Position changed."));
-    const targets=[...kingTargets,...mandatoryTargets.filter(at=>!kingTargets.some(king=>same(king,at)))];
+    const haltThreats=haltContinuation?await worldHaltApproachQueens(game,haltContinuation):[],haltThreatKeys=new Set(haltThreats.map(key));
+    if(!current())return stamped(stop("Position changed."));
+    const targets=[...kingTargets,...mandatoryTargets.filter(at=>!kingTargets.some(king=>same(king,at))),
+      ...haltThreats.filter(at=>!kingTargets.some(king=>same(king,at))&&!mandatoryKeys.has(key(at)))];
     if(allowedTargets.has(last.piece) && await game.pieceAt(...last.to)===last.piece && !targets.some(p=>same(p,last.to)))targets.push(last.to);
     const excluded=[stateStart,game.store.manifest.markers?.clockPawnStart].filter(Boolean);
     let missingPolicy=false,rejectedCapture=null;
@@ -449,7 +488,7 @@ export class WhiteStrategy {
       if(!current())return stamped(stop("Position changed."));
       if(await game.pieceAt(...to)!=="kingsB"&&!mandatoryKeys.has(key(to))) {
         if(!current())return stamped(stop("Position changed."));
-        if(haltContinuation)return stamped(haltContinuation);
+        if(haltContinuation&&!haltThreatKeys.has(key(to)))return stamped(haltContinuation);
         if(deferredObligation)return stamped(deferredObligation);
       }
       const nearby=new Set();
@@ -499,6 +538,7 @@ export class WhiteStrategy {
         const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
           geometryFingerprint:policy.geometryFingerprint,component:[...part],
           reason:captured==="kingsB"?"Capture Black's king.":"Capture Black's moved piece with its prescribed local White guardian."};
+        if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&(await worldHaltApproachQueens(game,haltContinuation,candidate)).length)continue;
         const exception=await invariants.captureException(candidate);if(exception)candidate.authoredCaptureException=exception.id;
         const checked=await invariants.inspect(game,{move:candidate,isCurrent:current});
         if(!checked.ok){if(checked.cancelled)return stamped(checked);rejectedCapture??=checked;continue;}

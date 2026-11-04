@@ -65,7 +65,7 @@ test("pawn coverage follows increasing Y and filter with no pieces is usable",()
   assert.deepEqual(model.squares(),[]);assert.equal(model.inspect([1.1,2]),false);
 });
 
-function fixture(overrides={}) {
+function fixture({windowOverrides={},...overrides}={}) {
   const elements=new Map();
   const ctx=new Proxy({fills:[],strokes:[],fillRect(){this.fills.push(this.fillStyle);},strokeRect(){this.strokes.push(this.strokeStyle);}}, {get:(object,key)=>object[key]??(()=>{})});
   const make=(tag="div")=>({tagName:tag.toUpperCase(),children:[],listeners:{},attributes:{},value:"",textContent:"",disabled:false,width:800,height:500,
@@ -73,7 +73,7 @@ function fixture(overrides={}) {
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,fn){this.listeners[name]=fn;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),setPointerCapture(){}});
   const element=id=>{if(!elements.has(id))elements.set(id,make(id==="guardian-board"?"canvas":"div"));return elements.get(id);};
-  const document={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){}}};
+  const document={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...windowOverrides}};
   const inventory=[{source:template.source,whitePieces:7,arrangements:[{id:"initial",label:"Initial template"},{id:"second",label:"Second arrangement"}]}];
   const ui=setupWhiteGuardianReview({document,loadImages:false,loadInventory:async()=>inventory,loadComponent:async()=>payload(),...overrides});
   return {ui,$:suffix=>element(`guardian-${suffix}`),ctx};
@@ -97,6 +97,19 @@ test("inspector controls expose role, target priority, mode and keyboard access"
   ui.destroy();
 });
 
+test("guardian inspector shares optional area colors while preserving guard selection and occupancy",async t=>{
+  const data=payload();data.regions={interiorAreas:[
+    {id:"a",index:0,label:"Interior 1",runs:[[2,2,2]]},{id:"b",index:1,label:"Interior 2",runs:[[2,3,4]]}]};
+  const {ui,$,ctx}=fixture({loadComponent:async()=>data});t.after(()=>ui.destroy());await ui.ready;
+  const board=new Map(ui.model.board),selected=ui.model.selected;
+  $("interiors").checked=true;$("interiors").onchange();
+  assert.ok(ctx.fills.includes("#e9784077"));assert.ok(ctx.fills.includes("#b777d577"));
+  assert.equal($("interior-legend").hidden,false);assert.equal($("interior-legend").children.length,2);
+  ctx.fills=[];$("interiors").checked=false;$("interiors").onchange();
+  assert.ok(!ctx.fills.includes("#b777d577"));assert.equal($("interior-legend").hidden,true);
+  assert.deepEqual(ui.model.board,board);assert.equal(ui.model.selected,selected);
+});
+
 test("coordinate validation, empty component, and excluded actor remain explicit",async()=>{
   const {ui,$}=fixture();await ui.ready;
   $("x").value="";$("y").value="2";$("search").onsubmit({preventDefault(){}});assert.match($("status").textContent,/whole-number/);
@@ -105,7 +118,10 @@ test("coordinate validation, empty component, and excluded actor remain explicit
   ui.destroy();
   const empty=fixture({loadComponent:async()=>payload({...template,pieces:[]})});await empty.ui.ready;
   assert.equal(empty.ui.model.actors.length,0);assert.equal(empty.$("focus").disabled,true);empty.ui.destroy();
-  const state=fixture({loadComponent:async()=>payload({source:"transitions/fifty_move_rule_gate_start.txt",width:32,height:32,pieces:[[4,26,"queensW"]]})});await state.ui.ready;
+  // This role-only fixture deliberately omits START's walls and gate bishops.
+  // Do not derive the real component's confinement partition from that crop.
+  const state=fixture({loadComponent:async()=>({...payload({source:"transitions/fifty_move_rule_gate_start.txt",width:32,height:32,pieces:[[4,26,"queensW"]]}),
+    regions:{interiorAreas:[]}})});await state.ui.ready;
   assert.deepEqual(state.$("filter").children.map(option=>option.value),["all","queensW","excluded"]);
   assert.match(state.$("enabled").textContent,/not a fixed capture guardian/);assert.equal(state.$("square-count").textContent,"0");
   assert.ok(state.ctx.fills.includes("#ff986638"));assert.ok(state.ctx.fills.includes("#ff9866"),"The selected excluded queen retains an orange corner badge");state.ui.destroy();
@@ -176,6 +192,80 @@ test("pointer selection inspects targets but dragging only pans",async()=>{
   events.pointermove({pointerId:2,clientX:440,clientY:270});
   events.pointerup({pointerId:2,clientX:440,clientY:270});
   assert.deepEqual(ui.model.target,target);assert.deepEqual([...ui.model.board],before);assert.match($("coordinate").textContent,/\(.*\)/);ui.destroy();
+});
+
+test("guardian pan and zoom share one frame without per-motion layout reads and reuse guard coverage",async t=>{
+  const pending=new Map();let nextFrame=0,paints=0,layouts=0;
+  const f=fixture({windowOverrides:{requestAnimationFrame:callback=>{pending.set(++nextFrame,callback);return nextFrame;},
+    cancelAnimationFrame:id=>pending.delete(id)}});
+  t.after(()=>f.ui.destroy());
+  const board=f.$("board");board.getBoundingClientRect=()=>{layouts++;return {width:800,height:500,left:0,top:0};};
+  f.ctx.setTransform=()=>{paints++;};
+  const flush=()=>{const callbacks=[...pending.values()];pending.clear();for(const callback of callbacks)callback();};
+  await f.ui.ready;assert.equal(pending.size,1);flush();
+  const originalSquares=f.ui.model.squares.bind(f.ui.model);let coverageReads=0;
+  f.ui.model.squares=(...args)=>{coverageReads++;return originalSquares(...args);};
+  const initialCamera=f.ui.camera,initialPaints=paints,beforeLayouts=layouts;
+  board.listeners.pointerdown({pointerId:1,button:0,clientX:400,clientY:250});
+  for(let i=1;i<=100;i++)board.listeners.pointermove({pointerId:1,clientX:400+i,clientY:250+i/2});
+  board.listeners.pointerup({pointerId:1,clientX:500,clientY:300});
+  for(let i=0;i<100;i++)board.listeners.wheel({deltaY:-1,clientX:500,clientY:300,preventDefault(){}});
+  assert.equal(pending.size,1,"All input events share the next animation frame");
+  assert.equal(paints,initialPaints,"Input handlers do not paint synchronously");
+  assert.ok(f.ui.camera.scale>initialCamera.scale);
+  assert.equal(layouts-beforeLayouts,2,"Only pointerdown and pointerup refresh layout across all 200 motion events");
+  flush();
+  assert.equal(paints,initialPaints+1);assert.equal(layouts-beforeLayouts,2,"Painting reuses the input burst's measurement");
+  assert.equal(coverageReads,0,"Camera changes do not rebuild guarded-square sets");
+  assert.match(f.$("coordinate").textContent,/\(.*\)/);
+  f.ui.model.setMode("potential");f.ui.draw();flush();assert.ok(coverageReads>0,"A different coverage mode invalidates the cache");
+  f.ui.draw();assert.equal(pending.size,1);f.ui.destroy();assert.equal(pending.size,0,"Destroy cancels an outstanding redraw");
+});
+
+test("guardian clicks use resized canvas dimensions even before its pending frame",async t=>{
+  const pending=[];const f=fixture({windowOverrides:{requestAnimationFrame:callback=>(pending.push(callback),pending.length),cancelAnimationFrame(){}}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;while(pending.length)pending.shift()();
+  f.$("pick-target").onclick();
+  const board=f.$("board"),camera=f.ui.camera;
+  let rect={width:800,height:500,left:0,top:0};board.getBoundingClientRect=()=>rect;
+  f.ui.draw();
+  const event={pointerId:1,button:0,clientX:610,clientY:370};
+  board.listeners.pointerdown(event);rect={width:1200,height:700,left:10,top:20};board.listeners.pointerup(event);
+  assert.deepEqual(f.ui.model.target,[Math.floor(camera.x),Math.floor(camera.y)]);
+});
+
+test("guardian viewport cache expires each frame and responds to nested scroll and resize before painting",async t=>{
+  const pending=new Map(),listeners=new Map(),removed=[];let nextFrame=0,layouts=0;
+  const f=fixture({windowOverrides:{requestAnimationFrame:callback=>{pending.set(++nextFrame,callback);return nextFrame;},
+    cancelAnimationFrame:id=>pending.delete(id),addEventListener:(name,fn,capture)=>listeners.set(name,{fn,capture}),
+    removeEventListener:(name,fn,capture)=>removed.push({name,fn,capture})}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  const flush=()=>{const callbacks=[...pending.values()];pending.clear();for(const callback of callbacks)callback();};flush();
+  const board=f.$("board");let rect={width:800,height:500,left:0,top:0};
+  board.getBoundingClientRect=()=>{layouts++;return rect;};
+  const move=()=>board.listeners.pointermove({pointerId:1,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
+  for(const eventName of ["scroll","resize"]) {
+    const before=layouts;move();rect={width:rect.width+40,height:rect.height+20,left:rect.left+70,top:rect.top+30};
+    listeners.get(eventName).fn();move();flush();
+    assert.equal(layouts-before,2,`${eventName} invalidates the earlier event measurement, then paint reuses it`);
+    assert.match(f.$("coordinate").textContent,new RegExp(`^\\(${Math.floor(f.ui.camera.x)}, ${Math.floor(f.ui.camera.y)}\\)`));
+  }
+  assert.equal(listeners.get("scroll").capture,true,"Capture observes scrolling containers as well as the window");
+  rect={...rect,left:rect.left+150,top:rect.top+70};const before=layouts;move();flush();
+  assert.equal(layouts-before,1,"A later frame remeasures even when layout moved without a window event");
+  assert.match(f.$("coordinate").textContent,new RegExp(`^\\(${Math.floor(f.ui.camera.x)}, ${Math.floor(f.ui.camera.y)}\\)`));
+  f.ui.destroy();for(const name of ["scroll","resize"])assert.ok(removed.some(item=>item.name===name&&item.fn===listeners.get(name).fn));
+});
+
+test("moving the guardian canvas between drag frames does not create an artificial pan",async t=>{
+  const pending=[];const f=fixture({windowOverrides:{requestAnimationFrame:callback=>(pending.push(callback),pending.length),cancelAnimationFrame(){}}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;const flush=()=>{while(pending.length)pending.shift()();};flush();
+  const board=f.$("board");let rect={width:800,height:500,left:0,top:0};board.getBoundingClientRect=()=>rect;
+  board.listeners.pointerdown({pointerId:1,button:0,clientX:400,clientY:250});
+  board.listeners.pointermove({pointerId:1,clientX:420,clientY:260});flush();const camera=f.ui.camera;
+  rect={...rect,left:200,top:100};board.listeners.pointermove({pointerId:1,clientX:420,clientY:260});flush();
+  assert.deepEqual(f.ui.camera,camera,"Only pointer movement changes the camera during a drag");
+  board.listeners.pointerup({pointerId:1,clientX:420,clientY:260});
 });
 
 test("worker client correlates replies and rejects requests on shutdown",async()=>{

@@ -1,4 +1,5 @@
 import {readFile,writeFile} from "node:fs/promises";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 import {SparseGame} from "../dist/game.js";
@@ -90,12 +91,21 @@ export async function traceAssembledBoundary(base,from,placements=[],{maxNodes=6
       "Every searched continuation of this actor is captured or repeats a state. This does not exclude another Black actor unlocking it."};
 }
 
-async function replayBoundary(fixture,entry) {
+export async function replayBoundary(fixture,entry) {
   const game=copyGame(fixture.game),origin=fixture.origin;
   for(const[square,piece]of entry.setup??[]){const at=key(world(point(square),origin));game.removed.add(at);game.dynamic.delete(at);if(piece!==null)game.dynamic.set(at,piece);}
   game.turn="B";game.outcome=null;game.rayCache.clear();let lastBlack=null;
   for(const[index,local]of entry.witness.entries()){
     if(local.kind==="wait"){game.turn="B";continue;}
+    if(local.pass||local.kind==="pass"){
+      if(local.side!=="B"||local.kind!=="pass"||local.pass!==true||game.turn!=="B"
+        ||["from","to","piece","captured","deploy","relocate"].some(field=>Object.hasOwn(local,field)))
+        return {status:"illegal-in-assembly",step:index,reason:"Malformed or out-of-turn abstract Black pass in the recorded witness."};
+      // This witness assumes a turn in another component or interior. Keep
+      // local occupancy and the last actual Black actor unchanged, then replay
+      // White's response. It is not a legal SparseGame chess move.
+      game.turn="W";continue;
+    }
     const move={...local,from:world(local.from,origin),to:world(local.to,origin)};
     if(local.side==="W") {const restriction=restrictionAt(fixture.placements,move.from,move.piece);
       if(restriction)return {status:"superseded-guardian-response",step:index,reason:restriction.reason,restriction};}
@@ -113,7 +123,7 @@ async function replayBoundary(fixture,entry) {
 
 export async function verifyAssembledBoundaries({auditReport=null,positionIds=["small-inc","small-dec","small-black-io","small-white-io","four-state-machine-fifty"]}={}) {
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
-  const report=auditReport??JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url)));
+  const report=decodeAuditReport(auditReport??JSON.parse(await readFile(new URL("../dist/data/black-deviation-audit.json",import.meta.url))));
   const sourceEntries=new Map();
   for(const template of templates){const entries=initialBoundaryMoves(template).map((move,index)=>({id:`initial-boundary-${index}`,kind:"initial-boundary-probe",setup:[],witness:[move]}));
     const saved=report.templates.find(t=>t.source===template.source);
@@ -136,7 +146,7 @@ export async function verifyAssembledBoundaries({auditReport=null,positionIds=["
       setup:entry.setup,witness:entry.witness,...result});}
   }
   const statuses={};for(const item of cases)statuses[item.status]=(statuses[item.status]??0)+1;
-  return {format:"minsky-assembled-boundary-verification/v1",scope:"Every initially legal isolated bishop/rook/king boundary move within the two-square audit rim, plus every retained boundary-continuation witness, is replayed against all matching placements in the selected small machines. Missing LEFT-WHITE placements use their concrete connected corridor. Explicit fixture setups remain conditional. A surviving actor is followed with actual neighboring blockers and permitted White captures; unresolved or single-actor containment is never a global certificate.",
+  return {format:"minsky-assembled-boundary-verification/v1",scope:"Every initially legal isolated bishop/rook/king boundary move within the two-square audit rim, plus every retained boundary-continuation witness, is replayed against all matching placements in the selected small machines. Missing LEFT-WHITE placements use their concrete connected corridor. Explicit fixture setups remain conditional. Abstract Black passes and White waits are local turn assumptions, not chess moves. A surviving actor is followed with actual neighboring blockers and permitted White captures; unresolved or single-actor containment is never a global certificate.",
     summary:{positions:positions.length,sources:sourceEntries.size,cases:cases.length,statuses,missingSources:missing},positions,cases};
 }
 

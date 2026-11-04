@@ -16,8 +16,11 @@ The current supplied bundle is:
 | `manuscripts/manuscript.pdf` | `A_Counter_Machine_in_Infinite_Chess_with_Finitely_Many_Pieces (9).pdf` | `0c4f98cef449e4cbccd4eb7fac1b405c990202a42f2df475573e02235ea34e91` |
 | `manuscripts/Sources.bib` | `Sources (5).bib` | `c74ba0809aed44b4df305ce833764a0eef295f8ade9b15d0c10b5bb1988afa4b` |
 
-`manuscripts/` is ignored by Git, outside served `dist/`, and optional in
-another checkout. Check availability before relying on a passage or diagram;
+The author supplied this bundle on 2026-11-04; its folder is now named
+`manuscripts/`. All three hashes match the previously documented bundle.
+The folder is ignored by Git, outside served `dist/`, and optional in another
+checkout. Check `manuscripts/` before declaring the reference absent.
+Check availability before relying on a passage or diagram;
 explain a missing dependency rather than inventing its contents. The TeX's
 separate `Figures/` files are not included in this bundle; inspect diagrams in
 the complete PDF. A standalone TeX build is not required.
@@ -33,6 +36,7 @@ must be implemented explicitly.
 | Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, both deviation guides |
 | White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js` |
 | Gates, queen walls and pipes: `sec:main_components` | Templates in `data/components/`, `dist/component-lines.js`, `dist/black-deviation-regions.js` |
+| Gate-local confinement and component locality: `def:local-requirements`, `fig:App_Bot_To_Top_Wall_Gate`, transition-entrance discussion | `dist/black-interior-partition.js`, `dist/interior-analysis.js`; sub-interior independence is checked separately from the manuscript's component-locality claim. |
 | INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`, corresponding templates |
 | Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/machine-builder.js`, `dist/machine-line.js`, `dist/machine-strategy.js` and defense helpers |
 | HALT: `fig:Halt-State` | HALT template, authored instruction line and terminal audit fixtures |
@@ -53,7 +57,13 @@ pawn recapture, blue exemptions for the original Crossing rook, Bishop Lock
 bishop and all four pipe variants' pawns, BLACK Input's original-pawn exemption
 on `(35,79)` and owned-pawn exemption on `(35,78)`, the mandatory available
 White capture of a Black pawn on `(35,78)`, and actual original-component-edge
-arrivals (top/bottom only for pawns). These rules govern current tests.
+arrivals (top/bottom only for pawns). The new distinct-interior condition assigns
+each original local Black actor a fixed area, checks actual cross-area arrivals
+after every ply, and rejects every legal cross-area target whenever Black moves
+next, including Black-to-move setups, before move filtering. Register
+queens remain active in every projected analysis. An explicit abstract Black pass
+represents a move elsewhere and still requires White's programmed response.
+These rules govern current tests.
 JZ tests use both critical pawns present or both absent. The absent-pawn
 configurations are explicit conditional setups, not asserted manuscript move
 histories.
@@ -62,6 +72,15 @@ The viewer uses king capture, permits moving into check and has no general
 checkmate search. HALT fixtures retain the actual state queen and authored
 winning continuation. Release tests stop at the first actual non-state queen
 move; they do not implement the subsequent queen-army strategy.
+
+The HALT paragraph following Figure 26 assumes that register queens cannot
+approach the terminal chamber through the assembled one-way gates. The local
+standard audit deliberately permits exterior queen approaches. Its narrow
+preventive guardian priority protects the authored quiet threat when an existing
+guardian can remove every queen attack on that threat square; it is an extension
+for this stronger local test, not a new manuscript claim. Two preserved failures
+of the earlier priority occurred after queen release; see the
+[larger standard followups](black-deviation-followups.md).
 
 Use [White deviations](white-deviations.md) for Black's response policy and
 [guardian roles](white-guardian-roles.md) for White's exact response order.

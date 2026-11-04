@@ -45,3 +45,9 @@
 .review-coordinate { position: absolute; bottom: 1rem; left: 1rem; right: 1rem; padding: .5rem .7rem; border-radius: .5rem; font-size: .75rem; pointer-events: none; }
 @media (max-width: 850px) { .review-page { grid-template-columns: 20rem minmax(0, 1fr); } }
 @media (max-width: 600px) { .review-page { grid-template-columns: 1fr; grid-template-rows: 50dvh 50dvh; } .review-sidebar { grid-row: 2; } .review-board { grid-row: 1; } }
+.review-interior-toggle { display:flex;align-items:center;gap:.3rem;font-size:.72rem; }
+.review-interior-toggle input { width:auto; }
+.review-interior-legend { position:absolute;bottom:3.5rem;left:.8rem;right:.8rem;display:flex;flex-wrap:wrap;gap:.35rem .7rem;max-height:7rem;overflow:auto;padding:.5rem .65rem;font-size:.68rem; }
+.review-interior-legend[hidden] { display:none; }
+.review-interior-legend span { display:flex;align-items:center;gap:.35rem; }
+.review-interior-legend i { display:inline-block;width:.7rem;height:.7rem;border:1px solid #ffffff88; }

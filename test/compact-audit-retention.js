@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {prepareAuditPublication,stableAuditJSON} from "../tools/compact-audit-publication.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
+
+const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function exceptCases(value){
+  if(Array.isArray(value))return value.map(exceptCases);
+  return value&&typeof value==="object"?Object.fromEntries(Object.entries(value).filter(([key])=>key!=="cases"&&key!=="publication").map(([key,item])=>[key,exceptCases(item)])):value;
+}
+const signature=item=>JSON.stringify([item.interiorAreaId,item.status,item.kind]);
+function fixture(){
+  const rows=["gate.txt","jz.txt"].map(source=>({source,options:{allowBlackPass:true,isolateInteriors:true},
+    arrangements:[1,2].map(area=>({id:`release-${area}`,interiorAreaId:`${source}/area-${area}`,setup:[["1,1","queensW"]]})),
+    coverage:{blackMoves:900,abstractBlackPasses:70,failures:4,arrangementCoverage:[1,2].map(area=>({id:`release-${area}`,blackMoves:450,failures:2,pendingPositions:23,unresolvedByKind:{"pending-frontier":23}}))},
+    cases:[1,2].flatMap(area=>["continued","inconclusive","failure"].flatMap(status=>[0,1].map(index=>({id:`${source}/${area}/${status}/${index}`,source,interiorAreaId:`${source}/area-${area}`,status,
+      kind:status==="failure"?"initially-immobile-black-piece-mobile":"pending-frontier",occurrences:index+1,
+      witness:[{side:"B",kind:"pass",pass:true,role:"abstract-black-pass"},{side:"W",from:[area,1],to:[area,index+2],piece:"queensW"}],analysis:{originalActor:[3,4],violations:status==="failure"?[{kind:"initially-immobile-black-piece-mobile",origin:[3,4]}]:[]}}))))}));
+  return{format:"retention-fixture/v1",summary:{blackMoves:1800,abstractBlackPasses:140,failures:8},templates:rows,
+    pendingInventory:Array.from({length:117},(_,id)=>({source:id<63?"black-input":"jz",id:`release-${id}`,currentDisposition:"inconclusive",latestCompletedEvidence:{blackMoves:131072,pendingPositions:id+1}})),
+    unrefreshedJzVariants:Array.from({length:336},(_,id)=>`old-${id}`)};
+}
+
+test("compact publication preserves every counter, source, pocket and unresolved ID exactly",()=>{
+  const original=fixture(),publication=prepareAuditPublication(original),decoded=decodeAuditReport(publication);
+  assert.deepEqual(exceptCases(decoded),exceptCases(original));
+  assert.equal(decoded.pendingInventory.length,117);assert.equal(decoded.unrefreshedJzVariants.length,336);
+  for(const row of decoded.templates){const full=original.templates.find(item=>item.source===row.source);
+    assert.deepEqual(new Set(row.cases.map(signature)),new Set(full.cases.map(signature)));
+    assert.ok(row.cases.length<full.cases.length);
+    assert.deepEqual(row.cases.filter(item=>item.status==="failure"),full.cases.filter(item=>item.status==="failure"));
+    for(const item of row.cases)assert.deepEqual(item,full.cases.find(before=>before.id===item.id),"Occurrences, witnesses and analysis remain actual retained evidence");
+  }
+  for(const sample of publication.publication.sampling)assert.equal(sample.originalFailures,sample.publishedFailures);
+});
+test("compact evidence hashes distinguish sampled publication from its immutable full report",()=>{
+  const original=fixture(),text=JSON.stringify(original)+"\n",publication=prepareAuditPublication(original,{rawText:text,archivePath:"audit-results/test.json"}),decoded=decodeAuditReport(publication);
+  assert.equal(publication.publication.originalReportHash,createHash("sha256").update(text).digest("hex"));
+  assert.equal(publication.publication.rawByteLength,Buffer.byteLength(text));
+  assert.equal(publication.publication.publishedHashFormat,"sha256-stable-key-json/v1");
+  const {publication:_metadata,...sampled}=decoded;
+  assert.equal(publication.publication.publishedEvidenceHash,createHash("sha256").update(stableAuditJSON(sampled)).digest("hex"));
+  for(const record of publication.publication.rawRowHashes){
+    assert.equal(record.rawEvidenceHash,hash(original.templates.find(row=>row.source===record.source)));
+    assert.equal(record.publishedEvidenceHash,createHash("sha256").update(stableAuditJSON(decoded.templates.find(row=>row.source===record.source))).digest("hex"));
+    assert.notEqual(record.rawEvidenceHash,record.publishedEvidenceHash);
+  }
+  assert.throws(()=>prepareAuditPublication(publication),/full original report/);
+});
+test("only explicitly recorded previews unused by every published case may be omitted",()=>{
+  const original=fixture(),row=original.templates[0];
+  row.arrangements.push({id:"unused-preview",interiorAreaId:"gate.txt/area-3",candidateWhiteSequence:[{from:[1,1],to:[2,2]}],candidateWhitePlan:{ok:true}});
+  row.arrangements[0].candidateWhiteSequence=[{from:[2,2],to:[3,3]}];
+  for(const item of row.cases.filter(item=>item.interiorAreaId==="gate.txt/area-1"))item.arrangementId=row.arrangements[0].id;
+  const publication=prepareAuditPublication(original),decoded=decodeAuditReport(publication),omissions=publication.publication.omittedPreviews;
+  assert.deepEqual(omissions.flatMap(item=>item.arrangementIds),["unused-preview"]);
+  assert.deepEqual(omissions[0].fields,["candidateWhiteSequence","candidateWhitePlan"]);
+  assert.deepEqual(decoded.templates[0].arrangements[0].candidateWhiteSequence,row.arrangements[0].candidateWhiteSequence);
+  const unused=decoded.templates[0].arrangements.find(item=>item.id==="unused-preview");
+  assert.equal(unused.interiorAreaId,"gate.txt/area-3");assert.equal(Object.hasOwn(unused,"candidateWhiteSequence"),false);
+  assert.equal(Object.hasOwn(unused,"candidateWhitePlan"),false);
+});
+test("live collector optional fields use the exact JSON semantics of their archived report",()=>{
+  const original=fixture();original.summary.optional=undefined;original.options={optional:undefined,values:[1,undefined,3]};
+  const decoded=decodeAuditReport(prepareAuditPublication(original));
+  assert.deepEqual(exceptCases(decoded),exceptCases(JSON.parse(JSON.stringify(original))));
+});

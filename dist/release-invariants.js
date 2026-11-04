@@ -81,13 +81,31 @@ export function releaseInvariantActorLocations(board,{baseline}) {
 
 function setupBoard(board,history) {
   const before=new Map(board);
-  for(let n=history.length-1;n>=0;n--){const m=history[n];before.delete(key(m.to));if(m.captured)before.set(key(m.to),m.captured);before.set(key(m.from),m.piece);}
+  for(let n=history.length-1;n>=0;n--){const m=history[n];
+    if((m.pass||m.kind==="wait")&&!m.from&&!m.to&&!m.piece&&!m.captured)continue;
+    before.delete(key(m.to));if(m.captured)before.set(key(m.to),m.captured);before.set(key(m.from),m.piece);
+  }
   return before;
 }
 
 function trackedActors(board,{baseline,history=[],actorLocations=null}) {
   const starts=actorLocations??releaseInvariantActorLocations(setupBoard(board,history),{baseline});
   return trackReleaseInvariantActors(baseline.actors,starts,history);
+}
+
+// For a currently valid position, a Black move can newly free an originally
+// immobile actor only by vacating one of its blocked mobility destinations.
+// This returns candidate origins, not permission to omit audit replies.
+export function immobileBlackReplyOrigins(board,options) {
+  const origins=new Set();
+  for(const {actor,at,captured} of trackedActors(board,options)) {
+    if(!actor.initiallyImmobile||actor.rookShuffle||captured||!at)continue;
+    for(const [dx,dy]of pieceMobilityOffsets(actor.piece)) {
+      const square=key([add(at[0],dx),add(at[1],dy)]);
+      if(colour(board.get(square))==="B")origins.add(square);
+    }
+  }
+  return origins;
 }
 
 // Validate the current position. Call at setup and after EVERY actual ply;

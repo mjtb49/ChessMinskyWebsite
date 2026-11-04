@@ -34,6 +34,20 @@ test("an injected state queen cannot answer as an ordinary capture guardian",()=
   assert.equal(game.board.get("3,4"),"pawnsB");assert.deepEqual(game.stateQueenPosition,[3,3]);
 });
 
+test("a rejected guardian stops the sandbox even when the main diagnostic asks for context or planning",()=>{
+  for(const status of ["context-required","authored-choice-required","inconclusive","unsafe-guardian-capture"]){
+    const game=make([[7,7,"pawnsB"]],{stateQueen:[3,3]});
+    const analysis={stage:"synthetic-adapter-diagnostic",guardianRejection:{rejectedCandidate:{from:[2,2],to:[1,3],piece:"pawnsW"},
+      blackReply:{from:[2,3],to:[2,2],piece:"pawnsB"},violations:[{kind:"initially-immobile-black-piece-mobile"}]}};
+    const result=game.play([7,7],[7,6],{releaseReply:{ok:false,status,guardianCaptureRejected:true,analysis,reason:"An unsafe guardian has no supplied alternative."}});
+    assert.equal(result.ok,true);assert.equal(result.turn.white.kind,"stopped");assert.doesNotMatch(result.message,/passes/);
+    assert.equal(game.releaseStopped,true);assert.equal(game.releaseStatus.status,status);assert.equal(game.releaseStatus.guardianCaptureRejected,true);
+    assert.deepEqual(game.releaseStatus.analysis,analysis);assert.equal(game.board.get("7,6"),"pawnsB");
+    assert.equal(game.play([7,6],[7,5]).ok,false);
+    game.undo();assert.equal(game.releaseStopped,false);game.redo();assert.equal(game.releaseStopped,true);
+  }
+});
+
 test("the first guardian queen capture stops a configured experiment and Undo restores play",()=>{
   const game=make([[1,0,"queensW"],[1,3,"pawnsB"]],{stateQueen:[3,3]});
   assert.equal(game.queenReleaseRequest([1,3],[1,2]),null,"The local capture has priority over release search");

@@ -233,6 +233,23 @@ test("an active release delegates nonqueen guardian captures so a safe queen end
   deviationReplay({template:report,item:report.cases.find(c=>c.status==="endpoint")},witness.length);
 });
 
+test("release evidence retains a guardian veto without relabeling its adjoining-context diagnostic",()=>{
+  const template=fixture([[1,1,"queensW"],[2,1,"pawnsW"],[3,3,"pawnsB"]]);
+  const guardianRejection={rejectedCandidate:{from:[2,1],to:[3,2],piece:"pawnsW"},
+    blackReply:{from:[2,2],to:[2,1],piece:"pawnsB"},violations:[{kind:"initially-immobile-black-piece-mobile"}]};
+  const report=auditWhiteQueenRelease(template,[initial],{maxNodes:4,maxEdges:8,maxPlies:12},{regions:{},chooseResponse:(_board,{history,guardianCapture})=>{
+    if(!history.length)return {ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null,
+      release:{version:1,source:template.source,stateQueenOrigin:[1,1],sequence:[],cursor:0,endpoint:null}};
+    assert.equal(guardianCapture?.ok,true);
+    return {ok:false,status:"context-required",guardianCaptureRejected:true,reason:"Neighboring geometry is required; this guardian capture remains rejected.",
+      analysis:{stage:"assembly-context",guardianRejection}};
+  }});
+  assert.equal(report.coverage.failures,0);assert.equal(report.coverage.endpoints,0);
+  const item=report.cases.find(c=>c.kind==="component-context-required");assert.ok(item);
+  assert.equal(item.guardianCaptureRejected,true);assert.deepEqual(item.analysis.guardianRejection,guardianRejection);
+  assert.equal(item.witness.some(m=>m.piece==="pawnsW"),false,"The hypothetical rejected capture is never played.");
+});
+
 test("release audit catches illegal programmed White responses as failures",()=>{
   const template=fixture([[1,1,"queensW"],[1,2,"pawnsW"]]);
   const report=auditWhiteQueenRelease(template,[initial],{}, {chooseResponse:()=>({ok:true,from:[1,1],to:[1,3],piece:"queensW",captured:null})});

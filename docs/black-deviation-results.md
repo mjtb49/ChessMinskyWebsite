@@ -2,27 +2,39 @@
 
 Current standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
-The declared checks cover original immobility and identities, authored capture/HALT exceptions, actual blue arrivals with the Crossing rook, Bishop Lock bishop, pipe-pawn and BLACK-input pawn destination exemptions, immediate recapture of other blue pawns, and actual original-component-edge arrivals (top/bottom only for pawns). Exact [criteria and scope](black-deviations.md#failure-criteria), [regions](black-deviations.md#regions-and-square-labels) and [ranked White responses](white-guardian-roles.md#response-order) are defined in the guides.
+The separate [larger standard followups](black-deviation-followups.md) preserve higher-budget non-pipe investigations, including HALT failures after the queen-release endpoint under both the earlier and corrected local policies. Those results do not replace the standard-budget counts below.
+
+All 52 standard source rows retain their completed prior collections after the final two JZ-only release-chooser corrections. The standard audit calls the unchanged capture-only API and never invokes that release chooser; all source requests, actor ownership and compiled capture-policy metadata were also compared under the exact previous and current engines. An additional JZ standard recomputation was stopped before completion at the author’s request to finish the investigations; no partial coverage or fresh-row claim is included. The JSON preserves every earlier source refresh, actual collection fingerprint, reviewed pure optimization and projection-text normalization, including the preceding genuine HALT refresh. No archived extended pipe search was repeated.
+
+Earlier source refreshes and separately checked runtime equivalences are retained in the JSON's chronological `priorRefreshes` history; their original collection and report hashes have not been replaced.
+
+This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.
+
+The declared checks cover original immobility and identities, authored capture/HALT exceptions, actual blue arrivals with the Crossing rook, Bishop Lock bishop, pipe-pawn and BLACK-input pawn destination exemptions, immediate recapture of other blue pawns, actual original-component-edge arrivals (top/bottom only for pawns), actual cross-area arrivals after every ply, and every legal cross-area Black target at setup or whenever Black moves next. Exact [criteria and scope](black-deviations.md#failure-criteria), [regions](black-deviations.md#regions-and-square-labels) and [ranked White responses](white-guardian-roles.md#response-order) are defined in the guides.
 
 ## Coverage
 
 | Measure | Recorded count |
 | --- | ---: |
-| Tested components / arrangements | 52 / 148 |
-| Black-move probes | 2,702,137 |
-| Initial queen-entry / local-move probes | 487,084 / 4,209 |
-| Continuation probes | 2,210,844 |
-| White replies / authored quiet replies | 520,884 / 4,483 |
+| Tested components / arrangements | 52 / 532 |
+| Black-turn probes (piece moves and abstract passes) | 10,864,093 |
+| Abstract Black passes | 118,640 |
+| Original arrangements / interior projections | 148 / 485 |
+| Initial queen-entry / local-move probes | 2,594,376 / 5,659 |
+| Continuation probes | 8,264,058 |
+| White replies / authored quiet replies | 1,448,155 / 4,483 |
 | Failures including invalid setups | 0 |
 | Invalid setups (not Black probes) | 0 |
-| Pawn moves / pawn captures | 56,838 / 3,708 |
-| Expanded / merged states | 69,899 / 810,711 |
+| Pawn moves / pawn captures | 33,576 / 3,981 |
+| Expanded / merged states | 133,624 / 3,126,887 |
 | Maximum explored Black turns | 128 |
-| Pending / omitted frontier states | 1,675,694 / 104,085 |
-| Components without complete search | 38 |
-| Retained representative records | 273 |
+| Pending / omitted frontier states | 6,739,821 / 834,335 |
+| Components without complete search | 30 |
+| Retained representative records | 313 |
 
-Component statuses: bounded-no-counterexample: 14; context-required: 13; inconclusive: 25. Single-piece exclusions are not tested components. Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.
+Component statuses: bounded-no-counterexample: 22; context-required: 13; inconclusive: 17. Single-piece exclusions are not tested components. Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.
+
+Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and unassigned actors remain available. The results do not certify arbitrary interleavings of White wall changes between interiors.
 
 ## Outcomes of every tested Black probe
 
@@ -30,76 +42,77 @@ Each probe has exactly one outcome below. The renderer verifies each component's
 
 | Outcome | Tests | Meaning |
 | --- | ---: | --- |
-| `black-king-captured` | 44,938 | White captured Black's king. |
-| `existing-gate-guard-push` | 28,690 | An originally available guard push defers the changed-gate obligation. |
-| `gate-guard-pawn-push` | 520 | The designated guard push defers the state-queen obligation. |
+| `abstract-black-pass` | 118,620 | Black spends a turn elsewhere; local occupancy is unchanged and White still responds. |
+| `black-king-captured` | 44,942 | White captured Black's king. |
+| `existing-gate-guard-push` | 15,669 | An originally available guard push defers the changed-gate obligation. |
+| `gate-guard-pawn-push` | 448 | The designated guard push defers the state-queen obligation. |
 | `halt-winning-continuation` | 4,483 | The HALT state queen played its authored quiet threat. |
-| `local-piece-recaptured` | 148,652 | White captured the moved local Black piece. |
-| `pawn-blocked` | 15,941 | The pawn is blocked; another attacker may still unlock it. |
-| `pawn-continues` | 2,335 | The surviving pawn remains under investigation. |
-| `permitted-crossing-entry` | 27 | An allowed internal crossing queen remains active. |
-| `queen-entry-continues` | 1,541,903 | The queen survives on an allowed approach or transit square; follow-ups remain. |
-| `queen-recaptured` | 181,122 | White captured the moved register queen. |
-| `quiet-local-move` | 591,837 | Local Black motion continues without an immediate White capture. |
-| `third-queen-recaptured` | 141,689 | White captured the third register queen; local actors may remain active. |
-| **Total** | **2,702,137** | All recorded probes, including those without retained examples. |
+| `local-piece-recaptured` | 45,752 | White captured the moved local Black piece. |
+| `pawn-blocked` | 9,499 | The pawn is blocked; another attacker may still unlock it. |
+| `pawn-continues` | 1,001 | The surviving pawn remains under investigation. |
+| `permitted-crossing-entry` | 25 | An allowed internal crossing queen remains active. |
+| `queen-entry-continues` | 9,096,025 | The queen survives on an allowed approach or transit square; follow-ups remain. |
+| `queen-recaptured` | 775,932 | White captured the moved register queen. |
+| `quiet-local-move` | 174,651 | Local Black motion continues without an immediate White capture. |
+| `third-queen-recaptured` | 577,046 | White captured the third register queen; local actors may remain active. |
+| **Total** | **10,864,093** | All recorded probes, including those without retained examples. |
 
 ## Component results
 
 | Component | Result | Arrangements | Probes | Failures (setups included) | Pending | Omitted | Complete |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| state_caps/inc_state_top | inconclusive | 6 | 162,383 | 0 | 150,000 | 2,166 | No |
-| state_caps/jzdec_state_top | inconclusive | 8 | 261,345 | 0 | 200,000 | 58,320 | No |
-| state_caps/black_input_state_top | inconclusive | 5 | 126,738 | 0 | 92,331 | 0 | No |
-| state_caps/halt_state_top | inconclusive | 6 | 93,454 | 0 | 22,766 | 0 | No |
-| misc/inc_state_middle | inconclusive | 5 | 119,128 | 0 | 80,828 | 0 | No |
-| misc/jzdec_state_middle | inconclusive | 7 | 183,830 | 0 | 158,192 | 0 | No |
-| misc/black_input_state_middle | inconclusive | 3 | 70,506 | 0 | 41,981 | 0 | No |
-| misc/halt_state_middle | context-required | 1 | 21,860 | 0 | 11,887 | 0 | No |
-| state_caps/inc_state_bottom | inconclusive | 3 | 81,584 | 0 | 56,187 | 0 | No |
-| state_caps/jzdec_state_bottom | inconclusive | 7 | 259,306 | 0 | 175,000 | 43,552 | No |
-| state_caps/black_input_state_bottom | inconclusive | 4 | 107,217 | 0 | 66,947 | 0 | No |
-| state_caps/halt_state_bottom | context-required | 1 | 20,364 | 0 | 10,360 | 0 | No |
-| transitions/transition_entrance_r | bounded-no-counterexample | 2 | 369 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_l | bounded-no-counterexample | 2 | 369 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_r_with_white_input | inconclusive | 3 | 55,242 | 0 | 12,395 | 0 | No |
-| transitions/transition_entrance_l_with_white_input | inconclusive | 3 | 55,242 | 0 | 12,395 | 0 | No |
-| transitions/transition_exit | inconclusive | 3 | 19,160 | 0 | 697 | 0 | No |
-| transitions/transition_exit_r | bounded-no-counterexample | 2 | 222 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_l | bounded-no-counterexample | 2 | 222 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_start | bounded-no-counterexample | 1 | 0 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_with_white_input | inconclusive | 3 | 19,160 | 0 | 697 | 0 | No |
-| transitions/transition_exit_r_with_white_input | inconclusive | 3 | 19,160 | 0 | 697 | 0 | No |
-| transitions/transition_exit_l_with_white_input | bounded-no-counterexample | 2 | 222 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_start_with_white_input | bounded-no-counterexample | 2 | 222 | 0 | 0 | 0 | Yes |
-| transitions/horizontal_white_input_connector | inconclusive | 2 | 36,134 | 0 | 7,852 | 0 | No |
-| transitions/diagonal_turn_l | bounded-no-counterexample | 2 | 669 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_turn_r | bounded-no-counterexample | 2 | 687 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_merger_l | bounded-no-counterexample | 2 | 669 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_merger_r | bounded-no-counterexample | 2 | 687 | 0 | 0 | 0 | Yes |
-| transitions/crossing | bounded-no-counterexample | 1 | 46 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_pipe_quantum | bounded-no-counterexample | 1 | 0 | 0 | 0 | 0 | Yes |
-| misc/wall_bottom_right_corner | context-required | 1 | 20,133 | 0 | 8,024 | 0 | No |
-| misc/wall_bottom_left_corner | context-required | 1 | 20,336 | 0 | 7,816 | 0 | No |
-| misc/wall_hole_r | context-required | 1 | 20,087 | 0 | 6,055 | 0 | No |
-| misc/wall_hole_l | context-required | 1 | 20,087 | 0 | 6,982 | 0 | No |
-| misc/wall_right_t | context-required | 1 | 20,128 | 0 | 8,077 | 0 | No |
-| misc/wall_left_t | context-required | 1 | 20,331 | 0 | 7,759 | 0 | No |
-| misc/wall_top_right_corner | context-required | 1 | 20,111 | 0 | 6,972 | 0 | No |
-| misc/wall_top_left_corner | context-required | 1 | 20,296 | 0 | 7,055 | 0 | No |
-| misc/wall_horizontal | context-required | 1 | 20,188 | 0 | 7,841 | 0 | No |
-| misc/wall_vertical | context-required | 1 | 10,425 | 0 | 1,730 | 0 | No |
-| state_blocks/black_input_gate | inconclusive | 8 | 173,613 | 0 | 130,388 | 0 | No |
-| state_blocks/jz | inconclusive | 16 | 364,764 | 0 | 284,622 | 0 | No |
-| state_blocks/gate_bottom_to_top | inconclusive | 3 | 61,266 | 0 | 28,610 | 0 | No |
-| misc/pipe_l_leak | inconclusive | 1 | 20,427 | 0 | 9,095 | 0 | No |
-| misc/pipe_l_no_leak | inconclusive | 1 | 20,350 | 0 | 8,563 | 0 | No |
-| misc/pipe_r_leak | inconclusive | 1 | 12,151 | 0 | 6,666 | 0 | No |
-| misc/pipe_r_no_leak | inconclusive | 1 | 11,682 | 0 | 6,192 | 0 | No |
-| misc/pipe_quantum | context-required | 1 | 20,003 | 0 | 8,265 | 47 | No |
-| transitions/fifty_move_rule_gate | inconclusive | 5 | 59,938 | 0 | 12,745 | 0 | No |
-| transitions/bishop_lock | bounded-no-counterexample | 1 | 4 | 0 | 0 | 0 | Yes |
-| transitions/fifty_move_rule_gate_start | inconclusive | 4 | 49,620 | 0 | 11,025 | 0 | No |
+| state_caps/inc_state_top | inconclusive | 30 | 810,965 | 0 | 711,710 | 0 | No |
+| state_caps/jzdec_state_top | inconclusive | 56 | 1,826,825 | 0 | 1,400,000 | 385,259 | No |
+| state_caps/black_input_state_top | inconclusive | 20 | 506,528 | 0 | 292,488 | 0 | No |
+| state_caps/halt_state_top | inconclusive | 6 | 93,460 | 0 | 22,684 | 0 | No |
+| misc/inc_state_middle | inconclusive | 20 | 476,088 | 0 | 262,188 | 0 | No |
+| misc/jzdec_state_middle | inconclusive | 42 | 1,101,432 | 0 | 789,348 | 0 | No |
+| misc/black_input_state_middle | inconclusive | 6 | 140,976 | 0 | 76,400 | 0 | No |
+| misc/halt_state_middle | context-required | 1 | 21,861 | 0 | 11,825 | 0 | No |
+| state_caps/inc_state_bottom | inconclusive | 6 | 163,124 | 0 | 143,072 | 0 | No |
+| state_caps/jzdec_state_bottom | inconclusive | 42 | 1,553,928 | 0 | 1,050,000 | 449,036 | No |
+| state_caps/black_input_state_bottom | inconclusive | 12 | 321,453 | 0 | 216,389 | 0 | No |
+| state_caps/halt_state_bottom | context-required | 1 | 20,365 | 0 | 10,251 | 0 | No |
+| transitions/transition_entrance_r | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_l | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_r_with_white_input | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_l_with_white_input | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_r | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_l | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_start | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_with_white_input | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_r_with_white_input | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_l_with_white_input | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_start_with_white_input | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/horizontal_white_input_connector | bounded-no-counterexample | 12 | 3,108 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_turn_l | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_turn_r | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_merger_l | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_merger_r | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
+| transitions/crossing | bounded-no-counterexample | 1 | 73 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_pipe_quantum | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_bottom_right_corner | context-required | 1 | 20,134 | 0 | 7,745 | 0 | No |
+| misc/wall_bottom_left_corner | context-required | 1 | 20,337 | 0 | 7,504 | 0 | No |
+| misc/wall_hole_r | context-required | 1 | 20,088 | 0 | 5,805 | 0 | No |
+| misc/wall_hole_l | context-required | 1 | 20,088 | 0 | 6,886 | 0 | No |
+| misc/wall_right_t | context-required | 1 | 20,129 | 0 | 7,630 | 0 | No |
+| misc/wall_left_t | context-required | 1 | 20,332 | 0 | 7,697 | 0 | No |
+| misc/wall_top_right_corner | context-required | 1 | 20,112 | 0 | 6,881 | 0 | No |
+| misc/wall_top_left_corner | context-required | 1 | 20,297 | 0 | 6,984 | 0 | No |
+| misc/wall_horizontal | context-required | 1 | 20,189 | 0 | 7,783 | 0 | No |
+| misc/wall_vertical | context-required | 1 | 11,450 | 0 | 1,730 | 0 | No |
+| state_blocks/black_input_gate | inconclusive | 56 | 1,213,127 | 0 | 536,150 | 0 | No |
+| state_blocks/jz | inconclusive | 96 | 2,183,340 | 0 | 1,064,638 | 0 | No |
+| state_blocks/gate_bottom_to_top | inconclusive | 6 | 122,496 | 0 | 47,625 | 0 | No |
+| misc/pipe_l_leak | inconclusive | 1 | 20,428 | 0 | 8,957 | 0 | No |
+| misc/pipe_l_no_leak | inconclusive | 1 | 20,351 | 0 | 8,477 | 0 | No |
+| misc/pipe_r_leak | inconclusive | 1 | 13,112 | 0 | 6,642 | 0 | No |
+| misc/pipe_r_no_leak | inconclusive | 1 | 12,601 | 0 | 6,181 | 0 | No |
+| misc/pipe_quantum | context-required | 1 | 20,004 | 0 | 8,151 | 40 | No |
+| transitions/fifty_move_rule_gate | bounded-no-counterexample | 15 | 3,749 | 0 | 0 | 0 | Yes |
+| transitions/bishop_lock | bounded-no-counterexample | 1 | 7 | 0 | 0 | 0 | Yes |
+| transitions/fifty_move_rule_gate_start | bounded-no-counterexample | 12 | 2,988 | 0 | 0 | 0 | Yes |
 
 Zero probes can indicate invalid setup or no legal local move; it is not a global success. Maximum depth does not mean every line was explored to that depth.
 

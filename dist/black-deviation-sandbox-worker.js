@@ -41,7 +41,7 @@ self.onmessage=async({data})=>{
     if(kind==="configuration-page") {
       const arrangements=(loaded.arrangements.get(source)??[]).filter(item=>!arrangementId||item.id===arrangementId);
       const page=whiteQueenInteriorConfigurations(template,arrangements,{offset:data.offset??0,limit:8,includeDeferredGuards:data.includeDeferredGuards!==false});
-      const limits=data.budget==="standard"?{maxNodes:32,maxEdges:256,maxPlies:24,maxPlanNodes:64}:{maxNodes:4,maxEdges:32,maxPlies:20,maxPlanNodes:32};
+      const limits={isolateInteriors:true,allowBlackPass:true,...(data.budget==="standard"?{maxNodes:32,maxEdges:256,maxPlies:24,maxPlanNodes:64}:{maxNodes:4,maxEdges:32,maxPlies:20,maxPlanNodes:32})};
       const results=data.audit?page.configurations.map(configuration=>auditWhiteQueenRelease(template,[configuration],limits)):null;
       self.postMessage({id,ok:true,page,results,limits});return;
     }

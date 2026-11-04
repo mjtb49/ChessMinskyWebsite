@@ -18,6 +18,7 @@ import { synchronizePawnMarks } from "./review-pawn-marks.js";
 import { CapturePreview } from "./capture-preview.js";
 import { additionalReviewEntries, instructionReviewArrangements, createAdditionalReviewCatalogue, matchesReviewConfiguration } from "./additional-review.js";
 import {registerGuardRays,addGuardThreats,guardAttacks,configurationGuardContext} from "./external-review-guards.js";
+import {componentReviewInteriorLayers,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("review-board"), ctx = canvas.getContext("2d", { alpha: false });
@@ -397,7 +398,8 @@ function drawCoordinates() {
 function render() {
   ctx.fillStyle = "#b58863"; ctx.fillRect(0, 0, width, height);
   const min = square(0, height), max = square(width, 0);
-  for (let y = min[1]; y <= max[1]; y++) for (let x = min[0]; x <= max[0]; x++) {
+  const zero=point([0,0]).map(value=>value-camera.scale/2);
+  if(camera.scale>=4&&!paintCheckerboard(document,ctx,{width,height,scale:camera.scale,origin:zero,light:"#f0d9b5",dark:"#b58863"}))for (let y = min[1]; y <= max[1]; y++) for (let x = min[0]; x <= max[0]; x++) {
     if ((x + y) % 2 === 0) {
       const [sx, sy] = point([x, y]); ctx.fillStyle = "#f0d9b5";
       ctx.fillRect(sx - camera.scale / 2, sy - camera.scale / 2, camera.scale + .5, camera.scale + .5);
@@ -409,6 +411,15 @@ function render() {
   const bounds = { minX: min[0], minY: min[1], maxX: max[0], maxY: max[1] };
   const visible = preview ? {pieces:[...preview.board].map(([k,p])=>[...k.split(",").map(Number),p])}
     : session.game.store.visiblePieces(bounds, session.game.removed, session.game.dynamic);
+  $("review-interior-legend").hidden=!$("review-interiors").checked;
+  if($("review-interiors").checked) {
+    const layers=componentReviewInteriorLayers(catalogue,reviewTemplates);
+    renderRegionLegend(document,$("review-interior-legend"),layers);
+    for(const layer of layers)forEachVisibleRegionRun(layer,bounds,(y,left,right)=>{
+      const [x,sy]=point([left,y]);ctx.fillStyle=layer.color;
+      ctx.fillRect(x-camera.scale/2,sy-camera.scale/2,(right-left+1)*camera.scale,camera.scale);
+    });
+  }
   if (!preview) drawCaptureOverlay();
   if(catalogue.transit && !preview) {
     ctx.strokeStyle="#68d7ff"; ctx.lineWidth=3; ctx.setLineDash([6,4]);
@@ -764,6 +775,7 @@ try {
 } catch (error) { $("review-narration").textContent = error.message; }
 
 $("capture-overlay").onchange = schedule;
+$("review-interiors").onchange = schedule;
 $("capture-tool").onchange = () => { selected = null; schedule(); };
 $("capture-undo").onclick = async () => { if (!captureReview?.undo()) return; captureStatus(); schedule(); await strategyCoverage(); };
 $("capture-export").onclick = () => {

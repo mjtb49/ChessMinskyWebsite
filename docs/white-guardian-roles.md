@@ -21,7 +21,7 @@ tries the next eligible guardian or target.
 | 1 | Capture a surviving original Black king with the tracked state queen, if legal. |
 | 2 | Capture a surviving original Black king with an eligible guardian. |
 | 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on BLACK-input `(35,78)`. Check these targets even when Black's latest move was elsewhere. |
-| 4 | In HALT, after the state queen reaches `(24,16)`, play the authored quiet approach to `(25,15)` if available. |
+| 4 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
 | 5 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops, pawns and kings. A moved Black knight has no generic target rule here. |
 
 Target priority is separate from guardian priority: an available king capture
@@ -29,6 +29,22 @@ beats an ordinary capture by a higher-ranked piece. Authored captures on `(13,24
 and `(35,78)` use
 the normal eligible-guardian order; it does not enable stationary pawns or turn
 the state queen into a wall guardian.
+
+The HALT threat rule applies only to the tracked state queen at local
+`(24,16)`, with a surviving Black king and empty approach square `(25,15)`.
+Inspect every register-queen ray after the hypothetical quiet move, including
+rays exposed by vacating the state queen's origin. A threatened approach may be
+preceded by a capture of a threatening queen with an existing eligible guardian,
+provided that capture removes every register-queen attack on the approach.
+Current legality, original identity and invariant checks still apply. King
+captures remain first. If no such guardian capture exists, including two
+independent surviving threats, the existing quiet fallback remains; this narrow
+rule is not a general guarantee against all artificial HALT attacks.
+
+This extends the local test policy for hypothetical exterior queen arrivals.
+The manuscript assumes those queens cannot approach HALT in the assembled
+construction. The preserved [larger followup witnesses](black-deviation-followups.md)
+show why the earlier unconditional quiet priority needed this correction.
 
 Finite king targets are sorted by current Y then X; the live viewer uses the
 position manifest's king order. The ordinary construction has one Black king.
@@ -49,8 +65,13 @@ surviving pawn; a changed gate is not thereby certified safe.
 The standard deviation audit uses this capture policy, including HALT's quiet
 approach. The separate queen-release audit, sandbox and live continuation add
 the [release policy](#release-continuation-order) when needed. Before release is
-active, a successful prescribed capture takes priority. During an active
-release, captures by a White queen, captures of Black's king, and authored
+active, a successful prescribed capture takes priority, except for the exact
+[BLACK-input route-square preference](white-guardian-exceptions.md): the state
+queen on `(27,48)` may safely capture a register queen on its next authored
+square `(31,44)` instead of placing the offered original pawn from `(30,43)`
+on that square. An absent, different, illegal or unsafe authored move keeps the
+original guardian reply. During an active release, captures by a White queen,
+captures of Black's king, and authored
 `(13,24)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
 the release chooser so a ready queen endpoint can take priority over it.
 
@@ -98,9 +119,9 @@ After the immediate captures above, the chooser takes the first supported row:
 
 | Order | Candidate or response |
 | --- | --- |
-| 1 | Safely capture an original unguarded gate bishop with the state queen. Before detouring to a different bishop, first take the safe prescribed original-guardian recapture of Black's just-moved bishop, if supplied during an active release. Prefer a checked capture-and-return continuation for the state queen; take her safe bishop capture even if its later continuation still needs replanning. |
+| 1 | Safely capture an original unguarded gate bishop with the state queen. Before detouring to a different bishop, first take the safe prescribed original-guardian recapture of Black's just-moved bishop, if supplied during an active release. In JZ, also prefer the prescribed original White bishop's recapture of the same pawn-taking gate bishop when it opens a checked wall-queen endpoint and passes the guardian safety check. Otherwise prefer a checked capture-and-return continuation for the state queen; take her safe bishop capture even if its later continuation still needs replanning. |
 | 2 | Move an original non-state queen onto an empty square vacated by an original non-queen White guardian. This is the endpoint. |
-| 3 | Play the supplied ordinary non-queen guardian capture during an active release, if it passes the release checks. |
+| 3 | Play the supplied ordinary non-queen guardian capture during an active release, if it passes the release checks and no immediate local Black reply can free an originally immobile Black non-pawn. |
 | 4 | If the active suffix has more than two White moves remaining and the configured White-move budget allows at least two, try a checked two-move shortcut: move an original pawn, rook, bishop or knight into a square vacated earlier in the current line, then move the queen it releases. Kings and stationary actors are excluded. |
 | 5 | Continue the next saved move, rechecking legality, identity and defense of cleared squares. Replan that clearance if its defense changed; otherwise try the return from a pending bishop-capture detour. |
 | 6 | If the state queen was captured during an active release, try the remaining guardian clearance from the actual recorded vacancies. Stop if unsupported; do not assign her identity to another queen. |
@@ -108,16 +129,39 @@ After the immediate captures above, the chooser takes the first supported row:
 | 8 | Take a safe authored main-line move. If the route exits the supplied component, report missing adjoining geometry. |
 | 9 | For an active release, try a safe state-queen evasion followed by a validated suffix, then recovery from the actual guardian-clearance history. |
 | 10 | Try an authored state-queen move with a verified guardian recapture and candidate release continuation for every current immediate local capture of that queen. |
-| 11 | Request an explicit authored WHITE-input choice when applicable. Otherwise report the concrete missing context, unsupported response or planning limit. |
+| 11 | Request an explicit authored WHITE-input choice when applicable. Preserve concrete invariant, guardian-safety, missing-endpoint-context and rejected-authored-move diagnostics. |
+| 12 | As a final recovery in JZ only, an active unfinished bishop detour at `(48,55)` may leave both authored branches open. If all earlier responses and concrete safety/context diagnostics are exhausted, choose a branch with a complete checked critical-gate-pawn clearance candidate. This does not choose a normal machine input. Otherwise report the remaining unsupported response or planning limit. |
 
 Every saved move is checked again after Black's actual reply. The two-move
 shortcut supplies a candidate, not permission to skip Black's intervening turn.
+Both ordinary guardian-capture branches also inspect every finite local Black
+reply after the proposed capture, including actors in other interiors and
+register queens. They decline a capture if one such reply makes an originally
+immobile Black non-pawn mobile or moves that actor. White then tries the
+remaining release candidates. An abstract Black pass leaves the already checked
+post-capture position unchanged. This is a one-reply precaution in White's
+selection policy; the audit still considers every applicable Black reply.
+If no supported alternative remains, the live responder and sandbox stop with
+the rejected capture recorded. They do not reinstate it or invent a White wait.
+The proposed capture and the hypothetical Black reply are unplayed diagnostics,
+not an actual invariant violation.
+
 The bishop recapture preference prevents a Transition Exit invader from escaping
 while White captures the other gate bishop: after `B(15,13)×P(13,15)`, White
 plays the original `B(14,16)×B(13,15)` before a state-queen detour to `(30,12)`.
 The White bishop then blocks the Black pawn on `(13,16)`. The same rule applies
 to the mirrored gate and to the exit with a WHITE-input corridor; it is an
 identity-checked response rule, not a square-specific confinement exemption.
+In JZ's retained failure, Black plays `B(57,50)×P(59,48)`. White now uses
+the prescribed `B(60,47)×B(59,48)` instead of the state queen's capture and
+return. The bishop keeps Black's pawn on `(59,49)` blocked, while vacating
+`(60,47)` for an original wall queen. From that exact repaired prefix, all
+60 legal full-board Black replies, including a pass, preserve the criteria
+and allow an actual queen endpoint on White's next turn. The rule is limited
+to JZ and checks the original guardian, same target, pawn-taking last move,
+new endpoint and immediate Black-reply safety; it does not exempt any actor
+from confinement.
+
 For step 2, empty vacancy keys are considered in string order, then eligible
 queens by current Y and X. The queen must retain an original wall-queen identity;
 pre-existing exterior mobility is not evidence that it was newly freed.
@@ -162,6 +206,14 @@ White move scores 100, a capture directly above a White pawn 80, another capture
 source Y, source X, then piece name. The two-move shortcut separately prefers
 shorter guardian movement, then the same coordinate ordering.
 
+In `diagonal_turn_r` and `diagonal_merger_r`, a supplied clearance sidestep
+from `(24,10)` to `(22,12)` is replaced by `(24,10)` to `(26,12)` only when
+the entire remaining candidate still passes the move, blockade-defense and
+endpoint checks. This keeps the captured pawn's square guarded from the incoming
+diagonal and avoids the gate bishop's attack during clearance. It is a specific
+move preference with a checked suffix; Black's intervening replies remain in
+the audit.
+
 ## Checks and scope
 
 | Check | Live automatic White | Finite audits and sandbox |
@@ -171,10 +223,11 @@ shorter guardian movement, then the same coordinate ordering.
 | HALT king pair and original rook pair | Enforced; exact pairs below. | Enforced; exact pairs below. |
 | Actual local Black arrival on blue entrance squares | Not a general live-viewer restriction. | Non-pawns fail immediately except the original Crossing rook and Bishop Lock bishop. Pawns of all four pipe variants and BLACK-input pawns on `(35,78)` are blue-exempt; original BLACK-input pawn `(35,80)` is additionally exempt on `(35,79)`. Other pawn arrivals require immediate White capture. |
 | Actual local Black move onto/beyond its original component edge | Not a general live-viewer restriction. | Non-pawns fail at any edge; pawns fail only at top/bottom, with lateral arrivals allowed. Untouched original edge occupants are allowed. |
+| Local Black move from its original interior to another interior | Not a general live-viewer restriction. | Any legal cross-area destination fails whenever Black moves next, including Black-to-move setups, even before it is played. Actual crossings and occupancy are checked after every ply, including actors omitted from a projected reply inventory. White may remove an off-turn threat before Black's next move. |
 
 The exact HALT rules and their original identities are in the
 [exception table](white-guardian-exceptions.md#fixed-piece-and-square-rules).
-Register queens are exempt from the two finite geometric criteria. Original
+Register queens are exempt from these three finite geometric criteria. Original
 component ownership and blue exemptions persist in joined fixtures; replacements
 do not inherit them. The two exempt non-pawns still have all-edge restrictions,
 and blue-exempt pipe pawns still have top/bottom restrictions. White waiting or supplying no
@@ -218,6 +271,7 @@ Focused regressions cover [guardian order and identity](../test/white-strategy.j
 [exact square exceptions](../test/white-guardian-exceptions.js),
 [release routes and interruptions](../test/white-queen-release.js),
 [short guardian clearance](../test/guardian-clearance-shortcut.js),
+[diagonal clearance sidesteps](../test/diagonal-release-sidestep.js),
 [original invariants](../test/release-invariants.js),
 [live invariants](../test/white-world-invariants.js), and
 [actual blue/edge audit behavior](../test/black-confinement-audits.js).

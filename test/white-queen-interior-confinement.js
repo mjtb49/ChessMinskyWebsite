@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,summarizeWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
-import {deviationRegions} from "../dist/black-deviation-regions.js";
+import {deviationRegions,regionRuns} from "../dist/black-deviation-regions.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations} from "../dist/release-invariants.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
@@ -77,4 +77,27 @@ test("missing original ownership is counted as setup context and summary counts 
   const summary=summarizeWhiteQueenReleaseAudit([row,row]);for(const field of fields)assert.equal(summary[field],2*actual[field]);
   assert.equal(summary.confinementContextByKind["black-component-owner-unknown"],2*actual.configurations);
   assert.equal(summary.failures,0,"Setup diagnostics never inflate continuation counterexample counts");
+});
+
+test("each queen placement rechecks newly enabled pawn captures into another interior",()=>{
+  const {template,arrangement}=chamber([4,5,"pawnsB"]);
+  const regions=arrangement.context.parts[0].regions;
+  regions.interiorAreas=[true,false].map((left,index)=>({id:`area-${index}`,label:`Area ${index}`,gateBishopGroups:[],
+    runs:regionRuns(new Set([...regions.interior].filter(at=>(Number(at.split(",")[0])<=4)===left)))}));
+  const {expected,positions}=exhaustive(template,arrangement),actual=inventoryWhiteQueenInteriorSetups(template,[arrangement]);
+  assert.equal(positions.get("5,4"),fields[1],"the new queen enables the pawn's cross-area capture");
+  assert.ok(actual.confinementValidInitialSetups>0);assert.ok(actual.confinementInvalidInitialSetups>0);
+  assert.ok(actual.confinementViolationsByKind["black-piece-can-reach-other-interior"]>0);
+  for(const field of [...fields,...reasons])assert.deepEqual(actual[field],expected[field],field);
+});
+
+test("a queen placed before a color boundary can remove a slider's cross-interior target",()=>{
+  const {template,arrangement}=chamber([2,3,"rooksB"]);
+  const regions=arrangement.context.parts[0].regions;
+  regions.interiorAreas=[true,false].map((left,index)=>({id:`area-${index}`,label:`Area ${index}`,gateBishopGroups:[],
+    runs:regionRuns(new Set([...regions.interior].filter(at=>(Number(at.split(",")[0])<=4)===left)))}));
+  const {expected,positions}=exhaustive(template,arrangement),actual=inventoryWhiteQueenInteriorSetups(template,[arrangement]);
+  assert.equal(positions.get("3,3"),fields[0],"a queen inside the actor's area blocks the ray before the other area");
+  assert.equal(positions.get("5,3"),fields[1],"a queen in the other area remains a forbidden capture target");
+  for(const field of [...fields,...reasons])assert.deepEqual(actual[field],expected[field],field);
 });

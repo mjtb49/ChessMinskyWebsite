@@ -8,6 +8,17 @@ import {isDeviationComponent,classifyDeviationSquare} from "../dist/black-deviat
 const template=(pieces,source="misc/test_component.txt")=>({source,width:8,height:8,pieces});
 const session=(pieces,options={})=>new BlackDeviationSession({template:template(pieces),...options});
 
+test("the interactive session rejects cross-interior targets opened by White",()=>{
+  const t={source:"transitions/interior-fixture.txt",width:12,height:9,pieces:[[3,4,"rooksB"],[5,4,"pawnsW"]]};
+  const regions={source:t.source,bounds:{minX:0,minY:0,maxX:11,maxY:8},entryRays:[],corridors:new Set(),
+    interiorAreas:[{id:"left",gateBishopGroups:[],runs:[[4,2,4]]},{id:"right",gateBishopGroups:[],runs:[[4,6,9]]}]};
+  const game=new BlackDeviationSession({template:t,regions,queenBudget:0});
+  assert.equal(game.setupFailure,null);
+  const board=new Map(game.board);board.delete("5,4");board.set("5,5","pawnsW");
+  const history=[{side:"W",from:[5,4],to:[5,5],piece:"pawnsW",captured:null}];
+  assert.ok(game.checkPosition(board,history,{allowPendingPawnCapture:false}).violations.some(v=>v.kind==="black-piece-can-reach-other-interior"&&v.to.join() === "6,4"));
+});
+
 test("ordinary components have exactly three total register queens, including a resident queen",()=>{
   for(const residents of [[],[[3,3,"queensB"]]]) {
     const game=session(residents);

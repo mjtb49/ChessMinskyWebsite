@@ -12,18 +12,76 @@ function component(name=source,id="a") {
     policy:compileWhiteCapturePolicy(template),regions:{entryRays:[{x:3,y:3,direction:1}],runs:{interior:[[2,2,4]],corridors:[[3,3,3]],transit:[],uncertain:[]}},
     context:{notes:["Exterior access is a local setup assumption."]}};
 }
-function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false}={}) {
+function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false,animationWindow}={}) {
   const elements=new Map(),ctx=new Proxy({fills:[],arcs:[],arc(...args){this.arcs.push(args);},fillRect(){this.fills.push(this.fillStyle);}},{get:(object,key)=>object[key]??(()=>{})});
   const make=(tag="div")=>({tagName:tag.toUpperCase(),children:[],listeners:{},attributes:{},dataset:{},value:"",textContent:"",disabled:false,hidden:false,checked:false,
     replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);},setAttribute(name,value){this.attributes[name]=value;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),addEventListener(name,fn){this.listeners[name]=fn;}});
   const element=id=>{if(!elements.has(id)){const node=make();if(id==="sandbox-regions")node.checked=true;elements.set(id,node);}return elements.get(id);};
-  const doc={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){}}};
+  const doc={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...animationWindow}};
   const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,loadInventory:useWorker?undefined:async()=>[
     {source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]},{source:transition,arrangements:[{id:"a",label:"Initial"}]}],loadComponent:useWorker?undefined:loadComponent});
   return {ui,element,ctx};
 }
 const submit={preventDefault(){}};
+
+test("sandbox pan and zoom share one paint and one layout read per frame",async t=>{
+  const queued=new Map();let sequence=0,layouts=0;
+  const f=fixture({animationWindow:{requestAnimationFrame(fn){const id=++sequence;queued.set(id,fn);return id;},cancelAnimationFrame(id){queued.delete(id);}}});
+  t.after(()=>f.ui.destroy());f.ctx.createPattern=()=>({});
+  const canvas=f.element("sandbox-board");canvas.getBoundingClientRect=()=>{layouts++;return {width:800,height:500,left:0,top:0};};
+  const flush=()=>{const callbacks=[...queued.values()];queued.clear();for(const callback of callbacks)callback();};
+  await f.ui.ready;flush();const before=new Map(f.ui.session.board),legend=[...f.element("sandbox-legend").children];
+  const event=(n=0)=>({clientX:20+n,clientY:20+n,pointerId:1,deltaY:1,preventDefault(){}});
+  canvas.listeners.pointerdown(event());f.ctx.fills=[];layouts=0;
+  for(let i=0;i<100;i++){canvas.listeners.pointermove(event(i));canvas.listeners.wheel(event(i));}
+  assert.equal(queued.size,1);assert.equal(f.ctx.fills.length,0);assert.equal(layouts,0);
+  flush();assert.equal(layouts,1);assert.equal(f.ctx.fills.filter(color=>color==="#25221e").length,1);
+  assert.ok(f.ctx.fills.length<25);assert.deepEqual(f.ui.session.board,before);assert.deepEqual(f.element("sandbox-legend").children,legend);
+  canvas.listeners.pointermove(event(110));assert.equal(queued.size,1);f.ui.destroy();assert.equal(queued.size,0);
+});
+
+test("sandbox drawing coordinates refresh after a move and in-place undo or redo",async t=>{
+  const f=fixture({loadComponent:async()=>component(transition)}),pieceFills=[];t.after(()=>f.ui.destroy());
+  f.ctx.fillRect=function(...rectangle){this.fills.push(this.fillStyle);if(this.fillStyle==="#111")pieceFills.push(rectangle);};
+  await f.ui.ready;f.ui.fit();const initial=pieceFills.at(-1);
+  assert.equal(f.ui.play([2,3],[2,2]).ok,true);f.ui.fit();const moved=pieceFills.at(-1);
+  assert.notDeepEqual(moved,initial);
+  f.element("sandbox-undo").onclick();f.ui.fit();assert.deepEqual(pieceFills.at(-1),initial);
+  f.element("sandbox-redo").onclick();f.ui.fit();assert.deepEqual(pieceFills.at(-1),moved);
+});
+
+test("sandbox pointer actions use resized canvas dimensions before the queued frame",async t=>{
+  const queued=new Map(),listeners=new Map();let sequence=0,layouts=0;
+  const f=fixture({animationWindow:{requestAnimationFrame(fn){const id=++sequence;queued.set(id,fn);return id;},
+    cancelAnimationFrame(id){queued.delete(id);},addEventListener(name,fn){listeners.set(name,fn);}}});
+  t.after(()=>f.ui.destroy());
+  const canvas=f.element("sandbox-board");let rect={width:800,height:500,left:0,top:0};
+  canvas.getBoundingClientRect=()=>{layouts++;return rect;};
+  await f.ui.ready;const callbacks=[...queued.values()];queued.clear();for(const callback of callbacks)callback();
+  const event=(clientX,clientY)=>({clientX,clientY,pointerId:1});
+  rect={width:1000,height:700,left:40,top:60};listeners.get("resize")();layouts=0;
+  canvas.listeners.pointerdown(event(540,410));canvas.listeners.pointermove(event(588,434));canvas.listeners.pointerup(event(588,434));
+  assert.equal(layouts,2,"Only committing pointer actions read layout; movement uses the cached viewport");
+  assert.deepEqual(f.ui.session.queenPosition("Q1"),[-3,2],"The press selects the queen using the new canvas center");
+  assert.equal(f.ui.session.cursor,1);assert.equal(queued.size,1);
+  canvas.listeners.pointerdown(event(588,434));rect={width:1200,height:900,left:20,top:30};listeners.get("resize")();
+  canvas.listeners.pointerup(event(668,504));
+  assert.equal(f.element("sandbox-from-x").value,"-3");assert.equal(f.element("sandbox-from-y").value,"2");
+  assert.match(f.element("sandbox-selection").textContent,/queen selected/);
+  assert.equal(f.ui.session.cursor,1,"The resized release selects the existing queen, without an unintended move");
+  assert.equal(queued.size,1,"Both resize events still share one pending paint");
+});
+
+test("sandbox draws each partition in its own color without altering the experiment",async t=>{
+  const data=component();data.regions.interiorAreas=[
+    {id:"a",index:0,label:"Interior 1",runs:[[2,2,2]]},{id:"b",index:1,label:"Interior 2",runs:[[2,3,4]]}];
+  const f=fixture({loadComponent:async()=>data});t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.ok(f.ctx.fills.includes("#e9784066"));assert.ok(f.ctx.fills.includes("#b777d566"));
+  assert.equal(f.element("sandbox-legend").children.length,4);
+  const board=new Map(f.ui.session.board);f.ctx.fills=[];f.element("sandbox-regions").checked=false;f.element("sandbox-regions").onchange();
+  assert.ok(!f.ctx.fills.includes("#b777d566"));assert.deepEqual(f.ui.session.board,board);assert.equal(f.ui.session.history.length,0);
+});
 
 test("HALT supplies three register queens and enables their exterior setup",async t=>{
   const f=fixture({loadComponent:async()=>({...component("state_caps/halt_state_top.txt"),context:{kind:"halt-local",notes:[]}})});
@@ -239,6 +297,27 @@ test("an unsafe guardian continuation is displayed as stopped, without a sandbox
   assert.equal(f.element("sandbox-move").disabled,true);
 });
 
+test("sandbox distinguishes a nested hypothetical guardian threat from the actual stopped board",async t=>{
+  const rejection={rejectedCandidate:{from:[1,1],to:[2,2],piece:"pawnsW",captured:"bishopsB"},
+    blackReply:{from:[1,2],to:[1,1],piece:"pawnsB",captured:null},
+    violations:[{kind:"initially-immobile-black-piece-mobile",origin:[2,3],from:[2,3],to:[1,2],piece:"bishopsB"}]};
+  const f=fixture({loadComponent:async()=>{
+    const data=component(),template={...data.template,width:10,height:10,pieces:[[1,1,"pawnsW"],[7,7,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
+  },loadRelease:async()=>({ok:false,status:"context-required",guardianCaptureRejected:true,reason:"Adjoining geometry is required; this guardian was declined.",
+    analysis:{stage:"assembly-context",guardianRejection:rejection}})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  assert.equal((await f.ui.play([7,7],[7,6])).ok,true);
+  assert.equal(f.element("sandbox-turn").textContent,"White stopped");assert.equal(f.element("sandbox-rule-diagnostics").hidden,false);
+  const labels=f.element("sandbox-rule-diagnostics").children.map(item=>item.textContent);
+  assert.match(labels[0],/Rejected guardian capture, not played.*Hypothetical Black reply.*Neither move was played/);
+  assert.match(labels[1],/Hypothetical result.*initially immobile Black bishop/);
+  assert.equal(f.ui.session.history.length,1);assert.equal(f.ui.session.board.get("1,1"),"pawnsW");
+  assert.equal(f.ui.session.board.get("7,6"),"pawnsB");assert.equal(f.ui.session.outcome,null);
+  f.element("sandbox-undo").onclick();assert.equal(f.element("sandbox-rule-diagnostics").hidden,true);
+});
+
 test("an edited setup that unlocks an original Black rook remains visible and stops play even with release probing off",async t=>{
   const f=fixture({loadComponent:async()=>{
     const data=component(),template={...data.template,width:10,height:10,pieces:[[3,3,"rooksB"],[2,3,"pawnsB"],[4,3,"pawnsB"],[3,2,"pawnsB"],[3,4,"pawnsB"],[7,7,"pawnsB"]]};
@@ -291,6 +370,18 @@ test("cancelling configuration work discards a late page without changing the bo
   const before=new Map(f.ui.session.board),job=f.element("sandbox-config-browse").onclick();assert.equal(f.element("sandbox-config-cancel").disabled,false);
   f.element("sandbox-config-cancel").onclick();pending.resolve({page:{offset:0,total:0,nextOffset:0,complete:true,configurations:[]}});await job;
   assert.match(f.element("sandbox-config-status").textContent,/cancelled/);assert.deepEqual(f.ui.session.board,before);
+});
+
+test("configuration witnesses retain abstract Black passes and White waits in their displayed order",async t=>{
+  const f=fixture({loadConfigurationPage:async()=>({page:{offset:0,total:1,configurations:[{id:"test",label:"Test"}]},
+    results:[{status:"inconclusive",cases:[{status:"inconclusive",reason:"Bounded projection",witness:[
+      {side:"B",kind:"pass",pass:true},{side:"W",kind:"wait"},{side:"B",from:[2,3],to:[2,2],piece:"pawnsB"}]}]}]})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  const before=new Map(f.ui.session.board);await f.element("sandbox-config-audit").onclick();
+  const sequence=f.element("sandbox-config-results").children[0].children.find(node=>node.tagName==="DETAILS").children[1].children;
+  assert.equal(sequence.length,3);assert.match(sequence[0].textContent,/Black: abstract pass.*local board unchanged/);
+  assert.match(sequence[1].textContent,/White: abstract wait/);assert.match(sequence[2].textContent,/Black: pawn/);
+  assert.deepEqual(f.ui.session.board,before);
 });
 
 test("configuration pages explain provided setup counts without turning them into tested continuation results",async t=>{

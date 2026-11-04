@@ -48,6 +48,12 @@
 .guardian-mode label { margin:0;white-space:nowrap; }
 .guardian-mode select { width:auto; }
 .guardian-buttons { display:flex;gap:.35rem;flex-shrink:0; }
+.guardian-interior-toggle { display:flex;align-items:center;gap:.35rem;white-space:nowrap;margin:0; }
+.guardian-interior-toggle input { width:auto; }
+.guardian-interior-legend { position:absolute;left:.8rem;right:.8rem;bottom:3.3rem;display:flex;flex-wrap:wrap;gap:.35rem .7rem;max-height:7rem;overflow:auto;padding:.5rem .65rem;border:1px solid #ffffff25;border-radius:.4rem;background:#252824ed;font-size:.65rem;color:#d4dbd1; }
+.guardian-interior-legend[hidden] { display:none; }
+.guardian-interior-legend span { display:flex;align-items:center;gap:.35rem; }
+.guardian-interior-legend i { display:inline-block;width:.7rem;height:.7rem;border-radius:.15rem; }
 .guardian-status-strip { display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 1rem;min-height:2.8rem;background:#252623;border-bottom:1px solid var(--line);font-size:.73rem; }
 #guardian-status { margin:0;line-height:1.4;color:#d5ded3; }
 #guardian-arrangement-note { max-width:42%;font-size:.66rem;color:#b6b9ad;text-align:right;overflow-wrap:anywhere; }

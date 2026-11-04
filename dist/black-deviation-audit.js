@@ -8,6 +8,7 @@ import { instructionReviewArrangements } from "./additional-review.js";
 import { classifyBlackPawnObligation, classifyExistingGateGuardObligation } from "./black-deviation-obligations.js";
 import { deviationStateKey } from "./deviation-state-key.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement,createTrustedBlackComponentConfinementChecker} from "./black-component-confinement.js";
+import {ABSTRACT_BLACK_PASS,INTERIOR_PROJECTION_SCOPE,expandInteriorArrangements,compileInteriorScope} from "./interior-analysis.js";
 
 import { deviationContext, deviationRegions, classifyDeviationSquare, registerQueenBudget, isDeviationComponent, serializeDeviationRegions } from "./black-deviation-regions.js";
 export { deviationContext, deviationRegions };
@@ -175,7 +176,7 @@ export function localAuditArrangements(templates) {
   return {arrangements:result,queenStops:stops};
 }
 
-export const DEFAULT_DEVIATION_OPTIONS=Object.freeze({maxQueens:3,maxPlies:256,maxNodes:1024,maxEdges:20000,maxFrontier:25000,maxCases:8,workQuantum:16,compressForcedPawns:true,probeOffset:0,probeLimit:0,probeOnly:false,stopAfterCounterexample:false});
+export const DEFAULT_DEVIATION_OPTIONS=Object.freeze({maxQueens:3,maxPlies:256,maxNodes:1024,maxEdges:20000,maxFrontier:25000,maxCases:8,workQuantum:16,compressForcedPawns:true,probeOffset:0,probeLimit:0,probeOnly:false,stopAfterCounterexample:false,isolateInteriors:false,allowBlackPass:false});
 
 function auditOptions(options) {
   const settings={...DEFAULT_DEVIATION_OPTIONS,...options};
@@ -183,6 +184,7 @@ function auditOptions(options) {
     if(!Number.isSafeInteger(settings[key])||settings[key]<0)throw new Error(`Invalid ${key}`);
   if(settings.maxQueens>3||settings.maxPlies<2||settings.workQuantum<1||settings.probeLimit>100)throw new Error("Use at most three queens, at least two plies, a positive work quantum and at most 100 probe records.");
   if(typeof settings.stopAfterCounterexample!=="boolean")throw new Error("Invalid stopAfterCounterexample");
+  for(const field of ["isolateInteriors","allowBlackPass"])if(typeof settings[field]!=="boolean")throw new Error(`Invalid ${field}`);
   return settings;
 }
 
@@ -196,6 +198,7 @@ function stateBoard(initial,delta) {
       for(const [key,actor] of delta)if(actor&&!initial.has(key))yield [key,actor.piece];}};
 }
 function applyActorMove(initial,delta,move,reserveId=null) {
+  if(move.pass)return;
   const board=stateBoard(initial,delta),from=squareKey(move.from),to=squareKey(move.to);
   const actor=reserveId?{piece:move.piece,id:reserveId}:board.actorAt(from);
   if(!actor||actor.piece!==move.piece||(reserveId&&board.has(from))||(board.get(to)??null)!==(move.captured??null))
@@ -218,7 +221,8 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   const settings=auditOptions(options),regions=deviationRegions(template,queenStops),context=deviationContext(template);
   const queenBudget=Math.min(settings.maxQueens,registerQueenBudget(template));
   const bounds={minX:regions.bounds.minX-2,minY:regions.bounds.minY-2,maxX:regions.bounds.maxX+2,maxY:regions.bounds.maxY+2};
-  let selectedArrangements=settings.arrangementFilter?arrangements.filter(a=>a.id===settings.arrangementFilter||a.label?.includes(settings.arrangementFilter)):arrangements;
+  const expandedArrangements=expandInteriorArrangements(template,arrangements,regions,settings);
+  let selectedArrangements=settings.arrangementFilter?expandedArrangements.filter(a=>a.id===settings.arrangementFilter||a.originalArrangementId===settings.arrangementFilter||a.label?.includes(settings.arrangementFilter)):expandedArrangements;
   if(!selectedArrangements.length)throw new Error(`No arrangement matches ${settings.arrangementFilter}`);
   const contexts=[...new Map(selectedArrangements.filter(a=>a.context).map(a=>[a.context.id,a.context])).values()];
   for(const context of contexts){bounds.minX=Math.min(bounds.minX,context.bounds.minX-2);bounds.minY=Math.min(bounds.minY,context.bounds.minY-2);
@@ -231,10 +235,12 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   if(resume&&(resume.format!=="minsky-deviation-checkpoint/v1"||resume.input!==checkpointKey))throw new Error("Checkpoint inputs or search settings changed. Only maxEdges may increase when resuming.");
   if(resume&&settings.maxEdges<resume.maxEdges)throw new Error("A resumed edge budget must not decrease.");
   const cases=resume?.cases??[],probes=resume?.probes??[],truncations=new Set(resume?.truncations??[]),kindCounts=new Map(resume?.kindCounts??[]);
-  const coverage={arrangements:selectedArrangements.length,totalArrangementCount:arrangements.length,registerQueenBudget:queenBudget,
+  const coverage={arrangements:selectedArrangements.length,totalArrangementCount:expandedArrangements.length,
+    originalArrangements:new Set(selectedArrangements.map(a=>a.originalArrangementId??a.id)).size,
+    interiorProjections:selectedArrangements.filter(a=>a.interiorAreaId).length,registerQueenBudget:queenBudget,
     initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,initialWhiteReplies:0,
     rayRepresentatives:0,rayDestinations:0,statesDiscovered:0,statesExpanded:0,statesDeduplicated:0,closedStates:0,frontierRemaining:0,frontierDropped:0,
-    blackMoves:0,whiteReplies:0,whiteQuietReplies:0,queenDeployments:0,maximumQueensUsed:0,maximumQueensSacrificed:0,depthReached:0,forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,
+    blackMoves:0,abstractBlackPasses:0,whiteReplies:0,whiteQuietReplies:0,queenDeployments:0,maximumQueensUsed:0,maximumQueensSacrificed:0,depthReached:0,forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,
     byDepth:{},outcomesByKind:{},outcomesByStatus:{},setupFailuresByKind:{},failures:0,setupFailures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,
     counterexampleStops:0,retiredPositionsAfterCounterexample:0,knownRepliesAfterCounterexample:0,
     continuationEdges:0,probeCount:0,arrangementCoverage:[],truncations:[],initialExhaustive:false,searchComplete:false,...resume?.coverage};
@@ -242,6 +248,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   const makeRecord=(arrangement,node,move,reply,outcome,probeIndex)=>({id:`${template.id}:${outcome.kind}:${probeIndex}`,probeIndex,
     arrangementId:arrangement.id,...(arrangement.contextId?{contextId:arrangement.contextId}:{}),status:outcome.status,kind:outcome.kind,reason:outcome.reason,bounds:arrangement.auditBounds??bounds,setup:arrangement.setup,attackers:[],
     ...(arrangement.stateQueenOrigin?{stateQueenOrigin:arrangement.stateQueenOrigin}:{}),
+    ...(arrangement.interiorAreaId?{interiorAreaId:arrangement.interiorAreaId,originalArrangementId:arrangement.originalArrangementId,interiorScope:arrangement.interiorScope}:{}),
     sacrificedQueensBefore:node.sacrificedQueens,queensUsed:node.queensUsed+Number(Boolean(move.deploy)),
     assumptions:[...context.notes,...(arrangement.assumptions??[]),"Exterior queen approaches and White's noninterfering local waits are model assumptions, not assertions of whole-game reachability.",
       "An unrecaptured pawn remains under investigation. Actual arrivals at its original component's top or bottom edge fail immediately; left/right arrivals are permitted. Blockage does not stop other attackers from moving."],
@@ -298,17 +305,20 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       actorBounds.set(`at:${square}`,boardContext?.blackActorOwners?.[square]??(part?{minX:part.offset[0],minY:part.offset[1],maxX:part.offset[0]+part.width-1,maxY:part.offset[1]+part.height-1}:regions.bounds));}
     const residentQueens=[...initial.values()].filter(p=>p==="queensB").length;
     if(residentQueens>queenBudget)throw new Error(`Arrangement ${arrangement.id} exceeds its register queen budget`);
-    const stats={id:arrangement.id,residentQueens,removedRegisterQueens:removedQueens,statesExpanded:0,continuationEdges:0,forcedPawnSteps:0,seedBlackTurns:0,failures:0,
+    const stats={id:arrangement.id,...(arrangement.interiorAreaId?{interiorAreaId:arrangement.interiorAreaId,originalArrangementId:arrangement.originalArrangementId}:{}),residentQueens,removedRegisterQueens:removedQueens,statesExpanded:0,continuationEdges:0,forcedPawnSteps:0,seedBlackTurns:0,failures:0,abstractBlackPasses:0,
       counterexampleStops:0,retiredPositionsAfterCounterexample:0,knownRepliesAfterCounterexample:0,
       initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,frontierRemaining:0,frontierDropped:0,
       depthReached:0,maximumQueensUsed:residentQueens,maximumQueensSacrificed:0,truncations:[],...resume?.stats};
     const invariantActorLocations=releaseInvariantActorLocations(initial,{baseline:invariantBaseline});
     const confinementBaseline=compileBlackComponentConfinement(template,{board:initial,parts:boardContext?.parts,ownerBySquare:boardContext?.blackActorOwners,
       originalActors:invariantBaseline.actors,actorLocations:invariantActorLocations,regions});
+    const interiorScope=compileInteriorScope(template,arrangement,regions,{baseline:confinementBaseline});
+    if(interiorScope){arrangement.interiorScope=interiorScope;serializedArrangement.interiorScope=interiorScope;}
+    const areaByActor=new Map((interiorScope?.actors??[]).map(actor=>[actor.id,actor.areaId]));
     const checkConfinement=execution.trustedConfinementHistory===false?
       (board,options)=>checkBlackComponentConfinement(board,{...options,baseline:confinementBaseline}):
       createTrustedBlackComponentConfinementChecker(initial,{baseline:confinementBaseline});
-    const entranceCheck=(board,history,allowPendingPawnCapture=true)=>checkConfinement(board,{history,allowPendingPawnCapture});
+    const entranceCheck=(board,history,allowPendingPawnCapture=true,blackToMove=!allowPendingPawnCapture)=>checkConfinement(board,{history,allowPendingPawnCapture,blackToMove});
     const entranceOutcome=(checked,stage)=>{
       if(checked.ok)return null;
       const certain=checked.violations.filter(v=>!v.requiresAdjoiningGeometry),violations=certain.length?certain:checked.violations;
@@ -320,7 +330,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
         extra:{analysis:{stage,violations},...(threat.threatenedMove?{threatenedMove:threat.threatenedMove,threatenedMovePlayed:false}:{})}};
     };
     const setupCheck=checkReleaseInvariants(initial,{baseline:invariantBaseline,actorLocations:invariantActorLocations});
-    setupCheck.violations.push(...entranceCheck(initial,[]).violations.filter(v=>!v.requiresAdjoiningGeometry));setupCheck.ok=setupCheck.violations.length===0;
+    setupCheck.violations.push(...entranceCheck(initial,[],true,true).violations.filter(v=>!v.requiresAdjoiningGeometry));setupCheck.ok=setupCheck.violations.length===0;
     if(!setupCheck.ok){
       const kind=setupCheck.violations[0].kind;coverage.failures++;coverage.setupFailures++;
       stats.failures=1;if(settings.stopAfterCounterexample){stats.counterexampleStops=1;coverage.counterexampleStops++;}
@@ -328,6 +338,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       coverage.setupFailuresByKind[kind]=(coverage.setupFailuresByKind[kind]??0)+1;
       stats.setupFailure=true;coverage.arrangementCoverage.push(stats);
       if(cases.length<settings.maxCases&&!cases.some(c=>c.kind===kind&&c.analysis?.stage==="setup-invariants"))cases.push({id:`${template.id}:${arrangement.id}:setup-invariants`,arrangementId:arrangement.id,
+        ...(arrangement.interiorAreaId?{interiorAreaId:arrangement.interiorAreaId,originalArrangementId:arrangement.originalArrangementId,interiorScope}:{}),
         ...(arrangement.contextId?{contextId:arrangement.contextId}:{}),status:"failure",kind,
         reason:"This setup already violates the original Black immobility or actor-identity invariant. No Black probe or White reply was played.",
         bounds:searchBounds,setup:arrangement.setup,attackers:[],witness:[],assumptions:arrangement.assumptions??[],analysis:{stage:"setup-invariants",violations:setupCheck.violations}});
@@ -343,6 +354,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       const at=squareKey([actor.origin[0]+dx,actor.origin[1]+dy]),list=mobilityDependencies.get(at)??[];list.push(actor);mobilityDependencies.set(at,list);}
     for(const actor of invariantBaseline.gateActors){const at=invariantActorLocations.get(actor.id);if(at)gateActorIds.set(`at:${squareKey(at)}`,actor);}
     const changedInvariants=(board,move)=>{
+      if(move.pass)return [];
       const actors=new Map();for(const square of [move.from,move.to])for(const actor of mobilityDependencies.get(squareKey(square))??[])actors.set(actor.id,actor);
       const moved=board.actorAt(squareKey(move.to)),original=move.piece?.endsWith("B")&&immobileActorIds.get(moved?.id);
       const violations=original&&!allowedInvariantActorMove(original,move)?[{kind:original.rookShuffle?"halt-rook-left-shuffle":"initially-immobile-black-piece-moved",origin:original.origin,from:move.from,to:move.to,piece:move.piece}]:[];
@@ -360,8 +372,13 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     const maxDepth=Math.floor(settings.maxPlies/2);
     const localMoves=(node,board)=>{
       const moves=[];
-      for(const [key,piece] of blackActors(initialBlack,board,node.delta))for(const to of finiteMoves(squarePoint(key),piece,board,searchBounds))
-        moves.push({from:squarePoint(key),to:squarePoint(to),piece,captured:board.get(to)??null,role:piece==="queensB"?"register-queen":"local-piece"});
+      for(const [key,piece] of blackActors(initialBlack,board,node.delta)){
+        const area=areaByActor.get(board.actorAt(key)?.id);
+        if(interiorScope&&piece!=="queensB"&&area!=null&&area!==interiorScope.areaId)continue;
+        for(const to of finiteMoves(squarePoint(key),piece,board,searchBounds))
+          moves.push({from:squarePoint(key),to:squarePoint(to),piece,captured:board.get(to)??null,role:piece==="queensB"?"register-queen":"local-piece"});
+      }
+      if(settings.allowBlackPass)moves.push({...ABSTRACT_BLACK_PASS});
       return moves;
     };
     const candidates=node=>{
@@ -370,6 +387,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       if(node.depth===0){coverage.rayRepresentatives+=external.representatives;coverage.rayDestinations+=external.rayDestinations;}
       const lastTarget=node.history.filter(m=>m.side==="B"&&m.role==="register-queen").at(-1)?.to;
       const score=move=>{
+        if(move.pass)return -1;
         const actor=board.actorAt(squareKey(move.from));
         if(move.piece==="pawnsB"&&actor?.id!==`at:${squareKey(move.from)}`)return 6;
         if(move.deploy&&move.captured&&lastTarget&&squareKey(move.to)===squareKey(lastTarget))return 5;
@@ -393,6 +411,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       if(first){if(move.deploy){coverage.initialCandidatesTested++;stats.initialCandidatesTested++;}else{coverage.initialLocalMovesTested++;stats.initialLocalMovesTested++;}}
       else{stats.continuationEdges++;coverage.continuationEdges++;}
       if(move.deploy)coverage.queenDeployments++;
+      if(move.pass){coverage.abstractBlackPasses++;stats.abstractBlackPasses++;}
       if(move.piece==="pawnsB"){coverage.pawnMoves++;if(move.captured)coverage.pawnCaptures++;}
       const obligation=move.piece==="pawnsB"?(classifyBlackPawnObligation(template,move,{boardBefore:before,history:node.history})
         ??classifyExistingGateGuardObligation(template,move,{initialBoard:initial,boardBefore:before,history:node.history})):null;
@@ -412,7 +431,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
         const proposedDelta=new Map(delta);applyActorMove(initial,proposedDelta,reply);
         whiteViolations=changedInvariants(stateBoard(initial,proposedDelta),reply);
         if(whiteViolations.length){rejectedMobilityReply=reply;reply=null;}else{delta=proposedDelta;coverage.whiteReplies++;if(!reply.captured)coverage.whiteQuietReplies++;if(first)coverage.initialWhiteReplies++;}}
-      const after=stateBoard(initial,delta),sacrificed=node.sacrificedQueens+Number(reply?.captured==="queensB"),survived=after.get(squareKey(move.to))===move.piece;
+      const after=stateBoard(initial,delta),sacrificed=node.sacrificedQueens+Number(reply?.captured==="queensB"),survived=move.pass||after.get(squareKey(move.to))===move.piece;
       const whiteEntrance=!blackViolations.length&&!blackEntrance&&!whiteViolations.length?entranceOutcome(entranceCheck(after,[...blackHistory,...(reply?[{...reply,side:"W"}]:[])],false),"white-response-invariants"):null;
       const depth=node.depth+1;coverage.depthReached=Math.max(coverage.depthReached,depth);stats.depthReached=Math.max(stats.depthReached,depth);
       coverage.byDepth[depth]=(coverage.byDepth[depth]??0)+1;
@@ -430,6 +449,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       else if(whiteEntrance)outcome=whiteEntrance;
       else if(blackWin)outcome={status:"failure",kind:"white-king-captured",reason:"Black captures the White king before any White reply.",terminal:true,winner:"B",extra:{survivor:move.to}};
       else if(reply?.captured==="kingsB")outcome={status:"defended",kind:"black-king-captured",reason:"White captures the Black king; this branch ends.",terminal:true,winner:"W"};
+      else if(move.pass)outcome={status:"continued",kind:"abstract-black-pass",reason:ABSTRACT_BLACK_PASS.reason};
       else if(move.piece==="kingsB"&&invariantBaseline.kingShuffles.some(rule=>!rule.squares.some(at=>squareKey(at)===squareKey(move.to))))
         outcome={status:"failure",kind:"halt-king-left-shuffle",reason:"The HALT king left (25,19)/(25,18) and survived White's immediate reply.",extra:{survivor:move.to}};
       else if(!survived)outcome={status:"defended",kind:move.piece==="queensB"?(sacrificed===3?"third-queen-recaptured":"queen-recaptured"):"local-piece-recaptured",
@@ -474,13 +494,20 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     for(const move of arrangement.prefix??[]) {
       const board=stateBoard(initial,root.delta),side=root.history.length%2?"W":"B";
       if(move.side!==side)throw new Error("Audit prefix has inconsistent turns");
+      if(move.pass||move.kind==="pass"){
+        if(move.side!=="B"||move.pass!==true||move.kind!=="pass"||move.from!==undefined||move.to!==undefined
+          ||move.piece!==undefined||move.captured!==undefined||move.deploy||move.relocate)
+          throw new Error("Invalid abstract Black pass in audit prefix: the local board must be unchanged");
+      }
       if(side==="W"){
         const kings=blackActors(initialBlack,board,root.delta).filter(([,p])=>p==="kingsB").map(([k])=>squarePoint(k));
         const response=chooseWhiteCapture(board,root.history.at(-1),policy,{history:root.history,kingSquares:kings});
         if(response.ok?(move.kind==="wait"||move.piece!==response.piece||squareKey(move.from)!==squareKey(response.from)||squareKey(move.to)!==squareKey(response.to)):move.kind!=="wait")
           throw new Error("Audit prefix disagrees with the deterministic White response policy");
       }
-      if(move.kind!=="wait") {
+      if(move.pass){
+        if(side!=="B"||!settings.allowBlackPass)throw new Error("Black abstract passes are disabled in this audit prefix");
+      } else if(move.kind!=="wait") {
         if(color(move.piece)!==side)throw new Error("Audit prefix moves a piece of the wrong color");
         if(move.deploy){if(move.side!=="B"||move.piece!=="queensB"||root.queensUsed>=queenBudget||inBounds(move.from,regions.bounds)||!inBounds(move.to,regions.bounds))throw new Error("Invalid prefix queen deployment");}
         const actual=move.deploy?new Map([...board,[squareKey(move.from),move.piece]]):board;
@@ -501,7 +528,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
         if(!entranceCheck(after,root.history,false).ok)throw new Error("Audit prefix already violates component confinement or needs adjoining geometry");
         if(!checkReleaseInvariants(after,{baseline:invariantBaseline,actorLocations:invariantActorLocations,history:root.history,allowPendingKingCapture:false}).ok)
           throw new Error("Audit prefix already violates original Black immobility or HALT confinement");
-        if(after.get(squareKey(last.to))===last.piece){
+        if(!last.pass&&after.get(squareKey(last.to))===last.piece){
           const owner=actorBounds.get(after.actorAt(squareKey(last.to))?.id)??regions.bounds;
           if(last.piece==="pawnsB"&&last.to[1]===owner.minY)throw new Error("Audit prefix already contains a surviving bottom-row pawn");
           if(last.piece==="queensB"&&!/^misc\/pipe_[lr]_(?:no_)?leak\.txt$/.test(template.source)&&!regions.transit.has(squareKey(last.to))&&classifyDeviationSquare(regions,last.to)==="interior")
@@ -589,7 +616,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
 
 export function summarizeBlackDeviation(results) {
   const summary={templates:results.length,arrangements:0,initialCandidates:0,initialCandidatesTested:0,initialLocalMoves:0,initialLocalMovesTested:0,
-    blackMoves:0,whiteReplies:0,whiteQuietReplies:0,failures:0,setupFailures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,statesExpanded:0,statesDeduplicated:0,
+    blackMoves:0,abstractBlackPasses:0,originalArrangements:0,interiorProjections:0,whiteReplies:0,whiteQuietReplies:0,failures:0,setupFailures:0,deferred:0,pawnMoves:0,pawnCaptures:0,pawnBlockedOutcomes:0,pawnBottomEscapes:0,statesExpanded:0,statesDeduplicated:0,
     forcedPawnSteps:0,exhaustedClosedStates:0,permittedCrossingEntries:0,frontierRemaining:0,frontierDropped:0,counterexampleStops:0,retiredPositionsAfterCounterexample:0,knownRepliesAfterCounterexample:0,statuses:{},byDepth:{},setupFailuresByKind:{},outcomesByStatus:{}};
   for(const result of results){for(const key of Object.keys(summary))if(typeof summary[key]==="number"&&key!=="templates")summary[key]+=result.coverage[key]??0;
     summary.statuses[result.status]=(summary.statuses[result.status]??0)+1;
@@ -600,14 +627,15 @@ export function summarizeBlackDeviation(results) {
 }
 
 export function compileBlackDeviationAudit(templates,options={},onProgress=()=>{},execution={}) {
-  const settings=auditOptions(options),inventory=localAuditArrangements(templates),results=[];
+  const settings=auditOptions({isolateInteriors:true,allowBlackPass:true,...options}),inventory=localAuditArrangements(templates),results=[];
   const selected=templates.filter(t=>isDeviationComponent(t)&&(!settings.sourceFilter||t.source.includes(settings.sourceFilter))&&(!execution.includeSource||execution.includeSource(t.source)));
   for(const template of selected){const result=auditBlackDeviation(template,inventory.arrangements.get(template.source),settings,inventory.queenStops.get(template.source));results.push(result);onProgress(result,results.length,selected.length);}
   const summary=summarizeBlackDeviation(results);
   return {format:BLACK_DEVIATION_AUDIT_FORMAT,whitePolicyVersion:WHITE_CAPTURE_POLICY_VERSION,options:settings,
     invariants:{...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}},
     scope:{settlement:"With stopAfterCounterexample enabled, all initial standard probes still run, then one real counterexample settles the arrangement's universal claim. Retired continuation positions and known untested replies are reported separately; they are not passes or extra tested outcomes. SearchComplete remains false when work was retired.",initial:"Every initial exterior queen-entry destination and local Black move is tested in every selected arrangement, except explicit probe-page requests. Transition components have zero register attackers; HALT is stressed with all three queens, including after state-queen arrival. Single pieces are excluded.",
-      sequences:"The graph interleaves every legal local Black move and remaining queen entry. Complete candidate lists are resumed across depths; finite depth, expanded-state, edge, and frontier budgets leave explicit unresolved states. State deduplication preserves original actor identities and used queen resources, while ignoring interchangeable reserve-queen serial numbers.",
+      sequences:"The graph interleaves every legal Black move of the selected interior, unassigned actors and remaining queen entries. An explicit abstract Black pass represents a move elsewhere without changing this board. Complete candidate lists are resumed across depths; finite depth, expanded-state, edge, and frontier budgets leave explicit unresolved states. State deduplication preserves original actor identities and used queen resources, while ignoring interchangeable reserve-queen serial numbers.",
+      interiorProjections:INTERIOR_PROJECTION_SCOPE,
       immobility:"The baseline is original component or joined geometry before setup edits. Invalid setups are explicit failures, not tested Black probes. After every actual Black and White move, every originally immobile Black non-pawn must still have zero legal moves, except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. A king leaving those squares must be captured by the immediate White reply. Changed-square dependency checks are exact; legal Black moves which violate the invariant are recorded immediately, never filtered. A defended authored gate bishop may not be captured by any White piece except on local (13,24) in each transition entrance, where bishop and pawn captures take priority.",
       pawns:"An unrecaptured interior pawn is not a failure by itself. Continue its pushes and captures alongside other attackers. A pawn entering blue must be immediately captured by White, except original pawns of all four Pipe-L/Pipe-R variants and BLACK-input pawns on (35,78); the original BLACK-input pawn (35,80) is additionally exempt while on (35,79). Independently, an actual pawn move onto or beyond its original top or bottom edge fails; lateral edges are allowed. Merely targeting an edge move is allowed.",
       crossings:"Internal register-queen entries in all four safe/critical pipe crossings are permitted and remain live. Their subsequent queen and pawn moves are explored until a real failure, graph closure or an explicit resource limit.",

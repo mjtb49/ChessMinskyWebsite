@@ -5,6 +5,8 @@ import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "./gate-bishop-entrance.js";
 import {compileBlackComponentBoundary,checkBlackComponentBoundary,trackBlackComponentActors} from "./black-component-boundary.js";
+import {compileBlackInteriorPartition,checkBlackInteriorPartition} from "./black-interior-partition.js";
+import {blackInputRouteCapture} from "./white-guardian-exceptions.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const square=value=>Array.isArray(value) && value.length===2 && value.every(Number.isSafeInteger);
@@ -156,6 +158,7 @@ function invariantStop(check,stage,rejectedCandidate=null) {
       `The conditional setup places the Black ${violation.piece.replace(/sB$/,"")} on or beyond its original component edge at (${violation.to}).`:
       violation.requiresAdjoiningGeometry?`The Black ${violation.piece.replace(/sB$/,"")} moved beyond its original component to (${violation.to}), but the path or landing needs adjoining geometry.`:
       `The Black ${violation.piece.replace(/sB$/,"")} actually moved onto or beyond its original component edge at (${violation.to}).`;
+    if(violation.kind?.includes("interior"))return `The original Black ${violation.piece.replace(/sB$/,"")} from (${violation.origin}) ${violation.actualMovePlayed?"crossed":"can reach"} another interior at (${violation.to}).`;
     if(violation.kind==="black-component-owner-unknown")return `The original component owner of the Black ${violation.piece.replace(/sB$/,"")} at (${violation.from}) is unknown.`;
     if(violation.kind==="black-component-actor-identity-unknown")return `The original Black ${violation.piece.replace(/sB$/,"")} at (${violation.origin}) has no verified identity in this position.`;
     return `The originally immobile Black ${violation.piece.replace(/sB$/,"")} at (${violation.origin}) ${violation.to?`now has a legal move to (${violation.to})`:"has moved"}.`;
@@ -183,6 +186,7 @@ export class BlackDeviationSession {
       pieces:[...original].map(([at,piece])=>[...point(at),piece]).filter(([x,y])=>x>=part.offset[0]&&x<part.offset[0]+part.width
         &&y>=part.offset[1]&&y<part.offset[1]+part.height).map(([x,y,piece])=>[x-part.offset[0],y-part.offset[1],piece])})});
     this.entranceGeometry=compileGateBishopEntranceGeometry({regions:this.regions,components});
+    this.interiorComponents=components;
     if(arrangement.context&&!policy)throw new Error("An assembled arrangement needs its composite White capture policy.");
     this.policy=policy??compileWhiteCapturePolicy({...template,pieces:[...this.componentBoard].map(([at,piece])=>[...point(at),piece])});
     this.basePolicy=this.policy;this.baseComponentBoard=new Map(this.componentBoard);
@@ -206,9 +210,11 @@ export class BlackDeviationSession {
   checkPosition(board,history,{includeEntranceContext=true,allowPendingPawnCapture=true,...options}={}) {
     const invariants=checkReleaseInvariants(board,{...this.invariantOptions(history),...options});
     if(!invariants.ok)return invariants;
-    const tracking={baseline:this.boundaryBaseline,history,trackedStates:trackBlackComponentActors(this.boundaryBaseline,this.boundaryBaseline.actorLocations,history)};
+    const tracking={baseline:this.boundaryBaseline,history,trackedStates:trackBlackComponentActors(this.boundaryBaseline,this.boundaryBaseline.actorLocations,history,this.interiorBaseline)};
     const entrances=checkBlackPieceEntrances(board,{...tracking,geometry:this.entranceGeometry,allowPendingPawnCapture});
-    const boundaries=checkBlackComponentBoundary(board,tracking),all=[...entrances.violations,...boundaries.violations];
+    const boundaries=checkBlackComponentBoundary(board,tracking);
+    const interiors=checkBlackInteriorPartition(board,{...tracking,baseline:this.interiorBaseline,boundary:this.boundaryBaseline,blackToMove:!allowPendingPawnCapture});
+    const all=[...entrances.violations,...boundaries.violations,...interiors.violations];
     const violations=includeEntranceContext?all:all.filter(violation=>!violation.requiresAdjoiningGeometry);
     return {ok:violations.length===0,violations};
   }
@@ -253,12 +259,13 @@ export class BlackDeviationSession {
     const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
     const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history});
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
+    const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
+    const routeCandidate=!active&&blackInputRouteCapture({source:this.template.source,stateQueen,guardianCapture});
     // During a release, a newly freed wall queen may already supply the
     // requested endpoint. Keep queen captures and Black-king captures first;
     // otherwise let the release policy compare that endpoint with a further
     // non-queen guardian capture, retaining the capture when no endpoint exists.
-    if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
-    const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
+    if(guardianCapture.ok&&!routeCandidate&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
     if(!stateQueen&&!continuation)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
       policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,
@@ -320,6 +327,7 @@ export class BlackDeviationSession {
     this.invariantActorLocations=releaseInvariantActorLocations(this.board,{baseline:this.invariantBaseline});
     this.boundaryBaseline=compileBlackComponentBoundary(this.template,{board:this.board,parts:this.arrangement.context?.parts,
       ownerBySquare:this.arrangement.context?.blackActorOwners,originalActors:this.invariantBaseline.actors,actorLocations:this.invariantActorLocations});
+    this.interiorBaseline=compileBlackInteriorPartition({boundary:this.boundaryBaseline,regions:this.regions,parts:this.interiorComponents});
     const invariant=this.checkPosition(this.board,[],{includeEntranceContext:false,allowPendingPawnCapture:false});
     this.setupFailure=invariant.ok?null:invariantStop(invariant,"setup");
   }
@@ -359,6 +367,7 @@ export class BlackDeviationSession {
         reason:"White's conservative planner rejected a candidate that targets blue. No supported continuation was selected; no actual blue entry has occurred.",
         analysis:{...reply.analysis,hypotheticalPreventiveCheck:true}};
       if(reply.status)responseStatus={status:reply.status,reason:reply.reason,limits:reply.limits,candidateCount:reply.candidateCount,
+        ...(reply.guardianCaptureRejected?{guardianCaptureRejected:true}:{}),
         ...(reply.analysis?{analysis:reply.analysis}:{}),...(reply.invariantFailure!==undefined?{invariantFailure:Boolean(reply.invariantFailure)}:{})};
       if(reply.ok) {
         const target=board.get(key(reply.to))??null;
@@ -377,7 +386,7 @@ export class BlackDeviationSession {
             white={...white,kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus,release:responseStatus};
           }else if(white.captured==="kingsB")outcome={winner:"W",reason:"White captured Black's king."};
         }
-      } else white={side:"W",kind:preventiveStop||reply.status==="unsafe-guardian-capture"||reply.invariantFailure?"stopped":"pass",reason:reply.reason,
+      } else white={side:"W",kind:preventiveStop||reply.guardianCaptureRejected||reply.status==="unsafe-guardian-capture"||reply.invariantFailure?"stopped":"pass",reason:reply.reason,
         ...(reply.release?{release:reply.release}:{}),...(responseStatus?{releaseStatus:responseStatus}:{})};
     }
     if(!outcome&&white?.kind==="pass"){const settled=this.checkPosition(board,history,{allowPendingKingCapture:false,allowPendingPawnCapture:false});
