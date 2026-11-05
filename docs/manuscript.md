@@ -56,12 +56,34 @@ capture target, HALT king/rook shuttles, actual blue arrivals with immediate
 pawn recapture, blue exemptions for the original Crossing rook, Bishop Lock
 bishop and all four pipe variants' pawns, BLACK Input's original-pawn exemption
 on `(35,79)` and owned-pawn exemption on `(35,78)`, the mandatory available
-White capture of a Black pawn on `(35,78)`, and actual original-component-edge
+White capture of a Black pawn on either `(35,79)` or `(35,78)`, and actual original-component-edge
 arrivals (top/bottom only for pawns). The new distinct-interior condition assigns
 each original local Black actor a fixed area, checks actual cross-area arrivals
 after every ply, and rejects every legal cross-area target whenever Black moves
 next, including Black-to-move setups, before move filtering. Register
-queens remain active in every projected analysis. An explicit abstract Black pass
+queens are absent from ordinary automated projected analyses. The structural
+check requires five successive defenders of each exposed entrance, with south-
+edge access only for top state caps; see [exposed squares](exposed-squares.md).
+Five safe successive same-target defenders designate a green **defended**
+square. Fewer geometric defenders, all safely usable in sequence, designate a
+red **vulnerable** square. An immobility check that shortens the available
+geometric sequence without a full safe alternative designates a purple
+**unsafe** square, including when fewer than five geometric defenders existed.
+White must never capture a Black queen on an unsafe square, and an original
+unsafe designation persists after later board changes. The safety check
+includes a local pawn reply that could vacate a blocking square and free an
+original immobile bishop or rook. BLACK Input's `(39,42)`, `(38,41)`, `(35,49)`
+and `(31,43)` are respectively unsafe, defended, vulnerable and not exposed.
+The [separate register-queen audit](register-queen-audit.md) combines outside
+attacks and newly enabled pawns while originally mobile interior actors stay
+frozen. Queen entry into a component interior fails immediately, even if White
+could recapture. Pipe crossings have no such interiors or Black non-pawns;
+queen traversal there remains permitted and pawn containment remains required.
+Queens left uncaptured on unsafe targets remain attackers: the separate audit
+continues their later moves, other queens' attacks and enabled pawn replies.
+The unsafe designation is not a successful leaf or an exemption from those
+failure criteria.
+An explicit abstract Black pass
 represents a move elsewhere and still requires White's programmed response.
 These rules govern current tests.
 JZ tests use both critical pawns present or both absent. The absent-pawn
@@ -75,10 +97,16 @@ move; they do not implement the subsequent queen-army strategy.
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The local
-standard audit deliberately permits exterior queen approaches. Its narrow
+former standard audit deliberately permitted exterior queen approaches. The current
+local-interior audit removes register queens entirely. Exposed entrance defense
+and the new separate outside-attack inventory test different obligations; the
+latter explicitly records its finite exterior starting assumptions. The live responder's narrow
 preventive guardian priority protects the authored quiet threat when an existing
 guardian can remove every queen attack on that threat square; it is an extension
-for this stronger local test, not a new manuscript claim. Two preserved failures
+for interactive artificial placements, not a new manuscript claim. An exposed
+register-queen capture on a defended/vulnerable target takes priority over that
+fallback and every other White response; all fallback captures obey the
+unsafe-square prohibition. Two preserved failures
 of the earlier priority occurred after queen release; see the
 [larger standard followups](black-deviation-followups.md).
 

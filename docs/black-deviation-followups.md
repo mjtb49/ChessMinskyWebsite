@@ -1,4 +1,10 @@
-# Larger standard-audit followups
+# Historical larger standard-audit followups
+
+These runs predate the register-queen separation model. Their queen-inclusive
+failures and pending frontiers are preserved historical evidence, not current
+local-only search outcomes. See [current results](black-deviation-results.md).
+Reproduction needs the recorded historical runtime; current audit entry points
+reject queen-inclusive configurations. The extended pipe archive remains frozen.
 
 The [retained followup evidence](../dist/data/black-deviation-followup-audit.json)
 records a separate investigation of all 13 non-pipe sources that remained

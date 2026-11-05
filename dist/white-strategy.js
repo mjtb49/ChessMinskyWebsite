@@ -3,10 +3,13 @@
 // neither its tests nor a candidate release line prove White's eventual win.
 import {classifyBlackPawnObligation,gateGuardPawnRules,gateGuardObligations} from "./black-deviation-obligations.js";
 import {blackDefendersAfterWhiteCapture} from "./release-invariants.js";
-import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,blackInputRouteCapture} from "./white-guardian-exceptions.js";
+import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 6;
+import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety,safeSequentialDefenderChain} from "./exposed-squares.js";
+export const WHITE_CAPTURE_POLICY_VERSION = 8;
+const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap();
+const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const square = p => Array.isArray(p) && p.length===2 && p.every(Number.isSafeInteger);
@@ -97,13 +100,20 @@ export function compileWhiteCapturePolicy(template) {
     .sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)
       || a.origin[1]-b.origin[1] || a.origin[0]-b.origin[0]);
   const gateSquares=new Set((template.gateBishopGroups??authoredGateBishopGroups(source)).flat().map(key));
-  return {schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:whiteGeometryFingerprint(geometry),
+  const policy={schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:whiteGeometryFingerprint(geometry),
     source,bounds,actors,kingOrigins:geometry.pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2)),
     gateBishopOrigins:geometry.pieces.filter(([x,y,piece])=>piece==="bishopsB"&&gateSquares.has(key([x,y]))).map(p=>p.slice(0,2)),
     captureExceptions:authoredWhiteCaptureExceptions(source),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
-    rules:"identity-tracked-guardian-capture-rays/v6",coverage:{maxVacatedWhiteBlockers:null,
+    rules:"identity-tracked-guardian-capture-rays/v8",coverage:{maxVacatedWhiteBlockers:null,
       displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
+  const exposureTemplate=template.exposureTemplate??template;
+  // Policies cross worker/structured-clone boundaries and are copied when the
+  // sandbox changes its state-queen setup. Keep the original geometry as data;
+  // a WeakMap alone would silently lose exposed priority after either operation.
+  policy.exposureGeometry=exposureTemplate===template?geometry:normalized(exposureTemplate);
+  exposureTemplates.set(policy,exposureTemplate);
+  return policy;
 }
 
 const roleIndexes=new WeakMap(),compiledRoles=new WeakMap();
@@ -268,12 +278,68 @@ function legalCapture(board,from,to,piece) {
   return true;
 }
 
+// Capturing an original trapped construction queen is a different obligation
+// from responding to a mobile register queen. Follow identity through history.
+export function registerQueenTargetDefense(board,to,policy,{history=[]}={}) {
+  if(!square(to)||board.get(key(to))!=="queensB")return null;
+  const template=exposureTemplates.get(policy)??policy?.exposureGeometry;if(!template)return null;
+  const exposure=exposedMap(template);if(exposure.excluded)return null;
+  let original=exposureOriginalBoards.get(template);
+  if(!original){original=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));exposureOriginalBoards.set(template,original);}
+  const origin=originalOriginAt(to,"queensB",history);
+  if(origin&&original.get(key(origin))==="queensB"&&axes.every(([dx,dy])=>black(original.get(key([origin[0]+dx,origin[1]+dy])))))return null;
+  const initial=exposure.defenses.get(key(to));
+  if(initial?.classification==="unsafe")return {...initial,originallyExposed:true};
+  const context=createDefenderSafetyContext(template,{board,history});
+  const bounds={...policy.bounds};
+  for(const [at]of board){const [x,y]=at.split(",").map(Number);bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);}
+  const current=initial?exposedDefenseAt(template,to,{board,bounds,history,context}):
+    safeSequentialDefenderChain(board,to,{bounds,context});
+  return {...current,originallyExposed:Boolean(initial)};
+}
+
+export function whiteRegisterQueenCaptureViolation(board,move,policy,{history=[]}={}){
+  if(!move?.piece?.endsWith("W")||!square(move.to)||board.get(key(move.to))!=="queensB")return null;
+  const defense=registerQueenTargetDefense(board,move.to,policy,{history});
+  return defense?.classification==="unsafe"?{kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
+    classification:"unsafe",unsafeInOriginalPosition:defense.unsafeInOriginalPosition===true}:null;
+}
+
 // Offline callers must supply the full local move history when the fixture
 // has changed. An empty history denotes an untouched set of original actors.
 export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null}={}) {
   if(policy?.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)return stop("Unsupported White capture policy version.");
   const abstractPass=lastMove?.side==="B"&&lastMove.pass===true&&!lastMove.from&&!lastMove.to&&!lastMove.piece&&!lastMove.captured;
   if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
+  const exposureTemplate=exposureTemplates.get(policy)??policy.exposureGeometry,defenses=new Map();
+  const targetDefense=to=>{const at=key(to);if(!defenses.has(at))defenses.set(at,registerQueenTargetDefense(board,to,policy,{history}));return defenses.get(at);};
+  const hasQueenIdentity=lastMove?.piece==="queensB"||history.some(move=>move.piece==="queensB")||exposureTemplate?.pieces.some(([, ,piece])=>piece==="queensB");
+  const queens=(hasQueenIdentity?[...board]:[]).filter(([,piece])=>piece==="queensB").map(([at])=>at.split(",").map(Number))
+    .sort((a,b)=>Number(same(b,lastMove?.to))-Number(same(a,lastMove?.to))||a[1]-b[1]||a[0]-b[0]);
+  for(const target of queens) {
+      const defense=targetDefense(target);
+      if(defense?.originallyExposed&&defense.classification!=="unsafe") {
+        const safety=createDefenderSafetyContext(exposureTemplate,{board,history});
+        const candidates=defense.defenders.map(actor=>({from:actor.from,piece:actor.piece,origin:originalOriginAt(actor.from,actor.piece,history)}));
+        // Changed walls can remove a designated defender. Capture with another
+        // actual White attacker rather than inventing a missing fifth layer.
+        candidates.push(...[...board].filter(([,piece])=>white(piece)).map(([at,piece])=>({from:at.split(",").map(Number),piece}))
+          .sort((a,b)=>Math.abs(a.from[0]-target[0])+Math.abs(a.from[1]-target[1])
+            -Math.abs(b.from[0]-target[0])-Math.abs(b.from[1]-target[1])||a.from[1]-b.from[1]||a.from[0]-b.from[0]));
+        let unsafe=null;
+        for(const actor of candidates)if(actor.from&&board.get(key(actor.from))===actor.piece&&legalCapture(board,actor.from,target,actor.piece)) {
+          const checked=defenderCaptureSafety(board,{from:actor.from,to:target,piece:actor.piece},{context:safety});
+          if(!checked.ok){unsafe??=checked;continue;}
+          return {ok:true,from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",
+            ...(actor.origin?{actorOrigin:[...actor.origin]}:{}),exposedQueenPriority:true,role:"exposed-register-queen-capture",
+            reason:"Immediately capture the register queen on an exposed square."};
+        }
+        if(unsafe)return {...stop("Every available exposed-square capture would free a protected original Black piece, directly or after a local reply."),
+          exposedQueenPriority:true,status:"unsafe-exposed-defender",guardianCaptureRejected:true,analysis:unsafe};
+        // A previously exposed target may have no remaining physical attacker.
+        // It supplies no capture; continue checking other surviving queens.
+      }
+  }
   const kings=kingSquares??(policy.kingOrigins??[]).map(origin=>originalActorAt(origin,"kingsB",history));
   const targets=kings.filter(p=>square(p) && board.get(key(p))==="kingsB")
     .map(p=>[...p]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
@@ -304,6 +370,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
     ...haltThreats.filter(to=>!mandatoryKeys.has(key(to))),
     ...targets.filter(to=>board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&!haltThreatKeys.has(key(to)))]:targets;
   for(const to of orderedTargets) {
+    if(board.get(key(to))==="queensB"&&targetDefense(to)?.classification==="unsafe")continue;
     if(board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&haltContinuation&&!haltThreatKeys.has(key(to)))return haltContinuation;
     for(const actorIndex of whiteCaptureCandidates(policy,to,{board,state})) {
       const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
@@ -377,23 +444,68 @@ export class WhiteStrategy {
       this.worldRules=new WhiteWorldInvariants(this.store,{policyFor:template=>this.policyFor(template)});}
     return this.worldRules;
   }
+  async exposedQueenCapture(game,isCurrent) {
+    const last=game.history.at(-1),invariants=await this.worldInvariants();
+    const targets=(this.store.manifest.markers?.registerQueens??[]).map(origin=>originalActorAt(origin,"queensB",game.history)).filter(Boolean)
+      .sort((a,b)=>Number(same(b,last?.to))-Number(same(a,last?.to))||a[1]-b[1]||a[0]-b[0]);
+    for(const target of targets) {
+      if(!isCurrent())return stop("Position changed.");
+      if(await game.pieceAt(...target)!=="queensB")continue;
+      const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent});
+      if(contexts.some(item=>item.defense?.classification==="unsafe"))continue;
+      if(contexts.some(item=>item.incomplete))return {...stop("The exposed-defender safety fixture exceeds its finite piece budget."),exposedQueenPriority:true};
+      for(const {part,local,defense,originallyExposed,board:localBoard,context:localSafety}of contexts){
+      if(!originallyExposed)continue;
+      const [x,y]=target,shifted=at=>at?.map((n,i)=>n-part[i+2]);
+      const candidates=defense.defenders.map(actor=>{
+        const from=actor.from.map((n,i)=>n+part[i+2]);
+        return {from,origin:originalOriginAt(from,actor.piece,game.history),piece:actor.piece};
+      });
+      const nearby=new Set();
+      for(const ray of await game.slidingRayLimits(target,"queensB"))if(ray.capture&&Number.isFinite(ray.distance))
+        nearby.add(key([x+ray.dx*ray.distance,y+ray.dy*ray.distance]));
+      for(const [dx,dy] of steps)nearby.add(key([x+dx,y+dy]));
+      const fallback=[];
+      for(const at of nearby){const from=at.split(",").map(Number),piece=await game.pieceAt(...from);
+        if(white(piece))fallback.push({from,piece,origin:originalOriginAt(from,piece,game.history)});}
+      fallback.sort((a,b)=>Math.abs(a.from[0]-x)+Math.abs(a.from[1]-y)-Math.abs(b.from[0]-x)-Math.abs(b.from[1]-y)
+        ||a.from[1]-b.from[1]||a.from[0]-b.from[0]);candidates.push(...fallback);
+      let unsafe=null;
+      for(const actor of candidates)if(actor.from&&await game.pieceAt(...actor.from)===actor.piece
+        &&await game.validatePattern(actor.piece,actor.from,target,"queensB")) {
+        if(!isCurrent())return stop("Position changed.");
+        const candidate={ok:true,from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",component:[...part],
+          ...(actor.origin?{actorOrigin:[...actor.origin]}:{}),exposedQueenPriority:true,role:"exposed-register-queen-capture",
+          reason:"Immediately capture the register queen on an exposed square."};
+        const finiteSafety=defenderCaptureSafety(localBoard,{...candidate,from:shifted(candidate.from),to:local},{context:localSafety});
+        if(!finiteSafety.ok){unsafe??={ok:false,status:"unsafe-exposed-defender",guardianCaptureRejected:true,
+          reason:"This exposed-square capture would free a protected original Black piece, directly or after a local reply.",analysis:finiteSafety};continue;}
+        const checked=await invariants.exposedCaptureSafety(game,candidate,{isCurrent});
+        if(checked.ok)return candidate;
+        if(checked.cancelled)return checked;
+        unsafe??=checked;
+      }
+      if(unsafe)return {...unsafe,exposedQueenPriority:true};
+      }
+    }
+    return null;
+  }
   async propose(game,{isCurrent=()=>true,playback=null}={}) {
     const version=game.positionVersion;
     const current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
     let invariants;try{invariants=await this.worldInvariants();}catch(error){return stop(error.message);}
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return existing;
-    if(firstReleasedQueenMove(game))
-      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
     const capture=await this.proposeCapture(game,{isCurrent:current});
     if(!current())return stop("Position changed.");
+    if(firstReleasedQueenMove(game)&&!capture.exposedQueenPriority)
+      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
+    if(capture.exposedQueenPriority&&!capture.ok)return capture;
     if(capture.invariantFailure&&!capture.analysis?.rejectedCandidate)return capture;
     let result=capture;
     const activeRelease=game.history.some(move=>move.whiteResponse?.release);
-    const checkEndpoint=capture.ok&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
-    const routeStart=this.store.manifest.markers?.whiteQueenStart,part=capture.component;
-    const routeCandidate=!activeRelease&&part&&routeStart&&blackInputRouteCapture({source:this.store.templates[part[1]]?.source,
-      stateQueen:originalActorAt(routeStart,"queensW",game.history),guardianCapture:capture,offset:part.slice(2,4)});
-    const checkContinuation=checkEndpoint||Boolean(routeCandidate);
+    const checkEndpoint=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
+    const routeStart=this.store.manifest.markers?.whiteQueenStart;
+    const checkContinuation=checkEndpoint;
     if((!capture.ok||checkContinuation) && routeStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store);
@@ -428,6 +540,8 @@ export class WhiteStrategy {
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return stamped(existing);
     const last=game.history.at(-1);
     if(!last || !black(last.piece))return stamped(stop("A recorded Black move is required."));
+    const exposed=await this.exposedQueenCapture(game,current);
+    if(exposed)return stamped(exposed);
     const kingTargets=[];
     for(const start of game.store.manifest.kings?.black??[]) {
       const at=originalActorAt(start,"kingsB",game.history);
@@ -486,6 +600,7 @@ export class WhiteStrategy {
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(!current())return stamped(stop("Position changed."));
+      if(await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.classification==="unsafe"))continue;
       if(await game.pieceAt(...to)!=="kingsB"&&!mandatoryKeys.has(key(to))) {
         if(!current())return stamped(stop("Position changed."));
         if(haltContinuation&&!haltThreatKeys.has(key(to)))return stamped(haltContinuation);
@@ -541,7 +656,9 @@ export class WhiteStrategy {
         if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&(await worldHaltApproachQueens(game,haltContinuation,candidate)).length)continue;
         const exception=await invariants.captureException(candidate);if(exception)candidate.authoredCaptureException=exception.id;
         const checked=await invariants.inspect(game,{move:candidate,isCurrent:current});
-        if(!checked.ok){if(checked.cancelled)return stamped(checked);rejectedCapture??=checked;continue;}
+        if(!checked.ok){if(checked.cancelled)return stamped(checked);
+          if(checked.analysis?.violations?.every(violation=>["unsafe-exposed-queen-capture","unsafe-register-queen-capture-reply"].includes(violation.kind)))continue;
+          rejectedCapture??=checked;continue;}
         return stamped(candidate);
       }
     }

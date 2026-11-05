@@ -35,7 +35,8 @@ archive's path, original byte length and SHA-256 hash separately from the
 hashes of the sampled publication. Original source-row hashes refer to the
 full archived rows. They must not be presented as hashes of sampled rows.
 
-The 2026-11-04 migration preserved these complete local inputs:
+The initial 2026-11-04 storage migration preserved these complete **historical,
+queen-inclusive** local inputs:
 
 | Full input | Original bytes | Original SHA-256 |
 | --- | ---: | --- |
@@ -50,22 +51,62 @@ files preserve counts and selected evidence; they are not byte-identical
 copies of the full input. The small extended pipe-crossing archive remains
 unchanged, with its original bounded-search labels and no new investigation.
 
-After this migration all eight tracked audit/report files total **5.02 MiB**,
+At that migration, all eight tracked audit/report files totaled **5.02 MiB**,
 down from **164.37 MiB**. The largest compact publication is **2.20 MiB**.
 The standard GUI retains all 313 existing examples; the release GUI retains
 239 of 1,979 examples, covering every component and the declared pocket/outcome
 families, including JZ's critical-pawn setup alternatives. All 52 components
 remain selectable. Exact totals come from the unchanged coverage inventories.
 
-The release baseline still records 1,661 pocket variants and 117 inconclusive
+That historical release baseline records 1,661 pocket variants and 117 inconclusive
 variants. Its followup records 25 completed larger BLACK-input searches and
 12 corrected-policy JZ projections; 336 JZ projections remain unrefreshed.
 Publication changes do not change these outcomes. See
-[release findings](white-queen-release-results.md) and
+[historical release findings](white-queen-release-history.md) and
 [standard followups](black-deviation-followups.md) for the actual results,
 including the retained HALT failures after queen release.
 
 ## Reproduce or refresh
+
+The current White-policy-8 standard collection preserves its full **33,649,118-byte**
+report at
+`audit-results/black-deviation-audit-69929d099db7abc406481ba10e07db4de90202304b19ba2bb872003f8ab0eecf.json`
+(SHA-256 is the filename suffix). Its **1,608,704-byte** publication retains
+208 representative records and exact totals for all 532 arrangements.
+All 52 sources were rerun at their ordinary limits.
+The current local-only release collection preserves its full **124,235,922-byte**
+report at
+`audit-results/white-queen-release-audit-eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e.json`.
+Its **2,359,198-byte** publication retains 225 of 1,853 representative records,
+all 1,661 variant inventories, and all 54 budget-limited IDs with their exact
+10,220 pending positions. It does not publish the full search graph.
+BLACK Input and the two-pocket gate pilot were rerun. Fifty sources retain
+their previous continuation evidence after signed-input and exact-result
+comparisons; only their entrance metadata was refreshed. The JSON's version-2
+`evidenceRefresh` records that distinction, original and current runtime digests,
+unchanged continuation hashes and the source-specific equivalence review. It
+explicitly discloses that no old per-file runtime snapshot was available. The
+previous policy-7 full archive remains preserved under hash
+`f33e66931e89f972767a7ffd54f70fcd72dc864ff7f587057a81f4017f5f7cac`.
+The version-2 register-queen audit preserves **1,616,191 bytes** at
+`audit-results/register-queen-audit-5a5e1d747d82681b1c8c1ed5de5d96fbdb40083b7bdcbc319d6ae1efd4155bd5.json`.
+Its **520,496-byte** publication retains 61 histories and exact coverage for
+all 30 sources. Its earlier version-1 collection remains locally archived;
+unsafe recapture failures in that old policy are historical.
+The [current JZ followup](black-deviation-local-followup.md) retains all sixteen
+unresolved standard identifiers and three larger completed attempts in a
+102,801-byte publication; its full local archive is identified in that file.
+The separate [exposed-entrance report](../dist/data/exposed-entrance-audit.json)
+keeps every failing entrance coordinate and the exact coverage counts. Its
+631 structural failures are not local-continuation counterexamples.
+
+After this refresh, the eleven audit/report files total **5.84 MiB**.
+All 52 components remain available in both primary review inventories. The
+release publication covers every authored phase, including both JZ critical-pawn
+conditions, while explicitly identifying the sources whose earlier searches
+were reused. An exhausted individual phase is still inconclusive; complete
+inventory coverage does not mean complete search closure. [Validation details](exposed-audit-run.md)
+record the runtime digests, commands and separate structural failures.
 
 Use the checked-out source revision, `dist/data/templates.json`, saved options
 and declared runtime fingerprint together. A current-policy rerun need not
@@ -81,6 +122,8 @@ time; rendering saved reports does not:
 ```powershell
 npm run audit:black
 npm run audit:release
+npm run audit:exposed
+npm run audit:register
 npm run audit:black:report
 ```
 
@@ -98,10 +141,10 @@ published replay case; their IDs, setups, counts and limits remain available,
 and omitted preview IDs are recorded explicitly.
 
 Use a filtered diagnostic when investigating one declared obligation. For
-example, this reproduces a bounded current-policy BLACK-input pocket probe:
+example, this runs an ordinary-budget current-policy BLACK-input pocket probe:
 
 ```powershell
-node tools/compile-white-queen-release-audit.js --source state_blocks/black_input_gate.txt --arrangement "release-16@state_blocks/black_input_gate.txt@0,0/interior-3" --max-nodes 524288 --max-edges 8192 --edge-schedule 32768,131072,524288 --max-plies 128 --allow-black-pass --isolate-interiors --checkpoint audit-results/black-input-release-16.json
+node tools/compile-white-queen-release-audit.js --source state_blocks/black_input_gate.txt --arrangement "release-16@state_blocks/black_input_gate.txt@0,0/interior-3" --max-nodes 8192 --max-edges 8192 --max-plies 128 --allow-black-pass --isolate-interiors --checkpoint audit-results/black-input-release-16.json
 ```
 
 Filtered diagnostics do not replace the complete public inventory. Keep their

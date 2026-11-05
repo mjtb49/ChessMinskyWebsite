@@ -1,8 +1,9 @@
-import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
+import {currentBlackComponentCriteriaMetadata,hasLocalAuditAttackerModel} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../dist/audit-report-view.js";
+import {localAuditSetup} from "../dist/interior-analysis.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
@@ -162,10 +163,11 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const strict=artifact==="black-deviation-audit.json"&&report.whitePolicyVersion===WHITE_CAPTURE_POLICY_VERSION&&[6,7].includes(report.invariants?.version),baselines=new Map();
+  const strict=artifact==="black-deviation-audit.json"&&report.whitePolicyVersion===WHITE_CAPTURE_POLICY_VERSION&&[6,7,8].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version===8;
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
-  assert.ok((report.invariants?.version??0)<=7,"Future confinement evidence needs an explicitly updated replay checker");
-  if(strict){assert.ok([6,7].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
+  assert.ok((report.invariants?.version??0)<=8,"Future confinement evidence needs an explicitly updated replay checker");
+  if(localOnly)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current local evidence declares the absence of register queens");
+  if(strict){assert.ok([6,7,8].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
     for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
     const current=currentBlackComponentCriteriaMetadata();
     if(report.invariants.version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
@@ -173,13 +175,13 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     const historicalPartition=report.invariants.version===7&&report.invariants.interiors?.partitionVersion===1;
     if(historicalPartition)assert.deepEqual(report.invariants.interiors,{...current.interiors,partitionVersion:1},
       "Historical v7 partition-1 evidence keeps its recorded geometry and turn-aware targets");
-    assert.ok(hasCurrentBlackComponentCriteria(report.invariants.version===6||historicalPartition?{...report.invariants,version:current.version,interiors:current.interiors}:report.invariants),
+    assert.ok(hasRecordedBlackComponentCriteria(report.invariants),
       "Strict confinement metadata must declare the identity/source exemptions and pawn top/bottom rule");}
   let replayed=0,strictPlies=0,strictFailures=0,rejectedCandidates=0;
   for(const component of report.templates)for(const witness of component.cases) {
     const context=witness.contextId?component.contexts?.find(context=>context.id===witness.contextId):null;
     if(witness.contextId)assert.ok(context,`${component.source}: missing joined boundary context ${witness.contextId}`);
-    const original=new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece])),base=new Map(original);
+    const original=localOnly?localAuditSetup(context?.pieces??component.pieces).originalBoard:new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece])),base=new Map(original);
     for(const [key,piece] of witness.setup??[])if(piece===null)base.delete(key);else base.set(key,piece);
     for(const [x,y,piece] of witness.attackers??[])base.set(`${x},${y}`,piece);
     const residentQueens=[...base.values()].filter(piece=>piece==="queensB").length;
@@ -288,7 +290,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     replayed++;
   }
   assert.ok(replayed>0,"The report must contain actual inspectable witness sequences");
-  t.diagnostic(strict?`Strict replay: ${strictPlies} actual plies, ${strictFailures} matched invariant/confinement stops, ${rejectedCandidates} unplayed rejected candidates; White waits also settle mandatory captures.`:
+  t.diagnostic(strict?`Strict replay under recorded criteria v${report.invariants.version} (${localOnly?"current local attacker model":"historical queen-inclusive model"}): ${strictPlies} actual plies, ${strictFailures} matched invariant/confinement stops, ${rejectedCandidates} unplayed rejected candidates; White waits also settle mandatory captures.`:
     `Historical legality replay only; artifact capture policy ${report.whitePolicyVersion} predates current policy ${WHITE_CAPTURE_POLICY_VERSION}.`);
   if(artifact.includes("deep")){
     assert.equal(report.templates.length,4);

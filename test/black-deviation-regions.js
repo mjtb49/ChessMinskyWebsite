@@ -51,7 +51,8 @@ test("JZ register-facing pockets are exterior even though the state queen can ca
 test("Black-input finite thresholds separate the S-facing pocket from the inward route and lower gates",()=>{
   const r=regions.get("state_blocks/black_input_gate.txt");
   assert.equal(classifyDeviationSquare(r,[31,44]),"entry");
-  for(let y=49;y<=79;y++)assert.equal(classifyDeviationSquare(r,[35,y]),"entry",`35,${y}`);
+  for(let y=51;y<=79;y++)assert.equal(classifyDeviationSquare(r,[35,y]),"entry",`35,${y}`);
+  for(const y of [49,50])assert.notEqual(classifyDeviationSquare(r,[35,y]),"entry",`35,${y}: author excludes these two squares from the entrance mask`);
   for(const point of [[32,44],[35,48],[35,80],[36,80],[36,79],[39,44]])assert.equal(classifyDeviationSquare(r,point),"exterior");
   for(const point of [[31,43],[30,44],[34,79],[31,33],[28,32],[27,65],[13,17]])assert.equal(classifyDeviationSquare(r,point),"interior");
   for(const point of [[35,100],[35,-100],[31,-100]])assert.equal(classifyDeviationSquare(r,point),"exterior","Finite thresholds are not rays");

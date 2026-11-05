@@ -146,6 +146,7 @@ test("stationary pawns are colored and can be inspected as defended targets with
   assert.ok(ctx.fills.includes("#f478b638"));assert.ok(ctx.strokes.includes("#f478b6"));
   assert.ok(ctx.fills.includes("#ff9866"),"Stationary pawns also carry the common excluded-actor badge");
   assert.match($("target").textContent,/White pawn/);assert.match($("enabled").textContent,/never captures/i);
+  assert.match($("role").textContent,/ordinary captures excluded/);assert.match($("enabled").textContent,/ordinary-policy restriction; safe exposed-square defense/);
 });
 
 test("HALT inspector preserves the authored state queen as a separate actor rather than a wall guardian",()=>{
@@ -232,6 +233,59 @@ test("guardian clicks use resized canvas dimensions even before its pending fram
   const event={pointerId:1,button:0,clientX:610,clientY:370};
   board.listeners.pointerdown(event);rect={width:1200,height:700,left:10,top:20};board.listeners.pointerup(event);
   assert.deepEqual(f.ui.model.target,[Math.floor(camera.x),Math.floor(camera.y)]);
+});
+
+test("exposed targets show five numbered defenders and piece selection shows only its assigned exposed targets",async t=>{
+  const defenders=template.pieces.filter(([, ,piece])=>piece.endsWith("W")).slice(0,5).map(([x,y,piece],index)=>({from:[x,y],piece,index:index+1}));
+  const analysis={exposed:new Set(["4,4","5,4","6,4"]),defenses:new Map([["4,4",{square:[4,4],complete:true,classification:"defended",defenders}],
+    ["5,4",{square:[5,4],complete:false,classification:"unsafe",defenders:[],reason:"no-five-safe-defender-chain",geometricDefenderCount:5,safety:{geometricChainRejected:true,reply:{from:[6,5],to:[6,4]}}}],
+    ["6,4",{square:[6,4],complete:false,classification:"vulnerable",defenders:[],geometricDefenderCount:0}]]),
+    defendedByPiece:new Map(defenders.map(d=>[d.from.join(","),new Set(["4,4"])])),entranceCoverage:{applicable:true,total:2,defended:1,failures:[{}]}};
+  let calls=0;const f=fixture({analyzeExposed:()=>{calls++;return analysis;}}),labels=[];t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.ctx.fillText=text=>labels.push(text);f.$("exposed").checked=true;f.$("exposed").onchange();
+  f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="4";f.$("y").value="4";f.$("search").onsubmit({preventDefault(){}});
+  assert.equal(calls,1);assert.equal(f.$("target-list").children.length,5);
+  assert.deepEqual(f.$("target-list").children.map(li=>li.children[0].textContent),defenders.map(d=>`${guardianPieceNameForTest(d.piece)} (${d.from[0]}, ${d.from[1]})`));
+  assert.ok(["1","2","3","4","5"].every(label=>labels.includes(label)),"The same ordering is numbered on the board");
+  f.$("target-list").children[2].children[0].onclick();assert.deepEqual(f.ui.model.squares(),[[4,4]]);
+  assert.equal(f.$("defended-list").children.length,1);assert.match(f.$("square-label").textContent,/exposed squares assigned/);
+  labels.length=0;f.$("x").value="5";f.$("search").onsubmit({preventDefault(){}});assert.match(f.$("target").textContent,/unsafe; Black-queen captures forbidden/);
+  assert.match(f.$("target-note").textContent,/would free an originally immobile Black piece.*Hypothetical Black reply.*has not been played/);
+  assert.equal(f.$("target-list").children.length,0);assert.deepEqual(f.ui.model.guardians,[]);
+  assert.equal(labels.some(label=>/^[1-5]$/.test(String(label))),false,"A zero-safe-defender target draws no fabricated numbered defender badges");
+  const record=analysis.defenses.get("5,4");record.complete=true;record.unsafeInOriginalPosition=true;record.currentClassification="defended";record.defenders=defenders;
+  labels.length=0;f.$("search").onsubmit({preventDefault(){}});
+  assert.equal(f.$("target-list").children.length,0);assert.deepEqual(f.ui.model.guardians,[]);
+  assert.equal(labels.some(label=>/^[1-5]$/.test(String(label))),false,"Even a later safe five does not designate captures on an originally unsafe target");
+  assert.match(f.$("target-note").textContent,/No automatic capturer is designated.*later defender changes do not remove/);
+  f.$("x").value="6";f.$("search").onsubmit({preventDefault(){}});assert.match(f.$("target").textContent,/vulnerable; fewer than five/);
+  assert.match(f.$("target-note").textContent,/Capture a Black queen here immediately/);assert.equal(f.$("target-list").children.length,5);
+  f.$("x").value="8";f.$("search").onsubmit({preventDefault(){}});assert.match(f.$("target").textContent,/not an exposed square/);
+  assert.match(f.$("target-note").textContent,/Not exposed within the inventory: White control, outside access or component eligibility is absent/);
+  for(let n=0;n<100;n++)f.$("board").listeners.wheel({deltaY:1,clientX:400,clientY:250,preventDefault(){}});
+  assert.equal(calls,1,"Zoom and selection reuse the position's exposure map");
+  assert.ok(f.ctx.fills.includes("#279b6088")&&f.ctx.fills.includes("#e34f5988")&&f.ctx.fills.includes("#9b59d088"));
+});
+function guardianPieceNameForTest(piece){return {queensW:"Queen",pawnsW:"Pawn",rooksW:"Rook",bishopsW:"Bishop"}[piece];}
+
+test("the BLACK inspector explains defended, vulnerable, unsafe and not-exposed author examples",async t=>{
+  const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url))),black=templates.find(item=>item.source==="state_blocks/black_input_gate.txt"),
+    f=fixture({loadComponent:async()=>payload(black)});t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.$("mode").value="exposed";f.$("mode").onchange();
+  const inspect=(x,y)=>{f.$("x").value=String(x);f.$("y").value=String(y);f.$("search").onsubmit({preventDefault(){}});};
+  inspect(39,42);assert.match(f.$("target").textContent,/unsafe; Black-queen captures forbidden/);
+  assert.match(f.$("target-note").textContent,/No automatic capturer is designated.*pawn vacate and free an originally immobile Black non-pawn/);
+  assert.equal(f.$("target-list").children.length,0);assert.deepEqual(f.ui.model.guardians,[]);
+  inspect(38,41);assert.match(f.$("target").textContent,/five safe successive defenders/);assert.equal(f.$("target-list").children.length,5);
+  assert.ok(f.$("target-list").children.every(li=>li.children.length===1));
+  inspect(35,49);assert.match(f.$("target").textContent,/vulnerable; fewer than five safe defenders/);
+  assert.match(f.$("target-note").textContent,/Capture a Black queen here immediately/);
+  inspect(31,43);assert.match(f.$("target").textContent,/not an exposed square/);assert.equal(f.$("target-list").children.length,0);
+  assert.match(f.$("target-note").textContent,/White control, outside access or component eligibility is absent/);
+  assert.match(f.$("exposed-note").textContent,/609 defended.*56 vulnerable; 2 unsafe/);
+  inspect(1000,43);assert.match(f.$("target").textContent,/outside the exposure inventory; no designation is claimed/);
+  assert.doesNotMatch(f.$("target").textContent,/not an exposed square/);
+  assert.match(f.$("target-note").textContent,/within the component and its one-square halo/);
 });
 
 test("guardian viewport cache expires each frame and responds to nested scroll and resize before painting",async t=>{

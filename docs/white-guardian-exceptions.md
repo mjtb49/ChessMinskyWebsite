@@ -8,6 +8,14 @@ canonical priority order and the distinction between live and finite checks.
 
 ## Fixed piece and square rules
 
+The exposed-register capture rule on defended/vulnerable squares precedes every ordinary target below.
+It uses actual White capturers even when ordinary guardian ranks exclude them;
+transition components have no exposed squares.
+White must never capture a Black queen on an unsafe exposed square, including
+through any ordinary or special fallback. Original unsafe designations persist
+after later board changes. The [three defense categories](exposed-squares.md)
+compare safe sequential captures with available geometric defenders.
+
 | Component | Piece or square | Current rule |
 | --- | --- | --- |
 | Transition Entrance-R and Entrance-L, each with or without White Input | White pawn originally at `(23,12)` | Stationary: never captures and is never moved by the release planner. It still blocks rays. |
@@ -22,17 +30,22 @@ canonical priority order and the distinction between live and finite checks.
 | Crossing (`transitions/crossing.txt`) | Original Black rook `(22,23)` | Exempt from the finite audit/sandbox blue-entry prohibition. Original component-edge restrictions still apply. |
 | Bishop Lock (`transitions/bishop_lock.txt`) | Original Black bishop `(5,9)` | Exempt from the finite audit/sandbox blue-entry prohibition. Original component-edge restrictions still apply. |
 | Pipe-L and Pipe-R, each with or without leaks | Every original Black pawn belonging to that pipe component | Blue entry does not require an immediate White capture. Actual arrival onto/beyond the original top/bottom edge still fails; lateral edges are allowed. |
-| BLACK Input (`state_blocks/black_input_gate.txt`) | Original Black pawn `(35,80)` while on `(35,79)` | Blue-exempt at this destination only by original identity. No special capture priority is imposed on `(35,79)`. A replacement pawn does not inherit this identity exemption. |
+| BLACK Input (`state_blocks/black_input_gate.txt`) | Original Black pawn `(35,80)` while on `(35,79)` | Blue-exempt at this destination only by original identity. The separate authored White capture priority below still applies. A replacement pawn does not inherit this identity exemption. |
 | BLACK Input | Any original pawn belonging to this component while on `(35,78)` | Blue-exempt on this square, including a different BLACK-input pawn recapturing onto it. Top/bottom boundary restrictions remain. The exemption does not extend to `(35,77)` or pawns owned by another component. |
-| BLACK Input | Target `(35,78)` occupied by any Black pawn | White takes an available eligible guardian capture with authored priority before continuing the release or taking an optional queen endpoint. King captures retain priority. This capture rule is separate from the geometric blue exemption. |
-| BLACK Input | State queen `(27,48)`, Black register queen `(31,44)`, offered original White pawn `(30,43)` capture | Before a release is active, prefer state queen `(27,48)` ? `(31,44)` only when this is the supplied next authored move and passes all existing release safety checks. Otherwise keep the prescribed pawn capture. This avoids placing the pawn on the next state-queen route square. |
+| BLACK Input | Either target `(35,79)` or `(35,78)` occupied by any Black pawn | White takes an available eligible guardian capture with authored priority before continuing the release or taking an optional queen endpoint. Recheck both targets even after Black moves elsewhere or passes. Permitted exposed register captures and king captures retain priority. These capture rules are separate from the geometric blue exemptions. |
 | Every component | Other local Black pawns | Actual blue entry requires White's very next move to capture that pawn. Boundary failure applies only to actual top/bottom arrival, not lateral arrival. |
 
 The entrance target `(13,24)` is distinct from the stationary pawn `(23,12)`.
 Its exception overrides the defended-gate-bishop capture prohibition, not actor
 exclusions, ordinary move legality or the original immobility checks. King
-captures retain priority. An original guardian keeps its role after movement;
+captures retain priority after exposed register captures. An original guardian keeps its role after movement;
 a replacement piece does not inherit it.
+
+For exposed-square inspection in BLACK Input, `(39,42)` is unsafe, `(38,41)`
+defended, `(35,49)` vulnerable and `(31,43)` not exposed. The unsafe prohibition
+does not freeze the Black queen: the separate combination audit continues its
+later attacks, other queens and newly enabled pawn moves. It never treats an
+uncaptured queen on an unsafe square as a successful leaf.
 
 The geometric exemptions likewise follow original actors and original source
 components through actual history and translation. A replacement on an exempt
@@ -51,15 +64,11 @@ The HALT identity and motion checks are in
 [release-invariants.js](../dist/release-invariants.js) and
 [white-world-invariants.js](../dist/white-world-invariants.js).
 
-The BLACK-input route-square preference is shared by the queen-release audit,
-live continuation and sandbox. It is restricted to the exact source, tracked
-state queen, target and original pawn offer above; translations add the component
-offset. It does not change ordinary guardian ranking, active-release priority,
-king captures, or the mandatory `(35,78)` pawn capture. The chosen state-queen
-move is an authored continuation, not a released-queen endpoint or a proof of
-complete local release. In the retained obstructed line, the following bishop
-move `(15,46)` to `(17,48)` then permits the state queen to continue from `(31,44)`
-to `(31,33)`. Other unresolved input and adjoining-component obligations remain.
+The former BLACK-input route-square preference on `(31,44)` is superseded by
+the immediate exposed-register capture rule. The defender pawn captures even
+when that occupies the state queen's next authored route square; this does not
+certify that the old main-line suffix remains available. Register queens are
+absent from the current automated local continuation model.
 
 ## Named release routes
 

@@ -23,6 +23,7 @@
         <select id="sandbox-arrangement" disabled></select>
       </div>
       <p id="sandbox-scope" class="sandbox-note"></p>
+      <p id="sandbox-exposed-note" class="sandbox-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Register queens remain available for manual experiments.</p>
       <p class="sandbox-note">All experiments preserve original Black immobility: an initially immobile non-pawn gaining any legal move stops play. White may not capture a defended gate bishop.</p>
       <section aria-labelledby="sandbox-state-queen-title">
         <h2 id="sandbox-state-queen-title">White state queen</h2>
@@ -103,12 +104,13 @@
         <div class="sandbox-actions"><button id="sandbox-undo" disabled>← Undo turn</button><button id="sandbox-redo" disabled>Redo →</button><button id="sandbox-reset" disabled>Reset</button></div>
         <div class="sandbox-actions"><button id="sandbox-fit">Fit all</button><button id="sandbox-local">Local view</button><button id="sandbox-zoom-out" aria-label="Zoom out">−</button><button id="sandbox-zoom-in" aria-label="Zoom in">+</button></div>
         <label class="sandbox-check"><input id="sandbox-regions" type="checkbox" checked /> Audit regions</label>
+        <label class="sandbox-check"><input id="sandbox-exposed" type="checkbox" checked /> Exposed squares</label>
       </div>
       <div class="sandbox-status-strip"><span id="sandbox-turn">Preparing experiment</span><p id="sandbox-status" role="status" aria-live="polite">Loading component inventory…</p></div>
       <div class="sandbox-board-wrap">
         <canvas id="sandbox-board" width="1000" height="700" tabindex="0" aria-label="Black deviation chessboard. Click a Black piece and a destination, or drag the piece. Drag empty board space to pan and scroll to zoom. Arrow keys undo or redo a whole turn or relocation."></canvas>
         <div id="sandbox-legend" class="sandbox-legend"><span><i class="sandbox-interior"></i> Interior</span><span><i class="sandbox-corridor"></i> Entrance rays / squares</span><span><i class="sandbox-transit"></i> Allowed transit</span></div>
-        <div id="sandbox-stationary-legend" class="sandbox-stationary-legend" hidden><i></i> Stationary pawn · never captures</div>
+        <div id="sandbox-stationary-legend" class="sandbox-stationary-legend" hidden><i></i> Stationary pawn · ordinary captures excluded, except safe exposed defense</div>
         <output id="sandbox-coordinate">Local board coordinates</output>
       </div>
       <section class="sandbox-history-panel" aria-label="Turn history">

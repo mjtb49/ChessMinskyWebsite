@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
-import {auditBlackDeviation,outsideQueenProbes,localAuditArrangements,horizontalDeviationContexts,compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
+import {auditBlackDeviation,localAuditArrangements,horizontalDeviationContexts,compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
 import {packDeviationCheckpoint,unpackDeviationCheckpoint,mergeArrangementAudits} from "../tools/compile-black-deviation-audit.js";
 
@@ -24,13 +24,10 @@ test("standard audit tests legal Black blocker moves and reports mobility before
   assert.deepEqual(merged.coverage.outcomesByStatus,{failure:2},"invalid setups contribute result counts without inventing Black probes");
 });
 
-test("outside ray representatives cover capture endpoints and merge equivalent local destinations",()=>{
-  const result=outsideQueenProbes(new Map([["1,1","pawnsW"],["2,1","pawnsB"]]),{minX:0,minY:0,maxX:2,maxY:2});
-  assert.ok(Object.values(result.approachDirections).every(n=>n>0));
-  assert.ok(result.rayDestinations>result.moves.length);
-  assert.equal(new Set(result.moves.map(m=>m.to.join())).size,result.moves.length);
-  assert.ok(result.moves.some(m=>m.to.join()==="1,1"&&m.captured==="pawnsW"));
-  assert.ok(result.moves.every(m=>m.to.join()!=="2,1"));
+test("an empty local Black inventory never creates exterior queen attacks",()=>{
+  const result=auditBlackDeviation(fixture([[2,2,"pawnsW"]]),initial,small);
+  assert.equal(result.coverage.blackMoves,0);assert.equal(result.coverage.initialCandidates,0);
+  assert.equal(result.coverage.queenDeployments,0);assert.equal(result.coverage.searchComplete,true);
 });
 
 test("an unrecaptured pawn fails only when its actual move reaches the component edge",()=>{
@@ -70,18 +67,17 @@ test("both pawn-move orderings are evaluated before equal actor states merge",()
   assert.equal(report.coverage.searchComplete,true);
 });
 
-test("a blocked pawn stays live while a queen can unlock its route",()=>{
-  const report=auditBlackDeviation(fixture([[2,3,"pawnsB"],[2,2,"pawnsW"]]),initial,
-    {...small,maxQueens:1,maxPlies:14,maxNodes:300,maxEdges:5000});
-  assert.equal(report.coverage.initialLocalMoves,0);
-  const escape=report.cases.find(c=>c.kind==="black-piece-reached-component-boundary");
-  assert.ok(escape,"Do not close a blocked pawn branch while a register queen remains available");
-  assert.ok(blackMoves(escape).some(m=>m.piece==="queensB"));
-  assert.ok(blackMoves(escape).filter(m=>m.piece==="pawnsB").length>=2);
+test("a blocked pawn stays live while a local bishop can unlock its route",()=>{
+  const report=auditBlackDeviation(fixture([[2,3,"pawnsB"],[2,2,"pawnsW"],[0,4,"bishopsB"]]),initial,
+    {...small,maxPlies:14,maxNodes:300,maxEdges:5000,probeLimit:100});
+  assert.ok(report.coverage.initialLocalMoves>0);assert.ok(report.coverage.pawnMoves>0);
+  assert.ok(report.coverage.statesExpanded>1);
+  assert.ok(report.probes.some(entry=>blackMoves(entry).some(move=>move.piece==="bishopsB"&&move.captured==="pawnsW")&&
+    blackMoves(entry).some(move=>move.piece==="pawnsB")),"The pawn's successor is reached after its blocker is captured.");
 });
 
 test("transition components have no external or resident register attackers",()=>{
-  const report=auditBlackDeviation(fixture([[2,2,"pawnsB"],[1,1,"queensB"]],5,5,"transitions/synthetic.txt"),initial,{...small,maxQueens:3,probeLimit:100});
+  const report=auditBlackDeviation(fixture([[2,2,"pawnsB"],[1,1,"queensB"]],5,5,"transitions/synthetic.txt"),initial,{...small,probeLimit:100});
   assert.equal(report.coverage.registerQueenBudget,0);
   assert.equal(report.coverage.initialCandidates,0);
   assert.equal(report.coverage.arrangementCoverage[0].removedRegisterQueens,1);
@@ -171,23 +167,20 @@ test("HALT retains its state queen and accepts only the two-square king shuffle 
   assert.ok(report.probes.some(p=>p.kind==="black-king-captured"));
   const rookShuffle=report.probes.find(p=>p.witness[0]?.piece==="rooksB"&&p.witness[0].from.join()==="25,20"&&p.witness[0].to.join()==="25,19");
   assert.ok(rookShuffle);assert.notEqual(rookShuffle.status,"failure","The original rook's actual move inside its shuttle pair is permitted.");
-  const stressed=auditBlackDeviation(template,arrangements,{...small,maxQueens:3,maxNodes:0,maxEdges:0},inventory.queenStops.get(template.source));
-  assert.equal(stressed.coverage.registerQueenBudget,3);assert.ok(stressed.coverage.initialCandidates>0);
-  assert.equal(stressed.coverage.initialExhaustive,true);
+  assert.throws(()=>auditBlackDeviation(template,arrangements,{...small,maxQueens:3}),/do not exist/);
 });
 
 test("initial probes remain exhaustive when continuation budgets are zero",()=>{
-  const report=auditBlackDeviation(fixture([[2,2,"pawnsB"]]),initial,{...small,maxQueens:3,maxNodes:0,maxEdges:0});
+  const report=auditBlackDeviation(fixture([[2,2,"pawnsB"]]),initial,{...small,maxNodes:0,maxEdges:0});
   assert.equal(report.coverage.initialCandidatesTested,report.coverage.initialCandidates);
   assert.equal(report.coverage.initialExhaustive,true);assert.equal(report.coverage.searchComplete,false);
   assert.ok(report.coverage.frontierRemaining>0);assert.notEqual(report.status,"bounded-no-counterexample");
 });
 
-test("large second-move lists cannot starve actual three-queen sacrifices",()=>{
-  const pieces=[];for(let y=0;y<5;y++)for(let x=0;x<5;x++)pieces.push([x,y,"queensW"]);
-  const report=auditBlackDeviation(fixture(pieces),initial,{maxNodes:30,maxEdges:200,maxPlies:12});
-  assert.equal(report.coverage.maximumQueensUsed,3);
-  assert.equal(report.coverage.maximumQueensSacrificed,3);
+test("large local reply lists do not starve deeper local continuations",()=>{
+  const report=auditBlackDeviation(fixture([[2,2,"rooksB"],[4,5,"pawnsB"]],7,8),initial,{maxNodes:30,maxEdges:200,maxPlies:12});
+  assert.equal(report.coverage.maximumQueensUsed,0);
+  assert.equal(report.coverage.maximumQueensSacrificed,0);
   assert.ok(report.coverage.byDepth[3]>0);
   assert.equal(report.coverage.searchComplete,false,"The unfinished frontier remains explicit");
 });
@@ -202,7 +195,7 @@ test("deterministic probe pages include benign outcomes and do not depend on rep
 });
 
 test("capturing the White king ends a witness without an invented White response",()=>{
-  const report=auditBlackDeviation(fixture([[2,2,"kingsW"],[3,2,"queensW"]]),initial,{...small,maxQueens:1,maxEdges:0});
+  const report=auditBlackDeviation(fixture([[2,2,"kingsW"],[3,2,"queensW"],[2,4,"rooksB"]]),initial,{...small,maxEdges:0});
   const terminal=report.cases.find(c=>c.kind==="white-king-captured");
   assert.ok(terminal);assert.equal(terminal.terminal,true);assert.equal(terminal.witness.length,1);
   assert.equal(terminal.witness.at(-1).captured,"kingsW");
@@ -263,20 +256,20 @@ test("forced pawn scheduling preserves all intermediate boards, replies and comp
   }
 });
 
-test("a general multi-square pawn replacement loses a legal queen interleaving",()=>{
-  const board=new Map([["0,4","queensB"],["1,3","pawnsB"],["1,0","pawnsW"]]),bounds={minX:-2,minY:-2,maxX:6,maxY:6};
-  assert.equal(finiteMoves([0,4],"queensB",board,bounds).has("2,2"),false);
+test("a general multi-square pawn replacement loses a legal bishop interleaving",()=>{
+  const board=new Map([["0,4","bishopsB"],["1,3","pawnsB"],["1,0","pawnsW"]]),bounds={minX:-2,minY:-2,maxX:6,maxY:6};
+  assert.equal(finiteMoves([0,4],"bishopsB",board,bounds).has("2,2"),false);
   board.delete("1,3");board.set("1,2","pawnsB");
-  assert.equal(finiteMoves([0,4],"queensB",board,bounds).has("2,2"),true);
-  board.delete("0,4");board.set("2,2","queensB");
-  assert.equal(finiteMoves([2,2],"queensB",board,bounds).has("0,0"),true);
+  assert.equal(finiteMoves([0,4],"bishopsB",board,bounds).has("2,2"),true);
+  board.delete("0,4");board.set("2,2","bishopsB");
+  assert.equal(finiteMoves([2,2],"bishopsB",board,bounds).has("0,0"),true);
   board.delete("1,2");board.set("1,1","pawnsB");
-  assert.equal(finiteMoves([2,2],"queensB",board,bounds).has("0,0"),false);
-  const report=auditBlackDeviation(fixture([[0,4,"queensB"],[1,3,"pawnsB"],[1,0,"pawnsW"]]),initial,
-    {...small,maxQueens:1,maxNodes:100,maxEdges:1000});
-  assert.equal(report.coverage.forcedPawnSteps,0,"The mobile queen prevents forced compression");
-  const reserve=auditBlackDeviation(fixture([[2,4,"pawnsB"]]),initial,{...small,maxQueens:1,maxNodes:20,maxEdges:80});
-  assert.equal(reserve.coverage.forcedPawnSteps,0,"An undeployed queen is still an alternative");
+  assert.equal(finiteMoves([2,2],"bishopsB",board,bounds).has("0,0"),false);
+  const report=auditBlackDeviation(fixture([[0,4,"bishopsB"],[1,3,"pawnsB"],[1,0,"pawnsW"]]),initial,
+    {...small,maxNodes:100,maxEdges:1000});
+  assert.equal(report.coverage.forcedPawnSteps,0,"The mobile bishop prevents forced compression");
+  const pass=auditBlackDeviation(fixture([[2,4,"pawnsB"]]),initial,{...small,allowBlackPass:true,maxNodes:20,maxEdges:80});
+  assert.equal(pass.coverage.forcedPawnSteps,0,"An abstract Black pass remains an alternative");
 });
 
 test("resuming a partial quantum reproduces uninterrupted probes, identities, closure and witnesses",()=>{
@@ -292,24 +285,24 @@ test("resuming a partial quantum reproduces uninterrupted probes, identities, cl
   assert.throws(()=>auditBlackDeviation(template,initial,{...options,maxEdges:1000,maxNodes:101},[],{resume:checkpoint}),/Only maxEdges/);
 });
 
-test("a saved legal prefix preserves used queens and original guardian history for later moves",()=>{
-  const template=fixture([[2,3,"pawnsB"],[2,2,"pawnsW"]]);
-  const prefix=[{side:"B",piece:"queensB",from:[-1,2],to:[2,2],captured:"pawnsW",deploy:true,role:"register-queen"},
+test("a saved legal prefix preserves local actor and original guardian history for later moves",()=>{
+  const template=fixture([[2,3,"pawnsB"],[2,2,"pawnsW"],[0,4,"bishopsB"]]);
+  const prefix=[{side:"B",piece:"bishopsB",from:[0,4],to:[2,2],captured:"pawnsW",role:"local-piece"},
     {side:"W",kind:"wait",reason:"No guardian"}];
-  const report=auditBlackDeviation(template,[{id:"prefix",label:"After captured blocker",setup:[],prefix}],{...small,maxQueens:1,probeLimit:100});
+  const report=auditBlackDeviation(template,[{id:"prefix",label:"After captured blocker",setup:[],prefix}],{...small,probeLimit:100});
   assert.equal(report.coverage.arrangementCoverage[0].seedBlackTurns,1);
-  assert.equal(report.coverage.initialCandidates,0,"The original reserve has already been deployed");
+  assert.equal(report.coverage.initialCandidates,0,"No register resource exists");
   assert.ok(report.probes.every(p=>JSON.stringify(p.witness.slice(0,2))===JSON.stringify(prefix)));
   assert.ok(report.cases.some(p=>p.kind==="black-piece-reached-component-boundary"));
 });
 
 test("continuation prefixes cannot invent an inside queen, skip a guardian response or pass an actual edge arrival",()=>{
-  const template=fixture([[2,2,"pawnsW"],[0,2,"rooksW"]]);
+  const template=fixture([[2,2,"pawnsW"],[0,2,"rooksW"],[3,3,"bishopsB"]]);
   const attack={side:"B",piece:"queensB",from:[2,5],to:[2,2],captured:"pawnsW",deploy:true};
   const wait={side:"W",kind:"wait"};
-  const run=prefix=>auditBlackDeviation(template,[{id:"invalid",setup:[],prefix}],{...small,maxQueens:1});
-  assert.throws(()=>run([{...attack,from:[1,2]},wait]),/Invalid prefix queen deployment/);
-  assert.throws(()=>run([attack,wait]),/deterministic White response/);
+  const run=prefix=>auditBlackDeviation(template,[{id:"invalid",setup:[],prefix}],small);
+  assert.throws(()=>run([{...attack,from:[1,2]},wait]),/Register queen deployment is absent/);
+  assert.throws(()=>run([{side:"B",piece:"bishopsB",from:[3,3],to:[2,2],captured:"pawnsW"},wait]),/deterministic White response/);
   const pawn=fixture([[2,2,"pawnsB"]]);
   const prefix=[{side:"B",piece:"pawnsB",from:[2,2],to:[2,1],captured:null},wait];
   assert.doesNotThrow(()=>auditBlackDeviation(pawn,[{id:"inside",setup:[],prefix}],small));

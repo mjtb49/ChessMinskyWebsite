@@ -1,14 +1,15 @@
 // Small authored exceptions to the generic White capture roles. Coordinates
 // are local to the named template, never global board coordinates. Keep the
 // matching human-readable explanations in docs/white-guardian-exceptions.md.
-export const WHITE_GUARDIAN_EXCEPTION_VERSION=3;
+export const WHITE_GUARDIAN_EXCEPTION_VERSION=4;
 const entrance=/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/;
 
 // This is a target-square exception, independent of which eligible White
 // guardian reaches it. The distinct stationary pawn at (23,12) stays excluded.
 export function authoredWhiteCaptureExceptions(source,offset=[0,0]) {
-  if(source==="state_blocks/black_input_gate.txt")return [{id:"black-input-pawn-recapture",to:[35+offset[0],78+offset[1]],targets:["pawnsB"],
-    reason:"Capture a Black pawn on Black-input square (35,78) before continuing a queen release.",authority:"Author instruction, 2026-11-03"}];
+  if(source==="state_blocks/black_input_gate.txt")return [78,79].map(y=>({id:y===78?"black-input-pawn-recapture":"black-input-pawn-recapture-79",
+    to:[35+offset[0],y+offset[1]],targets:["pawnsB"],
+    reason:`Immediately capture a Black pawn on Black-input square (35,${y}) before continuing a queen release.`,authority:"Author correction, 2026-11-05"}));
   return entrance.test(source)?[{id:"transition-entrance-recapture",to:[13+offset[0],24+offset[1]],
     targets:["bishopsB","pawnsB"],reason:"Always capture a Black bishop or pawn on entrance square (13,24), including with the pawn from (12,23), even when defended.",
     authority:"Author instruction, 2026-11-03"}]:[];
@@ -48,16 +49,4 @@ export function validateWhiteGuardianExceptions(templates) {
     if(!template?.pieces.some(([x,y,piece])=>x===rule.origin[0]&&y===rule.origin[1]&&piece===rule.piece))
       throw new Error(`White guardian exception ${rule.id} no longer matches ${rule.source} at (${rule.origin}).`);
   }
-}
-
-// An exact admission gate for the state queen's authored next route square.
-// The release chooser still verifies the actual route, occupancy and safety.
-// In particular, the separate mandatory (35,78) pawn capture never matches.
-export function blackInputRouteCapture({source,stateQueen,guardianCapture,offset=[0,0]}={}) {
-  if(source!=="state_blocks/black_input_gate.txt"||!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isSafeInteger))return null;
-  const at=(point,x,y)=>Array.isArray(point)&&point[0]===x+offset[0]&&point[1]===y+offset[1];
-  const guardian=guardianCapture;
-  if(!at(stateQueen,27,48)||!guardian?.ok||guardian.authoredCaptureException||guardian.piece!=="pawnsW"||guardian.captured!=="queensB"
-    ||!at(guardian.from,30,43)||!at(guardian.to,31,44)||guardian.actorOrigin&&!at(guardian.actorOrigin,30,43))return null;
-  return {from:[27+offset[0],48+offset[1]],to:[31+offset[0],44+offset[1]],piece:"queensW",captured:"queensB"};
 }

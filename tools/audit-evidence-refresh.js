@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {decodeAuditReport,COMPACT_AUDIT_FORMAT} from "../dist/audit-report-view.js";
 
 export const EVIDENCE_REFRESH_FORMAT="source-selective-audit-refresh/v1";
+export const METADATA_REFRESH_FORMAT="source-selective-audit-refresh/v2";
 export const evidenceRowHash=row=>createHash("sha256").update(JSON.stringify(row)).digest("hex");
 const digest=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 const stableValue=value=>Array.isArray(value)?value.map(stableValue):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stableValue(value[key])])):value;
@@ -34,7 +35,8 @@ export function validateEvidenceRefresh(report){
   const publication=validateAuditPublication(report);report=decodeAuditReport(report);
   const value=report.evidenceRefresh;if(value===undefined)return null;
   const invalid=message=>{throw new Error(`Invalid audit evidenceRefresh: ${message}`);};
-  if(!value||value.format!==EVIDENCE_REFRESH_FORMAT)invalid("unsupported format");
+  if(!value||![EVIDENCE_REFRESH_FORMAT,METADATA_REFRESH_FORMAT].includes(value.format))invalid("unsupported format");
+  const metadataRefresh=value.format===METADATA_REFRESH_FORMAT;
   for(const name of ["previousRuntimeFingerprint","currentRuntimeFingerprint","previousReportHash"])
     if(!digest(value[name]))invalid(`${name} must be a SHA-256 digest`);
   const sourceList=name=>{
@@ -53,8 +55,23 @@ export function validateEvidenceRefresh(report){
     recorded.add(row.source);
     const retainedHash=publication?publication.rawRowHashes.find(item=>item.source===row.source)?.rawEvidenceHash:evidenceRowHash(report.templates.find(item=>item.source===row.source));
     if(retainedHash!==row.evidenceHash)invalid(`retained row changed: ${row.source}`);
+    if(metadataRefresh&&(!digest(row.previousEvidenceHash)||!digest(row.retainedContinuationHash)
+      ||!Array.isArray(row.refreshedFields)||row.refreshedFields.length!==2
+      ||row.refreshedFields[0]!=="entranceExposure"||row.refreshedFields[1]!=="overallStatus"))invalid("missing continuation-reuse provenance");
+    if(metadataRefresh&&!publication){
+      const {entranceExposure:_exposure,overallStatus:_overall,...continuation}=report.templates.find(item=>item.source===row.source);
+      if(evidenceRowHash(continuation)!==row.retainedContinuationHash)invalid(`retained continuation changed: ${row.source}`);
+    }
   }
-  if(!Array.isArray(value.changedRuntimeFiles)||!value.changedRuntimeFiles.length||value.changedRuntimeFiles.some(file=>
+  if(metadataRefresh){
+    // v2 records the old aggregate runtime digest without pretending that an
+    // unavailable per-file snapshot was retained. Only structural row metadata
+    // is regenerated; continuation reuse is explicitly reviewed and hashed.
+    if(!Array.isArray(value.reviewedRuntimeFiles)||!value.reviewedRuntimeFiles.length||value.reviewedRuntimeFiles.some(file=>
+      !file||typeof file.path!=="string"||!digest(file.afterSha256)||typeof file.review!=="string"||!file.review.trim()))invalid("missing reviewed current runtime files");
+    if(value.previousRuntimeSnapshotAvailable!==false)invalid("v2 must disclose the unavailable previous per-file runtime snapshot");
+    if(typeof value.refreshDescription!=="string"||!value.refreshDescription.trim())invalid("v2 must explicitly describe refreshed metadata and retained continuation evidence");
+  }else if(!Array.isArray(value.changedRuntimeFiles)||!value.changedRuntimeFiles.length||value.changedRuntimeFiles.some(file=>
     !file||typeof file.path!=="string"||!digest(file.beforeSha256)||!digest(file.afterSha256)))invalid("missing reviewed runtime change hashes");
   if(typeof value.sourceGuardReview!=="string"||!value.sourceGuardReview.trim())invalid("missing source-specific change review");
   if(value.refreshDescription!==undefined&&(typeof value.refreshDescription!=="string"||!value.refreshDescription.trim()))

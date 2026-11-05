@@ -72,16 +72,18 @@ test("White response derives and caches only the needed component without fetchi
   const missing=new WhiteStrategy(f.store,[]);assert.equal((await missing.propose(f.game)).ok,false);
 });
 
-test("role lookup agrees with independent chess legality across blockers and all White piece types",()=>{
+test("ordinary guardian lookup agrees with independent chess legality across blockers and all White piece types",()=>{
   const pieces=[[1,1,"queensW"],[7,7,"queensW"],[3,1,"pawnsW"],[2,5,"pawnsW"],[7,1,"rooksW"],
     [5,3,"bishopsW"],[4,6,"knightsW"],[1,7,"kingsW"],[5,5,"queensW"]];
   const t=template(pieces),policy=compileWhiteCapturePolicy(t);
   for(let x=-1;x<=8;x++)for(let y=-1;y<=8;y++) {
-    const position=board(pieces),to=[x,y];position.set(to.join(),"queensB");
+    // A rook exercises ordinary guardian ranking; exposed register queens now
+    // use their separate ordered five-defender policy.
+    const position=board(pieces),to=[x,y];position.set(to.join(),"rooksB");
     if((x+y)%3===0)position.delete("3,1");
     const expected=policy.actors.find(actor=>position.get(actor.origin.join())===actor.piece
       &&finiteMoves(actor.origin,actor.piece,position,policy.bounds).has(to.join()));
-    const result=chooseWhiteCapture(position,{piece:"queensB",from:[x,10],to},policy);
+    const result=chooseWhiteCapture(position,{piece:"rooksB",from:[x,10],to},policy);
     assert.equal(result.ok,Boolean(expected),`target ${to}`);
     if(expected)assert.deepEqual(result.from,expected.origin,`priority at ${to}`);
   }

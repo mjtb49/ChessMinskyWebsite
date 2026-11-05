@@ -8,6 +8,7 @@ import {compileWhiteQueenReleaseAudit,packWhiteQueenReleaseAudit} from "../dist/
 import {decodeAuditReport} from "../dist/audit-report-view.js";
 import {auditPublicationMatches} from "./audit-publication-check.js";
 import {publishAuditReport} from "./compact-audit-publication.js";
+import {savedLocalAuditOptions} from "./local-audit-options.js";
 
 // Each component owns independent phase state. Workers return raw rows; the
 // main thread restores template order so serial and parallel reports are exact.
@@ -76,14 +77,14 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   const output=new URL("../dist/data/white-queen-release-audit.json",import.meta.url);
   // A normal refresh preserves explicitly recorded phase budgets as well as a
   // check. A targeted --source diagnostic uses only its requested limits.
-  if(!source){try{options={...decodeAuditReport(JSON.parse(await readFile(output,"utf8"))).options,...options};}catch(error){if(check||error.code!=="ENOENT")throw error;}}
+  if(!source){try{options={...savedLocalAuditOptions(decodeAuditReport(JSON.parse(await readFile(output,"utf8"))),{release:true}),...options};}catch(error){if(check||error.code!=="ENOENT")throw error;}}
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const runtimeFingerprint=await releaseAuditRuntimeFingerprint();
   const completedRows=[];
   const raw=await collectReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,phaseCheckpoints,runtimeFingerprint,onProgress:row=>{
     completedRows.push(row);
     if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:false,options,templates:completedRows})+"\n");
-    console.log(`${row.source}: ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks`);
+    console.log(`${row.source}: local ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks; exposed entrances ${row.entranceExposure.status} (${row.entranceExposure.failures.length} failures)`);
   },onPhaseProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`)});
   if(runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
   const report=packWhiteQueenReleaseAudit(raw);

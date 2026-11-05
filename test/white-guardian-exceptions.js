@@ -22,7 +22,7 @@ test("transition entrance pawn (23,12) never captures but remains a blocking pie
     const template={source:rule.source,width:44,height:60,pieces:[[23,12,"pawnsW"],[23,11,"rooksW"]]};
     const policy=compileWhiteCapturePolicy(template),actor=policy.actors.findIndex(a=>a.origin.join()==="23,12");
     assert.equal(policy.actors[actor].enabled,false);assert.equal(policy.actors[actor].exceptionId,rule.id);
-    assert.match(guardianRoleName(policy.actors[actor]),/never captures/);assert.deepEqual(whiteGuardianSquares(policy,actor),[]);
+    assert.match(guardianRoleName(policy.actors[actor]),/ordinary captures excluded/);assert.deepEqual(whiteGuardianSquares(policy,actor),[]);
     for(const captured of ["bishopsB","queensB","kingsB"]) {
       const board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));board.set("22,13",captured);
       assert.equal(chooseWhiteCapture(board,{piece:captured,from:[21,14],to:[22,13]},policy).ok,false);

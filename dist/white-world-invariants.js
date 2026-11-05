@@ -2,6 +2,7 @@ import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove} from "./release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,safeSequentialDefenderChain} from "./exposed-squares.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(",");
@@ -24,6 +25,9 @@ const cancelled=()=>({ok:false,cancelled:true,reason:"Position changed."});
 function failed(violation,extra={}){
   return {ok:false,invariantFailure:true,status:"release-invariant-violation",reason:violation.kind==="defended-gate-bishop-capture"
     ?"White must not capture a defended gate bishop. The proposed capture is rejected."
+    :violation.kind==="unsafe-exposed-queen-capture"?"White must not capture a register queen on an unsafe exposed square. The proposed capture is rejected."
+    :violation.kind==="unsafe-register-queen-capture-reply"?"The proposed queen capture enables a Black pawn move that frees a protected original Black piece. White must leave this queen uncaptured."
+    :violation.kind==="exposed-defense-context-too-large"?"The exposed-target safety context exceeds the finite inspection limit; this capture is not authorized."
     :violation.kind==="release-actor-identity-unknown"?"The setup removed or relocated a protected original Black piece without a recorded capture. Its original identity cannot be verified."
     :violation.kind==="halt-king-left-shuffle"?"The HALT king left its two shuffle squares without an immediate White capture."
     :violation.kind==="halt-rook-left-shuffle"?"The original HALT rook moved outside its two shuffle squares."
@@ -68,10 +72,47 @@ export class WhiteWorldInvariants {
     return gate;
   }
   async captureViolation(game,move,history){
+    if(move.piece?.endsWith("W")&&move.captured==="queensB"){
+      const contexts=await this.queenTargetDefenses(game,move.to,{history});
+      const unsafe=contexts.find(context=>context.defense?.classification==="unsafe"),incomplete=contexts.find(context=>context.incomplete);
+      if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
+        component:[...unsafe.part],localSquare:[...unsafe.local],classification:"unsafe",unsafeInOriginalPosition:unsafe.defense.unsafeInOriginalPosition===true};
+      if(incomplete)return {kind:"exposed-defense-context-too-large",from:[...move.from],to:[...move.to],piece:move.piece};
+      // The target can be arbitrarily far outside the drawn exposure halo.
+      // Its capturer still must not vacate a pawn-blocking origin and thereby
+      // free an original Black piece on the next turn.
+      const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
+    }
     if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
     if(await this.captureException(move))return null;
     const defenders=await whitePieceAttackersAfter(game,move);
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
+  }
+  async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true}={}){
+    if(await game.pieceAt(...to)!=="queensB")return [];
+    const origin=originalOrigin(to,"queensB",history);
+    if(origin&&await this.initiallyImmobile(origin,"queensB"))return [];
+    const [x,y]=to,parts=await this.store.componentsFor({minX:x-1,maxX:x+1,minY:y-1,maxY:y+1}),result=[];
+    for(const part of parts){
+      if(!isCurrent())break;
+      const template=this.store.templates[part[1]],local=[x-part[2],y-part[3]];
+      if(!template||local[0]<-1||local[0]>template.width||local[1]<-1||local[1]>template.height)continue;
+      const exposure=cachedExposedSquares(template);if(exposure.excluded)continue;
+      const initial=exposure.defenses.get(key(local));
+      if(initial?.classification==="unsafe"){result.push({part,template,local,defense:initial,originallyExposed:true});continue;}
+      const worldBounds={minX:part[2]-2,maxX:part[2]+template.width+1,minY:part[3]-2,maxY:part[3]+template.height+1};
+      await this.store.ensureBounds(worldBounds);
+      const visible=this.store.visiblePieces(worldBounds,game.removed,game.dynamic,30000);
+      if(visible.truncated){result.push({part,template,local,incomplete:true});continue;}
+      const shifted=at=>at?.map((n,i)=>n-part[i+2]);
+      const board=new Map(visible.pieces.map(([a,b,piece])=>[key([a-part[2],b-part[3]]),piece]));
+      const localHistory=history.map(move=>({...move,from:shifted(move.from),to:shifted(move.to)}));
+      const context=createDefenderSafetyContext(template,{board,history:localHistory});
+      const bounds={minX:-2,minY:-2,maxX:template.width+1,maxY:template.height+1};
+      const defense=initial?exposedDefenseAt(template,local,{board,bounds,history:localHistory,context}):safeSequentialDefenderChain(board,local,{bounds,context});
+      result.push({part,template,local,defense,originallyExposed:Boolean(initial),board,history:localHistory,context});
+    }
+    return result;
   }
   async captureException(move){
     if(!move.piece?.endsWith("W")||!['bishopsB','pawnsB'].includes(move.captured))return null;
@@ -209,5 +250,39 @@ export class WhiteWorldInvariants {
     const probe=new SparseGame(this.store);probe.restore(game.snapshot());probe.applySparseMove(move.from,move.to,move.piece,move.captured??null);
     const violation=await this.changedPositionViolation(probe,[move.from,move.to],[...game.history,move],isCurrent);
     if(!isCurrent())return cancelled();return violation?failed(violation,{rejectedCandidate:move}):{ok:true};
+  }
+  async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true}={}) {
+    const after=new SparseGame(this.store);after.restore(game.snapshot());
+    after.applySparseMove(move.from,move.to,move.piece,move.captured);
+    const afterHistory=[...history,move];
+    // A new Black pawn move can arise only from the vacated White origin
+    // (quiet push) or the newly White-occupied destination (capture). Test
+    // these on the sparse world board, including adjoining components.
+    const candidates=[{from:[move.from[0],move.from[1]+1],to:move.from},
+      ...[-1,1].map(dx=>({from:[move.to[0]+dx,move.to[1]+1],to:move.to}))];
+    for(const reply of candidates){
+      if(!isCurrent())return null;
+      if(await after.pieceAt(...reply.from)!=="pawnsB")continue;
+      const captured=await after.pieceAt(...reply.to),beforeTarget=await game.pieceAt(...reply.to);
+      if(!await after.validatePattern("pawnsB",reply.from,reply.to,captured)
+        ||await game.validatePattern("pawnsB",reply.from,reply.to,beforeTarget))continue;
+      const actual={...reply,piece:"pawnsB",captured,side:"B"};
+      const probe=new SparseGame(this.store);probe.restore(after.snapshot());
+      probe.applySparseMove(reply.from,reply.to,"pawnsB",captured);
+      const violation=await this.changedPositionViolation(probe,[reply.from,reply.to],[...afterHistory,actual],isCurrent);
+      if(!isCurrent())return null;
+      if(violation)return {kind:"unsafe-register-queen-capture-reply",from:[...move.from],to:[...move.to],piece:move.piece,
+        blackReply:actual,violations:[violation],diagnosticMovesPlayed:false};
+    }
+    return null;
+  }
+  async exposedCaptureSafety(game,move,{isCurrent=()=>true}={}) {
+    const checked=await this.inspect(game,{move,isCurrent});if(!checked.ok)return checked;
+    const violation=await this.newlyEnabledPawnViolation(game,move,{isCurrent});
+    if(!isCurrent())return cancelled();
+    if(violation)return {ok:false,status:"unsafe-exposed-defender",guardianCaptureRejected:true,
+      reason:"This exposed-square capture enables a Black pawn move that frees a protected original Black piece.",
+      analysis:{rejectedCandidate:move,blackReply:violation.blackReply,violations:violation.violations}};
+    return {ok:true};
   }
 }

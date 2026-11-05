@@ -76,14 +76,15 @@ test("both audits permit bishop targets but stop an actual blue arrival before t
   assert.equal(failed.analysis.stage,"black-response-invariants");assert.equal(failed.threatenedMove,undefined);
 });
 
-test("register queens remain exempt from both geometric criteria in both audits",()=>{
-  const template=bishopTemplate("queensB",false),standard=auditBlackDeviation(template,[phase],{...standardOptions,maxQueens:1});
-  const branch=standard.probes.find(item=>item.witness[0]?.from.join()==="5,5"&&item.witness[0].to.join()==="4,4");
-  assert.ok(branch);assert.equal(branch.kind,"queen-entry-continues");assert.notEqual(branch.status,"failure");
+test("both automatic audits omit register queen motion and board interactions",()=>{
+  const template=bishopTemplate("queensB",false),standard=auditBlackDeviation(template,[phase],standardOptions);
+  assert.equal(standard.coverage.initialCandidates,0);
+  assert.ok(standard.probes.every(item=>item.witness.every(move=>move.piece!=="queensB"&&move.captured!=="queensB")));
   const release=auditWhiteQueenRelease(template,[phase],releaseOptions,{chooseResponse:(board,{history})=>history.length?{ok:false,reason:"No later synthetic response"}:opener});
-  const opened=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));opened.delete("1,7");opened.set("1,6","queensW");
-  const moves=finiteBlackReplies(opened,deviationRegions(template).bounds);assert.ok(moves.some(move=>move.to.join()==="4,4"));
+  const opened=new Map(template.pieces.filter(([, ,piece])=>piece!=="queensB").map(([x,y,piece])=>[`${x},${y}`,piece]));opened.delete("1,7");opened.set("1,6","queensW");
+  const moves=finiteBlackReplies(opened,deviationRegions(template).bounds);
   assert.equal(release.coverage.arrangementCoverage[0].rootRepliesTested,moves.length);assert.equal(release.coverage.failures,0);
+  assert.ok(release.cases.every(item=>item.witness.every(move=>move.piece!=="queensB"&&move.captured!=="queensB")));
 });
 
 test("the real entrance bishop may open an edge target and be recaptured before any actual escape",async()=>{

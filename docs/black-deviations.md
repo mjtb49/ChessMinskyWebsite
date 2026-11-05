@@ -1,12 +1,102 @@
 # Black deviations and White responses
 
-This guide defines the current local tests of Black deviations against the
-programmed White response policy. Exact White response ranks are in
-[response order](white-guardian-roles.md#response-order),
-[guardian order](white-guardian-roles.md#guardian-order) and
-[authored exceptions](white-guardian-exceptions.md#fixed-piece-and-square-rules).
+When Black deviates, White must follow the response order below without
+freeing the construction's originally immobile Black pieces. The tests ask
+whether that policy works against every reply explored in a declared finite
+model. A failed branch is evidence against that policy; an unfinished search
+is not a success, and passing implementation tests is not a proof of the game.
+
+There are three separate questions. **Local-piece tests** keep register queens
+absent and test each interior's actors, including an abstract Black pass.
+**Exposed-entrance tests** check the original geometry for five safe successive
+defenders on each required entrance. **Register-queen combination tests** admit
+up to three outside queens and continue their attacks together with pawns they
+activate. Passing one of these questions does not settle either of the others.
+
+This guide gives the response order, failure conditions and test obligations.
+The complete planning tie-breaks are in
+[guardian roles](white-guardian-roles.md), and the exact authored coordinates
+are collected in [guardian exceptions](white-guardian-exceptions.md).
 [White deviations](white-deviations.md) covers the opposite question: Black's
 responses when White leaves her prescribed route.
+
+## White's response order
+
+First check the position Black actually left. An actual intrusion, edge arrival
+or newly mobile originally immobile piece cannot be excused by a later White
+capture. Check every proposed White move as well. Coordinates below are local
+to the named component; original identities survive movement and translation.
+
+1. **Never capture a Black queen on an unsafe exposed square.** This is an
+   absolute prohibition on every capture path, not a low-priority response.
+   An original unsafe designation remains binding after later board changes;
+   a currently unsafe chain also forbids capture. White must choose another
+   permitted move. The uncaptured queen remains an attacker on later turns.
+2. **Capture an exposed register queen on a defended or vulnerable square
+   immediately.** Use the first surviving legal safe defender in its ordered
+   chain, then another actual safe White capturer if the board has changed.
+   This outranks king captures, authored targets, HALT's quiet move and a ready
+   queen-release endpoint. Do not invent a missing capturer: if earlier attacks
+   removed all physical defenders, continue to the other responses. The separate
+   register-queen audit uses an explicit wait when none is required and continues
+   Black's attack. These physical defenders can include pieces excluded from
+   ordinary guardian roles.
+3. **Capture Black's surviving original king if possible.** Prefer the tracked
+   state queen, then an eligible original guardian. A king capture ends the
+   branch; an ordinary capture by a higher-ranked guardian does not outrank it.
+4. **Take an available authored capture.** In a transition entrance, capture a
+   Black bishop or pawn on `(13,24)`, even if defended. In BLACK Input, capture
+   a Black pawn on either `(35,79)` or `(35,78)`. Recheck both pawn targets even
+   after Black moves elsewhere or passes. Use ordinary eligible guardians;
+   these exceptions do not enable a stationary pawn or turn the state queen
+   into a wall guardian. Exposed-register and king captures remain earlier.
+5. **Apply HALT's guarded quiet approach when applicable.** With the state
+   queen at `(24,16)`, a surviving Black king and empty `(25,15)`, the authored
+   move is `Q(24,16)-(25,15)`. First use an eligible guardian to capture a
+   threatening register queen if that capture removes every queen attack on
+   the approach, including rays uncovered by vacating `(24,16)`. If no such
+   capture exists, the existing quiet fallback remains. This narrow rule does
+   not guarantee safety against every artificial exterior HALT attack; the
+   manuscript assumes those queens cannot approach HALT in the assembly.
+6. **Try the prescribed capture of Black's last moved piece.** Ordinary
+   targets are queens, rooks, bishops, pawns and kings; there is no generic
+   moved-knight target rule. Rank eligible original guardians as wall queen,
+   pawn, rook, bishop, knight, king; break ties by original Y, then X. Actual
+   blockers and surviving identities determine legality. The state queen and
+   explicitly stationary pawns are excluded from these ordinary ranks. A
+   recorded first quiet push by an intact gate's original guard pawn can be
+   deferred in the live viewer before this step, under the exact
+   [guard-push conditions](white-guardian-roles.md#response-order); none of
+   the earlier capture priorities is deferred.
+7. **Use the release continuation when needed.** Before a release is active,
+   a successful prescribed capture takes priority. During an active release,
+   exposed-register captures, White-queen captures, king captures and authored
+   targets stay immediate. An ordinary non-queen guardian proposal instead
+   enters the release chooser: a checked gate-bishop capture or a ready
+   non-state queen endpoint can precede it. Then try the safe guardian capture,
+   a checked short clearance, the revalidated saved continuation, new release
+   openings and the authored route, followed by supported recovery. The
+   [full release order](white-guardian-roles.md#release-continuation-order)
+   specifies the narrow JZ and moved-bishop recapture rules. A release succeeds
+   only on an actual move by an original White queen other than the state
+   queen, not merely because such a move is available. Missing adjoining
+   geometry and an unresolved WHITE-input choice remain explicit stops.
+8. **Enforce immediate pawn and king obligations before accepting the
+   response.** A non-exempt pawn that actually arrived on blue must be captured
+   on this White turn; a different move or an abstract wait fails that
+   obligation. A HALT king outside its permitted shuttle likewise requires
+   immediate capture. The exact exemptions are listed below. These are
+   deadlines checked on the selected response, not permission to bypass an
+   earlier priority. A pawn's top/bottom-edge arrival already fails before
+   White can respond.
+
+Every accepted capture must preserve the applicable original-immobility checks.
+Exposed defenders must also survive the check for a local Black reply that
+vacates a blocker and frees an original immobile non-pawn. An optional non-queen
+guardian capture during release has the corresponding one-reply safety check.
+A rejected capture and its hypothetical Black reply are diagnostics, not
+played moves. White tries the remaining supported choices; the release adapter
+must not restore a rejected unsafe capture or invent a wait to conceal a stop.
 
 ## Inspect and experiment
 
@@ -25,11 +115,11 @@ omitted. An example's occurrence count is not a count of distinct bugs.
 [queen-release results](white-queen-release-results.md) contain the saved totals
 and remaining limitations.
 
-The release viewer also links the [deeper followup inventory](../dist/data/white-queen-release-deeper-followup.json).
-Its visible evidence note distinguishes the historical full baseline from the
-partial refresh after the latest JZ repairs: 12 of 348 JZ variants were freshly
-collected, and 336 were not refreshed. Older JZ closures are not certifications
-of the corrected policy; the fresh search still has pending positions.
+The release viewer also links the [historical deeper followup inventory](../dist/data/white-queen-release-deeper-followup.json).
+Its queen-inclusive runtime, original baseline hashes and incomplete JZ refresh
+remain historical. They are not current local-only counterexamples, pending
+inventories or completed certificates. The earlier investigation is preserved in
+[the release history](white-queen-release-history.md).
 
 **Browse tested scenarios** recomputes a page using the report's saved settings
 in a cancellable worker. It is new computation, unlike replaying a retained
@@ -52,7 +142,7 @@ Witnesses label it explicitly; it is not introduced as a legal chess move in
 the main viewer. `abstractBlackPasses` separates these turns from piece moves
 within the total Black-turn counter.
 
-Before the first White response, supplied register queens may be relocated
+In the sandbox, before the first White response, supplied register queens may be relocated
 between empty, physically unguarded exterior or entrance-ray squares. **Edit
 exterior setup** restarts the experiment with such placements. Resident queens,
 interior squares and finite special entrance thresholds are excluded. Relocation
@@ -62,7 +152,7 @@ is a setup assumption, not a legal queen move or proof of assembled reachability
 
 | Black action | White response and test obligation |
 | --- | --- |
-| Register queen enters, captures or sacrifices | Apply the ranked capture policy. A surviving interior queen fails outside the pipe-crossing exception. Keep surviving queens, displaced guardians and spent reserve resources in later states. |
+| Register queen enters an exposed square (interactive play and the separate register-queen audit) | On a defended or vulnerable target, give a safe capture highest priority. On an unsafe target, White must never capture that queen, including through fallback policies. Preserve an original unsafe prohibition after later board changes. Continue the queen's attacks and newly enabled pawn moves; leaving it uncaptured is not a successful endpoint. The ordinary local-interior searches still exclude register queens. |
 | Local bishop, knight, rook or king moves | Apply the ranked response; check original immobility, actual blue arrival, actual component-edge arrival and any HALT rule. |
 | Pawn pushes or captures | Apply an available prescribed capture. Otherwise continue the pawn with every other attacker; being unrecaptured or blocked alone is not failure. Blue arrival and edge arrival have the distinct rules below. |
 | Designated original gate-guard pawn makes its recorded quiet push | Record the deferred state-queen obligation. The changed gate remains part of the search; deferral exempts no invariant or geometric check. |
@@ -70,12 +160,29 @@ is a setup assumption, not a legal queen move or proof of assembled reachability
 | Black captures White's king | Terminal failure under the site's king-capture rules. White capturing Black's king is separately terminal success. |
 | Abstract Black pass | Leave occupancy and actor identities unchanged, then ask White for the prescribed response. This models a move elsewhere; it does not discharge a missing White policy or geometry obligation. |
 
-Ordinary components use at most three register queens total; resident queens
-consume this budget. HALT State Top also uses three. Transition components use
-no register queens. Single-piece templates are excluded. Horizontal WHITE-input
+The ordinary local-piece and release tests contain no register queens, queen deployments, or queen moves.
+Their occupancy and attacks do not affect local continuations. Protected original
+immobile construction pieces remain present. The separate exposed-square test
+requires five successive defenders for every applicable entrance square; top
+state caps require this only for entrances accessible from the south. The sandbox
+still permits register queens. Single-piece templates are excluded. Horizontal WHITE-input
 fixtures include their entrance, both connector tiles and exit, with all those
 pieces present. Joint mode keeps every local actor active; an area projection
 uses its declared local actor inventory.
+
+The separate [register-queen combination audit](register-queen-audit.md)
+restores outside-attack testing in its own inventory. It combines all three
+register queens and original immobile pawns whose moves their attacks or
+White's replies enable, while originally mobile interior actors stay frozen.
+Immediate queen entry into an original interior, any gained move by an original
+immobile Black non-pawn, and an enabled pawn reaching the bottom edge are
+failures before any later recapture. Its finite exterior and resource assumptions
+are explicit. The static five-defender check alone does not establish this claim.
+
+An unsafe-square queen stays on the actual board. White uses another prescribed
+response or the audit's explicit abstract wait, then Black can move that queen,
+another admitted queen or an eligible activated pawn. The same intrusion,
+original-nonpawn mobility and pawn-bottom checks still apply after every ply.
 
 JZ tests cover two conditions: both critical pawns present or both absent.
 Each variant retains the authored queen and bishop arrangement and records
@@ -128,12 +235,27 @@ The search rim and camera viewport do not redefine that rectangle.
 
 | Display | Meaning |
 | --- | --- |
-| Distinct colored fills: **Interiors** | Disjoint areas covering the declared component chambers, including the clock's separate right bishop chamber; used for surviving register-queen tests, setup enumeration and original local-actor confinement. Area labels and swatches are shown in the review tools. |
+| Distinct colored fills: **Interiors** | Disjoint areas covering the declared component chambers, including the clock's separate right bishop chamber; used for setup enumeration and original local-actor confinement. Area labels and swatches are shown in the review tools. |
+| Green outline: **Defended exposed** | White-controlled, externally accessible square with five safe ordered successive defenders. |
+| Red outline: **Vulnerable exposed** | Fewer than five geometric defenders are available, and all can participate in a safe successive same-target capture sequence. Capture an arriving Black queen immediately. |
+| Purple outline: **Unsafe exposed** | Original Black immobility checks shorten the available geometric sequence, with no full safe five-defender alternative. White must never capture a Black queen here; an original unsafe designation survives later changes. |
+| **Not exposed** | White control, permitted outside access or component eligibility is absent. Top state caps permit only southern approaches; transition components are excluded. |
 | Blue: **Entrance rays / squares** | Union of finite authored entrance corridors/thresholds and semi-infinite external vertical entry rays. |
 | Green: **Allowed transit** | Authored free register-queen diagonal through Pipe-L/Pipe-R crossings; it is not a new blue entrance. |
-| Rose fill/outline: **Stationary pawn** | A White pawn forbidden to move or capture by an authored exception; this mark is independent of region colors. |
+| Rose fill/outline: **Stationary pawn** | A White pawn excluded from ordinary captures and release-planner moves. Separate safe exposed defense may use its physical attack. This mark is independent of region colors. |
 | Purple circle: **Reported survivor** | The piece highlighted by the selected witness; this is evidence annotation, not a region. |
 | Exterior / unclassified coordinate label | Exterior lies outside the declared chamber; missing or inconsistent route metadata remains uncertain. No shading is not evidence of safety. |
+
+Exposed means White-controlled and reachable by a permitted outside queen
+approach, including safe captures of undefended White pieces. A defender's
+capture must preserve original Black non-pawn immobility immediately and after
+the next relevant local blocker move; a pawn vacating and freeing a bishop or
+rook is sufficient to reject it. A full safe alternative still makes a target
+defended even if the nearest geometric sequence was rejected. Unsafe diagnostic
+prefixes do not designate capturers. The Guardian inspector explains each
+category and numbers only permitted defenders. In BLACK Input, `(39,42)` is
+unsafe, `(38,41)` defended, `(35,49)` vulnerable and `(31,43)` not exposed.
+See [exposed squares](exposed-squares.md) for the exact static inventory.
 
 The base interior is computed from authored queen stops and ports by repeated one-square
 queen reachability, with original White walls fixed and Black pieces treated as
@@ -185,7 +307,7 @@ validated prior move histories. The explicit original-origin mapping for
 authored bishop and HALT setup relocations is retained separately.
 
 With `isolateInteriors` enabled, each arrangement is expanded into one analysis
-per area. Local actors from that area, register queens and unassigned actors
+per area. Local actors from that area and unassigned non-register actors
 remain movable; other areas retain their supplied placement. The full board
 remains present for legality, White responses and safety checks. In particular,
 the strong crossing check below examines all original actors, including actors
@@ -211,7 +333,7 @@ with their offsets; absent neighboring geometry is not presumed known.
 | Transition entrances: `(13,24)` | Mandatory available White capture of a Black bishop or pawn, even defended; includes White pawn `(12,23)`. This target exception does not redefine the blue region. |
 | Transition entrances: White pawn `(23,12)` | Stationary pawn; distinct from the mandatory capture target above. |
 | JZ: `(28,49)`, `(74,49)` | Finite blue entrance thresholds. JA `(26,51)`, JB `(76,51)` and approaches `(27,50)`, `(75,50)` lie on the exterior side. The classification is unchanged when JA/JB are absent. |
-| Black input: `(31,44)`, and `x=35, 49<=y<=79` | Finite blue thresholds. The outward side is exterior; reachable inward squares on the left remain interior. |
+| Black input: `(31,44)`, and `x=35, 51<=y<=79` | Finite blue thresholds. `(35,49)` and `(35,50)` are no longer entrances. The outward side is exterior; reachable inward squares on the left remain interior. |
 
 ## Failure criteria
 
@@ -222,34 +344,100 @@ Available cross-area targets are checked whenever Black is next to move,
 including after an abstract White wait. During White's turn, the prescribed
 response may remove a threat before Black can play it.
 
+### Played moves and immediate response deadlines
+
+These checks concern an actual move or setup placement, not merely a move that
+could be played. Their exceptions belong to the local-piece and release audits.
+
 | Criterion | Exact rule |
 | --- | --- |
-| Original Black immobility | Each surviving Black non-pawn that had zero legal moves in the original construction must retain zero legal moves. One newly available move already fails. Setup changes cannot redefine this baseline; actor identity is retained. The original HALT rook has the exception below. |
-| Distinct interior confinement | An original local Black actor owned by area X must have no legal destination in another area Y whenever Black moves next, including Black-to-move setups, before reply filtering. Actual occupancy in another area and played crossings are checked after every ply; a later capture or return never erases them. A possible target during White's turn may be removed by the prescribed immediate White response. Register queens are exempt. |
-| Defended gate-bishop capture | White cannot capture an authored gate bishop defended after the proposed capture, including discovered recaptures. The transition-entrance `(13,24)` exception applies. Rejected proposed moves are labelled unplayed. |
+| Actual interior crossing | An original local Black actor owned by area X may not occupy another area Y. Check actual occupancy and played crossings after every ply; a later capture or return never erases them. Setup relocations retain the original area owner. Register queens are exempt from this local-actor criterion. |
 | Local non-pawn on blue | Actual arrival fails immediately after Black, except for the original Crossing rook `(22,23)` and original Bishop Lock bishop `(5,9)`. An available but unplayed move onto blue is allowed. |
 | Local pawn on blue | Original pawns of all four Pipe-L/Pipe-R variants, with or without leaks, are exempt. Any pawn originally belonging to BLACK Input is blue-exempt on `(35,78)`; its original pawn `(35,80)` is additionally exempt on `(35,79)`. Every other pawn arrival on blue requires immediate White capture; another move or a wait fails. |
 | Original component edge | Non-pawns actually moving onto or beyond any original rectangle edge fail immediately after Black. Pawns fail only on arrival at or beyond the original top/bottom edges; lateral arrivals are allowed. These rules retain original ownership across joined-component seams. Merely having an edge move is allowed. |
-| Register queen in an interior | A register queen surviving the prescribed White reply in the interior fails, except inside the four pipe crossings where such entries remain continuations. Blue, green transit and exterior survival remain under investigation. |
 | HALT king | The original king may shuttle between `(25,19)` and `(25,18)`. A move elsewhere is allowed only if White immediately captures it. |
 | HALT rook | The original rook may move within `(25,20)` / `(25,19)`. Its other available moves alone are allowed; an actual departure fails, even if later captured or returned. |
 | White king captured | The branch ends with Black's win. |
 
-All Black queens are register resources and are exempt from the blue,
-component-edge and distinct-interior criteria; the separate interior-queen rule
-still applies. Their moves remain in every applicable area projection.
+### Available moves and proposed White captures
+
+These conditions can fail without Black playing the newly available move.
+Keep such a diagnostic target separate from the actual witness.
+
+| Criterion | Exact rule |
+| --- | --- |
+| Original Black immobility | Each surviving Black non-pawn that had zero legal moves in the original construction must retain zero legal moves. One newly available move already fails. Setup changes cannot redefine this baseline; actor identity is retained. The original HALT rook has the exception above. |
+| Available cross-interior move | An original local Black actor owned by area X must have no legal destination in another area Y whenever Black moves next, including Black-to-move setups and after a White wait, before reply filtering. A possible target during White's turn may be removed by the prescribed immediate White response. Register queens are exempt from this local-actor criterion. The separate actual-crossing check always applies. |
+| Defended gate-bishop capture | White cannot capture an authored gate bishop defended after the proposed capture, including discovered recaptures. The transition-entrance `(13,24)` exception applies. Rejected proposed moves are labelled unplayed. |
+| Unsafe register-queen capture | Every White capture path must respect original and current unsafe exposed targets. A designated defender must also preserve original immobility after the relevant local blocker reply; a pawn vacating a bishop's or rook's blocking square is enough to reject the proposal. The hypothetical capture and reply are unplayed. |
+
+### Independent entrance-defense requirement
+
+Every applicable non-transition entrance must be exposed and have five safe
+successive captures onto the same target by distinct defenders. Top state caps
+restrict this requirement to entrances accessible from the south. Neither a
+vulnerable target with too few defenders nor an unsafe target whose geometric
+chain is shortened by immobility checks satisfies it. An alternative complete
+safe chain does satisfy it. Single-piece templates are excluded.
+
+This is a check of original component geometry, independent of the searched
+move history. A deficiency makes the component's overall result fail even if
+its local continuation search closes. It must not be represented as a fabricated
+Black move or included twice in local failed-branch counts.
+
+### Separate register-queen combination requirements
+
+The outside-attack audit starts from the original component and keeps originally
+mobile local actors frozen. It admits at most three physical register queens
+through legal moves from the finite exterior ring, then explores their moves
+together with original immobile pawns whose moves become enabled. It checks
+these conditions after every actual ply, before a later recapture:
+
+1. A register queen must never actually enter an original interior, even as a
+   sacrifice. The four pipe crossings have no interiors in this model; their
+   legacy local-review masks do not create an intrusion failure.
+2. No original immobile Black non-pawn may gain a legal move. There is no HALT
+   rook exemption in this separate criterion. The gained move is diagnostic
+   and need not be played.
+3. An enabled original Black pawn must not reach the original bottom edge or
+   beyond it (`y <= minY`). Its movement remains searchable after activation.
+
+Unsafe-square queens remain on the board and their later attacks still count.
+White makes the prescribed captures or an explicit abstract wait; this model
+does not insert authored state-queen traversal or release planning. A conditional
+exterior admission consumes a real reserve queen and a Black turn. It is not
+proof of that queen's earlier assembled route. The finite halo, southern-only
+top-cap approach and unresolved outside context limit the claim. See the
+[complete register-queen model](register-queen-audit.md).
+
+### Timing, identity and historical evidence
+
+Register queens are absent from the ordinary local-interior continuation searches. In interactive
+play they remain exempt from the local-actor blue, component-edge and distinct-
+interior criteria. Immediate capture on defended/vulnerable exposed squares and
+the unsafe-square noncapture rule replace their old audit survival obligation.
+Historical queen-inclusive reports retain their
+original scope and are not evidence for the new model.
 For example, a Transition Exit bishop may capture on `(19,11)` while the state
 queen is on `(20,10)`. White's prescribed `Q(20,10) x B(19,11)` removes the
 bishop before it has another turn. Its off-turn diagonal targets are not played
 crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
-Criteria version 7 records this turn-aware distinction. Partition version 2
+Criteria version 8 adds the local-only attacker model and safe exposed-entrance
+defense obligation. Version 7 introduced this turn-aware distinction. Partition version 2
 records the revised pocket geometry, including the BLACK-input subdivision.
 Saved v7 evidence with partition version 1 remains historical and uses its
 recorded boundaries and turn-aware checks. Earlier version 6
 also tested hypothetical Black targets during White's turn; those saved results
 retain their historical scope. The separate version 5 pipe archive is unchanged.
+
+White policy versions are separate from those invariant-criteria versions.
+White policy v8 adds the permanent unsafe-square capture ban and mandatory
+BLACK-input captures on both `(35,79)` and `(35,78)`. Policy-v7 reports already
+used the local-only attacker model; they remain earlier-policy evidence, not
+queen-inclusive reports. Version-1 register-queen reports likewise retain their
+old mandatory-capture semantics until replaced by a version-2 collection.
 
 The exhaustive empty-interior candidate inventory deliberately uses the strict
 Black-to-move target check as an initial safety diagnostic. An authored release
@@ -265,8 +453,10 @@ sources, including translated joined fixtures; replacement pieces do not inherit
 them. BLACK Input's exemption on `(35,79)` is identity-specific; its exemption on
 `(35,78)` applies to any pawn owned by that component. Neither extends to
 `(35,77)`. Its geometric exemption does not remove the authored White capture
-priority: when an eligible guardian can capture a Black pawn on `(35,78)`,
-White does so before continuing the release or taking an optional queen endpoint.
+priority: when an eligible guardian can capture a Black pawn on either `(35,79)`
+or `(35,78)`, White does so before continuing the release or taking an optional
+queen endpoint. Recheck both targets even if Black's latest move was elsewhere.
+Permitted exposed-register captures and king captures remain earlier.
 White's blue-pawn capture grace cannot repair a top/bottom arrival.
 
 An untouched original piece already on a forbidden edge is allowed. Moving along
@@ -290,7 +480,9 @@ programmed recaptures to inspect positions.
 
 | Test type | Coverage and success meaning |
 | --- | --- |
-| Standard inventory | All eligible arrangements or area projections; initial local Black moves and incoming reserve-queen rays, followed by bounded replies including abstract Black passes. White uses guardian captures and the authored HALT continuation; an absent immediate reply is an explicit abstract wait. This does not certify queen liberation. |
+| Standard inventory | All eligible arrangements or area projections; initial local Black moves, followed by bounded local replies including abstract Black passes. Register queens are absent. White uses guardian captures and the authored HALT continuation; an absent immediate reply is an explicit abstract wait. This does not certify queen liberation. |
+| Exposed-square inventory | Outside access, physical White control and ordered five-defender chains, with exact per-component entrance failures. This geometric obligation is separate from continuation outcomes. |
+| Register-queen combinations | Up to three outside queens and all activated original immobile pawns, with actual occupancy, physical reserve accounting and both sides' explicit waits. Check immediate queen entry, original non-pawn liberation and pawn bottom arrival. Original mobile local actors remain frozen; this is not the local-interior or state-queen release model. |
 | Queen-release inventory | Authored state-queen phases and conditional variants, optionally expanded into area projections; programmed White play against every scoped Black reply and abstract pass at expanded states, ending at an actual non-state queen move or king capture. Each phase assumes a preceding noninterfering Black tempo. |
 | Interior setup inventory | Every empty geometric interior square paired with the supplied Black arrangement, also each enabled legal single earlier gate-guard push. Counts initial attacks, original invariants and confinement; does not expand every continuation. |
 | Sandbox page probes | Bounded release tests for the explicitly selected configurations, with recorded Quick/Standard limits. |
@@ -325,9 +517,11 @@ pending reply contributes no tested outcome.
 
 ## Finishing short continuations
 
-Exact transpositions preserve occupancy, original identities, pawn ownership,
-spent queen resources and the remaining release obligation. Only supplied
-reserve-queen serial IDs are interchangeable; original residents are distinct.
+Exact transpositions preserve occupancy, original identities, pawn ownership
+and the remaining release obligation. Register resources are not present in
+the ordinary local-interior model; the separate outside-attack model tracks its
+three physical register resources explicitly. Historical queen-inclusive witnesses retain their
+recorded identities.
 A shorter route reopens a state when it supplies more remaining ply allowance.
 Complete continuation certificates are reused only after every legal successor
 obligation resolves and the certificate fits the remaining horizon. Negative
@@ -346,8 +540,8 @@ continuation edges, 256 plies and a 25,000-position frontier. The initial candid
 list is tested separately. Default release limits per phase are 32 expanded
 states, 256 Black replies, 24 plies and 64 initial planning nodes. Saved phase
 overrides and report settings are authoritative. Both searches are finite;
-exterior deployments and the two-square enumeration rim do not cover arbitrary
-outside play or establish global reachability.
+the finite enumeration rim does not establish a global strategy or arbitrary
+interleavings of independently analyzed interiors.
 
 With `--stop-after-counterexample`, a concrete failure settles the phase's
 all-replies claim. Remaining continuation positions are explicitly retired:
@@ -370,12 +564,20 @@ local archives, reproduction and staged-file size enforcement. Removing an
 example from the published sample does not change an outcome or settle work.
 
 An explicitly reviewed source-level refresh can also retain unchanged source
-rows after comparing their complete templates, options, setups, joined
-contexts, regions, actor ownership and capture policies under the preserved
-original and current engines. All sources affected by a scoped change are
-rerun. The report's `evidenceRefresh` records both runtime hashes, the affected
+continuations after checking their complete templates, options, setups, joined
+contexts, regions, actor ownership and the scope of changed capture policies.
+The review must explain why the changed semantics cannot alter those searched
+branches; agreement on the few published examples is insufficient. All sources
+affected by a scoped continuation change are rerun. The report's
+`evidenceRefresh` records both runtime hashes, the affected
 and retained source lists, request hashes and retained-row hashes; the results
-document states which searches were reused. A later full `--check` recomputes
+document states which searches were reused. In a version-2 source refresh,
+retained sources can receive fresh entrance metadata and overall status while
+their continuation counts, moves and unresolved inventory remain unchanged.
+Those continuations retain their original collection runtime. Signed original
+phase requests and full retained-evidence comparisons are recorded; an absent
+previous per-file runtime snapshot is explicitly not claimed.
+A later full `--check` recomputes
 the evidence and compares its canonical full-evidence digest, omitting only
 this validated provenance block. Sampling the public examples does not reduce
 that check to a comparison of the selected witnesses alone.
@@ -389,10 +591,60 @@ that expands to several areas is not a single resumable search.
 
 ## Commands and implementation
 
+### What a complete validation run must cover
+
+The implementation suite must check the response order and its exceptions,
+original identities through captures and setups, legal move replay, every
+failure condition above, and the GUI/report distinction between played moves,
+rejected proposals and available diagnostic moves. In particular, regressions
+must cover unsafe-square capture prohibition through every fallback, both
+BLACK-input pawn targets, actual crossings that a later capture cannot erase,
+and a cross-area threat removed on White's turn versus one still present before
+Black's next turn.
+
+The audit obligations are broader than those regression examples:
+
+1. **Retain every applicable actor and reply within the declared model.** Local
+   projections restrict which area's Black actors can move, while preserving
+   the full board, White responses and a Black pass in each projection. Check
+   cross-area destinations before filtering replies. The separate register
+   model retains all admitted queens and activated pawns; an uncaptured unsafe
+   queen must not become a successful endpoint.
+2. **Check the actual sequence, including its last move.** Recheck after each
+   Black and White ply, including passes, short finishing searches, reused
+   continuation certificates and a proposed release endpoint. A White-only
+   plan is not an alternating proof, and an actual non-state queen move does
+   not excuse a failure earlier in that move's history.
+3. **Keep the independent obligations separate.** Run the required entrance
+   inventory as well as local continuation and register-combination searches.
+   Exercise valid setups, guard-pawn pushes and supplied adjoining contexts.
+   Missing geometry or player choice stays unresolved; it is not repaired by
+   assuming a move or silently changing original ownership.
+4. **Report the limits and all outcomes.** Preserve exact totals and source,
+   phase and interior coverage even when only representative witnesses are
+   published. Retain failure kinds and actual examples. State pending frontiers,
+   unsupported White continuations, context stops and retired work separately;
+   zero pending after a failure stop does not mean complete exploration.
+5. **Use the evidence's actual policy and provenance.** Replay saved witnesses
+   under their recorded criteria. A changed engine does not make old searches
+   current merely because implementation tests pass. Refresh affected evidence
+   or document a verified source-level reuse; keep historical evidence labelled.
+
+Run the complete implementation suite with `npm test`. On machines where many
+parallel test processes compete with collectors, `node --test --test-concurrency=2`
+runs the same discovered suite with fewer workers. A passing suite and successful
+saved-evidence replay establish implementation checks, not closure of all audit
+frontiers. Audit collectors and `:check` commands below execute bounded searches;
+rendering saved reports does not. None of these general validation requirements
+authorizes another extended pipe-crossing run.
+
+### Commands
+
 Run from the repository root:
 
 ```powershell
 npm test
+npm run audit:exposed
 node tools/compile-black-deviation-audit.js --workers 3
 node tools/compile-white-queen-release-audit.js --workers 3 --phase-checkpoints .tmp/release-phases
 npm run audit:black:check
@@ -401,6 +653,13 @@ npm run audit:black:report
 npm run audit:assembled
 npm run audit:boundaries
 ```
+
+The independent outside-queen inventory uses `npm run audit:register`; its
+recomputing comparison is `npm run audit:register:check`. Use
+`npm run audit:exposed:check` to compare the independent entrance publication.
+The [register guide](register-queen-audit.md#run-and-review) and
+[storage guide](audit-storage.md) distinguish full local evidence from compact
+published examples.
 
 Use `--stop-after-counterexample` on either collector when settling failed
 phases is sufficient. Unfiltered refresh/check commands retain saved options

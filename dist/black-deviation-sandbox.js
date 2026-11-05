@@ -3,6 +3,8 @@ import {pieceSources} from "./cburnett-pieces.js";
 import {chooseWhiteQueenRelease} from "./white-queen-release.js";
 import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
 import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
+import {analyzeExposedSquares} from "./exposed-squares.js";
+import {analyzeExposedView,paintExposedSquares,exposedSquareNote,exposedSquareLabel} from "./exposed-square-view.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
@@ -16,7 +18,7 @@ export function createSandboxWorkerClient(WorkerClass=globalThis.Worker) {
     destroy(){worker.terminate();for(const job of pending.values())job.reject(new Error("Sandbox closed."));pending.clear();}};
 }
 
-export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true}={}) {
+export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true,analyzeExposed=analyzeExposedSquares}={}) {
   let client,pageClient,releaseClient;
   if(!loadInventory || !loadComponent) {
     client=createSandboxWorkerClient();
@@ -33,6 +35,16 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   let pageBusy=false,pageRequest=0,pageData=null,pageOffset=0;
   let camera={x:0,y:0,scale:24},width=800,height=600;const images=new Map();
   let renderFrame=null,viewport={left:0,top:0},hover=null,boardPieces=null,drawnRegions=null,regionLayers=[];
+  let exposureView=null,exposurePosition=null;
+  function prepareExposure(){
+    if(!session)return;
+    const signature=session.queens.map(queen=>queen.initial.join(",")).join(";");
+    if(!exposurePosition||exposurePosition.board!==session.board||exposurePosition.cursor!==session.cursor||exposurePosition.turn!==session.turns[session.cursor-1]||exposurePosition.signature!==signature){
+      exposurePosition={board:session.board,cursor:session.cursor,turn:session.turns[session.cursor-1],signature};
+      exposureView=analyzeExposedView(metadata.template,{board:session.board,regions:metadata.regions,history:session.history},analyzeExposed);
+    }
+    $("sandbox-exposed-note").textContent=exposedSquareNote(exposureView);
+  }
   const say=(text,error=false)=>{$("sandbox-status").textContent=text;$("sandbox-status").dataset.error=String(error);};
   function stopReplay(){clearTimeout(timer);timer=null;replaying=false;$("sandbox-replay").textContent="Replay turns";}
   function options(node,items,value) {
@@ -118,7 +130,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     if(hover) {
       const at=coordinate(hover.x-(rect.left??0),hover.y-(rect.top??0)),piece=session?.board.get(key(at));
       const area=interiorAreaLabelAt(metadata?.regions,at);
-      $("sandbox-coordinate").textContent=`Local square (${at})${area?` · ${area}`:""}${piece?` · ${piece.endsWith("B")?"Black":"White"} ${pieceName(piece)}`:""}${session?.stationaryPawns.has(key(at))?" · stationary; never captures":""}`;
+      const exposure=$("sandbox-exposed").checked?exposedSquareLabel(exposureView,at):"";
+      $("sandbox-coordinate").textContent=`Local square (${at})${area?` · ${area}`:""}${piece?` · ${piece.endsWith("B")?"Black":"White"} ${pieceName(piece)}`:""}${session?.stationaryPawns.has(key(at))?" · stationary under ordinary policy; safe exposed defense excepted":""}${exposure?` · ${exposure}`:""}`;
     }
     $("sandbox-stationary-legend").hidden=!session?.stationaryPawns.size;
     if(!session){ctx.fillStyle="#d5cbb9";ctx.font="15px sans-serif";ctx.fillText(busy?"Preparing local component…":"Choose a component to begin.",24,42);return;}
@@ -141,6 +154,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         if(lo<=hi){const [sx,sy]=screen([x,hi]);ctx.fillStyle="#3998e933";ctx.fillRect(sx,sy,scale,(hi-lo+1)*scale);}
       }
     }
+    if($("sandbox-exposed").checked)paintExposedSquares(ctx,exposureView,{minX:bottom[0],maxX:top[0],minY:bottom[1],maxY:top[1]},screen,scale);
     const b=session.bounds,[bx,by]=screen([b.minX,b.maxY]);ctx.strokeStyle="#bb8d49";ctx.lineWidth=1.5;
     ctx.strokeRect(bx,by,(b.maxX-b.minX+1)*scale,(b.maxY-b.minY+1)*scale);
     const turn=session.turns[session.cursor-1];
@@ -197,7 +211,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     renderRegionLegend(doc,$("sandbox-legend"),[...interiorAreaLayers(metadata?.regions),
       {label:"Entrance rays / squares",color:"#3998e9"},{label:"Allowed transit",color:"#3bb985"}]);
     $("sandbox-turn").textContent=busy?"Preparing experiment":session?.setupFailure?"Invalid setup":session?.outcome?`${session.outcome.winner==="W"?"White":"Black"} wins`:session?.releaseComplete?"Queen endpoint":session?.releaseStopped?"White stopped":$("sandbox-setup").checked?"Exterior setup":"Black to move";
-    if(!session){draw();return;}
+    if(!session){exposureView=null;exposurePosition=null;draw();return;}
+    if($("sandbox-exposed").checked)prepareExposure();
     const release=session.releaseStatus;
     $("sandbox-release-status").textContent=session.releaseComplete?"Endpoint reached: the first non-state White queen has moved. Undo to inspect another Black response; further play is deferred.":
       session.releaseStopped?`${session.setupFailure?"Invalid setup":"Stopped"}: ${release?.reason??"The prescribed White capture is unsafe."} Undo, Reset or select another setup. No win or loss is inferred.`:
@@ -331,6 +346,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
       if(session.canRedo)timer=setTimeout(advance,800);else stopReplay();};advance();
   };
   $("sandbox-fit").onclick=fit;$("sandbox-local").onclick=local;$("sandbox-regions").onchange=refresh;
+  $("sandbox-exposed").onchange=()=>{if($("sandbox-exposed").checked)prepareExposure();$("sandbox-exposed-note").hidden=!$("sandbox-exposed").checked;draw();};
   const zoom=(factor,px=width/2,py=height/2)=>{
     const world=[camera.x+(px-width/2)/camera.scale,camera.y-(py-height/2)/camera.scale];
     camera.scale=Math.min(90,Math.max(.05,camera.scale*factor));camera.x=world[0]-(px-width/2)/camera.scale;camera.y=world[1]+(py-height/2)/camera.scale;draw();

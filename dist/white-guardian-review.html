@@ -35,7 +35,7 @@
           <div class="guardian-coverage"><strong id="guardian-square-count">—</strong><span id="guardian-square-label">guarded squares</span></div>
         </article>
         <details class="guardian-square-details"><summary>Shown guarded coordinates</summary><p id="guardian-squares" tabindex="0">No piece selected.</p></details>
-        <h3 class="guardian-small-heading">Pieces supported by this guardian</h3>
+        <h3 class="guardian-small-heading">Defended targets and supported pieces</h3>
         <p id="guardian-defended-summary" class="guardian-note"></p>
         <ul id="guardian-defended-list" class="guardian-target-list"></ul>
         <button id="guardian-defended-more" hidden>Show more</button>
@@ -49,29 +49,32 @@
         <ol id="guardian-target-list" class="guardian-target-list"></ol>
         <p id="guardian-target-note" class="guardian-note"></p>
       </section>
-      <p class="guardian-priority-note">Guardian capture order: capture Black’s king first; otherwise capture Black’s last moved piece. Try queens, pawns, rooks, bishops, knights, then kings; ties use original Y, then X. Skip blocked, captured or excluded guardians. A moved guardian keeps its place in this order. During an active release, a safe newly freed wall-queen move can precede another non-queen capture.</p>
+      <p class="guardian-priority-note">Never capture a Black queen on a purple unsafe square. Capture a register queen immediately on a green defended or red vulnerable square, using its next available safe defender. This physical defense can use a piece excluded from ordinary guardian captures. Otherwise capture Black’s king, then apply the authored capture requirements and ordinary response policy. Ordinary guardians try queens, pawns, rooks, bishops, knights, then kings; ties use original Y, then X. Skip blocked, captured or ordinarily excluded guardians. A moved guardian keeps its place in this order. During an active release, a safe newly freed wall-queen move can precede another non-queen capture.</p>
       <details class="guardian-explanation">
         <summary>Reading the guard map</summary>
+        <p>Exposed squares are designated from the component’s original geometry. Green means five safe successive captures are available. Red means fewer than five geometric defenders are available and their captures can all be safe. Purple means safety reduces the available sequence with no complete safe alternative: White must never capture a Black queen there. Select a target to see its definition and permitted numbered defenders; unsafe targets have no designated capturer. Select a White piece to see exactly which permitted exposed targets use it. The exposed domain and an original unsafe prohibition remain fixed when a register queen arrives; defender availability follows the selected arrangement.</p>
         <p>The optional interior map uses the same numbered area colors as the Black deviation review and sandbox. It describes the selected component's original geometry; joined neighbors keep their own geometry. Captures can alter confinement, so colors alone do not certify independence.</p>
         <p>Current coverage follows this arrangement’s blockers and includes the first occupied square on each ray. A friendly piece on that square is defended; White cannot capture it.</p>
         <p>Wall support also shows the deeper layers of a queen wall. Blue reserve coverage passes through friendly pieces and stops at the first Black piece. Each intervening friendly piece must leave or be captured before that guardian can respond. Click a piece to see these blockers and all its direct and reserve guardians.</p>
         <p>Potential coverage follows the same capture geometry after intervening blockers vacate. It does not assert that a sequence of legal moves can clear those blockers.</p>
-        <p>Roles are derived from the local capture policy, not a complete annotation of the manuscript. An orange corner marks any actor excluded from ordinary guardian captures, including the mobile state queen, which follows its separate authored route. Stationary pawns also have a rose mark; they never capture, though other guardians can defend them. Further queen-army winning continuations remain incomplete.</p>
+        <p>Roles are derived from the local capture policy, not a complete annotation of the manuscript. An orange corner marks any actor excluded from ordinary guardian captures, including the mobile state queen, which follows its separate authored route. Stationary pawns also have a rose mark; they do not make ordinary guardian captures. Exposed-square defense is a separate physical capture rule and can assign these pieces a response. Further queen-army winning continuations remain incomplete.</p>
         <p>The view is read-only. The guard overlay and coordinate list are drawn within the component or joined corridor and its one-square rim. Sliding capture rules extend beyond that drawing: inspect any target coordinate to query its guardians.</p>
       </details>
     </aside>
     <main class="guardian-main">
       <div class="guardian-toolbar">
-        <div class="guardian-mode"><label for="guardian-mode">Guard map</label><select id="guardian-mode"><option value="support" selected>Wall support · direct + reserve</option><option value="current">Current · blockers included</option><option value="potential">Potential · blockers vacated</option></select></div>
+        <div class="guardian-mode"><label for="guardian-mode">Guard map</label><select id="guardian-mode"><option value="exposed" selected>Exposed squares · defense categories</option><option value="support">Wall support · direct + reserve</option><option value="current">Current · blockers included</option><option value="potential">Potential · blockers vacated</option></select></div>
         <label class="guardian-interior-toggle"><input id="guardian-interiors" type="checkbox" /> Interior areas</label>
+        <label class="guardian-interior-toggle"><input id="guardian-exposed" type="checkbox" checked /> Exposed squares</label>
         <div class="guardian-buttons" aria-label="Board view"><button id="guardian-fit">Fit arrangement</button><button id="guardian-zoom-out" aria-label="Zoom out">−</button><button id="guardian-zoom-in" aria-label="Zoom in">+</button></div>
       </div>
       <div class="guardian-status-strip"><p id="guardian-status" role="status" aria-live="polite">Loading component inventory…</p><span id="guardian-arrangement-note"></span></div>
+      <p id="guardian-exposed-note" class="guardian-exposed-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Select an exposed square for its definition and permitted defenders.</p>
       <div class="guardian-board-wrap">
         <div id="guardian-interior-legend" class="guardian-interior-legend" aria-label="Component interior areas" hidden></div>
         <canvas id="guardian-board" width="1000" height="700" tabindex="0" aria-label="White guardian chessboard. Drag to pan and scroll to zoom. Arrow keys pan, plus and minus zoom, F fits, N and P select the next and previous White pieces. Use the labelled controls to inspect exact coordinates."></canvas>
         <div class="guardian-board-controls" aria-label="Board click action"><button id="guardian-pick-piece" aria-pressed="true">Select White piece</button><button id="guardian-pick-target" aria-pressed="false">Inspect target</button></div>
-        <div class="guardian-legend" aria-hidden="true"><span><i class="guardian-legend-origin"></i>Selected piece</span><span><i class="guardian-legend-coverage"></i>Direct defense</span><span><i class="guardian-legend-reserve"></i>Reserve support</span><span><i class="guardian-legend-target"></i>Target</span><span><i class="guardian-legend-excluded"></i>Excluded actor · orange corner</span><span><i class="guardian-legend-stationary"></i>Stationary pawn · never captures</span></div>
+        <div class="guardian-legend" aria-hidden="true"><span><i class="guardian-legend-origin"></i>Selected piece</span><span><i class="guardian-legend-coverage"></i>Direct defense</span><span><i class="guardian-legend-reserve"></i>Reserve support</span><span><i class="guardian-legend-target"></i>Target</span><span><i class="guardian-legend-excluded"></i>Ordinary capture exclusion · orange corner</span><span><i class="guardian-legend-stationary"></i>Stationary pawn · ordinary captures excluded, except safe exposed defense</span></div>
         <output id="guardian-coordinate">Local component coordinates</output>
         <p id="guardian-board-hint">Drag to pan · Scroll to zoom</p>
       </div>

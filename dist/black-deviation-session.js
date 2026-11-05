@@ -1,4 +1,4 @@
-import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups} from "./white-strategy.js";
+import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
 import {registerQueenBudget,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
 import {localWhiteMainLineMove,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
@@ -6,7 +6,6 @@ import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInva
 import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "./gate-bishop-entrance.js";
 import {compileBlackComponentBoundary,checkBlackComponentBoundary,trackBlackComponentActors} from "./black-component-boundary.js";
 import {compileBlackInteriorPartition,checkBlackInteriorPartition} from "./black-interior-partition.js";
-import {blackInputRouteCapture} from "./white-guardian-exceptions.js";
 
 const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const square=value=>Array.isArray(value) && value.length===2 && value.every(Number.isSafeInteger);
@@ -188,7 +187,7 @@ export class BlackDeviationSession {
     this.entranceGeometry=compileGateBishopEntranceGeometry({regions:this.regions,components});
     this.interiorComponents=components;
     if(arrangement.context&&!policy)throw new Error("An assembled arrangement needs its composite White capture policy.");
-    this.policy=policy??compileWhiteCapturePolicy({...template,pieces:[...this.componentBoard].map(([at,piece])=>[...point(at),piece])});
+    this.policy=policy??compileWhiteCapturePolicy({...template,exposureTemplate:template,pieces:[...this.componentBoard].map(([at,piece])=>[...point(at),piece])});
     this.basePolicy=this.policy;this.baseComponentBoard=new Map(this.componentBoard);
     this.queenStops=queenStops.filter(square).map(at=>[...at]);this.stateQueenOrigin=null;
     const residents=[...this.componentBoard].filter(([,piece])=>piece==="queensB").map(([at])=>point(at));
@@ -258,14 +257,14 @@ export class BlackDeviationSession {
     if(!this.checkPosition(board,history).ok)return null;
     const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
     const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history});
+    if(guardianCapture.exposedQueenPriority)return null;
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
     const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
-    const routeCandidate=!active&&blackInputRouteCapture({source:this.template.source,stateQueen,guardianCapture});
     // During a release, a newly freed wall queen may already supply the
     // requested endpoint. Keep queen captures and Black-king captures first;
     // otherwise let the release policy compare that endpoint with a further
     // non-queen guardian capture, retaining the capture when no endpoint exists.
-    if(guardianCapture.ok&&!routeCandidate&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
+    if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
     if(!stateQueen&&!continuation)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
       policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,
@@ -376,7 +375,8 @@ export class BlackDeviationSession {
         if(color(reply.piece)!=="W" || board.get(key(reply.from))!==reply.piece || target!==(reply.captured??null)
           || (!haltQuiet&&!releaseQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
           throw new Error("The local White policy returned an invalid response.");
-        const invariant=checkReleaseMove(board,reply,this.invariantOptions(history));
+        const unsafe=whiteRegisterQueenCaptureViolation(board,reply,this.policy,{history});
+        const invariant=unsafe?{ok:false,violations:[unsafe]}:checkReleaseMove(board,reply,this.invariantOptions(history));
         if(!invariant.ok){responseStatus=invariantStop(invariant,"white-response",reply);
           white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};
         }else{

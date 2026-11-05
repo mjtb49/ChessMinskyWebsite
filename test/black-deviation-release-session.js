@@ -110,18 +110,20 @@ test("a legal authored fallback is accepted without claiming a release endpoint"
   assert.equal(game.releaseStatus.status,"bounded-no-local-plan");
 });
 
-test("a captured state queen retains the release obligation after a guardian pawn recaptures",()=>{
+test("a captured state queen retains the release obligation after an immediate exposed-square pawn recapture",()=>{
   // Conditional session fixture: this test checks identity/continuation handoff,
   // not whether the injected initial candidate is safe against every reply.
   // The real critical-pipe capture/recapture geometry is tested by the planner.
   const game=make([[0,0,"queensW"],[2,3,"pawnsW"],[3,7,"queensB"],[7,7,"pawnsB"]],{stateQueen:[3,3],queenBudget:1});
   startSupportedRelease(game);
   const recapture=game.queenReleaseRequest([3,7],[3,4]);
-  assert.equal(recapture.options.stateQueen,null);assert.equal(recapture.options.guardianCapture.piece,"pawnsW");
+  assert.equal(recapture,null,"The exposed-square capture happens immediately without a planner request");
   const capture=game.play([3,7],[3,4]);assert.equal(capture.turn.black.captured,"queensW");
-  assert.deepEqual(capture.turn.white.from,[2,3]);assert.equal(capture.turn.white.piece,"pawnsW");assert.equal(game.stateQueenPosition,null);
+  assert.deepEqual(capture.turn.white.from,[2,3]);assert.equal(capture.turn.white.piece,"pawnsW");assert.equal(capture.turn.white.exposedQueenPriority,true);
+  assert.equal(capture.turn.white.release,undefined);assert.equal(game.stateQueenPosition,null);assert.equal(game.releaseComplete,false);
   const request=game.queenReleaseRequest([7,6],[7,5]);assert.ok(request);assert.equal(request.options.stateQueen,null);
-  assert.equal(request.options.continuation.status,"supported-prefix");
+  assert.deepEqual(request.options.stateQueenOrigin,[3,3]);assert.equal(request.options.continuation.status,"supported-prefix");
+  assert.deepEqual(request.options.continuation,game.turns[0].white.release,"The immediate recapture preserves the preceding release continuation");
   const result=game.play([7,6],[7,5],{releaseReply:quiet([0,0],[0,1])});assert.equal(result.ok,true);assert.equal(game.releaseComplete,true);
   game.seek(1);assert.deepEqual(game.stateQueenPosition,[3,4]);game.seek(3);assert.equal(game.stateQueenPosition,null);assert.equal(game.releaseComplete,true);
 });

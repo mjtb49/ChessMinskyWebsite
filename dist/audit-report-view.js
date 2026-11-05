@@ -1,8 +1,25 @@
 // Publication-only decoding. Audit engines continue to produce ordinary
 // objects; the browser and evidence readers restore shared replay metadata.
+import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} from "./black-component-criteria.js";
 export const COMPACT_AUDIT_FORMAT="compact-audit-publication/v1";
 const decodedReports=new WeakMap(),absent=Symbol("missing audit field");
 const owns=(value,key)=>Object.hasOwn(value,key);
+
+// Historical replay keeps its declared target timing and partition. This
+// validates the common physical criteria without claiming the newer attacker
+// model or exposed-entrance obligation was collected by that old report.
+export function hasRecordedBlackComponentCriteria(rules){
+  if(hasCurrentBlackComponentCriteria(rules))return true;
+  if(![6,7].includes(rules?.version))return false;
+  const current=currentBlackComponentCriteriaMetadata(),interior=rules.interiors;
+  if(interior?.ownership!=="original-actor"||interior.registerQueens!=="exempt")return false;
+  if(rules.version===6){
+    if(interior.partitionVersion!==1||interior.criterion!=="any-legal-target-in-another-original-interior-forbidden")return false;
+  }else if(![1,2].includes(interior.partitionVersion)||interior.criterion!==current.interiors.criterion
+    ||interior.actualCrossing!==current.interiors.actualCrossing||interior.actualOccupancy!==current.interiors.actualOccupancy)return false;
+  return hasCurrentBlackComponentCriteria({...current,...rules,version:current.version,automatedAttackers:current.automatedAttackers,
+    interiors:current.interiors});
+}
 
 export function decodeAuditReport(report) {
   if(!report||typeof report!=="object")return report;

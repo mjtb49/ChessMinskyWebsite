@@ -1,8 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {EVIDENCE_REFRESH_FORMAT,evidenceRowHash,validateEvidenceRefresh,canonicalAuditEvidenceJSON,evidenceRefreshMarkdown,effectiveEvidenceRuntimeFingerprint}from "../tools/audit-evidence-refresh.js";
+import {EVIDENCE_REFRESH_FORMAT,METADATA_REFRESH_FORMAT,evidenceRowHash,validateEvidenceRefresh,canonicalAuditEvidenceJSON,evidenceRefreshMarkdown,effectiveEvidenceRuntimeFingerprint}from "../tools/audit-evidence-refresh.js";
 
 const hash="a".repeat(64);
+test("structural metadata refresh preserves continuation hashes and discloses missing old per-file snapshots",()=>{
+  const report=fixture(),refresh=report.evidenceRefresh,row=report.templates[0],oldHash=evidenceRowHash(row);
+  row.entranceExposure={version:2,unsafeExposedSquares:1};row.overallStatus="failure";
+  refresh.format=METADATA_REFRESH_FORMAT;delete refresh.changedRuntimeFiles;
+  refresh.previousRuntimeSnapshotAvailable=false;
+  refresh.refreshDescription="Entrance metadata was refreshed; continuation objects retain their previous exact evidence and were not rerun.";
+  refresh.reviewedRuntimeFiles=[{path:"dist/white-strategy.js",afterSha256:hash,review:"New branch is conditional on a register queen, absent from retained local graphs."}];
+  refresh.reusedRows=[{source:row.source,requestHash:hash,evidenceHash:evidenceRowHash(row),previousEvidenceHash:oldHash,
+    retainedContinuationHash:oldHash,refreshedFields:["entranceExposure","overallStatus"]}];
+  assert.equal(validateEvidenceRefresh(report),refresh);
+  const changed=structuredClone(report);changed.templates[0].coverage.blackMoves++;
+  changed.evidenceRefresh.reusedRows[0].evidenceHash=evidenceRowHash(changed.templates[0]);
+  assert.throws(()=>validateEvidenceRefresh(changed),/retained continuation changed/);
+  for(const change of [r=>r.previousRuntimeSnapshotAvailable=true,r=>r.reviewedRuntimeFiles=[],r=>delete r.refreshDescription,
+    r=>r.reusedRows[0].refreshedFields.push("coverage"),r=>delete r.reusedRows[0].previousEvidenceHash]){
+    const invalid=structuredClone(report);change(invalid.evidenceRefresh);assert.throws(()=>validateEvidenceRefresh(invalid),/Invalid audit evidenceRefresh/);
+  }
+  const {evidenceRefresh:_provenance,...plain}=report;
+  assert.equal(canonicalAuditEvidenceJSON(report),canonicalAuditEvidenceJSON(plain));
+});
 function fixture(){
   const templates=[{source:"unchanged",coverage:{blackMoves:4},cases:[{witness:[{side:"B",from:[1,2],to:[1,1],piece:"pawnsB"}]}]},
     {source:"refreshed",coverage:{blackMoves:7},cases:[]}];

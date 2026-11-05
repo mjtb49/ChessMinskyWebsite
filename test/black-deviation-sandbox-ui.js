@@ -12,14 +12,14 @@ function component(name=source,id="a") {
     policy:compileWhiteCapturePolicy(template),regions:{entryRays:[{x:3,y:3,direction:1}],runs:{interior:[[2,2,4]],corridors:[[3,3,3]],transit:[],uncertain:[]}},
     context:{notes:["Exterior access is a local setup assumption."]}};
 }
-function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false,animationWindow}={}) {
+function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false,animationWindow,analyzeExposed}={}) {
   const elements=new Map(),ctx=new Proxy({fills:[],arcs:[],arc(...args){this.arcs.push(args);},fillRect(){this.fills.push(this.fillStyle);}},{get:(object,key)=>object[key]??(()=>{})});
   const make=(tag="div")=>({tagName:tag.toUpperCase(),children:[],listeners:{},attributes:{},dataset:{},value:"",textContent:"",disabled:false,hidden:false,checked:false,
     replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);},setAttribute(name,value){this.attributes[name]=value;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),addEventListener(name,fn){this.listeners[name]=fn;}});
   const element=id=>{if(!elements.has(id)){const node=make();if(id==="sandbox-regions")node.checked=true;elements.set(id,node);}return elements.get(id);};
   const doc={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...animationWindow}};
-  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,loadInventory:useWorker?undefined:async()=>[
+  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,analyzeExposed,loadInventory:useWorker?undefined:async()=>[
     {source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]},{source:transition,arrangements:[{id:"a",label:"Initial"}]}],loadComponent:useWorker?undefined:loadComponent});
   return {ui,element,ctx};
 }
@@ -49,6 +49,21 @@ test("sandbox drawing coordinates refresh after a move and in-place undo or redo
   assert.notDeepEqual(moved,initial);
   f.element("sandbox-undo").onclick();f.ui.fit();assert.deepEqual(pieceFills.at(-1),initial);
   f.element("sandbox-redo").onclick();f.ui.fit();assert.deepEqual(pieceFills.at(-1),moved);
+});
+
+test("sandbox exposure colors refresh after moves and undo while camera changes reuse the map",async t=>{
+  let calls=0;const analysis={exposed:new Set(["1,2","2,2","3,2"]),defenses:new Map([["1,2",{square:[1,2],complete:true}],["3,2",{square:[3,2],classification:"unsafe",complete:false}]]),defendedByPiece:new Map()};
+  let history;const f=fixture({loadComponent:async()=>component(transition),analyzeExposed:(_template,options)=>{calls++;history=options.history;return analysis;}});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const queenCount=f.ui.session.queens.length;
+  f.element("sandbox-exposed").checked=true;f.element("sandbox-exposed").onchange();assert.equal(calls,1);
+  for(let n=0;n<100;n++)f.element("sandbox-board").listeners.wheel({deltaY:1,preventDefault(){}});
+  assert.equal(calls,1);assert.ok(f.ctx.fills.includes("#279b6088")&&f.ctx.fills.includes("#e34f5988")&&f.ctx.fills.includes("#9b59d088"));
+  assert.match(f.element("sandbox-exposed-note").textContent,/1 vulnerable; 1 unsafe.*White must never capture/);
+  assert.equal(f.ui.play([2,3],[2,2]).ok,true);assert.equal(calls,2);
+  assert.deepEqual(history,f.ui.session.history,"Defense safety tracks original Black actors through the played history");
+  f.element("sandbox-undo").onclick();assert.equal(calls,3);f.element("sandbox-redo").onclick();assert.equal(calls,4);
+  f.element("sandbox-exposed").checked=false;f.element("sandbox-exposed").onchange();f.element("sandbox-exposed").checked=true;f.element("sandbox-exposed").onchange();assert.equal(calls,4);
+  assert.equal(f.ui.session.queens.length,queenCount,"The display preserves the manual register-queen inventory");
 });
 
 test("sandbox pointer actions use resized canvas dimensions before the queued frame",async t=>{

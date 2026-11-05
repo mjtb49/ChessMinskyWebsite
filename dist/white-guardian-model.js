@@ -4,7 +4,7 @@ const key=at=>at.join(",");
 const rays=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const inside=(at,b)=>at[0]>=b.minX&&at[0]<=b.maxX&&at[1]>=b.minY&&at[1]<=b.maxY;
 export const guardianPieceName=piece=>({queensW:"Queen",pawnsW:"Pawn",rooksW:"Rook",bishopsW:"Bishop",knightsW:"Knight",kingsW:"King"}[piece]??piece);
-export const guardianRoleName=actor=>({"wall-queen-guardian":"Wall queen guardian","pawn-capture-guardian":"Pawn capture guardian","rank-file-guardian":"Rank and file guardian","diagonal-guardian":"Diagonal guardian","knight-guardian":"Knight guardian","adjacent-square-guardian":"Adjacent square guardian","state-queen":"Mobile state queen","stationary-pawn":"Stationary pawn — never captures"}[actor?.role]??"Unclassified White piece");
+export const guardianRoleName=actor=>({"wall-queen-guardian":"Wall queen guardian","pawn-capture-guardian":"Pawn capture guardian","rank-file-guardian":"Rank and file guardian","diagonal-guardian":"Diagonal guardian","knight-guardian":"Knight guardian","adjacent-square-guardian":"Adjacent square guardian","state-queen":"Mobile state queen","stationary-pawn":"Stationary pawn — ordinary captures excluded"}[actor?.role]??"Unclassified White piece");
 export const guardianRuleName=actor=>({"queen-rays":"Ranks, files and diagonals","white-pawn-diagonals":"One square diagonally toward increasing Y","orthogonal-rays":"Ranks and files","diagonal-rays":"Diagonals","knight-jumps":"Knight jumps","adjacent-squares":"Adjacent squares"}[actor?.captureRule]??"No derived capture rule");
 
 // A read-only view of one arrangement. Neither selection nor hypothetical ray
@@ -18,6 +18,7 @@ export class WhiteGuardianModel {
     this.filter="all";this.mode="support";this.target=null;this.pick="piece";
     this.actorAt=new Map(this.actors.map((actor,i)=>[key(actor.origin),i]));
     this.coverageCache=new Map();this.guardianCache=new Map();this.pieceEntries=pieces;
+    this.exposure=null;
   }
   get actor(){return this.actors[this.selected]??null;}
   get visibleActors(){return this.actors.map((_,i)=>i).filter(i=>{
@@ -38,7 +39,8 @@ export class WhiteGuardianModel {
     const visible=this.visibleActors;if(!visible.length)return false;
     const at=visible.indexOf(this.selected);return this.selectActor(visible[(at+delta+visible.length)%visible.length]);
   }
-  setMode(mode){if(!["current","support","potential"].includes(mode))throw new Error("Unknown guard display mode.");this.mode=mode;}
+  setMode(mode){if(!["exposed","current","support","potential"].includes(mode))throw new Error("Unknown guard display mode.");this.mode=mode;}
+  setExposure(analysis){this.exposure=analysis;this.coverageCache.clear();this.guardianCache.clear();}
   inspect(at,{pick=this.pick}={}) {
     if(!Array.isArray(at)||at.length!==2||!at.every(Number.isSafeInteger))return false;
     const index=this.actorAt.get(key(at));
@@ -52,7 +54,8 @@ export class WhiteGuardianModel {
     if(!this.coverageCache.has(cacheKey)) {
       if(this.coverageCache.size>=128)this.coverageCache.delete(this.coverageCache.keys().next().value);
       const actor=this.actors[index];
-      if(mode==="support"&&actor?.enabled&&/^(queens|rooks|bishops)W$/.test(actor.piece)) {
+      if(mode==="exposed")this.coverageCache.set(cacheKey,[...(this.exposure?.defendedByPiece.get(key(actor.origin))??[])].map(at=>at.split(",").map(Number)));
+      else if(mode==="support"&&actor?.enabled&&/^(queens|rooks|bishops)W$/.test(actor.piece)) {
         const squares=[],directions=actor.piece==="rooksW"?rays.slice(0,4):actor.piece==="bishopsW"?rays.slice(4):rays;
         for(const [dx,dy]of directions)for(let step=1;;step++) {
           const at=[actor.origin[0]+dx*step,actor.origin[1]+dy*step];if(!inside(at,this.policy.bounds))break;
@@ -65,6 +68,11 @@ export class WhiteGuardianModel {
   }
   guardianDetails(at=this.target,mode=this.mode) {
     if(!at)return [];
+    if(mode==="exposed"){
+      const record=this.exposure?.defenses.get(key(at));
+      if(record?.classification==="unsafe"||record?.unsafeInOriginalPosition)return [];
+      return (record?.defenders??[]).map((defender,index)=>({actorIndex:this.actorAt.get(key(defender.from)),blockers:[],direct:index===0,defenseIndex:index+1,...defender}));
+    }
     const cacheKey=`${key(at)}/${mode}`;
     if(!this.guardianCache.has(cacheKey)) {
       if(this.guardianCache.size>=64)this.guardianCache.delete(this.guardianCache.keys().next().value);

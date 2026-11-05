@@ -1,4 +1,4 @@
-import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
+import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria,LOCAL_AUDIT_ATTACKER_MODEL} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blackDeviationMarkdown} from "../tools/render-black-deviation-report.js";
@@ -15,7 +15,7 @@ function fixture(){
     searchComplete:false,continuationEdges:101,depthReached:7,
     outcomesByKind:{"black-piece-reached-component-boundary":2,"queen-entry-continues":1232}},
     cases:[failure,{...failure,id:"same-kind-second"},{id:"continued",status:"continued",kind:"queen-entry-continues",witness:[move]}]};
-  return {report:{format:"minsky-black-deviation-audit/v2",whitePolicyVersion:6,invariants:rules(),
+  return {report:{format:"minsky-black-deviation-audit/v3",attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL},whitePolicyVersion:6,invariants:rules(),
     options:{maxPlies:256,maxNodes:1024,maxEdges:20000,maxFrontier:25000,maxCases:8,workQuantum:16},
     summary:{templates:2,arrangements:4,blackMoves:1234,whiteReplies:111,whiteQuietReplies:2,failures:2,setupFailures:0,
       initialCandidatesTested:1000,initialLocalMovesTested:133,pawnMoves:50,pawnCaptures:8,statesExpanded:31,statesDeduplicated:9,
@@ -48,6 +48,17 @@ test("all-probe accounting checks component totals and the global total",()=>{
   report.templates[0].coverage.outcomesByKind["queen-entry-continues"]--;
   report.summary.blackMoves++;
   assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in the saved summary/);
+});
+
+test("current report keeps failed exposed entrances separate from a successful local search",()=>{
+  const {report}=fixture(),row=report.templates[0];row.status="bounded-no-counterexample";row.overallStatus="failure";
+  row.entranceExposure={applicable:true,status:"failure",total:2,defended:1,failures:[{square:[3,4],defenderCount:2}]};
+  report.summary.entranceExposure={failedComponents:1,failedEntrances:1};
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/bounded-no-counterexample \| failure \| failure/);
+  assert.match(markdown,/independent exposed-entrance criterion fails in 1 components at 1 entrance squares/);
+  assert.match(markdown,/completed local search does not cancel a failed entrance obligation/);
+  assert.match(markdown,/Initial local-move probes/);assert.doesNotMatch(markdown,/Initial queen-entry|conditional queen deployments/);
 });
 
 test("compact report rendering restores shared fields and distinguishes original evidence hashes from sampled rows",()=>{

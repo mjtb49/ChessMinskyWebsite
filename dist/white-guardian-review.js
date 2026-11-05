@@ -2,6 +2,8 @@ import {pieceSources} from "./cburnett-pieces.js";
 import {WhiteGuardianModel,guardianPieceName,guardianRoleName,guardianRuleName} from "./white-guardian-model.js";
 import {deviationRegions} from "./black-deviation-regions.js";
 import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,paintCheckerboard,forEachVisibleRegionRun} from "./interior-area-view.js";
+import {analyzeExposedSquares} from "./exposed-squares.js";
+import {analyzeExposedView,exposedSquareView,paintExposedSquares,exposedSquareNote,exposedDefenseSafetyNote,exposedDefenseCategory,designatedExposedDefenders,exposedSquareLabel,exposedSquareInInventory,EXPOSED_CATEGORY_DEFINITIONS} from "./exposed-square-view.js";
 
 const key=at=>at.join(","),coordinate=at=>`(${at[0]}, ${at[1]})`;
 const pieceLabel=actor=>`${guardianPieceName(actor.piece)} ${coordinate(actor.origin)}${actor.enabled?"":" · excluded"}`;
@@ -23,7 +25,7 @@ export function guardianWorkerClient(WorkerClass=globalThis.Worker) {
   };
 }
 
-export function setupWhiteGuardianReview({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true}={}) {
+export function setupWhiteGuardianReview({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true,analyzeExposed=analyzeExposedSquares}={}) {
   const $=id=>doc.getElementById(`guardian-${id}`),win=doc.defaultView??globalThis;
   const canvas=$("board"),ctx=canvas.getContext("2d",{alpha:false});
   let client;
@@ -33,6 +35,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   let inventory=[],model=null,generation=0,destroyed=false,hover=null,drag=null,renderedFilter=null;
   let defendedLimit=40,defendedActor=null;
   let regions=null,areaLayers=[],frame=null,coverage=null;
+  let exposureView=null;
   let viewWidth=800,viewHeight=600,viewportRect=null;
   const camera={x:0,y:0,scale:12},images=new Map();
   const viewport=(fresh=false)=>{
@@ -46,6 +49,12 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   const cell=(x,y)=>[Math.floor(camera.x+(x-viewWidth/2)/camera.scale),Math.floor(camera.y-(y-viewHeight/2)/camera.scale)];
   const message=text=>{$("status").textContent=text;};
   const option=(value,label)=>{const node=doc.createElement("option");node.value=value;node.textContent=label;return node;};
+  function prepareExposure(){
+    if(!model)return;
+    if(!model.exposure){exposureView=analyzeExposedView(model.template,{board:model.board,regions},analyzeExposed);model.setExposure(exposureView.analysis);}
+    if(exposureView?.analysis!==model.exposure)exposureView=exposedSquareView(model.exposure);
+    $("exposed-note").textContent=exposedSquareNote(exposureView);
+  }
   function draw() {
     if(destroyed||frame!==null)return;
     if(win.requestAnimationFrame)frame=win.requestAnimationFrame(()=>{frame=null;paintFrame();});
@@ -73,6 +82,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
       {minX:low[0],maxX:high[0],minY:low[1],maxY:high[1]},(y,left,right)=>{
       const [x,sy]=screen([left,y]);ctx.fillStyle=layer.color;ctx.fillRect(x,sy,(right-left+1)*scale,scale);
     });
+    if($("exposed").checked||model.mode==="exposed")paintExposedSquares(ctx,exposureView,{minX:low[0],maxX:high[0],minY:low[1],maxY:high[1]},screen,scale);
     const [bx,by]=screen([0,model.template.height-1]);
     ctx.strokeStyle="#d3c5a253";ctx.lineWidth=1;ctx.strokeRect(bx,by,model.template.width*scale,model.template.height*scale);
     if(coverage?.model!==model||coverage.selected!==model.selected||coverage.mode!==model.mode)
@@ -95,7 +105,8 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     if(model.actor)outline(model.actor.origin,"#f3c873",Math.min(3,Math.max(1,scale/8)));
     if(model.target) {
       outline(model.target,"#d3b5ff",3);
-      for(const id of model.guardians)outline(model.actors[id].origin,"#baa0ec",1.5);
+      if(model.mode!=="exposed"||exposedDefenseCategory(model.exposure?.defenses.get(key(model.target)))!=="unsafe")
+        for(const id of model.guardians)if(model.actors[id])outline(model.actors[id].origin,"#baa0ec",1.5);
     }
     // Keep the excluded-role badge visible even when selection or target
     // overlays cover its background. Stationary pawns retain their rose mark.
@@ -103,12 +114,17 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
       const [x,y]=screen(actor.origin),side=Math.max(1,Math.min(9,scale*.24));
       ctx.fillStyle="#ff9866";ctx.fillRect(x+scale-side-1,y+1,side,side);
     }
+    if(model.mode==="exposed"&&scale>=8)for(const [index,defender] of designatedExposedDefenders(model.exposure?.defenses.get(key(model.target??[]))).entries()){
+      if(!visible(defender.from))continue;const [x,y]=screen(defender.from),side=Math.min(18,scale*.55);
+      ctx.fillStyle="#123b29";ctx.fillRect(x,y,side,side);ctx.fillStyle="#fff";ctx.font=`bold ${Math.max(8,side*.8)}px sans-serif`;ctx.fillText(String(index+1),x+2,y+side-2);
+    }
     if(hover)outline(hover,"#ffffff88",1);
     if(scale>=35 && hover) {
       const [x,y]=screen(hover);ctx.font="10px ui-monospace, monospace";ctx.fillStyle="#ffffff";ctx.fillText(key(hover),x+3,y+scale-4);
     }
     if(hover){const occupant=model.board.get(key(hover)),area=interiorAreaLabelAt(regions,hover);
-      $("coordinate").textContent=`${coordinate(hover)}${area?` · ${area}`:""}${occupant?` · ${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:" · empty"}`;}
+      const exposure=exposedSquareLabel(exposureView,hover);
+      $("coordinate").textContent=`${coordinate(hover)}${area?` · ${area}`:""}${occupant?` · ${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:" · empty"}${exposure?` · ${exposure}`:""}`;}
     const label=`${model.template.source}. ${model.actor?pieceLabel(model.actor)+", "+guardianRoleName(model.actor):"No White piece selected"}. ${coverage.squares.length} ${model.mode} guarded squares. Drag to pan; arrow keys pan; plus and minus zoom; F fits; N and P cycle White pieces. Coordinate form and target list provide the same inspection without the canvas.`;
     if(label!==canvas.getAttribute?.("aria-label"))canvas.setAttribute("aria-label",label);
   }
@@ -128,6 +144,19 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   function targetDetails() {
     $("target-list").replaceChildren();$("target-note").textContent="";
     if(!model?.target){$("target").textContent="Click a target square to list its guardians in capture priority order.";return;}
+    if(model.mode==="exposed"){
+      const record=model.exposure?.defenses.get(key(model.target)),exposed=model.exposure?.exposed.has(key(model.target)),category=exposedDefenseCategory(record);
+      const inInventory=exposedSquareInInventory(exposureView,model.target);
+      $("target").textContent=exposed?`Exposed target ${coordinate(model.target)} · ${category==="defended"?"five safe successive defenders":category==="unsafe"?"unsafe; Black-queen captures forbidden":"vulnerable; fewer than five safe defenders"}.`:inInventory?`${coordinate(model.target)} is not an exposed square in the original component geometry.`:`${coordinate(model.target)} is outside the exposure inventory; no designation is claimed.`;
+      if(exposed&&category!=="unsafe")for(let index=0;index<5;index++){
+        const defender=designatedExposedDefenders(record)[index],li=doc.createElement("li");
+        if(defender){const button=doc.createElement("button");button.textContent=`${guardianPieceName(defender.piece)} ${coordinate(defender.from)}`;
+          button.onclick=()=>{const actor=model.actorAt.get(key(defender.from));if(actor!==undefined)model.selectActor(actor);render();focus(defender.from);};li.append(button);}
+        else li.textContent="No further defender available";
+        $("target-list").append(li);
+      }
+      $("target-note").textContent=(exposed?(category==="unsafe"?exposedDefenseSafetyNote(record)+` Geometric defenders: ${record?.geometricDefenderCount??0}; safe diagnostic prefix: ${record?.defenders?.length??0}. That prefix is not a designated capture sequence.`:"Capture a Black queen here immediately. Numbers show available safe successive defenders after each earlier defender is recaptured on the target. These captures must preserve original Black immobility, including the next local Black reply. Click a defender to highlight exactly the exposed squares assigned to it. "+exposedDefenseSafetyNote(record)):inInventory?"No exposed-square capture rule is assigned here. ":"This finite inventory does not determine the target's exposure or capture safety. ")+" "+EXPOSED_CATEGORY_DEFINITIONS;return;
+    }
     const target=model.target,occupant=model.targetOccupant,guardians=model.guardians,b=model.policy.bounds,details=model.guardianDetails();
     $("target").textContent=`Target ${coordinate(target)} · ${occupant?`${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:"empty"} · ${guardians.length} ${model.mode} guardian${guardians.length===1?"":"s"}.`;
     for(const {actorIndex:id,blockers,direct} of details) {
@@ -149,6 +178,12 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     $("defended-list").replaceChildren();
     if(!model?.actor){$("defended-summary").textContent="No selected guardian.";$("defended-more").hidden=true;return;}
     if(defendedActor!==model.selected){defendedActor=model.selected;defendedLimit=40;}
+    if(model.mode==="exposed"){
+      const squares=model.squares();$("defended-summary").textContent=`${squares.length} exposed squares assigned to this defender in the ordered capture sequences.`;
+      for(const at of squares.slice(0,defendedLimit)){const li=doc.createElement("li"),button=doc.createElement("button");button.textContent=`Exposed target ${coordinate(at)}`;
+        button.onclick=()=>{model.inspect(at,{pick:"target"});render();focus(at);};li.append(button);$("defended-list").append(li);}
+      $("defended-more").hidden=squares.length<=defendedLimit;$("defended-more").textContent=`Show more (${Math.min(defendedLimit,squares.length)} of ${squares.length})`;return;
+    }
     const pieces=model.guardedPieces,direct=pieces.filter(item=>item.direct).length;
     $("defended-summary").textContent=`${direct} White pieces defended directly · ${pieces.length-direct} behind friendly blockers. Reserve support becomes available only after blockers clear.`;
     for(const item of pieces.slice(0,defendedLimit)) {
@@ -175,9 +210,11 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     const sourceNote=actor?.componentSource&&!actor.enabled&&actor.reason
       ?`From ${actor.componentSource.replace(/\.txt$/,"")}, translated by ${coordinate(actor.componentOrigin)}. This restriction uses that template's coordinates: `:"";
     $("enabled").textContent=actor?(actor.enabled?"This guardian keeps its identity and capture priority after moving.":sourceNote+(actor.reason??"The state queen follows the machine route; it is not a fixed capture guardian. No guard overlay is assigned.")):"";
+    if(actor?.role==="stationary-pawn")$("enabled").textContent+=" This is an ordinary-policy restriction; safe exposed-square defense is checked separately.";
+    if(actor&&!actor.enabled&&model.mode==="exposed")$("enabled").textContent="Excluded from ordinary guardian captures. Physical exposed-square defense is a separate, earlier response rule and may still assign this piece a capture.";
     $("square-count").textContent=String(model.squares().length);
     $("squares").textContent=model.squares().map(coordinate).join(" · ")||"No capture-policy coverage for this selection.";
-    $("square-label").textContent=model.mode==="current"?"currently guarded squares shown":model.mode==="support"?"direct and reserve support squares shown":"potential squares shown after blockers vacate";
+    $("square-label").textContent=model.mode==="exposed"?"exposed squares assigned to this defender":model.mode==="current"?"currently guarded squares shown":model.mode==="support"?"direct and reserve support squares shown":"potential squares shown after blockers vacate";
     $("pick-piece").setAttribute("aria-pressed",String(model.pick==="piece"));$("pick-target").setAttribute("aria-pressed",String(model.pick==="target"));
     targetDetails();defendedDetails();draw();
   }
@@ -189,8 +226,9 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     model=null;regions=null;areaLayers=[];$("interior-legend").replaceChildren();hover=null;renderedFilter=null;defendedActor=null;$("arrangement").disabled=true;render();message("Deriving White capture roles for this arrangement…");
     try {
       const payload=await loadComponent({source,arrangementId});if(destroyed||ticket!==generation)return;
-      model=new WhiteGuardianModel(payload);$("arrangement").disabled=item.arrangements.length<2;
+      const mode=$("mode").value;model=new WhiteGuardianModel(payload);if(mode)model.setMode(mode);exposureView=null;$("arrangement").disabled=item.arrangements.length<2;
       regions=payload.regions??deviationRegions(payload.template);areaLayers=interiorAreaLayers(regions);
+      if($("exposed").checked||model.mode==="exposed")prepareExposure();
       renderRegionLegend(doc,$("interior-legend"),areaLayers);
       const filters=[["all","All White pieces",model.actors.length],
         ["queensW","Queens",model.actors.filter(actor=>actor.piece==="queensW").length],
@@ -207,7 +245,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   $("actor").onchange=()=>{if(model?.selectActor(Number($("actor").value))){model.inspect(model.actor.origin);render();focus(model.actor.origin);}};
   const cycle=delta=>{if(model?.cycle(delta)){model.inspect(model.actor.origin);render();focus(model.actor.origin);message(`Selected ${pieceLabel(model.actor)}.`);}};
   $("previous").onclick=()=>cycle(-1);$("next").onclick=()=>cycle(1);$("focus").onclick=()=>focus(model?.actor?.origin);
-  $("mode").onchange=()=>{if(!model)return;model.setMode($("mode").value);render();message(model.mode==="current"?"Current coverage stops at the first occupied square on each ray.":model.mode==="support"?"Wall support extends through friendly blockers and stops at Black pieces. Reserve captures require those blockers to clear.":"Potential rays ignore blockers; clearing them may not be possible in play.");};
+  $("mode").onchange=()=>{if(!model)return;model.setMode($("mode").value);if(model.mode==="exposed")prepareExposure();render();message(model.mode==="exposed"?"Select an exposed target for its defense category and available numbered defenders. Purple unsafe targets forbid Black-queen captures and have no designated capturer. Select a White piece for its permitted exposed defense assignments.":model.mode==="current"?"Current coverage stops at the first occupied square on each ray.":model.mode==="support"?"Wall support extends through friendly blockers and stops at Black pieces. Reserve captures require those blockers to clear.":"Potential rays ignore blockers; clearing them may not be possible in play.");};
   $("defended-more").onclick=()=>{defendedLimit+=40;defendedDetails();};
   for(const pick of ["piece","target"])$("pick-"+pick).onclick=()=>{if(!model)return;model.pick=pick;render();message(pick==="piece"?"Click a White piece to select it; other squares inspect a target.":"Click any square to inspect its ordered guardians, including occupied White squares.");};
   $("search").onsubmit=event=>{
@@ -218,6 +256,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   };
   $("fit").onclick=fit;$("zoom-in").onclick=()=>zoom(1.35);$("zoom-out").onclick=()=>zoom(1/1.35);
   $("interiors").onchange=draw;
+  $("exposed").onchange=()=>{if($("exposed").checked)prepareExposure();draw();};
   const relative=(event,fresh=false)=>{const r=viewport(fresh);
     return [event.clientX-r.left,event.clientY-r.top];};
   canvas.addEventListener("pointerdown",event=>{

@@ -16,17 +16,26 @@ the tracked state queen actually moves.
 The capture dispatcher uses this order. It skips an unavailable capture and
 tries the next eligible guardian or target.
 
+No response may capture a Black queen on an unsafe exposed square. This is a
+target prohibition across all capture paths, including ordinary guardians,
+state-queen captures and HALT fallbacks. An original unsafe designation remains
+binding after later changes to the board; a currently unsafe sequence also
+forbids capture. White chooses another permitted response, while the separate
+register-queen audit continues the uncaptured queen's subsequent attacks.
+
 | Order | Response |
 | --- | --- |
+| 0 | Immediately capture a Black register queen on a defended or vulnerable exposed square. Use the first surviving legal safe defender in its ordered chain, then another actual safe White capturer if the position has changed. This takes precedence over king captures, authored targets, HALT moves and queen-release endpoints. Unsafe targets are forbidden, including in all later fallback paths. |
 | 1 | Capture a surviving original Black king with the tracked state queen, if legal. |
 | 2 | Capture a surviving original Black king with an eligible guardian. |
-| 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on BLACK-input `(35,78)`. Check these targets even when Black's latest move was elsewhere. |
+| 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
 | 4 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
 | 5 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops, pawns and kings. A moved Black knight has no generic target rule here. |
 
-Target priority is separate from guardian priority: an available king capture
-beats an ordinary capture by a higher-ranked piece. Authored captures on `(13,24)`
-and `(35,78)` use
+Target priority is separate from guardian priority: after the exposed-register
+response, an available king capture beats an ordinary capture by a higher-ranked
+piece. Authored captures on `(13,24)`
+and BLACK-input `(35,79)` / `(35,78)` use
 the normal eligible-guardian order; it does not enable stationary pawns or turn
 the state queen into a wall guardian.
 
@@ -36,12 +45,15 @@ Inspect every register-queen ray after the hypothetical quiet move, including
 rays exposed by vacating the state queen's origin. A threatened approach may be
 preceded by a capture of a threatening queen with an existing eligible guardian,
 provided that capture removes every register-queen attack on the approach.
-Current legality, original identity and invariant checks still apply. King
-captures remain first. If no such guardian capture exists, including two
+Current legality, original identity and invariant checks still apply. Exposed
+register captures and king captures remain earlier. If no such guardian capture exists, including two
 independent surviving threats, the existing quiet fallback remains; this narrow
 rule is not a general guarantee against all artificial HALT attacks.
 
-This extends the local test policy for hypothetical exterior queen arrivals.
+This remains an interactive fallback for hypothetical exterior queen arrivals;
+register queens are absent from the ordinary local-interior deviation model.
+Their separate combination audit follows outside attacks and newly enabled
+local pawns under the same capture priorities; see [register-queen testing](register-queen-audit.md).
 The manuscript assumes those queens cannot approach HALT in the assembled
 construction. The preserved [larger followup witnesses](black-deviation-followups.md)
 show why the earlier unconditional quiet priority needed this correction.
@@ -58,26 +70,55 @@ capture, deployment or displacement invalidates that classification. Its purpose
 is to weaken the bishop's defense for the arriving state queen. The exact
 source/destination pairs are the `guards` records in
 [black-deviation-obligations.js](../dist/black-deviation-obligations.js).
-This does not defer king captures or authored `(13,24)` / `(35,78)` captures. The standard finite
+This does not defer permitted exposed register captures, king captures or authored `(13,24)` / `(35,79)` / `(35,78)` captures. The standard finite
 audit still tries its guardian reply and uses this obligation to classify a
 surviving pawn; a changed gate is not thereby certified safe.
 
-The standard deviation audit uses this capture policy, including HALT's quiet
-approach. The separate queen-release audit, sandbox and live continuation add
+The standard deviation audit uses the local-piece portions of this policy,
+including HALT's quiet approach. Register queens are instead handled by the
+separate five-defender entrance check and outside-attack combination audit.
+The queen-release audit, sandbox and live continuation add
 the [release policy](#release-continuation-order) when needed. Before release is
-active, a successful prescribed capture takes priority, except for the exact
-[BLACK-input route-square preference](white-guardian-exceptions.md): the state
-queen on `(27,48)` may safely capture a register queen on its next authored
-square `(31,44)` instead of placing the offered original pawn from `(30,43)`
-on that square. An absent, different, illegal or unsafe authored move keeps the
-original guardian reply. During an active release, captures by a White queen,
+active, a successful prescribed capture takes priority. The exposed-register
+rule remains immediate on defended/vulnerable targets and supersedes the older BLACK-input `(31,44)`
+state-queen route preference. During an active release, exposed-register captures, captures by a White queen,
 captures of Black's king, and authored
-`(13,24)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
+`(13,24)` / `(35,79)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
 the release chooser so a ready queen endpoint can take priority over it.
 
 ## Guardian order
 
-For one target, use the first legal, enabled, surviving original guardian in
+Exposed squares use a separate ordered five-defender chain chosen by total
+Manhattan distance. Its defenders use physical chess attacks, including pieces
+excluded from ordinary guardian ranks. Prior defenders are removed in sequence;
+all captures are onto the same exposed square. Five safe captures classify a
+target as **defended**. With fewer geometric defenders, a sequence that can use
+all of them safely is **vulnerable**. If immobility checks shorten the available
+geometric sequence and no full safe alternative exists, it is **unsafe**. This
+last rule also applies when fewer than five geometric defenders existed.
+Each safe capture preserves original Black non-pawn immobility immediately
+and after a relevant local blocker reply, including a pawn vacating a bishop's
+or rook's blocking square. Unsafe prefixes are diagnostics, not assigned captures.
+The live responder validates actual occupancy and moves before any permitted
+capture. A static exposure label never invents a defender removed by earlier
+attacks. A dynamically unsafe target is skipped. If no physical capturer remains,
+White tries another required capture; the finite register-queen audit otherwise
+waits explicitly and continues Black's attack, while a live release may remain
+unsupported. An available mandatory authored capture cannot be dismissed as a
+wait. Rejected unsafe capture proposals retain their diagnostic reason. See
+[exposed squares](exposed-squares.md).
+
+The complete live classification is limited to targets within a component and
+its one-square halo. Every proposed White capture of a Black queen additionally
+passes the world move-level safeguard: it may neither free an original immobile
+non-pawn immediately nor enable a Black pawn reply that does so. That safeguard
+also checks distant targets and neighboring components, including ordinary and
+injected release captures. It does not classify every distant target's complete
+five-defender sequence. The GUI labels squares beyond its inventory as
+unclassified, not as safe or not exposed. Original unsafe designations within
+the inventory remain binding; see [exposure scope](exposed-squares.md).
+
+For an ordinary target, use the first legal, enabled, surviving original guardian in
 this order. Within a piece kind, sort by its **original** Y coordinate, then X.
 Joined fixtures and the live viewer use translated world coordinates for this
 comparison. Movement does not change a guardian's rank.
@@ -96,9 +137,10 @@ component rectangle. Guardians can recapture after displacement and outside
 their original component. Captured identities stay captured: a same-kind
 replacement on the old square does not inherit the original guardian's role.
 
-The mobile state queen is excluded from these six ranks. The live viewer also
+The mobile state queen is excluded from these six ordinary ranks. The live viewer also
 excludes the original outside clock pawn. Explicitly stationary pawns never
-capture, including a king, and the release planner never moves them. They remain
+make ordinary guardian captures, including a king, and the release planner never moves them. The higher-priority exposed-register rule uses physical capturers.
+These pieces remain
 occupied blocking squares with their normal physical chess attacks. See the
 [exact exclusions](white-guardian-exceptions.md#fixed-piece-and-square-rules).
 
@@ -227,7 +269,12 @@ the audit.
 
 The exact HALT rules and their original identities are in the
 [exception table](white-guardian-exceptions.md#fixed-piece-and-square-rules).
-Register queens are exempt from these three finite geometric criteria. Original
+Register queens are exempt from these three ordinary local-actor criteria.
+The separate register-queen audit instead rejects any actual queen interior
+arrival before recapture; its strict original-nonpawn and pawn-bottom criteria
+have no HALT exception. Pipe crossings have no interiors or Black non-pawns,
+so queen traversal there is permitted while enabled-pawn containment remains.
+Original
 component ownership and blue exemptions persist in joined fixtures; replacements
 do not inherit them. The two exempt non-pawns still have all-edge restrictions,
 and blue-exempt pipe pawns still have top/bottom restrictions. White waiting or supplying no
@@ -252,6 +299,7 @@ component source and translated exception coordinates.
 
 | View | Meaning |
 | --- | --- |
+| Exposed defense | Green: five safe successive defenders. Red: fewer geometric defenders, all safely usable. Purple: unsafe and never a Black-queen capture target. Select a target for its definition and permitted numbered defenders; unsafe targets show only the rejected-capture diagnostic. Select a White piece for its permitted target assignments. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |
 | Potential | Geometry with all blockers ignored; not a claim that those blockers can be removed. |
@@ -259,6 +307,10 @@ component source and translated exception coordinates.
 
 The inspector is read-only. Its finite overlay is a drawing limit, not a limit
 on actual guardian rays or a proof about every reachable position.
+The BLACK-input examples `(39,42)`, `(38,41)`, `(35,49)` and `(31,43)` are,
+respectively, unsafe, defended, vulnerable and not exposed. Panning and zooming
+reuse cached maps; changing the selected arrangement updates defender availability
+without removing the original unsafe prohibition.
 
 ## Validation
 

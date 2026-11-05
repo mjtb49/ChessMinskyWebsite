@@ -88,12 +88,12 @@ test("live HALT also preserves a mandatory queen target while another approach t
   const reply=await strategy.proposeCapture(game);assert.equal(reply.ok,true,reply.reason);
   assert.deepEqual(reply.from,[21,17]);assert.deepEqual(reply.to,[22,18]);
 });
-for(const king of [[25,19],[25,18]])test(`every immediate Black reply after the preventive HALT pawn capture preserves the criteria with king ${king}`,()=>{
+for(const king of [[25,19],[25,18]])test(`HALT local-only initial replies preserve the criteria with king ${king}`,()=>{
   const setup=[["24,16","queensW"],...(king[1]===18?[["25,19",null],["25,18","kingsB"]]:[])];
-  const capture={side:"W",from:[21,17],to:[22,18],piece:"pawnsW",captured:"queensB",actorOrigin:[21,17]};
-  const row=auditBlackDeviation(template,[{id:"preventive-halt-guardian",setup,stateQueenOrigin:[24,16],prefix:[first,capture]}],
-    {maxQueens:3,maxNodes:1,maxEdges:0,maxFrontier:5000,maxPlies:16,isolateInteriors:true,allowBlackPass:true});
+  const row=auditBlackDeviation(template,[{id:"halt-local-only",setup,stateQueenOrigin:[24,16]}],
+    {maxQueens:0,maxNodes:1,maxEdges:0,maxFrontier:5000,maxPlies:16,isolateInteriors:true,allowBlackPass:true});
   assert.equal(row.coverage.failures,0);assert.equal(row.coverage.setupFailures,0);assert.equal(row.coverage.initialExhaustive,true);
-  assert.ok(row.coverage.initialCandidatesTested>2000);assert.ok(row.coverage.initialLocalMovesTested>0);
-  assert.ok(row.coverage.abstractBlackPasses>0);assert.equal(row.coverage.arrangementCoverage[0].seedBlackTurns,1);
+  assert.equal(row.coverage.initialCandidatesTested,0);assert.ok(row.coverage.initialLocalMovesTested>0);
+  assert.ok(row.coverage.abstractBlackPasses>0);assert.equal(row.coverage.arrangementCoverage[0].seedBlackTurns,0);
+  assert.ok(row.cases.every(item=>(item.sequence??[]).every(move=>move.piece!=="queensB")));
 });

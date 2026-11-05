@@ -2,8 +2,8 @@ import {readFile,writeFile} from "node:fs/promises";
 import {evidenceRefreshMarkdown} from "./audit-evidence-refresh.js";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {hasCurrentBlackComponentCriteria} from "../dist/black-component-criteria.js";
-import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../dist/black-component-criteria.js";
+import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../dist/audit-report-view.js";
 
 const meanings={
   "initially-immobile-black-piece-mobile":"An original immobile Black non-pawn gained a legal move.",
@@ -48,13 +48,18 @@ function currentConfinement(report){
 }
 function requireCurrentStandard(report){
   const rules=report?.invariants;
-  if(report?.format!=="minsky-black-deviation-audit/v2"||report.auditKind==="white-queen-release"
-    ||report.whitePolicyVersion<6||!Number.isSafeInteger(report.whitePolicyVersion)||!currentConfinement(report)
+  const current=report?.format==="minsky-black-deviation-audit/v3"&&hasLocalAuditAttackerModel(report.attackerModel)&&currentConfinement(report);
+  const historical=report?.format==="minsky-black-deviation-audit/v2"&&[6,7].includes(rules?.version)&&hasRecordedBlackComponentCriteria(rules);
+  if((!current&&!historical)||report.auditKind==="white-queen-release"
+    ||report.whitePolicyVersion<6||!Number.isSafeInteger(report.whitePolicyVersion)
     ||!rules.originalBlackImmobility||!rules.defendedGateBishopCaptureForbidden||!rules.checkedAfterEveryPly
     ||!same(rules.transitionEntranceCaptureSquare,[13,24])||!same(rules.haltKingShuffle,[[25,19],[25,18]])
     ||!same(rules.haltRookShuffle,[[25,20],[25,19]])
-    ||!same(rules.blackInputCapture,{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}))
+    ||!same(rules.blackInputCapture,report.whitePolicyVersion>=8
+      ?{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"}
+      :{source:"state_blocks/black_input_gate.txt",to:[35,78],piece:"pawnsB"}))
     throw new Error("Current-rule standard audit metadata is required before rendering: original invariants, authored exceptions, actual blue arrivals, actual component-edge arrivals and distinct-interior confinement.");
+  return {historical};
 }
 function recordedOutcomes(report,rows){
   const counts={};let probes=0;
@@ -111,16 +116,18 @@ function statusText(statuses){
 
 export function blackDeviationMarkdown(report,assembled=null,boundaries=null,deep=null){
   report=decodeAuditReport(report);assembled=decodeAuditReport(assembled);boundaries=decodeAuditReport(boundaries);deep=decodeAuditReport(deep);
-  requireCurrentStandard(report);
+  const {historical}=requireCurrentStandard(report);
   const rows=report.templates.filter(row=>row.status!=="excluded"),summary=report.summary,settings=report.options;
   const outcomes=recordedOutcomes(report,rows),sum=field=>rows.reduce((n,row)=>n+(row.coverage[field]??0),0);
   const retained=rows.reduce((n,row)=>n+(row.cases?.length??0),0),unfinished=rows.filter(row=>!row.coverage.searchComplete).length;
   const metric=(label,value)=>`| ${label} | ${value} |`;
   const lines=[
     "# Black deviation review results","",
-    "Current standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. "+
+    `${historical?"Historical queen-inclusive standard evidence":"Current local-piece standard evidence"} from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. `+
       "Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.","",
-    "The separate [larger standard followups](black-deviation-followups.md) preserve higher-budget non-pipe investigations, including HALT failures after the queen-release endpoint under both the earlier and corrected local policies. Those results do not replace the standard-budget counts below.","",
+    ...(historical?["This saved collection predates the automated model without register queens and the separate exposed-entrance criterion. Its original counts and witnesses remain historical; it has not been rerun. Manual register queens remain available in the sandbox.",""]:[]),
+    "The separate [historical standard followups](black-deviation-followups.md) preserve earlier queen-inclusive non-pipe investigations, including HALT failures after the queen-release endpoint. Their attacker model and policies differ from this local-only collection; they do not replace the current counts below.","",
+    "The [current local-only JZ followup](black-deviation-local-followup.md) records three eightfold-state-budget attempts on the remaining dual-gate pocket, together with the exact inventory of all 16 unresolved baseline configurations.","",
     ...evidenceRefreshMarkdown(report),
     ...(report.publication?.format==="compact-audit-publication/v1"?[
       "This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.",""]:[]),
@@ -134,7 +141,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     metric("Black-turn probes (piece moves and abstract passes)",number(summary.blackMoves)),
     metric("Abstract Black passes",number(summary.abstractBlackPasses??0)),
     metric("Original arrangements / interior projections",`${number(summary.originalArrangements??summary.arrangements)} / ${number(summary.interiorProjections??0)}`),
-    metric("Initial queen-entry / local-move probes",`${number(summary.initialCandidatesTested)} / ${number(summary.initialLocalMovesTested)}`),
+    ...(historical?[metric("Initial queen-entry / local-move probes",`${number(summary.initialCandidatesTested)} / ${number(summary.initialLocalMovesTested)}`)]:[metric("Initial local-move probes",number(summary.initialLocalMovesTested))]),
     metric("Continuation probes",number(sum("continuationEdges"))),
     metric("White replies / authored quiet replies",`${number(summary.whiteReplies)} / ${number(summary.whiteQuietReplies)}`),
     metric("Failures including invalid setups",number(summary.failures)),
@@ -147,7 +154,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     metric("Retained representative records",number(retained)),"",
     `Component statuses: ${statusText(summary.statuses)}. Single-piece exclusions are not tested components. `+
       "Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.","",
-    ...(settings.isolateInteriors?["Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and unassigned actors remain available. The results do not certify arbitrary interleavings of White wall changes between interiors.",""]:[]),
+    ...(settings.isolateInteriors?["Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. "+(historical?"Register queens and unassigned actors remain available in this historical model.":"Register queens and their deployments are absent; original trapped construction queens and unassigned local actors keep their obligations.")+" The results do not certify arbitrary interleavings of White wall changes between interiors.",""]:[]),
     ...(Object.keys(summary.setupFailuresByKind??{}).length?[`Invalid setup reasons: ${statusText(summary.setupFailuresByKind)}.`,""]:[]),
     "## Outcomes of every tested Black probe","",
     "Each probe has exactly one outcome below. The renderer verifies each component's sum and the total against the saved Black-move counts. "+
@@ -157,10 +164,11 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
       .map(([kind,count])=>`| \`${cell(kind)}\` | ${number(count)} | ${cell(meanings[kind]??"See the saved reason and current criteria.")} |`),
     `| **Total** | **${number(summary.blackMoves)}** | All recorded probes, including those without retained examples. |`,"",
     "## Component results","",
-    "| Component | Result | Arrangements | Probes | Failures (setups included) | Pending | Omitted | Complete |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
-    ...rows.map(row=>{const c=row.coverage;return `| ${cell(row.source.replace(/\.txt$/,""))} | ${cell(row.status)} | ${number(c.arrangements)} | ${number(c.blackMoves)} | ${number(c.failures)} | ${number(c.frontierRemaining)} | ${number(c.frontierDropped)} | ${c.searchComplete?"Yes":"No"} |`;}),
+    "| Component | Local search | Exposed entrances | Overall | Arrangements | Probes | Local failures (setups included) | Pending | Omitted | Local search complete |",
+    "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
+    ...rows.map(row=>{const c=row.coverage;return `| ${cell(row.source.replace(/\.txt$/,""))} | ${cell(row.status)} | ${cell(row.entranceExposure?.status??"Not recorded")} | ${cell(row.overallStatus??(historical?"Historical":row.status))} | ${number(c.arrangements)} | ${number(c.blackMoves)} | ${number(c.failures)} | ${number(c.frontierRemaining)} | ${number(c.frontierDropped)} | ${c.searchComplete?"Yes":"No"} |`;}),
     "",
+    ...(summary.entranceExposure?[`The independent exposed-entrance criterion fails in ${number(summary.entranceExposure.failedComponents)} components at ${number(summary.entranceExposure.failedEntrances)} entrance squares. A completed local search does not cancel a failed entrance obligation. Exact coordinates and defender lists are retained in each source's JSON record.`,""]:[]),
     "Zero probes can indicate invalid setup or no legal local move; it is not a global success. Maximum depth does not mean every line was explored to that depth.","",
     "## Representative failures","",
     "One retained record per failure kind is shown below. The last played move is separate from a rejected White candidate or an unplayed newly available move. "+
@@ -177,7 +185,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
   lines.push("","## Limits and unexamined work","",
     `Per-arrangement settings: ${number(settings.maxPlies)} plies, ${number(settings.maxNodes)} additional expanded states, `+
       `${number(settings.maxEdges)} continuation probes and ${number(settings.maxFrontier)} frontier positions. Per-row effective settings and truncations remain in the JSON. `+
-      "Finite exterior motion, conditional queen deployments and abstract White waits limit the claim; this is bounded local evidence, not a complete winning-strategy proof.","",
+      (historical?"Finite exterior motion, conditional queen deployments and abstract White waits limit the historical claim":"Finite supplied geometry, conditional setups and abstract White waits limit the local claim")+"; this is bounded local evidence, not a complete winning-strategy proof.","",
     `${number(summary.counterexampleStops)} arrangements stopped after confirmed counterexamples. `+
       `${number(summary.retiredPositionsAfterCounterexample)} queued positions were retired without examination; `+
       `${number(summary.knownRepliesAfterCounterexample)} already enumerated Black replies remain untested. `+

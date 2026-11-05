@@ -1,7 +1,6 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {SparseGame} from "./game.js";
 import {leakSquares} from "./main-line-defense.js";
-import {blackInputRouteCapture} from "./white-guardian-exceptions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const inside=(p,b)=>p&&p[0]>=b.minX&&p[0]<=b.maxX&&p[1]>=b.minY&&p[1]<=b.maxY;
@@ -104,14 +103,12 @@ export class WhiteContinuation {
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
   async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null}={}) {
+    if(guardianCapture?.exposedQueenPriority)return guardianCapture;
     const origin=this.store.manifest.markers?.whiteQueenStart;
     if(!origin)return stop("No tracked state queen is available for a release continuation.");
     const queen=tracked(origin,game.history);
     const previous=[...game.history].reverse().find(m=>m.whiteResponse?.release)?.whiteResponse;
-    const guardianPart=guardianCapture?.component;
-    const routePart=!previous&&guardianPart&&blackInputRouteCapture({source:this.store.templates[guardianPart[1]]?.source,
-      stateQueen:queen,guardianCapture,offset:guardianPart.slice(2,4)})?guardianPart:null;
-    if(guardianCapture&&!previous?.component&&!routePart)return guardianCapture;
+    if(guardianCapture&&!previous?.component)return guardianCapture;
     const parts=[],reachable=new Set();
     // componentsFor returns spatial-index candidates from intersecting chunks,
     // not exact rectangle matches. Never promote the whole chunk to a threat.
@@ -120,7 +117,6 @@ export class WhiteContinuation {
       return t&&point&&point[0]>=part[2]&&point[0]<part[2]+t.width&&point[1]>=part[3]&&point[1]<part[3]+t.height;
     };
     if(previous?.component)parts.push(previous.component);
-    if(routePart)parts.push(routePart);
     if(queen&&!guardianCapture)parts.push(...(await this.store.componentsFor({minX:queen[0],maxX:queen[0],minY:queen[1],maxY:queen[1]})).filter(part=>contains(part,queen)));
     // A threat may reach into the next component while the state queen is
     // still in a pipe. Inspect only the first occupied square on each ray.
@@ -155,8 +151,7 @@ export class WhiteContinuation {
       const continuing=previous?.component?.slice(1,4).join()===signature;
       // A local endpoint can preempt a nonqueen recapture only inside this
       // active release fixture. A response elsewhere keeps its world priority.
-      const routeCapture=routePart?.slice(1,4).join()===signature;
-      if(guardianCapture&&((!continuing&&!routeCapture)||!inside(guardianCapture.from,bounds)||!inside(guardianCapture.to,bounds)))return guardianCapture;
+      if(guardianCapture&&(!continuing||!inside(guardianCapture.from,bounds)||!inside(guardianCapture.to,bounds)))return guardianCapture;
       if(!continuing&&!inside(queen,bounds)&&!reachable.has(signature))continue;
       await this.store.ensureBounds(bounds);
       const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);

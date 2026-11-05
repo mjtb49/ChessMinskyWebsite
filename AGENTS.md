@@ -29,6 +29,68 @@ Use the overview's commands for checks relevant to the change. Keep the overview
 and affected documents current, including remaining limitations. Distinguish
 passing implementation tests and bounded search results from a complete proof.
 
+### Register queens and exposed squares
+
+The local-interior Black-deviation and queen-release searches exclude register queens,
+their deployments, attacks and occupancy. Preserve originally trapped Black
+construction pieces. Keep abstract Black passes and all local-actor confinement
+checks. Register queens remain playable in the sandbox and machine viewer.
+Their highest-priority White response is capture on a defended or vulnerable
+exposed square. White must never capture a Black queen on an unsafe exposed
+square, including through ordinary guardians, state-queen or HALT fallbacks.
+An original unsafe designation remains binding after later board changes;
+currently unsafe sequences are also forbidden capture targets.
+
+Every designated defender capture must preserve original Black non-pawn
+immobility, including after a relevant local Black blocker reply. In particular,
+reject a capture that unlocks a pawn move freeing a bishop or rook. Try another
+safe defender chain; do not hide a missing safe chain behind geometric coverage.
+
+Keep the three categories distinct: defended means five safe successive
+same-target defenders; vulnerable means fewer geometric defenders with a safe
+sequence using all of them; unsafe means immobility safety reduces the available
+geometric sequence and no full safe five-defender alternative exists. Unsafe
+also applies to shortened chains with fewer than five geometric defenders.
+Show defended green, vulnerable red and unsafe purple. A diagnostic safe prefix
+on an unsafe target is not a prescribed capture sequence. In BLACK Input,
+`(39,42)` is unsafe, `(38,41)` defended, `(35,49)` vulnerable and `(31,43)` not
+exposed. Every designation must have an accessible explanation in the GUI.
+
+BLACK-input pawns on both `(35,79)` and `(35,78)` require an available eligible
+guardian capture with authored priority, even after Black moves elsewhere or
+passes. Permitted exposed-register captures and king captures retain priority.
+These capture rules are separate from the original-identity blue exemptions.
+
+The structural obligation is five safe successive defenders on the same
+exposed entrance square, outside transition components, with south-only access
+for top state caps. Record genuine shortfalls as failures; do not silently
+relabel entrances, relax the required defender count, or turn old queen-inclusive
+searches into evidence for the new model. See [exposed squares](docs/exposed-squares.md).
+
+Register queens also require a **separate attack-combination audit**, outside
+transition-area components. Static exposure and five defenders alone do not
+test this claim. Combine all three register queens and the moves of originally
+immobile local pawns enabled by their attacks or White's replies; preserve
+those pawn identities through later moves and further activations. Freeze
+originally mobile local pieces, including gate bishops and ordinary interior
+pawns, so this audit does not mix their play with register-queen attacks.
+
+Check after every actual ply, before an opponent could recapture: a register
+queen entering any original interior is a failure, an original immobile Black
+non-pawn gaining even one legal move is a failure, and an enabled local Black
+pawn reaching the original bottom edge or below is a failure. This separate
+criterion has no HALT immobility exception. Pipe crossings have no interiors or
+Black non-pawns; queen traversal there is not an interior-entry failure, while
+their newly enabled pawn containment checks remain. An unsafe-target queen is
+deliberately left uncaptured, not treated as a successful leaf: continue its
+later attacks, other queens and every enabled eligible pawn move, with actual
+White replies or explicit abstract White waits. Missing safe captures required
+on defended/vulnerable targets remain failures or unsupported policy. Retain
+actual White replies and abstract Black passes.
+Declare resource, spatial, outside-arrival and search bounds; do not present a
+finite perimeter model as a proof for every exterior position. Preserve the
+extended pipe archive and use only ordinary budgets for new pipe probes.
+
 ### Keep the repository lean
 
 Full audit results, exhaustive logs, search frontiers, checkpoints and runtime

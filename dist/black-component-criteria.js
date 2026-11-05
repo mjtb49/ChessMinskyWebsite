@@ -1,6 +1,8 @@
 // Shared current audit criteria. Exemptions belong to original actors and
 // original component sources, never whichever piece occupies a square later.
-export const BLACK_COMPONENT_INVARIANTS_VERSION=7;
+export const BLACK_COMPONENT_INVARIANTS_VERSION=8;
+export const LOCAL_AUDIT_ATTACKER_MODEL=Object.freeze({version:1,registerQueens:"absent",queenDeployments:false,originalImmobileQueens:"preserved"});
+export function hasLocalAuditAttackerModel(value){return value?.version===1&&value.registerQueens==="absent"&&value.queenDeployments===false&&value.originalImmobileQueens==="preserved";}
 export const BLUE_ENTRANCE_EXEMPT_ACTORS=Object.freeze([
   Object.freeze({source:"transitions/crossing.txt",piece:"rooksB",localOrigin:Object.freeze([22,23])}),
   Object.freeze({source:"transitions/bishop_lock.txt",piece:"bishopsB",localOrigin:Object.freeze([5,9])}),
@@ -16,7 +18,9 @@ export const BLUE_ENTRANCE_EXEMPT_PAWN_SQUARES=Object.freeze([
 ]);
 
 export function currentBlackComponentCriteriaMetadata(){
-  return {version:BLACK_COMPONENT_INVARIANTS_VERSION,
+  return {version:BLACK_COMPONENT_INVARIANTS_VERSION,automatedAttackers:{...LOCAL_AUDIT_ATTACKER_MODEL},
+    exposedEntrances:{version:1,requiredSequentialDefenders:5,transitions:"excluded",topStateCaps:"south-access-only",evaluation:"independent-original-geometry",
+      preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true},
     blueEntrances:{nonPawns:"actual-arrival-forbidden",pawns:"immediate-white-capture",registerQueens:"exempt",
       exemptOriginalActors:BLUE_ENTRANCE_EXEMPT_ACTORS.map(actor=>({...actor,localOrigin:[...actor.localOrigin]})),
       exemptPawnSources:[...BLUE_ENTRANCE_EXEMPT_PAWN_SOURCES],
@@ -29,7 +33,12 @@ export function currentBlackComponentCriteriaMetadata(){
 
 export function hasCurrentBlackComponentCriteria(rules){
   const blue=rules?.blueEntrances,edges=rules?.componentEdges,interiors=rules?.interiors;
-  return rules?.version===BLACK_COMPONENT_INVARIANTS_VERSION
+  return rules?.version===BLACK_COMPONENT_INVARIANTS_VERSION&&hasLocalAuditAttackerModel(rules.automatedAttackers)
+    &&rules.exposedEntrances?.version===1&&rules.exposedEntrances.requiredSequentialDefenders===5
+    &&rules.exposedEntrances.transitions==="excluded"&&rules.exposedEntrances.topStateCaps==="south-access-only"
+    &&rules.exposedEntrances.evaluation==="independent-original-geometry"
+    &&rules.exposedEntrances.preserveOriginalBlackImmobility===true&&rules.exposedEntrances.checkBlackBlockerReplies===true
+    &&rules.exposedEntrances.excludeRegisterQueenReplies===true
     &&blue?.nonPawns==="actual-arrival-forbidden"&&blue.pawns==="immediate-white-capture"&&blue.registerQueens==="exempt"
     &&Array.isArray(blue.exemptOriginalActors)&&blue.exemptOriginalActors.length===BLUE_ENTRANCE_EXEMPT_ACTORS.length
     &&BLUE_ENTRANCE_EXEMPT_ACTORS.every(expected=>blue.exemptOriginalActors.some(actual=>actual?.source===expected.source&&actual.piece===expected.piece

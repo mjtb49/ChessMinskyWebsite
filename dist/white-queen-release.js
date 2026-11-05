@@ -7,8 +7,8 @@ import {releaseBoardMove as boardMove} from "./release-position-map.js";
 import {componentLineBindings} from "./component-lines.js";
 import {instructionLines} from "./instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
-import {whiteGuardianException,blackInputRouteCapture} from "./white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups} from "./white-strategy.js";
+import {whiteGuardianException} from "./white-guardian-exceptions.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
 
@@ -137,6 +137,7 @@ export function whiteReleaseSafety(board,{template,stateQueen,regions=null,histo
 
 function safeMove(board,move,options,{nonStateQueenEndpoint=false,onRejectedSafety=null}={}) {
   if(!legalWhiteReleaseMove(board,move))return null;
+  if(unsafeRegisterCapture(board,move,options))return null;
   const invariants=checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations});
   if(!invariants.ok)return null;
   const result=boardMove(board,move.from,move.to),stateQueen=same(move.from,options.stateQueen)?move.to:options.stateQueen;
@@ -546,6 +547,13 @@ function releaseCapturePolicy(options){
   return policy;
 }
 
+function unsafeRegisterCapture(board,move,options){
+  if(!move?.piece?.endsWith("W")||!move.to||board.get(key(move.to))!=="queensB")return null;
+  const index=templateIndex(options.template);
+  const policy=options.policy??(index.exposurePolicy??=compileWhiteCapturePolicy(options.template));
+  return whiteRegisterQueenCaptureViolation(board,move,policy,{history:options.history??[]});
+}
+
 // Some authored threats (notably BLACK's square 9) deliberately offer the
 // state queen: every immediate capture is met by a prescribed guardian and a
 // release of another queen. Verify each actual local attacker separately.
@@ -553,6 +561,7 @@ function releaseCapturePolicy(options){
 function defendedAuthoredMove(board,move,options,limits){
   const {template,stateQueen,stateQueenOrigin,history=[]}=options;
   if(move?.piece!=="queensW"||!same(move.from,stateQueen)||!legalWhiteReleaseMove(board,move))return null;
+  if(unsafeRegisterCapture(board,move,options))return null;
   const authored=localWhiteMainLineMove(template,stateQueen,board);
   if(!authored||!same(authored.to,move.to))return null;
   if(!checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations}).ok)return null;
@@ -692,6 +701,10 @@ export function localWhiteExitContext(template,stateQueen,board) {
 // its remaining candidate is checked again before changing White's choice.
 export function chooseWhiteQueenRelease(board,options={}) {
   const reply=chooseWhiteQueenReleaseCandidate(board,options),source=options.template?.source;
+  const unsafe=reply.ok&&unsafeRegisterCapture(board,reply,options);
+  if(unsafe)return fail("White must leave the register queen on its unsafe square; no allowed release response was selected.",
+    {status:"unsafe-exposed-queen-capture",invariantFailure:false,guardianCaptureRejected:true,
+      analysis:{stage:"unsafe-exposed-queen-capture",rejectedCandidate:compactMove(reply),violations:[unsafe],candidatePlayed:false}});
   if(source!=="transitions/diagonal_turn_r.txt"&&source!=="transitions/diagonal_merger_r.txt")return reply;
   const release=reply.release,index=release?.cursor-1;
   const current=options.stateQueen===undefined?tracked(release?.stateQueenOrigin,"queensW",options.history??[]):options.stateQueen;
@@ -721,6 +734,8 @@ export function chooseWhiteQueenRelease(board,options={}) {
 function chooseWhiteQueenReleaseCandidate(board,options={}) {
   const {template,history=[],continuation=null}=options;
   if(!template?.pieces||!board?.get)return fail("Queen release needs a concrete component and current local board.");
+  if(options.guardianCapture?.ok&&unsafeRegisterCapture(board,options.guardianCapture,options))options={...options,guardianCapture:undefined};
+  if(options.guardianCapture?.exposedQueenPriority)return options.guardianCapture;
   const limits={...DEFAULT_WHITE_RELEASE_LIMITS,...options.limits};
   for(const field of ["maxNodes","maxWhiteMoves"])if(!Number.isSafeInteger(limits[field])||limits[field]<1)return fail(`Invalid release limit: ${field}.`);
   const origin=continuation?.stateQueenOrigin??options.stateQueenOrigin??options.stateQueen;
@@ -747,20 +762,6 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   if(active&&continuation.endpoint&&continuation.cursor>=continuation.sequence.length)return fail("The first non-state queen has already moved; subsequent queen-army play is deferred.",{endpointReached:true});
   const guardian=options.guardianCapture,validGuardian=active&&guardian?.ok&&white(guardian.piece)&&guardian.piece!=="queensW"&&black(guardian.captured)
     &&guardian.captured!=="kingsB"&&board.get(key(guardian.to))===guardian.captured&&legalWhiteReleaseMove(board,guardian);
-  // A guardian pawn on this exact BLACK-input square would occupy the next
-  // authored state-queen destination. Prefer the same capture by the state
-  // queen only before a release starts, and only if the actual main-line move
-  // and every existing release safety check agree. Otherwise retain the offer.
-  const routeCapture=!active&&blackInputRouteCapture({source:template.source,stateQueen:current,guardianCapture:guardian});
-  if(routeCapture){
-    const route=options.mainLineMove,checked=route&&route.piece===routeCapture.piece&&same(route.from,routeCapture.from)&&same(route.to,routeCapture.to)
-      &&board.get(key(guardian.from))===guardian.piece&&board.get(key(routeCapture.to))===routeCapture.captured
-      &&legalWhiteReleaseMove(board,guardian)&&safeMove(board,routeCapture,normalized);
-    if(checked)return {ok:true,...compactMove(checked.move),role:"main-line-continuation",status:"bounded-no-local-plan",limits,
-      routeCapturePreference:"black-input-next-route-square",
-      reason:"Capture the register queen with the state queen on its next authored square, preserving the original guardian pawn and the following route."};
-    return guardian;
-  }
   if(cacheKey&&cache.has(cacheKey))return JSON.parse(cache.get(cacheKey));
   let guardianSafety=null;
   const safeGuardian=()=>{guardianSafety??=guardianReplySafety(board,guardian,normalized);return guardianSafety.ok;};

@@ -5,7 +5,7 @@
 // that a queen survives Black's replies or wins after capturing a guarded piece.
 import {buildInteriorAreas} from "./black-interior-partition.js";
 export {interiorAreaAt} from "./black-interior-partition.js";
-export const BLACK_DEVIATION_REGION_VERSION=4;
+export const BLACK_DEVIATION_REGION_VERSION=5;
 export const authoredDeviationGeometry=Object.fromEntries([
   ["state_caps/inc_state_top.txt",{"size":[220,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[154,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[154,0,0,-1,"pathExit"]],"seeds":[[110,40],[92,40],[66,14],[154,40],[136,40],[136,25],[150,25],[154,21],[22,25],[8,25],[8,40],[22,40]]}],
   ["state_caps/jzdec_state_top.txt",{"size":[352,53],"ports":[[22,0,0,1,"pathEntrance"],[110,0,0,1,"pathEntrance"],[286,0,0,1,"pathEntrance"],[198,52,0,-1,"pathEntrance"],[22,52,0,1,"pathExit"],[286,52,0,1,"pathExit"],[66,0,0,-1,"pathExit"],[198,0,0,-1,"pathExit"]],"seeds":[[198,40],[184,40],[184,25],[198,25],[286,25],[272,25],[272,40],[286,40],[110,40],[92,40],[66,14],[22,25],[8,25],[8,40],[22,40]]}],
@@ -219,7 +219,7 @@ export function deviationRegions(template,queenStops=[]) {
   }
   if(source==="state_blocks/black_input_gate.txt") {
     specialEntrances.push([31,44]);
-    for(let y=49;y<=79;y++)specialEntrances.push([35,y]);
+    for(let y=51;y<=79;y++)specialEntrances.push([35,y]);
     // The S-diagonal interface and its trapped Black-piece pocket lie outward
     // of the authored thresholds. The state-queen route is to their left.
     for(let y=0;y<template.height;y++)for(let x=0;x<template.width;x++)
