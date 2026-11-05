@@ -29,12 +29,15 @@ to the named component; original identities survive movement and translation.
 
 1. **Never capture a Black queen on an unsafe exposed square.** This is an
    absolute prohibition on every capture path, not a low-priority response.
-   An original unsafe designation remains binding after later board changes;
-   a currently unsafe chain also forbids capture. White must choose another
-   permitted move. The uncaptured queen remains an attacker on later turns.
+   An original unsafe designation remains binding after later board changes.
+   On other targets, reject unsafe actual captures and try another candidate;
+   a shortage or problem later in a hypothetical chain does not forbid the
+   first safe capture. The uncaptured queen remains an attacker on later turns.
 2. **Capture an exposed register queen on a defended or vulnerable square
-   immediately.** Use the first surviving legal safe defender in its ordered
-   chain, then another actual safe White capturer if the board has changed.
+   immediately.** Visit the original designated defender squares in order and
+   use their current White occupants, including replacement pieces. Skip empty
+   squares and illegal or unsafe captures, then try another actual safe White
+   capturer if the board has changed.
    This outranks king captures, authored targets, HALT's quiet move and a ready
    queen-release endpoint. Do not invent a missing capturer: if earlier attacks
    removed all physical defenders, continue to the other responses. The separate
@@ -266,7 +269,13 @@ Changing a current blocker does not redraw the original region definition.
 Subdivision was first tested on `state_blocks/gate_bottom_to_top.txt`, whose
 two local gate bishops have distinct interiors, and then applied throughout
 the component inventory. Each authored local gate bishop has its own area;
-the two bishops of JZ's dual gate share one area. BLACK input has one further
+the two bishops of JZ's dual gate share one area. JZ's former Interior 5 is now
+split into three vertical bands: the center, `37 <= x <= 65`, retains ID/color 5
+and both gate bishops; the left, `x <= 36`, is Interior 7; the right, `x >= 66`,
+is Interior 8. All other JZ area IDs and colors are unchanged. JZ therefore has
+eight areas. This author-specified division is an obligation to check under the
+same strong confinement criterion, not an assumption that the new boundaries
+are safe. BLACK input has one further
 explicit subdivision: former interior 4 becomes a lower gate pocket at y≤67
 and an upper chamber at y≥68. The lower pocket retains ID/color 4; the upper
 chamber uses ID/color 7, leaving all other IDs and colors unchanged. The three
@@ -369,7 +378,7 @@ Keep such a diagnostic target separate from the actual witness.
 | Original Black immobility | Each surviving Black non-pawn that had zero legal moves in the original construction must retain zero legal moves. One newly available move already fails. Setup changes cannot redefine this baseline; actor identity is retained. The original HALT rook has the exception above. |
 | Available cross-interior move | An original local Black actor owned by area X must have no legal destination in another area Y whenever Black moves next, including Black-to-move setups and after a White wait, before reply filtering. A possible target during White's turn may be removed by the prescribed immediate White response. Register queens are exempt from this local-actor criterion. The separate actual-crossing check always applies. |
 | Defended gate-bishop capture | White cannot capture an authored gate bishop defended after the proposed capture, including discovered recaptures. The transition-entrance `(13,24)` exception applies. Rejected proposed moves are labelled unplayed. |
-| Unsafe register-queen capture | Every White capture path must respect original and current unsafe exposed targets. A designated defender must also preserve original immobility after the relevant local blocker reply; a pawn vacating a bishop's or rook's blocking square is enough to reject the proposal. The hypothetical capture and reply are unplayed. |
+| Unsafe register-queen capture | Every White capture path respects the permanent original-unsafe prohibition. At other targets, each actual proposed capture must preserve original immobility immediately and after the relevant local blocker reply; a pawn vacating a bishop's or rook's blocking square is enough to reject that candidate. Try another safe actual capture if one exists. A hypothetical later-chain problem or reduced defender count alone does not forbid it. The hypothetical capture and reply are unplayed. |
 
 ### Independent entrance-defense requirement
 
@@ -383,7 +392,11 @@ safe chain does satisfy it. Single-piece templates are excluded.
 This is a check of original component geometry, independent of the searched
 move history. A deficiency makes the component's overall result fail even if
 its local continuation search closes. It must not be represented as a fabricated
-Black move or included twice in local failed-branch counts.
+Black move or included twice in local failed-branch counts. A move history is
+not needed to exhibit an original deficiency: the GUI lists the initial entrance
+square, its exposure reason and original defenders. Later using or moving one
+of five defenders leaves four without creating a new structural failure or
+changing the original green classification.
 
 ### Separate register-queen combination requirements
 
@@ -424,9 +437,13 @@ bishop before it has another turn. Its off-turn diagonal targets are not played
 crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
-Criteria version 8 adds the local-only attacker model and safe exposed-entrance
-defense obligation. Version 7 introduced this turn-aware distinction. Partition version 2
-records the revised pocket geometry, including the BLACK-input subdivision.
+Criteria version 9 records interior partition version 3, including JZ's new
+left/center/right bands. Criteria version 8 added the local-only attacker model
+and safe exposed-entrance defense obligation. Version 7 introduced the turn-aware
+distinction. Partition version 2 recorded the earlier revised pocket geometry,
+including the BLACK-input subdivision. Criteria-v8/partition-v2 reports retain
+their original local-only scope and geometry; they are historical, not
+queen-inclusive evidence.
 Saved v7 evidence with partition version 1 remains historical and uses its
 recorded boundaries and turn-aware checks. Earlier version 6
 also tested hypothetical Black targets during White's turn; those saved results
@@ -436,8 +453,12 @@ White policy versions are separate from those invariant-criteria versions.
 White policy v8 adds the permanent unsafe-square capture ban and mandatory
 BLACK-input captures on both `(35,79)` and `(35,78)`. Policy-v7 reports already
 used the local-only attacker model; they remain earlier-policy evidence, not
-queen-inclusive reports. Version-1 register-queen reports likewise retain their
-old mandatory-capture semantics until replaced by a version-2 collection.
+queen-inclusive reports. Policy v9 keeps original exposed classifications fixed,
+treats remaining-defender chains as information, checks actual capture safety,
+and tries current White occupants of the original designated defender squares.
+Register-queen version 3 uses that correction; version 1 retains its older
+mandatory-capture semantics, and version 2 retains its superseded dynamic
+full-chain restriction. Saved reports keep their recorded policy until refreshed.
 
 The exhaustive empty-interior candidate inventory deliberately uses the strict
 Black-to-move target check as an initial safety diagnostic. An authored release

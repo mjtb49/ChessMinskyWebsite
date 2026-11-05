@@ -208,7 +208,7 @@ test("an originally unsafe target stays forbidden after a changed board supplies
   const capture={side:"W",from:[2,6],to:[3,7],piece:"pawnsW",captured:"rooksB"};
   board.delete("2,6");board.set("3,7","pawnsW");board.set(at,"queensB");
   const chain=exposedDefenseAt(template,target,{board,history:[capture]});
-  assert.equal(chain.complete,true);assert.equal(chain.currentClassification,"defended");
+  assert.equal(chain.captureAssessment,"forbidden-by-original-classification");assert.equal(chain.practicalChain,null);
   assert.equal(chain.classification,"unsafe");assert.equal(chain.unsafeInOriginalPosition,true);
   for(const suppliedDomain of [undefined,original.exposed]){
     const current=analyzeExposedSquares(template,{board,history:[capture],exposed:suppliedDomain});

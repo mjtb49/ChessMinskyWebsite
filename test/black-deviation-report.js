@@ -36,6 +36,8 @@ test("current report separates probes, setup failures, representatives and one c
   assert.match(markdown,/white-guardian-roles\.md#response-order/);
   assert.match(markdown,/black-deviations\.md#regions-and-square-labels/);
   assert.match(markdown,/status=failure&case=edge-arrival/);
+  assert.match(markdown,/old, unsplit Interior 5.*historical pre-split evidence, not current-partition results/);
+  assert.doesNotMatch(markdown,/current local-only JZ followup/);
 });
 
 test("all-probe accounting checks component totals and the global total",()=>{
@@ -48,6 +50,33 @@ test("all-probe accounting checks component totals and the global total",()=>{
   report.templates[0].coverage.outcomesByKind["queen-entry-continues"]--;
   report.summary.blackMoves++;
   assert.throws(()=>blackDeviationMarkdown(report),/every Black-move probe in the saved summary/);
+});
+
+test("current JZ result wording counts pending setups from saved projections and names the three bands",()=>{
+  const {report}=fixture(),row=report.templates[0];row.source="state_blocks/jz.txt";
+  row.coverage.arrangementCoverage=[
+    {id:"a5",originalArrangementId:"a",interiorAreaId:"state_blocks/jz.txt@0,0/interior-5",frontierRemaining:3},
+    {id:"b5",originalArrangementId:"b",interiorAreaId:"state_blocks/jz.txt@0,0/interior-5",frontierRemaining:1},
+    {id:"a7",originalArrangementId:"a",interiorAreaId:"state_blocks/jz.txt@0,0/interior-7",frontierRemaining:0},
+    {id:"a8",originalArrangementId:"a",interiorAreaId:"state_blocks/jz.txt@0,0/interior-8",frontierRemaining:0}];
+  const markdown=blackDeviationMarkdown(report);
+  assert.match(markdown,/criteria version 9, White policy 6, interior partition version 3/);
+  assert.match(markdown,/2 unresolved projected configurations from 2 original setups, all in central Interior 5 \(x=37\.\.65\)/);
+  assert.match(markdown,/Interiors 7 \(x<=36\) and 8 \(x>=66\); neither has a pending frontier/);
+  row.coverage.arrangementCoverage[2].frontierRemaining=2;
+  assert.doesNotMatch(blackDeviationMarkdown(report),/all in central Interior 5/);
+});
+
+test("a matching larger JZ followup is separate from baseline totals and its unsplit history",()=>{
+  const {report}=fixture(),followup={whitePolicyVersion:report.whitePolicyVersion,invariants:rules(),summary:{completedAttempts:16,closedVariants:1,remainingVariants:15,
+    blackMoves:3484150,abstractBlackPasses:286534,failures:0,remainingInventoryPendingPositions:44488}};
+  const markdown=blackDeviationMarkdown(report,null,null,null,followup);
+  assert.match(markdown,/16 larger central-pocket attempts.*1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns/);
+  assert.match(markdown,/286,534 abstract passes and 0 local failures.*44,488 pending positions/);
+  assert.match(markdown,/not counts added to this ordinary baseline.*older three unsplit-pocket attempts remain explicitly historical/);
+  assert.match(markdown,/Black-turn probes \(piece moves and abstract passes\) \| 1,234/);
+  followup.invariants.interiors.partitionVersion=2;
+  assert.doesNotMatch(blackDeviationMarkdown(report,null,null,null,followup),/current local-only JZ followup/);
 });
 
 test("current report keeps failed exposed entrances separate from a successful local search",()=>{

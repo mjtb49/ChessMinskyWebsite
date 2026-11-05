@@ -3,7 +3,7 @@ import {WhiteGuardianModel,guardianPieceName,guardianRoleName,guardianRuleName} 
 import {deviationRegions} from "./black-deviation-regions.js";
 import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,paintCheckerboard,forEachVisibleRegionRun} from "./interior-area-view.js";
 import {analyzeExposedSquares} from "./exposed-squares.js";
-import {analyzeExposedView,exposedSquareView,paintExposedSquares,exposedSquareNote,exposedDefenseSafetyNote,exposedDefenseCategory,designatedExposedDefenders,exposedSquareLabel,exposedSquareInInventory,EXPOSED_CATEGORY_DEFINITIONS} from "./exposed-square-view.js";
+import {analyzeExposedView,exposedSquareView,paintExposedSquares,exposedSquareNote,exposedDefenseSafetyNote,exposedDefenseCategory,designatedExposedDefenders,exposedSquareLabel,exposedSquareInInventory,originalExposedDefense,EXPOSED_CATEGORY_DEFINITIONS} from "./exposed-square-view.js";
 
 const key=at=>at.join(","),coordinate=at=>`(${at[0]}, ${at[1]})`;
 const pieceLabel=actor=>`${guardianPieceName(actor.piece)} ${coordinate(actor.origin)}${actor.enabled?"":" · excluded"}`;
@@ -52,7 +52,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   function prepareExposure(){
     if(!model)return;
     if(!model.exposure){exposureView=analyzeExposedView(model.template,{board:model.board,regions},analyzeExposed);model.setExposure(exposureView.analysis);}
-    if(exposureView?.analysis!==model.exposure)exposureView=exposedSquareView(model.exposure);
+    if(exposureView?.analysis!==model.exposure)exposureView=exposedSquareView(model.exposure,{originalAnalysis:exposureView?.originalAnalysis??model.exposure});
     $("exposed-note").textContent=exposedSquareNote(exposureView);
   }
   function draw() {
@@ -145,9 +145,9 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     $("target-list").replaceChildren();$("target-note").textContent="";
     if(!model?.target){$("target").textContent="Click a target square to list its guardians in capture priority order.";return;}
     if(model.mode==="exposed"){
-      const record=model.exposure?.defenses.get(key(model.target)),exposed=model.exposure?.exposed.has(key(model.target)),category=exposedDefenseCategory(record);
+      const record=model.exposure?.defenses.get(key(model.target)),exposed=model.exposure?.exposed.has(key(model.target)),category=exposedDefenseCategory(originalExposedDefense(exposureView,model.target));
       const inInventory=exposedSquareInInventory(exposureView,model.target);
-      $("target").textContent=exposed?`Exposed target ${coordinate(model.target)} · ${category==="defended"?"five safe successive defenders":category==="unsafe"?"unsafe; Black-queen captures forbidden":"vulnerable; fewer than five safe defenders"}.`:inInventory?`${coordinate(model.target)} is not an exposed square in the original component geometry.`:`${coordinate(model.target)} is outside the exposure inventory; no designation is claimed.`;
+      $("target").textContent=exposed?`Exposed target ${coordinate(model.target)} · original classification: ${category==="defended"?"defended; five safe successive defenders":category==="unsafe"?"unsafe; Black-queen captures forbidden":"vulnerable; fewer than five safe defenders"}. Current remaining safe successive defenders: ${record?.defenders?.length??0}.`:inInventory?`${coordinate(model.target)} is not an exposed square in the original component geometry.`:`${coordinate(model.target)} is outside the exposure inventory; no designation is claimed.`;
       if(exposed&&category!=="unsafe")for(let index=0;index<5;index++){
         const defender=designatedExposedDefenders(record)[index],li=doc.createElement("li");
         if(defender){const button=doc.createElement("button");button.textContent=`${guardianPieceName(defender.piece)} ${coordinate(defender.from)}`;
@@ -155,7 +155,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
         else li.textContent="No further defender available";
         $("target-list").append(li);
       }
-      $("target-note").textContent=(exposed?(category==="unsafe"?exposedDefenseSafetyNote(record)+` Geometric defenders: ${record?.geometricDefenderCount??0}; safe diagnostic prefix: ${record?.defenders?.length??0}. That prefix is not a designated capture sequence.`:"Capture a Black queen here immediately. Numbers show available safe successive defenders after each earlier defender is recaptured on the target. These captures must preserve original Black immobility, including the next local Black reply. Click a defender to highlight exactly the exposed squares assigned to it. "+exposedDefenseSafetyNote(record)):inInventory?"No exposed-square capture rule is assigned here. ":"This finite inventory does not determine the target's exposure or capture safety. ")+" "+EXPOSED_CATEGORY_DEFINITIONS;return;
+      $("target-note").textContent=(exposed?(category==="unsafe"?exposedDefenseSafetyNote(record)+` Geometric defenders: ${record?.geometricDefenderCount??0}; safe diagnostic prefix: ${record?.defenders?.length??0}. That prefix is not a designated capture sequence.`:"Capture a Black queen here immediately when a safe actual capturer is available. Numbers show an inspected remaining safe sequence after each earlier defender is recaptured on the target. After board changes this recomputed sequence is not the dispatcher order: actual play first visits the original designated squares with their current White occupants, then tries safe fallback capturers. Moving or using a defender may reduce this count; that alone is not a failure and does not change the original entrance check. Each actual capture must preserve original Black immobility, including the next local Black reply. Click a defender to highlight exactly the exposed squares assigned to it. "+exposedDefenseSafetyNote(record)):inInventory?"No exposed-square capture rule is assigned here. ":"This finite inventory does not determine the target's exposure or capture safety. ")+" "+EXPOSED_CATEGORY_DEFINITIONS;return;
     }
     const target=model.target,occupant=model.targetOccupant,guardians=model.guardians,b=model.policy.bounds,details=model.guardianDetails();
     $("target").textContent=`Target ${coordinate(target)} · ${occupant?`${occupant.endsWith("W")?"White":"Black"} ${guardianPieceName(occupant.replace(/B$/,"W")).toLowerCase()}`:"empty"} · ${guardians.length} ${model.mode} guardian${guardians.length===1?"":"s"}.`;

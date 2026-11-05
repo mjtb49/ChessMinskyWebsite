@@ -10,7 +10,7 @@ const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json
 
 test("both audit formats declare the same complete current source and identity criteria",()=>{
   const expected=currentBlackComponentCriteriaMetadata();
-  assert.equal(expected.version,8);
+  assert.equal(expected.version,9);
   assert.deepEqual(expected.automatedAttackers,{version:1,registerQueens:"absent",queenDeployments:false,originalImmobileQueens:"preserved"});
   assert.deepEqual(expected.exposedEntrances,{version:1,requiredSequentialDefenders:5,transitions:"excluded",topStateCaps:"south-access-only",evaluation:"independent-original-geometry",
     preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true});
@@ -30,7 +30,7 @@ test("both audit formats declare the same complete current source and identity c
   assert.deepEqual(expected.blueEntrances.exemptPawnSquares,[{source:"state_blocks/black_input_gate.txt",localDestination:[35,78]}]);
   for(const report of [compileBlackDeviationAudit(templates,{},()=>{},{includeSource:()=>false}),
     compileWhiteQueenReleaseAudit(templates,{},()=>{},{includeSource:()=>false})]){
-    assert.equal(report.whitePolicyVersion,8,"Safe exposed captures have priority; unsafe squares forbid captures and both BLACK-input pawn targets are mandatory");
+    assert.equal(report.whitePolicyVersion,9,"Original exposed categories persist; actual safe captures use the current occupants of designated squares");
     assert.ok(hasCurrentBlackComponentCriteria(report.invariants));
     assert.deepEqual(report.invariants.blackInputCapture,{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"});
     for(const key of ["version","automatedAttackers","exposedEntrances","blueEntrances","componentEdges","interiors"])assert.deepEqual(report.invariants[key],expected[key]);
@@ -43,6 +43,7 @@ test("metadata omission, wrong original identity, missing pipe source or all-edg
     r=>r.version=5,
     r=>r.version=6,
     r=>r.version=7,
+    r=>r.version=8,
     r=>delete r.automatedAttackers,
     r=>r.automatedAttackers.registerQueens="present",
     r=>delete r.exposedEntrances,
@@ -65,6 +66,7 @@ test("metadata omission, wrong original identity, missing pipe source or all-edg
     r=>r.componentEdges.nonPawnEdges="top-and-bottom-only",
     r=>delete r.interiors,
     r=>r.interiors.partitionVersion=0,
+    r=>r.interiors.partitionVersion=2,
     r=>delete r.interiors.actualCrossing,
     r=>r.interiors.actualOccupancy="after-white-only",
     r=>r.interiors.criterion="actual-arrival-forbidden",

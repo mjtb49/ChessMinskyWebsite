@@ -14,7 +14,12 @@ transition components have no exposed squares.
 White must never capture a Black queen on an unsafe exposed square, including
 through any ordinary or special fallback. Original unsafe designations persist
 after later board changes. The [three defense categories](exposed-squares.md)
-compare safe sequential captures with available geometric defenders.
+compare safe sequential captures with available geometric defenders in the
+original position. Losing or moving a defender later does not create a failure.
+For other targets, test each actual capture's immediate and next-blocker safety;
+a hypothetical problem later in a chain does not forbid a safe first capture.
+Visit the original designated defender squares in order using their current
+White occupants, including replacements, before trying other safe capturers.
 
 | Component | Piece or square | Current rule |
 | --- | --- | --- |
@@ -39,7 +44,9 @@ The entrance target `(13,24)` is distinct from the stationary pawn `(23,12)`.
 Its exception overrides the defended-gate-bishop capture prohibition, not actor
 exclusions, ordinary move legality or the original immobility checks. King
 captures retain priority after exposed register captures. An original guardian keeps its role after movement;
-a replacement piece does not inherit it.
+a replacement piece does not inherit that ordinary guardian role. The separate
+exposed-square response above is square-based and may use a replacement White
+occupant if its actual capture is legal and safe.
 
 For exposed-square inspection in BLACK Input, `(39,42)` is unsafe, `(38,41)`
 defended, `(35,49)` vulnerable and `(31,43)` not exposed. The unsafe prohibition

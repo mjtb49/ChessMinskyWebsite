@@ -9,10 +9,35 @@ const sha=value=>createHash("sha256").update(value).digest("hex");
 const absent={$auditAbsent:true};
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 
+function exampleSignature(example,source){
+  const area=example.interiorAreaId??example.interiorScope?.areaId??example.arrangementId?.split("@").slice(1).join("@")??null;
+  const criticalFamily=example.arrangementId?.includes("critical-both-absent")||example.assumptions?.some(text=>typeof text==="string"&&text.includes("JZ critical pawns start absent"))?"both-absent":"present-or-other";
+  return JSON.stringify([source,area,example.status,example.kind,criticalFamily]);
+}
+
+function reportRepresentatives(report){
+  const representatives=new Map(),failures=new Set();
+  const visit=(value,source=null)=>{
+    if(Array.isArray(value)){value.forEach(item=>visit(item,source));return;}
+    if(!object(value))return;
+    source=value.source??source;
+    for(const[key,item]of Object.entries(value)){
+      if(key==="cases"&&Array.isArray(item))for(const example of item){
+        if(example.status==="failure"){failures.add(example);continue;}
+        const signature=exampleSignature(example,source),size=JSON.stringify(example).length,previous=representatives.get(signature);
+        if(!previous||size<previous.size)representatives.set(signature,{example,size});
+      }
+      visit(item,source);
+    }
+  };
+  visit(report);
+  return new Set([...failures,...[...representatives.values()].map(item=>item.example)]);
+}
+
 // Sampling changes only retained example inventories. Coverage, frequencies,
 // options, original identifiers, and every failure witness remain untouched.
-function sampleExamples(value,sampling,path="$",source=null){
-  if(Array.isArray(value))return value.map((item,index)=>sampleExamples(item,sampling,`${path}[${index}]`,source));
+function sampleExamples(value,sampling,path="$",source=null,globalSelection=null){
+  if(Array.isArray(value))return value.map((item,index)=>sampleExamples(item,sampling,`${path}[${index}]`,source,globalSelection));
   if(!object(value))return value;
   source=value.source??source;
   const result={};
@@ -20,18 +45,16 @@ function sampleExamples(value,sampling,path="$",source=null){
     if(key==="cases"&&Array.isArray(item)){
       const representatives=new Map(),kept=[];
       for(const example of item){
-        const area=example.interiorAreaId??example.interiorScope?.areaId??example.arrangementId?.split("@").slice(1).join("@")??null;
-        const criticalFamily=example.arrangementId?.includes("critical-both-absent")?"both-absent":"present-or-other";
-        const signature=JSON.stringify([area,example.status,example.kind,criticalFamily]);
+        const signature=exampleSignature(example,source);
         if(example.status==="failure"){kept.push(example);continue;}
         const size=JSON.stringify(example).length,previous=representatives.get(signature);
         if(!previous||size<previous.size)representatives.set(signature,{example,size});
       }
-      const selected=new Set([...kept,...[...representatives.values()].map(entry=>entry.example)]);
+      const selected=globalSelection??new Set([...kept,...[...representatives.values()].map(entry=>entry.example)]);
       kept.splice(0,kept.length,...item.filter(example=>selected.has(example)));
       sampling.push({path:`${path}.cases`,source,originalExamples:item.length,publishedExamples:kept.length,originalFailures:item.filter(x=>x.status==="failure").length,publishedFailures:kept.filter(x=>x.status==="failure").length});
-      result[key]=kept.map((entry,index)=>sampleExamples(entry,sampling,`${path}.cases[${index}]`,source));
-    }else result[key]=sampleExamples(item,sampling,`${path}.${key}`,source);
+      result[key]=kept.map((entry,index)=>sampleExamples(entry,sampling,`${path}.cases[${index}]`,source,globalSelection));
+    }else result[key]=sampleExamples(item,sampling,`${path}.${key}`,source,globalSelection);
   }
   return result;
 }
@@ -77,12 +100,16 @@ function shareRepeated(value){
   const scan=item=>{
     if(item&&typeof item==="object")for(const child of Object.values(item))scan(child);
     const key=JSON.stringify(item);
-    if(key.length>=48)counts.set(key,(counts.get(key)??0)+1);
+    if(key.length>=48||typeof item==="string"&&key.length>=20)counts.set(key,(counts.get(key)??0)+1);
   };scan(value);
   const indexes=new Map(),sharedData=[],arrayBases=new Map();
   const encode=item=>{
     const key=JSON.stringify(item);
-    if((counts.get(key)??0)>1){
+    const count=counts.get(key)??0;
+    // Short, frequently repeated source/area names also save space. For
+    // strings use the actual reference width, so two short occurrences do
+    // not become a larger dictionary entry plus two references.
+    if(count>1&&(key.length>=48||(count-1)*key.length>count*JSON.stringify({$auditRef:indexes.get(key)??sharedData.length}).length+1)){
       if(indexes.has(key))return {$auditRef:indexes.get(key)};
       const index=sharedData.length;indexes.set(key,index);sharedData.push(null);
       sharedData[index]=children(item);return {$auditRef:index};
@@ -114,12 +141,13 @@ function shareRepeated(value){
   return {report:encode(value),sharedData};
 }
 
-export function prepareAuditPublication(report,{rawText=JSON.stringify(report)+"\n",archivePath=null}={}){
+export function prepareAuditPublication(report,{rawText=JSON.stringify(report)+"\n",archivePath=null,samplingScope="case-array"}={}){
+  if(!["case-array","report"].includes(samplingScope))throw new Error(`Unknown case sampling scope: ${samplingScope}`);
   if(report.publication)throw new Error("Publication requires the full original report, not a previously compact publication");
   const serializedReport=JSON.parse(rawText);
   if(JSON.stringify(serializedReport)!==JSON.stringify(report))throw new Error("The archived raw JSON must describe the exact full report being published");
   report=serializedReport;
-  const sampling=[],sampled=sampleExamples(report,sampling);
+  const sampling=[],sampled=sampleExamples(report,sampling,"$",null,samplingScope==="report"?reportRepresentatives(report):null);
   const omittedPreviews=[];
   const prunePreviews=(value,path="$")=>{
     if(!value||typeof value!=="object")return;
@@ -134,17 +162,22 @@ export function prepareAuditPublication(report,{rawText=JSON.stringify(report)+"
     for(const[key,child]of Object.entries(value))prunePreviews(child,`${path}.${key}`);
   };prunePreviews(sampled);
   const rawRowHashes=(report.templates??[]).map(row=>({source:row.source,rawEvidenceHash:evidenceRowHash(row),publishedEvidenceHash:sha(stableAuditJSON(sampled.templates.find(item=>item.source===row.source)))}));
-  const {report:encoded,sharedData}=shareRepeated(recordTables(sampled));
+  // Provenance inventories repeat the same source and arrangement identifiers
+  // as the evidence. Share their encoding too, without sampling or dropping
+  // any inventory entry. Public header hashes remain directly readable.
+  const {report:{evidence:encoded,inventories:packedInventories},sharedData}=shareRepeated(recordTables({
+    evidence:sampled,inventories:{sampling,omittedPreviews,rawRowHashes},
+  }));
   const fullEvidenceSha256=sha(report.templates?canonicalAuditEvidenceJSON(report):JSON.stringify(report)+"\n");
-  return {...encoded,publication:{format:COMPACT_AUDIT_PUBLICATION_FORMAT,originalReportHash:sha(rawText),rawByteLength:Buffer.byteLength(rawText),fullEvidenceSha256,archivePath,description:"Compact review publication: every aggregate counter and phase/pocket inventory is exact; case examples are sampled by component, interior, status, kind and critical-pawn setup family. Every failure witness is retained. Example occurrences are original, not reweighted. Candidate previews without a published replay are archived rather than published. The content-addressed local archive holds the full unsampled report; raw hashes describe that archive, not these publication bytes.",publishedHashFormat:"sha256-stable-key-json/v1",sampling,omittedPreviews,rawRowHashes,publishedEvidenceHash:sha(stableAuditJSON(sampled)),sharedData}};
+  return {...encoded,publication:{format:COMPACT_AUDIT_PUBLICATION_FORMAT,originalReportHash:sha(rawText),rawByteLength:Buffer.byteLength(rawText),fullEvidenceSha256,archivePath,description:"Compact review publication: every aggregate counter and phase/pocket inventory is exact; case examples are sampled by component, interior, status, kind and critical-pawn setup family. Every failure witness is retained. Example occurrences are original, not reweighted. Candidate previews without a published replay are archived rather than published. The content-addressed local archive holds the full unsampled report; raw hashes describe that archive, not these publication bytes.",...(samplingScope==="report"?{samplingScope}:{}),publishedHashFormat:"sha256-stable-key-json/v1",packedInventories,publishedEvidenceHash:sha(stableAuditJSON(sampled)),sharedData}};
 }
 
-export async function publishAuditReport({report,output,archiveDirectory="audit-results",rawText,maxBytes=3*1024*1024}){
+export async function publishAuditReport({report,output,archiveDirectory="audit-results",rawText,maxBytes=3*1024*1024,samplingScope="case-array"}){
   rawText??=JSON.stringify(report)+"\n";
   const hash=sha(rawText),archivePath=join(archiveDirectory,`${basename(output,".json")}-${hash}.json`);
   await mkdir(archiveDirectory,{recursive:true});
   try{await writeFile(archivePath,rawText,{flag:"wx"});}catch(error){if(error.code!=="EEXIST")throw error;const saved=await readFile(archivePath);if(sha(saved)!==hash)throw new Error(`Archive digest mismatch: ${archivePath}`);}
-  const publication=prepareAuditPublication(report,{rawText,archivePath:archivePath.replaceAll("\\","/")});
+  const publication=prepareAuditPublication(report,{rawText,archivePath:archivePath.replaceAll("\\","/"),samplingScope});
   validateAuditPublication(publication);
   const text=JSON.stringify(publication)+"\n",bytes=Buffer.byteLength(text);
   if(bytes>maxBytes)throw new Error(`Compact audit ${output} is ${bytes} bytes; limit ${maxBytes}`);

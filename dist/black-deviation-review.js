@@ -11,11 +11,11 @@ import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,forEachVisible
 import {decodeAuditReport} from "./audit-report-view.js";
 import {analyzeExposedSquares} from "./exposed-squares.js";
 import {exposedViewTemplate,analyzeExposedView,paintExposedSquares,exposedSquareNote,exposedSquareLabel} from "./exposed-square-view.js";
-import {isRegisterQueenAudit,registerQueenHasNoInterior,registerQueenScopeNote,registerQueenSummary,registerQueenDiagnostic,registerQueenEvidenceNote} from "./register-queen-audit-view.js";
+import {isRegisterQueenAudit,registerQueenHasNoInterior,registerQueenScopeNote,registerQueenSummary,registerQueenDiagnostic,registerQueenEvidenceNote,registerQueenLimitReason,registerQueenCertificateNote,registerQueenRelevanceNote} from "./register-queen-audit-view.js";
 export {releaseSafetyObstacle};
 
 export const DEVIATION_AUDIT_FORMAT="minsky-black-deviation-audit/v3";
-const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json",register:"./data/register-queen-audit.json"};
+const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json",register:"./data/register-queen-audit.json","register-locality":"./data/register-queen-locality-audit.json"};
 // These counts describe the separately published followup to this exact
 // baseline, not every report sharing its schema or invariant version.
 const releaseFollowupBaseline="c89197e9ad3dda1f6124eaa7c76313939d93883c792ce3f6a76677fa6a3cbfad";
@@ -27,11 +27,13 @@ function releaseEvidenceNote(report) {
     :"Saved release evidence applies to its recorded collection runtime. Matching schema and criterion versions do not establish that it tests the latest White policy. ";
 }
 const historicalPolicy=report=>!isRegisterQueenAudit(report)&&Boolean(report?.format==="minsky-black-deviation-audit/v2"||!hasLocalAuditAttackerModel(report?.attackerModel)
-  ||Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<8
+  ||Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<9
   ||report?.invariants?.originalBlackImmobility&&!hasCurrentBlackComponentCriteria(report.invariants));
-const historicalPolicyNote=report=>report.whitePolicyVersion===7&&hasLocalAuditAttackerModel(report.attackerModel)&&report.invariants?.version===8
+const historicalPolicyNote=report=>report.whitePolicyVersion===7&&report.invariants?.version>=8&&hasLocalAuditAttackerModel(report.attackerModel)
   ?"Historical evidence under White policy v7. This report already used the local-only attacker model, with register queens absent. It predates White policy v8: unsafe exposed squares now forbid Black-queen captures, and the mandatory BLACK-input pawn responses have been corrected. These saved counts are earlier-policy evidence, not a collection under the new policy. Retained witnesses replay the recorded moves; the current exposure overlay does not rewrite them."
-  :`Historical evidence under ${Number.isInteger(report.whitePolicyVersion)?`White policy v${report.whitePolicyVersion}`:"earlier recorded invariant criteria"}. Earlier reports included register queens and exterior queen deployments; the current automated local model omits them and separately checks exposed-square defenses. The sandbox still permits manual register-queen experiments. These saved results do not verify all current rules for initially immobile Black actors, defended gate bishops, the HALT king and rook shuttles, and geometry, including the Crossing rook/Bishop Lock bishop and pipe-pawn blue exemptions, the BLACK-input pawn identity/square-specific blue exemptions, pawn top/bottom-only boundaries, and turn-aware interior confinement: every legal Black target in another original interior is forbidden when Black is next to move, while actual crossing and occupancy are checked after every ply. Earlier v6 interior evidence used the stricter off-turn target check and is historical. Evidence with partition version 1 retains its older pocket boundaries; current partition version 2 includes the further BLACK-input split, the two-sided Exit cut and the complete right clock chamber. Retained witnesses remain available; this archive has not been rerun.`;
+  :report.invariants?.version>=8&&hasLocalAuditAttackerModel(report.attackerModel)
+  ?`Historical local-only evidence under White policy v${report.whitePolicyVersion??"unknown"}, invariant criteria ${report.invariants?.version??"unknown"} and interior partition ${report.invariants?.interiors?.partitionVersion??"unknown"}. Register queens were absent from this search. Current policy v9 treats later defender depletion as information, checks the safety of actual available captures, and preserves original unsafe targets. The current JZ partition separates the former dual-gate interior into a left band (x <= 36), center (37 <= x <= 65) and right band (x >= 66). Saved counts, witnesses and their pocket boundaries remain evidence under the recorded rules; they have not been silently recomputed. Current geometry overlays do not rewrite historical evidence.`
+  :`Historical evidence under ${Number.isInteger(report.whitePolicyVersion)?`White policy v${report.whitePolicyVersion}`:"earlier recorded invariant criteria"}. Earlier reports included register queens and exterior queen deployments; the current automated local model omits them and separately checks exposed-square defenses. The sandbox still permits manual register-queen experiments. These saved results do not verify all current rules for initially immobile Black actors, defended gate bishops, the HALT king and rook shuttles, and geometry, including the Crossing rook/Bishop Lock bishop and pipe-pawn blue exemptions, the BLACK-input pawn identity/square-specific blue exemptions, pawn top/bottom-only boundaries, and turn-aware interior confinement: every legal Black target in another original interior is forbidden when Black is next to move, while actual crossing and occupancy are checked after every ply. Earlier v6 interior evidence used the stricter off-turn target check and is historical. Evidence with partition version 1 retains its older pocket boundaries; current partition version 3 includes the further BLACK-input split, the two-sided Exit cut and the complete right clock chamber, plus the three JZ bands. Retained witnesses remain available; this archive has not been rerun.`;
 const square=point=>Array.isArray(point) && point.length===2 && point.every(Number.isSafeInteger);
 const key=point=>point.join(",");
 const point=value=>typeof value==="string"?value.split(",").map(Number):value;
@@ -71,7 +73,7 @@ export function deviationStatusLabel(status,contextExpected=false) {
 
 const expectedContextEntry=entry=>entry?.item.status==="context-required"&&(entry.item.contextExpected??entry.template.contextExpected)===true;
 const authoredChoiceEntry=entry=>entry?.item.kind==="authored-white-choice-required";
-const entryStatusLabel=entry=>authoredChoiceEntry(entry)?"WHITE input choice required":deviationStatusLabel(entry.item.status,expectedContextEntry(entry));
+const entryStatusLabel=entry=>entry.registerQueenAudit&&registerQueenCertificateNote(entry.template,entry.item)?"Criteria discharged by structure":authoredChoiceEntry(entry)?"WHITE input choice required":deviationStatusLabel(entry.item.status,expectedContextEntry(entry));
 const regionLayers=new WeakMap();
 const displayRegions=new WeakMap();
 const registerDisplayRegions=new WeakMap();
@@ -143,7 +145,7 @@ export function deviationOutcomeCount(template,status) {
 
 const filterStatusLabels={failure:"Counterexamples","entrance-failure":"Exposed-entrance failures (components)",defended:"Recorded capture responses",endpoint:"First non-state queen moved",
   deferred:"Deferred until state-queen arrival",contained:"Contained",continued:"Continuation explored",inconclusive:"Inconclusive",
-  "context-required":"Context required / expected exclusions","bounded-no-counterexample":"Bounded passes",bounded:"Bounded register-queen graph",
+  "context-required":"Context required / expected exclusions","bounded-no-counterexample":"Bounded passes",bounded:"Bounded results / criterion certificates",
   "choice-required":"WHITE input choice required","unsupported-policy":"Unsupported White continuation"};
 export function deviationFilterOptions(report,entries,filters={}, {pageMode=false}={}) {
   report=decodeAuditReport(report);
@@ -492,6 +494,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         replay.moves.length?"Starting local arrangement and supplied exterior attackers.":authoredChoiceEntry(selected)
           ?"This saved position awaits your WHITE-input choice. Neither option has been played.":expectedContextEntry(selected)
           ?"No standalone release sequence is expected here: the state queen has no main-line stop in this component."
+          :selected.registerQueenAudit&&registerQueenCertificateNote(selected.template,selected.item)?"No moves were enumerated. Inspect the original-position criterion certificate; this is not an exhausted attack graph."
           :"No move sequence was retained. Inspect the finding and its coverage limits.");
       if(pendingReply && step===replay.moves.length)$("deviation-step").textContent+=" Untested reply preview: this move is legal in the saved position, but its White continuation has not been evaluated.";
       if(authoredChoiceEntry(selected)&&replay.moves.length&&step===replay.moves.length)$("deviation-step").textContent+=" The next White move awaits your continue-or-repeat choice.";
@@ -545,17 +548,22 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     $("deviation-title").textContent=authoredChoice?"WHITE input: choose continue or repeat":contextExpected?"Expected exclusion: no main-line state-queen stop":words(item.kind??item.id??"Review record");
     $("deviation-source").textContent=`${componentLabel(template.source)} · ${item.arrangementId??"component context"} · ${selected.structuralSummary?"Read-only structural summary":selected.componentSummary?"Read-only component summary":`Record ${item.id??selected.key}`}`;
     $("deviation-result").textContent=entryStatusLabel(selected);$("deviation-result").dataset.status=authoredChoice?"choice-required":contextExpected?"context-expected":item.status??"";
-    $("deviation-reason").textContent=item.reason??(selected.registerQueenAudit?(item.analysis?.reason??item.analysis?.violations?.map(violation=>violation.reason).filter(Boolean).join(" ")??"The recorded status and limits apply to this finite register-queen audit."):"No finding text was supplied.");
+    $("deviation-reason").textContent=(selected.registerQueenAudit?registerQueenCertificateNote(template,item)??registerQueenLimitReason(item):null)??item.reason??(selected.registerQueenAudit?(item.analysis?.reason??item.analysis?.violations?.map(violation=>violation.reason).filter(Boolean).join(" ")??"The recorded status and limits apply to this finite register-queen audit."):"No finding text was supplied.");
     const entrance=template.entranceExposure;
     $("deviation-entrance-result").hidden=!entrance;$("deviation-entrance-failures").replaceChildren();
     if(entrance){
       $("deviation-result").textContent="Local: "+entryStatusLabel(selected);
-      $("deviation-entrance-result").textContent=entrance.applicable===false?"Exposed-entrance criterion: not applicable to this component.":
-        `Exposed-entrance criterion: ${entrance.status==="failure"?"FAILED":"passed"}. ${entrance.defended} of ${entrance.total} entrances satisfy the requirement. Overall component result: ${template.overallStatus??template.status}. This structural check is separate from the local continuation above.`;
+      $("deviation-entrance-result").textContent=entrance.applicable===false?"Original entrance check: not applicable to this component.":
+        `Original entrance check: ${entrance.status==="failure"?"FAILED":"passed"}. ${entrance.defended} of ${entrance.total} entrances satisfy the original five-safe-defender requirement. Overall component result: ${template.overallStatus??template.status}. This structural check is separate from the local continuation above. It examines the original geometry, so no move history is required. Later defender depletion does not create a new entrance failure.`;
       $("deviation-entrance-result").classList[entrance.status==="failure"?"add":"remove"]("deviation-error");
-      fillList($("deviation-entrance-failures"),(entrance.failures??[]).map(failure=>`(${failure.square}): ${failure.reason}; ${failure.defenderCount??0} defenders.`+
+      fillList($("deviation-entrance-failures"),(entrance.failures??[]).map(failure=>`Original square (${failure.square}): `+
+        (failure.exposed===false||failure.reason==="entrance-not-exposed"?"not exposed in the original geometry; no qualifying outside approach with White control was recorded. No exposed defender chain is assigned. ":
+          failure.reason==="fewer-than-five-sequential-defenders"?"exposed, but the original position has fewer than five safe successive defenders. ":
+          failure.reason==="no-five-safe-defender-chain"?"exposed, but no safe original five-defender chain was found. ":`${words(failure.reason)}. `)+
+        `${failure.defenderCount??0} defenders in the original safe sequence.`+
         (failure.classification==="unsafe"?` Unsafe: White must never capture a Black queen here; the ${failure.geometricDefenderCount??0} geometric defenders do not supply a safe sequence.`:
-          failure.classification==="vulnerable"?" Vulnerable: fewer than five defenders; available captures are safe.":"")));
+          failure.classification==="vulnerable"?" Vulnerable: fewer than five original defenders; available captures are safe.":"")+
+        (failure.defenders?.length?` Original defender order: ${failure.defenders.map((defender,index)=>`${index+1}. ${({pawnsW:"White pawn",queensW:"White queen",rooksW:"White rook",bishopsW:"White bishop",knightsW:"White knight",kingsW:"White king"})[defender.piece]??defender.piece} (${defender.from})`).join("; ")}.`:"")+" These are original-position facts, not played moves."));
     }
     $("deviation-authored-choice").hidden=!authoredChoice;
     fillList($("deviation-authored-choices"),authoredChoice?(item.choices??item.analysis?.choices??[]).map(move=>{
@@ -627,7 +635,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     if(item.interiorScope)$("deviation-regions-note").textContent+=` Analysis scope: ${item.interiorScope.label??item.interiorScope.id}. Black actors assigned to other interiors cannot initiate moves in this projection; White still acts on the full board and may capture or alter those pieces. An abstract Black pass represents a move elsewhere. ${hasLocalAuditAttackerModel(item.attackerModel??template.attackerModel??report.attackerModel)?"Register queens and deployments are absent; original trapped construction queens and unassigned local actors keep their obligations.":"Register queens and unassigned Black actors remain active in this historical model."} The colored partition is a tested separation condition; separate projections do not certify arbitrary interleavings of White wall changes across interiors.`;
     const notes=template.context?.notes;
     const assumptions=[...evidenceRefreshNotes(report,template.source),...(item.assumptions??[]),...(Array.isArray(notes)?notes:notes?[notes]:[])];
-    if(selected.registerQueenAudit)assumptions.push(registerQueenScopeNote,"Several criteria may fail in the same position. Failure-kind occurrences can overlap; do not add them as extra failed branches. Pending positions and already enumerated untested replies are also different counts.",...Object.entries(template.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`));
+    if(selected.registerQueenAudit)assumptions.push(registerQueenScopeNote,registerQueenRelevanceNote(report,template),"Several criteria may fail in the same position. Failure-kind occurrences can overlap; do not add them as extra failed branches. Pending positions and already enumerated untested replies are also different counts.",...Object.entries(template.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`));
     if(historicalPolicy(report))assumptions.unshift(historicalPolicyNote(report));
     if(item.contextId) {
       const joined=template.contexts?.find(context=>context.id===item.contextId);
@@ -650,7 +658,10 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     fillList($("deviation-assumptions"),assumptions.length?assumptions:["No additional record-specific assumptions were supplied; the review's global scope still applies."]);
     const {arrangementCoverage=template.arrangementCoverage,...coverage}=template.coverage??{};
     const selectedCoverage=arrangementCoverage?.find(record=>record.id===item.arrangementId||record.arrangementId===item.arrangementId);
-    fillDefinitions($("deviation-coverage"),{[selected.registerQueenAudit?"registerQueenComponentResult":"localComponentResult"]:deviationStatusLabel(template.status,template.contextExpected===true),...coverage,
+    fillDefinitions($("deviation-coverage"),{[selected.registerQueenAudit?"registerQueenComponentResult":"localComponentResult"]:selected.registerQueenAudit&&registerQueenCertificateNote(template,item)?"Criteria discharged by structure":deviationStatusLabel(template.status,template.contextExpected===true),...coverage,
+      ...(selected.registerQueenAudit&&template.analysisMethod?{analysisMethod:template.analysisMethod,graphExhausted:template.graphExhausted,
+        ...(template.focusedSearchComplete!==undefined?{focusedSearchComplete:template.focusedSearchComplete,globalSearchComplete:template.searchComplete}:{}),
+        ...(template.relevance?{relevanceScope:registerQueenRelevanceNote(report,template)}:{})}:{}),
       ...(selected.registerQueenAudit?{originalActorInventory:template.rootActors,outcomeKindCounts:template.kindCounts,
         ...(Array.isArray(template.violationInventory)?{failedActorInventory:template.violationInventory.length?template.violationInventory.map(record=>
           `${words(record.kind)}: ${record.piece?`Black ${String(record.piece).replace(/sB$/,"")}`:"actor"}${record.origin?` at recorded origin (${record.origin})`:"; origin not recorded"}, ${record.occurrences.toLocaleString()} violation occurrences`).join("; "):"No actor-specific criterion violations were recorded.",
@@ -760,7 +771,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const next=decodeAuditReport(await fetchReport(url,{signal:reportRequest.signal}));if(ticket!==loadId)return;
       const nextEntries=deviationEntries(next);report=next;entries=nextEntries;savedEntries=nextEntries;
       $("deviation-local-model-note").hidden=isRegisterQueenAudit(report);$("deviation-local-rules-note").hidden=isRegisterQueenAudit(report);
-      $("deviation-register-note").hidden=!isRegisterQueenAudit(report);$("deviation-register-note").textContent=isRegisterQueenAudit(report)?registerQueenEvidenceNote(report)+registerQueenScopeNote:"";
+      $("deviation-register-note").hidden=!isRegisterQueenAudit(report);$("deviation-register-note").textContent=isRegisterQueenAudit(report)?registerQueenEvidenceNote(report)+registerQueenRelevanceNote(report)+registerQueenScopeNote:"";
       $("deviation-policy-note").hidden=!historicalPolicy(report);
       $("deviation-policy-note").textContent=historicalPolicy(report)?historicalPolicyNote(report):"";
       const releaseNote=releaseEvidenceNote(report);

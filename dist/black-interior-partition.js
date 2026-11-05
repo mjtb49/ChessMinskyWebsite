@@ -4,7 +4,7 @@ import {authoredGateBishopGroups} from "./white-strategy.js";
 import {finiteMoves} from "./finite-review-board.js";
 import {trackBlackComponentActors} from "./black-component-boundary.js";
 
-export const BLACK_INTERIOR_PARTITION_VERSION=2;
+export const BLACK_INTERIOR_PARTITION_VERSION=3;
 const key=p=>p.join(","),point=s=>s.split(",").map(Number);
 const diagonal=[[1,1],[1,-1],[-1,1],[-1,-1]],around=[...diagonal,[1,0],[-1,0],[0,1],[0,-1]];
 const compare=(a,b)=>a[1]-b[1]||a[0]-b[0];
@@ -107,6 +107,21 @@ export function buildInteriorAreas(template,interior){
     areas.sort((a,b)=>a.index-b.index);
   }
   const partition=areas.map(({squares,seed,...area})=>({...area,runs:runsOf([...squares].filter(at=>interior.has(at)))}));
+  if(template.source==="state_blocks/jz.txt"){
+    // The author separates the JA/JB side chambers from the central dual gate.
+    // Both gate bishops stay in the center; neither side chamber acquires a
+    // duplicate bishop identity. Other IDs and their geometry remain intact.
+    const parent=partition.find(area=>area.id==="interior-5");
+    const band=(id,index,label,xBand,gateBishopGroups)=>({...parent,id,index,label,gateBishopGroups,parentInteriorId:parent.id,xBand,
+      runs:parent.runs.flatMap(([y,x1,x2])=>{
+        const first=Math.max(x1,xBand[0]??-Infinity),last=Math.min(x2,xBand[1]??Infinity);
+        return first<=last?[[y,first,last]]:[];
+      })});
+    const center=band(parent.id,parent.index,"Center of former Interior 5 (36 < x < 66)",[37,65],parent.gateBishopGroups);
+    return [...partition.map(area=>area===parent?center:area),
+      band("interior-7",6,"Left of former Interior 5 (x <= 36)",[null,36],[]),
+      band("interior-8",7,"Right of former Interior 5 (x >= 66)",[66,null],[])];
+  }
   if(template.source!=="state_blocks/black_input_gate.txt")return partition;
   // Keep existing IDs/colors and nearest-wall ownership tie order. The author
   // separates this gate's lower chamber from its upper chamber at y=67/68.
@@ -138,8 +153,18 @@ export function compileBlackInteriorPartition({boundary,regions,parts=null}={}){
     let assigned=wallOwnerMaps.get(part.regions);
     if(assigned){wallOwnership.set(part,assigned);continue;}
     const local=part.regions.bounds,queue=[];assigned=new Map();
-    const partAreas=part.regions.interiorAreas??[];
-    for(const area of partAreas)for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++){
+    const partAreas=part.regions.interiorAreas??[],parents=new Map();
+    for(const area of partAreas){
+      const id=area.parentInteriorId??area.id,parent=parents.get(id)??{id,index:area.index,squares:new Set()};
+      parent.index=Math.min(parent.index,area.index);
+      for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++)parent.squares.add(`${x},${y}`);
+      parents.set(id,parent);
+    }
+    // Preserve the pre-split nearest-gate assignment, including deterministic
+    // ties. Only walls formerly owned by a subdivided parent inherit its band.
+    const ownershipAreas=partAreas.some(area=>area.parentInteriorId)?
+      [...parents.values()].map(area=>({...area,runs:runsOf(area.squares)})):partAreas;
+    for(const area of ownershipAreas)for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++){
       const at=`${x},${y}`;assigned.set(at,area.id);queue.push(at);
     }
     for(let cursor=0;cursor<queue.length;cursor++){
@@ -159,7 +184,10 @@ export function compileBlackInteriorPartition({boundary,regions,parts=null}={}){
       return (part.source??part.regions.source)===actor.owner?.source&&actor.origin[0]>=b.minX+o[0]&&actor.origin[0]<=b.maxX+o[0]
         &&actor.origin[1]>=b.minY+o[1]&&actor.origin[1]<=b.maxY+o[1];
     });
-    const wallLocal=part?wallOwnership.get(part).get(key(actor.origin.map((n,i)=>n-(part.offset??[0,0])[i]))):null;
+    const localOrigin=part?actor.origin.map((n,i)=>n-(part.offset??[0,0])[i]):null;
+    let wallLocal=part?wallOwnership.get(part).get(key(localOrigin)):null;
+    if(wallLocal){const band=part.regions.interiorAreas.find(area=>area.parentInteriorId===wallLocal
+      &&localOrigin[0]>=(area.xBand[0]??-Infinity)&&localOrigin[0]<=(area.xBand[1]??Infinity));if(band)wallLocal=band.id;}
     const wall=wallLocal?`${part.source??part.regions.source}@${(part.offset??[0,0]).join(",")}/${wallLocal}`:null;
     const authored=part?.source==="state_blocks/gate_bottom_to_top.txt"?areas.find(area=>area.source===part.source&&key(area.offset)===key(part.offset??[0,0])
       &&area.localId===(actor.origin[1]-(part.offset??[0,0])[1]<=21?"interior-1":"interior-2"))?.id:null;

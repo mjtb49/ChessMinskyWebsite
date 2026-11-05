@@ -551,7 +551,7 @@ function unsafeRegisterCapture(board,move,options){
   if(!move?.piece?.endsWith("W")||!move.to||board.get(key(move.to))!=="queensB")return null;
   const index=templateIndex(options.template);
   const policy=options.policy??(index.exposurePolicy??=compileWhiteCapturePolicy(options.template));
-  return whiteRegisterQueenCaptureViolation(board,move,policy,{history:options.history??[]});
+  return whiteRegisterQueenCaptureViolation(board,move,policy,{history:options.history??[],remainingQueenBudget:options.remainingQueenBudget??null});
 }
 
 // Some authored threats (notably BLACK's square 9) deliberately offer the

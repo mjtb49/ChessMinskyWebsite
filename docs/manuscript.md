@@ -64,7 +64,7 @@ next, including Black-to-move setups, before move filtering. Register
 queens are absent from ordinary automated projected analyses. The structural
 check requires five successive defenders of each exposed entrance, with south-
 edge access only for top state caps; see [exposed squares](exposed-squares.md).
-Five safe successive same-target defenders designate a green **defended**
+Five safe successive same-target defenders in the original geometry designate a green **defended**
 square. Fewer geometric defenders, all safely usable in sequence, designate a
 red **vulnerable** square. An immobility check that shortens the available
 geometric sequence without a full safe alternative designates a purple
@@ -72,7 +72,13 @@ geometric sequence without a full safe alternative designates a purple
 White must never capture a Black queen on an unsafe square, and an original
 unsafe designation persists after later board changes. The safety check
 includes a local pawn reply that could vacate a blocking square and free an
-original immobile bishop or rook. BLACK Input's `(39,42)`, `(38,41)`, `(35,49)`
+original immobile bishop or rook. Later defender depletion is informative: four
+remaining defenders do not change the original designation or create a new
+entrance failure. Actual White captures must pass immediate and next-blocker
+safety; an unsafe hypothetical later chain does not forbid a safe first capture.
+The exposed response tries current White occupants of the original designated
+defender squares in order, including replacements, then other safe capturers.
+BLACK Input's `(39,42)`, `(38,41)`, `(35,49)`
 and `(31,43)` are respectively unsafe, defended, vulnerable and not exposed.
 The [separate register-queen audit](register-queen-audit.md) combines outside
 attacks and newly enabled pawns while originally mobile interior actors stay
@@ -86,6 +92,11 @@ failure criteria.
 An explicit abstract Black pass
 represents a move elsewhere and still requires White's programmed response.
 These rules govern current tests.
+JZ's former Interior 5 is split into a center band `37 <= x <= 65` retaining
+both dual-gate bishops and ID 5, a left band `x <= 36` with ID 7, and a right
+band `x >= 66` with ID 8. Other area IDs remain unchanged. This author correction
+is recorded by partition version 3; the same dynamic confinement test still
+has to validate it.
 JZ tests use both critical pawns present or both absent. The absent-pawn
 configurations are explicit conditional setups, not asserted manuscript move
 histories.

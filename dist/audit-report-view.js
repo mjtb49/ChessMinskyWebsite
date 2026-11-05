@@ -10,9 +10,14 @@ const owns=(value,key)=>Object.hasOwn(value,key);
 // model or exposed-entrance obligation was collected by that old report.
 export function hasRecordedBlackComponentCriteria(rules){
   if(hasCurrentBlackComponentCriteria(rules))return true;
-  if(![6,7].includes(rules?.version))return false;
+  if(![6,7,8].includes(rules?.version))return false;
   const current=currentBlackComponentCriteriaMetadata(),interior=rules.interiors;
   if(interior?.ownership!=="original-actor"||interior.registerQueens!=="exempt")return false;
+  if(rules.version===8){
+    if(interior.partitionVersion!==2)return false;
+    return hasCurrentBlackComponentCriteria({...rules,version:current.version,
+      interiors:{...interior,partitionVersion:current.interiors.partitionVersion}});
+  }
   if(rules.version===6){
     if(interior.partitionVersion!==1||interior.criterion!=="any-legal-target-in-another-original-interior-forbidden")return false;
   }else if(![1,2].includes(interior.partitionVersion)||interior.criterion!==current.interiors.criterion
@@ -115,10 +120,20 @@ export function decodeAuditReport(report) {
     }else result=Object.fromEntries(Object.entries(value).map(([key,item])=>[key,decode(item)]));
     return result;
   }
-  const result=Object.fromEntries(Object.entries(report).map(([key,value])=>[key,key==="publication"?value:decode(value)]));
+  let metadata=publication;
+  if(owns(publication,"packedInventories")){
+    const inventories=decode(publication.packedInventories),names=["sampling","omittedPreviews","rawRowHashes"];
+    if(!inventories||typeof inventories!=="object"||Array.isArray(inventories)
+      ||Object.keys(inventories).length!==names.length||names.some(name=>!owns(inventories,name)||owns(publication,name)))
+      fail("packed publication inventories are inconsistent.");
+    const {packedInventories:_packed,...header}=publication;
+    metadata={...header,...inventories};
+  }
+  const result=Object.fromEntries(Object.entries(report).map(([key,value])=>[key,key==="publication"?metadata:decode(value)]));
   // A marker may live in an interned table default while decoding, but it must
   // never escape into replay geometry, counters or ordinary report fields.
   const pending=Object.entries(result).filter(([key])=>key!=="publication").map(([,value])=>value),seen=new WeakSet();
+  if(metadata!==publication)pending.push(metadata.sampling,metadata.omittedPreviews,metadata.rawRowHashes);
   while(pending.length){const value=pending.pop();if(value===absent)fail("missing-field marker appears outside a record table.");
     if(value&&typeof value==="object"&&!seen.has(value)){seen.add(value);for(const child of Object.values(value))pending.push(child);}}
   decodedReports.set(report,result);decodedReports.set(result,result);return result;

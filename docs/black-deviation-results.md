@@ -2,9 +2,11 @@
 
 Current local-piece standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
+Recorded metadata: criteria version 9, White policy 9, interior partition version 3.
+
 The separate [historical standard followups](black-deviation-followups.md) preserve earlier queen-inclusive non-pipe investigations, including HALT failures after the queen-release endpoint. Their attacker model and policies differ from this local-only collection; they do not replace the current counts below.
 
-The [current local-only JZ followup](black-deviation-local-followup.md) records three eightfold-state-budget attempts on the remaining dual-gate pocket, together with the exact inventory of all 16 unresolved baseline configurations.
+The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns, 286,534 abstract passes and 0 local failures. It retains 44,488 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. The older three unsplit-pocket attempts remain explicitly historical.
 
 This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.
 
@@ -14,23 +16,25 @@ The declared checks cover original immobility and identities, authored capture/H
 
 | Measure | Recorded count |
 | --- | ---: |
-| Tested components / arrangements | 52 / 532 |
-| Black-turn probes (piece moves and abstract passes) | 401,899 |
-| Abstract Black passes | 42,150 |
-| Original arrangements / interior projections | 148 / 485 |
-| Initial local-move probes | 4,588 |
-| Continuation probes | 397,311 |
-| White replies / authored quiet replies | 68,118 / 5 |
+| Tested components / arrangements | 52 / 564 |
+| Black-turn probes (piece moves and abstract passes) | 357,059 |
+| Abstract Black passes | 42,246 |
+| Original arrangements / interior projections | 148 / 517 |
+| Initial local-move probes | 4,620 |
+| Continuation probes | 352,439 |
+| White replies / authored quiet replies | 57,092 / 5 |
 | Failures including invalid setups | 0 |
 | Invalid setups (not Black probes) | 0 |
-| Pawn moves / pawn captures | 35,674 / 9,600 |
-| Expanded / merged states | 42,150 / 299,082 |
-| Maximum explored Black turns | 27 |
-| Pending / omitted frontier states | 61,166 / 0 |
+| Pawn moves / pawn captures | 23,944 / 206 |
+| Expanded / merged states | 42,246 / 283,294 |
+| Maximum explored Black turns | 24 |
+| Pending / omitted frontier states | 32,050 / 0 |
 | Components without complete search | 1 |
 | Retained representative records | 208 |
 
 Component statuses: bounded-no-counterexample: 38; context-required: 13; inconclusive: 1. Single-piece exclusions are not tested components. Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.
+
+JZ has 16 unresolved projected configurations from 16 original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. These results do not establish arbitrary cross-band interleavings.
 
 Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and their deployments are absent; original trapped construction queens and unassigned local actors keep their obligations. The results do not certify arbitrary interleavings of White wall changes between interiors.
 
@@ -40,16 +44,16 @@ Each probe has exactly one outcome below. The renderer verifies each component's
 
 | Outcome | Tests | Meaning |
 | --- | ---: | --- |
-| `abstract-black-pass` | 42,141 | Black spends a turn elsewhere; local occupancy is unchanged and White still responds. |
+| `abstract-black-pass` | 42,237 | Black spends a turn elsewhere; local occupancy is unchanged and White still responds. |
 | `black-king-captured` | 33 | White captured Black's king. |
-| `existing-gate-guard-push` | 12,409 | An originally available guard push defers the changed-gate obligation. |
+| `existing-gate-guard-push` | 10,379 | An originally available guard push defers the changed-gate obligation. |
 | `gate-guard-pawn-push` | 808 | The designated guard push defers the state-queen obligation. |
 | `halt-winning-continuation` | 5 | The HALT state queen played its authored quiet threat. |
-| `local-piece-recaptured` | 68,080 | White captured the moved local Black piece. |
-| `pawn-blocked` | 10,745 | The pawn is blocked; another attacker may still unlock it. |
+| `local-piece-recaptured` | 57,054 | White captured the moved local Black piece. |
+| `pawn-blocked` | 10,181 | The pawn is blocked; another attacker may still unlock it. |
 | `pawn-continues` | 340 | The surviving pawn remains under investigation. |
-| `quiet-local-move` | 267,338 | Local Black motion continues without an immediate White capture. |
-| **Total** | **401,899** | All recorded probes, including those without retained examples. |
+| `quiet-local-move` | 236,022 | Local Black motion continues without an immediate White capture. |
+| **Total** | **357,059** | All recorded probes, including those without retained examples. |
 
 ## Component results
 
@@ -97,7 +101,7 @@ Each probe has exactly one outcome below. The renderer verifies each component's
 | misc/wall_horizontal | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
 | misc/wall_vertical | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
 | state_blocks/black_input_gate | bounded-no-counterexample | failure | failure | 56 | 11,711 | 0 | 0 | 0 | Yes |
-| state_blocks/jz | inconclusive | failure | failure | 96 | 286,534 | 0 | 61,166 | 0 | No |
+| state_blocks/jz | inconclusive | failure | failure | 128 | 241,694 | 0 | 32,050 | 0 | No |
 | state_blocks/gate_bottom_to_top | bounded-no-counterexample | failure | failure | 6 | 1,790 | 0 | 0 | 0 | Yes |
 | misc/pipe_l_leak | bounded-no-counterexample | failure | failure | 1 | 3 | 0 | 0 | 0 | Yes |
 | misc/pipe_l_no_leak | bounded-no-counterexample | failure | failure | 1 | 1 | 0 | 0 | 0 | Yes |

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {prepareAuditPublication,stableAuditJSON} from "../tools/compact-audit-publication.js";
 import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {validateAuditPublication} from "../tools/audit-evidence-refresh.js";
 
 const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function exceptCases(value){
@@ -32,7 +33,7 @@ test("compact publication preserves every counter, source, pocket and unresolved
     assert.deepEqual(row.cases.filter(item=>item.status==="failure"),full.cases.filter(item=>item.status==="failure"));
     for(const item of row.cases)assert.deepEqual(item,full.cases.find(before=>before.id===item.id),"Occurrences, witnesses and analysis remain actual retained evidence");
   }
-  for(const sample of publication.publication.sampling)assert.equal(sample.originalFailures,sample.publishedFailures);
+  for(const sample of decoded.publication.sampling)assert.equal(sample.originalFailures,sample.publishedFailures);
 });
 test("compact evidence hashes distinguish sampled publication from its immutable full report",()=>{
   const original=fixture(),text=JSON.stringify(original)+"\n",publication=prepareAuditPublication(original,{rawText:text,archivePath:"audit-results/test.json"}),decoded=decodeAuditReport(publication);
@@ -41,7 +42,7 @@ test("compact evidence hashes distinguish sampled publication from its immutable
   assert.equal(publication.publication.publishedHashFormat,"sha256-stable-key-json/v1");
   const {publication:_metadata,...sampled}=decoded;
   assert.equal(publication.publication.publishedEvidenceHash,createHash("sha256").update(stableAuditJSON(sampled)).digest("hex"));
-  for(const record of publication.publication.rawRowHashes){
+  for(const record of decoded.publication.rawRowHashes){
     assert.equal(record.rawEvidenceHash,hash(original.templates.find(row=>row.source===record.source)));
     assert.equal(record.publishedEvidenceHash,createHash("sha256").update(stableAuditJSON(decoded.templates.find(row=>row.source===record.source))).digest("hex"));
     assert.notEqual(record.rawEvidenceHash,record.publishedEvidenceHash);
@@ -53,7 +54,7 @@ test("only explicitly recorded previews unused by every published case may be om
   row.arrangements.push({id:"unused-preview",interiorAreaId:"gate.txt/area-3",candidateWhiteSequence:[{from:[1,1],to:[2,2]}],candidateWhitePlan:{ok:true}});
   row.arrangements[0].candidateWhiteSequence=[{from:[2,2],to:[3,3]}];
   for(const item of row.cases.filter(item=>item.interiorAreaId==="gate.txt/area-1"))item.arrangementId=row.arrangements[0].id;
-  const publication=prepareAuditPublication(original),decoded=decodeAuditReport(publication),omissions=publication.publication.omittedPreviews;
+  const publication=prepareAuditPublication(original),decoded=decodeAuditReport(publication),omissions=decoded.publication.omittedPreviews;
   assert.deepEqual(omissions.flatMap(item=>item.arrangementIds),["unused-preview"]);
   assert.deepEqual(omissions[0].fields,["candidateWhiteSequence","candidateWhitePlan"]);
   assert.deepEqual(decoded.templates[0].arrangements[0].candidateWhiteSequence,row.arrangements[0].candidateWhiteSequence);
@@ -65,4 +66,43 @@ test("live collector optional fields use the exact JSON semantics of their archi
   const original=fixture();original.summary.optional=undefined;original.options={optional:undefined,values:[1,undefined,3]};
   const decoded=decodeAuditReport(prepareAuditPublication(original));
   assert.deepEqual(exceptCases(decoded),exceptCases(JSON.parse(JSON.stringify(original))));
+});
+test("opt-in report-wide sampling shares examples across attempts while retaining all families and failures",()=>{
+  const original={format:"followup-fixture/v1",summary:{blackMoves:1600},attempts:Array.from({length:16},(_,index)=>({id:`attempt-${index}`,source:index===15?"other.txt":"jz.txt",row:{
+    coverage:{blackMoves:100,pendingPositions:index,failures:index<2?1:0},cases:[{
+      id:`example-${index}`,arrangementId:`release-${index}@same-area`,interiorAreaId:"same-area",status:"inconclusive",kind:"pending-frontier",occurrences:index+1,
+      ...(index===14?{assumptions:["The listed JZ critical pawns start absent. The setup tests the resulting local geometry."]}:{}),
+      witness:[{side:"B",pass:true}],
+    },...(index<2?[{id:`failure-${index}`,interiorAreaId:"same-area",status:"failure",kind:"crossing",witness:[{side:"B",from:[1,index],to:[2,index]}]}]:[])],
+  }}))};
+  const publication=prepareAuditPublication(original,{samplingScope:"report"}),decoded=decodeAuditReport(publication),cases=decoded.attempts.flatMap(a=>a.row.cases);
+  assert.deepEqual(exceptCases(decoded),exceptCases(original));
+  assert.equal(publication.publication.samplingScope,"report");
+  assert.equal(cases.filter(c=>c.status==="inconclusive").length,3,"One per component, area, outcome and critical-pawn family");
+  assert.deepEqual(cases.filter(c=>c.status==="failure"),original.attempts.flatMap(a=>a.row.cases).filter(c=>c.status==="failure"));
+  assert.ok(decoded.attempts.some(a=>a.row.cases.length===0));
+  const releaseFamily=structuredClone(original);delete releaseFamily.attempts[14].row.cases[0].assumptions;
+  releaseFamily.attempts[14].row.cases[0].arrangementId="release-14-critical-both-absent@same-area";
+  assert.equal(decodeAuditReport(prepareAuditPublication(releaseFamily,{samplingScope:"report"})).attempts.flatMap(a=>a.row.cases).filter(c=>c.status==="inconclusive").length,3);
+  assert.equal(decodeAuditReport(prepareAuditPublication(original)).publication.sampling.reduce((sum,s)=>sum+s.publishedExamples,0),18,"The default per-array policy remains unchanged");
+});
+
+test("shared publication inventories decode losslessly and cannot override provenance headers",()=>{
+  const original=fixture(),publication=prepareAuditPublication(original),decoded=decodeAuditReport(publication);
+  assert.ok(publication.publication.packedInventories);
+  assert.equal(publication.publication.sampling,undefined);
+  assert.deepEqual(validateAuditPublication(publication).rawRowHashes,decoded.publication.rawRowHashes);
+  const legacy=structuredClone(publication);
+  delete legacy.publication.packedInventories;
+  for(const name of ["sampling","omittedPreviews","rawRowHashes"])legacy.publication[name]=decoded.publication[name];
+  assert.deepEqual(decodeAuditReport(legacy),decoded,"Legacy plain inventories remain equivalent");
+  assert.doesNotThrow(()=>validateAuditPublication(legacy));
+  const ambiguous=structuredClone(publication);ambiguous.publication.sampling=[];
+  assert.throws(()=>decodeAuditReport(ambiguous),/inventories are inconsistent/);
+  const corrupt=structuredClone(publication);
+  corrupt.publication.packedInventories={sampling:[],omittedPreviews:[],rawRowHashes:[],originalReportHash:"forged"};
+  assert.throws(()=>decodeAuditReport(corrupt),/inventories are inconsistent/);
+  const badReference=structuredClone(publication);
+  badReference.publication.packedInventories={$auditRef:999999};
+  assert.throws(()=>decodeAuditReport(badReference),/reference is out of range/);
 });

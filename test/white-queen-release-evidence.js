@@ -13,11 +13,11 @@ import {compileBlackComponentConfinement,checkBlackComponentConfinement} from ".
 function strictEvidenceRules(report){
   const version=report.invariants?.version;
   if(version===undefined)return {strict:false,confinement:false};
-  assert.ok([1,2,3,4,5,6,7,8].includes(version),`Unreviewed saved invariant version ${version}`);
+  assert.ok([1,2,3,4,5,6,7,8,9].includes(version),`Unreviewed saved invariant version ${version}`);
   for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
   const confinement=version>=6;
   if(confinement){
-    assert.ok(version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
+    assert.ok(version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
     const current=currentBlackComponentCriteriaMetadata();
     if(version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
       criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"});
@@ -27,8 +27,8 @@ function strictEvidenceRules(report){
     assert.ok(hasRecordedBlackComponentCriteria(report.invariants),
       "Saved confinement metadata must declare every original actor/source exemption and pawn edge rule");
   }
-  if(version===8)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current evidence must declare its local-only attacker model");
-  return {strict:true,confinement,...(version===6?{historicalInteriorTargets:true}:{}),...(version===8?{localActorsOnly:true}:{})};
+  if(version>=8)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current evidence must declare its local-only attacker model");
+  return {strict:true,confinement,...(version===6?{historicalInteriorTargets:true}:{}),...(version>=8?{localActorsOnly:true}:{})};
 }
 
 function strictReplay(template,item,arrangement,{confinement=false,historicalInteriorTargets=false,localActorsOnly=false}={}){
@@ -99,10 +99,12 @@ test("strict evidence replay distinguishes an observed invariant failure from an
 
 test("current invariant metadata enables every-ply confinement and cannot silently fall back to historical replay",()=>{
   const invariants={...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true};
-  assert.deepEqual(strictEvidenceRules({whitePolicyVersion:7,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
-  assert.deepEqual(strictEvidenceRules({whitePolicyVersion:8,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true},
-    "New policy evidence retains the same physical replay criteria; policy-seven records stay valid historical local-only witnesses");
-  assert.throws(()=>strictEvidenceRules({whitePolicyVersion:7,invariants}),/attacker model/);
+  assert.deepEqual(strictEvidenceRules({whitePolicyVersion:9,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
+  const partitionTwo={...invariants,version:8,interiors:{...invariants.interiors,partitionVersion:2}};
+  for(const whitePolicyVersion of [7,8])assert.deepEqual(strictEvidenceRules({whitePolicyVersion,invariants:partitionTwo,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true},
+    "Earlier partition-two reports retain their original local-only replay rules");
+  assert.equal(hasCurrentBlackComponentCriteria(partitionTwo),false);
+  assert.throws(()=>strictEvidenceRules({whitePolicyVersion:9,invariants}),/attacker model/);
   assert.throws(()=>strictEvidenceRules({whitePolicyVersion:6,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),/White policy version/);
   assert.deepEqual(strictEvidenceRules({invariants:{...invariants,version:1}}),{strict:true,confinement:false});
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:6,invariants:{...invariants,version:4}}),{strict:true,confinement:false},
@@ -117,14 +119,14 @@ test("current invariant metadata enables every-ply confinement and cannot silent
   assert.equal(hasCurrentBlackComponentCriteria(oldPartition),false);
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:6,invariants:oldPartition}),{strict:true,confinement:true},
     "Historical v7 partition-1 evidence retains turn-aware target checks rather than v6 off-turn checks");
-  assert.throws(()=>strictEvidenceRules({whitePolicyVersion:7,invariants:{...invariants,interiors:{...invariants.interiors,partitionVersion:3}}}));
+  assert.throws(()=>strictEvidenceRules({whitePolicyVersion:9,invariants:{...invariants,interiors:{...invariants.interiors,partitionVersion:4}}}));
   const historical={...invariants,version:6,interiors:{partitionVersion:1,
     criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"}};
   assert.equal(hasCurrentBlackComponentCriteria(historical),false);
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:6,invariants:historical}),{strict:true,confinement:true,historicalInteriorTargets:true},
     "Historical v6 evidence retains its own strict off-turn target checks without being labeled current");
   assert.throws(()=>strictEvidenceRules({whitePolicyVersion:7,invariants:historical}),/White policy version/);
-  assert.throws(()=>strictEvidenceRules({invariants:{...invariants,version:9}}),/Unreviewed saved invariant version/);
+  assert.throws(()=>strictEvidenceRules({invariants:{...invariants,version:10}}),/Unreviewed saved invariant version/);
 });
 
 test("strict evidence replays abstract Black passes without inventing an actor or changing the board",()=>{

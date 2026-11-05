@@ -21,7 +21,7 @@ const baselineFor=board=>compileBlackComponentConfinement(template,{board,region
 const squares=area=>area.runs.flatMap(([y,left,right])=>Array.from({length:right-left+1},(_,n)=>`${left+n},${y}`));
 
 test("BLACK input splits only its fourth interior at y=67/68 with stable other IDs and colors",()=>{
-  assert.equal(BLACK_INTERIOR_PARTITION_VERSION,2);assert.equal(currentBlackComponentCriteriaMetadata().interiors.partitionVersion,2);
+  assert.equal(BLACK_INTERIOR_PARTITION_VERSION,3);assert.equal(currentBlackComponentCriteriaMetadata().interiors.partitionVersion,3);
   assert.deepEqual(regions.interiorAreas.map(a=>[a.id,a.index]),[["interior-1",0],["interior-2",1],["interior-3",2],["interior-4",3],["interior-7",6],["interior-5",4],["interior-6",5]]);
   const lower=regions.interiorAreas.find(a=>a.id==="interior-4"),upper=regions.interiorAreas.find(a=>a.id==="interior-7");
   assert.equal(squares(lower).length,105);assert.equal(squares(upper).length,64);

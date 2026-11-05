@@ -349,16 +349,42 @@ export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:
     entranceCoverage:{applicable:!excluded,total,defended,notAccessible,failures}};
 }
 
-// Reclassify one exposed target without recomputing the original access map or
-// every other target. Original unsafe targets remain forbidden even if later
-// occupancy would permit a safe chain there.
-export function exposedDefenseAt(template,target,{board=null,bounds=null,history=[],baseline=null,actorLocations=null,context=null}={}){
-  const original=cachedExposedSquares(template),square=key(target),initial=original.defenses.get(square);
-  if(!initial)return null;
-  if(board===null)return initial;
+// The designation is a square, not a frozen piece identity. A different White
+// piece now occupying that square may take over its capture duty when safe.
+export function orderedExposedCapturers(capturers,originalDefenders=[]){
+  const order=new Map(originalDefenders.map((actor,index)=>[key(actor.from),index]));
+  return [...capturers].sort((a,b)=>(order.get(key(a.from))??Infinity)-(order.get(key(b.from))??Infinity)
+    ||a.distance-b.distance||a.from[1]-b.from[1]||a.from[0]-b.from[0]||a.piece.localeCompare(b.piece));
+}
+
+// Five defenders classify ORIGINAL geometry only. Runtime captures depend on
+// their actual safety now; a later hypothetical shortage cannot prohibit a safe
+// first capture. A resource-limited chain is separate, informational evidence.
+export function exposedDefenseAt(template,target,{board=null,bounds=null,history=[],baseline=null,actorLocations=null,context=null,remainingQueenBudget=null}={}){
+  if(remainingQueenBudget!==null&&(!Number.isSafeInteger(remainingQueenBudget)||remainingQueenBudget<0))throw new Error("Invalid remaining physical register-queen budget");
+  const original=cachedExposedSquares(template),square=key(target),initial=original.defenses.get(square),originalClassification=initial?.classification??null;
+  const common={square:[...target],originallyExposed:Boolean(initial),originalClassification,classification:originalClassification,
+    originalDefenders:initial?.defenders??[],requiredOriginalDefenders:EXPOSED_DEFENDER_COUNT,unsafeInOriginalPosition:originalClassification==="unsafe",
+    remainingQueenBudget,currentCaptureUnsafe:null,safeCapturers:[],captureChecks:[],practicalChain:null,practicalDefendersSufficient:null};
+  if(board===null)return initial?{...initial,...common}:null;
+  if(remainingQueenBudget===0&&board.get(square)==="queensB")throw new Error("A queen on the target must be included in the remaining physical queen budget");
+  if(common.unsafeInOriginalPosition)return {...initial,...common,captureAssessment:"forbidden-by-original-classification"};
+  bounds??=original.bounds;
+  const physical=whiteCapturersOf(board,target,{bounds});if(!initial&&!physical.length)return null;
   context??=createDefenderSafetyContext(template,{board,history,baseline,actorLocations});
-  const chain=safeSequentialDefenderChain(board,target,{count:EXPOSED_DEFENDER_COUNT,bounds:bounds??original.bounds,context});
-  return preserveOriginalUnsafe(chain,initial.classification==="unsafe");
+  const captureChecks=physical.map(actor=>{
+    const capture={from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB"};
+    return {capture,...defenderCaptureSafety(board,capture,{context})};
+  });
+  const safeCapturers=orderedExposedCapturers(physical.filter((actor,index)=>captureChecks[index].ok),common.originalDefenders),practicalChain=remainingQueenBudget===null?null:remainingQueenBudget===0?
+    {square:[...target],requiredDefenders:0,defenders:[],complete:true,geometricDefenderCount:0,totalManhattanDistance:0,safety:{selectedPrefixesSafe:true}}:
+    safeSequentialDefenderChain(board,target,{count:remainingQueenBudget,bounds,context});
+  return {...common,currentCaptureUnsafe:physical.length>0&&!safeCapturers.length,physicalCapturers:physical,safeCapturers,captureChecks,
+    captureAssessment:"current-captures-and-next-blocker-replies",captureIsHypothetical:board.get(square)!=="queensB",
+    practicalChain,practicalDefendersSufficient:practicalChain?.complete??null,
+    defenders:practicalChain?.defenders??safeCapturers,requiredDefenders:remainingQueenBudget,complete:practicalChain?.complete??null,
+    geometricDefenderCount:practicalChain?.geometricDefenderCount??physical.length,
+    totalManhattanDistance:practicalChain?.totalManhattanDistance??safeCapturers.reduce((sum,actor)=>sum+actor.distance,0)};
 }
 
 // Templates are immutable inputs in the application. Dynamic boards must call

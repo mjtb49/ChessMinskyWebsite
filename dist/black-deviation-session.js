@@ -256,7 +256,7 @@ export class BlackDeviationSession {
     const board=new Map(this.board);apply(board,black);const history=[...this.history,black];
     if(!this.checkPosition(board,history).ok)return null;
     const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
-    const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history});
+    const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
     if(guardianCapture.exposedQueenPriority)return null;
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
     const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
@@ -268,7 +268,7 @@ export class BlackDeviationSession {
     if(!stateQueen&&!continuation)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
       policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,
-      continuation,...(guardianCapture.ok?{guardianCapture}:{}),
+      continuation,remainingQueenBudget:this.remainingRegisterQueens,...(guardianCapture.ok?{guardianCapture}:{}),
       mainLineMove:localWhiteMainLineMove(this.template,stateQueen,board)}};
   }
   get stationaryPawns() {
@@ -280,6 +280,7 @@ export class BlackDeviationSession {
     return locations;
   }
   get relocationUnlocked(){return !this.outcome&&!this.releaseStopped&&!this.turns.slice(0,this.cursor).some(turn=>turn.white?.from);}
+  get remainingRegisterQueens(){return this.queens.filter(queen=>this.queenPosition(queen.id)).length;}
   outside(at){return square(at) && (at[0]<this.bounds.minX || at[0]>this.bounds.maxX || at[1]<this.bounds.minY || at[1]>this.bounds.maxY);}
   queenPosition(id) {
     const queen=this.queens.find(item=>item.id===id);if(!queen)return null;
@@ -353,7 +354,7 @@ export class BlackDeviationSession {
     let white=null,responseStatus=null,outcome=afterBlack.ok&&black.captured==="kingsW"?{winner:"B",reason:"Black captured White's king."}:null;
     if(!afterBlack.ok){responseStatus=invariantStop(afterBlack,"after-black");white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};}
     else if(!outcome) {
-      let reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black]});
+      let reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black],remainingQueenBudget:this.remainingRegisterQueens});
       if(this.stateQueenOrigin) {
         const request=this.queenReleaseRequest(from,to);
         if(request)reply=releaseReply??chooseWhiteQueenReleaseResponse(new Map(request.board),request.options).reply;
@@ -375,7 +376,7 @@ export class BlackDeviationSession {
         if(color(reply.piece)!=="W" || board.get(key(reply.from))!==reply.piece || target!==(reply.captured??null)
           || (!haltQuiet&&!releaseQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
           throw new Error("The local White policy returned an invalid response.");
-        const unsafe=whiteRegisterQueenCaptureViolation(board,reply,this.policy,{history});
+        const unsafe=whiteRegisterQueenCaptureViolation(board,reply,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
         const invariant=unsafe?{ok:false,violations:[unsafe]}:checkReleaseMove(board,reply,this.invariantOptions(history));
         if(!invariant.ok){responseStatus=invariantStop(invariant,"white-response",reply);
           white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};

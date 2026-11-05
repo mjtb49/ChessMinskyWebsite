@@ -71,7 +71,7 @@ test("capture-only White waits explicitly when no capture obligation exists",()=
 });
 
 test("zero remaining attackers closes only the finite pass transposition graph",()=>{
-  const row=auditRegisterQueenAttacks(fixture(),{maxQueens:0,maxEdges:5});
+  const row=auditRegisterQueenAttacks(fixture(),{maxQueens:0,maxEdges:5,criterionClosure:false});
   assert.equal(row.status,"bounded");assert.equal(row.searchComplete,true);assert.equal(row.coverage.testedBlackPasses,1);
   assert.equal(row.coverage.testedWhitePasses,1);assert.equal(row.scope.unboundedExteriorProof,false);
   const summary=summarizeRegisterQueenAudit([row]);assert.equal(summary.testedBlackTurns,1);assert.equal(summary.templates,1);assert.equal(summary.bounded,1);
@@ -146,7 +146,7 @@ test("the new strict nonpawn criterion has no historical HALT rook-shuffle exemp
 });
 
 test("the finite search completes the root inventory before visiting deeper nodes",()=>{
-  const template=fixture([[2,2,"pawnsW"]]),model=modelFor(template,{maxQueens:1,maxNodes:1,maxEdges:2000});
+  const template=fixture([[2,2,"pawnsW"]]),model=modelFor(template,{maxQueens:1,maxNodes:1,maxEdges:2000,criterionClosure:false});
   const row=auditRegisterQueenAttacks(template,model.settings,{regions:model.regions});
   assert.equal(row.coverage.testedInitialCandidates,row.coverage.initialCandidates);
   assert.equal(row.coverage.expandedNodes,1);assert.ok(row.coverage.pendingUnexpandedPositions>0);
@@ -182,7 +182,7 @@ test("the BLACK-input unsafe aperture never invokes the old rejected defender ca
 
 test("balanced and breadth-first orders exhaust the same tiny finite graph without a false ply frontier",()=>{
   const template=fixture([],{width:2,height:2});
-  const options={maxQueens:1,initialQueens:[[-1,0]],halo:1,maxNodes:1000,maxEdges:10000,maxPlies:10};
+  const options={maxQueens:1,initialQueens:[[-1,0]],halo:1,maxNodes:1000,maxEdges:10000,maxPlies:10,criterionClosure:false};
   const balanced=auditRegisterQueenAttacks(template,options),breadth=auditRegisterQueenAttacks(template,{...options,searchOrder:"breadth-first"});
   assert.equal(balanced.searchComplete,true);assert.equal(breadth.searchComplete,true);
   assert.equal(balanced.status,breadth.status);assert.equal(balanced.coverage.failures,0);assert.equal(balanced.coverage.pendingPositions,0);

@@ -1,67 +1,37 @@
 # White queen release results
 
-The **2026-11-05 White-policy-8 refresh** tests programmed White release
-continuations against original local Black actors, with separate interior
-projections and abstract Black passes. Register queens are absent from these
-searches. Their separate entrance-defense obligation is reported in
-[exposed-square results](exposed-squares.md). The
-[current release report](../dist/data/white-queen-release-audit.json) supplies
-the exact counts and representative replays; select **White queen release
-continuations** in the [reviewer](../dist/black-deviation-review.html).
+The fresh **White policy 9 / criteria 9 / interior partition 3** collection covers **52 components**, **371 base release phases** and **1,777 projected variants**. Every base phase was simulated under the recorded current runtime; no earlier-policy continuation row was reused. The [release report](../dist/data/white-queen-release-audit.json) supplies exact counts, per-variant limits and representative replays. Select **White queen release continuations** in the [reviewer](../dist/black-deviation-review.html).
 
-All 203 BLACK Input variants and all 14 `gate_bottom_to_top` variants were
-rerun. The other 50 components retain their earlier local-only continuation
-evidence: their searches were **not rerun** for this correction. Every retained
-phase has the same original signed input request, and its source's continuation
-counts, witnesses and unresolved inventory are unchanged. Exposed-square
-metadata was recalculated for every component. The new unsafe-capture rule
-concerns register queens, which these searches exclude; the additional pawn
-capture on `(35,79)` concerns BLACK Input, which was fully refreshed.
+These searches test programmed White release against original local Black actors. Register queens are absent; their attack combinations and the independent original-entrance obligation have [separate reports](register-queen-audit.md). Abstract Black passes represent moves elsewhere without changing local occupancy.
 
-The completed collection covers **52 components** and **1,661 projected variants**.
-It records **0 local continuation failures**, **1,234 closed variants** and
-**54 variants with inconclusive outcomes**. Other unresolved stops retain their
-context, input-choice or unsupported-policy labels below.
+The collection records **0 local continuation failures**, **1,342 closed variants**, and **54 variants with inconclusive outcomes**. Context and input-choice stops remain separate obligations rather than successful closures.
 
 | Recorded measure | Total |
 | --- | ---: |
-| Tested Black turns, including abstract passes | 2,357,968 |
-| Abstract Black passes | 307,839 |
-| White moves | 2,358,754 |
-| First non-state-queen endpoints | 1,019,436 |
+| Tested Black turns, including abstract passes | 3,785,372 |
+| Abstract Black passes | 380,390 |
+| White moves | 3,786,266 |
+| First non-state-queen endpoints | 2,028,109 |
 | Local continuation failures | 0 |
-| Pending frontier positions | 10,220 |
-| Other unresolved branch stops | 875 |
-| Context-required outcomes | 863 |
+| Pending frontier positions | 43,294 |
+| Other unresolved branch stops | 883 |
+| Context-required outcomes | 871 |
 | Input-choice-required outcomes | 12 |
 | Unsupported-policy outcomes | 0 |
 
-Component-level local statuses: **48 context-required**, **3 bounded-no-counterexample**, **1 inconclusive**.
-The independent entrance obligation still has **631 structural failures**; these
-are not included in the local continuation failure count.
+Component-level local statuses: **48 context-required**, **3 bounded-no-counterexample**, **1 inconclusive**. The independent entrance obligation has **631 original-geometry failures**; they are not local continuation failures and require no played witness.
 
-All **54 remaining inconclusive variants belong to JZ's shared dual-gate
-interior 5**. They are `release-0` through `release-15` and `release-17` through
-`release-27`, both with the critical pawns present and with the
-`-critical-both-absent` suffix. Each ID ends in
-`@state_blocks/jz.txt@0,0/interior-5`. The excluded indices 16 and 28 stop for
-adjoining context in this pocket; they are not closed release proofs. JZ has
-262 closed variants, 54 budget-limited variants and 32 context variants overall.
+JZ now has eight interiors. Its old Interior 5 is divided into **left Interior 7 (x<=36)**, **central Interior 5 (x=37..65)** and **right Interior 8 (x>=66)**. The central band retains both dual-gate bishops. JZ has **464 variants**: **370 closed**, **54 inconclusive**, and **40 with other unresolved obligations**. Every remaining inconclusive JZ variant belongs to central Interior 5.
 
-BLACK Input has **194 closed variants out of 203**, nine context obligations
-and **no pending frontier** across its seven pockets. No component retains a
-planning-limit or unsupported-policy stop in this collection. The remaining
-373 nonclosed, non-budget-limited variants across the full inventory require
-context or an explicit input choice. All 13,329 immediate root replies were
-tested.
+The central inconclusive IDs are `release-0` through `release-15` and `release-17` through `release-27`, with the critical pawns present and with the `-critical-both-absent` suffix, followed by `@state_blocks/jz.txt@0,0/interior-5`. Indices 16 and 28 retain adjoining-context stops in this pocket. A supplied phase is a conditional starting position, not a proof that every assembled history reaches it.
 
-The separate hypothetical White-queen placement inventory contains **257,569
-setups**. All preserve original Black immobility at setup, but **209 violate
-cross-interior confinement**; the other 257,360 pass that setup check. Those
-invalid hypothetical placements are retained explicitly and are not silently
-counted as successful release variants. Their continuation graphs were not
-expanded by this setup inventory. Zero failures in the authored release graphs
-does not mean every arbitrary interior placement is valid.
+BLACK Input has **194 closed variants out of 203**, **9 other obligations**, and **0 pending positions** across its seven pockets. 13,437 of 13,437 immediate root replies were tested. Exact unresolved kinds and counters remain in the JSON; none is replaced by the representative sample.
+
+## Hypothetical placement inventory
+
+A separate setup-only inventory places the White state queen on empty interior squares: **257,569 hypothetical setups**, of which **256,848 pass cross-interior confinement**, **721 violate it**, and **0 require missing confinement context**. The original Black immobility check passes 257,569 and fails 0. These are initial-position checks; their continuation graphs were not expanded by this inventory.
+
+JZ accounts for **640 invalid hypothetical setups**, including **512 newly distinguished by the three-band cut** beyond the earlier 128. Every invalid JZ placement is already attacked by Black; none of its five coordinates is an authored state-queen stop. For example, placing White's queen at **(36,49)** lets the original Black pawn at **(37,50)** capture from central Interior 5 into left Interior 7. The newly placed capture target creates that available crossing; it is not an actual played crossing or a failed authored release line. The affected coordinates are (28,44), (36,49), (66,49), (36,53) and (66,53), with 128 conditional variants at each. These invalid candidates are recorded, not silently accepted.
 
 ## Scope and interpretation
 
@@ -82,7 +52,7 @@ block a ray, or be deployed.
 Original identities, immobility, capture restrictions and confinement remain
 checked throughout. Actual cross-interior travel and occupancy are checked
 after every ply. Available cross-interior targets are forbidden whenever Black
-is next to move, including setup and after White replies. The checker examines
+is next to move, including Black-to-move setups and after White replies. The checker examines
 all local actors, including those outside the active projection; filtering the
 move list cannot hide a crossing. Off-turn threats may be removed by the
 prescribed White response before Black could play them. The full rules and
@@ -96,31 +66,22 @@ choices remain distinct unresolved obligations.
 
 ## Budgets and historical comparison
 
-Ordinary variants use caps of **8,192 general positions, 8,192 Black replies and
-128 plies**, with planning budget 64 and recorded retries at 256, 1,024 and
-4,096. Exact finishing checks share the reply budget and have separate counters;
-their completed checks are not extra completed phases. The saved effective
-options and budget-extension records describe each individual variant.
-This collection records **balanced** search order and edge stages of 512,
-2,048 and 8,192; `stopAfterCounterexample` is enabled, but no counterexample
-retirement occurred. Exactly 1,657 projected variants use the ordinary caps.
+The ordinary baseline uses 8,192 general positions and Black replies, 128 plies and planning budget 64, with recorded planning retries at 256, 1,024 and 4,096. Exact finishing checks share the Black-reply budget and have separate counters; they are not extra completed variants. The following grouping is calculated from every saved variant's effective options, including any published deeper replacements.
 
-The migration deliberately omitted the old larger non-pipe phase overrides.
-The existing ordinary Pipe-L/Pipe-R release limits of **64 positions, 512
-replies and 48 plies** were preserved where those phases exist. No extended
-pipe-crossing audit was rerun, resumed or deepened; its archived evidence and
-bounded labels remain unchanged.
-The four small-budget variants are the two authored phases of each leaky
-Pipe-L/Pipe-R component; the no-leak components have no authored release phase
-in this inventory.
+| Variants | General-position cap | Black-reply cap | Ply cap | Initial planning cap |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,719 | 8,192 | 8,192 | 128 | 64 |
+| 1 | 131,072 | 131,072 | 128 | 64 |
+| 53 | 32,768 | 32,768 | 128 | 64 |
+| 4 | 64 | 512 | 48 | 64 |
 
-The [historical investigation](white-queen-release-history.md) preserves the
-earlier queen-inclusive results, larger-budget attempts, policy repairs and
-unfinished work. Its 1,661 projected variants included 117 variants with pending
-frontiers. The new collection changes both the attacker model and budget
-normalization, so a difference in totals is **not a controlled comparison at
-identical limits**. Only ten old base phases explicitly supplied register
-queens, all in BLACK Input; removing them alone does not explain JZ outcomes.
+Larger attempts replace only the matching variant evidence; their counts are not added to an earlier prefix. The report retains each actual budget and replacement provenance. A larger pending frontier is still inconclusive, not a new counterexample.
+
+The ordinary leaky Pipe-L/Pipe-R phases retain their small limits of 64 positions, 512 replies and 48 plies. The no-leak pipe components have no authored release phase in this inventory. **No extended pipe-crossing search was rerun, resumed or deepened**; its archive remains separate and unchanged.
+
+The earlier policy-8 source-selective refresh reran BLACK Input and the bottom-to-top gate while reusing continuation evidence from 50 other sources. That is historical provenance, not the method used for this collection. Its full report has original-byte SHA-256 `eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e`; it recorded runtime `0201c1d9d125259c65b7ce6285d1c7bc976640f81b9b1126d2f5f80a6daa6eb4` and explicit earlier-source hashes. The current collection freshly covers all 371 base phases under policy 9 and partition 3.
+
+The [historical investigation](white-queen-release-history.md) preserves earlier queen-inclusive results, larger attempts, policy repairs and unfinished work. Its attacker model and budgets differ. The earlier local-only partition also differed from the current JZ bands; changes in aggregate totals are not a controlled comparison at identical inputs.
 
 ## Exact component and pocket outcomes
 
@@ -168,7 +129,7 @@ queens, all in BLACK Input; removing them alone does not explain JZ outcomes.
 | `misc/wall_horizontal.txt` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `misc/wall_vertical.txt` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `state_blocks/black_input_gate.txt` | 203 | 194 | 216,669 | 75,431 | 0 | 9 | 0 |
-| `state_blocks/jz.txt` | 348 | 262 | 812,456 | 504,628 | 10,220 | 32 | 0 |
+| `state_blocks/jz.txt` | 464 | 370 | 2,239,860 | 1,513,301 | 43,294 | 40 | 0 |
 | `state_blocks/gate_bottom_to_top.txt` | 16 | 12 | 27,460 | 8,672 | 0 | 4 | 0 |
 | `misc/pipe_l_leak.txt` | 2 | 2 | 18 | 8 | 0 | 0 | 0 |
 | `misc/pipe_l_no_leak.txt` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -179,9 +140,7 @@ queens, all in BLACK Input; removing them alone does not explain JZ outcomes.
 | `transitions/bishop_lock.txt` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `transitions/fifty_move_rule_gate_start.txt` | 27 | 22 | 34,941 | 10,870 | 0 | 5 | 0 |
 
-The following pockets retain unresolved obligations. Pockets omitted from this
-second table have no unresolved or failed variant in this collection; their
-individual counts and identifiers remain in the report.
+The next table lists pockets with unresolved or failed variants, plus all eight JZ pockets so the new bands can be compared. Every omitted pocket has no unresolved or failed variant; its exact IDs and counts remain in the report.
 
 | Component / pocket | Variants | Closed | Inconclusive variants | Pending positions | Other unresolved stops |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -263,8 +222,10 @@ individual counts and identifiers remain in the report.
 | `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-2` | 58 | 50 | 0 | 0 | 8 |
 | `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-3` | 58 | 54 | 0 | 0 | 4 |
 | `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-4` | 58 | 54 | 0 | 0 | 4 |
-| `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-5` | 58 | 0 | 54 | 10,220 | 4 |
+| `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-5` | 58 | 0 | 54 | 43,294 | 4 |
 | `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-6` | 58 | 54 | 0 | 0 | 4 |
+| `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-7` | 58 | 54 | 0 | 0 | 4 |
+| `state_blocks/jz.txt` / `state_blocks/jz.txt@0,0/interior-8` | 58 | 54 | 0 | 0 | 4 |
 | `state_blocks/gate_bottom_to_top.txt` / `state_blocks/gate_bottom_to_top.txt@0,0/interior-1` | 8 | 7 | 0 | 0 | 1 |
 | `state_blocks/gate_bottom_to_top.txt` / `state_blocks/gate_bottom_to_top.txt@0,0/interior-2` | 8 | 5 | 0 | 0 | 3 |
 | `transitions/fifty_move_rule_gate.txt` / `transitions/fifty_move_rule_gate.txt@0,0/interior-1` | 11 | 8 | 0 | 0 | 3 |
@@ -274,12 +235,7 @@ individual counts and identifiers remain in the report.
 | `transitions/fifty_move_rule_gate_start.txt` / `transitions/fifty_move_rule_gate_start.txt@0,0/interior-2` | 9 | 8 | 0 | 0 | 1 |
 | `transitions/fifty_move_rule_gate_start.txt` / `transitions/fifty_move_rule_gate_start.txt@0,0/interior-3` | 9 | 8 | 0 | 0 | 1 |
 
-
-“Closed” means that a variant has neither a reported failure nor an unresolved
-branch or pending position under its recorded local setup and endpoint rule.
-Context and choice stops are not successful closures. Counts describe explored
-branches and frontier positions; they are not numbers of distinct mathematical
-obstructions.
+"Closed" means that a variant has neither a reported failure nor an unresolved branch or pending position under its recorded setup and endpoint rule. Context and choice stops are not closures. These counts describe explored branches and frontier positions, not distinct mathematical obstructions.
 
 Every original phase/pocket identifier remains in
 `templates[].coverage.arrangementCoverage`, including variants without a
@@ -314,32 +270,13 @@ component meets the new entrance requirement.
 
 ## Evidence and reproduction
 
-The complete local report contains **124,235,922 bytes** and is archived as
-`audit-results/white-queen-release-audit-eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e.json`.
-Its original-byte SHA-256 is `eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e`.
-The compact publication contains **2,359,198 bytes**, retaining **225 of
-1,853 saved representative records** while preserving all phase/pocket
-coverage totals and identifiers.
+The complete report has **130,905,709 bytes**, archived locally as `audit-results/white-queen-release-audit-18b84512a6864952144f2a6fbbecbb2ce0d3134f35b538efd72fb21b910fd002.json`. Its original-byte SHA-256 is `18b84512a6864952144f2a6fbbecbb2ce0d3134f35b538efd72fb21b910fd002`; its canonical full-evidence digest is `18b84512a6864952144f2a6fbbecbb2ce0d3134f35b538efd72fb21b910fd002`. The compact publication has **2,315,519 bytes** and retains **233 of 1,969 representative records**, preserving every phase/pocket identifier and aggregate count.
 
-The source-selective refresh records runtime
-`0201c1d9d125259c65b7ce6285d1c7bc976640f81b9b1126d2f5f80a6daa6eb4`.
-The retained searches were collected under
-`a1591f4d8a6b17cfcd69158b086614c2614759bac61b185b50c6671580778370`,
-whose full report is archived under hash
-`f33e66931e89f972767a7ffd54f70fcd72dc864ff7f587057a81f4017f5f7cac`.
-The JSON's `evidenceRefresh` lists the two refreshed sources, 50 reused sources,
-unchanged phase-request and continuation hashes, refreshed structural fields,
-and reviewed source-specific behavior. An exact previous per-file runtime
-snapshot was unavailable; the record states this explicitly. The fresh gate
-pilot reproduces its earlier continuation evidence exactly. BLACK Input now
-records 216,669 Black turns, 33,825 passes and 75,431 endpoints, with zero local
-failures and the same nine context obligations.
+The original fresh collection records runtime `53073f432a06313d28afb97a5eba97e5fb58ad9befff6d21fd1399748f349eff`. Its `publication.collectionEvidence` identifies a content-addressed local catalog of 371 signed base-phase request/evidence hash pairs and the templates digest. All those phases were freshly simulated under that exact runtime. Any later deeper replacement records its own exact inputs and replaces the corresponding variant counters rather than counting an earlier prefix again.
 
-The public compact report keeps every phase/pocket ID and exact totals, with
-representative examples and every retained failure witness. The full report
-is preserved locally in ignored `audit-results/`; raw archive hashes are not
-presented as hashes of the smaller publication. See
-[audit storage](audit-storage.md) for the format and provenance rules.
+The final report includes **54 genuine larger JZ central-pocket replacements**. Each is combined with seven unchanged, freshly tested projections; this is not a whole-phase rerun at the larger budget. Four context-only JZ base phases retain identical requests. One genuine full eight-area run verified the composition byte-for-byte. The composition catalog is `audit-results/jz-bands-v3/release-composition-catalog.json`, SHA-256 `a2c13ae917f1d12cc7f702a9f2a06234e33767dbc2ed4ac79f78619b72a2522c`; the base-phase catalog SHA-256 is `0010882ffab56d0447480205426dd8a074d46547a161925f1689750ff77fa99d`.
+
+Full evidence stays in ignored local `audit-results/`; hashes of that archive do not describe the smaller public file. See [audit storage](audit-storage.md) for publication and provenance rules.
 
 ```powershell
 npm run audit:release
@@ -347,14 +284,6 @@ npm run audit:release:check
 npm run audit:exposed:check
 ```
 
-The release commands execute the ordinary saved-option searches; `:check`
-recomputes full evidence and compares its canonical digest. They are not
-necessary to inspect or replay saved examples. Reproduction requires the
-matching source revision, templates, options and runtime dependencies. None of
-these results establishes a complete proof for the infinite assembled game.
+The release commands execute the ordinary saved-option searches; `:check` recomputes full evidence and compares its canonical digest. They are unnecessary for inspecting or replaying saved examples. Reproduction requires the matching source revision, templates, options and runtime dependencies. The exposed-entrance checker reports the original 631 structural shortfalls separately, even when it reproduces its saved evidence exactly.
 
-The final published-data implementation suite passed **1,382 of 1,382 tests**. The exposed
-entrance check reproduced its saved evidence exactly and returned a nonzero
-exit because the 631 structural failures remain. See the
-[validation record](exposed-audit-run.md) for commands, fingerprints and the
-distinction between successful execution and unmet mathematical obligations.
+See the [validation record](exposed-audit-run.md) for final implementation-test and retained-witness replay counts. Passing tests, local endpoints and finite closures do not establish a complete proof for the infinite assembled game.

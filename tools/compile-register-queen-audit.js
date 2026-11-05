@@ -6,6 +6,7 @@ import {Worker} from "node:worker_threads";
 import {compileRegisterQueenAudit,summarizeRegisterQueenAudit} from "../dist/register-queen-audit.js";
 import {publishAuditReport} from "./compact-audit-publication.js";
 import {auditPublicationMatches} from "./audit-publication-check.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
 
 export async function registerQueenAuditFingerprint(){
   const root=fileURLToPath(new URL("../",import.meta.url));
@@ -40,6 +41,10 @@ export async function collectRegisterQueenAudit(templates,options={}, {workers=1
 
 export async function compileRegisterQueenAuditFile({check=false,source=null,workers=4,output=null,...options}={}){
   if(check&&source)throw new Error("--check applies to the complete published inventory, not a filtered diagnostic");
+  const target=output??fileURLToPath(new URL("../dist/data/register-queen-audit.json",import.meta.url));
+  // A plain check reproduces the published per-source budgets, including
+  // deeper non-pipe rows. Explicit diagnostic options remain authoritative.
+  if(check&&!Object.keys(options).length)options={...decodeAuditReport(JSON.parse(await readFile(target,"utf8"))).options};
   const raw=await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"),all=JSON.parse(raw).templates;
   const templates=source?all.filter(template=>template.source.includes(source)):all;
   if(!templates.length)throw new Error("No matching source");
@@ -55,7 +60,6 @@ export async function compileRegisterQueenAuditFile({check=false,source=null,wor
   if(runtime!==await registerQueenAuditFingerprint())throw new Error("Register-queen audit code or geometry changed during collection; rerun with stable inputs");
   report.provenance={runtimeFingerprint:runtime,templatesSha256:createHash("sha256").update(raw).digest("hex"),node:process.versions.node,
     runtimeFingerprintScheme:"register-queen-runtime/v1: relative import graph, templates and Node version"};
-  const target=output??fileURLToPath(new URL("../dist/data/register-queen-audit.json",import.meta.url));
   if(check){if(!auditPublicationMatches(JSON.parse(await readFile(target,"utf8")),report))throw new Error("Register-queen report is stale");}
   else if(!source||output){const published=await publishAuditReport({report,output:target,archiveDirectory:"audit-results",rawText:JSON.stringify(report)+"\n"});
     console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
@@ -68,7 +72,9 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const arg=args[i];if(arg==="--check")options.check=true;
     else if(arg==="--source")options.source=args[++i];
     else if(arg==="--output")options.output=args[++i];
-    else if(["--workers","--max-queens","--halo","--max-nodes","--max-edges","--max-plies","--max-cases"].includes(arg))options[arg.slice(2).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=Number(args[++i]);
+    else if(arg==="--relevance-mode")options.relevanceMode=args[++i];
+    else if(arg==="--options-file")Object.assign(options,JSON.parse(await readFile(args[++i],"utf8")));
+    else if(["--workers","--max-queens","--halo","--max-nodes","--max-edges","--max-plies","--max-cases","--max-frontier","--interaction-radius"].includes(arg))options[arg.slice(2).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=Number(args[++i]);
     else throw new Error(`Unknown option: ${arg}`);
   }
   await compileRegisterQueenAuditFile(options);

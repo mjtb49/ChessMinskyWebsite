@@ -114,20 +114,27 @@ function statusText(statuses){
   return Object.entries(statuses??{}).sort(([a],[b])=>a.localeCompare(b)).map(([kind,count])=>`${cell(kind)}: ${number(count)}`).join("; ")||"not recorded";
 }
 
-export function blackDeviationMarkdown(report,assembled=null,boundaries=null,deep=null){
+export function blackDeviationMarkdown(report,assembled=null,boundaries=null,deep=null,followup=null){
   report=decodeAuditReport(report);assembled=decodeAuditReport(assembled);boundaries=decodeAuditReport(boundaries);deep=decodeAuditReport(deep);
+  followup=decodeAuditReport(followup);
   const {historical}=requireCurrentStandard(report);
   const rows=report.templates.filter(row=>row.status!=="excluded"),summary=report.summary,settings=report.options;
   const outcomes=recordedOutcomes(report,rows),sum=field=>rows.reduce((n,row)=>n+(row.coverage[field]??0),0);
   const retained=rows.reduce((n,row)=>n+(row.cases?.length??0),0),unfinished=rows.filter(row=>!row.coverage.searchComplete).length;
+  const pendingJz=(rows.find(row=>row.source==="state_blocks/jz.txt")?.coverage.arrangementCoverage??[])
+    .filter(item=>(item.frontierRemaining??0)>0||(item.frontierDropped??0)>0);
+  const pendingJzOriginals=new Set(pendingJz.map(item=>item.originalArrangementId??item.id)).size;
+  const currentFollowup=followup&&hasCurrentBlackComponentCriteria(followup.invariants)&&followup.whitePolicyVersion===report.whitePolicyVersion;
   const metric=(label,value)=>`| ${label} | ${value} |`;
   const lines=[
     "# Black deviation review results","",
     `${historical?"Historical queen-inclusive standard evidence":"Current local-piece standard evidence"} from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. `+
       "Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.","",
+    `Recorded metadata: criteria version ${number(report.invariants.version)}, White policy ${number(report.whitePolicyVersion)}, interior partition version ${number(report.invariants.interiors?.partitionVersion)}.`,"",
     ...(historical?["This saved collection predates the automated model without register queens and the separate exposed-entrance criterion. Its original counts and witnesses remain historical; it has not been rerun. Manual register queens remain available in the sandbox.",""]:[]),
     "The separate [historical standard followups](black-deviation-followups.md) preserve earlier queen-inclusive non-pipe investigations, including HALT failures after the queen-release endpoint. Their attacker model and policies differ from this local-only collection; they do not replace the current counts below.","",
-    "The [current local-only JZ followup](black-deviation-local-followup.md) records three eightfold-state-budget attempts on the remaining dual-gate pocket, together with the exact inventory of all 16 unresolved baseline configurations.","",
+    currentFollowup?`The [current local-only JZ followup](black-deviation-local-followup.md) records ${number(followup.summary.completedAttempts)} larger central-pocket attempts under the same policy and partition: ${number(followup.summary.closedVariants)} closed variant, ${number(followup.summary.remainingVariants)} still inconclusive, ${number(followup.summary.blackMoves)} tested Black turns, ${number(followup.summary.abstractBlackPasses)} abstract passes and ${number(followup.summary.failures)} local failures. It retains ${number(followup.summary.remainingInventoryPendingPositions)} pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. The older three unsplit-pocket attempts remain explicitly historical.`:
+      "The earlier [local-only JZ followup](black-deviation-local-followup.md) records three larger attempts under the old, unsplit Interior 5. Those attempts are historical pre-split evidence, not current-partition results; their original counts and unresolved labels remain separate from this baseline. Later followup collections must identify their actual partition, policy and runtime.","",
     ...evidenceRefreshMarkdown(report),
     ...(report.publication?.format==="compact-audit-publication/v1"?[
       "This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.",""]:[]),
@@ -154,6 +161,8 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     metric("Retained representative records",number(retained)),"",
     `Component statuses: ${statusText(summary.statuses)}. Single-piece exclusions are not tested components. `+
       "Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.","",
+    ...(report.invariants.interiors?.partitionVersion===3&&pendingJz.length&&pendingJz.every(item=>item.interiorAreaId?.endsWith("/interior-5"))?[
+      `JZ has ${number(pendingJz.length)} unresolved projected configurations from ${number(pendingJzOriginals)} original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. These results do not establish arbitrary cross-band interleavings.`,""]:[]),
     ...(settings.isolateInteriors?["Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. "+(historical?"Register queens and unassigned actors remain available in this historical model.":"Register queens and their deployments are absent; original trapped construction queens and unassigned local actors keep their obligations.")+" The results do not certify arbitrary interleavings of White wall changes between interiors.",""]:[]),
     ...(Object.keys(summary.setupFailuresByKind??{}).length?[`Invalid setup reasons: ${statusText(summary.setupFailuresByKind)}.`,""]:[]),
     "## Outcomes of every tested Black probe","",
@@ -217,9 +226,9 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [report,assembled,boundaries,deep]=await Promise.all(["black-deviation-audit.json","assembled-pawn-deviations.json","assembled-boundary-verification.json","black-deviation-deep-audit.json"].map(async name=>
+  const [report,assembled,boundaries,deep,followup]=await Promise.all(["black-deviation-audit.json","assembled-pawn-deviations.json","assembled-boundary-verification.json","black-deviation-deep-audit.json","black-deviation-local-followup.json"].map(async name=>
     decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${name}`,import.meta.url),"utf8")))));
-  const output=new URL("../docs/black-deviation-results.md",import.meta.url),text=blackDeviationMarkdown(report,assembled,boundaries,deep);
+  const output=new URL("../docs/black-deviation-results.md",import.meta.url),text=blackDeviationMarkdown(report,assembled,boundaries,deep,followup);
   if(process.argv.includes("--check")){
     if(await readFile(output,"utf8")!==text)throw new Error("Black deviation results document is stale; run npm run audit:black:report.");
   }else await writeFile(output,text);

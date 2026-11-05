@@ -19,7 +19,7 @@ test("every component has disjoint coverage with authored shared and subdivided 
     const regions=deviationRegions(template),areas=regions.interiorAreas,all=areas.flatMap(coordinates),groups=authoredGateBishopGroups(template.source);
     assert.equal(new Set(all).size,all.length,template.source);
     assert.deepEqual(new Set(all),regions.interior,template.source);
-    assert.equal(areas.length,groups.length?groups.length-(template.source==="state_blocks/jz.txt"?1:0)+(template.source==="state_blocks/black_input_gate.txt"?1:0):Number(regions.interior.size>0),template.source);
+    assert.equal(areas.length,groups.length?groups.length+(template.source==="state_blocks/jz.txt"||template.source==="state_blocks/black_input_gate.txt"?1:0):Number(regions.interior.size>0),template.source);
     assert.ok(areas.every(area=>coordinates(area).length>0),template.source);
     assert.equal(areas.filter(area=>area.gateBishopGroups.length>1).length,template.source==="state_blocks/jz.txt"?1:0,template.source);
   }

@@ -16,7 +16,11 @@ reweighted totals. The GUI reads aggregate counts from coverage metadata,
 never by adding up the smaller selection of examples.
 
 Repeated immutable replay metadata is stored once and reconstructed by the
-browser. A fresh upstream checkout can display the totals, component interiors
+browser. Publication inventories also use these same lossless shared values
+and record tables: `decodeAuditReport` restores their ordinary arrays. This
+includes every sampling record, omitted-preview identifier and source-row hash;
+it does not omit additional evidence. Header hashes and archive paths remain
+directly readable. A fresh upstream checkout can display the totals, component interiors
 and representative moves without access to the local full reports. Sampling
 does not close an unfinished branch, update a historical policy, or turn a
 candidate sequence into an alternating-move proof.
@@ -68,13 +72,51 @@ including the retained HALT failures after queen release.
 
 ## Reproduce or refresh
 
-The current White-policy-8 standard collection preserves its full **33,649,118-byte**
+The current White-policy-9 local collections use partition version 3. Their
+complete local inputs are identified below; published byte sizes include the
+lossless metadata sharing described above.
+
+| Collection | Full local bytes | Published bytes | Full archive SHA-256 |
+| --- | ---: | ---: | --- |
+| Standard audit | 35,216,984 | 1,591,202 | `1d529a1c573bdb7000e13b998ef08648ec3b964d55a1fbbe8d356f73173a6948` |
+| Queen-release audit | 130,905,709 | 2,315,519 | `18b84512a6864952144f2a6fbbecbb2ce0d3134f35b538efd72fb21b910fd002` |
+| Larger JZ standard followup | 6,546,381 | 162,176 | `2d42b09e388f1b2a666a605216accd4bc6fe7f40177cfb0820313a4bdb5d8a3b` |
+| Register attacks, preserved full model 3 | 1,916,281 | 576,212 | `fc269557b2e140858728bbaba3a8d2aa3478dd9e3ceb76bd1432f77b54396aac` |
+| JZ radius experiment, model 4 | 113,349 | 48,111 | `a062b177b2dd68f8169d86ff705ae81a24b2f9383ec71a09a67044d9abed9466` |
+
+The standard report retains all 208 recorded examples and all 564 arrangement
+inventories. The release report retains 233 of 1,969 examples across all 1,777
+pocket variants. All 371 base phases were freshly collected under policy 9;
+54 JZ phases incorporate separately tested deeper central-pocket projections,
+with the other seven projections unchanged. Their composition was checked
+against a genuine complete eight-pocket run. Publication `collectionEvidence`
+records the signed-phase catalog and composition provenance; these are not
+claims that every projection was rerun at the larger budget. A cache-only
+recollection of all 371 signed phases exactly reproduced the full-evidence
+digest above. No policy-8 continuation was reused.
+
+The JZ followup retains 11 representative witnesses, every setup and ownership
+map, and exact counts for all 16 completed attempts: one variant closed and
+15 remain pending. Its opt-in report-wide sampling preserves each component,
+pocket, outcome and critical-pawn setup family. Use `--sampling-scope report`
+when republishing that followup from its full archive. Register-queen full and
+radius-focused collections have separate scope and provenance in
+[the register audit record](register-queen-audit.md).
+The separate radius experiment preserves its actual model-4 runtime and
+omitted-continuation counts. It does not replace or relabel the full model-3
+inventory. All twelve tracked audit/log files total **6,223,139 bytes
+(5.93 MiB)**, below the unchanged 6 MiB limit. Lossless sharing saved 179,506
+bytes across the four refreshed main publications without changing any
+published evidence or provenance inventory.
+
+The following archives are **historical**, retained for provenance. The earlier
+White-policy-8 standard collection preserves its full **33,649,118-byte**
 report at
 `audit-results/black-deviation-audit-69929d099db7abc406481ba10e07db4de90202304b19ba2bb872003f8ab0eecf.json`
 (SHA-256 is the filename suffix). Its **1,608,704-byte** publication retains
 208 representative records and exact totals for all 532 arrangements.
 All 52 sources were rerun at their ordinary limits.
-The current local-only release collection preserves its full **124,235,922-byte**
+The policy-8 local-only release collection preserves its full **124,235,922-byte**
 report at
 `audit-results/white-queen-release-audit-eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e.json`.
 Its **2,359,198-byte** publication retains 225 of 1,853 representative records,
@@ -93,18 +135,17 @@ The version-2 register-queen audit preserves **1,616,191 bytes** at
 Its **520,496-byte** publication retains 61 histories and exact coverage for
 all 30 sources. Its earlier version-1 collection remains locally archived;
 unsafe recapture failures in that old policy are historical.
-The [current JZ followup](black-deviation-local-followup.md) retains all sixteen
-unresolved standard identifiers and three larger completed attempts in a
-102,801-byte publication; its full local archive is identified in that file.
+The earlier JZ followup recorded sixteen unresolved standard identifiers and
+three larger completed attempts in a 102,801-byte publication. The
+[current JZ followup](black-deviation-local-followup.md) supersedes those attempts
+and preserves their provenance separately.
 The separate [exposed-entrance report](../dist/data/exposed-entrance-audit.json)
 keeps every failing entrance coordinate and the exact coverage counts. Its
 631 structural failures are not local-continuation counterexamples.
 
-After this refresh, the eleven audit/report files total **5.84 MiB**.
 All 52 components remain available in both primary review inventories. The
-release publication covers every authored phase, including both JZ critical-pawn
-conditions, while explicitly identifying the sources whose earlier searches
-were reused. An exhausted individual phase is still inconclusive; complete
+current release publication covers every authored phase, including both JZ
+critical-pawn conditions. A budget-exhausted individual phase is still inconclusive; complete
 inventory coverage does not mean complete search closure. [Validation details](exposed-audit-run.md)
 record the runtime digests, commands and separate structural failures.
 

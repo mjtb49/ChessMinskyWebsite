@@ -1,80 +1,126 @@
 # Local-only Black deviation followup
 
-These larger probes were collected under White policy 7 and have not been
-rerun for policy 8. They already exclude register queens, and the added pawn
-capture target is specific to BLACK Input, so neither correction changes their
-JZ response rules. Their original runtime, limits and inconclusive labels are
-preserved; they are reused bounded evidence, not newly completed searches.
-
-The current standard audit leaves **16 JZ variants inconclusive**, all in
-Interior 5, the shared dual-bishop gate. Larger searches of three variants
-checked **344,497 Black turns**, including **24,579 abstract passes**, with no
-local counterexample. All three still reached the expanded-state limit; none
-closed. The remaining thirteen variants were not retested at this larger budget.
+All sixteen JZ central-pocket variants received fresh, larger searches under
+White policy 9 and interior partition 3. They checked **3,484,150 Black
+turns**, including **286,534 abstract passes**, with
+**0 local failures**. **1 variant closed and
+15 remain inconclusive**, with 44,488 pending
+positions and 0 omitted positions. These totals select one
+strongest completed attempt per variant; they do not count repeated prefixes
+from earlier attempts twice.
 
 The [compact followup](../dist/data/black-deviation-local-followup.json) records
-all sixteen unresolved identifiers, exact counters, options, runtime and input
-hashes, and representative witnesses. The standard report's original counts and
-options remain unchanged. Earlier queen-inclusive
-[standard followups](black-deviation-followups.md) are separate historical
-investigations; their failures and pending frontiers are not current-model results.
+every variant identifier, exact counters, actual options, evidence hashes and
+eleven representative witnesses, covering both critical-pawn setup families.
+The standard report retains its ordinary-budget
+counts. The older three-attempt, unsplit-pocket investigation is preserved as
+explicit history, with its original full-report hash and 344,497
+Black turns; it is not current-partition evidence.
 
-## Completed searches
+## Scope and completed searches
 
-Every row below is `state_blocks/jz.txt`, Interior 5. Register queens and their
-deployments are absent. Black can pass; other interiors' Black actors cannot
-initiate moves, while White still acts on the full board. Original immobility,
-component confinement and cross-interior checks remain enabled.
+The author's split divides former Interior 5 at x = 36 and x = 66. The central
+band, 36 < x < 66, retains Interior 5 and both local gate bishops. The left
+band is Interior 7; the right band is Interior 8. All other areas keep their
+identities. Every row below belongs to `state_blocks/jz.txt`, central Interior 5.
+
+Register queens and their deployments are absent. Black may pass. Black actors
+in other interiors cannot initiate moves in a projection, while White still
+acts on the full board. Original immobility and confinement checks remain
+enabled. Actual crossings are checked throughout the history; all available
+cross-area targets are checked whenever Black is to move.
 
 | Original arrangement | Black turns | Abstract passes | Expanded states, including root | Pending states | Omitted states | Local result |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `arrangement-0` | 113,872 | 8,193 | 8,193 | 7,952 | 0 | Inconclusive |
-| `arrangement-2` | 116,753 | 8,193 | 8,193 | 9,184 | 0 | Inconclusive |
-| `arrangement-8` | 113,872 | 8,193 | 8,193 | 7,952 | 0 | Inconclusive |
+| `arrangement-0` | 483,758 | 41,150 | 41,150 | 0 | 0 | Bounded search complete |
+| `arrangement-1` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-2` | 200,027 | 16,351 | 16,355 | 3,666 | 0 | Inconclusive |
+| `arrangement-3` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-4` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-5` | 200,026 | 16,284 | 16,286 | 2,727 | 0 | Inconclusive |
+| `arrangement-6` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-7` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-8` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-9` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-10` | 200,027 | 16,351 | 16,355 | 3,666 | 0 | Inconclusive |
+| `arrangement-11` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-12` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-13` | 200,026 | 16,284 | 16,286 | 2,727 | 0 | Inconclusive |
+| `arrangement-14` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
+| `arrangement-15` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
 
-Each search allowed 8,192 additional expanded states, 200,000 continuation
-edges, 25,000 frontier positions and 256 plies. The original standard limits
-were 1,024 additional states and 20,000 continuation edges. Increasing only
-the edge budget would not resolve these stops: the state limit was reached
-before the edge limit in every completed attempt.
+Every variant was first allowed 32,768 additional expanded states, 200,000
+continuation edges, 100,000 frontier positions and 256 plies. None closed at
+that budget. Arrangement 0 then resumed with the same state cap and a 400,000
+edge cap: 390,110 Black turns left 1,194 pending
+positions. Because that frontier had shrunk, a final fresh search raised its
+limits to 65,536 additional states and 600,000 continuation edges. Its actual
+result, 483,758 Black turns and
+0 pending positions, is the arrangement-0
+row above. Earlier genuine reports and their checkpoint hashes remain archived;
+their counters are excluded from the current total.
 
-The three new frontiers contain 25,088 pending positions. The public inventory
-also retains the original frontiers for the thirteen untested variants;
-combining those explicitly identified old and new counts gives 74,508 pending
-positions. These are counts within separate conditional analyses, not unique
-positions across every variant. No pending or interrupted work is counted as
-a completed test or successful release.
+The sixteen operational setups are distinct. Matching counts in several rows
+do not justify treating their searches as a single proof. Pending positions are
+counts within separate conditional analyses, not globally unique chess positions.
+Separate pocket searches do not establish that arbitrary interleavings of
+White's wall changes commute.
 
-The independent exposed-entrance check still fails at **19 JZ entrance squares**
-(43 of 62 eligible entrances have five safe defenders). A larger continuation
-budget does not repair that structural obligation. Separate pocket searches
-also do not prove that arbitrary interleavings of White's wall changes commute.
+## Structural obligations and hypothetical queen placements
+
+The independent exposed-entrance criterion still fails at **19 JZ entrance
+squares**: 43 of 62 eligible entrances have five safe defenders. Larger
+continuation budgets do not repair that structural obligation.
+
+The JZ release setup inventory also rejects **640 hypothetical White-queen
+placements**, versus 128 before the split: **512 newly rejected configurations**.
+Every one places the White queen where an original Black pawn already attacks
+it. There are 128 configurations at each of five squares: (28,44), (36,49),
+(66,49), (36,53) and (66,53). None is an authored release-stop square. For
+example, placing the White queen at (36,49) immediately permits the original
+Black pawn at (37,50), owned by Interior 5, to capture into Interior 7.
+The pre-placement Black setups pass confinement. These rejected, already
+attacked queen placements are distinct from the authored continuation searches,
+which recorded no local failure; they are not evidence that the prescribed
+White policy actually chose those placements.
 
 ## Reproduction and full evidence
 
-Full reports, collection metadata and compressed frontier checkpoints are kept
-under ignored `audit-results/local-only-standard-jz/`. Publication metadata
-identifies the content-addressed full followup archive. The published file
-contains the complete unresolved inventory and recorded counters; it does not
-ship the full queued search graphs.
+Full current reports, exact input metadata and compressed frontier checkpoints
+are retained under ignored `audit-results/jz-bands-v3/`. Publication metadata
+identifies the content-addressed full followup archive. The tracked compact
+file retains every unresolved identifier and exact aggregate counters without
+shipping full queued search graphs.
 
-This command repeats the first completed attempt without replacing the standard
-report. Replace `arrangement-0` with `arrangement-2` or `arrangement-8` for the
-other recorded attempts, and use distinct checkpoint filenames.
+This fresh command repeats the larger ordinary attempt for one variant without
+replacing the standard report. Substitute another arrangement number from the
+table to repeat its corresponding setup.
 
 ```powershell
 node tools/compile-black-deviation-audit.js --source state_blocks/jz.txt `
-  --arrangement "arrangement-0@state_blocks/jz.txt@0,0/interior-5" `
-  --max-queens 0 --max-nodes 8192 --max-edges 200000 `
-  --max-frontier 25000 --max-plies 256 --stop-after-counterexample `
-  --checkpoint audit-results/local-only-standard-jz/repro-arrangement-0.checkpoint.json.gz
+  --arrangement "arrangement-1@state_blocks/jz.txt@0,0/interior-5" `
+  --max-queens 0 --max-nodes 32768 --max-edges 200000 `
+  --max-frontier 100000 --max-plies 256 --stop-after-counterexample
 ```
 
-The production CLI enables pocket isolation and abstract Black passes. Exact
-options and reproduction commands also appear beside each completed attempt
-in the JSON. Checkpoints require matching code, geometry and options; only the
-edge budget may increase on resume. Raising the state limit requires a fresh
-search. The three completed attempts took about five minutes each while run
-concurrently; that is an observed duration, not a future runtime guarantee.
+For the final arrangement-0 attempt, use its identifier with
+`--max-nodes 65536 --max-edges 600000`; other options remain the same.
+The CLI enables pocket isolation and abstract Black passes. Exact commands are
+also stored beside every result. A CLI-created checkpoint can be requested
+with a new `--checkpoint` path. Checkpoints require matching runtime, geometry
+and options; only the edge budget may increase on resume. Raising the state
+limit requires a fresh search. The private collection's release-dependency
+fingerprint is recorded explicitly and is not presented as a CLI checkpoint
+signature.
+
+The compact publication samples nonfailure examples across all sixteen attempts;
+every counter, setup identifier, option and failure witness remains recorded.
+It can be regenerated from its full archive without running searches:
+
+```powershell
+node tools/publish-audit-report.js `
+  --input audit-results/black-deviation-local-followup-2d42b09e388f1b2a666a605216accd4bc6fe7f40177cfb0820313a4bdb5d8a3b.json `
+  --output dist/data/black-deviation-local-followup.json --sampling-scope report
+```
 
 No extended pipe-crossing search was run, resumed or deepened.

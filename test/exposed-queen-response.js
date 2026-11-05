@@ -43,19 +43,73 @@ test("live sparse response immediately captures a vulnerable exposed register qu
     chunks:{"0,0":{file:"memory"}},lines:[],registerRays:{},states:[],fiftyMoveRule:false,
     markers:{registerQueens:[[9,5]]},kings:{white:[],black:[]}};
   const store=new PositionStore(manifest,[local],"",{"0,0":[[0,0,0,0]]}),game=new SparseGame(store),strategy=new WhiteStrategy(store);
+  const invariants=await strategy.worldInvariants();
+  assert.equal(await invariants.remainingRegisterQueens(game),1);
   game.turn="B";assert.equal((await game.move([9,5],[5,5])).ok,true);
   const proposal=await strategy.propose(game);
   assert.equal(proposal.ok,true,proposal.reason);assert.equal(proposal.exposedQueenPriority,true);
   assert.deepEqual(proposal.from,[4,4]);assert.equal((await strategy.play(game,proposal)).ok,true);
   assert.equal(await game.pieceAt(5,5),"pawnsW");
+  assert.equal(await invariants.remainingRegisterQueens(game),0);
 });
 
 test("sandbox still permits a register queen and immediately uses its exposed defender",()=>{
   const template={source:"test/exposed-sandbox",width:10,height:10,pieces:[[4,4,"pawnsW"]]};
   const session=new BlackDeviationSession({template,queenBudget:1,arrangement:{id:"queen",setup:[["9,5","queensB"]]}});
+  assert.equal(session.remainingRegisterQueens,1);
   const result=session.play([9,5],[5,5]);
   assert.equal(result.ok,true,result.message);assert.deepEqual(result.turn.white.from,[4,4]);
   assert.equal(session.board.get("5,5"),"pawnsW");assert.equal(result.turn.white.captured,"queensB");
+  assert.equal(session.remainingRegisterQueens,0);
+  session.undo();assert.equal(session.remainingRegisterQueens,1);
+  session.redo();assert.equal(session.remainingRegisterQueens,0);
+});
+
+test("original defended classification survives a used defender and the remaining queen budget drops",()=>{
+  const policy=compileWhiteCapturePolicy(blackInput),board=boardOf(blackInput),history=[];
+  for(let attack=0;attack<3;attack++){
+    const last={side:"B",piece:"queensB",from:[46,55],to:[45,55],captured:board.get("45,55")??null};
+    board.set("45,55","queensB");history.push(last);
+    const defense=registerQueenTargetDefense(board,last.to,policy,{history,remainingQueenBudget:3-attack});
+    assert.equal(defense.originalClassification,"defended");assert.equal(defense.originalDefenders.length,5);
+    assert.equal(defense.currentCaptureUnsafe,false);assert.equal(defense.practicalDefendersSufficient,true);
+    assert.equal(defense.practicalChain.defenders.length,3-attack);
+    const reply=chooseWhiteCapture(board,last,policy,{history,remainingQueenBudget:3-attack});
+    assert.equal(reply.ok,true,reply.reason);assert.equal(reply.exposedQueenPriority,true);
+    assert.equal(whiteRegisterQueenCaptureViolation(board,reply,policy,{history,remainingQueenBudget:3-attack}),null);
+    board.delete(reply.from.join(","));board.set("45,55",reply.piece);history.push({...reply,side:"W"});
+  }
+});
+
+test("a replacement White piece on the next designated square precedes an unrelated closer defender",()=>{
+  const template={source:"test/replacement-defender",width:10,height:10,pieces:[
+    [5,5,"pawnsW"],[4,4,"queensW"],[3,3,"queensW"],[2,2,"queensW"],[1,1,"queensW"],
+    [7,1,"bishopsW"],[8,5,"rooksW"],
+  ]},policy=compileWhiteCapturePolicy(template),board=boardOf(template),history=[];
+  const move=(from,to,piece,captured=null)=>{
+    board.delete(from.join(","));board.set(to.join(","),piece);
+    history.push({side:piece.endsWith("W")?"W":"B",from,to,piece,captured});
+  };
+  move([9,6],[6,6],"queensB");move([5,5],[6,6],"pawnsW","queensB");
+  move([4,9],[4,4],"queensB","queensW");move([7,1],[4,4],"bishopsW","queensB");
+  move([8,5],[6,5],"rooksW");move([9,6],[6,6],"queensB","pawnsW");
+  let reply=chooseWhiteCapture(board,history.at(-1),policy,{history,remainingQueenBudget:1});
+  assert.equal(reply.ok,true,reply.reason);assert.equal(reply.exposedQueenPriority,true);
+  assert.deepEqual(reply.from,[4,4]);assert.equal(reply.piece,"bishopsW");
+  board.delete("4,4");
+  reply=chooseWhiteCapture(board,history.at(-1),policy,{history,remainingQueenBudget:1});
+  assert.deepEqual(reply.from,[3,3],"An absent replacement advances to designated defender 3");
+  board.set("4,4","pawnsW");
+  reply=chooseWhiteCapture(board,history.at(-1),policy,{history,remainingQueenBudget:1});
+  assert.deepEqual(reply.from,[6,5],"An illegal replacement does not invent a move through its occupied square");
+});
+
+test("sandbox queen capture of an occupied White square returns its legal White response without throwing",()=>{
+  const template={source:"test/sandbox-occupied-exposure",width:5,height:5,pieces:[[1,1,"pawnsW"],[2,2,"pawnsW"]]};
+  const session=new BlackDeviationSession({template,queenBudget:1,arrangement:{id:"occupied",setup:[["2,-1","queensB"]]}});
+  const result=session.play([2,-1],[2,2]);
+  assert.equal(result.ok,true,result.message);assert.equal(result.turn.black.captured,"pawnsW");
+  assert.deepEqual(result.turn.white.from,[1,1]);assert.equal(result.turn.white.captured,"queensB");
 });
 
 test("exposed priority survives policy copies and worker structured cloning",()=>{

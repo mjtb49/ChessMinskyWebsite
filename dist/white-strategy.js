@@ -6,8 +6,8 @@ import {blackDefendersAfterWhiteCapture} from "./release-invariants.js";
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
-import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety,safeSequentialDefenderChain} from "./exposed-squares.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 8;
+import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
+export const WHITE_CAPTURE_POLICY_VERSION = 9;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap();
 const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
@@ -105,7 +105,7 @@ export function compileWhiteCapturePolicy(template) {
     gateBishopOrigins:geometry.pieces.filter(([x,y,piece])=>piece==="bishopsB"&&gateSquares.has(key([x,y]))).map(p=>p.slice(0,2)),
     captureExceptions:authoredWhiteCaptureExceptions(source),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
-    rules:"identity-tracked-guardian-capture-rays/v8",coverage:{maxVacatedWhiteBlockers:null,
+    rules:"identity-tracked-guardian-capture-rays/v9",coverage:{maxVacatedWhiteBlockers:null,
       displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
   const exposureTemplate=template.exposureTemplate??template;
   // Policies cross worker/structured-clone boundaries and are copied when the
@@ -280,7 +280,7 @@ function legalCapture(board,from,to,piece) {
 
 // Capturing an original trapped construction queen is a different obligation
 // from responding to a mobile register queen. Follow identity through history.
-export function registerQueenTargetDefense(board,to,policy,{history=[]}={}) {
+export function registerQueenTargetDefense(board,to,policy,{history=[],remainingQueenBudget=null}={}) {
   if(!square(to)||board.get(key(to))!=="queensB")return null;
   const template=exposureTemplates.get(policy)??policy?.exposureGeometry;if(!template)return null;
   const exposure=exposedMap(template);if(exposure.excluded)return null;
@@ -289,53 +289,44 @@ export function registerQueenTargetDefense(board,to,policy,{history=[]}={}) {
   const origin=originalOriginAt(to,"queensB",history);
   if(origin&&original.get(key(origin))==="queensB"&&axes.every(([dx,dy])=>black(original.get(key([origin[0]+dx,origin[1]+dy])))))return null;
   const initial=exposure.defenses.get(key(to));
-  if(initial?.classification==="unsafe")return {...initial,originallyExposed:true};
+  if(initial?.classification==="unsafe")return {...initial,unsafeInOriginalPosition:true,originallyExposed:true};
   const context=createDefenderSafetyContext(template,{board,history});
   const bounds={...policy.bounds};
   for(const [at]of board){const [x,y]=at.split(",").map(Number);bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);}
-  const current=initial?exposedDefenseAt(template,to,{board,bounds,history,context}):
-    safeSequentialDefenderChain(board,to,{bounds,context});
-  return {...current,originallyExposed:Boolean(initial)};
+  const current=exposedDefenseAt(template,to,{board,bounds,history,context,remainingQueenBudget});
+  return current?{...current,originallyExposed:Boolean(initial)}:null;
 }
 
-export function whiteRegisterQueenCaptureViolation(board,move,policy,{history=[]}={}){
+export function whiteRegisterQueenCaptureViolation(board,move,policy,{history=[],remainingQueenBudget=null}={}){
   if(!move?.piece?.endsWith("W")||!square(move.to)||board.get(key(move.to))!=="queensB")return null;
-  const defense=registerQueenTargetDefense(board,move.to,policy,{history});
-  return defense?.classification==="unsafe"?{kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
-    classification:"unsafe",unsafeInOriginalPosition:defense.unsafeInOriginalPosition===true}:null;
+  const defense=registerQueenTargetDefense(board,move.to,policy,{history,remainingQueenBudget});
+  const candidate=defense?.captureChecks?.find(check=>same(check.capture.from,move.from)&&check.capture.piece===move.piece);
+  if(!defense?.unsafeInOriginalPosition&&!defense?.currentCaptureUnsafe&&candidate?.ok!==false)return null;
+  return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
+    classification:defense?.classification??null,unsafeInOriginalPosition:defense?.unsafeInOriginalPosition===true,
+    ...(candidate?.ok===false?{candidateUnsafe:true,captureSafety:candidate}:{})};
 }
 
 // Offline callers must supply the full local move history when the fixture
 // has changed. An empty history denotes an untouched set of original actors.
-export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null}={}) {
+export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null,remainingQueenBudget=null}={}) {
   if(policy?.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)return stop("Unsupported White capture policy version.");
   const abstractPass=lastMove?.side==="B"&&lastMove.pass===true&&!lastMove.from&&!lastMove.to&&!lastMove.piece&&!lastMove.captured;
   if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
   const exposureTemplate=exposureTemplates.get(policy)??policy.exposureGeometry,defenses=new Map();
-  const targetDefense=to=>{const at=key(to);if(!defenses.has(at))defenses.set(at,registerQueenTargetDefense(board,to,policy,{history}));return defenses.get(at);};
+  const targetDefense=to=>{const at=key(to);if(!defenses.has(at))defenses.set(at,registerQueenTargetDefense(board,to,policy,{history,remainingQueenBudget}));return defenses.get(at);};
   const hasQueenIdentity=lastMove?.piece==="queensB"||history.some(move=>move.piece==="queensB")||exposureTemplate?.pieces.some(([, ,piece])=>piece==="queensB");
   const queens=(hasQueenIdentity?[...board]:[]).filter(([,piece])=>piece==="queensB").map(([at])=>at.split(",").map(Number))
     .sort((a,b)=>Number(same(b,lastMove?.to))-Number(same(a,lastMove?.to))||a[1]-b[1]||a[0]-b[0]);
   for(const target of queens) {
       const defense=targetDefense(target);
-      if(defense?.originallyExposed&&defense.classification!=="unsafe") {
-        const safety=createDefenderSafetyContext(exposureTemplate,{board,history});
-        const candidates=defense.defenders.map(actor=>({from:actor.from,piece:actor.piece,origin:originalOriginAt(actor.from,actor.piece,history)}));
-        // Changed walls can remove a designated defender. Capture with another
-        // actual White attacker rather than inventing a missing fifth layer.
-        candidates.push(...[...board].filter(([,piece])=>white(piece)).map(([at,piece])=>({from:at.split(",").map(Number),piece}))
-          .sort((a,b)=>Math.abs(a.from[0]-target[0])+Math.abs(a.from[1]-target[1])
-            -Math.abs(b.from[0]-target[0])-Math.abs(b.from[1]-target[1])||a.from[1]-b.from[1]||a.from[0]-b.from[0]));
-        let unsafe=null;
+      if(defense?.originallyExposed&&!defense.unsafeInOriginalPosition&&!defense.currentCaptureUnsafe) {
+        const candidates=defense.safeCapturers.map(actor=>({from:actor.from,piece:actor.piece,origin:originalOriginAt(actor.from,actor.piece,history)}));
         for(const actor of candidates)if(actor.from&&board.get(key(actor.from))===actor.piece&&legalCapture(board,actor.from,target,actor.piece)) {
-          const checked=defenderCaptureSafety(board,{from:actor.from,to:target,piece:actor.piece},{context:safety});
-          if(!checked.ok){unsafe??=checked;continue;}
           return {ok:true,from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",
             ...(actor.origin?{actorOrigin:[...actor.origin]}:{}),exposedQueenPriority:true,role:"exposed-register-queen-capture",
             reason:"Immediately capture the register queen on an exposed square."};
         }
-        if(unsafe)return {...stop("Every available exposed-square capture would free a protected original Black piece, directly or after a local reply."),
-          exposedQueenPriority:true,status:"unsafe-exposed-defender",guardianCaptureRejected:true,analysis:unsafe};
         // A previously exposed target may have no remaining physical attacker.
         // It supplies no capture; continue checking other surviving queens.
       }
@@ -370,12 +361,15 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
     ...haltThreats.filter(to=>!mandatoryKeys.has(key(to))),
     ...targets.filter(to=>board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&!haltThreatKeys.has(key(to)))]:targets;
   for(const to of orderedTargets) {
-    if(board.get(key(to))==="queensB"&&targetDefense(to)?.classification==="unsafe")continue;
+    if(board.get(key(to))==="queensB"){
+      const defense=targetDefense(to);if(defense?.unsafeInOriginalPosition||defense?.currentCaptureUnsafe)continue;
+    }
     if(board.get(key(to))!=="kingsB"&&!mandatoryKeys.has(key(to))&&haltContinuation&&!haltThreatKeys.has(key(to)))return haltContinuation;
     for(const actorIndex of whiteCaptureCandidates(policy,to,{board,state})) {
       const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
       const from=state.position(actorIndex);
       if(!from || board.get(key(from))!==actor.piece || !legalCapture(board,from,to,actor.piece))continue;
+      if(board.get(key(to))==="queensB"&&targetDefense(to)?.captureChecks?.some(check=>same(check.capture.from,from)&&!check.ok))continue;
       if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&!protectsHaltApproach(board,haltContinuation,{from,to,piece:actor.piece}))continue;
       // A gate bishop may be taken only after every Black defender is gone.
       // Evaluate the resulting occupancy: moving this guardian can uncover a
@@ -452,12 +446,12 @@ export class WhiteStrategy {
       if(!isCurrent())return stop("Position changed.");
       if(await game.pieceAt(...target)!=="queensB")continue;
       const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent});
-      if(contexts.some(item=>item.defense?.classification==="unsafe"))continue;
+      if(contexts.some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
       if(contexts.some(item=>item.incomplete))return {...stop("The exposed-defender safety fixture exceeds its finite piece budget."),exposedQueenPriority:true};
       for(const {part,local,defense,originallyExposed,board:localBoard,context:localSafety}of contexts){
       if(!originallyExposed)continue;
       const [x,y]=target,shifted=at=>at?.map((n,i)=>n-part[i+2]);
-      const candidates=defense.defenders.map(actor=>{
+      const candidates=(defense?.safeCapturers??[]).map(actor=>{
         const from=actor.from.map((n,i)=>n+part[i+2]);
         return {from,origin:originalOriginAt(from,actor.piece,game.history),piece:actor.piece};
       });
@@ -485,7 +479,9 @@ export class WhiteStrategy {
         if(checked.cancelled)return checked;
         unsafe??=checked;
       }
-      if(unsafe)return {...unsafe,exposedQueenPriority:true};
+      // An unsafe available capture does not prohibit another target or invent
+      // a requirement to retain five defenders after each actual move.
+      if(unsafe)continue;
       }
     }
     return null;
@@ -600,7 +596,7 @@ export class WhiteStrategy {
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(!current())return stamped(stop("Position changed."));
-      if(await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.classification==="unsafe"))continue;
+      if(await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
       if(await game.pieceAt(...to)!=="kingsB"&&!mandatoryKeys.has(key(to))) {
         if(!current())return stamped(stop("Position changed."));
         if(haltContinuation&&!haltThreatKeys.has(key(to)))return stamped(haltContinuation);

@@ -2,7 +2,7 @@ import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove} from "./release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
-import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,safeSequentialDefenderChain} from "./exposed-squares.js";
+import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(",");
@@ -74,7 +74,7 @@ export class WhiteWorldInvariants {
   async captureViolation(game,move,history){
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
       const contexts=await this.queenTargetDefenses(game,move.to,{history});
-      const unsafe=contexts.find(context=>context.defense?.classification==="unsafe"),incomplete=contexts.find(context=>context.incomplete);
+      const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition||context.defense?.currentCaptureUnsafe),incomplete=contexts.find(context=>context.incomplete);
       if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
         component:[...unsafe.part],localSquare:[...unsafe.local],classification:"unsafe",unsafeInOriginalPosition:unsafe.defense.unsafeInOriginalPosition===true};
       if(incomplete)return {kind:"exposed-defense-context-too-large",from:[...move.from],to:[...move.to],piece:move.piece};
@@ -88,10 +88,25 @@ export class WhiteWorldInvariants {
     const defenders=await whitePieceAttackersAfter(game,move);
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
   }
+  async remainingRegisterQueens(game,history=game.history){
+    const markers=this.store.manifest?.markers?.registerQueens;if(!markers?.length)return null;
+    let count=0;
+    for(const origin of markers){
+      let at=origin;
+      for(const move of history){
+        if(same(move.from,at)&&move.piece==="queensB")at=move.to;
+        else if(same(move.to,at)&&move.captured==="queensB"){at=null;break;}
+      }
+      if(at&&await game.pieceAt(...at)==="queensB")count++;
+    }
+    return count;
+  }
   async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true}={}){
     if(await game.pieceAt(...to)!=="queensB")return [];
     const origin=originalOrigin(to,"queensB",history);
     if(origin&&await this.initiallyImmobile(origin,"queensB"))return [];
+    const marked=origin&&this.store.manifest?.markers?.registerQueens?.some(at=>same(at,origin));
+    const remainingQueenBudget=marked?await this.remainingRegisterQueens(game,history):null;
     const [x,y]=to,parts=await this.store.componentsFor({minX:x-1,maxX:x+1,minY:y-1,maxY:y+1}),result=[];
     for(const part of parts){
       if(!isCurrent())break;
@@ -99,7 +114,7 @@ export class WhiteWorldInvariants {
       if(!template||local[0]<-1||local[0]>template.width||local[1]<-1||local[1]>template.height)continue;
       const exposure=cachedExposedSquares(template);if(exposure.excluded)continue;
       const initial=exposure.defenses.get(key(local));
-      if(initial?.classification==="unsafe"){result.push({part,template,local,defense:initial,originallyExposed:true});continue;}
+      if(initial?.classification==="unsafe"){result.push({part,template,local,defense:{...initial,unsafeInOriginalPosition:true},originallyExposed:true});continue;}
       const worldBounds={minX:part[2]-2,maxX:part[2]+template.width+1,minY:part[3]-2,maxY:part[3]+template.height+1};
       await this.store.ensureBounds(worldBounds);
       const visible=this.store.visiblePieces(worldBounds,game.removed,game.dynamic,30000);
@@ -109,7 +124,7 @@ export class WhiteWorldInvariants {
       const localHistory=history.map(move=>({...move,from:shifted(move.from),to:shifted(move.to)}));
       const context=createDefenderSafetyContext(template,{board,history:localHistory});
       const bounds={minX:-2,minY:-2,maxX:template.width+1,maxY:template.height+1};
-      const defense=initial?exposedDefenseAt(template,local,{board,bounds,history:localHistory,context}):safeSequentialDefenderChain(board,local,{bounds,context});
+      const defense=exposedDefenseAt(template,local,{board,bounds,history:localHistory,context,remainingQueenBudget});
       result.push({part,template,local,defense,originallyExposed:Boolean(initial),board,history:localHistory,context});
     }
     return result;

@@ -16,7 +16,7 @@ export function chooseWhiteQueenReleaseResponse(board,options={}, {
     if(reply?.ok&&options.template&&board.get(reply.to?.join(","))==="queensB"){
       let policy=options.policy??capturePolicies.get(options.template);
       if(!policy){policy=compileWhiteCapturePolicy(options.template);capturePolicies.set(options.template,policy);}
-      const violation=whiteRegisterQueenCaptureViolation(board,reply,policy,{history:options.history??[]});
+      const violation=whiteRegisterQueenCaptureViolation(board,reply,policy,{history:options.history??[],remainingQueenBudget:options.remainingQueenBudget??null});
       if(violation)return {ok:false,status:"unsafe-exposed-queen-capture",invariantFailure:false,guardianCaptureRejected:true,
         reason:"White must leave the register queen on its unsafe square.",
         analysis:{stage:"unsafe-exposed-queen-capture",rejectedCandidate:reply,violations:[violation],candidatePlayed:false}};

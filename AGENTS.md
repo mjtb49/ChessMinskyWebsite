@@ -38,15 +38,19 @@ checks. Register queens remain playable in the sandbox and machine viewer.
 Their highest-priority White response is capture on a defended or vulnerable
 exposed square. White must never capture a Black queen on an unsafe exposed
 square, including through ordinary guardians, state-queen or HALT fallbacks.
-An original unsafe designation remains binding after later board changes;
-currently unsafe sequences are also forbidden capture targets.
+An original unsafe designation remains binding after later board changes.
+Later defender depletion or a hypothetical later-chain problem is information,
+not a new failure or a ban on the first safe actual capture.
 
 Every designated defender capture must preserve original Black non-pawn
 immobility, including after a relevant local Black blocker reply. In particular,
 reject a capture that unlocks a pawn move freeing a bishop or rook. Try another
-safe defender chain; do not hide a missing safe chain behind geometric coverage.
+safe actual capturer. Use the original designated defender squares in order
+with their current White occupants, including replacements; skip absent,
+illegal or unsafe candidates, then try other safe capturers. This does not
+transfer ordinary guardian identities or geometric exemptions to replacements.
 
-Keep the three categories distinct: defended means five safe successive
+Keep the three original-position categories distinct: defended means five safe successive
 same-target defenders; vulnerable means fewer geometric defenders with a safe
 sequence using all of them; unsafe means immobility safety reduces the available
 geometric sequence and no full safe five-defender alternative exists. Unsafe
@@ -55,6 +59,8 @@ Show defended green, vulnerable red and unsafe purple. A diagnostic safe prefix
 on an unsafe target is not a prescribed capture sequence. In BLACK Input,
 `(39,42)` is unsafe, `(38,41)` defended, `(35,49)` vulnerable and `(31,43)` not
 exposed. Every designation must have an accessible explanation in the GUI.
+Show the original classification separately from current remaining defenders.
+Reducing five defenders to four during play never creates an entrance failure.
 
 BLACK-input pawns on both `(35,79)` and `(35,78)` require an available eligible
 guardian capture with authored priority, even after Black moves elsewhere or
@@ -84,12 +90,24 @@ Black non-pawns; queen traversal there is not an interior-entry failure, while
 their newly enabled pawn containment checks remain. An unsafe-target queen is
 deliberately left uncaptured, not treated as a successful leaf: continue its
 later attacks, other queens and every enabled eligible pawn move, with actual
-White replies or explicit abstract White waits. Missing safe captures required
-on defended/vulnerable targets remain failures or unsupported policy. Retain
+White replies or explicit abstract White waits. A missing physical defender or
+an unsafe actual capture does not invent a played violation or close that
+queen's branch. Independently mandatory authored capture obligations remain.
+Retain
 actual White replies and abstract Black passes.
 Declare resource, spatial, outside-arrival and search bounds; do not present a
 finite perimeter model as a proof for every exterior position. Preserve the
 extended pipe archive and use only ordinary budgets for new pipe probes.
+
+The optional register-audit radius mode is a focused diagnostic, not a proof
+that distant sacrifices are independent. It must check actual Black and White
+plies before omitting a continuation, retain nearby effects of a distant
+capture (including the defender's origin), and show omitted continuations
+separately from ordinary budget frontiers. Any distance-based omission prevents
+a global search-complete result. Keep full mode available and record radius,
+distance metric and anchor rules. Neither mode changes live White play or the
+local-interior audits. General locality work does not authorize extended pipe
+testing.
 
 ### Keep the repository lean
 

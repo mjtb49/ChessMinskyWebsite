@@ -19,13 +19,14 @@ tries the next eligible guardian or target.
 No response may capture a Black queen on an unsafe exposed square. This is a
 target prohibition across all capture paths, including ordinary guardians,
 state-queen captures and HALT fallbacks. An original unsafe designation remains
-binding after later changes to the board; a currently unsafe sequence also
-forbids capture. White chooses another permitted response, while the separate
+binding after later changes to the board. For other targets, reject unsafe
+actual captures and try the remaining candidates; a shortened hypothetical
+later chain does not forbid a safe first capture. White chooses another permitted response, while the separate
 register-queen audit continues the uncaptured queen's subsequent attacks.
 
 | Order | Response |
 | --- | --- |
-| 0 | Immediately capture a Black register queen on a defended or vulnerable exposed square. Use the first surviving legal safe defender in its ordered chain, then another actual safe White capturer if the position has changed. This takes precedence over king captures, authored targets, HALT moves and queen-release endpoints. Unsafe targets are forbidden, including in all later fallback paths. |
+| 0 | Immediately capture a Black register queen on a defended or vulnerable exposed square when a safe actual capture is available. Visit the original designated squares in order, using their current White occupants; skip empty, illegal and unsafe candidates, then try another actual safe White capturer. This takes precedence over king captures, authored targets, HALT moves and queen-release endpoints. Original unsafe targets are forbidden, including in all later fallback paths. |
 | 1 | Capture a surviving original Black king with the tracked state queen, if legal. |
 | 2 | Capture a surviving original Black king with an eligible guardian. |
 | 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
@@ -92,7 +93,7 @@ Exposed squares use a separate ordered five-defender chain chosen by total
 Manhattan distance. Its defenders use physical chess attacks, including pieces
 excluded from ordinary guardian ranks. Prior defenders are removed in sequence;
 all captures are onto the same exposed square. Five safe captures classify a
-target as **defended**. With fewer geometric defenders, a sequence that can use
+target as **defended** in the original component. With fewer geometric defenders, a sequence that can use
 all of them safely is **vulnerable**. If immobility checks shorten the available
 geometric sequence and no full safe alternative exists, it is **unsafe**. This
 last rule also applies when fewer than five geometric defenders existed.
@@ -100,8 +101,16 @@ Each safe capture preserves original Black non-pawn immobility immediately
 and after a relevant local blocker reply, including a pawn vacating a bishop's
 or rook's blocking square. Unsafe prefixes are diagnostics, not assigned captures.
 The live responder validates actual occupancy and moves before any permitted
-capture. A static exposure label never invents a defender removed by earlier
-attacks. A dynamically unsafe target is skipped. If no physical capturer remains,
+capture. These original categories do not change merely because a defender
+moves or is captured. Four remaining defenders are not a new failure. The
+current multi-capture chain is informative, including when its later moves
+would be unsafe; only the safety of an actual proposed capture can reject that
+candidate. If all actual captures are unsafe, leave the queen uncaptured.
+A static exposure label never invents a defender removed by earlier attacks.
+The ordered exposed response uses the current White occupant of each original
+designated square, including replacements, before trying other safe capturers.
+This square-based rule is separate from ordinary guardian identities below.
+If no physical capturer remains,
 White tries another required capture; the finite register-queen audit otherwise
 waits explicitly and continues Black's attack, while a live release may remain
 unsupported. An available mandatory authored capture cannot be dismissed as a
@@ -299,7 +308,7 @@ component source and translated exception coordinates.
 
 | View | Meaning |
 | --- | --- |
-| Exposed defense | Green: five safe successive defenders. Red: fewer geometric defenders, all safely usable. Purple: unsafe and never a Black-queen capture target. Select a target for its definition and permitted numbered defenders; unsafe targets show only the rejected-capture diagnostic. Select a White piece for its permitted target assignments. |
+| Exposed defense | Original geometry: green means five safe successive defenders, red fewer geometric defenders all safely usable, purple unsafe and never a Black-queen capture target. Select a target for its original definition and current remaining defenders; a reduced count is not a new failure. Unsafe targets show the rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |
 | Potential | Geometry with all blockers ignored; not a claim that those blockers can be removed. |

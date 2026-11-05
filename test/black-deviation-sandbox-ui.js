@@ -122,6 +122,23 @@ test("sandbox moves and White captures work through coordinate controls with who
   assert.equal(f.element("sandbox-history").children[0].children[0].attributes["aria-current"],"step");
 });
 
+test("sandbox replays a queen capture of an occupied target and the replacement on its designated defender square",async t=>{
+  const data=component(),original={source,width:8,height:8,pieces:[[1,1,"queensW"],[2,2,"pawnsW"]]};
+  data.template=original;data.policy=compileWhiteCapturePolicy(original);
+  data.arrangement={id:"replacement",label:"Explicit replacement fixture",setup:[["1,1","bishopsW"],["2,1","rooksW"]]};
+  const f=fixture({loadComponent:async()=>data});t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-setup").checked=true;f.element("sandbox-setup").onchange();
+  f.element("sandbox-setup-x").value="2";f.element("sandbox-setup-y").value="3";f.element("sandbox-setup-form").onsubmit(submit);
+  f.element("sandbox-setup").checked=false;f.element("sandbox-setup").onchange();
+  for(const [id,value]of [["from-x","2"],["from-y","3"],["to-x","2"],["to-y","2"]])f.element(`sandbox-${id}`).value=value;
+  f.element("sandbox-move-form").onsubmit(submit);
+  assert.equal(f.ui.session.cursor,1);const turn=f.ui.session.turns[0];
+  assert.equal(turn.black.captured,"pawnsW");assert.deepEqual(turn.white.from,[1,1]);assert.equal(turn.white.piece,"bishopsW");
+  assert.equal(f.ui.session.board.get("2,2"),"bishopsW");assert.equal(f.ui.session.board.get("2,1"),"rooksW","The nearer new rook does not displace the original square priority");
+  f.element("sandbox-undo").onclick();assert.equal(f.ui.session.board.get("2,2"),"pawnsW");assert.equal(f.ui.session.board.get("1,1"),"bishopsW");
+  f.element("sandbox-redo").onclick();assert.equal(f.ui.session.board.get("2,2"),"bishopsW");
+});
+
 test("canvas selection gives legality feedback and can continue after a White pass",async t=>{
   const f=fixture();t.after(()=>f.ui.destroy());await f.ui.ready;
   const from=f.ui.session.queenPosition("Q1"),to=[from[0]-1,from[1]];

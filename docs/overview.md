@@ -25,7 +25,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
-| [Current JZ followup](black-deviation-local-followup.md) | Three larger local-only dual-gate searches and all remaining standard configuration IDs. |
+| [Current JZ followup](black-deviation-local-followup.md) | Sixteen larger local-only dual-gate searches, one closed variant and all remaining standard configuration IDs. |
 | [Historical standard followups](black-deviation-followups.md) | Earlier queen-inclusive non-pipe attempts and retained HALT failures; these are not current-model results. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuation evidence through the first non-state queen move. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
@@ -117,6 +117,10 @@ npm run verify
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
 
 For an individual implementation file, use `node --test test/name.js`.
+The register collector also accepts `--relevance-mode radius --interaction-radius 10`
+for a focused diagnostic. Its omitted distant continuations remain unverified;
+`--relevance-mode full` remains the default. See the register audit guide for
+the exact distance rule, measured costs and comparison with unrestricted runs.
 The [audit guide](black-deviations.md) documents budgets, workers, resumable
 frontiers, stop-after-counterexample behavior and report rendering. Current
 aggregate results belong in the two results documents, not this command guide.
@@ -185,6 +189,9 @@ Exact transpositions and completed continuation certificates reduce repeated
 work. Interior subdivision was tested first on the two local gates of
 `gate_bottom_to_top` and then applied throughout the component inventory.
 Each local gate bishop has its own area except JZ's shared dual gate.
+JZ's former Interior 5 is split into `x <= 36` (Interior 7),
+`36 < x < 66` (Interior 5) and `x >= 66` (Interior 8). Both dual-gate
+bishops remain together in the center; the component now has eight interiors.
 BLACK Input further separates its former Interior 4 at `y=67/68`, retaining
 the lower area's color and assigning the upper chamber color 7. The full
 two-gate Transition Exit variants split at the central blue `x=22` entrance.
@@ -225,6 +232,13 @@ pieces. Such projections do not establish
 that arbitrary interleavings of guardian-induced wall changes commute. Saved
 reports identify their criteria and search options; earlier reports retain
 historical labels until refreshed under the current rules.
+Exposed-square categories and five-defender entrance checks describe the
+original position. Using a defender does not create a new entrance failure.
+On a later queen attack, White tries the current White occupants of the
+designated defender squares in order, skipping absent, illegal or unsafe
+capturers. The remaining physical queen count governs practical defense
+diagnostics, while every actual capture must preserve Black immobility and
+the relevant next pawn reply. Original unsafe targets remain forbidden.
 The current reproducible JZ diagnostics are
 `node tools/analyze-jz-release-pockets.js` and
 `node tools/analyze-jz-guardian-clearance.js`; they state their finite scope and

@@ -268,6 +268,17 @@ test("exposed targets show five numbered defenders and piece selection shows onl
 });
 function guardianPieceNameForTest(piece){return {queensW:"Queen",pawnsW:"Pawn",rooksW:"Rook",bishopsW:"Bishop"}[piece];}
 
+test("guardian inspection separates original five-defender designation from four remaining defenders",async t=>{
+  const original={source:"Fixture/Depleted.txt",width:9,height:9,pieces:[[5,5,"pawnsW"],[4,4,"queensW"],[3,3,"queensW"],[2,2,"queensW"],[1,1,"queensW"]]};
+  const f=fixture({loadComponent:async()=>({...payload(original),pieces:original.pieces.slice(1)})});t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="6";f.$("y").value="6";f.$("search").onsubmit({preventDefault(){}});
+  assert.match(f.$("target").textContent,/original classification: defended; five safe successive defenders.*Current remaining safe successive defenders: 4/);
+  assert.match(f.$("target-note").textContent,/Moving or using a defender may reduce this count; that alone is not a failure/);
+  assert.equal(f.$("target-list").children.filter(row=>row.children.length).length,4);
+  assert.equal(f.$("target-list").children[4].textContent,"No further defender available");
+  assert.match(f.$("exposed-note").textContent,/Original geometry:/);
+});
+
 test("the BLACK inspector explains defended, vulnerable, unsafe and not-exposed author examples",async t=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url))),black=templates.find(item=>item.source==="state_blocks/black_input_gate.txt"),
     f=fixture({loadComponent:async()=>payload(black)});t.after(()=>f.ui.destroy());await f.ui.ready;

@@ -2,24 +2,26 @@
 // input to either ordinary local-piece audit or its saved-evidence fingerprint.
 import {finiteMoves,inBounds,squareKey as key,squarePoint as point} from "./finite-review-board.js";
 import {mobilityDestinations} from "./release-invariants.js";
-import {whiteCapturersOf,cachedExposedSquares,exposedDefenseAt,safeSequentialDefenderChain,createDefenderSafetyContext,classifyExposedDefense} from "./exposed-squares.js";
+import {cachedExposedSquares,exposedDefenseAt,whiteCapturersOf} from "./exposed-squares.js";
 import {compileWhiteCapturePolicy,chooseWhiteCapture} from "./white-strategy.js";
 import {deviationRegions,serializeDeviationRegions} from "./black-deviation-regions.js";
 
 export const REGISTER_QUEEN_AUDIT_FORMAT="minsky-register-queen-audit/v1";
-export const REGISTER_QUEEN_AUDIT_VERSION=2;
-export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:128,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true});
-export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:2,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-without-exceptions",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-static-or-current-unsafe",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
+export const REGISTER_QUEEN_AUDIT_VERSION=4;
+export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:128,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true,criterionClosure:true,relevanceMode:"full",interactionRadius:10});
+export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:4,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-without-exceptions",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",dynamicDefense:"actual-capture-and-next-blocker-only",remainingQueenBudget:"maxQueens-usedQueens+alive-register-queens",relevanceModes:["full","radius"],radiusOmissions:"unexamined-continuations-never-global-closure",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
 const black=p=>typeof p==="string"&&p.endsWith("B"),white=p=>typeof p==="string"&&p.endsWith("W");
 const pass=side=>({side,kind:"pass",pass:true,role:side==="B"?"abstract-black-pass":"abstract-white-pass",reason:"A move elsewhere; this finite board is unchanged."});
 const square=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger);
 
 function settingsFor(options,source) {
   const settings={...REGISTER_QUEEN_AUDIT_DEFAULTS,...options,...options.sourceOptions?.[source]};delete settings.sourceOptions;
-  for(const name of ["maxQueens","halo","maxNodes","maxEdges","maxPlies","maxFrontier","maxCases","workQuantum"])
+  for(const name of ["maxQueens","halo","maxNodes","maxEdges","maxPlies","maxFrontier","maxCases","workQuantum","interactionRadius"])
     if(!Number.isSafeInteger(settings[name])||settings[name]<(name==="maxQueens"?0:1))throw new Error(`Invalid register-queen audit ${name}.`);
   if(typeof settings.allowBlackPass!=="boolean")throw new Error("Invalid register-queen audit allowBlackPass.");
+  if(typeof settings.criterionClosure!=="boolean")throw new Error("Invalid register-queen audit criterionClosure.");
   if(!["causal-balanced","breadth-first"].includes(settings.searchOrder))throw new Error("Invalid register-queen audit searchOrder.");
+  if(!["full","radius"].includes(settings.relevanceMode))throw new Error("Invalid register-queen audit relevanceMode.");
   return settings;
 }
 
@@ -71,7 +73,7 @@ export function createRegisterQueenAuditModel(template,options={},execution={}) 
 export function registerQueenAuditStateKey(state) {
   // Queen labels and their chosen admission origins do not affect any policy
   // decision. Original White and Black identities, and consumed resources, do.
-  return JSON.stringify([state.usedQueens,[...state.delta].sort(([a],[b])=>a.localeCompare(b)).map(([at,actor])=>[at,actor?actor.register?"register":actor.id:null,actor?.piece??null])]);
+  return JSON.stringify([state.usedQueens,[...state.delta].sort(([a],[b])=>a.localeCompare(b)).map(([at,actor])=>[at,actor?actor.register?"register":actor.id:null,actor?.piece??null]),...(state.focusAnchor?[state.focusAnchor]:[])]);
 }
 
 export function applyRegisterQueenAuditMove(model,state,move) {
@@ -92,7 +94,7 @@ export function applyRegisterQueenAuditMove(model,state,move) {
   const delta=new Map(state.delta);
   const put=(at,value)=>{const original=model.originalActors.get(at);if(value?.id===original?.id)delta.delete(at);else if(!value&&!original)delta.delete(at);else delta.set(at,value);};
   if(!move.deploy)put(from,null);put(to,actor);
-  return {delta,usedQueens,history:[...state.history,{...move,actorId:actor.id,...(actor.register?{registerQueen:true}:{actorOrigin:[...actor.origin]})}]};
+  return {...state,delta,usedQueens,history:[...state.history,{...move,actorId:actor.id,...(actor.register?{registerQueen:true}:{actorOrigin:[...actor.origin]})}]};
 }
 
 export function checkRegisterQueenAuditState(model,state) {
@@ -131,58 +133,70 @@ export function registerQueenBlackReplies(model,state) {
   return moves;
 }
 
-export function chooseRegisterQueenWhiteReply(model,state) {
-  const board=registerQueenBoard(model,state),last=state.history.at(-1),response=chooseWhiteCapture(board,last,model.policy,{history:state.history});
+export function registerQueenResources(model,state){
+  const board=registerQueenBoard(model,state),alive=[...board].filter(([at])=>board.actorAt(at).register).length,reserve=model.settings.maxQueens-state.usedQueens;
+  return {alive,reserve,captured:state.usedQueens-alive,remaining:alive+reserve};
+}
+
+// This audit freezes original mobile local actors. Its next-reply check must
+// therefore consider eligible pawns and register queens only, while retaining
+// the stricter original-nonpawn criterion (including the HALT rook).
+export function registerQueenDefenderSafetyContext(model,state){
+  const board=registerQueenBoard(model,state),protectedActors=model.protectedActors.filter(actor=>board.actorAt(key(actor.origin))?.id===actor.id);
+  return {check(position){
+    const view={get:at=>position.get(at),has:at=>Boolean(position.get(at))};
+    for(const actor of protectedActors){
+      const destinations=mobilityDestinations(view,actor.origin,actor.piece);
+      if(destinations.length)return {ok:false,violations:[{kind:"original-nonpawn-liberated",origin:actor.origin,from:actor.origin,piece:actor.piece,to:destinations[0],destinations,movePlayed:false}]};
+    }
+    for(const actor of protectedActors)for(const from of mobilityDestinations({get:()=>undefined},actor.origin,actor.piece)){
+      const blocker=board.actorAt(key(from));if(!blocker||!blocker.register&&!model.eligiblePawnIds.has(blocker.id)||view.get(key(from))!==blocker.piece)continue;
+      const target=finiteMoves(from,blocker.piece,view,model.bounds,true).values().next().value;if(!target)continue;
+      return {ok:false,reply:{side:"B",from,to:point(target),piece:blocker.piece,captured:view.get(target)??null},violations:[{kind:"original-nonpawn-liberated",origin:actor.origin,from:actor.origin,piece:actor.piece,to:from,movePlayed:false,reason:"An eligible Black blocker can vacate an original nonpawn's mobility square on its next reply."}]};
+    }
+    return {ok:true,violations:[]};
+  }};
+}
+
+export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=false,includePracticalDefense=false}={}) {
+  const board=registerQueenBoard(model,state),last=state.history.at(-1),resources=registerQueenResources(model,state);
   const queenTargets=[...board].filter(([at])=>board.actorAt(at).register).map(([at])=>point(at))
     .sort((a,b)=>Number(last?.registerQueen&&key(b)===key(last.to))-Number(last?.registerQueen&&key(a)===key(last.to))||a[1]-b[1]||a[0]-b[0]);
   const avoided=[],forbidden=new Set(),originalExposure=queenTargets.length?cachedExposedSquares(model.template):null;
   let safetyContext=null;
   const avoid=(target,details)=>{forbidden.add(key(target));avoided.push({square:[...target],...details});};
-  const withAvoided=response=>avoided.length?{...response,avoidedUnsafeQueens:avoided}:response;
+  const withAvoided=response=>({...response,remainingQueenBudget:resources.remaining,...(avoided.length?{avoidedUnsafeQueens:avoided}:{})});
+  const waiting=()=>withAvoided({ok:true,...pass("W"),...(avoided.length?{reason:"Leave register queens on unsafe exposed squares uncaptured; White plays elsewhere while their attack continuations remain under analysis."}:{})});
   for(const target of queenTargets) {
     if(originalExposure.unsafe.has(key(target))){avoid(target,{basis:"original-unsafe-exposed-square"});continue;}
-    const physical=whiteCapturersOf(board,target,{bounds:model.bounds});
-    if(physical.length){
-      safetyContext??=createDefenderSafetyContext(model.template,{board,history:state.history});
-      const defense=exposedDefenseAt(model.template,target,{board,bounds:model.bounds,history:state.history,context:safetyContext})
-        ??safeSequentialDefenderChain(board,target,{count:5,bounds:model.bounds,context:safetyContext});
-      if(classifyExposedDefense(defense)==="unsafe"){avoid(target,{basis:"current-unsafe-exposed-square",safeDefenders:defense.defenders.length,geometricDefenders:defense.geometricDefenderCount});continue;}
+    safetyContext??=registerQueenDefenderSafetyContext(model,state);
+    // Later same-target chains are informational, not a condition for the
+    // current capture. Avoid computing them for every search edge; exact
+    // physical resources and actual capture/next-blocker safety remain checked.
+    const defense=exposedDefenseAt(model.template,target,{board,bounds:model.bounds,history:state.history,context:safetyContext,remainingQueenBudget:includePracticalDefense?resources.remaining:null});
+    if(!defense)continue;
+    if(defense.currentCaptureUnsafe){
+      const rejected=defense.captureChecks.find(check=>!check.ok);
+      avoid(target,{basis:"actual-current-captures-unsafe",diagnostic:{rejectedCapture:{...rejected.capture,movePlayed:false},...rejected,diagnosticMovesPlayed:false}});continue;
     }
-    const candidates=[...(response.ok&&response.captured==="queensB"&&key(response.to)===key(target)?[response]:[]),
-      ...physical.map(actor=>({from:actor.from,to:target,piece:actor.piece,captured:"queensB"}))];
-    let rejected=null;const tried=new Set();
-    for(const candidate of candidates) {
-      const at=key(candidate.from);if(tried.has(at))continue;tried.add(at);
-      const capture={...candidate,ok:true,side:"W"},after=applyRegisterQueenAuditMove(model,state,capture),checked=checkRegisterQueenAuditState(model,after);
-      let unsafe=checked.ok?null:{violations:checked.violations};
-      if(!unsafe) {
-        const position=registerQueenBoard(model,after);
-        // Only a participating actor may vacate a protected actor's Black
-        // blocker square. Frozen original gate movers are not hypothetical replies.
-        for(const protectedActor of model.protectedActors) {
-          if(position.actorAt(key(protectedActor.origin))?.id!==protectedActor.id)continue;
-          // Mobility destinations are empty here; probe all occupied adjacent or
-          // knight destinations using a transparent board solely to list offsets.
-          for(const from of mobilityDestinations({get:()=>undefined},protectedActor.origin,protectedActor.piece)) {
-            const blocker=position.actorAt(key(from));if(!blocker||!blocker.register&&!model.eligiblePawnIds.has(blocker.id))continue;
-            const target=finiteMoves(from,blocker.piece,position,model.bounds,true).values().next().value;if(!target)continue;
-            const reply={side:"B",from,to:point(target),piece:blocker.piece,captured:position.get(target)??null};
-            const probe=applyRegisterQueenAuditMove(model,after,reply),failure=checkRegisterQueenAuditState(model,probe);
-            if(!failure.ok){unsafe={reply,violations:failure.violations};break;}
-          }
-          if(unsafe)break;
-        }
-      }
-      if(unsafe){rejected??={rejectedCapture:{...capture,movePlayed:false},...unsafe,diagnosticMovesPlayed:false};continue;}
-      return withAvoided({...capture,exposedQueenPriority:true,role:"exposed-register-queen-capture",reason:"Capture a register queen on a defended or vulnerable square using surviving White defenders and the strict frozen-local-actor safety model."});
-    }
-    if(physical.length)avoid(target,{basis:"strict-register-audit-immobility",diagnostic:rejected??{whitePolicy:response,diagnosticMovesPlayed:false}});
+    const actor=defense.safeCapturers[0];if(!actor)continue;
+    return withAvoided({ok:true,side:"W",from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",
+      exposedQueenPriority:true,role:"exposed-register-queen-capture",practicalDefense:includePracticalDefense?{remainingQueens:resources.remaining,safeCaptures:defense.practicalChain.defenders.length,sufficient:defense.practicalDefendersSufficient}:{mode:"current-capture-only",remainingQueens:resources.remaining,actualSafeCapturers:defense.safeCapturers.length},
+      reason:"Capture with the safe current occupant of the earliest available designated defender square; otherwise use the nearest safe physical capturer."});
   }
+  // Every actual register target has already been handled. In this case the
+  // generic scheduler has no king, authored target or moved local pawn left to
+  // capture; its otherwise expensive guardian scan can only lead to this wait.
+  if(!forceGenericFallback&&(last?.pass||last?.registerQueen)&&!(model.policy.captureExceptions??[]).length){
+    let hasKing=false;for(const [,piece]of board)if(piece==="kingsB"){hasKing=true;break;}
+    if(!hasKing)return waiting();
+  }
+  const response=chooseWhiteCapture(board,last,model.policy,{history:state.history,remainingQueenBudget:resources.remaining});
   // An original exposure designation is not a surviving physical attack. If
   // all its defenders have disappeared, continue the attack graph after a wait;
   // do not fabricate either a failed capture obligation or successful defense.
   const excludedCapture=response.captured==="queensB"&&forbidden.has(key(response.to));
-  const ordinary=response.exposedQueenPriority&&!response.ok||excludedCapture?chooseWhiteCapture(board,pass("B"),model.policy,{history:state.history}):response;
+  const ordinary=response.exposedQueenPriority&&!response.ok||excludedCapture?chooseWhiteCapture(board,pass("B"),model.policy,{history:state.history,remainingQueenBudget:resources.remaining}):response;
   if(ordinary.ok&&ordinary.captured&&white(ordinary.piece)&&!(ordinary.captured==="queensB"&&forbidden.has(key(ordinary.to))))return withAvoided({...ordinary,side:"W"});
   // A rejected unsafe queen capture is a prohibition, not a failed defense.
   // The queen remains in the next Black position; no branch closes here.
@@ -191,10 +205,80 @@ export function chooseRegisterQueenWhiteReply(model,state) {
     const at=key(rule.to),piece=board.get(at);return rule.targets.includes(piece)&&!(piece==="queensB"&&forbidden.has(at));
   });
   if(mandatory)return {ok:false,kind:"white-capture-policy-failure",reason:response.reason,analysis:{whitePolicy:response,diagnosticMovesPlayed:false}};
-  return withAvoided({ok:true,...pass("W"),...(avoided.length?{reason:"Leave register queens on unsafe exposed squares uncaptured; White plays elsewhere while their attack continuations remain under analysis."}:{})});
+  return waiting();
 }
 
-const emptyCoverage=()=>({arrangements:1,originalArrangements:1,expandedNodes:0,testedBlackTurns:0,testedBlackPasses:0,testedQueenMoves:0,testedQueenDeployments:0,testedActivatedPawnMoves:0,testedWhiteMoves:0,testedWhitePasses:0,testedWhiteRepliesAvoidingUnsafeQueens:0,testedUnsafeQueenWaits:0,terminalKingCaptures:0,failures:0,failureViolations:0,policyFailures:0,spatialContextStops:0,transpositions:0,reopenedShorterStates:0,pendingPositions:0,retiredPendingPositions:0,droppedPendingStates:0,frontierDiscardEvents:0,initialCandidates:0,testedInitialCandidates:0,maxPliesReached:0});
+const pointSet=points=>[...new Set(points.map(key))].map(point).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+const distanceTo=(points,anchor)=>{let best=Infinity;for(const at of points)for(const origin of anchor){best=Math.min(best,distance(at,origin));if(!best)return 0;}return best;};
+const changedSquares=moves=>pointSet(moves.filter(move=>!move.pass).flatMap(move=>move.deploy?[move.to]:[move.from,move.to]));
+const sameSet=(a,b)=>a.size===b.size&&[...a].every(value=>b.has(value));
+
+// Only immediate, actually recomputed dependencies justify retaining a distant
+// admission here. The radius mode is a deliberately incomplete focus, not a
+// theorem that more distant combinations cannot interact in later play.
+export function registerQueenInteractionFootprint(model,before,afterBlack,afterWhite,{anchor=[]}={}){
+  const states=[before,afterBlack,afterWhite],boards=states.map(state=>registerQueenBoard(model,state));
+  const moves=[afterBlack.history.at(-1),afterWhite.history.at(-1)],physical=changedSquares(moves),identityOrigins=moves.filter(move=>move.side==="W"&&!move.pass&&move.actorOrigin).map(move=>move.actorOrigin),squares=new Set([...physical,...identityOrigins].map(key));
+  const add=at=>squares.add(key(at)),affectedPawns=[],affectedWhiteTargets=[],affectedQueenMoves=[];
+  const pawnCandidates=new Map();
+  for(const board of boards)for(const at of physical)for(const from of [at,...[-1,0,1].map(dx=>[at[0]+dx,at[1]+1])]){
+    const actor=board.actorAt(key(from));if(actor&&model.eligiblePawnIds.has(actor.id))pawnCandidates.set(`${actor.id}@${key(from)}`,{actor,from});
+  }
+  for(const {actor,from}of pawnCandidates.values()){
+    const available=boards.map(board=>board.actorAt(key(from))?.id===actor.id?finiteMoves(from,actor.piece,board,model.bounds,true):new Set());
+    if(available.slice(1).some(value=>!sameSet(value,available[0]))){add(from);add(actor.origin);affectedPawns.push({origin:actor.origin,from});}
+  }
+  const queenTargets=new Set(anchor.map(key));
+  for(const board of boards)for(const [at]of board)if(board.actorAt(at).register)queenTargets.add(at);
+  for(const at of queenTargets){
+    const target=point(at),capturers=boards.map(board=>whiteCapturersOf(board,target,{bounds:model.bounds}));
+    const identities=capturers.map(actors=>new Set(actors.map(actor=>`${key(actor.from)}:${actor.piece}`)));
+    if(identities.slice(1).some(value=>!sameSet(value,identities[0]))){
+      add(target);for(const actors of capturers)for(const actor of actors)add(actor.from);
+      affectedWhiteTargets.push(target);
+    }
+  }
+  for(const [at]of boards[0])if(boards[0].actorAt(at).register){
+    const from=point(at),available=boards.map(board=>board.actorAt(at)?.register?finiteMoves(from,"queensB",board,model.bounds,true):new Set());
+    if(available.slice(1).some(value=>!sameSet(value,available[0]))){
+      add(from);const changed=new Set(available.flatMap(value=>[...value].filter(target=>available.some(other=>!other.has(target)))));
+      const nearby=anchor.length?[...changed].map(point).filter(target=>distanceTo([target],anchor)<=model.settings.interactionRadius):[];
+      for(const target of nearby)add(target);
+      affectedQueenMoves.push({from,changedDestinations:changed.size,nearbyChangedDestinations:nearby});
+    }
+  }
+  return {squares:pointSet([...squares].map(point)),physicalChanges:physical,identityOrigins,affectedPawns,affectedWhiteTargets,affectedQueenMoves};
+}
+
+export function registerQueenAdmissionRelevance(model,before,afterBlack,afterWhite){
+  const blackMove=afterBlack.history.at(-1),anchor=before.focusAnchor;
+  if(model.settings.relevanceMode!=="radius")return {omit:false,anchor:null};
+  if(!anchor){
+    if(blackMove.pass||!blackMove.registerQueen)return {omit:false,anchor:null};
+    const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite);
+    return {omit:false,anchor:footprint.squares,footprint,reason:"First physical queen arrival and its checked White reply establish the fixed focus."};
+  }
+  if(!blackMove.deploy)return {omit:false,anchor}; // existing queens, pawns and passes are never filtered
+  const whiteMove=afterWhite.history.at(-1),physical=changedSquares([blackMove,whiteMove]),identityOrigins=whiteMove.actorOrigin?[whiteMove.actorOrigin]:[],basic=pointSet([...physical,...identityOrigins]);
+  if(distanceTo(basic,anchor)<=model.settings.interactionRadius)return {omit:false,anchor,footprint:{squares:basic,physicalChanges:physical,identityOrigins},reason:"An actual changed square or original White actor origin is within the focus radius."};
+  const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite,{anchor}),minimumDistance=distanceTo(footprint.squares,anchor);
+  return {omit:minimumDistance>model.settings.interactionRadius,anchor,footprint,minimumDistance,
+    reason:"The checked immediate footprint is outside the fixed focus radius; later cross-interactions are unexamined, not proved impossible."};
+}
+
+const emptyCoverage=()=>({arrangements:1,originalArrangements:1,criterionCertificates:0,expandedNodes:0,testedBlackTurns:0,testedBlackPasses:0,testedQueenMoves:0,testedQueenDeployments:0,testedActivatedPawnMoves:0,testedWhiteMoves:0,testedWhitePasses:0,testedWhiteRepliesAvoidingUnsafeQueens:0,testedUnsafeQueenWaits:0,terminalKingCaptures:0,failures:0,failureViolations:0,policyFailures:0,spatialContextStops:0,transpositions:0,reopenedShorterStates:0,omittedAdmissionEvents:0,recoveredOmittedPositions:0,pendingOmittedPositions:0,searchPendingPositions:0,pendingPositions:0,retiredPendingPositions:0,droppedPendingStates:0,frontierDiscardEvents:0,initialCandidates:0,testedInitialCandidates:0,maxPliesReached:0});
+
+// A structural discharge is not graph exhaustion. None of these immutable
+// domains can acquire an actor or square through later moves. With no protected
+// nonpawn every actual queen capture passes this audit's strict safety check;
+// without a mandatory exception, the responder can otherwise explicitly wait.
+export function registerQueenCriterionCertificate(model){
+  if(model.regions.interior.size||model.protectedActors.length||model.eligiblePawns.length||(model.policy.captureExceptions??[]).length)return null;
+  return {kind:"empty-failure-domains",method:"structural-criterion-discharge",originalRootOnly:true,
+    forbiddenInteriorSquares:0,protectedOriginalNonpawns:0,eligibleOriginalPawns:0,mandatoryCaptureExceptions:0,
+    reason:"The three immutable failure domains are empty. Future queen moves and White captures cannot create an original actor identity or a forbidden interior square; capture-or-wait remains defined. No move graph was enumerated."};
+}
 
 function causalPriority(model,state) {
   const board=registerQueenBoard(model,state);
@@ -212,16 +296,19 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     kindCounts[kind]=(kindCounts[kind]??0)+1;
     const prior=caseByKind.get(kind);if(prior){prior.occurrences++;return;}
     caseByKind.set(kind,{id:`${template.source}:register:${caseByKind.size}`,arrangementId:"original-root",status,kind,occurrences:1,representativeOnly:true,
-      occurrenceScope:"outcome-kind; this is one representative actual prefix",setup,witness:state.history,analysis});
+      occurrenceScope:"outcome-kind; this is one representative actual prefix",setup,witness:state.history,analysis:{...analysis,...(state.focusAnchor?{focusAnchor:state.focusAnchor}:{})}});
   };
   const noteViolation=violation=>{
     coverage.failureViolations++;const origin=violation.origin??null,id=JSON.stringify([violation.kind,origin]),prior=violationCounts.get(id);
     if(prior)prior.occurrences++;else violationCounts.set(id,{kind:violation.kind,origin,piece:violation.piece??null,occurrences:1});
   };
   const fail=(state,checked)=>{coverage.failures++;for(const violation of checked.violations){noteViolation(violation);record(violation.kind,"failure",state,{violations:checked.violations,conditionalExteriorAdmissions:true});}};
-  const rootCheck=checkRegisterQueenAuditState(model,model.root),frontier=new Set(),retired=new Map(),whiteSeen=new Map(),seen=new Map([[registerQueenAuditStateKey(model.root),0]]);
-  let serial=0;const enqueue=state=>frontier.add({state,replies:null,cursor:0,serial:serial++,signature:registerQueenAuditStateKey(state),priority:causalPriority(model,state)});
-  if(!rootCheck.ok)fail(model.root,rootCheck);else enqueue(model.root);
+  const rootCheck=checkRegisterQueenAuditState(model,model.root),frontier=new Set(),retired=new Map(),omitted=new Map(),whiteSeen=new Map(),seen=new Map([[registerQueenAuditStateKey(model.root),0]]);
+  let serial=0,firstOmission=null;const enqueue=state=>frontier.add({state,replies:null,cursor:0,serial:serial++,signature:registerQueenAuditStateKey(state),priority:causalPriority(model,state)});
+  const certificate=rootCheck.ok&&settings.criterionClosure?registerQueenCriterionCertificate(model):null;
+  if(!rootCheck.ok)fail(model.root,rootCheck);
+  else if(certificate){coverage.criterionCertificates++;record("empty-failure-domains","bounded",model.root,{certificate});}
+  else enqueue(model.root);
   let cutoff=null,frame=null,quantum=0,selections=0;
   const pick=()=>{
     const shallow=settings.searchOrder==="breadth-first"||selections++%4===3;let best=null;
@@ -253,18 +340,34 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     coverage.maxPliesReached=Math.max(coverage.maxPliesReached,next.history.length);
     if(!checked.ok){fail(next,checked);continue;}
     if(!move.pass&&!inBounds(move.to,model.bounds)){coverage.spatialContextStops++;record("finite-exterior-boundary","context-required",next,{bounds:model.bounds,reason:"This actual move reaches beyond the finite exterior fixture; its continuation is untested."});continue;}
-    const whiteKey=JSON.stringify(["White",registerQueenAuditStateKey(next),move.pass?null:[move.piece,move.to]]),priorWhiteDepth=whiteSeen.get(whiteKey);
+    const startsFocus=settings.relevanceMode==="radius"&&!frame.state.focusAnchor&&!move.pass&&move.registerQueen;
+    const whiteKey=JSON.stringify(["White",registerQueenAuditStateKey(next),move.pass?null:[move.piece,move.to],...(startsFocus?[frame.signature,move.deploy?null:move.from]:[])]),priorWhiteDepth=whiteSeen.get(whiteKey);
     if(priorWhiteDepth!==undefined&&priorWhiteDepth<=next.history.length){coverage.transpositions++;continue;}
     if(priorWhiteDepth!==undefined){coverage.reopenedShorterStates++;retired.delete(whiteKey);}
     whiteSeen.set(whiteKey,next.history.length);
     if(next.history.length>=settings.maxPlies){retired.set(whiteKey,{state:next,reason:"ply-budget",nextSide:"W"});continue;}
-    const response=chooseRegisterQueenWhiteReply(model,next);
+    const afterBlack=next,response=chooseRegisterQueenWhiteReply(model,next,{forceGenericFallback:execution.forceGenericFallback??false,includePracticalDefense:execution.includePracticalDefense??false});
     if(!response.ok){coverage.failures++;coverage.policyFailures++;noteViolation({kind:response.kind});record(response.kind,"failure",next,{...response.analysis,reason:response.reason,conditionalExteriorAdmissions:true});continue;}
     next=applyRegisterQueenAuditMove(model,next,response);coverage.testedWhiteMoves++;if(response.pass)coverage.testedWhitePasses++;
     if(response.avoidedUnsafeQueens?.length){coverage.testedWhiteRepliesAvoidingUnsafeQueens++;if(response.pass)coverage.testedUnsafeQueenWaits++;}
     coverage.maxPliesReached=Math.max(coverage.maxPliesReached,next.history.length);
     checked=checkRegisterQueenAuditState(model,next);if(!checked.ok){fail(next,checked);continue;}
     if(response.captured==="kingsB"){coverage.terminalKingCaptures++;record("terminal-king-capture","bounded",next);continue;}
+    const relevance=registerQueenAdmissionRelevance(model,frame.state,afterBlack,next);
+    if(relevance.anchor)next={...next,focusAnchor:relevance.anchor};
+    const focusedSignature=registerQueenAuditStateKey(next);
+    if(relevance.omit){
+      coverage.omittedAdmissionEvents++;
+      const omittedItem={state:next,analysis:{nextSide:"B",continuationOmitted:true,checkedPrefix:true,omissionIsNotClosure:true,interactionRadius:settings.interactionRadius,minimumDistance:relevance.minimumDistance,interactionFootprint:relevance.footprint,reason:relevance.reason}};
+      firstOmission??=omittedItem;
+      if((seen.get(focusedSignature)??Infinity)>next.history.length&&(omitted.get(focusedSignature)?.state.history.length??Infinity)>next.history.length)
+        omitted.set(focusedSignature,omittedItem);
+      // An unexpanded omitted continuation must not suppress a later allowed
+      // arrival at the same position through a different immediate footprint.
+      if(whiteSeen.get(whiteKey)===afterBlack.history.length)whiteSeen.delete(whiteKey);
+      continue;
+    }
+    if((omitted.get(focusedSignature)?.state.history.length??-1)>=next.history.length){omitted.delete(focusedSignature);coverage.recoveredOmittedPositions++;}
     const signature=registerQueenAuditStateKey(next),priorDepth=seen.get(signature);if(priorDepth!==undefined&&priorDepth<=next.history.length){coverage.transpositions++;continue;}
     if(priorDepth!==undefined){coverage.reopenedShorterStates++;retired.delete(signature);}
     seen.set(signature,next.history.length);
@@ -276,13 +379,17 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
   const pending=[...frontier].filter(frame=>seen.get(frame.signature)===frame.state.history.length&&(!frame.replies||frame.cursor<frame.replies.length));
   coverage.retiredPendingPositions=retired.size;coverage.droppedPendingStates=[...retired.values()].filter(item=>item.reason==="frontier-budget").length;
   for(const item of retired.values())record(item.reason,"inconclusive",item.state,{nextSide:item.nextSide,resumable:false});
-  coverage.pendingPositions=pending.length+coverage.retiredPendingPositions;
+  for(const item of omitted.values())record("radius-omitted-continuation","inconclusive",item.state,item.analysis);
+  if(!omitted.size&&firstOmission)record("radius-omission-reached-elsewhere","inconclusive",firstOmission.state,{...firstOmission.analysis,reachedByAnotherPath:true,reason:"This radius omission was later reached through another path; the radius-focused run still makes no global-closure claim."});
+  coverage.pendingOmittedPositions=omitted.size;coverage.searchPendingPositions=pending.length+coverage.retiredPendingPositions;
+  coverage.pendingPositions=coverage.searchPendingPositions+coverage.pendingOmittedPositions;
   coverage.pendingExpandedPositions=pending.filter(frame=>frame.replies).length;
   coverage.pendingUnexpandedPositions=pending.filter(frame=>!frame.replies).length;
   coverage.enumeratedUntestedBlackReplies=pending.reduce((sum,frame)=>sum+(frame.replies?frame.replies.length-frame.cursor:0),0);
   if(pending.length)record(cutoff??"search-frontier","inconclusive",pending.at(-1).state,{nextSide:"B",reason:cutoff,enumeratedUntestedBlackReplies:coverage.enumeratedUntestedBlackReplies});
   if(!caseByKind.size)record("finite-graph-exhausted","bounded",model.root,{reason:"Every node of this finite conditional admission graph was explored; unbounded exterior play is outside this result."});
-  const status=coverage.failures?"failure":coverage.pendingPositions?"inconclusive":coverage.spatialContextStops?"context-required":"bounded";
+  const scopeLimited=settings.relevanceMode==="radius"&&coverage.omittedAdmissionEvents>0;
+  const status=coverage.failures?"failure":coverage.pendingPositions||scopeLimited?"inconclusive":coverage.spatialContextStops?"context-required":"bounded";
   const cases=[...caseByKind.values()].sort((a,b)=>Number(b.status==="failure")-Number(a.status==="failure")).slice(0,Math.max(settings.maxCases,Object.keys(kindCounts).filter(k=>caseByKind.get(k).status==="failure").length));
   return {source:template.source,name:template.name??template.source,width:template.width,height:template.height,pieces:template.pieces,bounds:model.bounds,status,overallStatus:status,options:settings,model:REGISTER_QUEEN_ATTACK_MODEL,
     scope:{root:"original-template-only",bounds:model.bounds,originalBounds:model.regions.bounds,admissionOrigins:model.ring.length,accessEdges:model.southOnly?["bottom"]:["left","right","bottom","top"],hasInterior:model.regions.interior.size>0,pipeCrossingNoInterior:/^misc\/pipe_[lr]_(?:no_)?leak\.txt$/.test(template.source),interiorCriterion:model.regions.interior.size?"actual-arrival-forbidden":"not-applicable-no-interior",
@@ -290,7 +397,9 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
       whiteWait:"Only an absent capture obligation permits an abstract external White move.",unboundedExteriorProof:false},
     rootActors:{protectedNonpawns:model.protectedActors.length,eligiblePawns:model.eligiblePawns.length,frozenMobileBlackActors:model.frozenActors.length,initialRegisterQueens:model.root.usedQueens},
     regions:serializeDeviationRegions(model.regions),arrangements:[{id:"original-root",label:"Original component; exterior register-queen attacks",setup}],
-    coverage,arrangementCoverage:[{id:"original-root",status,...coverage}],pendingPositions:coverage.pendingPositions,searchComplete:coverage.pendingPositions===0,
+    coverage,arrangementCoverage:[{id:"original-root",status,...coverage}],pendingPositions:coverage.pendingPositions,searchComplete:coverage.pendingPositions===0&&!scopeLimited,
+    analysisMethod:certificate?"structural-criterion-discharge":settings.relevanceMode==="radius"?"radius-focused-search":"explicit-state-search",criterionCertificate:certificate,graphExhausted:!certificate&&!coverage.pendingPositions&&!scopeLimited,
+    focusedSearchComplete:coverage.searchPendingPositions===0,relevance:{mode:settings.relevanceMode,radius:settings.interactionRadius,distance:"Chebyshev",restrictedMoves:"later-unused-queen-admissions-only",anchor:"first-physical-queen-arrival-and-checked-response",immediateFailuresCheckedBeforeFiltering:true,scopeLimited,unresolvedOmissionsAreUnexamined:true},
     kindCounts,violationInventory:[...violationCounts.values()],cases,retainedCases:cases.length};
 }
 

@@ -10,12 +10,13 @@ export const stableAuditJSON=value=>JSON.stringify(stableValue(value));
 export const publishedAuditHash=value=>createHash("sha256").update(stableAuditJSON(value)).digest("hex");
 
 export function validateAuditPublication(report){
-  const value=report.publication;if(value===undefined)return null;
+  let value=report.publication;if(value===undefined)return null;
   const invalid=message=>{throw new Error(`Invalid compact audit publication: ${message}`);};
   if(value.format!==COMPACT_AUDIT_FORMAT||value.publishedHashFormat!=="sha256-stable-key-json/v1")invalid("unsupported format");
   for(const field of ["originalReportHash","fullEvidenceSha256","publishedEvidenceHash"])if(!digest(value[field]))invalid(`invalid ${field}`);
   if(!Number.isSafeInteger(value.rawByteLength)||value.rawByteLength<0)invalid("invalid original byte length");
   const decoded=decodeAuditReport(report),{publication:_publication,...evidence}=decoded;
+  value=decoded.publication;
   if(publishedAuditHash(evidence)!==value.publishedEvidenceHash)invalid("published evidence digest mismatch");
   if(!Array.isArray(value.rawRowHashes)||value.rawRowHashes.length!==(decoded.templates?.length??0))invalid("missing row provenance");
   const seen=new Set();

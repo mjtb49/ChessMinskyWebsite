@@ -116,7 +116,7 @@ test("nonpawn liberation fails on the pawn move before a later White recapture",
 
 test("a finite no-attacker pass graph closes without inventing ordinary interior moves",()=>{
   const template=fixture([[1,1,"pawnsW"],[3,3,"bishopsB"]]);
-  const result=auditRegisterQueenAttacks(template,{maxQueens:0,maxNodes:4,maxEdges:4,maxPlies:8},{regions:regions(template)});
+  const result=auditRegisterQueenAttacks(template,{maxQueens:0,maxNodes:4,maxEdges:4,maxPlies:8,criterionClosure:false},{regions:regions(template)});
   assert.equal(result.searchComplete,true);assert.equal(result.status,"bounded");
   assert.equal(result.coverage.testedBlackTurns,1);assert.equal(result.coverage.testedBlackPasses,1);
   assert.equal(result.coverage.testedActivatedPawnMoves,0);assert.equal(result.coverage.failures,0);

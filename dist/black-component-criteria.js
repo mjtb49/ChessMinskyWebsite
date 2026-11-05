@@ -1,6 +1,6 @@
 // Shared current audit criteria. Exemptions belong to original actors and
 // original component sources, never whichever piece occupies a square later.
-export const BLACK_COMPONENT_INVARIANTS_VERSION=8;
+export const BLACK_COMPONENT_INVARIANTS_VERSION=9;
 export const LOCAL_AUDIT_ATTACKER_MODEL=Object.freeze({version:1,registerQueens:"absent",queenDeployments:false,originalImmobileQueens:"preserved"});
 export function hasLocalAuditAttackerModel(value){return value?.version===1&&value.registerQueens==="absent"&&value.queenDeployments===false&&value.originalImmobileQueens==="preserved";}
 export const BLUE_ENTRANCE_EXEMPT_ACTORS=Object.freeze([
@@ -27,7 +27,7 @@ export function currentBlackComponentCriteriaMetadata(){
       exemptOriginalArrivals:BLUE_ENTRANCE_EXEMPT_ARRIVALS.map(actor=>({...actor,localOrigin:[...actor.localOrigin],localDestination:[...actor.localDestination]})),
       exemptPawnSquares:BLUE_ENTRANCE_EXEMPT_PAWN_SQUARES.map(rule=>({...rule,localDestination:[...rule.localDestination]}))},
     componentEdges:{criterion:"actual-move-onto-or-beyond-original-edge",registerQueens:"exempt",pawnEdges:"top-and-bottom-only",nonPawnEdges:"all"},
-    interiors:{partitionVersion:2,criterion:"black-turn-legal-target-in-another-original-interior-forbidden",
+    interiors:{partitionVersion:3,criterion:"black-turn-legal-target-in-another-original-interior-forbidden",
       actualCrossing:"forbidden-after-every-ply",actualOccupancy:"forbidden-after-every-ply",ownership:"original-actor",registerQueens:"exempt"}};
 }
 
@@ -53,7 +53,7 @@ export function hasCurrentBlackComponentCriteria(rules){
       &&Array.isArray(actual.localDestination)&&actual.localDestination.length===2&&actual.localDestination.every((n,i)=>n===expected.localDestination[i])))
     &&edges?.criterion==="actual-move-onto-or-beyond-original-edge"&&edges.registerQueens==="exempt"
     &&edges.pawnEdges==="top-and-bottom-only"&&edges.nonPawnEdges==="all"
-    &&interiors?.partitionVersion===2&&interiors.criterion==="black-turn-legal-target-in-another-original-interior-forbidden"
+    &&interiors?.partitionVersion===3&&interiors.criterion==="black-turn-legal-target-in-another-original-interior-forbidden"
     &&interiors.actualCrossing==="forbidden-after-every-ply"&&interiors.actualOccupancy==="forbidden-after-every-ply"
     &&interiors.ownership==="original-actor"&&interiors.registerQueens==="exempt";
 }

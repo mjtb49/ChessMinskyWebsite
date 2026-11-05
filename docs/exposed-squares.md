@@ -26,9 +26,9 @@ semi-infinite blue display ray. Existing entrance cells are not silently removed
 when the new test finds fewer defenders. The author explicitly removed only
 BLACK-input `(35,49)` and `(35,50)` in this change.
 
-This is a finite designation inventory, not a classification of every square
-in the infinite plane. The live whole-chain check gathers component context
-around targets inside the component and its one-square halo. Separately, every
+This is a finite original-position designation inventory, not a classification
+of every square in the infinite plane. Live capture checks gather component
+context around targets inside the component and its one-square halo. Every
 actual proposed White capture of a Black queen is checked for immediate
 original immobility and a newly enabled Black pawn reply, including at distant
 exterior targets and across component boundaries. A regression rejects a queen
@@ -63,7 +63,8 @@ The chosen chain minimizes total Manhattan distance among safe chains of five;
 when five are unavailable, it finds the longest safe chain, with the same
 distance preference. Deterministic coordinate order breaks ties. If the nearest
 geometric chain is unsafe, the search tries other defender orders. The three
-categories compare the available geometric sequence with that safe sequence:
+categories compare the geometric sequence with the safe sequence in the
+**original component position**:
 
 | Category | Definition and White response |
 | --- | --- |
@@ -72,12 +73,26 @@ categories compare the available geometric sequence with that safe sequence:
 | **Unsafe**, purple | Immobility safety reduces the available geometric sequence, and no full five-defender safe alternative exists. This includes an unsafe sequence that had fewer than five geometric defenders. White must never capture a Black queen on this square. |
 
 An original unsafe designation is permanent: later captures, displacements or
-newly available defenders do not lift the prohibition. A currently unsafe
-sequence also forbids the capture. A safe prefix at an unsafe target is only
-diagnostic; its pieces are not designated capturers. The hypothetical Black
-reply that rejects a defender is not a played audit witness.
+newly available defenders do not lift the prohibition. A safe prefix at such a
+target is diagnostic; its pieces are not designated capturers. The hypothetical
+Black reply that rejects a defender is not a played audit witness.
 
-The current complete inventory has **15,551 exposed squares**: **13,262** are
+The five-defender requirement is not reapplied as a failure condition after
+every move. Moving, capturing or using a defender may leave four, three or fewer
+defenders without changing the original classification. When a queen actually
+arrives, check the available White captures: reject an individual capture if it
+frees an original immobile non-pawn immediately or through the next relevant
+Black blocker reply. If another safe actual capture exists, take it. A problem
+later in a hypothetical multi-capture chain does not prohibit that first safe
+capture. If every actual capture is unsafe, leave the queen uncaptured and
+continue the attack analysis; do not call the reduced defender count a failure.
+
+In the separate register audit, the practical number of queens still available
+is the unused reserve plus the admitted queens still alive, including the queen
+on the target. A chain for that remaining number is informative, not a new
+five-defender obligation. The original structural check remains unchanged.
+
+The published original-position inventory has **15,551 exposed squares**: **13,262** are
 defended, **2,286** vulnerable and **3** unsafe. Of **1,576 applicable entrance
 squares**, **945** pass and **631 fail** across **17 components**. Another **169**
 top-cap entrances are inaccessible from the south and are explicitly excluded.
@@ -131,15 +146,25 @@ to see precisely its permitted exposed-target assignments. Select an unsafe
 target to inspect the rejected-capture reason; it has no numbered designated
 defenders. The underlying exposed domain is tied to the component geometry;
 an invading queen does not erase her target's outline. Current defender
-availability is recomputed when the position changes. Camera movement reuses
-the cached analysis.
+availability is recomputed when the position changes and shown separately from
+the original category. A reduction from five to four keeps the original green
+designation and does not create a new entrance failure. The review panel calls
+the structural result **Original entrance check** and lists the original square,
+exposure reason and defender sequence. It needs no move history: the deficiency
+was already present in that initial geometry. Camera movement reuses the cached
+analysis.
 
 In interactive play, a register queen arriving on a defended or vulnerable square
-is captured before every other White response. The responder first tries the
-ordered surviving defenders, then another legal White attacker if the position
-has changed. It validates actual chess geometry and the construction invariants;
-if no safe legal capture survives, it reports that limitation rather than inventing
-a defender. The old BLACK-input state-queen preference on `(31,44)` is superseded:
+is captured before every other White response when a safe actual capture is
+available. The responder visits the original designated defender squares in
+their recorded order and tries the **current White occupant** of each square.
+A replacement White piece may therefore defend from that square; it need not
+be the original piece. Skip empty squares, Black occupants and illegal or unsafe
+captures, then try another actual safe White attacker. This does not transfer
+ordinary fixed-guardian identity or geometric exemptions to replacements.
+If no safe legal capture survives, continue with another required response or
+an explicit finite-audit wait, without inventing a defender or closing the
+uncaptured queen's branch. The old BLACK-input state-queen preference on `(31,44)` is superseded:
 the exposed-square defender captures immediately even if that occupies the
 state queen's next authored route square.
 
@@ -157,10 +182,13 @@ was elsewhere. Defended/vulnerable register-queen captures and king captures
 remain earlier. These mandatory pawn responses are separate from the named
 blue-arrival exemptions; an exemption does not permit White to ignore a capture.
 
-White policy v8 records this unsafe-square ban and the corrected pawn targets.
-Policy-v7 local-only reports and version-1 register-queen reports retain their
-earlier-policy counts and witnesses. Their earlier unsafe-capture failures are
-not current-policy findings merely because they remain inspectable.
+White policy v8 introduced the original unsafe-square ban and corrected pawn
+targets. Policy v9 separates immutable original classification from remaining
+defenders and actual-capture safety, and uses current occupants of designated
+defender squares. Earlier policy-v7/v8 local-only reports and version-1/v2
+register-queen reports retain their recorded counts and witnesses. They are
+not current-policy findings merely because they remain inspectable; the revised
+register model is version 3.
 
 Run `npm run audit:exposed` for the structural entrance check, and use
 `npm run audit:black` and `npm run audit:release` for local-piece continuations.
