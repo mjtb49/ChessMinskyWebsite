@@ -86,5 +86,5 @@ export function exposedSquareLabel(view,at){
   const category=exposedDefenseCategory(originalExposedDefense(view,at)),current=view.analysis.defenses?.get(key);
   const remaining=view.analysis!==view.originalAnalysis?`; ${current?.defenders?.length??0} safe successive defenders remain in this position (count alone is not a failure)`+
     (current?.currentCaptureUnsafe?"; every actual capture is unsafe in this position":""):"";
-  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when a safe capturer is available; legal king capture takes priority`)+remaining;
+  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when a safe capturer is available`)+remaining;
 }

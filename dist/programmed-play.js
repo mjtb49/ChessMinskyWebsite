@@ -122,6 +122,6 @@ export class ProgrammedPlay {
       return {kind:"checking",title:"Checking the programmed response",firstDeviator:first.side,
         reason:"The position has changed; no strategy evaluation is claimed until the response is checked."};
     return {kind:"strategy",title:first.side==="B"?"White winning":"Black can force a draw",firstDeviator:first.side,
-      reason:`${first.side==="B"?"Black":"White"} departed at half-move ${first.index+1}; ${first.side==="B"?"White":"Black"} follows the supported response policy.`};
+      reason:`${first.side==="B"?"Black":"White"} deviated at half-move ${first.index+1}; ${first.side==="B"?"White":"Black"} follows the supported response policy.`};
   }
 }
