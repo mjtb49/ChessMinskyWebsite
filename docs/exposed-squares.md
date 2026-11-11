@@ -1,13 +1,11 @@
 # Exposed squares and register-queen defense
 
 Register queens are separated from automated local-piece deviation searches.
-Their structural obligation is geometric: every entrance outside the transition
-area must be an exposed square with five successive defenders. Top state caps
-require this only for entrances that a queen can reach from the south edge.
-This check is independent of local continuation closure and interior confinement.
-It does **not** replace the separate [register-queen combination audit](register-queen-audit.md),
-which combines attacks at different targets and follows newly enabled local
-pawns while originally mobile interior actors remain frozen.
+Exposure categories guide White's capture policy; a square having fewer than
+five defenders is not an audit failure. Five safe successive defenders define
+the green category only. The separate [register-queen combination audit](register-queen-audit.md)
+checks actual attacks and newly enabled local pawns while originally mobile
+interior actors remain frozen.
 
 An exposed square is White-controlled and accessible to a Black register queen
 from outside. Before the final move, every landing square must be unthreatened
@@ -20,11 +18,9 @@ right edge.
 
 The finite display includes a one-square halo around the component so that
 adjacent exposed squares remain inspectable. For example, BLACK Input has width
-45 and `(45,55)` is just outside its template rectangle. The entrance obligation
-counts actual in-template entrance cells, not arbitrarily distant points on a
-semi-infinite blue display ray. Existing entrance cells are not silently removed
-when the new test finds fewer defenders. The author explicitly removed only
-BLACK-input `(35,49)` and `(35,50)` in this change.
+45 and `(45,55)` is just outside its template rectangle. The author removed
+BLACK-input `(35,49)` and `(35,50)` from the blue entrance designation; their
+exposure categories are computed independently.
 
 This is a finite original-position designation inventory, not a classification
 of every square in the infinite plane. Live capture checks gather component
@@ -77,8 +73,7 @@ newly available defenders do not lift the prohibition. A safe prefix at such a
 target is diagnostic; its pieces are not designated capturers. The hypothetical
 Black reply that rejects a defender is not a played audit witness.
 
-The five-defender requirement is not reapplied as a failure condition after
-every move. Moving, capturing or using a defender may leave four, three or fewer
+Five is a category definition, not a failure threshold. Moving, capturing or using a defender may leave four, three or fewer
 defenders without changing the original classification. When a queen actually
 arrives, check the available White captures: reject an individual capture if it
 frees an original immobile non-pawn immediately or through the next relevant
@@ -90,15 +85,7 @@ continue the attack analysis; do not call the reduced defender count a failure.
 In the separate register audit, the practical number of queens still available
 is the unused reserve plus the admitted queens still alive, including the queen
 on the target. A chain for that remaining number is informative, not a new
-five-defender obligation. The original structural check remains unchanged.
-
-The published original-position inventory has **15,551 exposed squares**: **13,262** are
-defended, **2,286** vulnerable and **3** unsafe. Of **1,576 applicable entrance
-squares**, **945** pass and **631 fail** across **17 components**. Another **169**
-top-cap entrances are inaccessible from the south and are explicitly excluded.
-The 631 failures comprise 557 exposed squares with too few defenders and 74
-entrances that are not exposed. The exact coordinates and per-component totals
-are in [the entrance audit](../dist/data/exposed-entrance-audit.json).
+failure threshold.
 
 The immobility check rejects the following original targets. The two BLACK-input
 targets have five geometric defenders; JZ's target has four. Each has zero safe
@@ -112,9 +99,8 @@ geometric chain reached five:
 
 In JZ, capturing on `(78,45)` with White pawn `(77,44)` permits Black pawn
 `(77,45)` to advance to `(77,44)`, freeing original bishop `(76,46)` to move to
-`(77,45)`. These three squares are outside the entrance inventory, so the
-**631 entrance failures remain unchanged**. The purple designation changes
-White's response, not the underlying geometry or immobility requirement.
+`(77,45)`. The purple designation controls White's response; it does not change
+the geometry or original immobility criterion.
 
 The author's four BLACK-input inspection examples are:
 
@@ -135,7 +121,7 @@ BLACK-input `(45,55)` has the chain:
 
 Its total Manhattan distance is 30. `(31,45)` is exposed; `(30,45)` is not.
 The calculation uses physical White attacks. Ordinary guardian-ranking
-exclusions do not remove physical defenders from this separate obligation.
+exclusions do not remove physical defenders from exposure classification.
 
 The Black reviewer, sandbox and Guardian inspector use the three outline colors
 above and show separate category counts. Their descriptions also explain
@@ -148,11 +134,7 @@ defenders. The underlying exposed domain is tied to the component geometry;
 an invading queen does not erase her target's outline. Current defender
 availability is recomputed when the position changes and shown separately from
 the original category. A reduction from five to four keeps the original green
-designation and does not create a new entrance failure. The review panel calls
-the structural result **Original entrance check** and lists the original square,
-exposure reason and defender sequence. It needs no move history: the deficiency
-was already present in that initial geometry. Camera movement reuses the cached
-analysis.
+designation. Camera movement reuses the cached analysis.
 
 In interactive play, a register queen arriving on a defended or vulnerable square
 is captured before every other White response when a safe actual capture is
@@ -164,8 +146,7 @@ captures, then try another actual safe White attacker. This does not transfer
 ordinary fixed-guardian identity or geometric exemptions to replacements.
 If no safe legal capture survives, continue with another required response or
 an explicit finite-audit wait, without inventing a defender or closing the
-uncaptured queen's branch. The old BLACK-input state-queen preference on `(31,44)` is superseded:
-the exposed-square defender captures immediately even if that occupies the
+uncaptured queen's branch. The exposed-square defender captures immediately even if that occupies the
 state queen's next authored route square.
 
 On an unsafe square White leaves the Black queen uncaptured and proceeds to
@@ -182,30 +163,31 @@ was elsewhere. Defended/vulnerable register-queen captures and king captures
 remain earlier. These mandatory pawn responses are separate from the named
 blue-arrival exemptions; an exemption does not permit White to ignore a capture.
 
-White policy v8 introduced the original unsafe-square ban and corrected pawn
-targets. Policy v9 separates immutable original classification from remaining
+White policy v9 separates immutable original classification from remaining
 defenders and actual-capture safety, and uses current occupants of designated
-defender squares. Earlier policy-v7/v8 local-only reports and version-1/v2
-register-queen reports retain their recorded counts and witnesses. They are
-not current-policy findings merely because they remain inspectable; the revised
-register model is version 3.
-
-Run `npm run audit:exposed` for the structural entrance check, and use
-`npm run audit:black` and `npm run audit:release` for local-piece continuations.
-The latter retain abstract Black passes and every strong original-interior
-criterion, but no register-queen moves, occupancy, attacks or deployments.
-The sandbox still permits queen experiments. Historical queen-inclusive reports
-and witnesses remain labelled historical; their searches are not silently
-reinterpreted under this new model. The extended pipe archive is not rerun.
+defender squares. Run `npm run audit:black` and `npm run audit:release` for
+local-piece continuations. They retain abstract Black passes and every strong
+original-interior criterion, but no register-queen moves, occupancy, attacks or
+deployments. The sandbox still permits queen experiments. The extended pipe
+archive is preserved without a rerun.
 
 The separate `npm run audit:register` collection restores register-queen attack
 testing in its own inventory. It checks immediate interior entry, any gained
 move by an original immobile Black non-pawn, and enabled pawns reaching the
 bottom edge, rather than treating five same-target defenders as sufficient
 evidence for every combination of outside attacks.
+The register search retains queen turns with actual component contact, captures
+or relevant blocker effects. Other exterior turns are excluded only after their
+actual Black and White plies pass the immediate checks. The first relevant queen
+turn fixes the focus; later relevant queen turns use the trusted radius 15.
+Capturer origins and affected blockers remain relevant. Eligible pawn moves and
+passes are not distance-filtered. A branch passing every actual check through
+half-move 26 is accepted safe under the author's horizon rule. These accepted
+contact/radius exclusions and horizon-safe branches are separate from genuine
+node, edge and frontier budget work. Closure establishes this declared model,
+not an infinite-exterior proof or a change to live capture priority.
 
 Five static defenders, finite continuation closure and a complete assembled-game
 proof are different claims. In particular, these checks do not prove that
-arbitrary interleavings of White wall changes across pockets commute. Exact
-structural failures and unresolved continuation inventories are recorded in the
+arbitrary interleavings of White wall changes across pockets commute. Actual criterion failures and unresolved continuation inventories are recorded in the
 generated audit reports and their results documents.

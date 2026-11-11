@@ -7,21 +7,25 @@ import {compileWhiteCapturePolicy,chooseWhiteCapture} from "./white-strategy.js"
 import {deviationRegions,serializeDeviationRegions} from "./black-deviation-regions.js";
 
 export const REGISTER_QUEEN_AUDIT_FORMAT="minsky-register-queen-audit/v1";
-export const REGISTER_QUEEN_AUDIT_VERSION=4;
-export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:128,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true,criterionClosure:true,relevanceMode:"full",interactionRadius:10});
-export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:4,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-without-exceptions",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",dynamicDefense:"actual-capture-and-next-blocker-only",remainingQueenBudget:"maxQueens-usedQueens+alive-register-queens",relevanceModes:["full","radius"],radiusOmissions:"unexamined-continuations-never-global-closure",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
+export const REGISTER_QUEEN_AUDIT_VERSION=6;
+export const REGISTER_QUEEN_INTERACTION_RADIUS=15;
+export const REGISTER_QUEEN_HALF_MOVE_HORIZON=26;
+export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:REGISTER_QUEEN_HALF_MOVE_HORIZON,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true,criterionClosure:true,interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS});
+export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:6,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-without-exceptions",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",dynamicDefense:"actual-capture-and-next-blocker-only",remainingQueenBudget:"maxQueens-usedQueens+alive-register-queens",queenMoves:"actual-component-contact-and-blocker-effects",halfMoveHorizon:REGISTER_QUEEN_HALF_MOVE_HORIZON,horizonOutcome:"author-rule-safe-after-ply-check",locality:"author-trusted-radius",interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS,localityAppliesTo:"all-later-relevant-register-queen-turns",radiusPruning:"accepted-in-scope-no-pending",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
 const black=p=>typeof p==="string"&&p.endsWith("B"),white=p=>typeof p==="string"&&p.endsWith("W");
 const pass=side=>({side,kind:"pass",pass:true,role:side==="B"?"abstract-black-pass":"abstract-white-pass",reason:"A move elsewhere; this finite board is unchanged."});
 const square=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger);
 
 function settingsFor(options,source) {
   const settings={...REGISTER_QUEEN_AUDIT_DEFAULTS,...options,...options.sourceOptions?.[source]};delete settings.sourceOptions;
+  if(settings.relevanceMode!==undefined)throw new Error("relevanceMode is obsolete: register audits use the trusted radius-15 model.");
   for(const name of ["maxQueens","halo","maxNodes","maxEdges","maxPlies","maxFrontier","maxCases","workQuantum","interactionRadius"])
     if(!Number.isSafeInteger(settings[name])||settings[name]<(name==="maxQueens"?0:1))throw new Error(`Invalid register-queen audit ${name}.`);
   if(typeof settings.allowBlackPass!=="boolean")throw new Error("Invalid register-queen audit allowBlackPass.");
   if(typeof settings.criterionClosure!=="boolean")throw new Error("Invalid register-queen audit criterionClosure.");
   if(!["causal-balanced","breadth-first"].includes(settings.searchOrder))throw new Error("Invalid register-queen audit searchOrder.");
-  if(!["full","radius"].includes(settings.relevanceMode))throw new Error("Invalid register-queen audit relevanceMode.");
+  if(settings.interactionRadius!==REGISTER_QUEEN_INTERACTION_RADIUS)throw new Error("Register-queen audits require interactionRadius 15.");
+  if(settings.maxPlies!==REGISTER_QUEEN_HALF_MOVE_HORIZON)throw new Error("Register-queen audits require the fixed 26-half-move author horizon.");
   return settings;
 }
 
@@ -66,7 +70,8 @@ export function createRegisterQueenAuditModel(template,options={},execution={}) 
   // authored capture exceptions, while suppressing the unrelated HALT quiet route.
   const compiled=compileWhiteCapturePolicy({...template,exposureTemplate:template});
   const policy={...compiled,...(compiled.source==="state_caps/halt_state_top.txt"?{source:`${compiled.source}#register-queen-captures-only`}:{})};
-  return {template,settings,regions,bounds,southOnly,initialBoard,originalActors,protectedActors,eligiblePawns,frozenActors,residentRegisters,root,ring,policy,
+  const contactSquares=new Set([...initialBoard.keys(),...regions.interior,...(regions.corridors??[])].filter(at=>inBounds(point(at),regions.bounds)));
+  return {template,settings,regions,bounds,southOnly,initialBoard,originalActors,protectedActors,eligiblePawns,frozenActors,residentRegisters,root,ring,policy,contactSquares,
     eligiblePawnIds:new Set(eligiblePawns.map(a=>a.id)),protectedIds:new Set(protectedActors.map(a=>a.id))};
 }
 
@@ -214,9 +219,9 @@ const distanceTo=(points,anchor)=>{let best=Infinity;for(const at of points)for(
 const changedSquares=moves=>pointSet(moves.filter(move=>!move.pass).flatMap(move=>move.deploy?[move.to]:[move.from,move.to]));
 const sameSet=(a,b)=>a.size===b.size&&[...a].every(value=>b.has(value));
 
-// Only immediate, actually recomputed dependencies justify retaining a distant
-// admission here. The radius mode is a deliberately incomplete focus, not a
-// theorem that more distant combinations cannot interact in later play.
+// The author accepts radius 15 as the register-combination analysis scope.
+// Preserve actual nearby effects of distant moves before applying that rule;
+// this does not alter live play or the ordinary local-interior audits.
 export function registerQueenInteractionFootprint(model,before,afterBlack,afterWhite,{anchor=[]}={}){
   const states=[before,afterBlack,afterWhite],boards=states.map(state=>registerQueenBoard(model,state));
   const moves=[afterBlack.history.at(-1),afterWhite.history.at(-1)],physical=changedSquares(moves),identityOrigins=moves.filter(move=>move.side==="W"&&!move.pass&&move.actorOrigin).map(move=>move.actorOrigin),squares=new Set([...physical,...identityOrigins].map(key));
@@ -239,7 +244,7 @@ export function registerQueenInteractionFootprint(model,before,afterBlack,afterW
       affectedWhiteTargets.push(target);
     }
   }
-  for(const [at]of boards[0])if(boards[0].actorAt(at).register){
+  for(const [at]of boards[0])if(boards[0].actorAt(at).register&&!(moves[0].registerQueen&&!moves[0].deploy&&key(moves[0].from)===at)){
     const from=point(at),available=boards.map(board=>board.actorAt(at)?.register?finiteMoves(from,"queensB",board,model.bounds,true):new Set());
     if(available.slice(1).some(value=>!sameSet(value,available[0]))){
       add(from);const changed=new Set(available.flatMap(value=>[...value].filter(target=>available.some(other=>!other.has(target)))));
@@ -251,23 +256,56 @@ export function registerQueenInteractionFootprint(model,before,afterBlack,afterW
   return {squares:pointSet([...squares].map(point)),physicalChanges:physical,identityOrigins,affectedPawns,affectedWhiteTargets,affectedQueenMoves};
 }
 
-export function registerQueenAdmissionRelevance(model,before,afterBlack,afterWhite){
-  const blackMove=afterBlack.history.at(-1),anchor=before.focusAnchor;
-  if(model.settings.relevanceMode!=="radius")return {omit:false,anchor:null};
-  if(!anchor){
-    if(blackMove.pass||!blackMove.registerQueen)return {omit:false,anchor:null};
-    const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite);
-    return {omit:false,anchor:footprint.squares,footprint,reason:"First physical queen arrival and its checked White reply establish the fixed focus."};
+// This is the author's component-contact search model, not an equivalence
+// theorem for arbitrary exterior queen manoeuvres. Inspect the actual B/W pair
+// before excluding its continuation. In particular, a distant White capture
+// can vacate a component blocker and is never classified as irrelevant.
+export function registerQueenComponentContact(model,before,afterBlack,afterWhite){
+  const blackMove=afterBlack.history.at(-1),whiteMove=afterWhite.history.at(-1);
+  if(blackMove.pass||!blackMove.registerQueen)return {relevant:true,reason:"Eligible pawn moves and abstract passes are always included."};
+  if(blackMove.captured||whiteMove.captured)return {relevant:true,reason:"An actual capture changes a component actor or register queen."};
+  const endpoints=blackMove.deploy?[blackMove.to]:[blackMove.from,blackMove.to];
+  if(endpoints.some(at=>model.contactSquares.has(key(at))))return {relevant:true,reason:"The queen arrives at or vacates an original occupied, interior or finite entrance square."};
+  if(whiteMove.avoidedUnsafeQueens?.some(item=>key(item.square)===key(blackMove.to)))return {relevant:true,reason:"The attacking queen survives on an unsafe target; its relevant attacks must continue."};
+  const board=registerQueenBoard(model,afterBlack);
+  const capturers=whiteCapturersOf(board,blackMove.to,{bounds:model.bounds});
+  if(capturers.length)return {relevant:true,reason:"The queen is physically controlled by a component White piece, even when its capture is unsafe."};
+  const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite);
+  if(footprint.affectedPawns.length||footprint.affectedWhiteTargets.length||footprint.affectedQueenMoves.length)
+    return {relevant:true,footprint,reason:"The move changes an eligible pawn or an actual surviving queen's attack/blocker relations."};
+  // A far queen may block a White slider's capture of an eligible local pawn
+  // without changing that pawn's own legal moves. Only targets collinear with
+  // a changed square need the exact physical-capturer comparison.
+  const boards=[before,afterBlack,afterWhite].map(state=>registerQueenBoard(model,state));
+  const changed=footprint.physicalChanges,targets=new Set();
+  const aligned=(a,b)=>a[0]===b[0]||a[1]===b[1]||Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
+  for(const position of boards)for(const [at]of position){
+    const actor=position.actorAt(at);if(!model.eligiblePawnIds.has(actor.id))continue;
+    if(changed.some(square=>aligned(square,point(at))))targets.add(at);
   }
-  if(!blackMove.deploy)return {omit:false,anchor}; // existing queens, pawns and passes are never filtered
-  const whiteMove=afterWhite.history.at(-1),physical=changedSquares([blackMove,whiteMove]),identityOrigins=whiteMove.actorOrigin?[whiteMove.actorOrigin]:[],basic=pointSet([...physical,...identityOrigins]);
-  if(distanceTo(basic,anchor)<=model.settings.interactionRadius)return {omit:false,anchor,footprint:{squares:basic,physicalChanges:physical,identityOrigins},reason:"An actual changed square or original White actor origin is within the focus radius."};
-  const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite,{anchor}),minimumDistance=distanceTo(footprint.squares,anchor);
-  return {omit:minimumDistance>model.settings.interactionRadius,anchor,footprint,minimumDistance,
-    reason:"The checked immediate footprint is outside the fixed focus radius; later cross-interactions are unexamined, not proved impossible."};
+  for(const at of targets){
+    const identities=boards.map(position=>new Set(whiteCapturersOf(position,point(at),{bounds:model.bounds}).map(actor=>`${key(actor.from)}:${actor.piece}`)));
+    if(identities.slice(1).some(value=>!sameSet(value,identities[0])))return {relevant:true,footprint,affectedPawnCaptureTarget:point(at),reason:"A queen changes the actual White capture or blocking relation of an eligible component pawn."};
+  }
+  return {relevant:false,footprint,reason:"This checked queen turn has no actual component contact, capture, eligible-pawn effect or surviving-queen/blocker effect. Arbitrary exterior manoeuvres are outside the author's attack inventory."};
 }
 
-const emptyCoverage=()=>({arrangements:1,originalArrangements:1,criterionCertificates:0,expandedNodes:0,testedBlackTurns:0,testedBlackPasses:0,testedQueenMoves:0,testedQueenDeployments:0,testedActivatedPawnMoves:0,testedWhiteMoves:0,testedWhitePasses:0,testedWhiteRepliesAvoidingUnsafeQueens:0,testedUnsafeQueenWaits:0,terminalKingCaptures:0,failures:0,failureViolations:0,policyFailures:0,spatialContextStops:0,transpositions:0,reopenedShorterStates:0,omittedAdmissionEvents:0,recoveredOmittedPositions:0,pendingOmittedPositions:0,searchPendingPositions:0,pendingPositions:0,retiredPendingPositions:0,droppedPendingStates:0,frontierDiscardEvents:0,initialCandidates:0,testedInitialCandidates:0,maxPliesReached:0});
+export function registerQueenTurnRelevance(model,before,afterBlack,afterWhite){
+  const blackMove=afterBlack.history.at(-1),anchor=before.focusAnchor;
+  if(!anchor){
+    if(blackMove.pass||!blackMove.registerQueen)return {prune:false,anchor:null};
+    const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite);
+    return {prune:false,anchor:footprint.squares,footprint,reason:"First physical queen arrival and its checked White reply establish the fixed focus."};
+  }
+  if(blackMove.pass||!blackMove.registerQueen)return {prune:false,anchor}; // every eligible pawn turn and pass stays in scope
+  const whiteMove=afterWhite.history.at(-1),physical=changedSquares([blackMove,whiteMove]),identityOrigins=whiteMove.actorOrigin?[whiteMove.actorOrigin]:[],basic=pointSet([...physical,...identityOrigins]);
+  if(distanceTo(basic,anchor)<=model.settings.interactionRadius)return {prune:false,anchor,footprint:{squares:basic,physicalChanges:physical,identityOrigins},reason:"An actual changed square or original White actor origin is within the focus radius."};
+  const footprint=registerQueenInteractionFootprint(model,before,afterBlack,afterWhite,{anchor}),minimumDistance=distanceTo(footprint.squares,anchor);
+  return {prune:minimumDistance>model.settings.interactionRadius,anchor,footprint,minimumDistance,
+    reason:"The checked immediate footprint is outside the fixed radius 15; this continuation is discharged under the author's accepted locality rule."};
+}
+
+const emptyCoverage=()=>({arrangements:1,originalArrangements:1,criterionCertificates:0,expandedNodes:0,testedBlackTurns:0,testedBlackPasses:0,testedQueenMoves:0,testedQueenDeployments:0,testedActivatedPawnMoves:0,testedWhiteMoves:0,testedWhitePasses:0,testedWhiteRepliesAvoidingUnsafeQueens:0,testedUnsafeQueenWaits:0,terminalKingCaptures:0,failures:0,failureViolations:0,policyFailures:0,spatialContextStops:0,transpositions:0,reopenedShorterStates:0,horizonSafeContinuations:0,irrelevantQueenContinuations:0,irrelevantQueenAdmissions:0,irrelevantQueenMoves:0,radiusPrunedContinuations:0,radiusPrunedAdmissions:0,radiusPrunedQueenMoves:0,searchPendingPositions:0,pendingPositions:0,retiredPendingPositions:0,droppedPendingStates:0,frontierDiscardEvents:0,initialCandidates:0,testedInitialCandidates:0,maxPliesReached:0});
 
 // A structural discharge is not graph exhaustion. None of these immutable
 // domains can acquire an actor or square through later moves. With no protected
@@ -294,8 +332,9 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
   const setup=[...model.root.delta].filter(([,a])=>a?.register).map(([at,a])=>[at,a.piece]);
   const record=(kind,status,state,analysis={})=>{
     kindCounts[kind]=(kindCounts[kind]??0)+1;
-    const prior=caseByKind.get(kind);if(prior){prior.occurrences++;return;}
-    caseByKind.set(kind,{id:`${template.source}:register:${caseByKind.size}`,arrangementId:"original-root",status,kind,occurrences:1,representativeOnly:true,
+    const recordKey=["radius-pruned-continuation","irrelevant-exterior-continuation"].includes(kind)?`${kind}:${analysis.prunedMoveType}`:kind;
+    const prior=caseByKind.get(recordKey);if(prior){prior.occurrences++;return;}
+    caseByKind.set(recordKey,{id:`${template.source}:register:${caseByKind.size}`,arrangementId:"original-root",status,kind,occurrences:1,representativeOnly:true,
       occurrenceScope:"outcome-kind; this is one representative actual prefix",setup,witness:state.history,analysis:{...analysis,...(state.focusAnchor?{focusAnchor:state.focusAnchor}:{})}});
   };
   const noteViolation=violation=>{
@@ -303,8 +342,12 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     if(prior)prior.occurrences++;else violationCounts.set(id,{kind:violation.kind,origin,piece:violation.piece??null,occurrences:1});
   };
   const fail=(state,checked)=>{coverage.failures++;for(const violation of checked.violations){noteViolation(violation);record(violation.kind,"failure",state,{violations:checked.violations,conditionalExteriorAdmissions:true});}};
-  const rootCheck=checkRegisterQueenAuditState(model,model.root),frontier=new Set(),retired=new Map(),omitted=new Map(),whiteSeen=new Map(),seen=new Map([[registerQueenAuditStateKey(model.root),0]]);
-  let serial=0,firstOmission=null;const enqueue=state=>frontier.add({state,replies:null,cursor:0,serial:serial++,signature:registerQueenAuditStateKey(state),priority:causalPriority(model,state)});
+  const horizonSafe=state=>{
+    if(state.history.length<REGISTER_QUEEN_HALF_MOVE_HORIZON)return false;
+    coverage.horizonSafeContinuations++;record("author-horizon-safe","bounded",state,{halfMoveHorizon:REGISTER_QUEEN_HALF_MOVE_HORIZON,actualPliesChecked:state.history.length,horizonAccepted:true,reason:"All actual plies through half-move 26 passed the immediate criteria. The author designates this branch safe at that horizon; later play is not enumerated."});return true;
+  };
+  const rootCheck=checkRegisterQueenAuditState(model,model.root),frontier=new Set(),retired=new Map(),whiteSeen=new Map(),seen=new Map([[registerQueenAuditStateKey(model.root),0]]);
+  let serial=0;const enqueue=state=>frontier.add({state,replies:null,cursor:0,serial:serial++,signature:registerQueenAuditStateKey(state),priority:causalPriority(model,state)});
   const certificate=rootCheck.ok&&settings.criterionClosure?registerQueenCriterionCertificate(model):null;
   if(!rootCheck.ok)fail(model.root,rootCheck);
   else if(certificate){coverage.criterionCertificates++;record("empty-failure-domains","bounded",model.root,{certificate});}
@@ -339,13 +382,16 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     let next=applyRegisterQueenAuditMove(model,frame.state,move),checked=checkRegisterQueenAuditState(model,next);
     coverage.maxPliesReached=Math.max(coverage.maxPliesReached,next.history.length);
     if(!checked.ok){fail(next,checked);continue;}
+    if(horizonSafe(next))continue;
     if(!move.pass&&!inBounds(move.to,model.bounds)){coverage.spatialContextStops++;record("finite-exterior-boundary","context-required",next,{bounds:model.bounds,reason:"This actual move reaches beyond the finite exterior fixture; its continuation is untested."});continue;}
-    const startsFocus=settings.relevanceMode==="radius"&&!frame.state.focusAnchor&&!move.pass&&move.registerQueen;
+    // Forming the first anchor needs the predecessor. Once an anchor exists,
+    // a retained identical successor already supplies the same White reply and
+    // future board; pruned arrivals remove their White key below.
+    const startsFocus=!frame.state.focusAnchor&&!move.pass&&move.registerQueen;
     const whiteKey=JSON.stringify(["White",registerQueenAuditStateKey(next),move.pass?null:[move.piece,move.to],...(startsFocus?[frame.signature,move.deploy?null:move.from]:[])]),priorWhiteDepth=whiteSeen.get(whiteKey);
     if(priorWhiteDepth!==undefined&&priorWhiteDepth<=next.history.length){coverage.transpositions++;continue;}
     if(priorWhiteDepth!==undefined){coverage.reopenedShorterStates++;retired.delete(whiteKey);}
     whiteSeen.set(whiteKey,next.history.length);
-    if(next.history.length>=settings.maxPlies){retired.set(whiteKey,{state:next,reason:"ply-budget",nextSide:"W"});continue;}
     const afterBlack=next,response=chooseRegisterQueenWhiteReply(model,next,{forceGenericFallback:execution.forceGenericFallback??false,includePracticalDefense:execution.includePracticalDefense??false});
     if(!response.ok){coverage.failures++;coverage.policyFailures++;noteViolation({kind:response.kind});record(response.kind,"failure",next,{...response.analysis,reason:response.reason,conditionalExteriorAdmissions:true});continue;}
     next=applyRegisterQueenAuditMove(model,next,response);coverage.testedWhiteMoves++;if(response.pass)coverage.testedWhitePasses++;
@@ -353,25 +399,29 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     coverage.maxPliesReached=Math.max(coverage.maxPliesReached,next.history.length);
     checked=checkRegisterQueenAuditState(model,next);if(!checked.ok){fail(next,checked);continue;}
     if(response.captured==="kingsB"){coverage.terminalKingCaptures++;record("terminal-king-capture","bounded",next);continue;}
-    const relevance=registerQueenAdmissionRelevance(model,frame.state,afterBlack,next);
+    if(horizonSafe(next))continue;
+    const contact=registerQueenComponentContact(model,frame.state,afterBlack,next);
+    if(!contact.relevant){
+      coverage.irrelevantQueenContinuations++;
+      if(move.deploy)coverage.irrelevantQueenAdmissions++;else coverage.irrelevantQueenMoves++;
+      record("irrelevant-exterior-continuation","bounded",next,{nextSide:"B",continuationPruned:true,checkedPrefix:true,pruningAccepted:true,prunedMoveType:move.deploy?"reserve-admission":"existing-queen-move",componentContact:contact,reason:contact.reason});
+      if(whiteSeen.get(whiteKey)===afterBlack.history.length)whiteSeen.delete(whiteKey);
+      continue;
+    }
+    const relevance=registerQueenTurnRelevance(model,frame.state,afterBlack,next);
     if(relevance.anchor)next={...next,focusAnchor:relevance.anchor};
-    const focusedSignature=registerQueenAuditStateKey(next);
-    if(relevance.omit){
-      coverage.omittedAdmissionEvents++;
-      const omittedItem={state:next,analysis:{nextSide:"B",continuationOmitted:true,checkedPrefix:true,omissionIsNotClosure:true,interactionRadius:settings.interactionRadius,minimumDistance:relevance.minimumDistance,interactionFootprint:relevance.footprint,reason:relevance.reason}};
-      firstOmission??=omittedItem;
-      if((seen.get(focusedSignature)??Infinity)>next.history.length&&(omitted.get(focusedSignature)?.state.history.length??Infinity)>next.history.length)
-        omitted.set(focusedSignature,omittedItem);
-      // An unexpanded omitted continuation must not suppress a later allowed
+    if(relevance.prune){
+      coverage.radiusPrunedContinuations++;
+      if(move.deploy)coverage.radiusPrunedAdmissions++;else coverage.radiusPrunedQueenMoves++;
+      record("radius-pruned-continuation","bounded",next,{nextSide:"B",continuationPruned:true,checkedPrefix:true,pruningAccepted:true,prunedMoveType:move.deploy?"reserve-admission":"existing-queen-move",interactionRadius:settings.interactionRadius,minimumDistance:relevance.minimumDistance,interactionFootprint:relevance.footprint,reason:relevance.reason});
+      // A discharged continuation must not suppress a later in-scope
       // arrival at the same position through a different immediate footprint.
       if(whiteSeen.get(whiteKey)===afterBlack.history.length)whiteSeen.delete(whiteKey);
       continue;
     }
-    if((omitted.get(focusedSignature)?.state.history.length??-1)>=next.history.length){omitted.delete(focusedSignature);coverage.recoveredOmittedPositions++;}
     const signature=registerQueenAuditStateKey(next),priorDepth=seen.get(signature);if(priorDepth!==undefined&&priorDepth<=next.history.length){coverage.transpositions++;continue;}
     if(priorDepth!==undefined){coverage.reopenedShorterStates++;retired.delete(signature);}
     seen.set(signature,next.history.length);
-    if(next.history.length>=settings.maxPlies){retired.set(signature,{state:next,reason:"ply-budget",nextSide:"B"});continue;}
     if(frontier.size>=settings.maxFrontier){coverage.frontierDiscardEvents++;retired.set(signature,{state:next,reason:"frontier-budget",nextSide:"B"});continue;}
     enqueue(next);
     if(execution.onProgress&&coverage.testedBlackTurns%1024===0)execution.onProgress({...coverage,source:template.source,queuedPositions:frontier.size});
@@ -379,27 +429,25 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
   const pending=[...frontier].filter(frame=>seen.get(frame.signature)===frame.state.history.length&&(!frame.replies||frame.cursor<frame.replies.length));
   coverage.retiredPendingPositions=retired.size;coverage.droppedPendingStates=[...retired.values()].filter(item=>item.reason==="frontier-budget").length;
   for(const item of retired.values())record(item.reason,"inconclusive",item.state,{nextSide:item.nextSide,resumable:false});
-  for(const item of omitted.values())record("radius-omitted-continuation","inconclusive",item.state,item.analysis);
-  if(!omitted.size&&firstOmission)record("radius-omission-reached-elsewhere","inconclusive",firstOmission.state,{...firstOmission.analysis,reachedByAnotherPath:true,reason:"This radius omission was later reached through another path; the radius-focused run still makes no global-closure claim."});
-  coverage.pendingOmittedPositions=omitted.size;coverage.searchPendingPositions=pending.length+coverage.retiredPendingPositions;
-  coverage.pendingPositions=coverage.searchPendingPositions+coverage.pendingOmittedPositions;
+  coverage.searchPendingPositions=pending.length+coverage.retiredPendingPositions;
+  coverage.pendingPositions=coverage.searchPendingPositions;
   coverage.pendingExpandedPositions=pending.filter(frame=>frame.replies).length;
   coverage.pendingUnexpandedPositions=pending.filter(frame=>!frame.replies).length;
   coverage.enumeratedUntestedBlackReplies=pending.reduce((sum,frame)=>sum+(frame.replies?frame.replies.length-frame.cursor:0),0);
   if(pending.length)record(cutoff??"search-frontier","inconclusive",pending.at(-1).state,{nextSide:"B",reason:cutoff,enumeratedUntestedBlackReplies:coverage.enumeratedUntestedBlackReplies});
-  if(!caseByKind.size)record("finite-graph-exhausted","bounded",model.root,{reason:"Every node of this finite conditional admission graph was explored; unbounded exterior play is outside this result."});
-  const scopeLimited=settings.relevanceMode==="radius"&&coverage.omittedAdmissionEvents>0;
-  const status=coverage.failures?"failure":coverage.pendingPositions||scopeLimited?"inconclusive":coverage.spatialContextStops?"context-required":"bounded";
-  const cases=[...caseByKind.values()].sort((a,b)=>Number(b.status==="failure")-Number(a.status==="failure")).slice(0,Math.max(settings.maxCases,Object.keys(kindCounts).filter(k=>caseByKind.get(k).status==="failure").length));
+  if(!caseByKind.size)record("finite-graph-exhausted","bounded",model.root,{reason:"Every retained node of the component-contact, radius-15, 26-half-move model was explored; unrestricted or longer exterior play is outside this result."});
+  const status=coverage.failures?"failure":coverage.pendingPositions?"inconclusive":coverage.spatialContextStops?"context-required":"bounded";
+  const cases=[...caseByKind.values()].sort((a,b)=>Number(b.status==="failure")-Number(a.status==="failure")).slice(0,Math.max(settings.maxCases,[...caseByKind.values()].filter(item=>item.status==="failure").length));
   return {source:template.source,name:template.name??template.source,width:template.width,height:template.height,pieces:template.pieces,bounds:model.bounds,status,overallStatus:status,options:settings,model:REGISTER_QUEEN_ATTACK_MODEL,
     scope:{root:"original-template-only",bounds:model.bounds,originalBounds:model.regions.bounds,admissionOrigins:model.ring.length,accessEdges:model.southOnly?["bottom"]:["left","right","bottom","top"],hasInterior:model.regions.interior.size>0,pipeCrossingNoInterior:/^misc\/pipe_[lr]_(?:no_)?leak\.txt$/.test(template.source),interiorCriterion:model.regions.interior.size?"actual-arrival-forbidden":"not-applicable-no-interior",
       admission:"One unused physical queen may start on an empty finite outer-ring square and make one legal move. Equivalent resulting states keep one legal origin. Earlier exterior routes and reserve blocking are not modeled.",
-      whiteWait:"Only an absent capture obligation permits an abstract external White move.",unboundedExteriorProof:false},
+      contact:"Original occupied squares, original interior and finite authored entrances; actual captures and White-controlled targets; immediate eligible-pawn and surviving-queen attack/blocker changes. Quiet exterior manoeuvres without these effects are excluded.",contactSquares:model.contactSquares.size,
+      halfMoveHorizon:REGISTER_QUEEN_HALF_MOVE_HORIZON,horizonOutcome:"safe-by-author-rule-after-every-ply-check",whiteWait:"Only an absent capture obligation permits an abstract external White move.",search:"component-contact-radius-15-horizon-26",unboundedExteriorProof:false},
     rootActors:{protectedNonpawns:model.protectedActors.length,eligiblePawns:model.eligiblePawns.length,frozenMobileBlackActors:model.frozenActors.length,initialRegisterQueens:model.root.usedQueens},
     regions:serializeDeviationRegions(model.regions),arrangements:[{id:"original-root",label:"Original component; exterior register-queen attacks",setup}],
-    coverage,arrangementCoverage:[{id:"original-root",status,...coverage}],pendingPositions:coverage.pendingPositions,searchComplete:coverage.pendingPositions===0&&!scopeLimited,
-    analysisMethod:certificate?"structural-criterion-discharge":settings.relevanceMode==="radius"?"radius-focused-search":"explicit-state-search",criterionCertificate:certificate,graphExhausted:!certificate&&!coverage.pendingPositions&&!scopeLimited,
-    focusedSearchComplete:coverage.searchPendingPositions===0,relevance:{mode:settings.relevanceMode,radius:settings.interactionRadius,distance:"Chebyshev",restrictedMoves:"later-unused-queen-admissions-only",anchor:"first-physical-queen-arrival-and-checked-response",immediateFailuresCheckedBeforeFiltering:true,scopeLimited,unresolvedOmissionsAreUnexamined:true},
+    coverage,arrangementCoverage:[{id:"original-root",status,...coverage}],pendingPositions:coverage.pendingPositions,searchComplete:coverage.pendingPositions===0,
+    analysisMethod:certificate?"structural-criterion-discharge":"component-contact-horizon-search",criterionCertificate:certificate,graphExhausted:!certificate&&!coverage.pendingPositions,
+    relevance:{mode:"trusted-radius",radius:settings.interactionRadius,distance:"Chebyshev",restrictedMoves:"all-later-register-queen-turns",anchor:"first-physical-queen-arrival-and-checked-response",immediateFailuresCheckedBeforeFiltering:true,pruningAccepted:true},
     kindCounts,violationInventory:[...violationCounts.values()],cases,retainedCases:cases.length};
 }
 
@@ -415,6 +463,7 @@ export function summarizeRegisterQueenAudit(rows) {
 }
 
 export function compileRegisterQueenAudit(templates,options={},execution={}) {
+  settingsFor(options,null);for(const source of Object.keys(options.sourceOptions??{}))settingsFor(options,source);
   const all=Array.isArray(templates)?templates:Object.values(templates),rows=[];
   for(const template of all)if(!template.source.startsWith("transitions/")&&!template.source.startsWith("single_pieces/")&&(!execution.includeSource||execution.includeSource(template.source)))
     rows.push(auditRegisterQueenAttacks(template,options,execution));

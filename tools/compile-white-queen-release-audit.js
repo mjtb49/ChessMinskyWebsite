@@ -84,7 +84,7 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   const raw=await collectReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,phaseCheckpoints,runtimeFingerprint,onProgress:row=>{
     completedRows.push(row);
     if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:false,options,templates:completedRows})+"\n");
-    console.log(`${row.source}: local ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks; exposed entrances ${row.entranceExposure.status} (${row.entranceExposure.failures.length} failures)`);
+    console.log(`${row.source}: ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks`);
   },onPhaseProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`)});
   if(runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
   const report=packWhiteQueenReleaseAudit(raw);

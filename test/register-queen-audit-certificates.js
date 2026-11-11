@@ -15,7 +15,7 @@ test("empty immutable failure domains receive an explicit certificate rather tha
   assert.equal(row.cases[0].witness.length,0);assert.equal(row.cases[0].kind,"empty-failure-domains");
   assert.equal(row.scope.unboundedExteriorProof,false);
   const enumerated=auditRegisterQueenAttacks(root,{maxQueens:1,maxEdges:3,criterionClosure:false},{regions:regions([])});
-  assert.equal(enumerated.criterionCertificate,null);assert.equal(enumerated.analysisMethod,"explicit-state-search");
+  assert.equal(enumerated.criterionCertificate,null);assert.equal(enumerated.analysisMethod,"component-contact-horizon-search");
   assert.equal(enumerated.coverage.testedBlackTurns,3);assert.ok(enumerated.pendingPositions>0);
 });
 

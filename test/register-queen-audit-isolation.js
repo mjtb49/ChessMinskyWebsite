@@ -116,7 +116,7 @@ test("nonpawn liberation fails on the pawn move before a later White recapture",
 
 test("a finite no-attacker pass graph closes without inventing ordinary interior moves",()=>{
   const template=fixture([[1,1,"pawnsW"],[3,3,"bishopsB"]]);
-  const result=auditRegisterQueenAttacks(template,{maxQueens:0,maxNodes:4,maxEdges:4,maxPlies:8,criterionClosure:false},{regions:regions(template)});
+  const result=auditRegisterQueenAttacks(template,{maxQueens:0,maxNodes:4,maxEdges:4,maxPlies:26,criterionClosure:false},{regions:regions(template)});
   assert.equal(result.searchComplete,true);assert.equal(result.status,"bounded");
   assert.equal(result.coverage.testedBlackTurns,1);assert.equal(result.coverage.testedBlackPasses,1);
   assert.equal(result.coverage.testedActivatedPawnMoves,0);assert.equal(result.coverage.failures,0);
@@ -126,7 +126,7 @@ test("top caps cannot use a second exterior move to bypass the south-entry restr
   // Frozen original Black pawns form a solid bottom barrier. A rectangular
   // side halo would let the queen go around its artificial edge in two moves.
   const template=fixture(Array.from({length:5},(_,x)=>[x,0,"pawnsB"]),{source:"state_caps/test_state_top.txt"});
-  const options={maxQueens:1,halo:2,initialQueens:[[2,-1]],maxNodes:64,maxEdges:512,maxPlies:32};
+  const options={maxQueens:1,halo:2,initialQueens:[[2,-1]],maxNodes:1024,maxEdges:20000,maxPlies:26};
   const interior=[[2,2]],model=modelFor(template,options,interior);
   assert.equal(model.bounds.minX,0);assert.equal(model.bounds.maxX,4);
   assert.equal(model.bounds.maxY,4,"the northern exterior is also unavailable");

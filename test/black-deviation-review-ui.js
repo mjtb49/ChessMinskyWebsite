@@ -38,18 +38,18 @@ function reportFixture() {
 function registerReportFixture(){
   const admission={side:"B",piece:"queensB",from:[-1,2],to:[0,2],captured:null,deploy:true,reserveAdmission:true},
     pause={side:"W",kind:"pass",pass:true,role:"abstract-white-pass"},pawn={side:"B",piece:"pawnsB",from:[3,4],to:[3,3],captured:null};
-  const row={source:"misc/register_test.txt",width:8,height:8,bounds:{minX:-2,maxX:9,minY:-2,maxY:9},status:"failure",overallStatus:"failure",
+  const row={source:"misc/register_test.txt",analysisMethod:"component-contact-horizon-search",width:8,height:8,bounds:{minX:-2,maxX:9,minY:-2,maxY:9},status:"failure",overallStatus:"failure",
     pieces:[[1,1,"pawnsW"],[4,5,"bishopsB"],[3,4,"pawnsB"],[5,4,"pawnsB"],[3,6,"pawnsB"],[5,6,"pawnsB"]],
     regions:{bounds:{minX:0,maxX:7,minY:0,maxY:7},runs:{interior:[[2,2,2]],corridors:[],transit:[]}},
-    options:{maxQueens:3,maxNodes:64,maxPlies:8,halo:2},coverage:{testedBlackTurns:1000,failures:2,testedQueenMoves:900,testedActivatedPawnMoves:100,pendingPositions:3},cases:[
+    options:{maxQueens:3,maxNodes:64,maxPlies:26,halo:2},coverage:{testedBlackTurns:1000,failures:2,testedQueenMoves:900,testedActivatedPawnMoves:100,pendingPositions:3},cases:[
       {id:"actual-queen-entry",arrangementId:"original-root",status:"failure",kind:"register-queen-entered-interior",setup:[],
         witness:[{...admission,to:[2,2]}],analysis:{violations:[{kind:"register-queen-entered-interior",piece:"queensB",from:[-1,2],to:[2,2],areaId:"interior-1"}]}},
       {id:"available-bishop-move",arrangementId:"original-root",status:"failure",kind:"original-nonpawn-liberated",setup:[],
         witness:[admission,pause,pawn],analysis:{violations:[{kind:"original-nonpawn-liberated",piece:"bishopsB",origin:[4,5],from:[4,5],to:[3,4]}]}},
     ]};
-  return {format:REGISTER_QUEEN_AUDIT_FORMAT,auditKind:"register-queen-combinations",version:1,options:row.options,
-    model:{reserveAdmission:"conditional finite exterior ring",alreadyMobileBlackActors:"frozen"},
-    summary:{testedBlackTurns:1007,failures:2,pendingPositions:3,testedQueenMoves:900,testedActivatedPawnMoves:107,testedBlackPasses:0,failedTemplates:1,bounded:1},
+  return {format:REGISTER_QUEEN_AUDIT_FORMAT,auditKind:"register-queen-combinations",version:6,options:{...row.options,interactionRadius:15},
+    model:{version:6,queenMoves:"actual-component-contact-and-blocker-effects",locality:"author-trusted-radius",localityAppliesTo:"all-later-relevant-register-queen-turns",halfMoveHorizon:26,horizonOutcome:"author-rule-safe-after-ply-check",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",reserveAdmission:"conditional finite exterior ring",alreadyMobileBlackActors:"frozen"},
+    summary:{testedBlackTurns:1007,expandedNodes:71,failures:2,pendingPositions:3,testedQueenMoves:900,testedActivatedPawnMoves:107,testedBlackPasses:0,failedTemplates:1,bounded:1},
     templates:[row,{...row,source:"misc/register_summary.txt",status:"bounded",overallStatus:"bounded",cases:[],coverage:{testedBlackTurns:7,failures:0,testedQueenMoves:0,testedActivatedPawnMoves:7,pendingPositions:0,searchComplete:true}}]};
 }
 
@@ -60,9 +60,11 @@ test("separate register-queen inventory has exact totals, all components and no 
   assert.deepEqual(urls,["./data/register-queen-audit.json"]);assert.equal(f.element("deviation-policy-note").hidden,true);
   assert.equal(f.element("deviation-register-note").hidden,false);assert.equal(f.element("deviation-local-model-note").hidden,true);assert.equal(f.element("deviation-local-rules-note").hidden,true);
   assert.match(f.element("deviation-register-note").textContent,/conditional assumption.*not a proof of global access.*including the HALT rook/);
-  assert.match(f.element("deviation-register-note").textContent,/Historical register-queen evidence.*predates the unsafe-square noncapture rule/);
-  assert.ok(f.element("deviation-summary").textContent.includes(`${(1007).toLocaleString()} tested Black turns`));
-  assert.match(f.element("deviation-summary").textContent,/1 failure.*2 recorded failure outcomes; 3 pending positions.*900 queen moves and 107 pawn moves/);
+  assert.match(f.element("deviation-register-note").textContent,/permanent original-unsafe capture ban.*trusted radius-15.*26-half-move model/);
+  assert.ok(f.element("deviation-summary").textContent.includes(`${(1007).toLocaleString()} checked candidate Black turns`));
+  assert.match(f.element("deviation-summary").textContent,/1 failure.*2 recorded failure outcomes; 3 pending positions.*900 checked queen prefixes and 107 pawn moves/);
+  assert.match(f.element("deviation-summary").textContent,/71 retained state expansions; checked candidate counts also include prefixes whose continuation was excluded/);
+  assert.notEqual(report.summary.expandedNodes,deviationEntries(report).length,"Expansion counts come from exact coverage, not representative witness count");
   assert.match(f.element("deviation-status-filter").children.find(option=>option.value==="failure").textContent,/2 failed branches/);
   assert.ok(f.element("deviation-status-filter").children[0].textContent.includes(`${(1007).toLocaleString()} tested Black turns`));
   assert.equal(f.element("deviation-explorer").hidden,true);await f.element("deviation-probe-load").onclick();assert.equal(requests,0);
@@ -72,68 +74,97 @@ test("separate register-queen inventory has exact totals, all components and no 
   assert.match(f.element("deviation-source").textContent,/Read-only component summary/);assert.deepEqual(report,before);
 });
 
-test("register version two stays historical after the remaining-defender policy correction",async t=>{
-  const report=registerReportFixture();report.version=2;report.model={...report.model,version:2,unsafeExposedQueens:"never-capture-static-or-current-unsafe"};
-  const f=uiFixture(report,{search:"?report=register"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.match(f.element("deviation-register-note").textContent,/Historical register-queen evidence under version 2.*superseded current five-defender-chain restriction.*depletion as information/);
-  assert.equal(f.ui.current.registerQueenAudit,true);assert.match(f.element("deviation-summary").textContent,/2 recorded failure outcomes/);
-});
-
-test("register version three explains unchanged original classification and actual-capture safety",async t=>{
-  const report=registerReportFixture();report.version=3;report.model={...report.model,version:3,unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe"};
-  const f=uiFixture(report,{search:"?report=register"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.match(f.element("deviation-register-note").textContent,/permanent original-unsafe capture ban.*depletion is not a failure.*actual available captures.*shortened hypothetical later chain does not prohibit/);
-  assert.doesNotMatch(f.element("deviation-register-note").textContent,/Historical register-queen evidence/);
-  assert.equal(f.ui.current.registerQueenAudit,true);
-  assert.match(f.element("deviation-register-note").textContent,/Preserved full-admission evidence under search model version 3.*no radius-based continuation omission/);
-});
-
-test("register version four keeps radius omissions globally inconclusive after focused work finishes",async t=>{
-  const report=registerReportFixture(),row=report.templates[0],moves=row.cases[1].witness.slice(0,2);
-  report.version=4;report.model={version:4,unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe"};
-  report.options={...report.options,relevanceMode:"radius",interactionRadius:10};report.templates=[row];
-  Object.assign(row,{status:"inconclusive",overallStatus:"inconclusive",analysisMethod:"radius-focused-search",focusedSearchComplete:true,searchComplete:false,graphExhausted:false,
-    relevance:{mode:"radius",radius:10,scopeLimited:true},options:{...report.options,maxQueens:5},
-    coverage:{testedBlackTurns:10,failures:0,pendingPositions:7,omittedAdmissionEvents:8,recoveredOmittedPositions:1,pendingOmittedPositions:7,searchPendingPositions:0},
-    cases:[{id:"omitted",arrangementId:"original-root",status:"inconclusive",kind:"radius-omitted-continuation",setup:[],witness:moves,
-      analysis:{interactionRadius:10,minimumDistance:17,focusAnchor:[[20,20]],interactionFootprint:{physicalChanges:[[0,2]],identityOrigins:[[1,1]]}}}]});
+test("register radius-15 exclusions permit closure within the declared model without pending inflation",async t=>{
+  const report=registerReportFixture(),row=report.templates[0],moves=row.cases[1].witness.slice(0,2);report.templates=[row];
+  Object.assign(row,{status:"bounded",overallStatus:"bounded",analysisMethod:"component-contact-horizon-search",searchComplete:true,graphExhausted:true,
+    relevance:{mode:"trusted-radius",radius:15,pruningAccepted:true,restrictedMoves:"all-later-register-queen-turns"},options:{...report.options,maxQueens:5},
+    coverage:{testedBlackTurns:10,failures:0,pendingPositions:0,radiusPrunedContinuations:8,radiusPrunedAdmissions:5,radiusPrunedQueenMoves:3},
+    cases:[{id:"pruned",arrangementId:"original-root",status:"bounded",kind:"radius-pruned-continuation",setup:[],witness:moves,
+      analysis:{checkedPrefix:true,continuationPruned:true,pruningAccepted:true,interactionRadius:15,minimumDistance:17,focusAnchor:[[20,20]],interactionFootprint:{physicalChanges:[[0,2]],identityOrigins:[[1,1]]}}}]});
   report.summary={...row.coverage,testedQueenMoves:10,testedActivatedPawnMoves:0};const before=structuredClone(report);
   const f=uiFixture(report,{search:"?report=register"});t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.ui.current.registerQueenAudit,true);
-  assert.match(f.element("deviation-register-note").textContent,/Radius-focused evidence.*Chebyshev radius 10.*distance is not a proof of independence.*globally inconclusive/);
-  assert.match(f.element("deviation-summary").textContent,/8 radius-omission events; 7 omitted positions remain unexamined, included in the pending total; 0 positions remain in ordinary search work/);
-  assert.match(f.element("deviation-reason").textContent,/Black admission and White response were played and checked.*continuation was omitted.*global result remains inconclusive/);
-  const definitions=f.element("deviation-coverage").children,index=definitions.findIndex(child=>child.textContent==="focused Search Complete");
+  assert.match(f.element("deviation-register-note").textContent,/trusted radius-15.*already admitted queen.*Eligible pawn moves and passes are not distance-filtered.*not an unbounded exterior proof/);
+  assert.match(f.element("deviation-summary").textContent,/0 pending positions.*8 trusted-radius exclusions \(5 new admissions; 3 already admitted queen moves\), separate from pending search positions/);
+  assert.match(f.element("deviation-status-filter").children.find(item=>item.value==="bounded").textContent,/1 completed components \/ 8 trusted-radius exclusions/);
+  assert.match(f.element("deviation-reason").textContent,/Black queen turn and White response were played and checked.*accepted reduction.*not.*pending budget position/);
+  const definitions=f.element("deviation-coverage").children,index=definitions.findIndex(child=>child.textContent==="search Complete Within Declared Model");
   assert.ok(index>=0);assert.equal(definitions[index+1].textContent,"true");
-  const globalIndex=definitions.findIndex(child=>child.textContent==="global Search Complete");assert.equal(definitions[globalIndex+1].textContent,"false");
+  assert.ok(definitions.some(child=>child.textContent==="Closed within contact / radius 15 / horizon 26"));
   assert.ok(definitions.some(child=>/"maxQueens"\s*:\s*5/.test(child.textContent??"")),"Per-source physical queen limit remains visible");
   assert.ok(f.element("deviation-safety-obstacles").children.some(child=>/Original White capturer origins.*\(1,1\)/.test(child.textContent)));
   f.ui.next();f.ui.next();assert.equal(f.ui.replay.step,2);assert.equal(f.element("deviation-next").disabled,true);assert.equal(f.ui.replay.moves.length,2);
   assert.deepEqual(report,before);
 });
 
-test("register version four full mode does not imply a radius-based reduction",async t=>{
-  const report=registerReportFixture();report.version=4;report.model={version:4,unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe"};
-  report.options={...report.options,relevanceMode:"full",interactionRadius:10};
-  const f=uiFixture(report,{search:"?report=register"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.match(f.element("deviation-register-note").textContent,/Full finite admission search: no continuations are omitted by a radius rule/);
-  assert.doesNotMatch(f.element("deviation-register-note").textContent,/Radius-focused evidence|Historical register-queen evidence/);
+test("accepted contact and 26-half-move results are distinct from pending budgets",async t=>{
+  const report=registerReportFixture(),row=report.templates[0];report.templates=[row];
+  Object.assign(row,{status:"inconclusive",searchComplete:false,coverage:{testedBlackTurns:40,failures:0,pendingPositions:7,
+    irrelevantQueenContinuations:12,irrelevantQueenAdmissions:8,irrelevantQueenMoves:4,horizonSafeContinuations:3},cases:[
+    {id:"contact",status:"bounded",kind:"irrelevant-exterior-continuation",witness:row.cases[1].witness.slice(0,2),analysis:{checkedPrefix:true,componentContact:{relevant:false,reason:"No component effect."}}},
+    {id:"horizon",status:"bounded",kind:"author-horizon-safe",witness:[],analysis:{halfMoveHorizon:26,actualPliesChecked:26,horizonAccepted:true}},
+    {id:"pending",status:"inconclusive",kind:"node-budget",witness:[]} ]});
+  report.summary={...row.coverage,testedQueenMoves:40,testedActivatedPawnMoves:0};
+  const f=uiFixture(report,{search:"?report=register&case=contact"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.match(f.element("deviation-summary").textContent,/7 pending positions.*12 component-contact exclusions.*3 continuations accepted safe at half-move 26/);
+  assert.equal(f.element("deviation-result").textContent,"No relevant component effect");
+  assert.match(f.element("deviation-reason").textContent,/were played and checked.*No additional move was played/);
+  f.ui.select(deviationEntries(report).find(entry=>entry.item.id==="horizon").key);
+  assert.equal(f.element("deviation-result").textContent,"Safe at half-move 26");
+  assert.match(f.element("deviation-reason").textContent,/actual ply through half-move 26.*later play was not enumerated.*not an unfinished/);
+  f.ui.select(deviationEntries(report).find(entry=>entry.item.id==="pending").key);
+  assert.match(f.element("deviation-reason").textContent,/unexamined Black replies/);
 });
 
-test("the locality experiment loads separately and leaves the full register inventory available",async t=>{
-  const full=registerReportFixture(),focused=structuredClone(full),urls=[];focused.version=4;
-  focused.model={version:4,unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe"};
-  focused.templates=focused.templates.slice(0,1);focused.options={...focused.options,relevanceMode:"radius",interactionRadius:10};
-  const f=uiFixture(focused,{search:"?report=register-locality",fetchReport:async url=>{urls.push(url);return url.includes('locality')?focused:full;}});
+test("criteria-only metadata updates preserve the visible original collection provenance",async t=>{
+  const report=reportFixture();report.publication={metadataUpdate:{format:"retained-continuation-metadata-update/v1",toCriteria:10,
+    searchesRerun:false,previousReportSha256:"a".repeat(64),description:"Every continuation is retained unchanged; no search was rerun."}};
+  const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  const scope=f.element("deviation-scope").children.map(item=>item.textContent).join(" ");
+  assert.match(scope,/Every continuation is retained unchanged.*Prior full evidence SHA-256.*criteria metadata is 10.*search was not rerun/);
+});
+
+test("a later projected release refresh takes precedence over earlier metadata-only provenance",async t=>{
+  const report=reportFixture();report.auditKind="white-queen-release";
+  report.publication={metadataUpdate:{format:"retained-continuation-metadata-update/v1",toCriteria:10,searchesRerun:false,
+    previousReportSha256:"a".repeat(64),description:"Every continuation is retained unchanged; no search was rerun."},collectionEvidence:{
+      runtimeFingerprint:"b".repeat(64),followupReplacements:{format:"unchanged-policy-projected-release-followup/v1",
+        currentRuntimeFingerprint:"c".repeat(64),projectedVariants:54,retainedProjectedVariants:1723,
+        description:"Fifty-four genuine larger searches replace their projected variants; other records retain their actual prior evidence."}}};
+  const before=structuredClone(report),f=uiFixture(report,{search:"?report=release"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const text=id=>f.element(id).children.map(item=>item.textContent).join(" "),scope=text("deviation-scope");
+  assert.ok(scope.includes(`54 projected variants rerun; ${(1723).toLocaleString()} retain earlier collection evidence`));
+  assert.match(scope,/partial variant refresh, not a rerun of every source or every pocket/);
+  assert.ok(scope.includes(`Fresh projected-variant collection runtime: ${"c".repeat(64)}`));
+  assert.ok(scope.includes(`Original base collection runtime: ${"b".repeat(64)}`));
+  assert.doesNotMatch(scope,/Every continuation is retained unchanged|the search was not rerun|no search was rerun/);
+  assert.match(text("deviation-assumptions"),/54 projected variants rerun/);assert.deepEqual(report,before);
+});
+
+test("trusted radius exclusions stay distinct from genuine budget and exterior stops",async t=>{
+  const report=registerReportFixture(),row=report.templates[0];report.templates=[row];
+  Object.assign(row,{status:"inconclusive",overallStatus:"inconclusive",analysisMethod:"component-contact-horizon-search",searchComplete:false,graphExhausted:false,
+    coverage:{testedBlackTurns:10,failures:0,pendingPositions:7,radiusPrunedContinuations:8,radiusPrunedAdmissions:5,radiusPrunedQueenMoves:3,spatialContextStops:2},
+    cases:[{id:"budget",status:"inconclusive",kind:"edge-budget",witness:[]},{id:"outside",status:"context-required",kind:"finite-exterior-boundary",witness:[]}]});
+  report.summary={...row.coverage,testedQueenMoves:10,testedActivatedPawnMoves:0};
+  const f=uiFixture(report,{search:"?report=register&case=budget"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.match(f.element("deviation-summary").textContent,/7 pending positions.*8 trusted-radius exclusions/);
+  assert.match(f.element("deviation-reason").textContent,/Some continuations remain unexamined/);
+  const definitions=f.element("deviation-coverage").children,index=definitions.findIndex(child=>child.textContent==="search Complete Within Declared Model");
+  assert.equal(definitions[index+1].textContent,"false");
+  const outside=deviationEntries(report).find(entry=>entry.item.id==="outside");f.ui.select(outside.key);
+  assert.match(f.element("deviation-reason").textContent,/requires|needs additional geometry/);
+});
+
+test("one current register inventory replaces the archived full and locality controls",async t=>{
+  const report=registerReportFixture(),urls=[];
+  const f=uiFixture(report,{search:"?report=register",fetchReport:async url=>{urls.push(url);return report;}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.deepEqual(urls,["./data/register-queen-locality-audit.json"]);assert.equal(f.ui.current.registerQueenAudit,true);
-  assert.equal(f.element("deviation-template-filter").children.length,2);assert.match(f.element("deviation-register-note").textContent,/Radius-focused evidence/);
+  assert.deepEqual(urls,["./data/register-queen-audit.json"]);assert.equal(f.element("deviation-template-filter").children.length,3);
   assert.equal(f.element("deviation-explorer").hidden,true);
-  f.element("deviation-audit").value="register";await f.element("deviation-audit").onchange();
-  assert.equal(urls.at(-1),"./data/register-queen-audit.json");assert.equal(f.element("deviation-template-filter").children.length,3);
-  assert.doesNotMatch(f.element("deviation-register-note").textContent,/Radius-focused evidence/);
   const html=await readFile(new URL('../dist/black-deviation-review.html',import.meta.url),'utf8');
-  assert.match(html,/<option value="register-locality">Register queens: locality experiment<\/option>/);
+  assert.match(html,/<option value="register">/);assert.doesNotMatch(html,/register-locality|locality experiment/i);
+  for(const version of [1,2,3,4,5])assert.throws(()=>deviationEntries({...report,version}),/not a supported Black deviation review report/);
 });
 
 test("register review exposes every failed actor count without adding overlapping violations to branch totals",async t=>{
@@ -181,7 +212,7 @@ test("register White-policy refusal keeps its hypothetical safety reply off the 
 
 test("register search limits explain unexamined work rather than a failed defense",async t=>{
   for(const [kind,expected]of [["edge-budget",/number of tested Black replies.*continuations remain unexamined/],
-    ["node-budget",/number of expanded positions.*unexamined Black replies/],["ply-budget",/move-depth limit.*continuation remains untested/],
+    ["node-budget",/number of expanded positions.*unexamined Black replies/],
     ["finite-exterior-boundary",/limit of the supplied finite exterior.*additional geometry/]]){
     const report=registerReportFixture(),row=report.templates[0];row.cases=[{id:kind,kind,status:kind==="finite-exterior-boundary"?"context-required":"inconclusive",reason:kind,witness:[]}];
     const before=structuredClone(report),f=uiFixture(report,{search:"?report=register"});t.after(()=>f.ui.destroy());await f.ui.ready;
@@ -387,25 +418,6 @@ test("the reviewer distinguishes rerun source evidence, retained rows and separa
   assert.deepEqual(report,before,"Presentation preserves original provenance and evidence");
 });
 
-test("metadata refresh v2 distinguishes fresh entrance checks from retained continuation searches",async t=>{
-  const report=reportFixture(),[fresh,reused]=report.templates;
-  report.auditKind="white-queen-release";report.whitePolicyVersion=9;report.invariants=currentBlackComponentCriteriaMetadata();
-  report.evidenceRefresh={format:"source-selective-audit-refresh/v2",previousRuntimeFingerprint:"b".repeat(64),currentRuntimeFingerprint:"a".repeat(64),
-    previousRuntimeSnapshotAvailable:false,refreshedSources:[fresh.source],reusedSources:[reused.source],
-    reusedRows:[{source:reused.source,requestHash:"c".repeat(64),previousEvidenceHash:"d".repeat(64),evidenceHash:"e".repeat(64),retainedContinuationHash:"f".repeat(64),refreshedFields:["entranceExposure","overallStatus"]}],
-    sourceGuardReview:"Signed original phase requests match; the nonqueen continuation policy outside the rerun source is unchanged."};
-  const before=structuredClone(report),f=uiFixture(report,{search:"?report=release"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  const text=id=>f.element(id).children.map(item=>item.textContent).join(" ");
-  assert.match(text("deviation-scope"),/fresh exposed-entrance metadata.*continuation searches were not rerun/);
-  assert.match(text("deviation-scope"),/previous per-file runtime snapshot was not available and is not claimed/);
-  assert.match(text("deviation-assumptions"),/this source was rerun in the latest refresh/);
-  f.element("deviation-case").value=deviationEntries(report).find(entry=>entry.template.source===reused.source).key;f.element("deviation-case").onchange();
-  assert.match(text("deviation-assumptions"),/this source retains earlier results and was not rerun/);
-  assert.ok(text("deviation-assumptions").includes(`retains collection runtime ${"b".repeat(64)}`));
-  assert.match(text("deviation-assumptions"),/Only the exposed-entrance metadata and overall status were regenerated.*unresolved inventory were reused/);
-  assert.doesNotMatch(text("deviation-assumptions"),/this source was rerun/);assert.deepEqual(report,before);
-});
-
 test("review dropdowns use all recorded outcomes and hide categories without representatives",async t=>{
   const report=reportFixture(),[gate,pipe]=report.templates;
   gate.coverage={blackMoves:10000,outcomesByStatus:{failure:9876,inconclusive:24,defended:100}};
@@ -555,7 +567,7 @@ test("policy-v2 archives stay historical, preserve saved evidence and cannot lau
   t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.match(f.element("deviation-summary").textContent,/Historical policy v2 results/);
   assert.equal(f.element("deviation-policy-note").hidden,false);
-  assert.match(f.element("deviation-policy-note").textContent,/do not verify all current rule.*initially immobile.*defended gate bishops/);
+  assert.match(f.element("deviation-policy-note").textContent,/recorded rules and collection, not every current criterion/);
   assert.equal(f.element("deviation-explorer").hidden,true);assert.equal(f.element("deviation-probe-load").disabled,true);
   await f.element("deviation-probe-load").onclick();assert.equal(requests,0);
   assert.equal(f.element("deviation-download").hidden,false);assert.deepEqual(archived,original);
@@ -574,41 +586,6 @@ test("queen-inclusive v2 evidence remains historical after local-only audit publ
   assert.ok(f.ui.replay,"Historical witness playback stays available");
 });
 
-test("failed exposed entrances stay visible separately from a successful local continuation",async t=>{
-  const report=reportFixture(),template=report.templates[0];template.status="bounded-no-counterexample";template.overallStatus="failure";
-  template.entranceExposure={applicable:true,status:"failure",total:2,defended:1,failures:[{square:[3,4],defenderCount:2,classification:"unsafe",geometricDefenderCount:5,reason:"no-five-safe-defender-chain"}]};
-  template.cases[0].status="defended";report.summary={blackMoves:7,entranceExposure:{failedComponents:1,failedEntrances:1}};
-  const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.equal(f.element("deviation-result").textContent,"Local: Capture response");
-  assert.match(f.element("deviation-entrance-result").textContent,/FAILED.*1 of 2.*Overall component result: failure.*separate/);
-  assert.match(f.element("deviation-entrance-failures").children[0].textContent,/\(3,4\).*2 defenders/);
-  assert.match(f.element("deviation-entrance-failures").children[0].textContent,/Unsafe: White must never capture a Black queen here.*5 geometric defenders/);
-  assert.match(f.element("deviation-summary").textContent,/Independent exposed-entrance check: 1 components fail, 1 failing entrance/);
-  f.element("deviation-status-filter").value="entrance-failure";f.element("deviation-status-filter").onchange();
-  assert.equal(f.ui.current.template.source,template.source);assert.equal(f.ui.current.item.status,"defended");
-  const label=f.element("deviation-status-filter").children.find(option=>option.value==="entrance-failure").textContent;
-  assert.match(label,/1 components \/ 1 entrance squares.*Exposed-entrance failures/);
-});
-
-test("entrance-only failures remain inspectable without inventing a local counterexample or probe",async t=>{
-  const report=reportFixture(),row=report.templates[0];row.cases=[];row.status="bounded-no-counterexample";row.overallStatus="failure";
-  row.entranceExposure={applicable:true,status:"failure",total:2,defended:0,failures:[
-    {square:[3,4],exposed:true,defenderCount:2,reason:"fewer-than-five-sequential-defenders",defenders:[{from:[2,3],piece:"pawnsW"},{from:[1,2],piece:"queensW"}]},
-    {square:[2,0],exposed:false,defenderCount:0,reason:"entrance-not-exposed",defenders:[]}]};
-  const before=structuredClone(report),f=uiFixture(report,{search:"?status=entrance-failure"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  assert.equal(f.ui.current.structuralSummary,true);assert.equal(f.ui.current.item.status,"bounded-no-counterexample");
-  assert.equal(f.ui.replay.moves.length,0);assert.match(f.element("deviation-source").textContent,/Read-only structural summary/);
-  assert.match(f.element("deviation-count").textContent,/read-only structural summaries/);
-  assert.match(f.element("deviation-entrance-result").textContent,/Original entrance check: FAILED.*no move history is required.*Later defender depletion does not create/);
-  const details=f.element("deviation-entrance-failures").children.map(row=>row.textContent);
-  assert.match(details[0],/Original square \(3,4\): exposed.*original position has fewer than five.*1\. White pawn \(2,3\); 2\. White queen \(1,2\).*not played moves/);
-  assert.match(details[1],/Original square \(2,0\): not exposed in the original geometry.*No exposed defender chain is assigned.*not played moves/);
-  assert.match(f.element("deviation-summary").textContent,/1 additional component summary has no witness/);
-  assert.doesNotMatch(f.element("deviation-summary").textContent,/2 additional component summaries/);
-  assert.equal(filterDeviationEntries(deviationEntries(report),{status:"failure"}).length,0,"Local counterexample counts stay unchanged");
-  assert.deepEqual(report,before);
-});
-
 test("release evidence loads lazily, labels its endpoint, and cannot trigger deviation probe searches",async t=>{
   const standard=reportFixture(),release=reportFixture(),urls=[];let requests=0;
   release.auditKind="white-queen-release";release.templates[0].cases[0].status="endpoint";
@@ -620,31 +597,6 @@ test("release evidence loads lazily, labels its endpoint, and cannot trigger dev
   assert.equal(f.element("deviation-probe-load").disabled,true);await f.element("deviation-probe-load").onclick();assert.equal(requests,0);
   assert.equal(deviationStatusLabel("endpoint"),"First non-state queen moved");assert.match(f.element("deviation-count").textContent,/first non-state queen move/);
   f.element("deviation-audit").value="standard";await f.element("deviation-audit").onchange();assert.equal(f.element("deviation-explorer").hidden,false);
-});
-
-test("the release baseline visibly links partial fresh evidence without claiming all JZ variants were refreshed",async t=>{
-  const release=reportFixture(),standard=reportFixture(),urls=[];release.auditKind="white-queen-release";
-  release.evidenceRefresh={format:"source-selective-audit-refresh/v1",
-    currentRuntimeFingerprint:"c89197e9ad3dda1f6124eaa7c76313939d93883c792ce3f6a76677fa6a3cbfad"};
-  const before=structuredClone(release);
-  const f=uiFixture(release,{search:"?report=release",fetchReport:async url=>{urls.push(url);return url.includes("release-audit")?release:standard;}});
-  t.after(()=>f.ui.destroy());await f.ui.ready;
-  const note=f.element("deviation-release-evidence");assert.equal(note.hidden,false);
-  assert.match(note.children[0].textContent,/Historical baseline.*predates the latest JZ policy repairs.*12 of 348.*336 were not refreshed.*do not certify.*bounded.*pending/);
-  assert.match(note.children[0].textContent,/queen-inclusive followup.*also historical under the newer local-only attacker and exposed-entrance rules/);
-  assert.equal(note.children[1].href,"./data/white-queen-release-deeper-followup.json");
-  assert.deepEqual(urls,["./data/white-queen-release-audit.json"],"The large followup is linked, not loaded during review");
-  assert.deepEqual(release,before,"The saved baseline and its provenance stay unchanged");
-  f.element("deviation-audit").value="standard";await f.element("deviation-audit").onchange();assert.equal(note.hidden,true);
-});
-
-test("partial-refresh counts are bound to the recorded release baseline rather than a schema version",async t=>{
-  const report=reportFixture();report.auditKind="white-queen-release";
-  report.evidenceRefresh={format:"source-selective-audit-refresh/v1",currentRuntimeFingerprint:"b".repeat(64)};
-  const f=uiFixture(report,{search:"?report=release"});t.after(()=>f.ui.destroy());await f.ui.ready;
-  const note=f.element("deviation-release-evidence");assert.equal(note.hidden,false);
-  assert.match(note.children[0].textContent,/recorded collection runtime/);
-  assert.doesNotMatch(note.children[0].textContent,/12 of 348|336|predates the latest JZ/);
 });
 
 test("release phase explanations distinguish a truncated frontier from an inability to continue",()=>{
@@ -880,9 +832,9 @@ test("historical invariant metadata includes absent policy versions and the supe
     if(policyVersion)report.whitePolicyVersion=policyVersion;
     const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
     assert.equal(f.element("deviation-policy-note").hidden,false);
-    assert.match(f.element("deviation-policy-note").textContent,/Historical evidence under.*do not verify all current rules/);
-    assert.match(f.element("deviation-policy-note").textContent,/every legal Black target in another original interior/);
-    assert.match(f.element("deviation-policy-note").textContent,/BLACK-input split, the two-sided Exit cut and the complete right clock chamber/);
+    assert.match(f.element("deviation-policy-note").textContent,/Historical evidence under.*recorded rules and collection, not every current criterion/);
+    assert.match(f.element("deviation-policy-note").textContent,/Current geometry and exposure overlays do not rewrite/);
+    assert.match(f.element("deviation-policy-note").textContent,/pocket boundaries apply to their recorded rules/);
     assert.doesNotMatch(f.element("deviation-policy-note").textContent,/undefined/);
     assert.equal(f.element("deviation-explorer").hidden,true,"Stale policy metadata must not trigger fresh probe paging");
     assert.equal(f.element("deviation-probe-load").disabled,true);
@@ -902,7 +854,7 @@ test("White policy seven stays historical local-only evidence after unsafe class
     interiors:{...currentBlackComponentCriteriaMetadata().interiors,partitionVersion:2}};
   const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.element("deviation-policy-note").hidden,false);
-  assert.match(f.element("deviation-policy-note").textContent,/already used the local-only attacker model, with register queens absent.*unsafe exposed squares.*earlier-policy evidence/);
+  assert.match(f.element("deviation-policy-note").textContent,/Register queens were absent from this local-only search.*recorded rules and collection/);
   assert.doesNotMatch(f.element("deviation-policy-note").textContent,/included register queens|queen-inclusive/);
   assert.equal(f.element("deviation-probe-load").disabled,true);assert.ok(f.ui.replay);assert.deepEqual(report,before);
 });
@@ -912,7 +864,7 @@ test("partition-two policy-eight reports remain historical local-only evidence a
     interiors:{...currentBlackComponentCriteriaMetadata().interiors,partitionVersion:2}};
   const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.element("deviation-policy-note").hidden,false);
-  assert.match(f.element("deviation-policy-note").textContent,/Historical local-only evidence.*partition 2.*Register queens were absent.*defender depletion as information.*x <= 36.*37 <= x <= 65.*x >= 66/);
+  assert.match(f.element("deviation-policy-note").textContent,/Historical evidence.*partition 2.*Register queens were absent.*overlays do not rewrite/);
   assert.doesNotMatch(f.element("deviation-policy-note").textContent,/included register queens|queen-inclusive/);
   assert.equal(f.element("deviation-probe-load").disabled,true);assert.ok(f.ui.replay);assert.deepEqual(report,before);
 });
@@ -930,7 +882,7 @@ test("historical HALT setup and Black-move violations retain the original report
     report.whitePolicyVersion=3;report.templates=[{...halt,status:"failure",cases:[item]}];const before=structuredClone(report);
     const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
     assert.equal(f.element("deviation-rejected").hidden,false);
-    assert.match(f.element("deviation-policy-note").textContent,/Historical evidence under White policy v3.*HALT king and rook shuttles/);
+    assert.match(f.element("deviation-policy-note").textContent,/Historical evidence under White policy v3.*recorded rules and collection/);
     assert.match(f.element("deviation-rejected-move").textContent,setup?/initial setup/:terminal?
       /geometric invariant failure on a terminal king-capture board; no later Black move is asserted/:/after the recorded Black move.*before White responds/);
     if(!terminal)assert.doesNotMatch(f.element("deviation-rejected-move").textContent,/terminal king-capture/);

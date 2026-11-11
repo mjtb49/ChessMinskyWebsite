@@ -6,12 +6,12 @@ whether that policy works against every reply explored in a declared finite
 model. A failed branch is evidence against that policy; an unfinished search
 is not a success, and passing implementation tests is not a proof of the game.
 
-There are three separate questions. **Local-piece tests** keep register queens
-absent and test each interior's actors, including an abstract Black pass.
-**Exposed-entrance tests** check the original geometry for five safe successive
-defenders on each required entrance. **Register-queen combination tests** admit
-up to three outside queens and continue their attacks together with pawns they
-activate. Passing one of these questions does not settle either of the others.
+**Local-piece tests** keep register queens absent and test each interior's
+actors, including an abstract Black pass. **Register-queen combination tests**
+admit up to three outside queens and follow relevant component attacks together
+with pawns they activate, within the author's radius-15 and 26-half-move model.
+Passing one question does not settle the other. Exposed-square classifications
+guide White's captures; they do not impose an entrance pass/fail requirement.
 
 This guide gives the response order, failure conditions and test obligations.
 The complete planning tie-breaks are in
@@ -107,7 +107,7 @@ Run `npm run web`, then open:
 
 | Tool | Use |
 | --- | --- |
-| [Black deviation review](../dist/black-deviation-review.html) | Select the standard or queen-release inventory; inspect coverage, region overlays and retained alternating witnesses. |
+| [Black deviation review](../dist/black-deviation-review.html) | Select the standard, queen-release or register-queen inventory; inspect coverage, region overlays and retained alternating witnesses. |
 | [Black deviation sandbox](../dist/black-deviation-sandbox.html) | Play legal Black moves against automatic White responses, or test explicit conditional setups. |
 | [White guardian inspector](../dist/white-guardian-review.html) | Inspect direct and reserve guardians, exclusions, blockers and capture priorities. |
 
@@ -117,12 +117,6 @@ omitted. An example's occurrence count is not a count of distinct bugs.
 [Standard results](black-deviation-results.md) and
 [queen-release results](white-queen-release-results.md) contain the saved totals
 and remaining limitations.
-
-The release viewer also links the [historical deeper followup inventory](../dist/data/white-queen-release-deeper-followup.json).
-Its queen-inclusive runtime, original baseline hashes and incomplete JZ refresh
-remain historical. They are not current local-only counterexamples, pending
-inventories or completed certificates. The earlier investigation is preserved in
-[the release history](white-queen-release-history.md).
 
 **Browse tested scenarios** recomputes a page using the report's saved settings
 in a cancellable worker. It is new computation, unlike replaying a retained
@@ -165,10 +159,8 @@ is a setup assumption, not a legal queen move or proof of assembled reachability
 
 The ordinary local-piece and release tests contain no register queens, queen deployments, or queen moves.
 Their occupancy and attacks do not affect local continuations. Protected original
-immobile construction pieces remain present. The separate exposed-square test
-requires five successive defenders for every applicable entrance square; top
-state caps require this only for entrances accessible from the south. The sandbox
-still permits register queens. Single-piece templates are excluded. Horizontal WHITE-input
+immobile construction pieces remain present. The sandbox still permits register
+queens. Single-piece templates are excluded. Horizontal WHITE-input
 fixtures include their entrance, both connector tiles and exit, with all those
 pieces present. Joint mode keeps every local actor active; an area projection
 uses its declared local actor inventory.
@@ -180,7 +172,23 @@ White's replies enable, while originally mobile interior actors stay frozen.
 Immediate queen entry into an original interior, any gained move by an original
 immobile Black non-pawn, and an enabled pawn reaching the bottom edge are
 failures before any later recapture. Its finite exterior and resource assumptions
-are explicit. The static five-defender check alone does not establish this claim.
+are explicit. Exposed classifications alone do not establish this claim.
+
+The author-approved register model uses a fixed **Chebyshev radius of 15**.
+The first physical queen turn and checked White response establish its focus.
+Every later queen turn, whether a new admission or a move by an existing queen,
+undergoes its actual Black/White safety checks before its distant continuation
+may be excluded. White capturer origins and affected blocker dependencies count
+in the interaction footprint. All eligible pawn moves and abstract passes remain
+unrestricted. The resulting radius exclusions are accepted reductions of this
+model and are **not pending budget positions**. A search can therefore close
+within the declared radius while retaining exclusion counts and representative
+checked prefixes. At **26 actual half-moves**, the branch is marked safe under
+the author's horizon rule after checking the final ply. This is distinct from
+exhaustive closure. Node/edge budgets exhausted before that horizon, exterior
+context stops, physical queen budgets and conditional outside arrivals still limit that claim. Closure
+does not assert safety for every unbounded exterior approach. This audit
+restriction changes neither live White captures nor the local-interior tests.
 
 An unsafe-square queen stays on the actual board. White uses another prescribed
 response or the audit's explicit abstract wait, then Black can move that queen,
@@ -380,24 +388,6 @@ Keep such a diagnostic target separate from the actual witness.
 | Defended gate-bishop capture | White cannot capture an authored gate bishop defended after the proposed capture, including discovered recaptures. The transition-entrance `(13,24)` exception applies. Rejected proposed moves are labelled unplayed. |
 | Unsafe register-queen capture | Every White capture path respects the permanent original-unsafe prohibition. At other targets, each actual proposed capture must preserve original immobility immediately and after the relevant local blocker reply; a pawn vacating a bishop's or rook's blocking square is enough to reject that candidate. Try another safe actual capture if one exists. A hypothetical later-chain problem or reduced defender count alone does not forbid it. The hypothetical capture and reply are unplayed. |
 
-### Independent entrance-defense requirement
-
-Every applicable non-transition entrance must be exposed and have five safe
-successive captures onto the same target by distinct defenders. Top state caps
-restrict this requirement to entrances accessible from the south. Neither a
-vulnerable target with too few defenders nor an unsafe target whose geometric
-chain is shortened by immobility checks satisfies it. An alternative complete
-safe chain does satisfy it. Single-piece templates are excluded.
-
-This is a check of original component geometry, independent of the searched
-move history. A deficiency makes the component's overall result fail even if
-its local continuation search closes. It must not be represented as a fabricated
-Black move or included twice in local failed-branch counts. A move history is
-not needed to exhibit an original deficiency: the GUI lists the initial entrance
-square, its exposure reason and original defenders. Later using or moving one
-of five defenders leaves four without creating a new structural failure or
-changing the original green classification.
-
 ### Separate register-queen combination requirements
 
 The outside-attack audit starts from the original component and keeps originally
@@ -423,42 +413,26 @@ proof of that queen's earlier assembled route. The finite halo, southern-only
 top-cap approach and unresolved outside context limit the claim. See the
 [complete register-queen model](register-queen-audit.md).
 
-### Timing, identity and historical evidence
+### Timing and identity
 
 Register queens are absent from the ordinary local-interior continuation searches. In interactive
 play they remain exempt from the local-actor blue, component-edge and distinct-
-interior criteria. Immediate capture on defended/vulnerable exposed squares and
-the unsafe-square noncapture rule replace their old audit survival obligation.
-Historical queen-inclusive reports retain their
-original scope and are not evidence for the new model.
+interior criteria. They follow the immediate capture rule on defended/vulnerable
+exposed squares and the permanent unsafe-square noncapture rule.
 For example, a Transition Exit bishop may capture on `(19,11)` while the state
 queen is on `(20,10)`. White's prescribed `Q(20,10) x B(19,11)` removes the
 bishop before it has another turn. Its off-turn diagonal targets are not played
 crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
-Criteria version 9 records interior partition version 3, including JZ's new
-left/center/right bands. Criteria version 8 added the local-only attacker model
-and safe exposed-entrance defense obligation. Version 7 introduced the turn-aware
-distinction. Partition version 2 recorded the earlier revised pocket geometry,
-including the BLACK-input subdivision. Criteria-v8/partition-v2 reports retain
-their original local-only scope and geometry; they are historical, not
-queen-inclusive evidence.
-Saved v7 evidence with partition version 1 remains historical and uses its
-recorded boundaries and turn-aware checks. Earlier version 6
-also tested hypothetical Black targets during White's turn; those saved results
-retain their historical scope. The separate version 5 pipe archive is unchanged.
-
-White policy versions are separate from those invariant-criteria versions.
-White policy v8 adds the permanent unsafe-square capture ban and mandatory
-BLACK-input captures on both `(35,79)` and `(35,78)`. Policy-v7 reports already
-used the local-only attacker model; they remain earlier-policy evidence, not
-queen-inclusive reports. Policy v9 keeps original exposed classifications fixed,
-treats remaining-defender chains as information, checks actual capture safety,
+Current local criteria use interior partition 3, including JZ's left, central
+and right bands. White policy 9 keeps original exposed classifications fixed,
+treats remaining defenders as information, checks each actual capture's safety,
 and tries current White occupants of the original designated defender squares.
-Register-queen version 3 uses that correction; version 1 retains its older
-mandatory-capture semantics, and version 2 retains its superseded dynamic
-full-chain restriction. Saved reports keep their recorded policy until refreshed.
+Both BLACK-input pawn targets retain their mandatory capture rules. The separate
+register model applies relevant-attack filtering, radius 15 and a 26-half-move
+horizon to the same White capture policy. The pipe archive keeps its recorded
+criteria and is not reinterpreted as a register-queen result.
 
 The exhaustive empty-interior candidate inventory deliberately uses the strict
 Black-to-move target check as an initial safety diagnostic. An authored release
@@ -502,8 +476,8 @@ programmed recaptures to inspect positions.
 | Test type | Coverage and success meaning |
 | --- | --- |
 | Standard inventory | All eligible arrangements or area projections; initial local Black moves, followed by bounded local replies including abstract Black passes. Register queens are absent. White uses guardian captures and the authored HALT continuation; an absent immediate reply is an explicit abstract wait. This does not certify queen liberation. |
-| Exposed-square inventory | Outside access, physical White control and ordered five-defender chains, with exact per-component entrance failures. This geometric obligation is separate from continuation outcomes. |
-| Register-queen combinations | Up to three outside queens and all activated original immobile pawns, with actual occupancy, physical reserve accounting and both sides' explicit waits. Check immediate queen entry, original non-pawn liberation and pawn bottom arrival. Original mobile local actors remain frozen; this is not the local-interior or state-queen release model. |
+| Exposed-square classification | Outside access, physical White control, safe ordered defenders and unsafe-capture bans used by the live policy and inspector. |
+| Register-queen combinations | Up to three outside queens and all activated original immobile pawns, with actual occupancy, physical reserve accounting and both sides' explicit waits. Expand relevant component-contact attacks, checking immediate queen entry, original non-pawn liberation and pawn bottom arrival after every actual ply. Accept contact and radius-15 exclusions only after those checks, retaining affected capturer origins and blockers. A checked branch is safe at 26 half-moves under the author's rule. Pawns and passes remain eligible regardless of distance. Original mobile local actors stay frozen. |
 | Queen-release inventory | Authored state-queen phases and conditional variants, optionally expanded into area projections; programmed White play against every scoped Black reply and abstract pass at expanded states, ending at an actual non-state queen move or king capture. Each phase assumes a preceding noninterfering Black tempo. |
 | Interior setup inventory | Every empty geometric interior square paired with the supplied Black arrangement, also each enabled legal single earlier gate-guard push. Counts initial attacks, original invariants and confinement; does not expand every continuation. |
 | Sandbox page probes | Bounded release tests for the explicitly selected configurations, with recorded Quick/Standard limits. |
@@ -525,6 +499,9 @@ and reachability of conditional setups remain outside this inventory.
 | Deferred | A designated guard push postpones the state-queen obligation without removing later search. |
 | Successful endpoint | An actual first non-state White queen move, or separately a Black-king capture. One endpoint does not settle all replies. |
 | Bounded no counterexample | The finite model closed without failure under its declared scope and limits; not a proof of the complete assembled game. |
+| Trusted radius exclusion | A later register-queen turn and White reply passed their actual checks; further continuation is outside the author's radius-15 model. Counted separately from budget pending positions, with a representative checked prefix. |
+| Irrelevant exterior continuation | The actual queen turn and White response passed their checks and have no defined component-contact effect. Its continuation is excluded from the relevant-attack model. |
+| Author horizon safe | The register branch passed its actual checks through 26 half-moves. Safe under the author's cutoff rule; later play was not searched. |
 | Inconclusive | Resource/planning limit, cycle or unresolved region classification leaves work open. |
 | Unsupported policy | No supported safe programmed White continuation was found. |
 | Choice required | Authored WHITE input awaits a player decision. |
@@ -541,7 +518,7 @@ pending reply contributes no tested outcome.
 Exact transpositions preserve occupancy, original identities, pawn ownership
 and the remaining release obligation. Register resources are not present in
 the ordinary local-interior model; the separate outside-attack model tracks its
-three physical register resources explicitly. Historical queen-inclusive witnesses retain their
+three physical register resources explicitly. Concrete regression witnesses retain their
 recorded identities.
 A shorter route reopens a state when it supplies more remaining ply allowance.
 Complete continuation certificates are reused only after every legal successor
@@ -592,10 +569,8 @@ branches; agreement on the few published examples is insufficient. All sources
 affected by a scoped continuation change are rerun. The report's
 `evidenceRefresh` records both runtime hashes, the affected
 and retained source lists, request hashes and retained-row hashes; the results
-document states which searches were reused. In a version-2 source refresh,
-retained sources can receive fresh entrance metadata and overall status while
-their continuation counts, moves and unresolved inventory remain unchanged.
-Those continuations retain their original collection runtime. Signed original
+document states which searches were reused. Retained continuations keep their
+original collection runtime and unchanged counts, moves and unresolved inventory. Signed original
 phase requests and full retained-evidence comparisons are recorded; an absent
 previous per-file runtime snapshot is explicitly not claimed.
 A later full `--check` recomputes
@@ -636,8 +611,8 @@ The audit obligations are broader than those regression examples:
    continuation certificates and a proposed release endpoint. A White-only
    plan is not an alternating proof, and an actual non-state queen move does
    not excuse a failure earlier in that move's history.
-3. **Keep the independent obligations separate.** Run the required entrance
-   inventory as well as local continuation and register-combination searches.
+3. **Keep the independent obligations separate.** Run the local continuation
+   and register-combination searches under their respective actor models.
    Exercise valid setups, guard-pawn pushes and supplied adjoining contexts.
    Missing geometry or player choice stays unresolved; it is not repaired by
    assuming a move or silently changing original ownership.
@@ -665,7 +640,6 @@ Run from the repository root:
 
 ```powershell
 npm test
-npm run audit:exposed
 node tools/compile-black-deviation-audit.js --workers 3
 node tools/compile-white-queen-release-audit.js --workers 3 --phase-checkpoints .tmp/release-phases
 npm run audit:black:check
@@ -676,8 +650,7 @@ npm run audit:boundaries
 ```
 
 The independent outside-queen inventory uses `npm run audit:register`; its
-recomputing comparison is `npm run audit:register:check`. Use
-`npm run audit:exposed:check` to compare the independent entrance publication.
+recomputing comparison is `npm run audit:register:check`.
 The [register guide](register-queen-audit.md#run-and-review) and
 [storage guide](audit-storage.md) distinguish full local evidence from compact
 published examples.
@@ -710,11 +683,6 @@ the standard/release audit modules. Current counts belong in the linked results
 documents rather than this rule guide.
 
 ## Extended pipe-crossing runs
-
-The separate [larger standard followups](black-deviation-followups.md) record
-targeted non-pipe attempts, their remaining limits and the retained HALT
-failures found after the first non-state queen had already moved. Their budgets
-and collection policy are distinct from the ordinary standard report.
 
 > **Preserved archive; explicit user request required for another extended run.**
 > The author trusts Pipe-L/Pipe-R, with and without leaks, under the White

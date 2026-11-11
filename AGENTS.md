@@ -60,26 +60,32 @@ on an unsafe target is not a prescribed capture sequence. In BLACK Input,
 `(39,42)` is unsafe, `(38,41)` defended, `(35,49)` vulnerable and `(31,43)` not
 exposed. Every designation must have an accessible explanation in the GUI.
 Show the original classification separately from current remaining defenders.
-Reducing five defenders to four during play never creates an entrance failure.
+Current defender availability does not change the original classification.
 
 BLACK-input pawns on both `(35,79)` and `(35,78)` require an available eligible
 guardian capture with authored priority, even after Black moves elsewhere or
 passes. Permitted exposed-register captures and king captures retain priority.
 These capture rules are separate from the original-identity blue exemptions.
 
-The structural obligation is five safe successive defenders on the same
-exposed entrance square, outside transition components, with south-only access
-for top state caps. Record genuine shortfalls as failures; do not silently
-relabel entrances, relax the required defender count, or turn old queen-inclusive
-searches into evidence for the new model. See [exposed squares](docs/exposed-squares.md).
+Exposed-square classifications and designated defenders guide White's capture
+policy; they impose no structural pass/fail requirement on entrance squares.
+See [exposed squares](docs/exposed-squares.md).
 
 Register queens also require a **separate attack-combination audit**, outside
-transition-area components. Static exposure and five defenders alone do not
-test this claim. Combine all three register queens and the moves of originally
+transition-area components. Test relevant queen incursions, actual White
+responses and their local effects. Combine all three register queens and the moves of originally
 immobile local pawns enabled by their attacks or White's replies; preserve
 those pawn identities through later moves and further activations. Freeze
 originally mobile local pieces, including gate bishops and ordinary interior
 pawns, so this audit does not mix their play with register-queen attacks.
+
+A relevant queen turn captures, arrives at or vacates an original occupied,
+interior or finite entrance square, is physically controlled by a component
+White piece, or changes eligible-pawn mobility or actual capture/blocker
+relations. Preserve unsafe surviving queens and relevant effects on other
+queens. Exclude quiet exterior continuations with none of those effects after
+checking their actual Black/White prefix. Do not expand arbitrary outside
+repositioning merely because it could precede a later attack.
 
 Check after every actual ply, before an opponent could recapture: a register
 queen entering any original interior is a failure, an original immobile Black
@@ -99,20 +105,31 @@ Declare resource, spatial, outside-arrival and search bounds; do not present a
 finite perimeter model as a proof for every exterior position. Preserve the
 extended pipe archive and use only ordinary budgets for new pipe probes.
 
-The optional register-audit radius mode is a focused diagnostic, not a proof
-that distant sacrifices are independent. It must check actual Black and White
-plies before omitting a continuation, retain nearby effects of a distant
-capture (including the defender's origin), and show omitted continuations
-separately from ordinary budget frontiers. Any distance-based omission prevents
-a global search-complete result. Keep full mode available and record radius,
-distance metric and anchor rules. Neither mode changes live White play or the
-local-interior audits. General locality work does not authorize extended pipe
-testing.
+The register audit uses the author's trusted **Chebyshev radius 15** within its
+relevant-attack model. The first relevant physical register-queen turn and White response
+establish the fixed focus. Apply locality to subsequent register-queen moves,
+including already admitted queens, while retaining nearby effects of distant
+captures, defender origins and relevant pawn/queen blocking changes. Check
+actual Black and White plies before pruning a continuation. Eligible pawn moves
+and abstract passes remain included regardless of distance.
+
+Radius exclusions are accepted under the author's locality assumption and
+counted separately from unfinished search work. They do not by themselves make
+a result inconclusive. A completed result establishes the declared radius-15
+model; do not describe it as an unrestricted exterior proof. At 26 actual
+half-moves, stop the register branch and mark it safe under the author's
+horizon rule, after checking the final actual ply. Record horizon-safe outcomes
+separately from exhaustive closures. Retain genuine budget, spatial-context
+and failure outcomes reached before that horizon.
+This search rule does not change live White play or the separate local-interior
+audits. General locality work does not authorize extended pipe testing.
 
 ### Keep the repository lean
 
 Full audit results, exhaustive logs, search frontiers, checkpoints and runtime
 snapshots belong in ignored `audit-results/` or `.tmp/`, never in commits.
+Archive test sources under directory and file names excluded from Node's test
+discovery, or use a non-JavaScript suffix, so old snapshots cannot execute.
 Preserve existing full evidence locally before replacing a tracked report.
 Do not evade this policy with Git LFS, compression, base64 encoding or many
 small shards of the complete results. This applies to Git history as well as

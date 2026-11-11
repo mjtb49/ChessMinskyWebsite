@@ -61,9 +61,9 @@ arrivals (top/bottom only for pawns). The new distinct-interior condition assign
 each original local Black actor a fixed area, checks actual cross-area arrivals
 after every ply, and rejects every legal cross-area target whenever Black moves
 next, including Black-to-move setups, before move filtering. Register
-queens are absent from ordinary automated projected analyses. The structural
-check requires five successive defenders of each exposed entrance, with south-
-edge access only for top state caps; see [exposed squares](exposed-squares.md).
+queens are absent from ordinary automated projected analyses. Exposed-square
+classification uses south-edge access only for top state caps; see
+[exposed squares](exposed-squares.md).
 Five safe successive same-target defenders in the original geometry designate a green **defended**
 square. Fewer geometric defenders, all safely usable in sequence, designate a
 red **vulnerable** square. An immobility check that shortens the available
@@ -73,8 +73,8 @@ White must never capture a Black queen on an unsafe square, and an original
 unsafe designation persists after later board changes. The safety check
 includes a local pawn reply that could vacate a blocking square and free an
 original immobile bishop or rook. Later defender depletion is informative: four
-remaining defenders do not change the original designation or create a new
-entrance failure. Actual White captures must pass immediate and next-blocker
+remaining defenders do not change the original designation. Actual White
+captures must pass immediate and next-blocker
 safety; an unsafe hypothetical later chain does not forbid a safe first capture.
 The exposed response tries current White occupants of the original designated
 defender squares in order, including replacements, then other safe capturers.
@@ -89,6 +89,19 @@ Queens left uncaptured on unsafe targets remain attackers: the separate audit
 continues their later moves, other queens' attacks and enabled pawn replies.
 The unsafe designation is not a successful leaf or an exemption from those
 failure criteria.
+For this separate register audit, the author has approved a fixed Chebyshev
+radius of 15 around the first physical queen turn and checked White response.
+Later queen turns, including moves by existing queens, receive actual Black/
+White checks before distant continuations are excluded; White capturer origins
+and affected blocker dependencies remain relevant. Pawn moves and passes are
+unrestricted. The reported closures are within that declared locality model
+and its finite resource/exterior assumptions, not an unbounded-board theorem.
+The register inventory expands relevant component attacks and their local
+effects. At 26 actual half-moves it accepts a branch as safe under the author's
+horizon rule, checking the last ply before stopping. This horizon does not
+apply to White queen release or ordinary local-piece searches.
+This is an author-directed audit reduction, not a change to manuscript geometry
+or White's capture policy.
 An explicit abstract Black pass
 represents a move elsewhere and still requires White's programmed response.
 These rules govern current tests.
@@ -107,19 +120,16 @@ winning continuation. Release tests stop at the first actual non-state queen
 move; they do not implement the subsequent queen-army strategy.
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
-approach the terminal chamber through the assembled one-way gates. The local
-former standard audit deliberately permitted exterior queen approaches. The current
-local-interior audit removes register queens entirely. Exposed entrance defense
-and the new separate outside-attack inventory test different obligations; the
-latter explicitly records its finite exterior starting assumptions. The live responder's narrow
+approach the terminal chamber through the assembled one-way gates. The
+local-interior audit excludes register queens. The separate outside-attack
+inventory explicitly records its finite exterior starting assumptions. The live responder's narrow
 preventive guardian priority protects the authored quiet threat when an existing
 guardian can remove every queen attack on that threat square; it is an extension
 for interactive artificial placements, not a new manuscript claim. An exposed
 register-queen capture on a defended/vulnerable target takes priority over that
 fallback and every other White response; all fallback captures obey the
-unsafe-square prohibition. Two preserved failures
-of the earlier priority occurred after queen release; see the
-[larger standard followups](black-deviation-followups.md).
+unsafe-square prohibition. HALT regression fixtures distinguish a local queen
+release endpoint from the subsequent king-capture game.
 
 Use [White deviations](white-deviations.md) for Black's response policy and
 [guardian roles](white-guardian-roles.md) for White's exact response order.

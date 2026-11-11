@@ -84,7 +84,6 @@ export function mergeArrangementAudits(results,settings){
   }
   coverage.totalArrangementCount=merged.arrangements.length;
   merged.status=coverage.failures?"failure":merged.context.required?"context-required":!coverage.searchComplete||!merged.regions.complete?"inconclusive":"bounded-no-counterexample";
-  merged.overallStatus=merged.entranceExposure?.status==="failure"?"failure":merged.status;
   merged.probePage={offset:0,limit:0,returned:0,nextOffset:0,stoppedEarly:false,complete:coverage.searchComplete};
   return merged;
 }
@@ -161,13 +160,13 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
       {fingerprint,...(resume?{resume:await readCheckpoint(resume)}:{}),checkpoint:value=>snapshot=value});
     await writeCheckpoint(checkpoint??resume,snapshot);result.templates=[row];result.summary=summarizeBlackDeviation([row]);
   }else {const fingerprint=await engineFingerprint();result=await collectBlackAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,onProgress:(item,n,total)=>{
-    if(!source || item.source.includes(source))console.log(`${n}/${total} ${item.source}: local ${item.status}; ${item.coverage.initialLocalMovesTested} initial local moves/passes; exposed entrances ${item.entranceExposure.status} (${item.entranceExposure.failures.length} failures)`);
+    if(!source || item.source.includes(source))console.log(`${n}/${total} ${item.source}: ${item.status}; ${item.coverage.initialLocalMovesTested} initial local moves/passes`);
   }});if(fingerprint!==await engineFingerprint())throw new Error("Standard audit code changed during collection; regenerate after the implementation is stable.");}
   if(source) {
     result.templates=result.templates.filter(t=>t.source.includes(source));
     result.scope.filteredSource=source;
     console.log(JSON.stringify(result.templates.map(({source,status,coverage})=>({source,status,coverage})),null,2));
-    if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.overallStatus??t.status)))throw new Error("Strict audit requires no local or exposed-entrance failures, inconclusive searches, or missing assembly contexts among included components.");
+    if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.status)))throw new Error("Strict audit requires no local failures, inconclusive searches, or missing assembly contexts among included components.");
     return result;
   }
   const output=new URL("../dist/data/black-deviation-audit.json",import.meta.url),json=JSON.stringify(result)+"\n";
@@ -177,7 +176,7 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
   } else {const published=await publishAuditReport({report:result,output:fileURLToPath(output),archiveDirectory:"audit-results",rawText:json});
     console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
   console.log(JSON.stringify(result.summary));
-  if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.overallStatus??t.status)))throw new Error("Strict audit requires no local or exposed-entrance failures, inconclusive searches, or missing assembly contexts among included components.");
+  if(strict && result.templates.some(t=>!["bounded-no-counterexample","excluded"].includes(t.status)))throw new Error("Strict audit requires no local failures, inconclusive searches, or missing assembly contexts among included components.");
   return result;
 }
 

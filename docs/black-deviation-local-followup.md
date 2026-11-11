@@ -12,10 +12,10 @@ from earlier attempts twice.
 The [compact followup](../dist/data/black-deviation-local-followup.json) records
 every variant identifier, exact counters, actual options, evidence hashes and
 eleven representative witnesses, covering both critical-pawn setup families.
-The standard report retains its ordinary-budget
-counts. The older three-attempt, unsplit-pocket investigation is preserved as
-explicit history, with its original full-report hash and 344,497
-Black turns; it is not current-partition evidence.
+The standard report retains its ordinary-budget counts. Criteria metadata was
+updated to version 10 without rerunning these searches; the exact continuation
+records and original collection fingerprints remain unchanged. The compact
+publication records the prior full-report hash and retained-continuation digest.
 
 ## Scope and completed searches
 
@@ -66,11 +66,7 @@ counts within separate conditional analyses, not globally unique chess positions
 Separate pocket searches do not establish that arbitrary interleavings of
 White's wall changes commute.
 
-## Structural obligations and hypothetical queen placements
-
-The independent exposed-entrance criterion still fails at **19 JZ entrance
-squares**: 43 of 62 eligible entrances have five safe defenders. Larger
-continuation budgets do not repair that structural obligation.
+## Hypothetical queen placements
 
 The JZ release setup inventory also rejects **640 hypothetical White-queen
 placements**, versus 128 before the split: **512 newly rejected configurations**.
@@ -119,7 +115,7 @@ It can be regenerated from its full archive without running searches:
 
 ```powershell
 node tools/publish-audit-report.js `
-  --input audit-results/black-deviation-local-followup-2d42b09e388f1b2a666a605216accd4bc6fe7f40177cfb0820313a4bdb5d8a3b.json `
+  --input audit-results/black-deviation-local-followup-ba59664197d67aea4dc00cde2a1d96ddc1fad3c6d8e084d314435cebe9af0100.json `
   --output dist/data/black-deviation-local-followup.json --sampling-scope report
 ```
 

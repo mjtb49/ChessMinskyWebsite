@@ -11,6 +11,19 @@ function exceptCases(value){
   return value&&typeof value==="object"?Object.fromEntries(Object.entries(value).filter(([key])=>key!=="cases"&&key!=="publication").map(([key,item])=>[key,exceptCases(item)])):value;
 }
 const signature=item=>JSON.stringify([item.interiorAreaId,item.status,item.kind]);
+
+test("radius publications retain both new-admission and existing-queen pruning examples",()=>{
+  const cases=["reserve-admission","existing-queen-move"].flatMap(prunedMoveType=>[0,1].map(index=>({
+    id:`${prunedMoveType}-${index}`,status:"bounded",kind:"radius-pruned-continuation",occurrences:7,
+    analysis:{prunedMoveType},witness:[{side:"B",from:[index,0],to:[30,30],piece:"queensB",...(prunedMoveType==="reserve-admission"?{deploy:true}:{})}],
+  })));
+  const raw={templates:[{source:"fixture/radius.txt",coverage:{radiusPrunedContinuations:28,pendingPositions:0},cases}]};
+  const decoded=decodeAuditReport(prepareAuditPublication(raw));
+  assert.deepEqual(decoded.templates[0].coverage,raw.templates[0].coverage);
+  assert.equal(decoded.templates[0].cases.length,2);
+  assert.deepEqual(new Set(decoded.templates[0].cases.map(row=>row.analysis.prunedMoveType)),new Set(["reserve-admission","existing-queen-move"]));
+  for(const row of decoded.templates[0].cases)assert.deepEqual(row,cases.find(original=>original.id===row.id));
+});
 function fixture(){
   const rows=["gate.txt","jz.txt"].map(source=>({source,options:{allowBlackPass:true,isolateInteriors:true},
     arrangements:[1,2].map(area=>({id:`release-${area}`,interiorAreaId:`${source}/area-${area}`,setup:[["1,1","queensW"]]})),
@@ -48,6 +61,30 @@ test("compact evidence hashes distinguish sampled publication from its immutable
     assert.notEqual(record.rawEvidenceHash,record.publishedEvidenceHash);
   }
   assert.throws(()=>prepareAuditPublication(publication),/full original report/);
+});
+
+test("explicit additional replay IDs retain longer closed examples without changing evidence counts",()=>{
+  const endpoint={interiorAreaId:"jz/interior-5",status:"endpoint",kind:"first-non-state-queen-move"};
+  const original={summary:{blackMoves:200,endpoints:80,failures:1},templates:[{source:"jz.txt",options:{maxEdges:131072},
+    arrangements:[{id:"pending"},{id:"closed",candidateWhiteSequence:[{from:[4,1],to:[4,2],piece:"pawnsW"}]}],
+    coverage:{blackMoves:200,endpoints:80,failures:1,arrangementCoverage:[{id:"pending",pendingPositions:4},{id:"closed",pendingPositions:0}]},
+    cases:[{...endpoint,id:"short",arrangementId:"pending",occurrences:50,witness:[]},
+      {...endpoint,id:"closed-proof",arrangementId:"closed",occurrences:30,witness:[{side:"B",pass:true},{side:"W",from:[4,1],to:[4,2],piece:"pawnsW"}]},
+      {id:"failure",status:"failure",kind:"crossing",witness:[{side:"B",from:[1,1],to:[2,2],piece:"bishopsB"}]}]}]};
+  const rawText=JSON.stringify(original)+"\n",ordinary=prepareAuditPublication(original,{rawText});
+  assert.deepEqual(decodeAuditReport(ordinary).templates[0].cases.map(c=>c.id),["short","failure"]);
+  for(const samplingScope of ["case-array","report"]){
+    const publication=prepareAuditPublication(original,{rawText,samplingScope,extraCaseIds:["closed-proof"]});
+    const decoded=decodeAuditReport(publication);
+    assert.deepEqual(decoded.templates[0].cases,original.templates[0].cases);
+    assert.deepEqual(exceptCases(decoded),exceptCases(original));
+    assert.deepEqual(publication.publication.extraCaseIds,["closed-proof"]);
+    assert.equal(publication.publication.originalReportHash,ordinary.publication.originalReportHash);
+    assert.equal(publication.publication.fullEvidenceSha256,ordinary.publication.fullEvidenceSha256);
+    assert.doesNotThrow(()=>validateAuditPublication(publication));
+  }
+  assert.throws(()=>prepareAuditPublication(original,{extraCaseIds:["missing"]}),/not found/);
+  assert.throws(()=>prepareAuditPublication(original,{extraCaseIds:["closed-proof","closed-proof"]}),/distinct/);
 });
 test("only explicitly recorded previews unused by every published case may be omitted",()=>{
   const original=fixture(),row=original.templates[0];

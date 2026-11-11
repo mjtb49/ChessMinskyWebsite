@@ -13,11 +13,11 @@ import {compileBlackComponentConfinement,checkBlackComponentConfinement} from ".
 function strictEvidenceRules(report){
   const version=report.invariants?.version;
   if(version===undefined)return {strict:false,confinement:false};
-  assert.ok([1,2,3,4,5,6,7,8,9].includes(version),`Unreviewed saved invariant version ${version}`);
+  assert.ok([1,2,3,4,5,6,7,8,9,10].includes(version),`Unreviewed saved invariant version ${version}`);
   for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
   const confinement=version>=6;
   if(confinement){
-    assert.ok(version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
+    assert.ok(version===10?report.whitePolicyVersion===9:version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
     const current=currentBlackComponentCriteriaMetadata();
     if(version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
       criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"});
@@ -126,7 +126,7 @@ test("current invariant metadata enables every-ply confinement and cannot silent
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:6,invariants:historical}),{strict:true,confinement:true,historicalInteriorTargets:true},
     "Historical v6 evidence retains its own strict off-turn target checks without being labeled current");
   assert.throws(()=>strictEvidenceRules({whitePolicyVersion:7,invariants:historical}),/White policy version/);
-  assert.throws(()=>strictEvidenceRules({invariants:{...invariants,version:10}}),/Unreviewed saved invariant version/);
+  assert.throws(()=>strictEvidenceRules({invariants:{...invariants,version:11}}),/Unreviewed saved invariant version/);
 });
 
 test("strict evidence replays abstract Black passes without inventing an actor or changing the board",()=>{

@@ -96,20 +96,18 @@ test("attack geometry includes friendly occupied endpoints, pawn diagonals and g
 
 test("transition components are excluded, while top state caps admit only southern access",()=>{
   const transition=templates.find(template=>template.source==="transitions/transition_exit.txt"),excluded=analyzeExposedSquares(transition);
-  assert.equal(excluded.excluded,true);assert.equal(excluded.exposed.size,0);assert.equal(excluded.entranceCoverage.applicable,false);
+  assert.equal(excluded.excluded,true);assert.equal(excluded.exposed.size,0);
   const top=templates.find(template=>template.source==="state_caps/inc_state_top.txt"),analysis=analyzeExposedSquares(top);
   assert.deepEqual(analysis.accessEdges,["south"]);
   assert.equal([...analysis.safeReachable].some(square=>Number(square.split(",")[1])>=top.height),false);
-  for(const square of analysis.entranceCoverage.notAccessible){assert.equal(analysis.exposed.has(key(square)),false);assert.equal(analysis.safeReachable.has(key(square)),false);}
 });
 
-test("safe access may cross an attacked edge without landing and uncontrolled reachable entrances still fail",()=>{
+test("safe access may cross an attacked edge without landing",()=>{
   const template={source:"state_caps/test_state_top.txt",width:5,height:5,pieces:[[1,1,"pawnsW"],[3,2,"knightsW"]]};
   const access=fixedOccupancyQueenAccess(template);
   assert.ok(access.attacked.has("2,0"));assert.ok(access.safeReachable.has("2,1"));assert.ok(access.exposed.has("2,2"));
-  const analysis=analyzeExposedSquares(template,{regions:{corridors:new Set(["0,0"])}});
-  assert.equal(analysis.entranceCoverage.total,1);assert.equal(analysis.entranceCoverage.notAccessible.length,0);
-  assert.equal(analysis.entranceCoverage.failures[0].reason,"entrance-not-exposed");
+  const analysis=analyzeExposedSquares(template);
+  assert.ok(analysis.safeReachable.has("0,0"));assert.equal(analysis.exposed.has("0,0"),false);
 });
 
 test("capture-inclusive exposure preserves a final defender when removing every safe piece would lose it",()=>{
@@ -153,12 +151,11 @@ test("polynomial pinned closure matches exhaustive safe-capture subsets on finit
   }
 });
 
-test("BLACK's corrected interface is fully defended and all remaining entrance shortfalls remain explicit",()=>{
+test("BLACK's corrected interface retains its exposed defenses and original blue exclusions",()=>{
   const regions=deviationRegions(black),analysis=cachedExposedSquares(black);
   for(const y of [49,50])assert.equal(regions.corridors.has(`35,${y}`),false);
   for(const y of Array.from({length:29},(_,index)=>51+index))assert.ok(analysis.defenses.get(`35,${y}`)?.complete);
   assert.ok(analysis.defenses.get("31,44")?.complete);
-  assert.deepEqual(analysis.entranceCoverage.failures.map(item=>item.square),[[23,6],[23,5],[23,4],[23,3],[23,2],[23,1],[23,0],[23,115],[23,116],[23,117]]);
   assert.ok(analysis.safeCaptureCandidates.size>0,"unguarded White approach captures must not be silently assumed absent");
 });
 

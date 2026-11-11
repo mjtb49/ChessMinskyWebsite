@@ -7,14 +7,14 @@ const owns=(value,key)=>Object.hasOwn(value,key);
 
 // Historical replay keeps its declared target timing and partition. This
 // validates the common physical criteria without claiming the newer attacker
-// model or exposed-entrance obligation was collected by that old report.
+// model was collected by that old report.
 export function hasRecordedBlackComponentCriteria(rules){
   if(hasCurrentBlackComponentCriteria(rules))return true;
-  if(![6,7,8].includes(rules?.version))return false;
+  if(![6,7,8,9].includes(rules?.version))return false;
   const current=currentBlackComponentCriteriaMetadata(),interior=rules.interiors;
   if(interior?.ownership!=="original-actor"||interior.registerQueens!=="exempt")return false;
-  if(rules.version===8){
-    if(interior.partitionVersion!==2)return false;
+  if(rules.version===8||rules.version===9){
+    if(interior.partitionVersion!==(rules.version===8?2:3))return false;
     return hasCurrentBlackComponentCriteria({...rules,version:current.version,
       interiors:{...interior,partitionVersion:current.interiors.partitionVersion}});
   }

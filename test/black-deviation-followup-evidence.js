@@ -1,44 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {decodeAuditReport} from "../dist/audit-report-view.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
 import {compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {chooseWhiteCapture,authoredGateBishopGroups} from "../dist/white-strategy.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
-const report=decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/black-deviation-followup-audit.json",import.meta.url))));
-const corrective=decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/halt-deviation-followup-audit.json",import.meta.url))));
+const [report,corrective]=JSON.parse(await readFile(new URL("./fixtures/halt-counterexamples.json",import.meta.url)));
 const key=point=>point.join(",");
-
-test("larger standard followups retain exact scope and count cumulative checkpoints only once",()=>{
-  assert.equal(report.format,"black-deviation-followup-audit/v1");
-  assert.equal(report.runs.length,29);assert.equal(report.summary.sources,13);
-  assert.equal(new Set(report.runs.map(run=>`${run.source}/${run.arrangementId}`)).size,report.runs.length);
-  assert.ok(report.runs.every(run=>!/pipe_[lr]/.test(run.source)),"The extended pipe archive is excluded");
-  for(const field of ["blackMoves","abstractBlackPasses","statesExpanded","frontierRemaining","frontierDropped","failures"])
-    assert.equal(report.summary[field],report.runs.reduce((sum,run)=>sum+run.coverage[field],0));
-  assert.equal(report.summary.failed,2);assert.equal(report.summary.bounded,0);
-  assert.equal(report.summary.blackMoves,5879786);assert.equal(report.summary.failures,2);
-  for(const run of report.runs){assert.equal(run.options.allowBlackPass,true);assert.equal(run.options.isolateInteriors,true);
-    assert.equal(run.coverage.registerQueenBudget,3);assert.equal(run.coverage.arrangementCoverage.length,1);
-    assert.equal(run.coverage.arrangementCoverage[0].id,run.arrangementId);
-    assert.equal(run.cases.filter(item=>item.status==="failure").length,run.coverage.failures);
-    if(run.status==="failure"){assert.equal(run.coverage.searchComplete,false);
-      assert.ok(run.coverage.retiredPositionsAfterCounterexample>0,"A failure stop is not exhaustive closure");}}
-});
-
-test("the preventive-policy followup preserves its actual snapshot and both larger-budget failures",()=>{
-  assert.equal(corrective.format,"halt-deviation-followup-audit/v1");assert.equal(corrective.runs.length,2);
-  assert.equal(corrective.summary.blackMoves,21347777);assert.equal(corrective.summary.failures,2);
-  assert.notEqual(corrective.runtimeFingerprint,corrective.compatibility.reviewedRuntimeFingerprint,"A reviewed equivalent snapshot is not a new production collection");
-  for(const field of ["blackMoves","abstractBlackPasses","statesExpanded","frontierRemaining","frontierDropped","failures"])
-    assert.equal(corrective.summary[field],corrective.runs.reduce((sum,run)=>sum+run.coverage[field],0));
-  for(const run of corrective.runs){assert.equal(run.source,"state_caps/halt_state_top.txt");assert.equal(run.options.maxEdges,20480000);
-    assert.equal(run.options.maxNodes,32768);assert.equal(run.coverage.registerQueenBudget,3);
-    assert.equal(run.coverage.searchComplete,false);assert.ok(run.coverage.retiredPositionsAfterCounterexample>0);}
-});
 
 test("capturing the HALT file blocker with the state queen is not a forcing king-capture repair",()=>{
   const item=corrective.runs[0].cases[0],template=corrective.fixtures[0];
@@ -55,7 +25,7 @@ test("capturing the HALT file blocker with the state queen is not a forcing king
   assert.notEqual(chooseWhiteCapture(board,reply,policy,{history}).captured,"kingsB");
 });
 
-for(const evidence of [report,corrective])for(const run of evidence.runs.filter(run=>run.status==="failure"))test(`${evidence===report?"original":"preventive"} HALT ${run.arrangementId} failure is legal and first occurs after the queen-release endpoint`,()=>{
+for(const evidence of [report,corrective])for(const run of evidence.runs)test(`${evidence===report?"original":"preventive"} HALT ${run.arrangementId} failure is legal and first occurs after the queen-release endpoint`,()=>{
   const template=evidence.fixtures.find(template=>template.source===run.source),item=run.cases[0];
   const original=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece])),board=new Map(original);
   for(const [at,piece]of item.setup)if(piece===null)board.delete(at);else board.set(at,piece);

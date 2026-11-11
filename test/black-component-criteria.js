@@ -10,10 +10,9 @@ const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json
 
 test("both audit formats declare the same complete current source and identity criteria",()=>{
   const expected=currentBlackComponentCriteriaMetadata();
-  assert.equal(expected.version,9);
+  assert.equal(expected.version,10);
   assert.deepEqual(expected.automatedAttackers,{version:1,registerQueens:"absent",queenDeployments:false,originalImmobileQueens:"preserved"});
-  assert.deepEqual(expected.exposedEntrances,{version:1,requiredSequentialDefenders:5,transitions:"excluded",topStateCaps:"south-access-only",evaluation:"independent-original-geometry",
-    preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true});
+  assert.equal(Object.hasOwn(expected,"exposedEntrances"),false);
   assert.deepEqual(expected.interiors,{partitionVersion:BLACK_INTERIOR_PARTITION_VERSION,
     criterion:"black-turn-legal-target-in-another-original-interior-forbidden",
     actualCrossing:"forbidden-after-every-ply",actualOccupancy:"forbidden-after-every-ply",ownership:"original-actor",registerQueens:"exempt"});
@@ -33,7 +32,8 @@ test("both audit formats declare the same complete current source and identity c
     assert.equal(report.whitePolicyVersion,9,"Original exposed categories persist; actual safe captures use the current occupants of designated squares");
     assert.ok(hasCurrentBlackComponentCriteria(report.invariants));
     assert.deepEqual(report.invariants.blackInputCapture,{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"});
-    for(const key of ["version","automatedAttackers","exposedEntrances","blueEntrances","componentEdges","interiors"])assert.deepEqual(report.invariants[key],expected[key]);
+    for(const key of ["version","automatedAttackers","blueEntrances","componentEdges","interiors"])assert.deepEqual(report.invariants[key],expected[key]);
+    assert.equal(Object.hasOwn(report.invariants,"exposedEntrances"),false);
   }
 });
 
@@ -44,13 +44,9 @@ test("metadata omission, wrong original identity, missing pipe source or all-edg
     r=>r.version=6,
     r=>r.version=7,
     r=>r.version=8,
+    r=>r.version=9,
     r=>delete r.automatedAttackers,
     r=>r.automatedAttackers.registerQueens="present",
-    r=>delete r.exposedEntrances,
-    r=>r.exposedEntrances.requiredSequentialDefenders=3,
-    r=>delete r.exposedEntrances.preserveOriginalBlackImmobility,
-    r=>r.exposedEntrances.checkBlackBlockerReplies=false,
-    r=>r.exposedEntrances.excludeRegisterQueenReplies=false,
     r=>r.blueEntrances.exemptOriginalActors.pop(),
     r=>r.blueEntrances.exemptOriginalActors[0].localOrigin=[23,23],
     r=>r.blueEntrances.exemptOriginalActors[0].piece="bishopsB",

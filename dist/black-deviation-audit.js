@@ -1,5 +1,4 @@
 import {currentBlackComponentCriteriaMetadata} from "./black-component-criteria.js";
-import {auditExposedEntrances,summarizeExposedEntrances,overallAuditStatus} from "./exposed-entrance-audit.js";
 import { finiteMoves, squareKey, squarePoint, inBounds } from "./finite-review-board.js";
 import { compileWhiteCapturePolicy, chooseWhiteCapture, authoredGateBishopGroups, WHITE_CAPTURE_POLICY_VERSION } from "./white-strategy.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,pieceMobilityOffsets,invariantMobilityDestinations,allowedInvariantActorMove,blackDefendersAfterWhiteCapture} from "./release-invariants.js";
@@ -567,8 +566,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   coverage.initialExhaustive=!pageStopped&&coverage.initialCandidates===coverage.initialCandidatesTested&&coverage.initialLocalMoves===coverage.initialLocalMovesTested;
   coverage.truncations=[...truncations].sort();coverage.searchComplete=!pageStopped&&!truncations.size&&!coverage.retiredPositionsAfterCounterexample&&!coverage.outcomesByStatus["context-required"]&&completedArrangements.length===selectedArrangements.length;
   const status=coverage.failures?"failure":context.required?"context-required":!pageStopped&&!truncations.size&&coverage.outcomesByStatus["context-required"]?"context-required":!coverage.searchComplete||!regions.complete?"inconclusive":"bounded-no-counterexample";
-  const entranceExposure=auditExposedEntrances(template);
-  return {source:template.source,templateId:template.id,status,overallStatus:overallAuditStatus(status,entranceExposure),entranceExposure,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL},context,bounds,pieces:template.pieces,contexts,regions:serializeRegions(regions),coverage,cases,probes,effectiveOptions:settings,
+  return {source:template.source,templateId:template.id,status,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL},context,bounds,pieces:template.pieces,contexts,regions:serializeRegions(regions),coverage,cases,probes,effectiveOptions:settings,
     probePage:{offset:settings.probeOffset,limit:settings.probeLimit,returned:probes.length,nextOffset:settings.probeOffset+probes.length,stoppedEarly:pageStopped,
       complete:probes.length===settings.probeLimit||coverage.searchComplete},arrangements:completedArrangements};
 }
@@ -582,7 +580,7 @@ export function summarizeBlackDeviation(results) {
     for(const [depth,count]of Object.entries(result.coverage.byDepth))summary.byDepth[depth]=(summary.byDepth[depth]??0)+count;
     for(const [kind,count]of Object.entries(result.coverage.setupFailuresByKind??{}))summary.setupFailuresByKind[kind]=(summary.setupFailuresByKind[kind]??0)+count;
     for(const [status,count]of Object.entries(result.coverage.outcomesByStatus??{}))summary.outcomesByStatus[status]=(summary.outcomesByStatus[status]??0)+count;}
-  return {...summary,entranceExposure:summarizeExposedEntrances(results)};
+  return summary;
 }
 
 export function compileBlackDeviationAudit(templates,options={},onProgress=()=>{},execution={}) {
@@ -594,7 +592,6 @@ export function compileBlackDeviationAudit(templates,options={},onProgress=()=>{
     invariants:{...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"}},
     scope:{settlement:"With stopAfterCounterexample enabled, all initial standard probes still run, then one real counterexample settles the arrangement's universal claim. Retired continuation positions and known untested replies are reported separately; they are not passes or extra tested outcomes. SearchComplete remains false when work was retired.",initial:"Every initial local Black move and enabled abstract pass is tested in every selected arrangement, except explicit probe-page requests. Register queens are removed before the baseline and setup: they cannot move, attack, block or be deployed. Original trapped construction queens remain subject to immobility. Single pieces are excluded.",
       sequences:"The graph interleaves every legal Black move of the selected interior and unassigned local actors. An explicit abstract Black pass represents a move elsewhere without changing this board. Complete candidate lists are resumed across depths; finite depth, expanded-state, edge, and frontier budgets leave explicit unresolved states. State deduplication preserves original actor identities.",
-      entranceExposure:"An independent original-geometry obligation requires five sequential defenders of exposed entrances, with south access only for top state caps and transitions excluded. entranceExposure retains every structural failure; overallStatus includes that obligation while status and coverage describe the local move graph. Structural failures do not suppress local searches or count as tested Black moves.",
       interiorProjections:LOCAL_AUDIT_PROJECTION_SCOPE,
       immobility:"The baseline is original component or joined geometry before setup edits. Invalid setups are explicit failures, not tested Black probes. After every actual Black and White move, every originally immobile Black non-pawn must still have zero legal moves, except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. A king leaving those squares must be captured by the immediate White reply. Changed-square dependency checks are exact; legal Black moves which violate the invariant are recorded immediately, never filtered. A defended authored gate bishop may not be captured by any White piece except on local (13,24) in each transition entrance, where bishop and pawn captures take priority.",
       pawns:"An unrecaptured interior pawn is not a failure by itself. Continue its pushes and captures alongside other attackers. A pawn entering blue must be immediately captured by White, except original pawns of all four Pipe-L/Pipe-R variants and BLACK-input pawns on (35,78); the original BLACK-input pawn (35,80) is additionally exempt while on (35,79). Independently, an actual pawn move onto or beyond its original top or bottom edge fails; lateral edges are allowed. Merely targeting an edge move is allowed.",

@@ -163,11 +163,11 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const strict=artifact==="black-deviation-audit.json"&&[6,7,8,9].includes(report.whitePolicyVersion)&&[6,7,8,9].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
+  const strict=artifact==="black-deviation-audit.json"&&[6,7,8,9].includes(report.whitePolicyVersion)&&[6,7,8,9,10].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
-  assert.ok((report.invariants?.version??0)<=9,"Future confinement evidence needs an explicitly updated replay checker");
+  assert.ok((report.invariants?.version??0)<=10,"Future confinement evidence needs an explicitly updated replay checker");
   if(localOnly)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current local evidence declares the absence of register queens");
-  if(strict){assert.ok([6,7,8,9].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
+  if(strict){assert.ok([6,7,8,9,10].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
     for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
     const current=currentBlackComponentCriteriaMetadata();
     if(report.invariants.version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,

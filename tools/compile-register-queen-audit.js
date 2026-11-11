@@ -48,12 +48,9 @@ export async function compileRegisterQueenAuditFile({check=false,source=null,wor
   const raw=await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"),all=JSON.parse(raw).templates;
   const templates=source?all.filter(template=>template.source.includes(source)):all;
   if(!templates.length)throw new Error("No matching source");
-  // These are ordinary-budget new-model probes. They never load, resume or
-  // replace the archived extended pipe report or its checkpoints.
-  // The ordinary standard audit uses 1,024 states / 20,000 edges; use these
-  // same default caps here, including pipes. The old release-only 64/512 caps
-  // are not this new model's standard budget. Extended pipe limits are never
-  // imported or selected by this collector.
+  // Ordinary runs use 1,024 states / 20,000 edges, including pipes. They never
+  // load, resume or replace the extended pipe archive or its checkpoints.
+  // Per-source non-pipe limits are recorded explicitly in the publication.
   options={...options,sourceOptions:{...options.sourceOptions}};
   const runtime=await registerQueenAuditFingerprint();
   const report=await collectRegisterQueenAudit(templates,options,{workers,onProgress:row=>console.log(`${row.source}: ${row.status}; ${row.coverage.testedBlackTurns} Black turns, ${row.coverage.testedActivatedPawnMoves} enabled-pawn moves, ${row.coverage.failures} failed branches, ${row.coverage.pendingPositions} pending positions`)});
@@ -72,9 +69,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const arg=args[i];if(arg==="--check")options.check=true;
     else if(arg==="--source")options.source=args[++i];
     else if(arg==="--output")options.output=args[++i];
-    else if(arg==="--relevance-mode")options.relevanceMode=args[++i];
     else if(arg==="--options-file")Object.assign(options,JSON.parse(await readFile(args[++i],"utf8")));
-    else if(["--workers","--max-queens","--halo","--max-nodes","--max-edges","--max-plies","--max-cases","--max-frontier","--interaction-radius"].includes(arg))options[arg.slice(2).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=Number(args[++i]);
+    else if(["--workers","--max-queens","--halo","--max-nodes","--max-edges","--max-cases","--max-frontier"].includes(arg))options[arg.slice(2).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=Number(args[++i]);
     else throw new Error(`Unknown option: ${arg}`);
   }
   await compileRegisterQueenAuditFile(options);

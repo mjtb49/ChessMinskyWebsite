@@ -8,7 +8,7 @@ test("parallel register collection preserves every component, option and exact c
     {source:"fixtures/register-b.txt",width:6,height:5,pieces:[[3,2,"pawnsB"],[3,1,"pawnsW"]]},
     {source:"transitions/excluded.txt",width:5,height:5,pieces:[]},
   ];
-  const options={maxQueens:0,maxNodes:2,maxEdges:8,maxPlies:8,sourceOptions:{"fixtures/register-b.txt":{maxEdges:4}}};
+  const options={maxQueens:0,maxNodes:2,maxEdges:8,maxPlies:26,sourceOptions:{"fixtures/register-b.txt":{maxEdges:4}}};
   const serial=await collectRegisterQueenAudit(templates,options),seen=[];
   const parallel=await collectRegisterQueenAudit(templates,options,{workers:2,onProgress:row=>seen.push(row.source)});
   assert.deepEqual(parallel,serial);

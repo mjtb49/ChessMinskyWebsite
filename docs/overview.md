@@ -26,13 +26,11 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
 | [Current JZ followup](black-deviation-local-followup.md) | Sixteen larger local-only dual-gate searches, one closed variant and all remaining standard configuration IDs. |
-| [Historical standard followups](black-deviation-followups.md) | Earlier queen-inclusive non-pipe attempts and retained HALT failures; these are not current-model results. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuation evidence through the first non-state queen move. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
-| [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, five-defender chains, entrance failures and the inspector controls. |
+| [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
 | [Register-queen combinations](register-queen-audit.md) | Separate outside attacks, newly enabled pawn continuations and strict intrusion/liberation failures. |
-| [Exposed-defense validation record](exposed-audit-run.md) | Implementation checks, run provenance and the distinction between passing tests and construction shortfalls. |
-| [Deeper release followup inventory](../dist/data/white-queen-release-deeper-followup.json) | Historical queen-inclusive deeper attempts, remaining frontiers and original runtime provenance; these are separate from the new local-only baseline. |
+| [Black-deviation validation record](validation.md) | Current implementation checks, audit provenance, search scope and remaining obligations. |
 | [Lazy generation](lazy-generation.md) | Current generation and sparse-board architecture, performance scope and remaining construction limits. |
 
 Coordinates in component documentation are template-local `(x,y)`, unless stated
@@ -109,7 +107,7 @@ npm run verify
 | Interior partition | `test/black-interior-partition.js`, `test/interior-confinement-audit.js` | Disjoint complete areas, authored gate ownership, all supplied setup checks and legal cross-area destinations before reply filtering. |
 | Search correctness | `test/release-search-queue.js`, `test/release-proof-graph.js`, `test/release-tail-equivalence.js`, `test/release-horizon.js` | Queue order, complete legal-reply obligations, bounded tail equivalence and transposition depth allowance. |
 | Interior projections and abstract Black turns | `test/interior-analysis.js`, `test/interior-release-analysis.js` | Fixed actor ownership through moves/captures, excluded register queens and explicit no-board-change passes; a projected result is not an all-interleavings proof. |
-| Exposed entrance defense | `npm run audit:exposed` | Outside access and five successive defenders on every applicable entrance; reports actual structural shortfalls separately. |
+| Exposed capture safety | `test/exposed-squares.js`; exposed-capture policy regressions | Original category definitions, designated capturers, current occupants and immobility-safe replies. |
 | Separate register-queen attacks | `npm run audit:register`; `npm run audit:register:check` | Multiple outside queens and newly enabled local pawns, with ordinary interior actors frozen; strict entry, immobility and bottom-edge checks within the declared finite model. |
 | Standard finite audit | `npm run audit:black`; `npm run audit:black:check` | Standard-budget local-piece probes and their bounded continuations, without register queens. |
 | Queen-release audit | `npm run audit:release`; `npm run audit:release:check` | Finite local release phases, including JZ with both critical pawns present or both absent. |
@@ -117,10 +115,19 @@ npm run verify
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
 
 For an individual implementation file, use `node --test test/name.js`.
-The register collector also accepts `--relevance-mode radius --interaction-radius 10`
-for a focused diagnostic. Its omitted distant continuations remain unverified;
-`--relevance-mode full` remains the default. See the register audit guide for
-the exact distance rule, measured costs and comparison with unrestricted runs.
+The register collector uses the author's trusted **Chebyshev radius 15** model
+for all components. After the first physical queen turn establishes the focus,
+every later queen turn is checked through its actual Black and White plies
+before a distant continuation can be excluded. This includes moves by queens
+already admitted. White capturer origins and affected blocker dependencies
+remain in the footprint; activated pawns and passes are unrestricted. Accepted
+radius exclusions are counted separately from unfinished budget work. A closed
+result applies to this declared radius model, queen budget and finite exterior,
+not arbitrary unbounded approaches. Only relevant component attacks and their
+effects are expanded. Branches reaching 26 checked half-moves are safe under
+the author's horizon rule; this outcome is separate from exhaustive closure
+and from resource exhaustion before the horizon. See the
+[register audit guide](register-queen-audit.md).
 The [audit guide](black-deviations.md) documents budgets, workers, resumable
 frontiers, stop-after-counterexample behavior and report rendering. Current
 aggregate results belong in the two results documents, not this command guide.
@@ -223,6 +230,14 @@ frame rates; a usable browser surface was unavailable for visual timing checks.
 Loading a large saved report still requires parsing its JSON, but pan and zoom
 operate on the selected fixture without rescanning other report cases.
 
+The Black reviewer has one **Register queens** inventory for relevant
+component attacks, radius 15 and the author's 26-half-move safe horizon.
+Component coverage shows checked candidate prefixes, retained state expansions,
+accepted exclusions, horizon-safe branches, pending search
+positions, exterior stops and actual limits separately. A retained exclusion
+example ends at the checked Black/White prefix; it invents no later moves.
+Structural criterion certificates remain distinct from an exhausted search.
+
 Production audit entry points enable separate interior projections and abstract
 Black passes; low-level audit functions retain opt-in options for controlled
 comparisons. Each automated projection excludes register queens and retains unassigned local actors.
@@ -232,8 +247,8 @@ pieces. Such projections do not establish
 that arbitrary interleavings of guardian-induced wall changes commute. Saved
 reports identify their criteria and search options; earlier reports retain
 historical labels until refreshed under the current rules.
-Exposed-square categories and five-defender entrance checks describe the
-original position. Using a defender does not create a new entrance failure.
+Exposed-square categories describe the original position and guide captures.
+Current defender availability is displayed separately from that classification.
 On a later queen attack, White tries the current White occupants of the
 designated defender squares in order, skipping absent, illegal or unsafe
 capturers. The remaining physical queen count governs practical defense

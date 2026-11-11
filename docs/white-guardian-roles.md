@@ -56,8 +56,8 @@ register queens are absent from the ordinary local-interior deviation model.
 Their separate combination audit follows outside attacks and newly enabled
 local pawns under the same capture priorities; see [register-queen testing](register-queen-audit.md).
 The manuscript assumes those queens cannot approach HALT in the assembled
-construction. The preserved [larger followup witnesses](black-deviation-followups.md)
-show why the earlier unconditional quiet priority needed this correction.
+construction. Concrete HALT regression fixtures check the capture priorities
+and distinguish a release endpoint from the subsequent king-capture game.
 
 Finite king targets are sorted by current Y then X; the live viewer uses the
 position manifest's king order. The ordinary construction has one Black king.
@@ -77,12 +77,13 @@ surviving pawn; a changed gate is not thereby certified safe.
 
 The standard deviation audit uses the local-piece portions of this policy,
 including HALT's quiet approach. Register queens are instead handled by the
-separate five-defender entrance check and outside-attack combination audit.
+separate relevant-attack combination audit.
 The queen-release audit, sandbox and live continuation add
 the [release policy](#release-continuation-order) when needed. Before release is
 active, a successful prescribed capture takes priority. The exposed-register
-rule remains immediate on defended/vulnerable targets and supersedes the older BLACK-input `(31,44)`
-state-queen route preference. During an active release, exposed-register captures, captures by a White queen,
+rule remains immediate on defended/vulnerable targets, even if a defender
+occupies the state queen's next route square. During an active release,
+exposed-register captures, captures by a White queen,
 captures of Black's king, and authored
 `(13,24)` / `(35,79)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
 the release chooser so a ready queen endpoint can take priority over it.
@@ -283,6 +284,14 @@ The separate register-queen audit instead rejects any actual queen interior
 arrival before recapture; its strict original-nonpawn and pawn-bottom criteria
 have no HALT exception. Pipe crossings have no interiors or Black non-pawns,
 so queen traversal there is permitted while enabled-pawn containment remains.
+Its trusted radius-15 continuation reduction is an audit scope rule, not a
+capture-policy exception. It checks the actual queen turn and White response
+before excluding a distant continuation, retains capturer-origin/blocker
+dependencies, and leaves eligible pawns and passes unrestricted. Reported
+closure is within that declared model and its finite resource/exterior bounds.
+The register search expands relevant component attacks and marks a branch
+safe at 26 checked half-moves under the author's horizon rule. This limit does
+not terminate White's live play or a local queen-release continuation.
 Original
 component ownership and blue exemptions persist in joined fixtures; replacements
 do not inherit them. The two exempt non-pawns still have all-edge restrictions,

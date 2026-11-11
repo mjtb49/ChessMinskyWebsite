@@ -1,4 +1,3 @@
-import {deviationRegions} from "./black-deviation-regions.js";
 import {compileReleaseInvariants,pieceMobilityOffsets,mobilityDestinations} from "./release-invariants.js";
 import {trackReleaseInvariantActors} from "./release-actor-tracking.js";
 
@@ -311,7 +310,7 @@ function captureInclusiveAccess(template,board,bounds){
     approachClosure:{removedWhite:full.captured,pinnedClosures,rounds:full.rounds.length}};
 }
 
-export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},regions=deviationRegions(template),defenderCount=EXPOSED_DEFENDER_COUNT,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
+export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},defenderCount=EXPOSED_DEFENDER_COUNT,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
   const currentBoardSupplied=board!==null;board??=boardOf(template);
   const excluded=(template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
   const emptyAccess={exposed:new Set(),safeReachable:new Set(),attacked:new Set(),safeCaptureCandidates:new Set(),accessEdges:[]};
@@ -331,22 +330,9 @@ export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:
     defenses.set(square,chain);categories[chain.classification].add(square);
     if(chain.classification!=="unsafe")for(const defender of chain.defenders){const at=key(defender.from),targets=defendedByPiece.get(at)??new Set();targets.add(square);defendedByPiece.set(at,targets);}
   }
-  const entrances=regions.corridors instanceof Set?regions.corridors:new Set((regions.runs?.corridors??[]).flatMap(([y,x1,x2])=>Array.from({length:x2-x1+1},(_,i)=>`${x1+i},${y}`)));
-  const failures=[],notAccessible=[];let total=0,defended=0;
-  if(!excluded)for(const at of entrances){
-    const square=point(at);if(!inside(square,{minX:0,minY:0,maxX:template.width-1,maxY:template.height-1}))continue;
-    if(/^state_caps\/[^/]+_state_top\.txt$/.test(template.source??"")&&!access.exposed.has(at)&&!access.safeReachable.has(at)){
-      notAccessible.push(square);continue;
-    }
-    total++;const chain=defenses.get(at);if(chain?.classification==="defended")defended++;
-    else failures.push({square,exposed:access.exposed.has(at),defenderCount:chain?.defenders.length??0,geometricDefenderCount:chain?.geometricDefenderCount??0,
-      classification:chain?.classification??null,
-      reason:chain?chain.reason:"entrance-not-exposed",...(chain?.safety.geometricChainRejected?{safety:chain.safety}:{})});
-  }
   return {version:EXPOSED_SQUARE_VERSION,source:template.source??"",bounds,excluded,requiredDefenders:defenderCount,exposureDomain:exposedDomain?"supplied-original-template":"original-template",approachMode:"safe-white-captures-with-pinned-final-defender",
     defenseSafety:{preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true},
-    ...access,defenses,defendedByPiece,...categories,classificationCounts:Object.fromEntries(Object.entries(categories).map(([classification,squares])=>[classification,squares.size])),
-    entranceCoverage:{applicable:!excluded,total,defended,notAccessible,failures}};
+    ...access,defenses,defendedByPiece,...categories,classificationCounts:Object.fromEntries(Object.entries(categories).map(([classification,squares])=>[classification,squares.size]))};
 }
 
 // The designation is a square, not a frozen piece identity. A different White
@@ -394,4 +380,3 @@ export function cachedExposedSquares(template){
   return templateCache.get(template);
 }
 
-export const entranceExposureFailures=(template,options)=>analyzeExposedSquares(template,options).entranceCoverage.failures;

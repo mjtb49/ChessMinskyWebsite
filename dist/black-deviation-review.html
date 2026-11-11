@@ -23,15 +23,13 @@
         <option value="extended">Archived extended pipe crossings</option>
         <option value="release">White queen release continuations</option>
         <option value="register">Register-queen combinations</option>
-        <option value="register-locality">Register queens: locality experiment</option>
       </select>
       <p id="deviation-summary" role="status">Loading review…</p>
       <p id="deviation-policy-note" class="deviation-note" hidden></p>
-      <p id="deviation-release-evidence" class="deviation-note" hidden></p>
       <p id="deviation-setup-inventory" class="deviation-note" hidden></p>
       <p id="deviation-exposed-note" class="deviation-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. The exposed-square overlay uses current geometry.</p>
       <p id="deviation-register-note" class="deviation-note" hidden></p>
-      <p id="deviation-local-model-note" class="deviation-note">Current automated local-piece searches use local Black actors and abstract passes, with register queens absent. The separate register-queen inventory tests actual attacks and pawn moves. The exposed-entrance defense requirement is checked independently of the local continuation result. Older queen-inclusive reports remain historical. Register queens remain available in the manual sandbox.</p>
+      <p id="deviation-local-model-note" class="deviation-note">Current automated local-piece searches use local Black actors and abstract passes, with register queens absent. The separate register-queen inventory tests actual attacks and pawn moves. Exposed-square colors describe capture safety, not an entrance pass/fail condition. Older queen-inclusive reports remain historical. Register queens remain available in the manual sandbox.</p>
       <ul id="deviation-unresolved" hidden aria-label="Unresolved release stops by cause"></ul>
       <p id="deviation-local-rules-note" class="deviation-note">Current-policy reviews check original Black immobility and defended gate-bishop captures, with the authored transition-entrance capture exception and HALT king shuttle between (25,19) and (25,18). A king leaving those squares must be captured immediately. The original HALT rook may shuttle between (25,20) and (25,19). A local Black non-pawn actually entering blue fails before White responds, except the original Crossing rook and Bishop Lock bishop. Pawns of all four Pipe-L/Pipe-R variants are blue-exempt, as are BLACK-input pawns on (35,78) and the original pawn (35,80) on (35,79); other pawns entering blue must be captured by White's very next move. Merely targeting blue is allowed. Separately, actual non-pawn moves onto or beyond any original component edge fail before White responds. Pawn arrivals fail only at the original top/bottom edges; lateral edges are allowed. A possible future edge move is allowed, and White may capture the piece before that arrival. Register queens are exempt from both geometric criteria. A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Expected exclusions have no main-line state-queen stop and are outside this release review. Search limits, missing context, unsupported White continuations and WHITE input choices are separate unresolved categories. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
       <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this review.</p>
@@ -81,8 +79,6 @@
         <div class="deviation-heading"><h2 id="deviation-title">Choose a record</h2><span id="deviation-result"></span></div>
         <p id="deviation-source" class="deviation-note"></p>
         <p id="deviation-reason"></p>
-        <p id="deviation-entrance-result" class="deviation-note" hidden></p>
-        <ul id="deviation-entrance-failures" class="deviation-note" aria-label="Exposed entrance failures"></ul>
         <section id="deviation-authored-choice" hidden aria-label="Authored WHITE input choices">
           <p class="deviation-note">This is an explicit WHITE-input decision, not a search failure or a component without a main-line stop. Choose continue or repeat using the main viewer's WHITE-input controls. The review does not choose or play either move automatically; both post-choice phases are included separately in the release inventory.</p>
           <ul id="deviation-authored-choices"></ul>

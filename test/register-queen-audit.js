@@ -182,7 +182,7 @@ test("the BLACK-input unsafe aperture never invokes the old rejected defender ca
 
 test("balanced and breadth-first orders exhaust the same tiny finite graph without a false ply frontier",()=>{
   const template=fixture([],{width:2,height:2});
-  const options={maxQueens:1,initialQueens:[[-1,0]],halo:1,maxNodes:1000,maxEdges:10000,maxPlies:10,criterionClosure:false};
+  const options={maxQueens:1,initialQueens:[[-1,0]],halo:1,maxNodes:1000,maxEdges:10000,maxPlies:26,criterionClosure:false};
   const balanced=auditRegisterQueenAttacks(template,options),breadth=auditRegisterQueenAttacks(template,{...options,searchOrder:"breadth-first"});
   assert.equal(balanced.searchComplete,true);assert.equal(breadth.searchComplete,true);
   assert.equal(balanced.status,breadth.status);assert.equal(balanced.coverage.failures,0);assert.equal(balanced.coverage.pendingPositions,0);

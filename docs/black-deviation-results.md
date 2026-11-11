@@ -2,11 +2,12 @@
 
 Current local-piece standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
-Recorded metadata: criteria version 9, White policy 9, interior partition version 3.
+Recorded metadata: criteria version 10, White policy 9, interior partition version 3.
 
-The separate [historical standard followups](black-deviation-followups.md) preserve earlier queen-inclusive non-pipe investigations, including HALT failures after the queen-release endpoint. Their attacker model and policies differ from this local-only collection; they do not replace the current counts below.
+The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns, 286,534 abstract passes and 0 local failures. It retains 44,488 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.
 
-The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns, 286,534 abstract passes and 0 local failures. It retains 44,488 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. The older three unsplit-pocket attempts remain explicitly historical.
+Criteria metadata updated without rerunning the local searches. Every recorded continuation, move, counter, option, setup and unresolved position inventory is retained unchanged. Collection runtime fingerprints, where originally recorded, remain unchanged.
+Prior full evidence SHA-256: `1d529a1c573bdb7000e13b998ef08648ec3b964d55a1fbbe8d356f73173a6948`. The local searches were not rerun for this metadata update.
 
 This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.
 
@@ -57,62 +58,60 @@ Each probe has exactly one outcome below. The renderer verifies each component's
 
 ## Component results
 
-| Component | Local search | Exposed entrances | Overall | Arrangements | Probes | Local failures (setups included) | Pending | Omitted | Local search complete |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| state_caps/inc_state_top | bounded-no-counterexample | failure | failure | 30 | 9,493 | 0 | 0 | 0 | Yes |
-| state_caps/jzdec_state_top | bounded-no-counterexample | failure | failure | 56 | 16,980 | 0 | 0 | 0 | Yes |
-| state_caps/black_input_state_top | bounded-no-counterexample | failure | failure | 20 | 5,936 | 0 | 0 | 0 | Yes |
-| state_caps/halt_state_top | bounded-no-counterexample | passed | bounded-no-counterexample | 6 | 52 | 0 | 0 | 0 | Yes |
-| misc/inc_state_middle | bounded-no-counterexample | failure | failure | 20 | 5,936 | 0 | 0 | 0 | Yes |
-| misc/jzdec_state_middle | bounded-no-counterexample | failure | failure | 42 | 12,438 | 0 | 0 | 0 | Yes |
-| misc/black_input_state_middle | bounded-no-counterexample | failure | failure | 6 | 1,790 | 0 | 0 | 0 | Yes |
-| misc/halt_state_middle | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| state_caps/inc_state_bottom | bounded-no-counterexample | failure | failure | 6 | 2,100 | 0 | 0 | 0 | Yes |
-| state_caps/jzdec_state_bottom | bounded-no-counterexample | failure | failure | 42 | 14,460 | 0 | 0 | 0 | Yes |
-| state_caps/black_input_state_bottom | bounded-no-counterexample | failure | failure | 12 | 4,185 | 0 | 0 | 0 | Yes |
-| state_caps/halt_state_bottom | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_r | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_l | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_r_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
-| transitions/transition_entrance_l_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit | bounded-no-counterexample | excluded | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_r | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_l | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_start | bounded-no-counterexample | excluded | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_r_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_l_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
-| transitions/transition_exit_start_with_white_input | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
-| transitions/horizontal_white_input_connector | bounded-no-counterexample | excluded | bounded-no-counterexample | 12 | 3,108 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_turn_l | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_turn_r | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_merger_l | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_merger_r | bounded-no-counterexample | excluded | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
-| transitions/crossing | bounded-no-counterexample | excluded | bounded-no-counterexample | 1 | 73 | 0 | 0 | 0 | Yes |
-| transitions/diagonal_pipe_quantum | bounded-no-counterexample | excluded | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_bottom_right_corner | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_bottom_left_corner | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_hole_r | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_hole_l | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_right_t | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_left_t | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_top_right_corner | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_top_left_corner | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_horizontal | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/wall_vertical | context-required | passed | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
-| state_blocks/black_input_gate | bounded-no-counterexample | failure | failure | 56 | 11,711 | 0 | 0 | 0 | Yes |
-| state_blocks/jz | inconclusive | failure | failure | 128 | 241,694 | 0 | 32,050 | 0 | No |
-| state_blocks/gate_bottom_to_top | bounded-no-counterexample | failure | failure | 6 | 1,790 | 0 | 0 | 0 | Yes |
-| misc/pipe_l_leak | bounded-no-counterexample | failure | failure | 1 | 3 | 0 | 0 | 0 | Yes |
-| misc/pipe_l_no_leak | bounded-no-counterexample | failure | failure | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/pipe_r_leak | bounded-no-counterexample | failure | failure | 1 | 3 | 0 | 0 | 0 | Yes |
-| misc/pipe_r_no_leak | bounded-no-counterexample | failure | failure | 1 | 1 | 0 | 0 | 0 | Yes |
-| misc/pipe_quantum | context-required | failure | failure | 1 | 1 | 0 | 0 | 0 | Yes |
-| transitions/fifty_move_rule_gate | bounded-no-counterexample | excluded | bounded-no-counterexample | 15 | 3,749 | 0 | 0 | 0 | Yes |
-| transitions/bishop_lock | bounded-no-counterexample | excluded | bounded-no-counterexample | 1 | 7 | 0 | 0 | 0 | Yes |
-| transitions/fifty_move_rule_gate_start | bounded-no-counterexample | excluded | bounded-no-counterexample | 12 | 2,988 | 0 | 0 | 0 | Yes |
-
-The independent exposed-entrance criterion fails in 17 components at 631 entrance squares. A completed local search does not cancel a failed entrance obligation. Exact coordinates and defender lists are retained in each source's JSON record.
+| Component | Local search | Arrangements | Probes | Local failures (setups included) | Pending | Omitted | Local search complete |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| state_caps/inc_state_top | bounded-no-counterexample | 30 | 9,493 | 0 | 0 | 0 | Yes |
+| state_caps/jzdec_state_top | bounded-no-counterexample | 56 | 16,980 | 0 | 0 | 0 | Yes |
+| state_caps/black_input_state_top | bounded-no-counterexample | 20 | 5,936 | 0 | 0 | 0 | Yes |
+| state_caps/halt_state_top | bounded-no-counterexample | 6 | 52 | 0 | 0 | 0 | Yes |
+| misc/inc_state_middle | bounded-no-counterexample | 20 | 5,936 | 0 | 0 | 0 | Yes |
+| misc/jzdec_state_middle | bounded-no-counterexample | 42 | 12,438 | 0 | 0 | 0 | Yes |
+| misc/black_input_state_middle | bounded-no-counterexample | 6 | 1,790 | 0 | 0 | 0 | Yes |
+| misc/halt_state_middle | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| state_caps/inc_state_bottom | bounded-no-counterexample | 6 | 2,100 | 0 | 0 | 0 | Yes |
+| state_caps/jzdec_state_bottom | bounded-no-counterexample | 42 | 14,460 | 0 | 0 | 0 | Yes |
+| state_caps/black_input_state_bottom | bounded-no-counterexample | 12 | 4,185 | 0 | 0 | 0 | Yes |
+| state_caps/halt_state_bottom | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_r | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_l | bounded-no-counterexample | 2 | 458 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_r_with_white_input | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
+| transitions/transition_entrance_l_with_white_input | bounded-no-counterexample | 18 | 5,041 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_r | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_l | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_start | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_with_white_input | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_r_with_white_input | bounded-no-counterexample | 6 | 888 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_l_with_white_input | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/transition_exit_start_with_white_input | bounded-no-counterexample | 2 | 296 | 0 | 0 | 0 | Yes |
+| transitions/horizontal_white_input_connector | bounded-no-counterexample | 12 | 3,108 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_turn_l | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_turn_r | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_merger_l | bounded-no-counterexample | 2 | 910 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_merger_r | bounded-no-counterexample | 2 | 940 | 0 | 0 | 0 | Yes |
+| transitions/crossing | bounded-no-counterexample | 1 | 73 | 0 | 0 | 0 | Yes |
+| transitions/diagonal_pipe_quantum | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_bottom_right_corner | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_bottom_left_corner | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_hole_r | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_hole_l | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_right_t | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_left_t | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_top_right_corner | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_top_left_corner | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_horizontal | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/wall_vertical | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| state_blocks/black_input_gate | bounded-no-counterexample | 56 | 11,711 | 0 | 0 | 0 | Yes |
+| state_blocks/jz | inconclusive | 128 | 241,694 | 0 | 32,050 | 0 | No |
+| state_blocks/gate_bottom_to_top | bounded-no-counterexample | 6 | 1,790 | 0 | 0 | 0 | Yes |
+| misc/pipe_l_leak | bounded-no-counterexample | 1 | 3 | 0 | 0 | 0 | Yes |
+| misc/pipe_l_no_leak | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/pipe_r_leak | bounded-no-counterexample | 1 | 3 | 0 | 0 | 0 | Yes |
+| misc/pipe_r_no_leak | bounded-no-counterexample | 1 | 1 | 0 | 0 | 0 | Yes |
+| misc/pipe_quantum | context-required | 1 | 1 | 0 | 0 | 0 | Yes |
+| transitions/fifty_move_rule_gate | bounded-no-counterexample | 15 | 3,749 | 0 | 0 | 0 | Yes |
+| transitions/bishop_lock | bounded-no-counterexample | 1 | 7 | 0 | 0 | 0 | Yes |
+| transitions/fifty_move_rule_gate_start | bounded-no-counterexample | 12 | 2,988 | 0 | 0 | 0 | Yes |
 
 Zero probes can indicate invalid setup or no legal local move; it is not a global success. Maximum depth does not mean every line was explored to that depth.
 

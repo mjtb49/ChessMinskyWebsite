@@ -5,12 +5,11 @@ import {exposedSquareView,exposedViewTemplate,analyzeExposedView,paintExposedSqu
 import {cachedExposedSquares,exposedDefenseAt} from "../dist/exposed-squares.js";
 
 test("exposed view retains vulnerable targets and clips its cached drawing rows",()=>{
-  const analysis={exposed:new Set(["1,2","2,2","100,200"]),defenses:new Map([["1,2",{square:[1,2],complete:true}]]),
-    entranceCoverage:{applicable:true,total:3,defended:1,failures:[{},{}]}};
+  const analysis={exposed:new Set(["1,2","2,2","100,200"]),defenses:new Map([["1,2",{square:[1,2],complete:true}]])};
   const view=exposedSquareView(analysis),fills=[],ctx={fillRect(...rect){fills.push([this.fillStyle,...rect]);}};
   paintExposedSquares(ctx,view,{minX:0,maxX:4,minY:0,maxY:4},at=>at.map(n=>n*10),10);
   assert.deepEqual(fills,[[EXPOSED_DEFENDED_COLOR,10,20,10,10],[EXPOSED_VULNERABLE_COLOR,20,20,10,10]]);
-  assert.match(exposedSquareNote(view),/3 exposed squares: 1 defended.*2 vulnerable.*Original entrance check: 1 of 3.*2 fail in the original geometry.*separate/);
+  assert.match(exposedSquareNote(view),/3 exposed squares: 1 defended.*2 vulnerable/);
   const legacy={pieces:[[2,3,"queensW"]],regions:{bounds:{minX:0,minY:0,maxX:7,maxY:8}}};
   assert.equal(exposedViewTemplate(legacy).width,8);assert.equal(exposedViewTemplate(legacy).height,9);
   assert.equal(exposedViewTemplate(legacy),exposedViewTemplate(legacy));assert.equal(legacy.width,undefined);
@@ -45,16 +44,13 @@ test("unsafe geometric defender chains have a separate purple category and no pr
   assert.deepEqual(fills,[EXPOSED_UNSAFE_COLOR]);assert.deepEqual(strokes,[EXPOSED_UNSAFE_COLOR.slice(0,7)]);
 });
 
-test("four remaining defenders do not recolor an originally defended target or create a new entrance failure",()=>{
+test("four remaining defenders do not recolor an originally defended target",()=>{
   const defenders=Array.from({length:5},(_,index)=>({from:[index,index],piece:"queensW"}));
-  const original={exposed:new Set(["6,6"]),defenses:new Map([["6,6",{square:[6,6],complete:true,classification:"defended",defenders}]]),
-    entranceCoverage:{applicable:true,total:1,defended:1,failures:[]}};
-  const current={...original,defenses:new Map([["6,6",{square:[6,6],complete:false,classification:"vulnerable",defenders:defenders.slice(1)}]]),
-    entranceCoverage:{applicable:true,total:1,defended:0,failures:[{square:[6,6],reason:"fewer-than-five-sequential-defenders"}]}};
+  const original={exposed:new Set(["6,6"]),defenses:new Map([["6,6",{square:[6,6],complete:true,classification:"defended",defenders}]])};
+  const current={...original,defenses:new Map([["6,6",{square:[6,6],complete:false,classification:"vulnerable",defenders:defenders.slice(1)}]])};
   const view=exposedSquareView(current,{originalAnalysis:original});
   assert.deepEqual(view.layers.map(layer=>layer.squares.length),[1,0,0]);
-  assert.match(exposedSquareNote(view),/Original entrance check: 1 of 1.*0 fail in the original geometry/);
-  assert.doesNotMatch(exposedSquareNote(view),/0 of 1|1 fail in the original geometry/);
+  assert.doesNotMatch(exposedSquareNote(view),/entrance check|fail in the original geometry/);
   assert.match(exposedSquareLabel(view,[6,6]),/defended exposed square in the original geometry.*4 safe successive defenders remain.*count alone is not a failure/);
   assert.equal(current.defenses.get("6,6").defenders.length,4);assert.equal(original.defenses.get("6,6").defenders.length,5);
 });

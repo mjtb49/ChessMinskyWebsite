@@ -1,205 +1,135 @@
 # Audit storage and reproduction
 
-The upstream repository contains compact review publications, not complete
-audit dumps. This policy applies to every commit pushed to the remote, not
-just the final checkout. Full results, search queues, runtime snapshots and
-verbose execution logs stay in ignored `audit-results/` or `.tmp/`.
+The repository contains compact review publications. Complete audit output,
+search queues, checkpoints, runtime snapshots and verbose logs belong in
+ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
+Git history as well as the working tree.
 
-## What is retained upstream
+## Evidence available in a fresh checkout
 
-Publications keep exact aggregate, component and pocket counts; phase and
-setup inventories; search limits; policy/runtime provenance; unresolved-case
-IDs; and representative replay examples across components, pockets, setup
-families and outcome types. All retained failure witnesses are preserved.
-Sampled example frequencies are their original frequencies, not estimates or
-reweighted totals. The GUI reads aggregate counts from coverage metadata,
-never by adding up the smaller selection of examples.
+Publications retain exact aggregate, component and pocket counts; complete
+phase/setup inventories; effective limits; policy and runtime provenance;
+unresolved-case identifiers; and small representative replay examples across
+components, pockets and outcomes. Every retained failure witness remains
+available. The GUI obtains totals from coverage metadata, independently of the
+smaller sample of histories.
 
-Repeated immutable replay metadata is stored once and reconstructed by the
-browser. Publication inventories also use these same lossless shared values
-and record tables: `decodeAuditReport` restores their ordinary arrays. This
-includes every sampling record, omitted-preview identifier and source-row hash;
-it does not omit additional evidence. Header hashes and archive paths remain
-directly readable. A fresh upstream checkout can display the totals, component interiors
-and representative moves without access to the local full reports. Sampling
-does not close an unfinished branch, update a historical policy, or turn a
-candidate sequence into an alternating-move proof.
+Repeated immutable metadata and inventory rows are stored using lossless shared
+values and record tables. `decodeAuditReport` restores the ordinary data
+structures. Header hashes and archive paths are directly readable. A fresh
+checkout can display totals, regions, explanations and representative moves
+without the ignored full records.
 
-Construction templates, capture approvals, deviation-policy code, original
-actor rules, regression fixtures and explanatory documentation are essential
-project data. They are not bulk audit logs and must not be removed to make a
-size check pass. Full-dump compression, Git LFS, base64 encoding, or splitting
-an exhaustive log into many files is not an alternative to this storage policy.
+| Publication | Meaning |
+| --- | --- |
+| [Standard local audit](../dist/data/black-deviation-audit.json) | Local Black actors and abstract passes, with register queens absent. |
+| [JZ local followup](../dist/data/black-deviation-local-followup.json) | Strongest recorded attempts for the sixteen central-pocket standard configurations. |
+| [Queen-release audit](../dist/data/white-queen-release-audit.json) | Authored release phases and pocket projections, with exact continuation outcomes. |
+| [Register attack audit](../dist/data/register-queen-audit.json) | Relevant component attacks, enabled pawns, radius 15 and the author's 26-half-move horizon. |
+| [Extended pipe archive](../dist/data/black-deviation-deep-audit.json) | Preserved one-off evidence under its recorded rules; its pending frontiers are not a task backlog. |
 
-## Local full evidence and publication hashes
+Construction templates, capture approvals, deviation policies, actor identity
+rules and regression fixtures are essential project data. They must not be
+removed to satisfy a size check. Compression of full dumps, Git LFS, base64
+encoding and many small shards are not alternatives to this policy.
 
-Before compacting an existing report, save its exact bytes under a
-content-addressed filename in `audit-results/`. The publication records that
-archive's path, original byte length and SHA-256 hash separately from the
-hashes of the sampled publication. Original source-row hashes refer to the
-full archived rows. They must not be presented as hashes of sampled rows.
+## Full local records and provenance
 
-The initial 2026-11-04 storage migration preserved these complete **historical,
-queen-inclusive** local inputs:
+Before replacing or compacting a report, preserve its exact bytes locally.
+Ordinary collectors use content-addressed filenames such as
+`audit-results/register-queen-audit-<SHA-256>.json`. The compact publication
+records that full archive's path, original byte length and SHA-256 separately
+from the sampled publication hash. Source-row hashes identify full archived
+rows, not their shorter published samples.
 
-| Full input | Original bytes | Original SHA-256 |
-| --- | ---: | --- |
-| Standard Black audit | 34,745,396 | `280995449a45e53e0368bc5f743fc01f81e5e297e9a02667da1f6a1709182840` |
-| Queen-release baseline | 128,610,830 | `5d1c1bb2f5e349842af681473ffeb2d1dfe05dfe6ef00bf6cb9d8ce171b775b6` |
-| Deeper release followup | 8,312,020 | `fc667d26abc01a9d6805a41cd3d84850778425d57c6fed3bbc1dfe997b07f0e3` |
-| Larger standard followups | 134,760 | `f75123182f99600a29f7177605eb3d2e2c407125daf3d508f1045375d016c2f4` |
+Current outcome counts, limits and provenance are described in
+[standard results](black-deviation-results.md),
+[JZ followup results](black-deviation-local-followup.md),
+[release results](white-queen-release-results.md),
+[register results](register-queen-audit.md), and the
+[validation record](validation.md). A bounded result, an accepted
+horizon cutoff and an unfinished search are distinct outcomes. Publication
+compaction does not turn one into another.
 
-Each filename is its original basename followed by `-<SHA-256>.json`.
-These local archives are optional in another checkout. The smaller public
-files preserve counts and selected evidence; they are not byte-identical
-copies of the full input. The small extended pipe-crossing archive remains
-unchanged, with its original bounded-search labels and no new investigation.
+An unchanged continuation may be retained after a metadata or scoped engine
+change only with an explicit equivalence review. Record the original collection
+runtime, changed files, exact retained-evidence digests, affected/reused source
+inventories and validation. Do not claim that a retained graph was freshly
+simulated. A sampled witness replay alone cannot justify equivalence of an
+entire graph. If a search rule or White strategy changes, refresh its affected
+evidence or leave that scope explicitly unresolved.
 
-At that migration, all eight tracked audit/report files totaled **5.02 MiB**,
-down from **164.37 MiB**. The largest compact publication is **2.20 MiB**.
-The standard GUI retains all 313 existing examples; the release GUI retains
-239 of 1,979 examples, covering every component and the declared pocket/outcome
-families, including JZ's critical-pawn setup alternatives. All 52 components
-remain selectable. Exact totals come from the unchanged coverage inventories.
+The 2026-11-11 cleanup preserves exact pre-change source/document bytes in
+`audit-results/before-cleanup-2026-11-11/`, with a per-file SHA-256 catalog at
+`catalog.json`. `archive-layout.json` maps original `test/` paths to the
+non-discoverable `test-sources/` archive directory; the file bytes are unchanged.
+Test snapshots must not be placed where Node's test discovery will execute
+them. Replaced full reports and publication copies are also retained
+locally with their digests. These optional archives are not needed to run the
+current website. Concrete safety regressions remain in the tracked test suite.
 
-That historical release baseline records 1,661 pocket variants and 117 inconclusive
-variants. Its followup records 25 completed larger BLACK-input searches and
-12 corrected-policy JZ projections; 336 JZ projections remain unrefreshed.
-Publication changes do not change these outcomes. See
-[historical release findings](white-queen-release-history.md) and
-[standard followups](black-deviation-followups.md) for the actual results,
-including the retained HALT failures after queen release.
+The extended pipe archive remains byte-identical, SHA-256
+`047d3d6da45d57bde99ceb361265e01b56cd97fa9ecbb1bcfb2d2c00b426bb29`.
+It is the explicit exception to routine refresh: read, render or replay its
+retained examples, but do not rerun, resume, deepen or reproduce its search
+without an explicit user request for extended pipe-crossing testing.
 
-## Reproduce or refresh
-
-The current White-policy-9 local collections use partition version 3. Their
-complete local inputs are identified below; published byte sizes include the
-lossless metadata sharing described above.
-
-| Collection | Full local bytes | Published bytes | Full archive SHA-256 |
-| --- | ---: | ---: | --- |
-| Standard audit | 35,216,984 | 1,591,202 | `1d529a1c573bdb7000e13b998ef08648ec3b964d55a1fbbe8d356f73173a6948` |
-| Queen-release audit | 130,905,709 | 2,315,519 | `18b84512a6864952144f2a6fbbecbb2ce0d3134f35b538efd72fb21b910fd002` |
-| Larger JZ standard followup | 6,546,381 | 162,176 | `2d42b09e388f1b2a666a605216accd4bc6fe7f40177cfb0820313a4bdb5d8a3b` |
-| Register attacks, preserved full model 3 | 1,916,281 | 576,212 | `fc269557b2e140858728bbaba3a8d2aa3478dd9e3ceb76bd1432f77b54396aac` |
-| JZ radius experiment, model 4 | 113,349 | 48,111 | `a062b177b2dd68f8169d86ff705ae81a24b2f9383ec71a09a67044d9abed9466` |
-
-The standard report retains all 208 recorded examples and all 564 arrangement
-inventories. The release report retains 233 of 1,969 examples across all 1,777
-pocket variants. All 371 base phases were freshly collected under policy 9;
-54 JZ phases incorporate separately tested deeper central-pocket projections,
-with the other seven projections unchanged. Their composition was checked
-against a genuine complete eight-pocket run. Publication `collectionEvidence`
-records the signed-phase catalog and composition provenance; these are not
-claims that every projection was rerun at the larger budget. A cache-only
-recollection of all 371 signed phases exactly reproduced the full-evidence
-digest above. No policy-8 continuation was reused.
-
-The JZ followup retains 11 representative witnesses, every setup and ownership
-map, and exact counts for all 16 completed attempts: one variant closed and
-15 remain pending. Its opt-in report-wide sampling preserves each component,
-pocket, outcome and critical-pawn setup family. Use `--sampling-scope report`
-when republishing that followup from its full archive. Register-queen full and
-radius-focused collections have separate scope and provenance in
-[the register audit record](register-queen-audit.md).
-The separate radius experiment preserves its actual model-4 runtime and
-omitted-continuation counts. It does not replace or relabel the full model-3
-inventory. All twelve tracked audit/log files total **6,223,139 bytes
-(5.93 MiB)**, below the unchanged 6 MiB limit. Lossless sharing saved 179,506
-bytes across the four refreshed main publications without changing any
-published evidence or provenance inventory.
-
-The following archives are **historical**, retained for provenance. The earlier
-White-policy-8 standard collection preserves its full **33,649,118-byte**
-report at
-`audit-results/black-deviation-audit-69929d099db7abc406481ba10e07db4de90202304b19ba2bb872003f8ab0eecf.json`
-(SHA-256 is the filename suffix). Its **1,608,704-byte** publication retains
-208 representative records and exact totals for all 532 arrangements.
-All 52 sources were rerun at their ordinary limits.
-The policy-8 local-only release collection preserves its full **124,235,922-byte**
-report at
-`audit-results/white-queen-release-audit-eea3a168fb66abeca0079fd4c90771e57938cbde80c929d104e81567cff01c1e.json`.
-Its **2,359,198-byte** publication retains 225 of 1,853 representative records,
-all 1,661 variant inventories, and all 54 budget-limited IDs with their exact
-10,220 pending positions. It does not publish the full search graph.
-BLACK Input and the two-pocket gate pilot were rerun. Fifty sources retain
-their previous continuation evidence after signed-input and exact-result
-comparisons; only their entrance metadata was refreshed. The JSON's version-2
-`evidenceRefresh` records that distinction, original and current runtime digests,
-unchanged continuation hashes and the source-specific equivalence review. It
-explicitly discloses that no old per-file runtime snapshot was available. The
-previous policy-7 full archive remains preserved under hash
-`f33e66931e89f972767a7ffd54f70fcd72dc864ff7f587057a81f4017f5f7cac`.
-The version-2 register-queen audit preserves **1,616,191 bytes** at
-`audit-results/register-queen-audit-5a5e1d747d82681b1c8c1ed5de5d96fbdb40083b7bdcbc319d6ae1efd4155bd5.json`.
-Its **520,496-byte** publication retains 61 histories and exact coverage for
-all 30 sources. Its earlier version-1 collection remains locally archived;
-unsafe recapture failures in that old policy are historical.
-The earlier JZ followup recorded sixteen unresolved standard identifiers and
-three larger completed attempts in a 102,801-byte publication. The
-[current JZ followup](black-deviation-local-followup.md) supersedes those attempts
-and preserves their provenance separately.
-The separate [exposed-entrance report](../dist/data/exposed-entrance-audit.json)
-keeps every failing entrance coordinate and the exact coverage counts. Its
-631 structural failures are not local-continuation counterexamples.
-
-All 52 components remain available in both primary review inventories. The
-current release publication covers every authored phase, including both JZ
-critical-pawn conditions. A budget-exhausted individual phase is still inconclusive; complete
-inventory coverage does not mean complete search closure. [Validation details](exposed-audit-run.md)
-record the runtime digests, commands and separate structural failures.
+## Reproduce or republish
 
 Use the checked-out source revision, `dist/data/templates.json`, saved options
-and declared runtime fingerprint together. A current-policy rerun need not
-reproduce historical-policy counts. Exact historical reproduction requires
-the matching archived runtime; a hash alone does not supply its source files.
-The public unresolved inventory identifies each arrangement and pocket, its
-tested limits, collection policy and incomplete work.
+and recorded runtime together. Matching policy/schema numbers alone do not
+identify the code that collected a report. Signed phase caches require matching
+geometry, runtime and options; they are not automatically resumable frontiers.
 
-Ordinary collectors archive their complete results locally and publish only
-compact GUI data. These commands run actual searches and can take substantial
-time; rendering saved reports does not:
+These commands run actual bounded searches and may take substantial time:
 
 ```powershell
 npm run audit:black
 npm run audit:release
-npm run audit:exposed
 npm run audit:register
-npm run audit:black:report
 ```
 
-Republish a locally preserved full report without running any search:
+Their corresponding `:check` commands recompute full evidence and compare its
+canonical digest against the saved publication. They do not merely check the
+small retained sample. `npm run audit:black:report` renders saved JSON without
+running any probe.
+
+Republish an existing full local report without searching:
 
 ```powershell
 node tools/publish-audit-report.js --input audit-results/<full-report>.json --output dist/data/<public-report>.json
 ```
 
-Use the recorded content-addressed filename for `<full-report>` and the
-corresponding public report name. Publication archives the input before
-writing the compact output and rejects an output above the per-file limit.
-White-only candidate previews may also be sampled for arrangements without a
-published replay case; their IDs, setups, counts and limits remain available,
-and omitted preview IDs are recorded explicitly.
+Use repeatable `--extra-case-id "<exact case ID>"` arguments to retain specified
+replays in addition to the ordinary representative sample. The publication records
+these IDs in `publication.extraCaseIds`; counts, limits, full-evidence hashes and
+failure retention remain unchanged. The current release report retains the intact
+and both-critical-pawns-absent `release-2` endpoint examples this way; its
+[reproduction commands](white-queen-release-results.md#evidence-reproduction-and-validation)
+include their exact IDs. Collection and replacement provenance remains separate
+from this publication-only selection.
 
-Use a filtered diagnostic when investigating one declared obligation. For
-example, this runs an ordinary-budget current-policy BLACK-input pocket probe:
+Use the recorded full filename and its corresponding publication. The publisher
+archives the input, retains the declared representative coverage and rejects
+an oversized output. Use `--sampling-scope report` for the current JZ standard
+followup, whose sample covers the report-wide pocket/outcome/setup families.
+
+A filtered diagnostic must write its report/checkpoint under ignored storage;
+it does not replace the complete public inventory. For example:
 
 ```powershell
-node tools/compile-white-queen-release-audit.js --source state_blocks/black_input_gate.txt --arrangement "release-16@state_blocks/black_input_gate.txt@0,0/interior-3" --max-nodes 8192 --max-edges 8192 --max-plies 128 --allow-black-pass --isolate-interiors --checkpoint audit-results/black-input-release-16.json
+node tools/compile-register-queen-audit.js --source state_blocks/jz.txt --workers 1 --output .tmp/register-jz.json
 ```
 
-Filtered diagnostics do not replace the complete public inventory. Keep their
-checkpoint paths and redirected output under ignored local storage. Completed
-phase caches require matching runtime, geometry and options; they are not
-automatically resumable frontiers. `--check` recomputes evidence and checks
-its canonical full-evidence digest against the recorded publication, rather
-than pretending a sample contains every searched branch.
+Detailed release commands and effective per-phase limits are in
+[release results](white-queen-release-results.md). Invoke Node directly when
+passing flags from PowerShell, since an `npm.ps1` wrapper may consume them.
+General testing and publication requests do not authorize the extended pipe
+search; see [the archive policy](black-deviations.md#extended-pipe-crossing-runs).
 
-Do not run or resume the archived extended pipe-crossing audit as part of
-publication, size reduction or routine validation. Its separate explicit
-authorization rule in [AGENTS.md](../AGENTS.md) still applies.
+## Enforce size limits
 
-## Enforce the limits before committing
+Install the versioned hook once per checkout. Before each commit/push:
 
 ```powershell
 npm run hooks:install
@@ -208,14 +138,14 @@ git add --all
 npm run check:size
 ```
 
-The versioned pre-commit hook checks the actual staged blobs and staged size
-policy, so a smaller unstaged working copy cannot conceal a large staged file.
-Audit/log files are limited to 3 MiB each and 6 MiB together, including
-unchanged tracked files. Other newly staged blobs are limited to 5 MiB.
-An essential-data exception requires one explicit path, maximum size and
-rationale; bulk audit output cannot receive an exception.
+The pre-commit hook checks the actual staged blobs and staged size policy, so
+a small unstaged file cannot conceal a large staged file. Audit/log files are
+limited to **3 MiB each and 6 MiB combined**, including unchanged tracked
+files. Other new blobs are limited to **5 MiB**. An essential-data exception
+requires an explicit path, size and rationale in
+`tools/repository-size-policy.json`; bulk audit output cannot receive one.
 
-If an unpublished commit contains oversized results, amend that commit before
-pushing. Adding a later deletion leaves the large blobs reachable in Git
-history. Inspect the commits and blobs in `origin/main..HEAD` before the final
-push. Existing upstream history is not rewritten by this migration.
+If an unpublished commit contains oversized results, amend it before pushing.
+A later deletion leaves its large blobs reachable in Git history. Inspect
+`origin/main..HEAD` before a push. Do not increase limits, discard essential
+policies or rewrite existing upstream history to evade this rule.

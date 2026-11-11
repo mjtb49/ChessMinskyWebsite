@@ -240,7 +240,7 @@ test("exposed targets show five numbered defenders and piece selection shows onl
   const analysis={exposed:new Set(["4,4","5,4","6,4"]),defenses:new Map([["4,4",{square:[4,4],complete:true,classification:"defended",defenders}],
     ["5,4",{square:[5,4],complete:false,classification:"unsafe",defenders:[],reason:"no-five-safe-defender-chain",geometricDefenderCount:5,safety:{geometricChainRejected:true,reply:{from:[6,5],to:[6,4]}}}],
     ["6,4",{square:[6,4],complete:false,classification:"vulnerable",defenders:[],geometricDefenderCount:0}]]),
-    defendedByPiece:new Map(defenders.map(d=>[d.from.join(","),new Set(["4,4"])])),entranceCoverage:{applicable:true,total:2,defended:1,failures:[{}]}};
+    defendedByPiece:new Map(defenders.map(d=>[d.from.join(","),new Set(["4,4"])]))};
   let calls=0;const f=fixture({analyzeExposed:()=>{calls++;return analysis;}}),labels=[];t.after(()=>f.ui.destroy());await f.ui.ready;
   f.ctx.fillText=text=>labels.push(text);f.$("exposed").checked=true;f.$("exposed").onchange();
   f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="4";f.$("y").value="4";f.$("search").onsubmit({preventDefault(){}});
