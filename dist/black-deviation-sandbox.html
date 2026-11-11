@@ -6,6 +6,7 @@
     <title>Black deviation sandbox · Minsky chess</title>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./black-deviation-sandbox.css" />
+    <link rel="stylesheet" href="./capture-restriction-view.css" />
   </head>
   <body class="sandbox-page">
     <aside class="sandbox-sidebar">
@@ -23,6 +24,14 @@
         <select id="sandbox-arrangement" disabled></select>
       </div>
       <p id="sandbox-scope" class="sandbox-note"></p>
+      <section id="sandbox-restriction-panel" class="capture-restrictions" hidden aria-labelledby="sandbox-restriction-heading">
+        <h2 id="sandbox-restriction-heading">Capture restrictions</h2>
+        <p id="sandbox-restriction-note"></p>
+        <label for="sandbox-restriction-select">Current Black target</label>
+        <select id="sandbox-restriction-select" disabled></select>
+        <p id="sandbox-restriction-target-note" role="status"></p>
+        <ol id="sandbox-restriction-details"></ol>
+      </section>
       <p id="sandbox-exposed-note" class="sandbox-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Register queens remain available for manual experiments.</p>
       <p class="sandbox-note">All experiments preserve original Black immobility: an initially immobile non-pawn gaining any legal move stops play. White may not capture a defended gate bishop.</p>
       <section aria-labelledby="sandbox-state-queen-title">
@@ -53,7 +62,7 @@
           <label for="sandbox-config-select">Configuration on this page</label><select id="sandbox-config-select" disabled></select>
           <div class="sandbox-actions"><button id="sandbox-config-previous" type="button" disabled>Previous 8</button><button id="sandbox-config-next" type="button" disabled>Next 8</button></div>
           <label for="sandbox-config-budget">Test budget per configuration</label>
-          <select id="sandbox-config-budget"><option value="quick">Quick · 4 states / 32 Black replies</option><option value="standard">Standard · 32 states / 256 Black replies</option></select>
+          <select id="sandbox-config-budget"><option value="quick">Quick (4 states / 32 Black replies)</option><option value="standard">Standard (32 states / 256 Black replies)</option></select>
           <div class="sandbox-actions"><button id="sandbox-config-load" type="button" disabled>Load selected setup</button><button id="sandbox-config-audit" type="button" disabled>Test this page</button></div>
           <p id="sandbox-config-limits" class="sandbox-note">Quick budget: 4 expanded states, 32 Black replies, 20 plies and 32 planning nodes per configuration.</p>
           <p class="sandbox-note">Tests explore the programmed White policy against legal local Black replies. Caps remain inconclusive; alternative White strategies are not exhausted. Supplied exterior queens are not included in these page tests; they remain available during manual play. Standard tests explore more continuations and can be cancelled.</p>
@@ -88,11 +97,12 @@
             <label>To Y<input id="sandbox-to-y" type="number" step="1" required /></label>
           </div>
           <button id="sandbox-move" type="submit" disabled>Play move &amp; White response</button>
+          <button id="sandbox-pass" type="button" disabled>Pass &amp; White response</button>
         </form>
       </section>
       <details class="sandbox-assumptions">
         <summary>What this experiment means</summary>
-        <p>White passes are an explicit sandbox convention, not legal chess pass moves or evidence that White has no defense. Original guardians retain their identity and restrictions after moving; their captures follow the actual pieces and blockers. With state queen probing enabled, local replies take priority, followed by the bounded release policy or an available authored continuation. A failed or incomplete search is shown explicitly. Play stops when a non-state White queen first moves; no later victory is claimed.</p>
+        <p>Human Black passes represent an abstract move elsewhere and still receive White's response. White passes are an explicit sandbox convention, not legal chess pass moves or evidence that White has no defense. Original guardians retain their identity and restrictions after moving; their captures follow the actual pieces and blockers. With state queen probing enabled, local replies take priority, followed by the bounded release policy or an available authored continuation. A failed or incomplete search is shown explicitly. Play stops when a non-state White queen first moves; no later victory is claimed.</p>
         <p>All ordinary move geometry, blockers, captures and one-step pawn moves are checked. King capture ends the experiment. There is no move limit or 50-move draw in this local sandbox.</p>
         <p id="sandbox-regions-note"></p>
         <p id="sandbox-context"></p>
@@ -105,6 +115,7 @@
         <div class="sandbox-actions"><button id="sandbox-fit">Fit all</button><button id="sandbox-local">Local view</button><button id="sandbox-zoom-out" aria-label="Zoom out">−</button><button id="sandbox-zoom-in" aria-label="Zoom in">+</button></div>
         <label class="sandbox-check"><input id="sandbox-regions" type="checkbox" checked /> Audit regions</label>
         <label class="sandbox-check"><input id="sandbox-exposed" type="checkbox" checked /> Exposed squares</label>
+        <label class="sandbox-check"><input id="sandbox-restrictions" type="checkbox" /> Capture restrictions</label>
       </div>
       <div class="sandbox-status-strip"><span id="sandbox-turn">Preparing experiment</span><p id="sandbox-status" role="status" aria-live="polite">Loading component inventory…</p></div>
       <div class="sandbox-board-wrap">

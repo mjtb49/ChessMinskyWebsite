@@ -1,5 +1,5 @@
 const playbackSpeed = (speed) =>
-  Math.max(0.25, Math.min(8, Number(speed) || 1));
+  Math.max(0.1, Math.min(8, Number(speed) || 1));
 
 // Animation timestamps and autoplay waits share this clock across positions.
 // Changing speed preserves elapsed progress and retimes only the remaining wait.

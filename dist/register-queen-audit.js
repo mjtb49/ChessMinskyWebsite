@@ -3,7 +3,7 @@
 import {finiteMoves,inBounds,squareKey as key,squarePoint as point} from "./finite-review-board.js";
 import {mobilityDestinations} from "./release-invariants.js";
 import {cachedExposedSquares,exposedDefenseAt,whiteCapturersOf} from "./exposed-squares.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture} from "./white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,WHITE_CAPTURE_POLICY_VERSION} from "./white-strategy.js";
 import {deviationRegions,serializeDeviationRegions} from "./black-deviation-regions.js";
 
 export const REGISTER_QUEEN_AUDIT_FORMAT="minsky-register-queen-audit/v1";
@@ -11,7 +11,7 @@ export const REGISTER_QUEEN_AUDIT_VERSION=6;
 export const REGISTER_QUEEN_INTERACTION_RADIUS=15;
 export const REGISTER_QUEEN_HALF_MOVE_HORIZON=26;
 export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:REGISTER_QUEEN_HALF_MOVE_HORIZON,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true,criterionClosure:true,interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS});
-export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:6,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-without-exceptions",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",dynamicDefense:"actual-capture-and-next-blocker-only",remainingQueenBudget:"maxQueens-usedQueens+alive-register-queens",queenMoves:"actual-component-contact-and-blocker-effects",halfMoveHorizon:REGISTER_QUEEN_HALF_MOVE_HORIZON,horizonOutcome:"author-rule-safe-after-ply-check",locality:"author-trusted-radius",interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS,localityAppliesTo:"all-later-relevant-register-queen-turns",radiusPruning:"accepted-in-scope-no-pending",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
+export const REGISTER_QUEEN_ATTACK_MODEL=Object.freeze({version:6,root:"original-template-only",registerQueens:"physical-finite-reserve",ordinaryInitiallyMobileBlackActors:"frozen",eligiblePawns:"originally-immobile-identities",originalNonpawnImmobility:"strict-after-every-ply-until-terminal-king-capture",queenInteriorEntry:"actual-arrival-before-White-recapture",pawnEscape:"actual-arrival-at-or-below-original-bottom-row",white:"capture-policy-or-explicit-external-wait",unsafeExposedQueens:"never-capture-original-unsafe-or-actual-capture-unsafe",dynamicDefense:"actual-capture-and-next-blocker-only",remainingQueenBudget:"maxQueens-usedQueens+alive-register-queens",queenMoves:"actual-component-contact-and-blocker-effects",halfMoveHorizon:REGISTER_QUEEN_HALF_MOVE_HORIZON,horizonOutcome:"author-rule-safe-after-ply-check",locality:"author-trusted-radius",interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS,localityAppliesTo:"all-later-relevant-register-queen-turns",radiusPruning:"accepted-in-scope-no-pending",exterior:"finite-halo-with-conditional-outer-ring-admissions",unboundedExteriorProof:false});
 const black=p=>typeof p==="string"&&p.endsWith("B"),white=p=>typeof p==="string"&&p.endsWith("W");
 const pass=side=>({side,kind:"pass",pass:true,role:side==="B"?"abstract-black-pass":"abstract-white-pass",reason:"A move elsewhere; this finite board is unchanged."});
 const square=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger);
@@ -165,6 +165,8 @@ export function registerQueenDefenderSafetyContext(model,state){
 
 export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=false,includePracticalDefense=false}={}) {
   const board=registerQueenBoard(model,state),last=state.history.at(-1),resources=registerQueenResources(model,state);
+  const terminal=chooseWhiteKingCapture(board,{history:state.history,stateQueenOrigins:model.policy.stateQueenOrigins});
+  if(terminal)return {...terminal,side:"W",remainingQueenBudget:resources.remaining};
   const queenTargets=[...board].filter(([at])=>board.actorAt(at).register).map(([at])=>point(at))
     .sort((a,b)=>Number(last?.registerQueen&&key(b)===key(last.to))-Number(last?.registerQueen&&key(a)===key(last.to))||a[1]-b[1]||a[0]-b[0]);
   const avoided=[],forbidden=new Set(),originalExposure=queenTargets.length?cachedExposedSquares(model.template):null;
@@ -397,8 +399,8 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
     next=applyRegisterQueenAuditMove(model,next,response);coverage.testedWhiteMoves++;if(response.pass)coverage.testedWhitePasses++;
     if(response.avoidedUnsafeQueens?.length){coverage.testedWhiteRepliesAvoidingUnsafeQueens++;if(response.pass)coverage.testedUnsafeQueenWaits++;}
     coverage.maxPliesReached=Math.max(coverage.maxPliesReached,next.history.length);
-    checked=checkRegisterQueenAuditState(model,next);if(!checked.ok){fail(next,checked);continue;}
     if(response.captured==="kingsB"){coverage.terminalKingCaptures++;record("terminal-king-capture","bounded",next);continue;}
+    checked=checkRegisterQueenAuditState(model,next);if(!checked.ok){fail(next,checked);continue;}
     if(horizonSafe(next))continue;
     const contact=registerQueenComponentContact(model,frame.state,afterBlack,next);
     if(!contact.relevant){
@@ -467,6 +469,6 @@ export function compileRegisterQueenAudit(templates,options={},execution={}) {
   const all=Array.isArray(templates)?templates:Object.values(templates),rows=[];
   for(const template of all)if(!template.source.startsWith("transitions/")&&!template.source.startsWith("single_pieces/")&&(!execution.includeSource||execution.includeSource(template.source)))
     rows.push(auditRegisterQueenAttacks(template,options,execution));
-  return {format:REGISTER_QUEEN_AUDIT_FORMAT,auditKind:"register-queen-combinations",version:REGISTER_QUEEN_AUDIT_VERSION,
+  return {format:REGISTER_QUEEN_AUDIT_FORMAT,auditKind:"register-queen-combinations",version:REGISTER_QUEEN_AUDIT_VERSION,whitePolicyVersion:WHITE_CAPTURE_POLICY_VERSION,
     options:{...REGISTER_QUEEN_AUDIT_DEFAULTS,...options},model:REGISTER_QUEEN_ATTACK_MODEL,summary:summarizeRegisterQueenAudit(rows),templates:rows};
 }

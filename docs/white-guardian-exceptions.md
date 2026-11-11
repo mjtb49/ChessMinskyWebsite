@@ -8,7 +8,13 @@ canonical priority order and the distinction between live and finite checks.
 
 ## Fixed piece and square rules
 
-The exposed-register capture rule on defended/vulnerable squares precedes every ordinary target below.
+A legal physical capture of a Black king precedes every rule below and ends
+the game immediately. Any actual White piece may make it, including stationary
+actors and the tracked state queen after a local release endpoint. Guardian
+eligibility and immobility/blocker safety cannot veto that terminal capture;
+an audit failure already observed after Black remains recorded.
+
+The exposed-register capture rule on defended/vulnerable squares then precedes every ordinary target below.
 It uses actual White capturers even when ordinary guardian ranks exclude them;
 transition components have no exposed squares.
 White must never capture a Black queen on an unsafe exposed square, including
@@ -23,12 +29,12 @@ White occupants, including replacements, before trying other safe capturers.
 
 | Component | Piece or square | Current rule |
 | --- | --- | --- |
-| Transition Entrance-R and Entrance-L, each with or without White Input | White pawn originally at `(23,12)` | Stationary: never captures and is never moved by the release planner. It still blocks rays. |
+| Transition Entrance-R and Entrance-L, each with or without White Input | White pawn originally at `(23,12)` | Stationary: excluded from ordinary guardian captures and never moved by the release planner. Physical exposed-register captures and terminal king captures remain possible. It still blocks rays. |
 | The same four transition entrances | Target `(13,24)` | Always capture a Black bishop or pawn when an eligible original guardian can legally do so, including pawn `(12,23)`. Defense by a Black pawn or another Black piece does not prohibit this capture. Recheck this target even if Black's last move was elsewhere. |
-| Crossing (`transitions/crossing.txt`) | White pawns originally at `(20,22)` and `(24,22)` | Stationary, including against a deviating crossing rook. |
+| Crossing (`transitions/crossing.txt`) | White pawns originally at `(20,22)` and `(24,22)` | Stationary for ordinary play, including against a deviating crossing rook. Physical exposed-register captures and terminal king captures use separate rules. |
 | 50-Move-Rule Gate-START | White queen originally at `(4,26)` | Mobile state queen, excluded from fixed guardian captures. |
 | Any component or assembled machine | Explicitly marked original state queen | Excluded from fixed guardian ranks; follows the state route and release planner, and may make the separate terminal capture of Black's king. |
-| Assembled machine | Original outside clock pawn from the position manifest | Excluded from automatic guardian replies. |
+| Assembled machine | Original outside clock pawn from the position manifest | Excluded from ordinary automatic guardian replies; this does not bar a legal terminal king capture. |
 | HALT | Original Black king `(25,19)` | May move between `(25,19)` and `(25,18)`. Any move elsewhere requires White to capture that king on the very next move. A White wait or another reply fails this condition. |
 | HALT | Original Black rook `(25,20)` | May actually move only between `(25,20)` and `(25,19)`. Other available moves alone are allowed; any actual departure fails, even if the rook later returns or is captured. |
 | HALT | Tracked state queen on `(24,16)` after the entrance-pawn capture | If no king capture is available, use the authored approach to `(25,15)`. A capture by an existing eligible guardian comes first only when it removes every register-queen attack on that proposed approach; otherwise retain the quiet fallback. See the [exact response order](white-guardian-roles.md#response-order). |
@@ -43,7 +49,8 @@ White occupants, including replacements, before trying other safe capturers.
 The entrance target `(13,24)` is distinct from the stationary pawn `(23,12)`.
 Its exception overrides the defended-gate-bishop capture prohibition, not actor
 exclusions, ordinary move legality or the original immobility checks. King
-captures retain priority after exposed register captures. An original guardian keeps its role after movement;
+captures retain absolute priority. Black defense does not prohibit captures of
+other target kinds in general. An original guardian keeps its role after movement;
 a replacement piece does not inherit that ordinary guardian role. The separate
 exposed-square response above is square-based and may use a replacement White
 occupant if its actual capture is legal and safe.
@@ -63,7 +70,8 @@ The HALT rook's exception follows the original `(25,20)` identity, including a
 conditional setup with rook `(25,19)` and king `(25,18)`. It does not apply to a
 replacement rook and does not waive the finite audits' separate actual-blue or
 actual-edge criteria. Other originally immobile Black non-pawns must remain
-immobile after every ply.
+immobile throughout nonterminal play. A legal terminal king capture is not
+vetoed by post-capture mobility.
 
 The executable fixed-guardian rules are in
 [white-guardian-exceptions.js](../dist/white-guardian-exceptions.js).
@@ -71,10 +79,9 @@ The HALT identity and motion checks are in
 [release-invariants.js](../dist/release-invariants.js) and
 [white-world-invariants.js](../dist/white-world-invariants.js).
 
-The former BLACK-input route-square preference on `(31,44)` is superseded by
-the immediate exposed-register capture rule. The defender pawn captures even
+The immediate exposed-register capture rule applies in BLACK Input. The defender pawn captures even
 when that occupies the state queen's next authored route square; this does not
-certify that the old main-line suffix remains available. Register queens are
+certify that the remaining main-line suffix is available. Register queens are
 absent from the current automated local continuation model.
 
 ## Named release routes

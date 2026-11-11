@@ -13,6 +13,10 @@ test("default menu has one crossing and one entry per pipe arrangement, not per 
   assert.equal(crossings.length,1); assert.equal(crossings[0].approaches.length,4);
   assert.equal(entries.filter(e=>e.binding.source==="misc/pipe_quantum.txt").length,1);
   assert.equal(entries.filter(e=>e.binding.source==="transitions/diagonal_pipe_quantum.txt").length,2,"NE/NW have genuinely different arrangements");
+  for(const entry of entries.filter(entry=>entry.binding.repeat)){
+    assert.match(entry.label,/all approaches \(33 quanta\)$/,"The route title precedes its exact size suffix");
+    assert.doesNotMatch(entry.label,/^33|33 quanta.*all approaches/);
+  }
 });
 const fake=(id,configs,pending=false)=>({annotationFingerprint:id,componentSource:"misc/test.txt",pendingRedesign:pending,
   configurations:configs.map(c=>({id:c,representative:c})),cases:configs.map(c=>({id:c,configurationId:c,configurationFingerprint:c}))});

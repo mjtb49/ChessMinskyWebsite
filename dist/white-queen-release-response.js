@@ -1,6 +1,6 @@
 import {chooseWhiteQueenRelease,DEFAULT_WHITE_RELEASE_LIMITS} from "./white-queen-release.js";
 import {retryWhiteReleasePlanning,RELEASE_PLANNING_RETRY_LEVELS} from "./release-planning-budget.js";
-import {compileWhiteCapturePolicy,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteKingCapture,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
 const capturePolicies=new WeakMap();
 
 // The audit and interactive responders share this bounded planning schedule.
@@ -11,6 +11,8 @@ export function chooseWhiteQueenReleaseResponse(board,options={}, {
   choose=chooseWhiteQueenRelease,levels=RELEASE_PLANNING_RETRY_LEVELS,onAttempt=()=>{},
 }={}) {
   const limits={...DEFAULT_WHITE_RELEASE_LIMITS,...options.limits};
+  const terminal=chooseWhiteKingCapture(board,{history:options.history??[],stateQueenOrigins:[options.stateQueenOrigin??options.continuation?.stateQueenOrigin??options.stateQueen].filter(Boolean)});
+  if(terminal)return {reply:terminal,attempts:[],initialMaxNodes:limits.maxNodes,maxPlanNodes:limits.maxNodes,rescued:false};
   const chooseAt=maxNodes=>{
     const reply=choose(board,{...options,limits:{...limits,maxNodes}});
     if(reply?.ok&&options.template&&board.get(reply.to?.join(","))==="queensB"){

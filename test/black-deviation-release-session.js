@@ -13,6 +13,15 @@ const unresolved={ok:false,reason:"No verified local continuation in this fixtur
 const quiet=(from,to,piece="queensW")=>({ok:true,from,to,piece,captured:null,role:"queen-release",
   reason:"Continue the checked release route.",release:{status:"continuing",sequence:[{from,to,piece,captured:null}]}});
 
+test("Black pass reaches the release worker with coordless history and preserves its continuation",()=>{
+  const game=make([[0,0,"queensW"]],{stateQueen:[3,3]}),before=new Map(game.board);
+  const request=game.queenReleaseRequest(null,null,{pass:true});assert.equal(request.options.history.at(-1).pass,true);
+  assert.deepEqual(request.options.stateQueen,[3,3]);assert.deepEqual(structuredClone(request).options.history,request.options.history);
+  const result=game.pass({releaseReply:quiet([3,3],[3,4])});assert.equal(result.ok,true);assert.deepEqual(game.stateQueenPosition,[3,4]);
+  const next=game.queenReleaseRequest(null,null,{pass:true});assert.deepEqual(next.options.continuation,result.turn.white.release);
+  game.undo();assert.deepEqual(game.board,before);assert.deepEqual(game.stateQueenPosition,[3,3]);game.redo();assert.deepEqual(game.stateQueenPosition,[3,4]);
+});
+
 test("state queen setup preserves components and guardian identity restrictions",()=>{
   const game=make([[0,0,"queensW"],[2,3,"pawnsW"]]);
   assert.equal(game.configureStateQueen([3,3]).ok,true);

@@ -7,6 +7,11 @@ continue to exclude register queens. This inventory combines outside attacks
 and their newly enabled local consequences without mixing ordinary interior
 play into the search.
 
+The executable capture policy is version 10. The saved publication below was
+collected under policy 9 and has not been rerun for the terminal king-priority
+change. Its exact counts and witnesses remain evidence under that recorded
+policy; the current diagnostic overlays do not update the collection.
+
 ## Actors and responses
 
 The physical resource is the manuscript's **three Black register queens**.
@@ -24,7 +29,8 @@ Originally mobile local Black pieces remain frozen, including gate bishops and
 ordinary interior pawns. They retain their physical occupancy and defense;
 freezing their moves does not erase them from the board.
 
-White makes the prescribed capture response. A queen on a defended or vulnerable
+White first makes any legal capture of Black's king, ending the game immediately.
+Among nonterminal responses, a queen on a defended or vulnerable
 exposed target is captured with highest priority, checking all surviving register
 queens, with the queen that just moved considered first. **White never captures
 a queen on an originally unsafe exposed target.** The original five-defender
@@ -56,7 +62,8 @@ defender depletion creates a failure. Captured queens never replenish the reserv
 
 ## Strict failure conditions
 
-Checks run after every actual ply, before a later recapture could hide the event:
+Checks run after every actual ply until the game ends, before a later recapture
+could hide the event:
 
 1. A register queen actually steps onto a square in the component's original
    interior. Sacrificial entry still fails; survival is not required.
@@ -66,6 +73,9 @@ Checks run after every actual ply, before a later recapture could hide the event
    This uses `y <= minY`, including arrival at the edge before White can reply.
 
 There is no HALT-rook exception in this separate immobility criterion.
+An actual White king capture ends the game; no post-win construction check can
+veto it. Any violation already observed on the preceding Black ply remains a
+failure, even when White could next capture Black's king.
 Its additional strict safety check also forbids a queen capture that would
 violate this criterion. Mandatory BLACK Input pawn captures on `(35,78)` and
 `(35,79)` remain in force whenever a legal eligible defender is available.
@@ -165,8 +175,7 @@ can still leave a search inconclusive before it reaches the horizon.
 ## Supplementary radius-15 locality
 
 The author designates radius 15 as the register-combination analysis rule.
-Every register audit uses this rule; there is no unrestricted or experimental
-mode. Radius-pruned continuations are accepted reductions within this declared
+Every register audit uses this rule. Radius-pruned continuations are accepted reductions within this declared
 model, counted separately from unresolved budget frontiers.
 
 The first relevant physical queen arrival and its checked White reply establish

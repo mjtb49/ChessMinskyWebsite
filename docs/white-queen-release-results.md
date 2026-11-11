@@ -2,6 +2,11 @@
 
 The [release report](../dist/data/white-queen-release-audit.json) covers **52 components**, **371 base release phases** and **1,777 projected variants** under White policy 9, criteria 10 and interior partition 3. Select **White queen release continuations** in the [reviewer](../dist/black-deviation-review.html).
 
+This is saved **policy-9 evidence**, not a refresh under current White policy 10.
+Policy 10 gives legal physical king captures absolute terminal priority. The
+searches below have not been rerun or certified under that change; their exact
+counts, witnesses and collection provenance remain unchanged.
+
 The latest investigation genuinely reran **all 54 previously budget-inconclusive central JZ projections** with larger limits. **8 now close**, **46 remain inconclusive**, and the fresh searches record **0 failures**. Their new counts replace the earlier prefixes. The other **1,723 projected records retain their earlier evidence**; they were not rerun for this followup or for the criteria metadata update. Exact original and followup runtime hashes remain separate in the publication provenance.
 
 Across the complete saved report there are **1,350 closed variants**, **46 inconclusive variants**, and **0 local continuation failures**. Context and explicit WHITE-input choices remain separate obligations, not successful closures. Component statuses are **48 context-required**, **3 bounded-no-counterexample**, **1 inconclusive**.
@@ -31,7 +36,7 @@ These measurements support an exhausted-search explanation for the measured case
 
 ## JZ pockets and remaining cases
 
-JZ has eight interiors. Its old Interior 5 is divided into **left Interior 7 (x<=36)**, **central Interior 5 (x=37..65)** and **right Interior 8 (x>=66)**. The central band retains both dual-gate bishops. Each condition is a supplied starting position, not an assembled-history reachability certificate.
+JZ has eight numbered interiors, including **Interior 7 (x<=36)**, **Interior 5 (x=37..65)** and **Interior 8 (x>=66)**. Interior 5 contains both dual-gate bishops. Each condition is a supplied starting position, not an assembled-history reachability certificate.
 
 | JZ interior | Variants | Closed | Inconclusive variants | Pending positions | Other unresolved stops |
 | --- | ---: | ---: | ---: | ---: | ---: |

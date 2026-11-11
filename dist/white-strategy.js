@@ -7,7 +7,7 @@ import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCap
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 9;
+export const WHITE_CAPTURE_POLICY_VERSION = 10;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap();
 const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
@@ -278,6 +278,74 @@ function legalCapture(board,from,to,piece) {
   return true;
 }
 
+function kingCaptureResult(from,to,piece,{history=[],stateQueenOrigins=[]}={}) {
+  const origin=originalOriginAt(from,piece,history),stateQueen=piece==="queensW"&&stateQueenOrigins.some(start=>same(originalActorAt(start,"queensW",history),from));
+  return {ok:true,from:[...from],to:[...to],piece,captured:"kingsB",terminalKingCapture:true,
+    ...(origin?{actorOrigin:[...origin]}:{}),role:stateQueen?"state-queen-king-capture":"king-capture",
+    reason:"Capture Black's king; the game ends immediately."};
+}
+
+// Terminal captures depend only on physical move legality. Guardian identity,
+// exposure, construction safety and release endpoints cannot restrict a win.
+export function chooseWhiteKingCapture(board,options={}) {
+  if(!board?.get)return null;
+  const kings=[],actors=[];
+  if(options.kingSquares&&options.bounds) {
+    const nearby=new Map(),add=from=>{const piece=board.get(key(from));if(white(piece))nearby.set(key(from),{from,piece});};
+    for(const to of options.kingSquares.filter(square))if(board.get(key(to))==="kingsB") {
+      kings.push(to);
+      for(const [dx,dy]of axes)for(let n=1;;n++) {
+        const from=[to[0]+dx*n,to[1]+dy*n];if(!within(from,options.bounds))break;
+        if(board.has(key(from))){add(from);break;}
+      }
+      for(const [dx,dy]of steps)add([to[0]+dx,to[1]+dy]);
+    }
+    actors.push(...nearby.values());
+  } else {
+    for(const [at,piece]of board)if(piece==="kingsB")kings.push(at.split(",").map(Number));
+    // Most local components contain no king. Do not parse or rank their wall
+    // actors on every audit edge merely to establish that no win is present.
+    if(!kings.length)return null;
+    for(const [at,piece]of board)if(white(piece))actors.push({from:at.split(",").map(Number),piece});
+  }
+  if(!kings.length)return null;
+  kings.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+  actors.sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)||a.from[1]-b.from[1]||a.from[0]-b.from[0]);
+  for(const to of kings)for(const {from,piece}of actors)if(legalCapture(board,from,to,piece))return kingCaptureResult(from,to,piece,options);
+  return null;
+}
+
+// Query the sparse world around each actual king rather than enumerating the
+// assembled board. Edited/new kings live in dynamic; moved originals are
+// followed through history, including replacements at an original king square.
+export async function chooseWhiteKingCaptureInGame(game,{isCurrent=()=>true}={}) {
+  if(game.turn!=="W"||game.outcome)return null;
+  const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version;
+  const history=game.history??[],targets=new Map(),add=at=>{if(square(at))targets.set(key(at),at);};
+  for(const origin of game.store.manifest.kings?.black??[]){add(origin);add(originalActorAt(origin,"kingsB",history));}
+  for(const [at,piece]of game.dynamic??[])if(piece==="kingsB")add(at.split(",").map(Number));
+  for(const move of history)if(move.piece==="kingsB")add(move.to);
+  // Small standalone stores may omit the assembled king index entirely.
+  if(!game.store.manifest.kings?.black&&game.store.templates?.some(t=>t.pieces.some(([, ,piece])=>piece==="kingsB"))) {
+    for(const part of await game.store.componentsFor(game.store.manifest.bounds))for(const [x,y,piece]of game.store.templates[part[1]].pieces)
+      if(piece==="kingsB")add([x+part[2],y+part[3]]);
+  }
+  for(const to of [...targets.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0])) {
+    if(!current())return null;
+    if(await game.pieceAt(...to)!=="kingsB")continue;
+    const nearby=new Map();
+    for(const ray of await game.slidingRayLimits(to,"queensB"))if(ray.capture&&Number.isFinite(ray.distance)){
+      const from=[to[0]+ray.dx*ray.distance,to[1]+ray.dy*ray.distance];nearby.set(key(from),from);
+    }
+    for(const [dx,dy]of [...axes,...steps]){const from=[to[0]+dx,to[1]+dy];nearby.set(key(from),from);}
+    const actors=[];for(const from of nearby.values()){const piece=await game.pieceAt(...from);if(white(piece))actors.push({from,piece});}
+    actors.sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)||a.from[1]-b.from[1]||a.from[0]-b.from[0]);
+    for(const {from,piece}of actors)if(await game.validatePattern(piece,from,to,"kingsB")&&current())
+      return kingCaptureResult(from,to,piece,{history,stateQueenOrigins:[game.store.manifest.markers?.whiteQueenStart].filter(Boolean)});
+  }
+  return null;
+}
+
 // Capturing an original trapped construction queen is a different obligation
 // from responding to a mobile register queen. Follow identity through history.
 export function registerQueenTargetDefense(board,to,policy,{history=[],remainingQueenBudget=null}={}) {
@@ -310,6 +378,10 @@ export function whiteRegisterQueenCaptureViolation(board,move,policy,{history=[]
 // Offline callers must supply the full local move history when the fixture
 // has changed. An empty history denotes an untouched set of original actors.
 export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null,remainingQueenBudget=null}={}) {
+  const terminalOptions={history,stateQueenOrigins:policy?.stateQueenOrigins??[]};
+  const knownKings=kingSquares??(policy?.kingOrigins??[]).map(origin=>originalActorAt(origin,"kingsB",history));
+  const indexedTerminal=knownKings.length&&policy?.bounds?chooseWhiteKingCapture(board,{...terminalOptions,kingSquares:knownKings,bounds:policy.bounds}):null;
+  const terminal=indexedTerminal??chooseWhiteKingCapture(board,terminalOptions);if(terminal)return terminal;
   if(policy?.schemaVersion!==WHITE_CAPTURE_POLICY_VERSION)return stop("Unsupported White capture policy version.");
   const abstractPass=lastMove?.side==="B"&&lastMove.pass===true&&!lastMove.from&&!lastMove.to&&!lastMove.piece&&!lastMove.captured;
   if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
@@ -489,6 +561,7 @@ export class WhiteStrategy {
   async propose(game,{isCurrent=()=>true,playback=null}={}) {
     const version=game.positionVersion;
     const current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
+    const terminal=await this.proposeKingCapture(game,{isCurrent:current});if(terminal)return terminal;
     let invariants;try{invariants=await this.worldInvariants();}catch(error){return stop(error.message);}
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return existing;
     const capture=await this.proposeCapture(game,{isCurrent:current});
@@ -520,6 +593,13 @@ export class WhiteStrategy {
     for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
     Object.freeze(proposal);this.proposals.add(proposal);return proposal;
   }
+  async proposeKingCapture(game,{isCurrent=()=>true}={}) {
+    const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
+    const result=await chooseWhiteKingCaptureInGame(game,{isCurrent:current});if(!result||!current())return null;
+    const proposal={...result,version,endpoint:false};
+    for(const name of ["from","to","actorOrigin"])if(proposal[name])Object.freeze(proposal[name]);
+    Object.freeze(proposal);this.proposals.add(proposal);return proposal;
+  }
   async proposeCapture(game,{isCurrent=()=>true}={}) {
     const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version && game.store===this.store;
     const stamped=result=>{
@@ -532,6 +612,7 @@ export class WhiteStrategy {
     };
     if(!current())return stamped(stop("Position changed."));
     if(game.turn!=="W" || game.outcome)return stamped(stop("White must be to move in an unfinished game."));
+    const terminal=await this.proposeKingCapture(game,{isCurrent:current});if(terminal)return terminal;
     let invariants;try{invariants=await this.worldInvariants();}catch(error){return stamped(stop(error.message));}
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return stamped(existing);
     const last=game.history.at(-1);
@@ -672,9 +753,11 @@ export class WhiteStrategy {
     this.proposals.delete(proposal);
     if(await game.pieceAt(...proposal.from)!==proposal.piece || await game.pieceAt(...proposal.to)!==proposal.captured)
       return {ok:false,message:"The prescribed White capture is no longer available."};
-    const invariants=await this.worldInvariants(),checked=await invariants.inspect(game,{move:proposal,
-      isCurrent:()=>isCurrent()&&proposal.version===game.positionVersion});
-    if(!checked.ok)return {...checked,message:checked.reason};
+    if(proposal.captured!=="kingsB") {
+      const invariants=await this.worldInvariants(),checked=await invariants.inspect(game,{move:proposal,
+        isCurrent:()=>isCurrent()&&proposal.version===game.positionVersion});
+      if(!checked.ok)return {...checked,message:checked.reason};
+    }
     const result=await game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
     if(result.ok) {
       game.history.at(-1).whiteResponse={role:proposal.role??"guardian-capture",endpoint:proposal.endpoint===true,

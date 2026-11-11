@@ -62,6 +62,9 @@ geometric chain is unsafe, the search tries other defender orders. The three
 categories compare the geometric sequence with the safe sequence in the
 **original component position**:
 
+The capture responses in this table follow any available legal Black-king
+capture, which ends the game immediately.
+
 | Category | Definition and White response |
 | --- | --- |
 | **Defended**, green | Five distinct safe successive defenders can capture on the same target. A full safe alternative qualifies even if the nearest geometric sequence was rejected. Capture an arriving Black queen immediately. |
@@ -136,8 +139,11 @@ availability is recomputed when the position changes and shown separately from
 the original category. A reduction from five to four keeps the original green
 designation. Camera movement reuses the cached analysis.
 
-In interactive play, a register queen arriving on a defended or vulnerable square
-is captured before every other White response when a safe actual capture is
+In interactive play, a legal physical capture of a Black king comes first and
+ends the game immediately, regardless of ordinary guardian eligibility or
+immobility/blocker safety. An audit failure already observed on Black's actual
+ply is still retained. Among nonterminal responses, a register queen arriving
+on a defended or vulnerable square is captured first when a safe actual capture is
 available. The responder visits the original designated defender squares in
 their recorded order and tries the **current White occupant** of each square.
 A replacement White piece may therefore defend from that square; it need not
@@ -148,6 +154,14 @@ If no safe legal capture survives, continue with another required response or
 an explicit finite-audit wait, without inventing a defender or closing the
 uncaptured queen's branch. The exposed-square defender captures immediately even if that occupies the
 state queen's next authored route square.
+
+The separate **Capture restrictions** overlay uses orange dashed outlines for
+current occupied Black targets and explains each actual legal White candidate.
+Its `permitted`, `forbidden`, `not-prescribed` and `unchecked` statuses concern
+the current capture, not the original exposed category. It does not calculate
+state-queen release routes. A permitted candidate merely passes the displayed
+checks; neither that status nor the absence of orange certifies a continuation.
+See [capture restriction diagnostics](white-guardian-roles.md#capture-restriction-diagnostics).
 
 On an unsafe square White leaves the Black queen uncaptured and proceeds to
 another permitted response, or an explicit abstract wait in the separate audit.
@@ -163,7 +177,7 @@ was elsewhere. Defended/vulnerable register-queen captures and king captures
 remain earlier. These mandatory pawn responses are separate from the named
 blue-arrival exemptions; an exemption does not permit White to ignore a capture.
 
-White policy v9 separates immutable original classification from remaining
+The White policy separates immutable original classification from remaining
 defenders and actual-capture safety, and uses current occupants of designated
 defender squares. Run `npm run audit:black` and `npm run audit:release` for
 local-piece continuations. They retain abstract Black passes and every strong

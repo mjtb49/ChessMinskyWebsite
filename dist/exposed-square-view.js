@@ -64,7 +64,7 @@ export function exposedSquareNote(view) {
   const analysis=view?.originalAnalysis??view?.analysis;if(!analysis)return "Exposed-square defense is not loaded.";
   if(analysis.excluded)return "This component is excluded from exposed-square defense. "+EXPOSED_CATEGORY_DEFINITIONS;
   const total=analysis.exposed?.size??analysis.defenses?.size??0,defended=view.layers[0].squares.length,vulnerable=view.layers[1].squares.length,unsafe=view.layers[2].squares.length;
-  return `Original geometry: ${total} exposed squares: ${defended} defended by five safe successive captures; ${vulnerable} vulnerable; ${unsafe} unsafe. Green: originally five safe defenders. Red: originally fewer than five defenders, with no unsafe capture in the available sequence. Purple: originally unsafe; White must never capture a Black queen on these squares. Defended and vulnerable targets require an available safe capture when a Black queen arrives.`+
+  return `Original geometry: ${total} exposed squares: ${defended} defended by five safe successive captures; ${vulnerable} vulnerable; ${unsafe} unsafe. Green: originally five safe defenders. Red: originally fewer than five defenders, with no unsafe capture in the available sequence. Purple: originally unsafe; White must never capture a Black queen on these squares. When Black?s king cannot be captured, defended and vulnerable targets require an available safe capture of an arriving Black queen.`+
     " "+EXPOSED_CATEGORY_DEFINITIONS;
 }
 export function exposedDefenseSafetyNote(record){
@@ -86,5 +86,5 @@ export function exposedSquareLabel(view,at){
   const category=exposedDefenseCategory(originalExposedDefense(view,at)),current=view.analysis.defenses?.get(key);
   const remaining=view.analysis!==view.originalAnalysis?`; ${current?.defenders?.length??0} safe successive defenders remain in this position (count alone is not a failure)`+
     (current?.currentCaptureUnsafe?"; every actual capture is unsafe in this position":""):"";
-  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when a safe capturer is available`)+remaining;
+  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when a safe capturer is available; legal king capture takes priority`)+remaining;
 }

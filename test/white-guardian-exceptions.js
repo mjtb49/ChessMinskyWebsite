@@ -17,7 +17,7 @@ test("every authored exception matches the expected piece in current component g
   assert.throws(()=>validateWhiteGuardianExceptions(changed),/no longer matches/);
 });
 
-test("transition entrance pawn (23,12) never captures but remains a blocking piece",()=>{
+test("transition entrance pawn (23,12) blocks ordinary captures but still takes a terminal king capture",()=>{
   for(const rule of whiteGuardianExceptions.filter(rule=>rule.id==="transition-entrance-stationary-pawn")) {
     const template={source:rule.source,width:44,height:60,pieces:[[23,12,"pawnsW"],[23,11,"rooksW"]]};
     const policy=compileWhiteCapturePolicy(template),actor=policy.actors.findIndex(a=>a.origin.join()==="23,12");
@@ -25,7 +25,9 @@ test("transition entrance pawn (23,12) never captures but remains a blocking pie
     assert.match(guardianRoleName(policy.actors[actor]),/ordinary captures excluded/);assert.deepEqual(whiteGuardianSquares(policy,actor),[]);
     for(const captured of ["bishopsB","queensB","kingsB"]) {
       const board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));board.set("22,13",captured);
-      assert.equal(chooseWhiteCapture(board,{piece:captured,from:[21,14],to:[22,13]},policy).ok,false);
+      const reply=chooseWhiteCapture(board,{piece:captured,from:[21,14],to:[22,13]},policy);
+      assert.equal(reply.ok,captured==="kingsB");
+      if(captured==="kingsB")assert.deepEqual(reply.from,[23,12]);
       board.delete("22,13");board.set("23,14","queensB");
       assert.equal(chooseWhiteCapture(board,{piece:"queensB",from:[24,14],to:[23,14]},policy).ok,false,"The stationary pawn still blocks its rook");
     }

@@ -1,8 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {deviationRegions,serializeDeviationRegions} from "../dist/black-deviation-regions.js";
-import {areaLayerSquares,interiorAreaLayers,componentReviewInteriorLayers,forEachVisibleRegionRun,interiorAreaLabelAt,paintCheckerboard,renderRegionLegend} from "../dist/interior-area-view.js";
+import {areaLayerSquares,interiorAreaLayers,interiorAreaLabel,interiorScopeLabel,interiorArrangementLabel,componentReviewInteriorLayers,forEachVisibleRegionRun,interiorAreaLabelAt,paintCheckerboard,renderRegionLegend} from "../dist/interior-area-view.js";
+
+test("every component has consecutive interior names with unchanged IDs, geometry and ownership",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
+  const records=templates.map(template=>({source:template.source,areas:serializeDeviationRegions(deviationRegions(template)).interiorAreas}));
+  const geometry=JSON.stringify(records,(key,value)=>key==="label"?undefined:value);
+  assert.equal(createHash("sha256").update(geometry).digest("hex"),"e241cd1816bed8846d843ca99f2fef6b542a88af836a85ead8db489fae36870e",
+    "Renaming alone must preserve all 56 component partitions and their stable ownership metadata");
+  for(const {source,areas}of records){
+    const layers=interiorAreaLayers({interiorAreas:areas});
+    if(!areas.length)continue;
+    assert.deepEqual(layers.map(layer=>layer.label),areas.map((_,index)=>`Interior ${index+1}`),source);
+    assert.deepEqual(layers.map(layer=>layer.areaId),areas.map((_,index)=>`interior-${index+1}`),source);
+    for(const area of areas)assert.equal(area.label,`Interior ${area.index+1}`,source);
+  }
+});
+
+test("saved descriptive names are normalized in legends, scopes and arrangements without rewriting evidence",()=>{
+  const regions={interiorAreas:[{id:"interior-7",index:6,label:"Left of former Interior 5 (x <= 36)",runs:[[1,0,1]]},
+    {id:"interior-5",index:4,label:"Center of former Interior 5 (36 < x < 66)",runs:[[1,37,65]]}]};
+  const scope={areaId:"state_blocks/jz.txt@0,0/interior-7",label:regions.interiorAreas[0].label};
+  const arrangement={id:"phase@state_blocks/jz.txt@0,0/interior-7",interiorAreaId:scope.areaId,label:`Phase; ${scope.label}`};
+  const before=structuredClone({regions,scope,arrangement});
+  assert.deepEqual(interiorAreaLayers(regions).map(layer=>layer.label),["Interior 5","Interior 7"]);
+  assert.equal(interiorAreaLabelAt(regions,[0,1]),"Interior 7");
+  assert.equal(interiorScopeLabel(scope,regions),"Interior 7");
+  assert.equal(interiorArrangementLabel(arrangement,regions),"Phase; Interior 7");
+  assert.equal(interiorAreaLabel({areaId:scope.areaId}),"Interior 7");
+  assert.equal(interiorAreaLayers({runs:{interior:[[1,0,1]]}})[0].label,"Interior 1");
+  assert.deepEqual({regions,scope,arrangement},before);
+});
 
 test("clipped region rows preserve exact visible coverage, including historical square lists",()=>{
   const bounds={minX:-2,maxX:3,minY:-1,maxY:2};
@@ -31,8 +62,8 @@ test("pan frames reuse the row index and never expand a long row into squares",(
 
 test("pocket hover labels use the matching row and preserve area boundaries",()=>{
   const regions={interiorAreas:[{label:"Lower",runs:[[-1,-3,0],[0,-3,-1]]},{label:"Upper",runs:[[0,1,4],[1,0,4]]}]};
-  assert.equal(interiorAreaLabelAt(regions,[-3,-1]),"Lower");
-  assert.equal(interiorAreaLabelAt(regions,[1,0]),"Upper");
+  assert.equal(interiorAreaLabelAt(regions,[-3,-1]),"Interior 1");
+  assert.equal(interiorAreaLabelAt(regions,[1,0]),"Interior 2");
   assert.equal(interiorAreaLabelAt(regions,[0,0]),null);
   assert.equal(interiorAreaLabelAt(regions,[0,1000]),null);
 });
@@ -68,10 +99,10 @@ test("current BLACK-input pockets retain old colors while the new upper area has
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const template=templates.find(t=>t.source==="state_blocks/black_input_gate.txt"),regions=deviationRegions(template);
   const layers=interiorAreaLayers(regions),byId=new Map(layers.map(layer=>[layer.areaId,layer]));
-  assert.deepEqual(layers.map(layer=>layer.areaId),["interior-1","interior-2","interior-3","interior-4","interior-7","interior-5","interior-6"]);
+  assert.deepEqual(layers.map(layer=>layer.areaId),["interior-1","interior-2","interior-3","interior-4","interior-5","interior-6","interior-7"]);
   for(const [index,color]of ["#e9784077","#b777d577","#e5c34e77","#54b5aa77","#e77caa77","#9fb85177","#7c92db77"].entries())
     assert.equal(byId.get(`interior-${index+1}`).color,color);
-  assert.match(byId.get("interior-4").label,/Lower.*67/);assert.match(byId.get("interior-7").label,/Upper.*68/);
+  assert.equal(byId.get("interior-4").label,"Interior 4");assert.equal(byId.get("interior-7").label,"Interior 7");
   assert.equal(interiorAreaLabelAt(regions,[27,67]),byId.get("interior-4").label);
   assert.equal(interiorAreaLabelAt(regions,[27,68]),byId.get("interior-7").label);
   const visible=[];for(const layer of layers)forEachVisibleRegionRun(layer,{minX:27,maxX:27,minY:67,maxY:68},(y,left,right)=>visible.push([layer.areaId,y,left,right]));

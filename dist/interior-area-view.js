@@ -31,14 +31,36 @@ export function interiorAreaColor(index,alpha="77") {
   return index<palette.length?palette[index]+alpha:`hsl(${Math.round(index*137.508)%360} 64% 62% / ${parseInt(alpha,16)/255})`;
 }
 
+// Saved report labels may describe older cuts. Stable IDs/indexes name the
+// same colored areas without changing those reports or their ownership data.
+export function interiorAreaLabel(area,index=0) {
+  const id=area?.localId??area?.areaId??area?.interiorAreaId??area?.id??"";
+  const ordinal=/(?:^|\/)interior-([1-9]\d*)$/.exec(id)?.[1];
+  return `Interior ${ordinal??((area?.index??index)+1)}`;
+}
+
+export function interiorScopeLabel(scope,regions) {
+  const id=scope?.areaId??scope?.id;
+  const index=regions?.interiorAreas?.findIndex(area=>area.id===id||id?.endsWith(`/${area.id}`))??-1;
+  return index>=0?interiorAreaLabel(regions.interiorAreas[index],index):interiorAreaLabel(scope);
+}
+
+export function interiorArrangementLabel(arrangement,regions) {
+  const title=arrangement.label??arrangement.id;
+  if(!arrangement.interiorAreaId)return title;
+  // expandInteriorArrangements appends one area label after the last semicolon.
+  const separator=title.lastIndexOf("; "),base=separator>=0?title.slice(0,separator):title;
+  return `${base}; ${interiorScopeLabel({areaId:arrangement.interiorAreaId},regions)}`;
+}
+
 export function interiorAreaLayers(regions,alpha="77") {
   if(!regions)return [];
   if(regions.interiorAreas?.length)return regions.interiorAreas.map((area,index)=>({
-    id:`interior:${area.id}`,areaId:area.id,label:area.label??`Interior ${index+1}`,
+    id:`interior:${area.id}`,areaId:area.id,label:interiorAreaLabel(area,index),
     color:interiorAreaColor(area.index??index,alpha),runs:area.runs??[],
     squares:area.squares?[...area.squares].map(point):null,
-  }));
-  return [{id:"interior",label:"Interior criterion",color:interiorAreaColor(0,alpha),
+  })).sort((a,b)=>Number(a.label.slice(9))-Number(b.label.slice(9)));
+  return [{id:"interior",label:"Interior 1",color:interiorAreaColor(0,alpha),
     runs:regions.runs?.interior??[],squares:regions.interior?[...regions.interior].map(point):null}];
 }
 
@@ -82,8 +104,8 @@ const labelIndexes=new WeakMap();
 export function interiorAreaLabelAt(regions,at) {
   if(!regions?.interiorAreas)return null;
   let rows=labelIndexes.get(regions);
-  if(!rows){rows=new Map();for(const area of regions.interiorAreas)for(const [y,minX,maxX] of area.runs??[]) {
-    if(!rows.has(y))rows.set(y,[]);rows.get(y).push({minX,maxX,label:area.label});
+  if(!rows){rows=new Map();for(const [index,area] of regions.interiorAreas.entries())for(const [y,minX,maxX] of area.runs??[]) {
+    if(!rows.has(y))rows.set(y,[]);rows.get(y).push({minX,maxX,label:interiorAreaLabel(area,index)});
   }labelIndexes.set(regions,rows);}
   return rows.get(at[1])?.find(run=>at[0]>=run.minX&&at[0]<=run.maxX)?.label??null;
 }

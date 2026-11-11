@@ -1,4 +1,5 @@
 import {SparseGame} from "./game.js";
+import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const stop=reason=>({ok:false,reason});
@@ -8,6 +9,7 @@ const stop=reason=>({ok:false,reason});
 // against the actual position. Rebuild from the deviation anchor so Undo and
 // alternative Black moves cannot reuse a stale route cursor.
 export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>true}={}) {
+  const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
   playback?.sync();
   const deviation=playback?.deviation;
   if(!deviation || !deviation.move.piece.endsWith("B"))

@@ -4,6 +4,7 @@ import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../dist/black-component-criteria.js";
 import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../dist/audit-report-view.js";
+import {WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 
 const meanings={
   "initially-immobile-black-piece-mobile":"An original immobile Black non-pawn gained a legal move.",
@@ -128,9 +129,10 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
   const metric=(label,value)=>`| ${label} | ${value} |`;
   const lines=[
     "# Black deviation review results","",
-    `${historical?"Historical queen-inclusive standard evidence":"Current local-piece standard evidence"} from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. `+
+    `${historical?"Historical queen-inclusive standard evidence":"Recorded local-piece standard evidence"} from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. `+
       "Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.","",
     `Recorded metadata: criteria version ${number(report.invariants.version)}, White policy ${number(report.whitePolicyVersion)}, interior partition version ${number(report.invariants.interiors?.partitionVersion)}.`,"",
+    ...(report.whitePolicyVersion<WHITE_CAPTURE_POLICY_VERSION?[`The executable White policy is version ${WHITE_CAPTURE_POLICY_VERSION}, with absolute priority for a legal terminal king capture. This saved publication remains version ${report.whitePolicyVersion}; its counts are not a fresh audit of the current policy. See [validation](validation.md) for current implementation checks.`,""]:[]),
     ...(historical?["This saved collection predates the automated model without register queens. Its original counts and witnesses remain historical; it has not been rerun. Manual register queens remain available in the sandbox.",""]:[]),
     currentFollowup?`The [current local-only JZ followup](black-deviation-local-followup.md) records ${number(followup.summary.completedAttempts)} larger central-pocket attempts under the same policy and partition: ${number(followup.summary.closedVariants)} closed variant, ${number(followup.summary.remainingVariants)} still inconclusive, ${number(followup.summary.blackMoves)} tested Black turns, ${number(followup.summary.abstractBlackPasses)} abstract passes and ${number(followup.summary.failures)} local failures. It retains ${number(followup.summary.remainingInventoryPendingPositions)} pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.`:
       "A followup is shown as current only when its recorded policy and interior partition match this baseline.","",

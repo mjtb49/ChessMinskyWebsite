@@ -6,6 +6,7 @@
     <title>Black deviation review · Minsky chess</title>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./black-deviation-review.css" />
+    <link rel="stylesheet" href="./capture-restriction-view.css" />
   </head>
   <body class="deviation-page">
     <aside class="deviation-sidebar">
@@ -27,6 +28,14 @@
       <p id="deviation-summary" role="status">Loading review…</p>
       <p id="deviation-policy-note" class="deviation-note" hidden></p>
       <p id="deviation-setup-inventory" class="deviation-note" hidden></p>
+      <section id="deviation-restriction-panel" class="capture-restrictions" hidden aria-labelledby="deviation-restriction-heading">
+        <h2 id="deviation-restriction-heading">Capture restrictions</h2>
+        <p id="deviation-restriction-note"></p>
+        <label for="deviation-restriction-select">Current Black target</label>
+        <select id="deviation-restriction-select" disabled></select>
+        <p id="deviation-restriction-target-note" role="status"></p>
+        <ol id="deviation-restriction-details"></ol>
+      </section>
       <p id="deviation-exposed-note" class="deviation-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. The exposed-square overlay uses current geometry.</p>
       <p id="deviation-register-note" class="deviation-note" hidden></p>
       <p id="deviation-local-model-note" class="deviation-note">Current automated local-piece searches use local Black actors and abstract passes, with register queens absent. The separate register-queen inventory tests actual attacks and pawn moves. Exposed-square colors describe capture safety, not an entrance pass/fail condition. Older queen-inclusive reports remain historical. Register queens remain available in the manual sandbox.</p>
@@ -126,6 +135,7 @@
         <button id="deviation-next" type="button" disabled>Next →</button>
         <label class="deviation-region-toggle"><input id="deviation-regions" type="checkbox" checked /> Show tested regions</label>
         <label class="deviation-region-toggle"><input id="deviation-exposed" type="checkbox" checked /> Exposed squares</label>
+        <label class="deviation-region-toggle"><input id="deviation-restrictions" type="checkbox" /> Capture restrictions</label>
         <label for="deviation-view">View</label>
         <select id="deviation-view"><option value="local">Local action</option><option value="whole">Whole fixture</option></select>
         <button id="deviation-zoom-out" type="button" aria-label="Zoom out">−</button>

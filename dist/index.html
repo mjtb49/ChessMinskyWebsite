@@ -78,6 +78,18 @@
             Create New Position
           </button>
         </div>
+        <details id="playback-debug" class="viewer-debug">
+          <summary>Debugging tools</summary>
+          <div class="viewer-debug-menu">
+            <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
+            <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
+            <p id="strategy-status" role="status">Approved local capture policies; green is not a whole-machine proof.</p>
+            <a href="./white-deviation-review.html" target="_blank" rel="noopener">Review White deviations</a>
+            <a href="./black-deviation-review.html" target="_blank" rel="noopener">Review Black deviations</a>
+            <a href="./black-deviation-sandbox.html" target="_blank" rel="noopener">Play Black deviations by hand</a>
+            <a href="./white-guardian-review.html" target="_blank" rel="noopener">Inspect White guardian roles</a>
+          </div>
+        </details>
         <div class="stats" aria-live="polite">
           <span><b id="piece-count">…</b> pieces</span>
           <span id="dimensions">…</span>
@@ -182,7 +194,7 @@
         </form>
         <section
           class="component-playback"
-          aria-label="Component main-line playback"
+          aria-label="Machine playback"
         >
           <div id="white-input-controls" class="playback-input" hidden>
             <label for="white-iterations"
@@ -239,6 +251,10 @@
             </p>
           </div>
           <div class="history-heading">Machine playback</div>
+          <div class="automatic-play-controls">
+            <label><input id="black-plays-automatically" type="checkbox" /> Black plays automatically</label>
+            <label><input id="white-plays-automatically" type="checkbox" /> White plays automatically</label>
+          </div>
           <div
             class="playback-bar"
             role="toolbar"
@@ -285,6 +301,8 @@
           <label class="playback-speed" for="playback-speed"
             >Speed
             <select id="playback-speed">
+              <option value=".1">0.1×</option>
+              <option value=".25">0.25×</option>
               <option value=".5">0.5×</option>
               <option value="1" selected>1×</option>
               <option value="2">2×</option>
@@ -318,57 +336,8 @@
           </p>
           <p class="playback-note">
             ←/→ step moves · ↑/↓ step state entries · Space plays/pauses.
-            Playback stops on an unrecorded deviation.
+            Programmed responses continue after a deviation; unsupported responses stop with an explanation.
           </p>
-          <details id="playback-debug">
-            <summary>Debugging tools &amp; component demos</summary>
-            <p class="playback-note"><a class="component-review-link" href="./white-deviation-review.html" target="_blank" rel="noopener">Review White deviations ↗</a> · Inspect Black's responses in a separate sandbox; machine game stays unchanged.</p>
-            <select
-              id="component-line"
-              aria-label="Nearby recorded main line"
-              disabled
-            >
-              <option>No recorded line in the local view</option>
-            </select>
-            <select id="demo-component" aria-label="Demo component">
-              <option value="">Selected nearby line (or downward gate)</option>
-            </select>
-            <div class="playback-actions">
-              <button id="machine-line" type="button" disabled>
-                Follow machine
-              </button>
-              <button id="attach-line" type="button" disabled>
-                Follow this component
-              </button>
-              <button id="demo-line" type="button" disabled>
-                Separate demo
-              </button>
-              <button id="inc-demo" type="button" disabled>INC demo</button>
-              <button id="detach-line" type="button" disabled>Detach</button>
-            </div>
-          </details>
-          <button id="return-game" type="button" hidden>
-            Return to machine game
-          </button>
-        </section>
-        <section class="reviewed-strategy" aria-label="Black response strategy under white deviations">
-          <strong>Black response strategy under white deviations</strong>
-          <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
-          <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>
-          <label><input id="strategy-opponent" type="checkbox" /> Black replies automatically</label>
-          <button id="strategy-reply" type="button">Play one Black response</button>
-          <a class="component-review-link" href="./white-deviation-review.html" target="_blank" rel="noopener">Review White deviations ↗</a>
-          <p id="strategy-response-status" role="status"></p>
-          <p id="strategy-status" role="status">Uses approved local policies. Unsupported positions stop; green is not a whole-machine proof.</p>
-        </section>
-        <section class="reviewed-strategy" aria-label="White response strategy under black deviations">
-          <strong>White response strategy under black deviations</strong>
-          <label><input id="white-strategy-opponent" type="checkbox" /> White replies automatically</label>
-          <button id="white-strategy-reply" type="button">Play one White response</button>
-            <p id="white-strategy-status" role="status">After a Black deviation, follow White's captures and local release toward the first non-state queen move. Unresolved positions stop with an explanation.</p>
-          <a class="component-review-link" href="./black-deviation-review.html" target="_blank" rel="noopener">Black deviation review ↗</a>
-          <a class="component-review-link" href="./black-deviation-sandbox.html" target="_blank" rel="noopener">Play Black deviations by hand ↗</a>
-          <a class="component-review-link" href="./white-guardian-review.html" target="_blank" rel="noopener">Inspect White guardian roles ↗</a>
         </section>
         <div class="history-heading">
           <span>Move history</span><b id="move-count">0</b>
@@ -431,10 +400,11 @@
           class="main-line-status panel"
           role="status"
           aria-live="polite"
-          aria-label="Main-line status"
+          aria-label="Game evaluation and next move"
         >
-          <strong>No main line attached</strong
-          ><em id="main-line-message">Preparing main line…</em>
+          <strong>Preparing position</strong>
+          <em id="main-line-message">Loading the machine.</em>
+          <button id="next-move-message" type="button" disabled>Checking the next programmed move…</button>
         </div>
       </div>
       <div id="board-hint" class="board-hint">
@@ -564,7 +534,7 @@
       </div>
     </dialog>
     <div id="strategy-alert" class="strategy-alert" role="alert" hidden>
-      <strong id="strategy-alert-title">Black cannot reply — no programmed response</strong>
+      <strong id="strategy-alert-title">No programmed response</strong>
       <p id="strategy-alert-text"></p>
       <p id="strategy-alert-context"></p>
       <button id="strategy-alert-dismiss" type="button">Dismiss</button>

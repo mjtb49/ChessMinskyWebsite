@@ -12,12 +12,21 @@ import {playbackStatus} from "../dist/playback-status.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
 import {componentFrame,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
+import {ProgrammedPlay} from "../dist/programmed-play.js";
 import {canCopyPosition} from "../dist/position-export.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
 // surface; the chess rules and machine playback still run their production code.
 const app=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8")).replaceAll("\r\n","\n");
 function loadFunctions(scope,names) {
+  scope.lineRequest??=0;
+  scope.programmedPlay??=new ProgrammedPlay({getGame:()=>scope.game,getPlayback:()=>scope.componentPlayback,
+    blackFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})}),
+    whiteFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})})});
+  scope.refreshProgrammedAction??=async()=>{if(!scope.positionLoading&&!scope.lineUiBusy&&!scope.renderHold)return scope.programmedPlay.refresh();};
+  scope.pauseAutomatic??=()=>{scope.programmedPlay.setBoth(false);scope.programmedPlay.invalidate();scope.playbackControls?.pause();};
+  scope.disposeWhiteResponder??=()=>scope.programmedPlay.invalidate();
+  scope.showProgrammedStop??=()=>{};
   vm.createContext(scope);
   for(const name of names) {
     const start=app.search(new RegExp(`^(?:async )?function ${name}\\(`,"m"));
@@ -38,7 +47,6 @@ function board() {
     camera:{scale:20},PIECE_RENDER_SCALE:9,DETAIL_SCALE:1.6,componentPlayback:null,
     playbackControls:{pause:noop},screenToBoard:(x,y)=>[x,y],nearestVisibleGuide:()=>null,
     strategyUi:{inspect:()=>false,cancel:noop,afterUndo:noop,afterWhiteMove:async()=>{}},
-    whiteStrategyUi:{cancel:noop,afterUndo:noop,afterBlackMove:async()=>{}},
     colorOf:piece=>piece.at(-1),setStatus:(...message)=>messages.push(message),scheduleRender:noop,
     updatePlaybackUi:noop,updateGameUi:noop,updateMachineUi:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async move=>animations.push(move),refreshLegalMoves:async()=>{},messages,animations};
@@ -90,7 +98,7 @@ test("starting a position load cancels a pending manual move without releasing t
   let release,enter;const entered=new Promise(resolve=>{enter=resolve;});
   ui.store.firstOccupiedOnSegment=()=>{enter();return new Promise(resolve=>{release=resolve;});};
   const pending=ui.handleSquare(3,2,null);await entered;
-  ui.positionLoading=true;ui.lineRequest++;ui.renderHold=true;
+  ui.positionLoading=true;ui.lineRequest++;ui.renderHold=true;ui.programmedPlay.invalidate();
   release(null);await pending;
   assert.deepEqual(ui.game.snapshot(),before);assert.equal(ui.game.history.length,0);
   assert.equal(ui.animations.length,0);assert.equal(ui.renderHold,true);
@@ -159,7 +167,7 @@ async function machineUi(t,id) {
   const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
   const animations=[],messages=[];
   const ui=loadFunctions({componentPlayback:playback,game,positionLoading:false,lineUiBusy:false,lineNotice:"",renderHold:false,moveAnimation:null,
-    strategyUi:{afterUndo:noop},whiteStrategyUi:{afterUndo:noop},
+    strategyUi:{cancel:noop},
     whiteInputControls:{hidden:id!=="small-white-io"},whiteIterations:{value:"1"},lineChoiceControls:{hidden:true},
     lineInput:{value:"0"},inputSquareOffset:{value:"0"},updatePlaybackUi:noop,clearPieceSelection:noop,
     updateGameUi:message=>messages.push(message),scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},showMoveAnimation:async move=>animations.push(move)},["stepNextMove","stepPreviousMove"]);
@@ -204,14 +212,14 @@ test("wheel zoom stays still at both limits and preserves the cursor anchor when
 test("forward playback replaces undone status only when it actually plays a move",async t=>{
   const {ui,messages}=await machineUi(t,"small-inc");
   assert.equal((await ui.stepNextMove()).ok,true);
-  assert.equal(messages.at(-1),"Playback move done");
+  assert.equal(messages.at(-1),"Move played");
   await ui.stepPreviousMove();
   assert.equal(messages.at(-1),"Playback move undone");
   assert.equal((await ui.stepNextMove()).ok,true);
-  assert.equal(messages.at(-1),"Playback move done");
+  assert.equal(messages.at(-1),"Move played");
   ui.componentPlayback.next=async()=>({ok:false,message:"Stopped"});
   assert.equal((await ui.stepNextMove()).ok,false);
-  assert.equal(messages.at(-1),null);
+  assert.equal(messages.at(-1),undefined);
 });
 
 test("Undo follows the restored component, waits for its camera, and respects Follow camera",async t=>{
@@ -271,7 +279,7 @@ test("reversing a clock-pawn move retains its pawn camera tour and restored comp
   while(game.history.at(-1)?.piece!=="pawnsW")assert.equal((await playback.next()).ok,true);
   const move=game.history.at(-1),animations=[];
   const ui=loadFunctions({game,componentPlayback:playback,positionLoading:false,lineUiBusy:false,moveAnimation:null,
-    strategyUi:{afterUndo:noop},whiteStrategyUi:{afterUndo:noop},
+    strategyUi:{cancel:noop},
     renderHold:false,lineNotice:"",followedBlock:null,clearPieceSelection:noop,updateGameUi:noop,
     updatePlaybackUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async(...args)=>animations.push(args)},["stepPreviousMove"]);
@@ -395,16 +403,16 @@ test("refutation inspection consumes a board click without selecting or moving a
   assert.equal(inspections,1);assert.equal(ui.game.history.length,0);assert.deepEqual(ui.selected,[0,0]);
 });
 
-test("a manual White move notifies the optional opponent only after releasing the render hold",async()=>{
+test("a manual White move refreshes the unified response only after releasing the render hold",async()=>{
   const ui=board();let replies=0;
-  ui.strategyUi.afterWhiteMove=async()=>{assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"B");replies++;};
+  ui.refreshProgrammedAction=async()=>{assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"B");replies++;};
   await ui.handleCanvasClick(0,1);assert.equal(replies,1);
 });
 
-test("a manual Black move notifies the White strategy after animation and releases the render hold",async()=>{
+test("a manual Black move refreshes the unified White response after animation and releases the render hold",async()=>{
   const ui=board();let replies=0;
   ui.game.turn="B";ui.selected=[0,2];ui.selectedPiece="pawnsB";
-  ui.whiteStrategyUi.afterBlackMove=async()=>{
+  ui.refreshProgrammedAction=async()=>{
     assert.equal(ui.renderHold,false);assert.equal(ui.game.turn,"W");
     assert.equal(ui.animations.length,1);replies++;
   };

@@ -37,24 +37,17 @@ import {
   gameClipboardBlob,
 } from "./position-export.js";
 import {
-  ComponentPlayback,
-  componentLineBindings,
-  linesForComponents,
-} from "./component-lines.js";
-import {
   componentFrame,
   visibleMovePath,
   motionPoint,
   queenMoveTour,
   runQueenMoveTour,
 } from "./move-visuals.js";
-import { createGateDemo, createInstructionDemo } from "./component-demo.js";
 import {
-  instructionLines,
   blackInputReservedOffsets,
   blackInputBlockedOffsets,
 } from "./instruction-lines.js";
-import { MachinePlayback, clockPawnPosition, clockPawnTarget } from "./machine-line.js";
+import { MachinePlayback, clockPawnTarget } from "./machine-line.js";
 import {
   PlaybackClock,
   PlaybackControls,
@@ -63,9 +56,10 @@ import {
   playbackInputPrompt,
 } from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
-import { playbackStatus } from "./playback-status.js";
 import { setupMachineStrategyUI } from "./machine-strategy-ui.js";
-import { setupWhiteStrategyUI } from "./white-strategy-ui.js";
+import { WhiteStrategy } from "./white-strategy.js";
+import { MachineStrategy, ReviewedBlackOpponent } from "./machine-strategy.js";
+import { ProgrammedPlay, conciseProgrammedReason } from "./programmed-play.js";
 
 const canvas = document.querySelector("#board");
 const boardHint = document.getElementById("board-hint");
@@ -90,6 +84,7 @@ const deletePositionDialog = document.querySelector("#delete-position-dialog");
 const coordinateOutput = document.querySelector("#coordinates");
 const status = document.querySelector("#status");
 const mainLineStatus = document.querySelector("#main-line-status");
+const nextMoveMessage = document.getElementById("next-move-message");
 const turnLabel = document.querySelector("#turn-label");
 const turnDot = document.querySelector(".turn-dot");
 const fiftyMoveClock = document.querySelector("#fifty-move-clock");
@@ -118,19 +113,11 @@ const abstractRegisters = [
 ];
 const programPosition = document.querySelector("#program-position");
 const programList = document.querySelector("#program-list");
-const componentLineSelect = document.querySelector("#component-line");
-const attachLineButton = document.querySelector("#attach-line");
-const machineLineButton = document.querySelector("#machine-line");
-const demoLineButton = document.querySelector("#demo-line");
-const incDemoButton = document.querySelector("#inc-demo");
-const demoComponentSelect = document.querySelector("#demo-component");
 const animateMoves = document.querySelector("#animate-moves");
 const validatePlayback = document.querySelector("#validate-playback");
 const validationNote = document.querySelector("#validation-note");
 const previousLineButton = document.querySelector("#line-previous");
 const nextLineButton = document.querySelector("#line-next");
-const detachLineButton = document.querySelector("#detach-line");
-const returnGameButton = document.querySelector("#return-game");
 const lineFollow = document.querySelector("#line-follow");
 const lineChoiceControls = document.querySelector("#line-choice-controls");
 const lineChoice = document.querySelector("#line-choice");
@@ -194,34 +181,11 @@ let cameraFrame = null;
 let queuedCamera = null;
 let coordinateFrame = null;
 let queuedCoordinate = null;
-let componentCandidates = [];
 let componentPlayback = null;
 let followedBlock = null;
 let moveAnimation = null;
 let renderHold = false;
 
-for (const [value, label] of [
-  ["increment", "Full INC instruction"],
-  ["zero", "Full JZDEC · zero branch"],
-  ["nonzero", "Full JZDEC · decrement branch"],
-  ["readwhite", "Full WHITE input increment"],
-  ["readblack", "Full BLACK input (choose a value)"],
-  ["halt", "HALT · capture the king"],
-]) {
-  const option = document.createElement("option");
-  option.value = `instruction:${value}`;
-  option.textContent = label;
-  demoComponentSelect.append(option);
-}
-for (const binding of componentLineBindings) {
-  const option = document.createElement("option");
-  option.value = binding.id;
-  option.textContent = binding.source.startsWith("transitions/")
-    ? binding.label
-    : `${binding.label} · ${binding.line.title}`;
-  demoComponentSelect.append(option);
-}
-let resumeMachine = null;
 let lineUiBusy = false;
 let lineNotice = "";
 let noticeHistoryTail = null;
@@ -230,23 +194,11 @@ const playbackClock = new PlaybackClock(speedSelect.value);
 const playbackControls = new PlaybackControls({
   step: () => stepNextMove(),
   previous: () => stepPreviousMove(),
-  canAdvance: () =>
-    Boolean(
-      !positionLoading &&
-      componentPlayback &&
-      !componentPlayback.paused &&
-      !componentPlayback.complete &&
-      !componentPlayback.needsInput &&
-      !componentPlayback.needsWhiteInput &&
-      (componentPlayback.choices.length < 2 ||
-        componentPlayback.choices.every((move) => move.edge.equivalent) ||
-        componentPlayback.automaticWhiteChoice?.() ||
-        lineChoice.value),
-    ),
+  canAdvance: () => Boolean(!positionLoading && !game?.outcome && (playbackControls.stateJump || programmedPlay?.sideEnabled) && programmedPlay.current() && programmedPlay.action.ok),
   visit: () => componentPlayback?.visit ?? 0,
   clock: playbackClock,
   delay: () => playbackTiming(1).delay,
-  onChange: () => updatePlaybackUi(),
+  onChange: () => {updatePlaybackUi();queueMicrotask(()=>refreshProgrammedAction());},
 });
 
 function loadPieceImages() {
@@ -353,7 +305,7 @@ async function requestCamera(next) {
   if (!store || target.scale < DETAIL_SCALE) {
     store?.pinBounds();
     camera = { ...target };
-    refreshComponentChoices();
+    updatePlaybackUi();
     scheduleRender();
     return;
   }
@@ -368,7 +320,7 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
-    refreshComponentChoices();
+    updatePlaybackUi();
     scheduleRender();
     scheduleLegalRefresh();
     return;
@@ -383,7 +335,7 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
-    refreshComponentChoices();
+    updatePlaybackUi();
     setStatus("Local field ready", true);
     scheduleRender();
     scheduleLegalRefresh();
@@ -1654,7 +1606,6 @@ function render() {
   // labels remain on top so they stay readable.
   drawGuides(labels);
   strategyUi.frame(bounds,camera.scale,context,boardToScreen);
-  whiteStrategyUi.frame();
   const squareNumbers=drawConstructionSquares();
   drawConstructionNumbers(squareNumbers);
   drawLandmarkAttacks();
@@ -1848,48 +1799,6 @@ function drawMoveAnimation() {
   } else scheduleRender();
 }
 
-function refreshComponentChoices() {
-  if (!store) return;
-  const selectedKey = componentLineSelect.value;
-  const bounds = viewBounds(camera, 0.1);
-  const local = [
-    ...instructionLines(store.manifest, store.templates),
-    ...linesForComponents(store.loadedComponents(bounds), store.templates),
-  ].filter(
-    ({ origin, line }) =>
-      origin[0] + line.bounds.maxX >= bounds.minX &&
-      origin[0] + line.bounds.minX <= bounds.maxX &&
-      origin[1] + line.bounds.maxY >= bounds.minY &&
-      origin[1] + line.bounds.minY <= bounds.maxY,
-  );
-  if (componentPlayback) local.push(componentPlayback.instance);
-  componentCandidates = [
-    ...new Map(local.map((candidate) => [candidate.key, candidate])).values(),
-  ];
-  componentLineSelect.replaceChildren();
-  for (const candidate of componentCandidates) {
-    const option = document.createElement("option");
-    option.value = candidate.key;
-    const state = store.manifest.states.find(
-      (entry) =>
-        candidate.component[2] >= entry[2] &&
-        candidate.component[2] <= entry[3],
-    );
-    option.textContent = `${state ? `Z${state[1]} · ` : ""}${candidate.binding.label} · ${candidate.origin.join(", ")}`;
-    componentLineSelect.append(option);
-  }
-  if (!componentCandidates.length) {
-    const option = document.createElement("option");
-    option.textContent = "No recorded line in the local view";
-    option.value = "";
-    componentLineSelect.append(option);
-  } else if (resumeMachine && componentPlayback)
-    componentLineSelect.value = componentPlayback.instance.key;
-  else if (componentCandidates.some(({ key }) => key === selectedKey))
-    componentLineSelect.value = selectedKey;
-  updatePlaybackUi();
-}
-
 function updatePlaybackUi() {
   const historyTail = game?.history.at(-1) ?? null;
   if (historyTail !== noticeHistoryTail) {
@@ -2028,35 +1937,19 @@ function updatePlaybackUi() {
     componentPlayback?.needsInput || componentPlayback?.needsWhiteInput
       ? "Submit input →"
       : "Move →";
-  playButton.textContent = playbackControls.running ? "❚❚ Pause" : "▶ Play";
-  playButton.setAttribute("aria-pressed", String(playbackControls.running));
+  playButton.textContent = programmedPlay?.bothAutomatic ? "❚❚ Pause" : "▶ Play";
+  playButton.setAttribute("aria-pressed", String(Boolean(programmedPlay?.bothAutomatic)));
   playButton.disabled =
-    !playbackControls.running && (busy || !playbackControls.canAdvance());
-  componentLineSelect.disabled =
-    busy || Boolean(resumeMachine) || !componentCandidates.length;
-  demoComponentSelect.disabled = busy || Boolean(resumeMachine);
-  attachLineButton.disabled =
-    busy || Boolean(resumeMachine) || !componentLineSelect.value;
-  machineLineButton.disabled = busy || Boolean(resumeMachine) || !game;
-  demoLineButton.disabled = busy || Boolean(resumeMachine) || !templates.length;
-  incDemoButton.disabled =
-    busy || Boolean(resumeMachine) || !store || !templates.length;
+    !programmedPlay?.automaticEnabled && (busy || !game || Boolean(game.outcome));
   const navigationBusy = busy || playbackControls.running;
   previousLineButton.disabled =
     navigationBusy ||
     !componentPlayback ||
     game.history.length <= componentPlayback.baseLength ||
     Boolean(componentPlayback.paused && !componentPlayback.deviation);
-  nextLineButton.disabled =
-    navigationBusy ||
-    !componentPlayback ||
-    Boolean(componentPlayback.paused) ||
-    componentPlayback.complete ||
-    (componentPlayback.needsWhiteInput
-      ? componentPlayback.whiteIterations === null
-      : branching &&
-        !lineChoice.value &&
-        !componentPlayback.automaticWhiteChoice?.());
+  nextLineButton.disabled = navigationBusy || !game || Boolean(game.outcome) ||
+    (!componentPlayback?.needsInput && !componentPlayback?.needsWhiteInput &&
+      (!programmedPlay?.current() || !programmedPlay.action.ok));
   nextStateButton.disabled =
     navigationBusy ||
     !componentPlayback?.machine ||
@@ -2066,18 +1959,14 @@ function updatePlaybackUi() {
     componentPlayback.needsWhiteInput;
   previousStateButton.disabled =
     navigationBusy || !componentPlayback?.machine || !componentPlayback.steps;
-  detachLineButton.disabled = busy || !componentPlayback;
-  returnGameButton.hidden = !resumeMachine;
-  returnGameButton.disabled = busy;
-  machineSelect.disabled = busy || Boolean(resumeMachine) || !catalog.length;
+  machineSelect.disabled = busy || !catalog.length;
   createPositionButton.disabled =
-    busy || Boolean(resumeMachine) || !catalog.length;
+    busy || !catalog.length;
   const customPosition = customMachines.some(
     ({ id }) => id === store?.manifest.id,
   );
   duplicatePositionButton.disabled =
     busy ||
-    Boolean(resumeMachine) ||
     !store ||
     Boolean(store.manifest.tutorial);
   editPositionButton.hidden = !customPosition;
@@ -2088,16 +1977,27 @@ function updatePlaybackUi() {
     undoButton.disabled = busy || !game.history.length;
     resetButton.disabled = busy || !game.history.length;
   }
-  const narration = playbackStatus(componentPlayback, {
-    game,
-    demo: Boolean(resumeMachine),
-    prompt,
-    notice: lineNotice,
-    choice: lineChoice.value,
-  });
-  mainLineStatus.querySelector("strong").textContent = narration.title;
-  mainLineStatus.querySelector("em").textContent = narration.text;
-  mainLineStatus.dataset.kind = narration.kind;
+  const evaluation = programmedPlay?.evaluate() ?? {kind:"loading",title:"Preparing position",reason:"Loading the machine."};
+  const action = programmedPlay?.current() ? programmedPlay.action : null;
+  mainLineStatus.querySelector("strong").textContent = evaluation.title;
+  if (evaluation.kind === "mainline") {
+    // Authored explanations include why the move is forced. Keep the full
+    // description of the same position-scoped action used by Move and preview.
+    const description = action?.ok
+      ? `Next — ${game.turn === "W" ? "White" : "Black"}: ${action.reason ?? action.edge?.text ?? ""}`
+      : componentPlayback?.explanation ?? action?.reason ?? evaluation.reason;
+    const input = !action?.ok ? prompt?.message ?? prompt?.title ?? (action?.input ? action.reason : "") : "";
+    mainLineStatus.querySelector("em").textContent = [...new Set([description, input, lineNotice].filter(Boolean))].join(" ");
+  } else {
+    mainLineStatus.querySelector("em").textContent = conciseProgrammedReason(prompt?.message ?? prompt?.title ?? (lineNotice || evaluation.reason));
+  }
+  nextMoveMessage.textContent = action?.ok
+    ? `Next: ${game.turn==="W"?"White":"Black"} (${action.from.join(", ")}) → (${action.to.join(", ")})${action.captured ? " — capture" : ""}.`
+    : action?.input ? "Next: confirm the required input." : action?.deviatorTurn ? "Next: your manual move." : action?.terminal ? "No next move." : action ? "No programmed next move." : "Checking the next programmed move…";
+  nextMoveMessage.disabled = positionLoading || Boolean(game?.outcome) || !action?.ok || !Array.isArray(action.from);
+  nextMoveMessage.title = nextMoveMessage.disabled ? "" : "Center the camera on the piece that will move next";
+  mainLineStatus.dataset.kind = evaluation.kind;
+  for(const side of ["B","W"])automaticControls[side].checked=Boolean(programmedPlay?.automatic[side]);
   lineFollow.disabled =
     Boolean(componentPlayback?.paused) || Boolean(game?.outcome);
   if (!prompt) delete mainLineStatus.dataset.presented;
@@ -2105,6 +2005,8 @@ function updatePlaybackUi() {
     mainLineStatus.dataset.presented = prompt.field;
     document.getElementById(prompt.field)?.scrollIntoView({ block: "nearest" });
   }
+  if(!busy && game && !programmedPlay.current() && !programmedPlay.pending)
+    queueMicrotask(()=>refreshProgrammedAction());
 }
 
 async function focusComponentLine(force = false, edge = null) {
@@ -2127,10 +2029,10 @@ async function focusComponentLine(force = false, edge = null) {
 }
 
 function drawComponentPlayback(boardLabels) {
-  if (!componentPlayback || componentPlayback.paused || game?.outcome) return;
-  const instance = componentPlayback.instance;
+  if (game?.outcome) return;
+  const instance = componentPlayback?.instance;
   context.save();
-  if (instance.line.passThrough) {
+  if (instance && !componentPlayback.paused && instance.line.passThrough) {
     const route = instance.line.passThrough;
     const world = (point) =>
       point.map((value, axis) => value + instance.origin[axis]);
@@ -2150,19 +2052,8 @@ function drawComponentPlayback(boardLabels) {
       context.setLineDash([]);
     }
   }
-  if (
-    !moveAnimation &&
-    !componentPlayback.paused &&
-    !componentPlayback.complete &&
-    componentPlayback.choices.length
-  ) {
-    const choices = componentPlayback.choices;
-    const move =
-      choices.find(
-        (move) =>
-          move.edge.id ===
-          (componentPlayback.automaticWhiteChoice?.() ?? lineChoice.value),
-      ) ?? choices[0];
+  if (!moveAnimation && programmedPlay?.current() && programmedPlay.action.ok) {
+    const move = programmedPlay.action;
     const from = boardToScreen(move.from[0] + 0.5, move.from[1] + 0.5);
     const to = boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5);
     context.strokeStyle = "#f3c95c";
@@ -2182,7 +2073,7 @@ function drawComponentPlayback(boardLabels) {
     );
     context.stroke();
   }
-  if (camera.scale >= PIECE_RENDER_SCALE) {
+  if (instance && !componentPlayback.paused && camera.scale >= PIECE_RENDER_SCALE) {
     context.textAlign = "left";
     context.textBaseline = "bottom";
     context.font = "700 13px system-ui, sans-serif";
@@ -2387,6 +2278,7 @@ function updateGameUi(message = null) {
   moveList.scrollTop = moveList.scrollHeight;
   updateMachineUi();
   updatePlaybackUi();
+  queueMicrotask(()=>refreshProgrammedAction());
   if (message) setStatus(message, true);
 }
 
@@ -2479,6 +2371,7 @@ function deselectPiece() {
 
 async function handleCanvasClick(px, py) {
   if (positionLoading || !game) return;
+  programmedPlay.setAutomatic(game.turn,false);
   playbackControls.pause();
   if (lineUiBusy || moveAnimation || renderHold) return;
   const request = ++boardClickRequest;
@@ -2545,18 +2438,14 @@ async function handleSquare(x, y, piece) {
   const from = [...selected];
   const request = lineRequest;
   const current = () => game === activeGame && request === lineRequest && !positionLoading;
-  strategyUi.cancel({reply:true});
-  whiteStrategyUi.cancel();
+  strategyUi.cancel();
   deselectPiece();
   renderHold = true;
   updatePlaybackUi();
-  let playedWhite=false,playedBlack=false;
   try {
-    const result = await activeGame.move(from, [x, y], {isCurrent: current});
+    const result = await programmedPlay.move(from, [x, y]);
     if (!current()) return;
     if (result.ok) {
-      playedWhite=activeGame.history.at(-1)?.piece?.endsWith("W");
-      playedBlack=activeGame.history.at(-1)?.piece?.endsWith("B");
       refreshLandmarkAttackRays().catch((error) =>
         console.error("Could not refresh landmark attacks", error),
       );
@@ -2584,8 +2473,7 @@ async function handleSquare(x, y, piece) {
       updatePlaybackUi();
     }
   }
-  if (playedWhite && current() && game.turn==="B") await strategyUi.afterWhiteMove();
-  if (playedBlack && current() && game.turn==="W") await whiteStrategyUi.afterBlackMove();
+  if(current()) await refreshProgrammedAction();
 }
 
 function updateCopyButtons() {
@@ -2598,19 +2486,6 @@ function updateCopyButtons() {
 
 function updatePositionControls() {
   const manifest = store.manifest;
-  let demoOption = machineSelect.querySelector(
-    'option[value="component-demo"]',
-  );
-  if (manifest.tutorial && !demoOption) {
-    demoOption = document.createElement("option");
-    demoOption.value = "component-demo";
-    machineSelect.append(demoOption);
-  } else if (!manifest.tutorial) demoOption?.remove();
-  if (manifest.tutorial)
-    demoOption.textContent = positionOptionLabel(
-      manifest.label,
-      manifest.fiftyMoveRule,
-    );
   machineSelect.value = manifest.id;
   machinePanel.hidden =
     Boolean(manifest.tutorial) && manifest.tutorialKind !== "increment";
@@ -2635,7 +2510,8 @@ async function loadPosition(id, builtPosition = null) {
   const controller = new AbortController();
   positionLoadController = controller;
   positionLoading = true;
-  playbackControls.pause();
+  pauseAutomatic();
+  disposeWhiteResponder(store);
   updatePlaybackUi();
   try {
     let nextStore;
@@ -2672,15 +2548,13 @@ async function loadPosition(id, builtPosition = null) {
       );
     }
     if (controller.signal.aborted) return;
-    playbackControls.pause();
+    pauseAutomatic();
     renderHold = false;
     finishMoveAnimation();
     followedBlock = null;
     const request = ++lineRequest;
     viewRequest += 1;
     componentPlayback = null;
-    resumeMachine = null;
-    componentCandidates = [];
     lineNotice = "";
     copyControls.hidden = true;
     copyStatus.textContent = "";
@@ -2727,6 +2601,8 @@ async function loadPosition(id, builtPosition = null) {
     if (positionLoadController === controller) {
       positionLoading = false;
       positionLoadController = null;
+      programmedPlay.invalidate();
+      refreshProgrammedAction();
       updatePlaybackUi();
       if (store) machineSelect.value = store.manifest.id;
     }
@@ -2861,12 +2737,12 @@ function jumpToClockPawn() {
   });
   setStatus(`50-move prevention pawn${target.captured ? " capture square" : ""} located`, true);
 }
-undoButton.onclick = () => playbackControls.run(undoMove);
+undoButton.onclick = () => {pauseAutomatic();return playbackControls.run(undoMove);};
 async function undoMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !game) return;
   if (!game.undo()) return;
-  strategyUi.afterUndo();
-  whiteStrategyUi.afterUndo();
+  strategyUi.cancel();
+  programmedPlay.invalidate();
   lineUiBusy = true;
   try {
     clearPieceSelection();
@@ -2886,11 +2762,10 @@ async function undoMove() {
   }
 }
 resetButton.onclick = async () => {
-  playbackControls.pause();
+  pauseAutomatic();
   if (lineUiBusy || moveAnimation) return;
   finishMoveAnimation();
   followedBlock = null;
-  const previousPlayback = componentPlayback;
   componentPlayback = null;
   lineNotice = "";
   game.reset();
@@ -2898,35 +2773,14 @@ resetButton.onclick = async () => {
   clearPieceSelection();
   updateGameUi("Position reset");
   scheduleRender();
-  if (!resumeMachine) await followMachineLine();
-  else if (previousPlayback) {
-    lineUiBusy = true;
-    updatePlaybackUi();
-    try {
-      componentPlayback = await ComponentPlayback.attach(
-        game,
-        previousPlayback.instance,
-        previousPlayback.initialActors,
-        { validateMoves: validatePlayback.checked },
-      );
-      updatePlaybackUi();
-      await focusComponentLine(true);
-      scheduleRender();
-    } catch (error) {
-      lineNotice = error.message;
-    } finally {
-      lineUiBusy = false;
-      updatePlaybackUi();
-    }
-  }
+  await followMachineLine();
   refreshLandmarkAttackRays().catch((error) =>
     console.error("Could not refresh landmark attacks", error),
   );
 };
-componentLineSelect.onchange = () => updatePlaybackUi();
 async function followMachineLine() {
   playbackControls.pause();
-  if (lineUiBusy || resumeMachine) return;
+  if (lineUiBusy) return;
   const sourceGame = game;
   const request = ++lineRequest;
   lineUiBusy = true;
@@ -2955,223 +2809,61 @@ async function followMachineLine() {
     }
   }
 }
-machineLineButton.onclick = followMachineLine;
-attachLineButton.onclick = async () => {
-  const candidate = componentCandidates.find(
-    ({ key }) => key === componentLineSelect.value,
-  );
-  if (!candidate || lineUiBusy) return;
-  const sourceGame = game;
-  const request = ++lineRequest;
-  lineUiBusy = true;
-  lineNotice = "Checking this line's entry conditions…";
-  updatePlaybackUi();
-  try {
-    if (!sourceGame.store.manifest.tutorial)
-      await MachinePlayback.attach(sourceGame, {
-        validateMoves: validatePlayback.checked,
-      });
-    const snapshot = machineSnapshot(store.manifest, game.history);
-    const playback = await ComponentPlayback.attach(
-      sourceGame,
-      candidate,
-      {
-        stateQueen: snapshot.positions[0],
-        registerQueen: snapshot.positions[candidate.line.registerIndex + 1],
-        clockPawn: clockPawnPosition(store.manifest, game.history),
-      },
-      { validateMoves: validatePlayback.checked },
-    );
-    if (request !== lineRequest || game !== sourceGame) return;
-    componentPlayback = playback;
-    followedBlock = null;
-    lineNotice = "";
-    clearPieceSelection();
-    updateMachineUi();
-    await focusComponentLine(true);
-    scheduleRender();
-  } catch (error) {
-    if (request === lineRequest && game === sourceGame)
-      lineNotice = error.message;
-  } finally {
-    if (request === lineRequest && game === sourceGame) {
-      lineUiBusy = false;
-      updatePlaybackUi();
-    }
-  }
-};
-async function openComponentDemo(forceIncrement = false) {
-  playbackControls.pause();
-  if (lineUiBusy || resumeMachine) return;
-  const candidate = componentCandidates.find(
-    ({ key }) => key === componentLineSelect.value,
-  );
-  const demoBinding = componentLineBindings.find(
-    ({ id }) => id === demoComponentSelect.value,
-  );
-  const requested = forceIncrement
-    ? "increment"
-    : demoComponentSelect.value.startsWith("instruction:")
-      ? demoComponentSelect.value.slice(12)
-      : null;
-  const request = ++lineRequest;
-  lineUiBusy = true;
-  lineNotice = "Opening a separate demonstration…";
-  updatePlaybackUi();
-  try {
-    const kind =
-      requested ??
-      (!demoBinding &&
-      ["increment", "instruction"].includes(candidate?.line.entry)
-        ? candidate.state[6][0]
-        : null);
-    const wanted = ["zero", "nonzero"].includes(kind)
-      ? "jump if zero & decrement"
-      : kind;
-    let source = store;
-    if (
-      wanted &&
-      !instructionLines(source.manifest, source.templates).some(
-        (instance) => instance.state[6][0] === wanted,
-      )
-    ) {
-      const examples = {
-        increment: "small-inc",
-        "jump if zero & decrement": "small-dec",
-        readwhite: "small-white-io",
-        readblack: "small-black-io",
-        halt: "four-state-machine",
-      };
-      const base = `./data/positions/${examples[wanted]}`;
-      const response = await fetch(`${base}/manifest.json`);
-      if (!response.ok)
-        throw new Error("Could not load the example instruction position.");
-      source = new PositionStore(await response.json(), templates, base);
-    }
-    const active =
-      source === store
-        ? machineSnapshot(source.manifest, game.history).stateIndex
-        : source.manifest.startState;
-    const candidates = wanted
-      ? instructionLines(source.manifest, source.templates).filter(
-          (instance) => instance.state[6][0] === wanted,
-        )
-      : [];
-    const selected =
-      candidates.find(
-        (instance) => instance.state[0] === candidate?.state?.[0],
-      ) ??
-      candidates.find((instance) => instance.state[0] === active) ??
-      candidates[0];
-    const values = machineSnapshot(source.manifest).registers;
-    if (selected && ["zero", "nonzero"].includes(kind))
-      values[selected.line.registerIndex] =
-        kind === "zero" ? 0 : Math.max(1, values[selected.line.registerIndex]);
-    const demo = wanted
-      ? await createInstructionDemo(
-          source,
-          selected.state[0],
-          values,
-          candidates,
-        )
-      : await createGateDemo(templates, demoBinding ?? candidate?.binding);
-    if (request !== lineRequest) return;
-    resumeMachine = {
-      store,
-      game,
-      playback: componentPlayback,
-      camera: { ...desiredCamera },
-    };
-    viewRequest += 1;
-    finishMoveAnimation();
-    followedBlock = null;
-    store = demo.store;
-    game = demo.game;
-    componentPlayback = demo.playback;
-    selectedGuide = null;
-    clearPieceSelection();
-    landmarkAttackRays = [];
-    landmarkAttackRequest += 1;
-    lineNotice = "";
-    updatePositionControls();
-    updateGameUi("Separate component demonstration opened");
-    await focusComponentLine(true);
-    refreshComponentChoices();
-    scheduleRender();
-    refreshLandmarkAttackRays().catch(console.error);
-  } catch (error) {
-    lineNotice = error.message;
-  } finally {
-    lineUiBusy = false;
-    updatePlaybackUi();
-  }
-}
-demoLineButton.onclick = () => openComponentDemo();
-incDemoButton.onclick = () => openComponentDemo(true);
 async function stepNextMove() {
-  if (positionLoading || !componentPlayback || lineUiBusy) return;
-  const playback = componentPlayback;
-  const jumping = playbackControls.stateJump;
-  lineUiBusy = true;
-  lineNotice = "";
-  if (!jumping) updatePlaybackUi();
+  if(positionLoading || !game || lineUiBusy)return {ok:false};
+  const activeGame=game,request=lineRequest,current=()=>game===activeGame&&lineRequest===request&&!positionLoading;
+  const playback=componentPlayback;
+  lineUiBusy=true;lineNotice="";
   try {
-    if (!whiteInputControls.hidden && playback.whiteIterations === null)
-      throw new Error("WHITE iterations must be a positive exact integer.");
-    if (playback.needsWhiteInput) {
-      const confirmation = playback.confirmWhiteInput(whiteIterations.value);
-      if (!confirmation.ok) throw new Error(confirmation.message);
-      if (!confirmation.advance) return confirmation;
+    if(playback?.needsWhiteInput){
+      const confirmation=playback.confirmWhiteInput(whiteIterations.value);
+      programmedPlay.invalidate();
+      if(!confirmation.ok||!confirmation.advance)return confirmation;
     }
-    renderHold = true;
-    const result = await playback.next(
-      lineChoiceControls.hidden ? null : lineChoice.value || null,
-      playback.needsInput
-        ? {
-            value: lineInput.value.trim(),
-            squareOffset: inputSquareOffset.value,
-          }
-        : null,
-    );
-    if (!result.ok) lineNotice = result.message;
-    if (!jumping) {
-      clearPieceSelection();
-      updateGameUi(result.ok ? "Playback move done" : null);
-      scheduleRender();
-    }
-    if (result.ok && !playbackControls.stateJump)
-      await showMoveAnimation(result.move, true);
-    if (!playbackControls.stateJump)
-      refreshLandmarkAttackRays().catch(console.error);
+    let result;
+    if(playback?.needsInput&&!playback.paused){
+      result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value});
+      programmedPlay.invalidate();
+    } else result=await programmedPlay.move();
+    if(!current())return {ok:false,cancelled:true,message:"The position changed."};
+    if(!result?.ok){lineNotice=result?.message??"No move is available.";showProgrammedStop(result);updateGameUi();return result;}
+    clearPieceSelection();
+    if(componentPlayback?.machine)await componentPlayback.prepare();
+    updateGameUi("Move played");scheduleRender();
+    if(!playbackControls.stateJump)await showMoveAnimation(result.move??game.history.at(-1),true);
+    refreshLandmarkAttackRays().catch(console.error);
     return result;
-  } catch (error) {
-    lineNotice = error.message;
-    return { ok: false, message: error.message };
   } finally {
-    lineUiBusy = false;
-    if (!jumping) {
-      renderHold = false;
-      updatePlaybackUi();
-      scheduleRender();
+    if(current()) {
+      lineUiBusy=false;renderHold=false;
+      await refreshProgrammedAction();updatePlaybackUi();scheduleRender();
     }
   }
 }
 nextLineButton.onclick = () => playbackControls.next();
 confirmInputButton.onclick = () => playbackControls.next();
 lineInput.oninput = () => {
+  programmedPlay.invalidate();
+  refreshProgrammedAction();
   lineNotice = "";
   updatePlaybackUi();
 };
 inputSquareOffset.onchange = () => {
+  programmedPlay.invalidate();
+  refreshProgrammedAction();
   lineNotice = "";
   updatePlaybackUi();
 };
 lineChoice.onchange = () => {
+  programmedPlay.invalidate();
+  refreshProgrammedAction();
   lineNotice = "";
   updatePlaybackUi();
   scheduleRender();
 };
 whiteIterations.oninput = () => {
+  programmedPlay.invalidate();
+  refreshProgrammedAction();
   lineNotice = "";
   updatePlaybackUi();
 };
@@ -3184,14 +2876,16 @@ confirmWhiteButton.onclick = () => {
     return;
   return playbackControls.next();
 };
-playButton.onclick = () =>
-  playbackControls.running ? playbackControls.pause() : playbackControls.play();
+playButton.onclick = () => {
+  if(programmedPlay.bothAutomatic){pauseAutomatic();}
+  else {programmedPlay.setBoth(true);refreshProgrammedAction();}
+};
 speedSelect.onchange = () => {
   playbackClock.setSpeed(speedSelect.value);
   scheduleRender();
 };
 validatePlayback.onchange = () => {
-  playbackControls.pause();
+  pauseAutomatic();
   lineNotice = "";
   updatePlaybackUi();
 };
@@ -3213,8 +2907,8 @@ nextStateButton.onclick = async () => {
     scheduleRender();
   }
 };
-previousStateButton.onclick = () =>
-  playbackControls.run(async () => {
+previousStateButton.onclick = () => {
+  pauseAutomatic();return playbackControls.run(async () => {
     if (!componentPlayback?.machine || lineUiBusy) return;
     const target =
       componentPlayback.stateBoundaries
@@ -3224,8 +2918,8 @@ previousStateButton.onclick = () =>
     try {
       while (game.history.length > target)
         if (!componentPlayback.previous()) break;
-      strategyUi.afterUndo();
-      whiteStrategyUi.afterUndo();
+      strategyUi.cancel();
+      programmedPlay.invalidate();
       clearPieceSelection();
       updateGameUi("Returned to state entry");
     } finally {
@@ -3236,6 +2930,7 @@ previousStateButton.onclick = () =>
     scheduleRender();
     refreshLandmarkAttackRays().catch(console.error);
   });
+};
 async function stepPreviousMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !componentPlayback)
     return;
@@ -3246,8 +2941,8 @@ async function stepPreviousMove() {
     renderHold = false;
     return;
   }
-  strategyUi.afterUndo();
-  whiteStrategyUi.afterUndo();
+  strategyUi.cancel();
+  programmedPlay.invalidate();
   const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
   followedBlock = null;
   lineUiBusy = true;
@@ -3271,41 +2966,7 @@ async function stepPreviousMove() {
     scheduleRender();
   }
 }
-previousLineButton.onclick = () => playbackControls.back();
-detachLineButton.onclick = () => {
-  playbackControls.pause();
-  if (lineUiBusy) return;
-  lineRequest += 1;
-  componentPlayback = null;
-  followedBlock = null;
-  lineNotice = "";
-  updateGameUi();
-  scheduleRender();
-};
-returnGameButton.onclick = () => {
-  playbackControls.pause();
-  if (lineUiBusy || !resumeMachine) return;
-  lineRequest += 1;
-  const saved = resumeMachine;
-  resumeMachine = null;
-  viewRequest += 1;
-  finishMoveAnimation();
-  followedBlock = null;
-  store = saved.store;
-  game = saved.game;
-  componentPlayback = saved.playback;
-  lineNotice = "";
-  selectedGuide = null;
-  clearPieceSelection();
-  landmarkAttackRays = [];
-  landmarkAttackRequest += 1;
-  updatePositionControls();
-  updateGameUi("Returned to your unchanged machine game");
-  queueCamera(saved.camera);
-  refreshComponentChoices();
-  scheduleRender();
-  refreshLandmarkAttackRays().catch(console.error);
-};
+previousLineButton.onclick = () => {pauseAutomatic();return playbackControls.back();};
 async function copyToClipboard(includeGame = false) {
   if (
     !store ||
@@ -3412,7 +3073,7 @@ lineFollow.onchange = () => {
     focusComponentLine(true).catch(console.error);
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) playbackControls.pause();
+  if (document.hidden) pauseAutomatic();
   if (document.hidden) finishMoveAnimation();
   if (!document.hidden) requestAnimationFrame(render);
 });
@@ -3423,7 +3084,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const action = keyboardPlaybackAction(event);
-  if (!action || !componentPlayback) return;
+  if (!action || !game) return;
   event.preventDefault();
   if (action === "toggle") playButton.click();
   else if (action === "next") nextLineButton.click();
@@ -3583,46 +3244,64 @@ async function start() {
     setStatus(`Saved positions unavailable: ${storageError.message}`);
 }
 
-async function playStrategyResponse(activeGame,opponent,proposal,{isCurrent=()=>true}={}) {
-    if(game!==activeGame || positionLoading || lineUiBusy || moveAnimation || renderHold) return {ok:false,cancelled:true,message:"Position is busy or changed."};
-    const request=lineRequest;
-    const sourceCurrent=()=>game===activeGame && request===lineRequest && !positionLoading;
-    const current=()=>sourceCurrent() && isCurrent();
-    lineUiBusy=true;clearPieceSelection();updatePlaybackUi();
-    try {
-      if(!current())return {ok:false,cancelled:true,message:"Reply cancelled."};
-      const result=await opponent.play(activeGame,proposal,{isCurrent:current});
-      if(!sourceCurrent())return {ok:false,cancelled:true,message:"Position changed."};
-      if(result.ok) {
-        if(componentPlayback?.machine)await componentPlayback.prepare();
-        else componentPlayback?.sync();
-        if(!sourceCurrent())return {ok:false,cancelled:true,message:"Position changed."};
-        updateGameUi(result.message);scheduleRender();
-        refreshLandmarkAttackRays().catch(console.error);
-        await showMoveAnimation(activeGame.history.at(-1),true);
-      }
-      return result;
-    } finally {
-      if(request===lineRequest && game===activeGame) {
-        lineUiBusy=false;updatePlaybackUi();scheduleRender();
-      }
+const automaticControls={B:document.getElementById("black-plays-automatically"),W:document.getElementById("white-plays-automatically")};
+const blackOpponents=new WeakMap(),whiteOpponents=new WeakMap();
+let approvalsPromise=null,automaticStopKey=null;
+const programmedPlay=new ProgrammedPlay({
+  getGame:()=>game,getPlayback:()=>componentPlayback,getChoice:()=>lineChoice.value,
+  getInput:()=>({value:lineInput.value.trim(),squareOffset:inputSquareOffset.value}),
+  getPrompt:()=>playbackInputPrompt(componentPlayback,{choice:lineChoice.value,whiteIterationsVisible:!whiteInputControls.hidden}),
+  blackFor:async activeGame=>{
+    if(!blackOpponents.has(activeGame.store)){
+      approvalsPromise??=fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved responses.");return r.text();});
+      blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,await approvalsPromise)));
     }
-}
-
-const strategyUi=setupMachineStrategyUI({
-  getGame:()=>game,getPlayback:()=>componentPlayback,
-  isBusy:()=>positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || whiteStrategyUi.busy || Boolean(document.querySelector("dialog[open]")),
-  isPlaying:()=>playbackControls.running || playbackControls.busy,
-  render:scheduleRender,pause:()=>playbackControls.pause(),pieceImages:()=>pieceImages,
-  playResponse:playStrategyResponse,
+    return blackOpponents.get(activeGame.store);
+  },
+  whiteFor:activeGame=>{if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store));return whiteOpponents.get(activeGame.store);},
+  onChange:()=>{updatePlaybackUi();scheduleRender();},
 });
-
-const whiteStrategyUi=setupWhiteStrategyUI({
-  getGame:()=>game,getPlayback:()=>componentPlayback,
-  isBusy:()=>positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || strategyUi.busy || Boolean(document.querySelector("dialog[open]")),
-  isPlaying:()=>playbackControls.running || playbackControls.busy,
-  render:scheduleRender,pause:()=>playbackControls.pause(),
-  playResponse:playStrategyResponse,
+function pauseAutomatic(){programmedPlay.setBoth(false);programmedPlay.invalidate();playbackControls.pause();}
+function disposeWhiteResponder(previousStore) {
+  // Invalidate the position-scoped promise before disposing its release worker.
+  // A failed load may return to this store; a later check creates a fresh worker.
+  programmedPlay.invalidate();
+  const strategy=previousStore&&whiteOpponents.get(previousStore);
+  strategy?.cancel?.();strategy?.dispose?.();
+  if(previousStore)whiteOpponents.delete(previousStore);
+}
+function showProgrammedStop(action) {
+  if(!action||action.ok||action.cancelled||action.input||action.terminal||action.deviatorTurn||action.manual)return;
+  const side=game.turn==="W"?"White":"Black";
+  document.getElementById("strategy-alert-title").textContent=`No programmed ${side} response`;
+  document.getElementById("strategy-alert-text").textContent=action.reason??action.message??"No supported response is available.";
+  document.getElementById("strategy-alert-context").textContent=`History step ${game.history.length}. Continue manually or Undo.`;
+  document.getElementById("strategy-alert").hidden=false;
+}
+document.getElementById("strategy-alert-dismiss").onclick=()=>{document.getElementById("strategy-alert").hidden=true;};
+nextMoveMessage.onclick=()=>{
+  const action=programmedPlay.current()?programmedPlay.action:null;
+  if(positionLoading||game?.outcome||!action?.ok||!Array.isArray(action.from))return;
+  queueCamera({x:action.from[0]+0.5,y:action.from[1]+0.5,scale:Math.max(32,desiredCamera.scale)});
+};
+async function refreshProgrammedAction() {
+  if(!game||positionLoading||lineUiBusy||renderHold)return;
+  const action=await programmedPlay.refresh();
+  if(!programmedPlay.current(action))return;
+  updatePlaybackUi();scheduleRender();
+  if(!programmedPlay.sideEnabled||playbackControls.busy||playbackControls.running||moveAnimation)return;
+  if(action.ok)playbackControls.play();
+  else if(automaticStopKey!==action){automaticStopKey=action;showProgrammedStop(action);}
+}
+for(const side of ["B","W"])automaticControls[side].onchange=()=>{
+  const checked=automaticControls[side].checked;
+  playbackControls.pause();programmedPlay.setAutomatic(side,checked);refreshProgrammedAction();
+};
+const strategyUi=setupMachineStrategyUI({
+  getGame:()=>game,
+  isBusy:()=>positionLoading||lineUiBusy||Boolean(moveAnimation)||renderHold||Boolean(document.querySelector("dialog[open]")),
+  isPlaying:()=>playbackControls.running||playbackControls.busy,
+  render:scheduleRender,pause:()=>{playbackControls.pause();programmedPlay.setBoth(false);},pieceImages:()=>pieceImages,
 });
 
 start().catch((error) => {

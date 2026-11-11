@@ -31,6 +31,27 @@ test("ordinary components have exactly three total register queens, including a 
   }
 });
 
+test("human Black pass keeps supplied queen and stationary-pawn identities and is fully reversible",()=>{
+  const primary={source:"transitions/crossing.txt",width:44,height:44,pieces:[[20,22,"pawnsW"],[19,21,"pawnsW"],[20,25,"queensB"]]};
+  const game=new BlackDeviationSession({template:primary,queenBudget:1}),before=new Map(game.board),queen=game.queenPosition("Q1");
+  const result=game.pass();assert.equal(result.ok,true);assert.equal(result.turn.black.pass,true);assert.equal(result.turn.black.from,undefined);
+  assert.deepEqual(game.queenPosition("Q1"),queen);assert.deepEqual([...game.stationaryPawns],["20,22"]);assert.deepEqual(game.board,before);
+  assert.equal(game.history[0].pass,true);game.undo();assert.deepEqual(game.board,before);assert.equal(game.history.length,0);
+  game.redo();assert.equal(game.history[0].pass,true);assert.deepEqual(game.queenPosition("Q1"),queen);
+});
+
+test("human Black pass still triggers mandatory BLACK-input pawn captures",()=>{
+  for(const to of [[35,78],[35,79]]){
+    const primary={source:"state_blocks/black_input_gate.txt",width:45,height:118,pieces:[[...to,"pawnsB"],[36,to[1]-1,"pawnsW"]]};
+    // A small conditional fixture isolates dispatch from the real component's
+    // separate blue-arrival identity obligation.
+    const regions={entryRays:[],runs:{interior:[],corridors:[],transit:[],uncertain:[]}};
+    const game=new BlackDeviationSession({template:primary,queenBudget:0,regions}),before=new Map(game.board);
+    const result=game.pass();assert.equal(result.ok,true);assert.deepEqual(result.turn.white.to,to);assert.equal(result.turn.white.captured,"pawnsB");
+    game.undo();assert.deepEqual(game.board,before);game.redo();assert.equal(game.board.get(to.join()),"pawnsW");
+  }
+});
+
 test("transition-area components have no exterior register queens",()=>{
   const game=new BlackDeviationSession({template:template([[1,2,"pawnsB"]],"transitions/test_gate.txt")});
   assert.equal(game.queens.length,0);assert.equal([...game.board.values()].includes("queensB"),false);

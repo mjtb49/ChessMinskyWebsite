@@ -20,6 +20,11 @@ structures. Header hashes and archive paths are directly readable. A fresh
 checkout can display totals, regions, explanations and representative moves
 without the ignored full records.
 
+The saved policy-9 publications predate policy 10's absolute terminal king-capture
+priority. They retain their exact counts and recorded policy; current GUI capture
+diagnostics use policy 10 and do not refresh those searches. The implementation
+checks and remaining evidence limits are recorded in [validation](validation.md).
+
 | Publication | Meaning |
 | --- | --- |
 | [Standard local audit](../dist/data/black-deviation-audit.json) | Local Black actors and abstract passes, with register queens absent. |

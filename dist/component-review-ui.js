@@ -11,6 +11,7 @@ import { legacyGateFingerprint, gateAnnotationDefaults } from "./legacy-gate-rev
 import { throughRouteBindings, createThroughRouteCatalogue } from "./through-route-review.js";
 import { configurationKey, reviewFingerprint } from "./review-configurations.js";
 import { pawnChainOptions, captureReviewOptions, supportsPawnChainReview } from "./pawn-chain-ports.js";
+import {reviewOptionLabel} from "./review-labels.js";
 import { analyzePawnChain } from "./pawn-chain-review.js";
 import { reviewEntries, reviewPolicySignature, nextUnreviewed, reviewInventory } from "./review-navigation.js";
 import { REVIEW_CAMPAIGN, REVIEW_CAMPAIGN_LABEL } from "./review-campaign.js";
@@ -76,7 +77,7 @@ async function shareComponentPawnMarks(change=null) {
 function populateReviewCases() {
   const configurations=catalogue.configurations;
   const grouped=configurations && !$("strategy-probes").checked;
-  const entries=grouped ? configurations.map((c,i)=>({id:c.representative,title:c.label ?? `Bishop configuration ${i+1} · ${c.probes.length} optional probes`})) : catalogue.cases;
+  const entries=grouped ? configurations.map((c,i)=>({id:c.representative,title:c.label ?? reviewOptionLabel(`Bishop configuration ${i+1}`,`${c.probes.length} optional probes`)})) : catalogue.cases;
   $("review-case").replaceChildren(...entries.map(item=>new Option(item.title,item.id)));
   if(entries.some(i=>i.id===session?.item.id)) $("review-case").value=session.item.id;
 }
@@ -85,7 +86,8 @@ async function phaseSignature(item) {
 }
 function populateComponentMenu() {
   const current=$("strategy-component").value;
-  const entries=$("strategy-probes").checked ? [...navigationEntries.filter(e=>!e.through),...throughRouteBindings.map(b=>({id:`through:${b.id}`,label:b.label}))] : navigationEntries;
+  const entries=$("strategy-probes").checked ? [...navigationEntries.filter(e=>!e.through),...throughRouteBindings.map(b=>({id:`through:${b.id}`,
+    label:b.repeat?reviewOptionLabel(b.label.replace(" · 33 quanta",""),"33 quanta"):b.label}))] : navigationEntries;
   $("strategy-component").replaceChildren(...entries.map(e=>new Option(e.label,e.id)));
   const selected=entries.find(e=>e.id===current) ?? entries.find(e=>e.approaches?.some(b=>`through:${b.id}`===current));
   if (selected) $("strategy-component").value=selected.id;
@@ -192,7 +194,7 @@ $("capture-tool").onchange=closePreview;
 
 function authorProjects() {
   const value = $("author-project").value;
-  $("author-project").replaceChildren(...captureReview.authors.map(t => new Option(`(${t.target}) captured from (${t.capturer}) · ${t.nodes.length-1} moves`,t.id)));
+  $("author-project").replaceChildren(...captureReview.authors.map(t => new Option(reviewOptionLabel(`(${t.target}) captured from (${t.capturer})`,`${t.nodes.length-1} moves`),t.id)));
   if (captureReview.authors.some(t => t.id === value)) $("author-project").value = value;
   const link = $("author-link").value;
   $("author-link").replaceChildren(...captureReview.authors.flatMap(t => t.nodes.map((n,i) => new Option(`(${t.target}) · node ${i} · ${n.status}`,`${t.id}/${i}`))));
@@ -216,7 +218,7 @@ async function authorRefresh() {
   const recorded = author.children[0]?.move;
   const recordedIndex = recorded ? authorMoves.findIndex(m=>JSON.stringify(m)===JSON.stringify(recorded)) : -1;
   if (recordedIndex >= 0) $("author-move").value = String(recordedIndex);
-  $("author-node").replaceChildren(...author.tree.nodes.map((n,i) => new Option(i === 0 ? "0 · Hypothetical setup" : `${i} ← ${n.parent} · ${label(n.move)} · ${n.status}`,i)));
+  $("author-node").replaceChildren(...author.tree.nodes.map((n,i) => new Option(i === 0 ? "Hypothetical setup (node 0)" : `${label(n.move)} · ${n.status} (node ${i} from ${n.parent})`,i)));
   $("author-node").value = String(author.node);
   $("author-status").textContent = `Node ${node} · ${author.game.turn === "W" ? "White" : "Black"} to move · ${author.children.length} recorded replies · ${relevantMissing.length} unrecorded non-ignorable moves · ${coverage.missing.length-relevantMissing.length} ignorable pawn moves covered by your assertion. ${coverage.approved ? "User-approved containment endpoint." : "Open: record a response or justify containment."} ${captureReview.warning}`;
   $("author-play").disabled = !authorMoves.length;

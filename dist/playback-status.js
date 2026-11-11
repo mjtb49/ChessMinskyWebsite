@@ -20,7 +20,7 @@ export function deviationText(playback) {
     if(response.release?.pendingContinuation)return `${start} White is capturing the unguarded gate bishop first. The subsequent queen-release route is unresolved and will be rechecked after Black's reply.`;
     const progress=response.release?` White's local release candidate has played ${response.release.cursor} of ${response.release.sequence.length} planned White moves; Black's next reply is checked on the actual board.`
       :response.role==="main-line-continuation"?" White continued with a legal recorded move.":" White played a local response.";
-    return `${start}${progress} Use the White response controls to continue after Black moves, or Undo to inspect an earlier position.`;
+    return `${start}${progress} Use Move or automatic White play after Black moves, or Undo to inspect an earlier position.`;
   }
   return `${player} deviated from the main line at half-move ${index + 1}, moving outside the recorded continuation. Undo to before the deviation to resume the main line, or continue manually.`;
 }
@@ -58,13 +58,13 @@ function currentComponentName(playback) {
 
 export function playbackStatus(
   playback,
-  { game = playback?.game, demo = false, prompt = null, notice = "", choice = "" } = {},
+  { game = playback?.game, prompt = null, notice = "", choice = "" } = {},
 ) {
   const ended = outcomeText(game?.outcome);
   if (ended) return { title: "Game over", text: ended, kind: "complete" };
   if (!playback)
     return {
-      title: demo ? "Separate demo · line detached" : "No main line attached",
+      title: "No main line attached",
       text: notice || "Attach a recorded line to follow its next move.",
       kind: "detached",
     };
@@ -78,7 +78,7 @@ export function playbackStatus(
     };
   const active = playback.active ?? playback;
   const displayed = playback.display ?? active;
-  const title = `${demo ? "Separate demo" : playback.machine ? "Machine main line" : "Component line"} · ${currentComponentName(displayed)} · ${playback.steps} half-moves`;
+  const title = `${playback.machine ? "Machine main line" : "Component line"} · ${currentComponentName(displayed)} · ${playback.steps} half-moves`;
   if (playback.stopped)
     return { title, text: playback.stopped, kind: "stopped" };
   if (playback.complete)

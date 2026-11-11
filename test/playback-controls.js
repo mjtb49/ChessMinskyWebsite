@@ -13,7 +13,7 @@ function clockFor(t,speed=1) {
   }};
 }
 
-for(const speed of [.5,1,2,4,8]) test(`${speed}× scales both animated moves and autoplay pauses`,async t=>{
+for(const speed of [.1,.25,.5,1,2,4,8]) test(`${speed}× scales both animated moves and autoplay pauses`,async t=>{
   const {clock,advance}=clockFor(t,speed);
   const starts=[];
   const c=new PlaybackControls({clock,step:async()=>{

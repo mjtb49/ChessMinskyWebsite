@@ -16,8 +16,7 @@ The current supplied bundle is:
 | `manuscripts/manuscript.pdf` | `A_Counter_Machine_in_Infinite_Chess_with_Finitely_Many_Pieces (9).pdf` | `0c4f98cef449e4cbccd4eb7fac1b405c990202a42f2df475573e02235ea34e91` |
 | `manuscripts/Sources.bib` | `Sources (5).bib` | `c74ba0809aed44b4df305ce833764a0eef295f8ade9b15d0c10b5bb1988afa4b` |
 
-The author supplied this bundle on 2026-11-04; its folder is now named
-`manuscripts/`. All three hashes match the previously documented bundle.
+The author supplied this bundle on 2026-11-04 in `manuscripts/`.
 The folder is ignored by Git, outside served `dist/`, and optional in another
 checkout. Check `manuscripts/` before declaring the reference absent.
 Check availability before relying on a passage or diagram;
@@ -57,13 +56,22 @@ pawn recapture, blue exemptions for the original Crossing rook, Bishop Lock
 bishop and all four pipe variants' pawns, BLACK Input's original-pawn exemption
 on `(35,79)` and owned-pawn exemption on `(35,78)`, the mandatory available
 White capture of a Black pawn on either `(35,79)` or `(35,78)`, and actual original-component-edge
-arrivals (top/bottom only for pawns). The new distinct-interior condition assigns
+arrivals (top/bottom only for pawns). The distinct-interior condition assigns
 each original local Black actor a fixed area, checks actual cross-area arrivals
 after every ply, and rejects every legal cross-area target whenever Black moves
 next, including Black-to-move setups, before move filtering. Register
 queens are absent from ordinary automated projected analyses. Exposed-square
 classification uses south-edge access only for top state caps; see
 [exposed squares](exposed-squares.md).
+
+Under current White policy 10, any legal physical capture of a Black king has
+absolute priority and ends the game immediately. This includes stationary
+actors and the tracked state queen after a local release endpoint; ordinary
+guardian eligibility and immobility/blocker safety cannot veto the win.
+Audits retain failures already observed after Black's preceding actual ply.
+This author rule does not retroactively refresh evidence collected under an
+earlier capture policy.
+
 Five safe successive same-target defenders in the original geometry designate a green **defended**
 square. Fewer geometric defenders, all safely usable in sequence, designate a
 red **vulnerable** square. An immobility check that shortens the available
@@ -74,7 +82,7 @@ unsafe designation persists after later board changes. The safety check
 includes a local pawn reply that could vacate a blocking square and free an
 original immobile bishop or rook. Later defender depletion is informative: four
 remaining defenders do not change the original designation. Actual White
-captures must pass immediate and next-blocker
+captures of register queens must pass immediate and next-blocker
 safety; an unsafe hypothetical later chain does not forbid a safe first capture.
 The exposed response tries current White occupants of the original designated
 defender squares in order, including replacements, then other safe capturers.
@@ -105,11 +113,11 @@ or White's capture policy.
 An explicit abstract Black pass
 represents a move elsewhere and still requires White's programmed response.
 These rules govern current tests.
-JZ's former Interior 5 is split into a center band `37 <= x <= 65` retaining
-both dual-gate bishops and ID 5, a left band `x <= 36` with ID 7, and a right
-band `x >= 66` with ID 8. Other area IDs remain unchanged. This author correction
-is recorded by partition version 3; the same dynamic confinement test still
-has to validate it.
+Every component names its interiors consecutively starting at 1. JZ's center
+band `37 <= x <= 65` contains both dual-gate bishops in Interior 5;
+`x <= 36` is Interior 7 and `x >= 66` is Interior 8. The partition geometry
+is recorded by partition version 3 and remains subject to the dynamic
+confinement criterion.
 JZ tests use both critical pawns present or both absent. The absent-pawn
 configurations are explicit conditional setups, not asserted manuscript move
 histories.

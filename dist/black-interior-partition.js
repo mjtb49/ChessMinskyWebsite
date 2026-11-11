@@ -29,14 +29,14 @@ export function buildInteriorAreas(template,interior){
   if(!interior.size&&!groups.length)return [];
   if(!groups.length)return [{id:"interior-1",index:0,label:"Interior 1",gateBishopGroups:[],runs:runsOf(interior)}];
   if(template.source==="state_blocks/gate_bottom_to_top.txt")return [
-    {id:"interior-1",index:0,label:"Lower interior (y ≤ 21)",gateBishopGroups:[groups[0]],runs:runsOf([...interior].filter(at=>point(at)[1]<=21))},
-    {id:"interior-2",index:1,label:"Upper interior (y ≥ 22)",gateBishopGroups:[groups[1]],runs:runsOf([...interior].filter(at=>point(at)[1]>=22))},
+    {id:"interior-1",index:0,label:"Interior 1",gateBishopGroups:[groups[0]],runs:runsOf([...interior].filter(at=>point(at)[1]<=21))},
+    {id:"interior-2",index:1,label:"Interior 2",gateBishopGroups:[groups[1]],runs:runsOf([...interior].filter(at=>point(at)[1]>=22))},
   ];
   if(/^transitions\/transition_exit(?:_with_white_input|_r_with_white_input)?\.txt$/.test(template.source)){
     if([...interior].some(at=>point(at)[0]===22))throw new Error(`The Exit x22 entrance must remain outside its interior in ${template.source}.`);
     return [
-      {id:"interior-1",index:0,label:"Left interior (x < 22)",gateBishopGroups:[groups[0]],runs:runsOf([...interior].filter(at=>point(at)[0]<22))},
-      {id:"interior-2",index:1,label:"Right interior (x > 22)",gateBishopGroups:[groups[1]],runs:runsOf([...interior].filter(at=>point(at)[0]>22))},
+      {id:"interior-1",index:0,label:"Interior 1",gateBishopGroups:[groups[0]],runs:runsOf([...interior].filter(at=>point(at)[0]<22))},
+      {id:"interior-2",index:1,label:"Interior 2",gateBishopGroups:[groups[1]],runs:runsOf([...interior].filter(at=>point(at)[0]>22))},
     ];
   }
   // The clock's middle bishop chamber lies outside the queen-route interior.
@@ -117,17 +117,17 @@ export function buildInteriorAreas(template,interior){
         const first=Math.max(x1,xBand[0]??-Infinity),last=Math.min(x2,xBand[1]??Infinity);
         return first<=last?[[y,first,last]]:[];
       })});
-    const center=band(parent.id,parent.index,"Center of former Interior 5 (36 < x < 66)",[37,65],parent.gateBishopGroups);
+    const center=band(parent.id,parent.index,"Interior 5",[37,65],parent.gateBishopGroups);
     return [...partition.map(area=>area===parent?center:area),
-      band("interior-7",6,"Left of former Interior 5 (x <= 36)",[null,36],[]),
-      band("interior-8",7,"Right of former Interior 5 (x >= 66)",[66,null],[])];
+      band("interior-7",6,"Interior 7",[null,36],[]),
+      band("interior-8",7,"Interior 8",[66,null],[])];
   }
   if(template.source!=="state_blocks/black_input_gate.txt")return partition;
   // Keep existing IDs/colors and nearest-wall ownership tie order. The author
   // separates this gate's lower chamber from its upper chamber at y=67/68.
   return partition.flatMap(area=>area.id!=="interior-4"?[area]:[
-    {...area,label:"Lower interior 4 (y ≤ 67)",runs:area.runs.filter(([y])=>y<=67)},
-    {...area,id:"interior-7",index:6,label:"Upper interior 4 (y ≥ 68)",gateBishopGroups:[],runs:area.runs.filter(([y])=>y>=68)},
+    {...area,label:"Interior 4",runs:area.runs.filter(([y])=>y<=67)},
+    {...area,id:"interior-7",index:6,label:"Interior 7",gateBishopGroups:[],runs:area.runs.filter(([y])=>y>=68)},
   ]);
 }
 

@@ -395,10 +395,10 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       }
       if(selected.ok&&!rejectedGateCapture){reply={from:selected.from,to:selected.to,piece:selected.piece,captured:board.get(squareKey(selected.to))??null,role:selected.role??"guardian-recapture",actorOrigin:selected.actorOrigin};
         const proposedDelta=new Map(delta);applyActorMove(initial,proposedDelta,reply);
-        whiteViolations=changedInvariants(stateBoard(initial,proposedDelta),reply);
+        whiteViolations=reply.captured==="kingsB"?[]:changedInvariants(stateBoard(initial,proposedDelta),reply);
         if(whiteViolations.length){rejectedMobilityReply=reply;reply=null;}else{delta=proposedDelta;coverage.whiteReplies++;if(!reply.captured)coverage.whiteQuietReplies++;if(first)coverage.initialWhiteReplies++;}}
       const after=stateBoard(initial,delta),sacrificed=node.sacrificedQueens+Number(reply?.captured==="queensB"),survived=move.pass||after.get(squareKey(move.to))===move.piece;
-      const whiteEntrance=!blackViolations.length&&!blackEntrance&&!whiteViolations.length?entranceOutcome(entranceCheck(after,[...blackHistory,...(reply?[{...reply,side:"W"}]:[])],false),"white-response-invariants"):null;
+      const whiteEntrance=reply?.captured!=="kingsB"&&!blackViolations.length&&!blackEntrance&&!whiteViolations.length?entranceOutcome(entranceCheck(after,[...blackHistory,...(reply?[{...reply,side:"W"}]:[])],false),"white-response-invariants"):null;
       const depth=node.depth+1;coverage.depthReached=Math.max(coverage.depthReached,depth);stats.depthReached=Math.max(stats.depthReached,depth);
       coverage.byDepth[depth]=(coverage.byDepth[depth]??0)+1;
       coverage.maximumQueensUsed=Math.max(coverage.maximumQueensUsed,used);stats.maximumQueensUsed=Math.max(stats.maximumQueensUsed,used);

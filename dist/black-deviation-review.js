@@ -2,12 +2,15 @@ import {pieceSources} from "./cburnett-pieces.js";
 import {createDeviationPageClient} from "./black-deviation-pages.js";
 import {classifyDeviationSquare,deviationRegions} from "./black-deviation-regions.js";
 import {whiteGuardianExceptions} from "./white-guardian-exceptions.js";
+import {WHITE_CAPTURE_POLICY_VERSION} from "./white-strategy.js";
 import {componentName,componentLabel} from "./component-names.js";
 import {finiteBlackReplies} from "./finite-review-board.js";
 import {scopedBlackReplies,localAuditSetup} from "./interior-analysis.js";
 import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
 import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "./black-component-criteria.js";
-import {interiorAreaLayers,interiorAreaLabelAt,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
+import {interiorAreaLayers,interiorAreaLabelAt,interiorScopeLabel,interiorArrangementLabel,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
+import {reviewOptionLabel} from "./review-labels.js";
+import {createCaptureRestrictionInspector} from "./capture-restriction-view.js";
 import {decodeAuditReport} from "./audit-report-view.js";
 import {analyzeExposedSquares} from "./exposed-squares.js";
 import {exposedViewTemplate,analyzeExposedView,paintExposedSquares,exposedSquareNote,exposedSquareLabel} from "./exposed-square-view.js";
@@ -17,7 +20,7 @@ export {releaseSafetyObstacle};
 export const DEVIATION_AUDIT_FORMAT="minsky-black-deviation-audit/v3";
 const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json",register:"./data/register-queen-audit.json"};
 const historicalPolicy=report=>!isRegisterQueenAudit(report)&&Boolean(report?.format==="minsky-black-deviation-audit/v2"||!hasLocalAuditAttackerModel(report?.attackerModel)
-  ||Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<9
+  ||Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<WHITE_CAPTURE_POLICY_VERSION
   ||report?.invariants?.originalBlackImmobility&&!hasCurrentBlackComponentCriteria(report.invariants));
 const historicalPolicyNote=report=>`Historical evidence under White policy v${report.whitePolicyVersion??"unknown"}, invariant criteria ${report.invariants?.version??"unknown"} and interior partition ${report.invariants?.interiors?.partitionVersion??"unknown"}. ${hasLocalAuditAttackerModel(report.attackerModel)?"Register queens were absent from this local-only search.":"This archive included register queens and deployments; the current automated local model omits them."} Saved counts, witnesses and pocket boundaries apply to their recorded rules and collection, not every current criterion. Current geometry and exposure overlays do not rewrite the saved evidence. This archive has not been rerun.`;
 const square=point=>Array.isArray(point) && point.length===2 && point.every(Number.isSafeInteger);
@@ -171,9 +174,9 @@ export function deviationFilterOptions(report,entries,filters={}, {pageMode=fals
       return (ai<0?order.length:ai)-(bi<0?order.length:bi)||a.localeCompare(b);
     });
     else if(dimension==="context")values.sort();
-    return [[`${total(matching,dimension,"all")} · ${allLabel}`,"all"],...values.map(value=>{
+    return [[reviewOptionLabel(allLabel,total(matching,dimension,"all")),"all"],...values.map(value=>{
       const candidates=matching.filter(entry=>getValue(entry)===value);
-      return [`${total(candidates,dimension,value)} · ${label(value)}`,value];
+      return [reviewOptionLabel(label(value),total(candidates,dimension,value)),value];
     })];
   };
   return {
@@ -320,7 +323,7 @@ export function deviationPendingReplies(entry) {
 export function setupBlackDeviationReview({document:doc=globalThis.document,
   fetchReport=async(url,{signal}={})=>{const response=await fetch(url,{cache:"no-cache",signal});
     if(!response.ok)throw new Error(`Could not load the review (${response.status}).`);return response.json();},
-  loadImages=true,pageClient=createDeviationPageClient(),search=doc.defaultView?.location?.search??"",analyzeExposed=analyzeExposedSquares}={}) {
+  loadImages=true,pageClient=createDeviationPageClient(),search=doc.defaultView?.location?.search??"",analyzeExposed=analyzeExposedSquares,analyzeRestrictions}={}) {
   const $=id=>doc.getElementById(id),canvas=$("deviation-board"),ctx=canvas.getContext("2d",{alpha:false});
   const images=new Map(),window=doc.defaultView??globalThis;
   let initialLink=new URLSearchParams(search);
@@ -331,6 +334,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   let camera={x:0,y:0,scale:18},viewWidth=800,viewHeight=600,drag=null,tween=null,renderFrame=null,disposed=false,hover=null;
   let drawnBoard=null,boardPieces=[];
   let exposureView=null,exposureBoard=null;
+  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"deviation",analyze:analyzeRestrictions,onChange:draw});
   function prepareExposure(){
     if(!replay||!selected)return;
     if(exposureBoard!==replay.board){exposureBoard=replay.board;exposureView=analyzeExposedView(exposedViewTemplate(selected.template),{board:replay.board,regions:reviewRegions(selected.template,selected.registerQueenAudit),history:replay.moves.slice(0,replay.step)},analyzeExposed);}
@@ -391,7 +395,8 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const display=reviewRegions(selected?.template,selected?.registerQueenAudit),region=display?.bounds?classifyDeviationSquare(display,at):null;
       const area=interiorAreaLabelAt(display,at);
       const exposure=$("deviation-exposed").checked?exposedSquareLabel(exposureView,at):"";
-      $("deviation-coordinate").textContent=`Local square (${at})${area?` · ${area}`:region?` · ${region}`:""}${replay?.stationaryPawns.has(key(at))?" · stationary under ordinary policy; safe exposed defense excepted":""}${exposure?` · ${exposure}`:""}`;
+      $("deviation-coordinate").textContent=`Local square (${at})${area?` · ${area}`:region?` · ${region}`:""}${replay?.stationaryPawns.has(key(at))?" · ordinary captures excluded; king captures and safe exposed defense allowed":""}${exposure?` · ${exposure}`:""}`;
+      const restriction=restrictions.labelAt(at);if(restriction)$("deviation-coordinate").textContent+=' · '+restriction;
     }
     $("deviation-stationary-legend").hidden=!replay?.stationaryPawns.size;
     if(!replay) {ctx.fillStyle="#d6cfc4";ctx.font="15px sans-serif";ctx.fillText("No local fixture selected.",24,40);return;}
@@ -462,6 +467,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const [x,y]=screen(survivor),scale=camera.scale;ctx.strokeStyle="#e677ff";ctx.lineWidth=3;
       ctx.beginPath();ctx.arc(x+scale/2,y+scale/2,scale*.47,0,Math.PI*2);ctx.stroke();
     }
+    restrictions.paint(ctx,visibleBounds,screen,camera.scale);
   }
   function controls() {
     const length=replay?.moves.length??0;
@@ -477,6 +483,11 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     try {
       const entry=pendingReply?{...selected,item:{...selected.item,witness:[...(selected.item.witness??[]),pendingReply]}}:selected;
       replay=deviationReplay(entry,next);step=next;
+      const history=replay.moves.slice(0,replay.step),arrangement=selected.template.arrangements?.find(item=>item.id===selected.item.arrangementId);
+      const context=arrangement?.context??selected.template.contexts?.find(item=>item.id===selected.item.contextId);
+      restrictions.setPosition(replay.board,{template:exposedViewTemplate(selected.template),board:replay.board,history,context,
+        stateQueenOrigin:arrangement?.stateQueenOrigin??null,activeRelease:history.some(move=>move.role==="queen-release"),
+        viewNote:"This overlay uses the current capture checks on the displayed position; it does not change the saved audit's recorded policy, counts or outcome."});
       if($("deviation-exposed").checked)prepareExposure();
       $("deviation-step").classList.remove("deviation-error");
       $("deviation-step").textContent=`Step ${step} of ${replay.moves.length}. `+(replay.move?deviationMoveText(replay.move):
@@ -494,17 +505,18 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         tween={move:replay.move,start:window.performance?.now()??Date.now()};
       controls();draw();
     } catch(error) {
-      stop();clearAnimation();replay=null;controls();draw();
+      stop();clearAnimation();replay=null;restrictions.setPosition(null,null);controls();draw();
       $("deviation-step").textContent=`The retained witness cannot be replayed: ${error.message}`;
       $("deviation-step").classList.add("deviation-error");
     }
   }
   function select(id) {
     stop();selected=visible.find(entry=>entry.key===id)??null;replay=null;pendingReply=null;step=0;clearAnimation();
+    restrictions.setPosition(null,null);
     const recordIndex=visible.indexOf(selected);
     recordPageStart=Math.floor(Math.max(0,recordIndex)/recordPageSize)*recordPageSize;
     options($("deviation-case"),visible.slice(recordPageStart,recordPageStart+recordPageSize).map((entry,index)=>[
-      `${entryStatusLabel(entry)} #${entry.ordinal??recordPageStart+index+1} · ${entry.item.arrangementId??entry.item.id} · ${words(entry.item.kind??"record")} · ${(entry.item.witness??[]).length} plies · ${componentName(entry.template.source)}`,entry.key]),selected?.key??"");
+      reviewOptionLabel(`${entryStatusLabel(entry)} #${entry.ordinal??recordPageStart+index+1} · ${entry.item.arrangementId??entry.item.id} · ${words(entry.item.kind??"record")} · ${componentName(entry.template.source)}`,`${(entry.item.witness??[]).length} plies`),entry.key]),selected?.key??"");
     $("deviation-record-page").textContent=visible.length?`Records ${recordPageStart+1}–${Math.min(visible.length,recordPageStart+recordPageSize)} of ${visible.length.toLocaleString()} matching records. Every page is already in the loaded report.`:"";
     $("deviation-record-back").disabled=recordIndex<=0;
     $("deviation-record-next").disabled=recordIndex<0 || recordIndex>=visible.length-1;
@@ -604,7 +616,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         +(item.survivor?` Reported survivor: (${item.survivor}), marked at the end of the witness.`:"")
       : "This record does not provide an interior or corridor mask.";
     if(selected.registerQueenAudit&&registerQueenHasNoInterior(template))$("deviation-regions-note").textContent="This pipe crossing has no interior and no original Black non-pawns. The interior-entry and non-pawn-liberation checks have no targets here. Originally immobile pawn moves and bottom-edge arrivals remain checked.";
-    if(item.interiorScope)$("deviation-regions-note").textContent+=` Analysis scope: ${item.interiorScope.label??item.interiorScope.id}. Black actors assigned to other interiors cannot initiate moves in this projection; White still acts on the full board and may capture or alter those pieces. An abstract Black pass represents a move elsewhere. ${hasLocalAuditAttackerModel(item.attackerModel??template.attackerModel??report.attackerModel)?"Register queens and deployments are absent; original trapped construction queens and unassigned local actors keep their obligations.":"Register queens and unassigned Black actors remain active in this historical model."} The colored partition is a tested separation condition; separate projections do not certify arbitrary interleavings of White wall changes across interiors.`;
+    if(item.interiorScope)$("deviation-regions-note").textContent+=` Analysis scope: ${interiorScopeLabel(item.interiorScope,template.regions)}. Black actors assigned to other interiors cannot initiate moves in this projection; White still acts on the full board and may capture or alter those pieces. An abstract Black pass represents a move elsewhere. ${hasLocalAuditAttackerModel(item.attackerModel??template.attackerModel??report.attackerModel)?"Register queens and deployments are absent; original trapped construction queens and unassigned local actors keep their obligations.":"Register queens and unassigned Black actors remain active in this historical model."} The colored partition is a tested separation condition; separate projections do not certify arbitrary interleavings of White wall changes across interiors.`;
     const notes=template.context?.notes;
     const assumptions=[...evidenceRefreshNotes(report,template.source),...(item.assumptions??[]),...(Array.isArray(notes)?notes:notes?[notes]:[])];
     if(selected.registerQueenAudit)assumptions.push(registerQueenScopeNote,registerQueenRelevanceNote(report,template),"Several criteria may fail in the same position. Failure-kind occurrences can overlap; do not add them as extra failed branches. Pending positions and already enumerated untested replies are also different counts.",...Object.entries(template.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`));
@@ -688,11 +700,11 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     cancelPage();pageHasNext=false;$("deviation-probe-offset").value="1";
     const template=report?.templates.find(item=>item.source===$("deviation-probe-component").value);
     const arrangements=(template?.arrangements??[]).filter(item=>template.cases?.some(record=>record.arrangementId===item.id));
-    options($("deviation-probe-arrangement"),[[`${Number.isFinite(template?.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves · `:""}All arrangements`,"all"],...arrangements.map(item=>{
+    options($("deviation-probe-arrangement"),[[reviewOptionLabel("All arrangements",Number.isFinite(template?.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves`:null),"all"],...arrangements.map(item=>{
       const coverage=template.coverage?.arrangementCoverage?.find(row=>(row.id??row.arrangementId)===item.id);
       const count=coverage?.blackMoves??(coverage&&["initialCandidatesTested","initialLocalMovesTested","continuationEdges"].every(key=>Number.isFinite(coverage[key]))
         ?coverage.initialCandidatesTested+coverage.initialLocalMovesTested+coverage.continuationEdges:null);
-      return [`${count!==null&&count!==undefined?`${count.toLocaleString()} tested Black moves · `:""}${item.label??item.id}`,item.id];
+      return [reviewOptionLabel(interiorArrangementLabel(item,template.regions),count!==null&&count!==undefined?`${count.toLocaleString()} tested Black moves`:null),item.id];
     })]);
     pageControls();
   }
@@ -799,7 +811,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       for(const [name,items] of Object.entries(menus))options($("deviation-"+name+"-filter"),items);
       const probeTemplates=report.templates.filter(template=>template.cases?.length);
       options($("deviation-probe-component"),probeTemplates.map(template=>[
-        `${Number.isFinite(template.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves · `:""}${componentLabel(template.source)}`,template.source]),probeTemplates[0]?.source??"");
+        reviewOptionLabel(componentLabel(template.source),Number.isFinite(template.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves`:null),template.source]),probeTemplates[0]?.source??"");
       arrangementOptions();
       const linkedCase=initialLink?.get("case");
       if(initialLink) {
@@ -854,13 +866,13 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   $("deviation-zoom-in").onclick=()=>zoom(1.3);$("deviation-zoom-out").onclick=()=>zoom(1/1.3);
   canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001));},{passive:false});
   canvas.addEventListener("pointerdown",event=>{
-    stop();drag={x:event.clientX,y:event.clientY,camera:{...camera}};canvas.setPointerCapture?.(event.pointerId);
+    stop();drag={x:event.clientX,y:event.clientY,camera:{...camera},moved:false};canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove",event=>{
-    if(drag) {camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
+    if(drag) {if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4)drag.moved=true;camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
     hover={x:event.clientX,y:event.clientY};draw();
   });
-  canvas.addEventListener("pointerup",()=>{drag=null;});canvas.addEventListener("pointercancel",()=>{drag=null;});
+  canvas.addEventListener("pointerup",event=>{const completed=drag;drag=null;if(completed&&!completed.moved){const rect=canvas.getBoundingClientRect();viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);restrictions.inspect(coordinate(event.clientX-(rect.left??0),event.clientY-(rect.top??0)));}});canvas.addEventListener("pointercancel",()=>{drag=null;});
   canvas.addEventListener("keydown",event=>{
     if(event.key==="ArrowRight"){event.preventDefault();next();}
     else if(event.key==="ArrowLeft"){event.preventDefault();previous();}
@@ -873,7 +885,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   draw();
   return {ready:load(),next,previous,select,stop,reload:load,
     get current(){return selected;},get step(){return step;},get replay(){return replay;},
-    destroy(){disposed=true;loadId++;reportRequest?.abort();cancelPage();stop();clearAnimation();if(renderFrame!==null)window.cancelAnimationFrame?.(renderFrame);renderFrame=null;window.removeEventListener?.("resize",resize);}};
+    destroy(){disposed=true;restrictions.destroy();loadId++;reportRequest?.abort();cancelPage();stop();clearAnimation();if(renderFrame!==null)window.cancelAnimationFrame?.(renderFrame);renderFrame=null;window.removeEventListener?.("resize",resize);}};
 }
 
 if(typeof document!=="undefined" && document.getElementById("deviation-board"))setupBlackDeviationReview();

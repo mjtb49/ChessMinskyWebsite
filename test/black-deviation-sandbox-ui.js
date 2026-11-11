@@ -12,18 +12,38 @@ function component(name=source,id="a") {
     policy:compileWhiteCapturePolicy(template),regions:{entryRays:[{x:3,y:3,direction:1}],runs:{interior:[[2,2,4]],corridors:[[3,3,3]],transit:[],uncertain:[]}},
     context:{notes:["Exterior access is a local setup assumption."]}};
 }
-function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false,animationWindow,analyzeExposed}={}) {
+function fixture({loadComponent=async(source,id)=>component(source,id),loadRelease,loadConfigurationPage,loadConfiguration,useWorker=false,animationWindow,analyzeExposed,analyzeRestrictions}={}) {
   const elements=new Map(),ctx=new Proxy({fills:[],arcs:[],arc(...args){this.arcs.push(args);},fillRect(){this.fills.push(this.fillStyle);}},{get:(object,key)=>object[key]??(()=>{})});
   const make=(tag="div")=>({tagName:tag.toUpperCase(),children:[],listeners:{},attributes:{},dataset:{},value:"",textContent:"",disabled:false,hidden:false,checked:false,
     replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);},setAttribute(name,value){this.attributes[name]=value;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),addEventListener(name,fn){this.listeners[name]=fn;}});
   const element=id=>{if(!elements.has(id)){const node=make();if(id==="sandbox-regions")node.checked=true;elements.set(id,node);}return elements.get(id);};
   const doc={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...animationWindow}};
-  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,analyzeExposed,loadInventory:useWorker?undefined:async()=>[
+  const ui=setupBlackDeviationSandbox({document:doc,loadImages:false,loadRelease,loadConfigurationPage,loadConfiguration,analyzeExposed,analyzeRestrictions,loadInventory:useWorker?undefined:async()=>[
     {source,arrangements:[{id:"a",label:"Initial"},{id:"b",label:"Second"}]},{source:transition,arrangements:[{id:"a",label:"Initial"}]}],loadComponent:useWorker?undefined:loadComponent});
   return {ui,element,ctx};
 }
 const submit={preventDefault(){}};
+
+test("sandbox capture restrictions refresh on moves, Undo, passes and Reset, but never camera changes",async t=>{
+  const calls=[],f=fixture({loadComponent:async()=>component(transition),analyzeRestrictions:async input=>{calls.push(input);return {complete:true,scope:"Finite current-position checks",targets:[
+    {to:[2,3],piece:"pawnsB",hasRestrictions:true,summary:"One restricted candidate.",candidates:[{from:[1,2],piece:"queensW",status:"not-prescribed",reason:"A supported state-queen route is required."}]}]};}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(calls.length,0);const before=new Map(f.ui.session.board);
+  f.element("sandbox-restrictions").checked=true;await f.element("sandbox-restrictions").onchange();assert.equal(calls.length,1);
+  for(let n=0;n<100;n++)f.element("sandbox-board").listeners.wheel({deltaY:1,preventDefault(){}});
+  f.ui.click([2,3]);assert.equal(calls.length,1);assert.deepEqual(f.ui.session.board,before);
+  assert.match(f.element("sandbox-restriction-details").children[0].textContent,/Not prescribed.*state-queen route/);
+  assert.equal(f.ui.play([2,3],[2,2]).ok,true);await flush();assert.equal(calls.length,2);
+  assert.deepEqual(calls.at(-1).history,f.ui.session.history);assert.equal(calls.at(-1).policy,f.ui.session.policy);
+  f.element("sandbox-undo").onclick();await flush();assert.equal(calls.length,3);
+  f.element("sandbox-redo").onclick();await flush();assert.equal(calls.length,4);
+  assert.equal(f.ui.pass().ok,true);await flush();assert.equal(calls.length,5);assert.equal(calls.at(-1).history.at(-1).pass,true);
+  f.element("sandbox-reset").onclick();await flush();assert.equal(calls.length,6);assert.equal(calls.at(-1).history.length,0);
+  f.element("sandbox-reset").onclick();await flush();assert.equal(calls.length,7,"A reset replaces the position even when its cursor is already zero");
+  f.element("sandbox-restrictions").checked=false;await f.element("sandbox-restrictions").onchange();
+  f.element("sandbox-restrictions").checked=true;await f.element("sandbox-restrictions").onchange();assert.equal(calls.length,7);
+});
 
 test("sandbox pan and zoom share one paint and one layout read per frame",async t=>{
   const queued=new Map();let sequence=0,layouts=0;
@@ -277,23 +297,44 @@ test("stationary White pawns have a colored marker and persistent legend indepen
 });
 
 test("state queen controls prepare a local probe and wait for the worker before committing a turn",async t=>{
-  const pending=deferred();let sent;
+  const pending=deferred(),diagnostics=[],flush=()=>new Promise(resolve=>setTimeout(resolve,0));let sent;
   const f=fixture({loadComponent:async()=>{
     const data=component(),template={...data.template,width:10,height:10,pieces:[[1,1,"pawnsW"],[7,7,"pawnsB"]]};
     return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};
-  },loadRelease:context=>{sent=context;return pending.promise;}});
+  },loadRelease:context=>{sent=context;return pending.promise;},analyzeRestrictions:async input=>{diagnostics.push(input);return {complete:true,targets:[]};}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
   assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);assert.equal(f.element("sandbox-state-queen-form").hidden,false);
+  f.element("sandbox-restrictions").checked=true;await f.element("sandbox-restrictions").onchange();
+  assert.deepEqual(diagnostics.at(-1).stateQueenOrigin,[3,3]);assert.equal(diagnostics.at(-1).activeRelease,false);
   const turn=f.ui.play([7,7],[7,6]);assert.equal(f.ui.busy,true);assert.equal(f.ui.session.cursor,0);
   assert.deepEqual(sent.options.stateQueen,[3,3]);assert.equal(f.element("sandbox-move").disabled,true);
-  pending.resolve({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null,role:"queen-release",reason:"Checked continuation.",release:{status:"continuing"}});
+  pending.resolve({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null,role:"queen-release",reason:"Checked continuation.",release:{version:1,source,status:"continuing",sequence:[]}});
   assert.equal((await turn).ok,true);assert.equal(f.ui.busy,false);assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);
   assert.match(f.element("sandbox-release-status").textContent,/continuing/);
+  await flush();assert.equal(diagnostics.at(-1).activeRelease,true,"Release context uses the actual continuation record, not a nonexistent active flag");
   f.element("sandbox-undo").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);
+  await flush();assert.equal(diagnostics.at(-1).activeRelease,false);
   f.element("sandbox-redo").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);
+  await flush();assert.equal(diagnostics.at(-1).activeRelease,true);
   f.element("sandbox-state-queen").checked=false;f.element("sandbox-state-queen").onchange();
   assert.equal(f.ui.session.stateQueenPosition,null);assert.equal(f.ui.session.cursor,0);
+});
+
+test("the human Black Pass button sends coordless release history and Undo/Redo restores the full turn",async t=>{
+  const pending=deferred();let sent;
+  const f=fixture({loadComponent:async()=>{const data=component(),template={...data.template,width:10,height:10,pieces:[[7,7,"pawnsB"]]};
+    return {...data,template,policy:compileWhiteCapturePolicy(template),queenStops:[[3,3]]};},loadRelease:context=>{sent=context;return pending.promise;}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.element("sandbox-state-queen").checked=true;f.element("sandbox-state-queen").onchange();
+  const before=new Map(f.ui.session.board),played=f.element("sandbox-pass").onclick();
+  assert.equal(f.ui.busy,true);assert.equal(f.element("sandbox-pass").disabled,true);assert.equal(sent.options.history.at(-1).pass,true);
+  assert.equal(sent.options.history.at(-1).from,undefined);
+  pending.resolve({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null,role:"queen-release",reason:"Continue after Black passes.",release:{status:"continuing"}});
+  await played;assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);assert.equal(f.ui.session.history[0].pass,true);
+  assert.match(f.element("sandbox-history").children[0].children[0].textContent,/passes/);
+  f.element("sandbox-undo").onclick();assert.deepEqual(f.ui.session.board,before);assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);
+  f.element("sandbox-redo").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,4]);assert.equal(f.element("sandbox-pass").disabled,false);
 });
 
 test("sandbox presents a non-state queen endpoint and allows Undo to resume another branch",async t=>{

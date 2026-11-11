@@ -1,41 +1,20 @@
-import {MachineStrategy,ReviewedBlackOpponent} from "./machine-strategy.js";
+import {MachineStrategy} from "./machine-strategy.js";
 import {componentLabel} from "./component-names.js";
 
 // Optional, read-only background overlay. It never delays a player move, reads
 // browser-local drafts, or treats an unapproved/red square as certified.
-export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=>false,render,playResponse,pause,pieceImages}) {
+export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}) {
   const $=id=>document.getElementById(id);
-  const toggle=$("strategy-overlay"),auto=$("strategy-opponent"),inspect=$("strategy-inspect"),status=$("strategy-status"),replyStatus=$("strategy-response-status");
-  let source=null,engine=null,opponent=null,load=null,generation=0,timer=null,viewKey="",green=new Map(),stamp=-1,responding=false;
-  let preview=null,previewContext=null,previewCaptures=[],previewSquare=null,replyRequest=0,localPreview=true;
+  const toggle=$("strategy-overlay"),inspect=$("strategy-inspect"),status=$("strategy-status");
+  let source=null,engine=null,load=null,generation=0,timer=null,viewKey="",green=new Map(),stamp=-1;
+  let preview=null,previewContext=null,previewCaptures=[],previewSquare=null,localPreview=true;
   let inspection=0,overlayVersion=-1,overlayLoad=null;const overlayResults=new Map();
   const dialog=$("strategy-preview"),board=$("strategy-preview-board"),ctx=board.getContext("2d");
-  const alert=$("strategy-alert"),alertText=$("strategy-alert-text"),attemptedTurns=new WeakSet();
-  let alertGame=null,alertVersion=-1,alertStep=0,alertHeading="";
-  function updateAlertContext() {
-    const game=getGame();
-    if(alertGame!==game){alert.hidden=true;return;}
-    const changed=alertVersion!==game?.positionVersion;
-    $("strategy-alert-title").textContent=changed ? "Previous Black-response warning" : alertHeading;
-    $("strategy-alert-context").textContent=`Recorded at history step ${alertStep}.${changed ? " The board has since changed." : ""}`;
-  }
-  function replyMessage(message,failed=false,approvalWarning=false) {
-    replyStatus.textContent=message;replyStatus.classList.toggle("strategy-error",failed);
-    // Keep real diagnostics readable across later moves/checks until dismissed.
-    // Stale asynchronous results are filtered by respond(), not hidden later.
-    if(failed) {
-      alert.hidden=false;alertText.textContent=message;
-      alertHeading=approvalWarning ? "Approved strategy needs review — automatic reply stopped" : "Black cannot reply — no programmed response";
-      alertGame=getGame();alertVersion=alertGame?.positionVersion;alertStep=alertGame?.history.length??0;
-    }
-    updateAlertContext();
-  }
-  $("strategy-alert-dismiss").onclick=()=>{alert.hidden=true;};
   async function initialize(game) {
-    if(source!==game) {source=game;engine=null;opponent=null;load=null;overlayLoad=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
+    if(source!==game) {source=game;engine=null;load=null;overlayLoad=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
     load??=fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved reviews.");return r.text();}).then(raw=>{
       const result=new MachineStrategy(game.store,raw);
-      if(source===game){engine=result;opponent=new ReviewedBlackOpponent(result);}return result;
+      if(source===game){engine=result;}return result;
     }).catch(error=>{if(source===game)load=null;throw error;});
     return load;
   }
@@ -46,51 +25,11 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
       .then(r=>r.ok?r.text():"null").then(JSON.parse).then(data=>analyzer.useOverlay(data)).catch(()=>{});
     await overlayLoad;return analyzer;
   }
-  function cancel({reply=false}={}) {
-    if(reply){replyRequest++;if(responding)replyMessage("Black response check cancelled.");}
+  function cancel() {
     generation++;inspection++;clearTimeout(timer);timer=null;green.clear();overlayResults.clear();overlayVersion=-1;stamp=-1;viewKey="";render();
   }
   toggle.onchange=()=>{cancel();status.textContent=toggle.checked ? "Pan or zoom to inspect nearby reviewed components." : "Capture overlay off.";};
   inspect.onchange=()=>{if(inspect.checked){toggle.checked=true;cancel();}pause();};
-  auto.onchange=()=>{
-    replyRequest++;pause();replyMessage(auto.checked ? "Black replies automatically on the main line and after White deviations. Unknown responses stop with a warning." : "Automatic Black responses off.");
-    if(auto.checked){const last=getGame()?.history.at(-1);if(last)attemptedTurns.delete(last);respond();}
-  };
-  async function respond() {
-    const game=getGame();if(responding || !game || isBusy() || game.turn!=="B" || game.outcome) return;
-    const ticket=++replyRequest;
-    const last=game.history.at(-1);if(last)attemptedTurns.add(last);
-    const version=game.positionVersion,length=game.history.length;
-    const sameRequest=()=>getGame()===game && ticket===replyRequest;
-    const current=()=>sameRequest() && game.positionVersion===version && game.history.at(-1)===last && game.turn==="B" && !game.outcome;
-    const appliedHere=()=>sameRequest() && game.positionVersion===version+1 && game.history.length===length+1
-      && game.history[length-1]===last && game.history.at(-1)?.piece?.endsWith("B");
-    const ready=()=>{
-      if(!current())return false;
-      if(isBusy() || isPlaying()){if(last)attemptedTurns.delete(last);return false;}
-      return true;
-    };
-    let dispatched=false,reported=false;
-    const report=(...args)=>{reported=true;replyMessage(...args);};
-    responding=true;$("strategy-reply").disabled=true;pause();cancel();
-    replyMessage("Checking Black’s programmed response…");
-    try {
-      await initialize(game);
-      if(!ready())return;
-      const proposal=await opponent.propose(game,getPlayback());
-      if(!ready())return;
-      if(!proposal.ok){report(proposal.approvalWarning ? proposal.reason : `No programmed Black response: ${proposal.reason}`,true,proposal.approvalWarning);return;}
-      dispatched=true;
-      const result=await playResponse(game,opponent,proposal,{isCurrent:()=>current() && !isPlaying()});
-      if(result.cancelled){if(current() && last)attemptedTurns.delete(last);return;}
-      if(result.ok ? appliedHere() : current())report(result.ok ? result.message : `No programmed Black response: ${result.message}`,!result.ok);
-    } catch(error) {if(current() || (dispatched && appliedHere()))report(`No programmed Black response: ${error.message}`,true);}
-    finally {
-      if(sameRequest() && !reported)replyMessage("Reply check cancelled; the position changed or playback took over.");
-      responding=false;$("strategy-reply").disabled=false;viewKey="";render();
-    }
-  }
-  $("strategy-reply").onclick=respond;
   function drawPreview() {
     if(!preview)return;
     const focus=preview.current.move?.to??previewSquare.target;
@@ -131,17 +70,8 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
     if(event.key==="ArrowRight" && preview.choices.length){event.preventDefault();preview.next(Number($("strategy-preview-branch").value));drawPreview();}
   });
   return {
-    get busy(){return responding;},
     get previewOpen(){return dialog.open;},
     cancel,
-    afterUndo() {
-      // Undo exposes an earlier White turn even if Black's removed move came
-      // from playback/manual play, rather than from this auto-reply control.
-      replyRequest++;
-      const last=getGame()?.history.at(-1);if(last)attemptedTurns.add(last);
-      cancel();
-    },
-    async afterWhiteMove(){if(auto.checked) await respond();},
     inspect(point) {
       if(!inspect.checked)return false;
       pause();const square=stamp===getGame()?.positionVersion ? green.get(point.join()) : null;
@@ -164,20 +94,6 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
     },
     frame(bounds,scale,context,toScreen) {
       const game=getGame();if(!game)return;
-      updateAlertContext();
-      // Playback already supplies Black's turns during Play/State jumps. After
-      // a single-step White move, or a manual move, respond when it releases
-      // the board. Do not replay a Black move immediately after the user Undoes it.
-      const last=game.history.at(-1);
-      if(auto.checked && last?.piece?.endsWith("W") && game.turn==="B" && !game.outcome && !responding && !isBusy() && !isPlaying() && !attemptedTurns.has(last)) {
-        attemptedTurns.add(last);
-        const ticket=replyRequest,version=game.positionVersion;
-        queueMicrotask(()=>{if(auto.checked && ticket===replyRequest && getGame()===game
-          && game.positionVersion===version && game.history.at(-1)===last) {
-          if(isBusy() || isPlaying()){attemptedTurns.delete(last);return;}
-          respond();
-        }});
-      }
       if(source!==game){if(!toggle.checked)return;cancel();source=null;initialize(game).then(render).catch(e=>{status.textContent=e.message;});return;}
       if(stamp===game.positionVersion && toggle.checked && scale>=8) {
         context.fillStyle="#16a66a66";
@@ -186,7 +102,7 @@ export function setupMachineStrategyUI({getGame,getPlayback,isBusy,isPlaying=()=
           const [px,py]=toScreen(x,y+1);context.fillRect(px+1,py+1,Math.max(1,scale-2),Math.max(1,scale-2));
         }
       }
-      if(!toggle.checked || isBusy() || responding)return;
+      if(!toggle.checked || isBusy())return;
       const signature=[game.positionVersion,scale>=8,...[bounds.minX,bounds.maxX,bounds.minY,bounds.maxY].map(v=>Math.floor(v/8))].join();
       if(signature===viewKey)return;
       viewKey=signature;generation++;const request=generation;clearTimeout(timer);

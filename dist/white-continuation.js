@@ -1,6 +1,7 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {SparseGame} from "./game.js";
 import {leakSquares} from "./main-line-defense.js";
+import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const inside=(p,b)=>p&&p[0]>=b.minX&&p[0]<=b.maxX&&p[1]>=b.minY&&p[1]<=b.maxY;
@@ -103,6 +104,7 @@ export class WhiteContinuation {
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
   async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null}={}) {
+    const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
     if(guardianCapture?.exposedQueenPriority)return guardianCapture;
     const origin=this.store.manifest.markers?.whiteQueenStart;
     if(!origin)return stop("No tracked state queen is available for a release continuation.");

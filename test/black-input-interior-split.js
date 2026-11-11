@@ -27,7 +27,7 @@ test("BLACK input splits only its fourth interior at y=67/68 with stable other I
   assert.equal(squares(lower).length,105);assert.equal(squares(upper).length,64);
   assert.ok(lower.runs.every(([y])=>y<=67));assert.ok(upper.runs.every(([y])=>y>=68));
   assert.deepEqual(lower.gateBishopGroups,[[[19,63],[23,59]]]);assert.deepEqual(upper.gateBishopGroups,[]);
-  assert.match(lower.label,/Lower.*67/);assert.match(upper.label,/Upper.*68/);
+  assert.equal(lower.label,"Interior 4");assert.equal(upper.label,"Interior 7");
   const all=regions.interiorAreas.flatMap(squares);assert.equal(new Set(all).size,all.length);assert.deepEqual(new Set(all),regions.interior);
   for(const layer of interiorAreaLayers(regions))assert.equal(layer.color,interiorAreaColor(Number(layer.areaId.split("-")[1])-1));
   const baseline=baselineFor(original),owner=origin=>baseline.interiors.actorAreas.get(baseline.boundary.actors.find(a=>a.origin.join()===origin).id);

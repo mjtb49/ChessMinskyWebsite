@@ -4,6 +4,7 @@ import { BISHOP_LOCK_SOURCE, supportsPawnChainReview } from "./pawn-chain-ports.
 import {configurationGuardContext} from "./external-review-guards.js";
 import {REVIEW_CAMPAIGN} from "./review-campaign.js";
 import {componentName} from "./component-names.js";
+import {reviewOptionLabel} from "./review-labels.js";
 
 // Direction changes do not change the strategy. NE and NW repeated pipes do
 // have different piece arrangements, so their repetition vectors stay distinct.
@@ -19,9 +20,9 @@ export function reviewEntries(componentBindings, throughBindings) {
   for (const bindings of groups.values()) {
     const binding=bindings[0];
     const label=componentName(binding.source);
-    const orientation=binding.repeat ? ` · ${binding.repeat[0]===0 ? "vertical" : binding.repeat[0]>0 ? "NE" : "NW"} · 33 quanta` : "";
+    const orientation=binding.repeat ? ` · ${binding.repeat[0]===0 ? "vertical" : binding.repeat[0]>0 ? "NE" : "NW"}` : "";
     entries.push({id:`through:${binding.id}`,binding,through:true,approaches:bindings,
-      label:`${label}${orientation} · all approaches`});
+      label:reviewOptionLabel(`${label}${orientation} · all approaches`,binding.repeat?"33 quanta":null)});
   }
   return entries;
 }

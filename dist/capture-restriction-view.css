@@ -1,0 +1,11 @@
+.capture-restrictions { border-top: 1px solid #79654a; margin-top: .8rem; padding-top: .6rem; }
+.capture-restrictions[hidden] { display: none; }
+.capture-restrictions h2 { font-size: .9rem; margin: .3rem 0; }
+.capture-restrictions h2::before { content: ""; display: inline-block; width: .75rem; height: .75rem; border: 2px dashed #ffb14c; margin-right: .4rem; vertical-align: -.1rem; }
+.capture-restrictions p,.capture-restrictions li { font-size: .75rem; line-height: 1.5; color: #ded4c4; overflow-wrap: anywhere; }
+.capture-restrictions select { width: 100%; min-width: 0; padding: .4rem; background: #25221e; color: #eee; border: 1px solid #8f7755; border-radius: .3rem; }
+.capture-restrictions ol { padding-left: 1.4rem; }
+.capture-restrictions li { margin: .4rem 0; }
+.capture-restrictions li[data-status="forbidden"] { color: #ffd09c; }
+.capture-restrictions li[data-status="not-prescribed"] { color: #efcf9f; }
+.capture-restrictions li[data-status="permitted"] { color: #bce2c7; }

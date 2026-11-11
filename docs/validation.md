@@ -1,7 +1,7 @@
-# Black-deviation validation record
+# Implementation and deviation validation
 
 This record accompanies the current local-piece, White queen release and
-register-attack publications. Exact source/pocket counts and unresolved
+register-attack publications and the current viewer interfaces. Exact source/pocket counts and unresolved
 identifiers are in [standard results](black-deviation-results.md),
 [the JZ standard followup](black-deviation-local-followup.md),
 [release results](white-queen-release-results.md), and
@@ -11,7 +11,8 @@ identifiers are in [standard results](black-deviation-results.md),
 
 Exposed squares retain their original defended, vulnerable or unsafe
 classification. White tries the current occupants of designated defender
-squares in order, then other safe physical capturers. Every actual capture
+squares in order, then other safe physical capturers. A legal capture of Black's
+king has absolute priority and ends the game. Every nonterminal capture
 preserves original Black non-pawn immobility, including the relevant next Black
 blocker reply. Original unsafe targets remain forbidden. [Guardian rules](white-guardian-roles.md)
 define the full priority order and mandatory capture targets.
@@ -26,7 +27,8 @@ The separate register audit uses three physical queens and originally
 immobile pawns enabled by their attacks. It expands relevant component-contact
 attacks, retains the author's Chebyshev radius 15, and marks a branch safe at
 26 checked half-moves. Every actual ply is checked before a locality or horizon
-cutoff. These scope decisions do not change live White play or terminate a
+cutoff, unless White's legal king capture has already ended the game. A violation
+observed on Black's ply remains a failure. These scope decisions do not change live White play or terminate a
 local queen-release search. Exact filtering rules and limits are recorded in
 the register guide and report.
 
@@ -34,13 +36,74 @@ The exposed categories, square colors and defender safety calculations were
 compared for all 56 templates during the cleanup and are unchanged. The
 entrance/interior geometry is unchanged. No construction template changed.
 
-## Evidence and checks on 2026-11-11
+## Viewer and sandbox validation
 
-The final full implementation run passed **1,431 tests**, with no failures,
-skips or cancellations. It ran every top-level `test/*.js` file with Node's
-test runner at concurrency 1. `npm run verify` passed the six reference hashes
-and three construction-count checks. `npm run web:white-strategy` regenerated
-59,168 roles across all 56 templates successfully.
+The final full implementation suite passed **1,450 / 1,450 tests**, with no
+failures, skips or cancellations. Run: `node --test --test-concurrency=4` with
+the current top-level `test/*.js` files. The complete local log is
+`.tmp/king-priority-final-full-tests.log`. Focused GUI validation passed
+**161 / 161** checks in `.tmp/capture-restriction-ui-final.log`.
+Reference hashes/counts, all 59,168 guardian roles across 56 templates, and
+the repository size guard also passed. HTTP checks returned 200 for the
+current pages and capture-diagnostic assets; the removed page returned 404.
+
+The main-line narration restoration passed **61 playback, viewer, status and
+Undo checks**, recorded in `.tmp/mainline-narration-tests.log`. These verify full
+selected-move reasoning for both sides, cached-action consistency, notices,
+stale narration removal and the unchanged concise off-main-line status. This
+presentation change does not alter strategy selection or audit results.
+
+White capture policy **10** gives every physically legal capture of Black's king
+absolute priority in live play, main-line playback, the Black sandbox and all
+finite response adapters. Regression fixtures cover competing exposed/authored
+captures, stationary and replacement capturers, blocked rays, stale proposals,
+release endpoints and a terminal capture that would otherwise unblock a rook.
+The audits retain violations already observed on Black's preceding ply.
+
+The optional **Capture restrictions** overlay in the three Black-deviation
+inspection tools uses the executable capture checks. Tests distinguish an
+ordinary defended target from an original gate bishop defended only after the
+White capturer vacates its square; they also check original identities, unsafe
+exposure, authored exceptions and a pawn reply freeing a bishop. Candidate
+reasons and permitted alternatives remain inspectable. Camera redraws and
+hover reuse a cached position result; tests cover stale-result cancellation,
+clipped inset outlines and preserving the exposure colors. Analysis yields
+between target batches. No browser surface was available for a visual or
+frame-rate measurement.
+
+The saved publications below retain policy 9 and their recorded runtime
+provenance. They were not recollected for the king-priority change. Current GUI
+diagnostics and passing implementation tests do not relabel those bounded
+results as policy-10 searches. New register collections now explicitly include
+their White policy version as well as the runtime fingerprint.
+
+Implementation checks cover the main viewer, review tools and Black sandbox.
+The Black sandbox regressions include human passes, mandatory BLACK-input
+captures, release-worker requests and whole-turn Undo/Redo.
+`npm run verify` passed all six reference hashes and three construction count
+checks.
+
+The main viewer uses one cached programmed move for its yellow preview,
+Move button, exact manual response matching and automatic side controls.
+Tests cover White-only automatic travel across component boundaries; supported
+and unsupported deviations in both directions; both-player deviations; Undo;
+input choices; and actual handler behavior for Play, Pause and missing-response
+notifications. They also cover cancelled asynchronous legality checks,
+rejected manual takeover, stale position loads, worker disposal and failed
+programmed moves without automatic retries. The retired response panels and
+demo controls have no active interface code.
+
+Interior names change only presentation. All 56 serialized region objects,
+omitting their labels, retain SHA-256
+`34dd0c60deebb7eb66e18f7a55e96e5ce19d55027cbcf201cd2edca6590a0564`.
+`test/interior-area-view.js` also checks the exact area geometry/ownership
+digest `e241cd1816bed8846d843ca99f2fef6b542a88af836a85ead8db489fae36870e`.
+Saved audit examples normalize labels when displayed; saved search histories,
+counts and provenance are unchanged. This interface work does not refresh
+the bounded searches below. Presentation edits can change a whole-module runtime fingerprint without
+changing the audited move inventory.
+
+## Recorded policy-9 audit collection evidence on 2026-11-11
 
 A fresh standard-audit comparison for HALT top, BLACK Input and
 `gate_bottom_to_top` covered **68 arrangements, 13,553 Black turns and 2,787
@@ -48,12 +111,8 @@ abstract passes**. Every complete continuation row matched the retained evidence
 with no failed or pending branch. This comparison validates those three sources;
 the remaining standard rows retain their recorded collection provenance.
 
-The full-suite log is `.tmp/nov11-full-tests-final.log`; the three-source
-comparison is `.tmp/nov11-standard-check.json`. The GUI provenance changes also
-passed **125 focused GUI, report and Guardian tests** in
-`.tmp/nov11-final-gui-mixed-provenance.log`. The final additional-example
-publisher change passed **17 focused compactor, decoder and publication tests**,
-including its new regression for explicitly retained closure witnesses.
+The three-source comparison is `.tmp/nov11-standard-check.json`.
+`npm run web:white-strategy` validated 59,168 roles across all 56 templates.
 
 All **30 register roots** were freshly collected under the component-contact,
 radius-15 and 26-half-move rules. HALT top then received one larger search;
@@ -148,6 +207,6 @@ The extended pipe archive remains byte-identical, SHA-256
 `047d3d6da45d57bde99ceb361265e01b56cd97fa9ecbb1bcfb2d2c00b426bb29`.
 No extended pipe-crossing search was rerun, resumed or deepened.
 
-The final working-tree size guard passed: **7 audit/log publications, 4.71 MiB
-combined**. All 148 checked local Markdown links and 26 anchors resolve.
+The working-tree size guard passed: **7 audit/log publications, 4.71 MiB
+combined**. All 154 checked local Markdown links and 29 anchors resolve.
 The component templates and `dist/data/templates.json` are unchanged.

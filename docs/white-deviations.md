@@ -24,7 +24,7 @@ skip the unresolved obligation and choose a lower-priority wait.
 | 1 | Capture White's king if a legal capture exists. |
 | 2 | With the 50-move rule enabled and at least 99 elapsed halfmoves, try an enclosed-king wait, or a permitted R1 residue wait in a machine without HALT/Black king. Play it only if a copied game confirms an immediate 50-move draw. |
 | 3 | If still on the attached main line, play its unique or explicitly equivalent recorded Black response. A numerical BLACK input stops for the user's value and offset. |
-| 4 | Require an attached line paused by a White deviation. A later manual Black move outside this opponent's responses requires Undo before automatic continuation. |
+| 4 | Require an attached line paused by a White deviation. A Black move differing from the programmed reply ends supported automatic continuation until Undo. Manually playing the exact programmed move uses the same dispatcher and preserves its continuation. |
 | 5 | Resume the newest applicable approved capture certificate. Match White's actual branch, play its recorded Black reply, resolve its real pipe handoff, or supply a concrete wait for an approved harmless White move. A departure from the certificate stops. |
 | 6 | Accept an available approved state-queen sacrifice. Try all approved capturers, checking the complete local certificate and its resources on the live board. An inactive missing resource can make that capturer inapplicable; an impossible approved branch or unsupported required continuation produces an explicit stop. |
 | 7 | Close an open Bishop Lock that the state queen actually retreated through. This precedes ordinary defenses and forward lock selection. |
@@ -235,9 +235,19 @@ removed.
 
 The main viewer's green overlay uses approved compact data; full certificates
 are checked when previewing or requesting a reply. Stale asynchronous results
-are discarded after moves or Undo. Unsupported replies leave the position
-unchanged with a visible explanation. Manual Black deviations must be undone
-before this opponent resumes.
+are discarded after moves or Undo. An unsupported reply adds no guessed
+opponent move; the triggering human move remains visible with an explanation.
+The main viewer's **Move →** button,
+yellow next-move highlight and **Black plays automatically** checkbox use one
+cached response for the current position. Manually playing that exact move
+also advances its certificate. If Black departs from the programmed reply
+after a White deviation, the status becomes **Unknown — manual play** for both
+sides until Undo restores a supported history. A supported White deviation is
+labelled **Black can force a draw**, with the reason and next response shown.
+An unchecked manual reply made while response selection is still pending is
+labelled unknown without asserting that it differed from the strategy.
+Unsupported Black responses produce a centered **No programmed Black response**
+notification. White's converse controls use the same machinery.
 
 Relevant implementation tests include `test/machine-strategy.js`,
 `test/gate-wait-priority.js`, `test/redesign-register-defense.js`,

@@ -20,7 +20,6 @@ async function mainBoard(scale=20) {
     moveAnimation:{game,move:{to:[2,2],piece:"queensW"}},
     store:{visiblePieces(){calls.push("visible");return {pieces:[[1,1,"pawnsB"],[2,2,"queensW"]]};}},
     strategyUi:{frame(){calls.push("capture-overlay");}},
-    whiteStrategyUi:{frame(){}},
     drawPiece(x,y,piece){calls.push(`piece:${piece}`);}};
   for(const name of ["drawBackground","drawOverview","drawGuides","drawConstructionSquares",
     "drawLandmarkAttacks","drawLegalMoves","drawComponentPlayback","drawSelection","drawLandmarks","drawMoveAnimation","drawConstructionNumbers","drawBoardLabels"])

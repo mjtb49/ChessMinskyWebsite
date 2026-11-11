@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {readFile} from "node:fs/promises";
+import {ProgrammedPlay,conciseProgrammedReason} from "../dist/programmed-play.js";
+import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt} from "../dist/playback-controls.js";
+
+const source=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8"))
+  .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"");
+function fixture(){
+  const nodes=new Map(),queued=[],draw=[];
+  const context=new Proxy({createPattern:()=>({}),moveTo:(...v)=>draw.push(["from",...v]),lineTo:(...v)=>draw.push(["to",...v])},{get:(o,k)=>o[k]??(()=>{})});
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",checked:false,hidden:false,disabled:false,textContent:"",dataset:{},style:{},
+    classList:{toggle(){},add(){},remove(){}},getContext:()=>context,addEventListener(){},setAttribute(name,value){this[name]=value;},
+    getBoundingClientRect:()=>({width:1000,height:700}),replaceChildren(){},append(){},querySelector:selector=>node(`${id} ${selector}`),scrollIntoView(){},close(){},contains(){return false;}});return nodes.get(id);};
+  node("#playback-speed").value="1";
+  node("#animate-moves").checked=false;
+  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,console,performance,setTimeout,clearTimeout,
+    queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
+    document:{querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener(){}},
+    Option:class {constructor(text,value){this.text=text;this.value=value;}},
+    setupPositionEditor:()=>({}),setupMachineStrategyUI:()=>({cancel(){},frame(){},inspect(){return false;}}),
+    blackInputReservedOffsets:()=>[],blackInputBlockedOffsets:()=>[],registerGuidesFor:()=>[],
+  };
+  vm.createContext(scope);
+  vm.runInContext(source+`\nthis.api={programmedPlay,playbackControls,updatePlaybackUi,refreshProgrammedAction,showProgrammedStop,drawComponentPlayback,disposeWhiteResponder,whiteOpponents,stepNextMove,get busy(){return lineUiBusy;},
+    setPosition(g,p){game=g;store=g.store;componentPlayback=p;},setBusy(value){lineUiBusy=value;}};`,scope);
+  const game={turn:"W",positionVersion:0,history:[],outcome:null,store:{manifest:{id:"fixture",states:[],tutorial:false}}};
+  const playback={paused:null,complete:false,baseLength:0,steps:0,choices:[{from:[2,3],to:[4,5],piece:"queensW",edge:{id:"go",text:"State queen travels"}}],sync(){},prepare(){},
+    async next(){game.history.push({piece:"queensW",from:[2,3],to:[4,5]});game.turn="B";game.positionVersion++;this.paused="Black deviation";return {ok:true};}};
+  scope.api.setPosition(game,playback);
+  return {node,scope,api:scope.api,game,playback,queued,draw};
+}
+
+test("actual viewer checkbox and Play/Pause handlers agree for partial automatic play",async()=>{
+  const f=fixture();f.api.playbackControls.play=async()=>true;
+  await f.api.programmedPlay.refresh();
+  const white=f.node("#white-plays-automatically"),black=f.node("#black-plays-automatically"),play=f.node("#line-play");
+  white.checked=true;white.onchange();assert.equal(f.api.programmedPlay.automatic.W,true);
+  assert.equal(white.checked,true);assert.equal(black.checked,false);assert.match(play.textContent,/Play/);
+  play.onclick();assert.equal(white.checked,true);assert.equal(black.checked,true);assert.match(play.textContent,/Pause/);
+  play.onclick();assert.equal(white.checked,false);assert.equal(black.checked,false);assert.match(play.textContent,/Play/);
+});
+
+test("actual viewer preview and bottom next-move text use the same cached response",async()=>{
+  const f=fixture();f.playback.paused="Deviation";f.playback.instance=null;
+  const deviation={piece:"bishopsB",from:[1,1],to:[2,2]};f.game.history.push(deviation);f.playback.deviation={index:0,move:deviation};
+  const action={ok:true,kind:"response",from:[8,9],to:[11,12],reason:"Prescribed guardian capture",side:"W",game:f.game,version:0,generation:0};
+  f.api.programmedPlay.action=action;
+  f.api.updatePlaybackUi();f.api.drawComponentPlayback([]);
+  assert.match(f.node("#next-move-message").textContent,/\(8, 9\).*\(11, 12\)/);
+  assert.doesNotMatch(f.node("#next-move-message").textContent,/Prescribed guardian capture/);
+  assert.equal(f.node("#main-line-status strong").textContent,"White winning");
+  assert.equal(f.node("#main-line-status em").textContent,f.api.programmedPlay.evaluate().reason,"Off-main-line status retains its concise evaluation");
+  assert.equal(f.draw.filter(x=>x[0]==="from").length,1);assert.equal(f.draw.filter(x=>x[0]==="to").length,1);
+  assert.equal(f.api.programmedPlay.action,action,"Drawing and status never call a strategy");
+});
+
+test("main-line status restores complete selected-move reasoning for both sides without replanning on redraw",async()=>{
+  for(const side of ["W","B"]){
+    const f=fixture();f.game.turn=side;
+    f.api.programmedPlay.whiteFor=()=>({proposeKingCapture:async()=>null});
+    f.playback.instance={key:"status-fixture"};f.playback.node="choice";
+    const explanation="Move the state queen through the next gate. Black must guard the critical pawn because abandoning that guard lets White open the wall and release another queen. The gate closes behind the state queen, so she can continue into the next component without allowing a return along her entry route.";
+    f.playback.choices=[{from:[2,3],to:[4,5],piece:`queens${side}`,edge:{id:"other",text:"Unselected route"}},
+      {from:[4,5],to:[8,9],piece:`queens${side}`,edge:{id:"chosen",text:explanation}}];
+    f.playback.automaticWhiteChoice=()=>"chosen";
+    const action=await f.api.programmedPlay.refresh();
+    f.api.programmedPlay.refresh=()=>assert.fail("Status redraw must reuse the current action");
+    for(let i=0;i<3;i++)f.api.updatePlaybackUi();
+    assert.equal(f.node("#main-line-status strong").textContent,"Following the main line");
+    assert.equal(f.node("#main-line-status em").textContent,`Next — ${side==="W"?"White":"Black"}: ${explanation}`);
+    assert.match(f.node("#next-move-message").textContent,/\(4, 5\).*\(8, 9\)/);
+    assert.equal(f.api.programmedPlay.action,action);
+  }
+});
+
+test("main-line notices retain the winning move reason and invalidation removes stale narration",async()=>{
+  const f=fixture();
+  f.api.programmedPlay.whiteFor=()=>({proposeKingCapture:async()=>null});
+  const action=await f.api.programmedPlay.refresh();
+  Object.assign(action,{kind:"response",reason:"Capture Black's king; the game ends immediately."});
+  vm.runInContext('lineNotice="Camera follows this component.";',f.scope);
+  f.api.updatePlaybackUi();
+  assert.equal(f.node("#main-line-status em").textContent,"Next — White: Capture Black's king; the game ends immediately. Camera follows this component.");
+  f.playback.explanation="Choose how many times White should traverse this input state.";
+  f.api.programmedPlay.invalidate();f.api.updatePlaybackUi();
+  assert.match(f.node("#main-line-status em").textContent,/Choose how many times/);
+  assert.doesNotMatch(f.node("#main-line-status em").textContent,/Capture Black's king|State queen travels/);
+});
+
+test("clicking the next-move text centers its origin at piece zoom without playing or replanning",async()=>{
+  const f=fixture();f.game.turn="B";
+  f.playback.choices=[{from:[23,70],to:[22,69],piece:"bishopsB",edge:{id:"next",text:"Return the gate bishop to its guard square."}}];
+  const action=await f.api.programmedPlay.refresh(),button=f.node("#next-move-message");
+  f.api.programmedPlay.refresh=()=>assert.fail("Camera focus must not rerun strategy selection");
+  assert.equal(button.disabled,false);assert.match(button.title,/piece that will move next/);
+  const camera=()=>JSON.parse(vm.runInContext("JSON.stringify(queuedCamera)",f.scope));
+  vm.runInContext("desiredCamera={x:100,y:100,scale:0.5};",f.scope);
+  button.onclick();assert.deepEqual(camera(),{x:23.5,y:70.5,scale:32});
+  vm.runInContext("desiredCamera.scale=60;",f.scope);
+  button.onclick();assert.deepEqual(camera(),{x:23.5,y:70.5,scale:60});
+  assert.equal(f.game.history.length,0);assert.equal(f.api.programmedPlay.action,action);
+  f.game.positionVersion++;f.api.updatePlaybackUi();assert.equal(button.disabled,true);
+  vm.runInContext("queuedCamera=null;",f.scope);button.onclick();assert.equal(camera(),null);
+  assert.equal(f.game.history.length,0,"Clicking stale text must not act on the previous position");
+});
+
+test("actual viewer gives symmetric missing-response warnings, suppressing inputs, cancellation and deviator waits",()=>{
+  const f=fixture();
+  for(const side of ["W","B"]){
+    f.game.turn=side;f.api.showProgrammedStop({ok:false,reason:"No supported local policy"});
+    assert.equal(f.node("#strategy-alert").hidden,false);
+    assert.equal(f.node("#strategy-alert-title").textContent,`No programmed ${side==="W"?"White":"Black"} response`);
+    f.node("#strategy-alert-dismiss").onclick();assert.equal(f.node("#strategy-alert").hidden,true);
+    for(const flag of ["input","cancelled","terminal","deviatorTurn","manual"]){f.api.showProgrammedStop({ok:false,[flag]:true});assert.equal(f.node("#strategy-alert").hidden,true);}
+  }
+});
+
+test("switching positions invalidates pending decisions before disposing the old White worker",()=>{
+  const f=fixture(),generation=f.api.programmedPlay.generation,calls=[];
+  f.api.whiteOpponents.set(f.game.store,{cancel(){assert.ok(f.api.programmedPlay.generation>generation);calls.push("cancel");},dispose(){calls.push("dispose");}});
+  f.api.disposeWhiteResponder(f.game.store);
+  assert.deepEqual(calls,["cancel","dispose"]);assert.equal(f.api.whiteOpponents.has(f.game.store),false);
+  assert.equal(f.api.programmedPlay.action,null);
+});
+
+test("a stale actual Move handler cannot release a newer position's busy state",async()=>{
+  const f=fixture();let enter,release;
+  const entered=new Promise(done=>enter=done),wait=new Promise(done=>release=done);
+  f.api.programmedPlay.action={ok:true,from:[2,3],to:[4,5],game:f.game,version:0,generation:0,
+    async execute(){enter();await wait;return {ok:false,cancelled:true};}};
+  const pending=f.api.stepNextMove();await entered;
+  f.api.setPosition({...f.game,positionVersion:10},f.playback);f.api.setBusy(true);f.api.programmedPlay.invalidate();
+  release();assert.equal((await pending).cancelled,true);assert.equal(f.api.busy,true);
+});

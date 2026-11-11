@@ -20,7 +20,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 
 | Reference | Contents |
 | --- | --- |
-| [White deviations](white-deviations.md) | Exact Black response order, critical defenses, capture approvals, pawn refutations and the White-deviation reviewer. |
+| [White deviations](white-deviations.md) | Exact Black response order, critical defenses, capture approvals, pawn refutations and reviewer. |
 | [White guardian roles](white-guardian-roles.md) | Exact White response order, actor identities, guardian selection and queen-release planning. |
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
@@ -30,7 +30,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
 | [Register-queen combinations](register-queen-audit.md) | Separate outside attacks, newly enabled pawn continuations and strict intrusion/liberation failures. |
-| [Black-deviation validation record](validation.md) | Current implementation checks, audit provenance, search scope and remaining obligations. |
+| [Validation record](validation.md) | Current implementation and GUI checks, audit provenance, search scope and remaining obligations. |
 | [Lazy generation](lazy-generation.md) | Current generation and sparse-board architecture, performance scope and remaining construction limits. |
 
 Coordinates in component documentation are template-local `(x,y)`, unless stated
@@ -48,6 +48,7 @@ hypothetical review placements.
 | `dist/data/` | Browser templates, compact machine manifests/chunks, shared review approvals and saved audit reports. |
 | `dist/position-store.js`, `dist/game.js` | Lazy static occupancy, algebraic ray queries, sparse moves/captures, legal moves and Undo. |
 | `dist/component-lines.js`, `dist/inc-line.js`, `dist/instruction-lines.js`, `dist/machine-line.js` | Authored local moves, instruction traversals and assembly into machine playback. |
+| `dist/programmed-play.js`, `dist/playback-controls.js` | One cached upcoming move for manual stepping, automatic play and yellow preview; per-side automatic settings, deviation evaluation and Undo-safe response tracking. |
 | `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
 | `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
 | `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
@@ -113,6 +114,7 @@ npm run verify
 | Queen-release audit | `npm run audit:release`; `npm run audit:release:check` | Finite local release phases, including JZ with both critical pawns present or both absent. |
 | Assembled fixtures | `npm run audit:assembled`; `npm run audit:boundaries`; `npm run audit:boundaries:check` | Explicit joins, ports and tested machine-boundary fixtures. |
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
+| Unified viewer and Black sandbox | `test/programmed-play.js`, `test/main-viewer-controls.js`, `test/ui-interactions.js`, `test/black-deviation-session.js`, `test/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
 
 For an individual implementation file, use `node --test test/name.js`.
 The register collector uses the author's trusted **Chebyshev radius 15** model
@@ -158,12 +160,30 @@ three initial registers and an optional 50-move clock. Custom definitions remain
 in that browser; copying, editing or rebuilding starts an independent initial
 game. Existing examples are ready to open.
 
-The recorded main line attaches automatically where supported. **Next/Previous**
-step half-moves; **Play** and state jumps traverse recorded moves. Manual
-deviations pause that continuation. Undo restores history, inputs, captures,
-clock and response state. Checked playback validates chess moves; trusted
-playback skips repeated geometry checks only for authored moves. Automatic
-opponents always validate their actual moves.
+The recorded main line attaches automatically where supported. Under
+**Machine playback**, **Black plays automatically** and **White plays
+automatically** control the two sides independently. **Play** enables both;
+**Pause** disables both. When both are enabled, the toolbar shows Pause.
+The right control panel uses compact spacing and inline Turn/Cursor readouts.
+Narrow layouts retain the cursor, register-value controls, move history and
+rules; scroll the panel to reach the full content.
+White's automatic play includes state-queen travel between components.
+Playback speed ranges from **0.1×** to **8×**, including **0.25×** and **0.5×**
+for slower inspection; it scales both move animations and the pauses between moves.
+With only one side enabled, Play enables the other side too. Automatic settings
+remain armed while waiting for human input or the deviating player's move.
+
+**Move →** plays the upcoming recorded move or supported deviation response.
+That same move is highlighted in yellow. After a deviation, the deviating
+side supplies its own moves; the opponent can still follow its programmed
+responses automatically or one move at a time. Manually playing the exact
+programmed response also follows the policy. Undo restores history, inputs,
+captures, clock and response state. Checked playback validates chess moves;
+trusted playback skips repeated geometry checks only for authored moves.
+Automatic opponents always validate their actual moves.
+Undo, backward navigation and Reset pause both automatic sides. Selecting a
+piece takes manual control of that side while leaving the opponent's setting
+available for its response.
 
 WHITE input requests a positive number of increments for the current visit.
 BLACK input assigns a nonnegative value to R1 and requires a permitted S-square
@@ -176,12 +196,38 @@ The viewer uses king-capture victory and, when enabled, an automatic draw at
 recorded continuation ends by capturing the king. These conventions are distinct
 from the manuscript's checkmate ending.
 
-The two automatic response panels are independent. White's current endpoint is
-the first actual move of an original non-state queen, or a terminal king capture.
-Later queen-army play is not implemented. Manual play remains available for
-investigation. The finite Black-deviation tools additionally enforce their
+On the main line, the bottom status reads **Following the main line** and shows
+the upcoming player's full authored move description and reasoning. It uses
+the same cached action as Move and the yellow preview; notices do not replace
+that explanation. Click the next-move coordinates below it to center the camera
+on the moving piece at a readable piece-level zoom; a closer zoom is preserved.
+The text is keyboard accessible and inactive when no physical next move is available.
+
+Outside the main line, the bottom status explains the position's strategy
+evaluation and the next available programmed move. A first Black deviation
+with White following its supported responses is labelled **White winning**;
+a first White deviation with Black following its supported responses is
+labelled **Black can force a draw**. If the responding side departs from its
+programmed response, or that response is unsupported, the position becomes
+**Unknown** and requires manual play by both sides. Undo can restore the
+supported branch. A manual reply made before its programmed response could be
+verified is also unknown, with that uncertainty stated explicitly rather than
+asserting that both players deviated. Actual game outcomes take precedence over these strategy
+evaluations. A missing programmed response has a centered notification for
+either side; loading and explicit input choices are separate states.
+
+White's release endpoint is the first actual move of an original non-state
+queen, or a terminal king capture. Subsequent queen-army play is not implemented.
+The finite Black-deviation tools additionally enforce their
 documented blue-entry and original-edge criteria; these are not general chess
 legality rules in the machine viewer.
+
+The expandable **Debugging tools** section begins with the
+review and sandbox links, **Show green capture squares**, and **Inspect
+refutations (click board)**. The [Black sandbox](../dist/black-deviation-sandbox.html)
+selects a local release setup. The human can move Black pieces or pass and
+inspect White's programmed response. Use the White reviewer for component
+capture approvals and the main viewer to play White deviations.
 
 ## Current goals and limits
 
@@ -193,14 +239,14 @@ concrete counterexample are different outcomes. A failure witness refutes an
 all-replies claim without examining every remaining branch.
 
 Exact transpositions and completed continuation certificates reduce repeated
-work. Interior subdivision was tested first on the two local gates of
-`gate_bottom_to_top` and then applied throughout the component inventory.
+work. Every component names its pockets **Interior 1, Interior 2, …**, starting
+at 1, with stable IDs and colors.
 Each local gate bishop has its own area except JZ's shared dual gate.
-JZ's former Interior 5 is split into `x <= 36` (Interior 7),
+JZ's vertical bands are `x <= 36` (Interior 7),
 `36 < x < 66` (Interior 5) and `x >= 66` (Interior 8). Both dual-gate
-bishops remain together in the center; the component now has eight interiors.
-BLACK Input further separates its former Interior 4 at `y=67/68`, retaining
-the lower area's color and assigning the upper chamber color 7. The full
+bishops occupy the center; the component has eight interiors.
+BLACK Input's lower gate pocket at `y <= 67` is Interior 4; its upper chamber
+at `y >= 68` is Interior 7. The full
 two-gate Transition Exit variants split at the central blue `x=22` entrance.
 Review overlays distinguish these areas. Both clock placements also color the
 right bishop's complete enclosed chamber as Interior 3, including squares beyond
@@ -218,15 +264,14 @@ recompute audit or guardian coverage. The White reviewer also batches drawing
 and omits the fine checkerboard below four pixels per square. GUI regressions
 cover clipping, stable colors, frame coalescing and cache refresh after play.
 In a 1200×800 mock-canvas benchmark of the Black review and sandbox, a burst
-of 100 pan and 100 wheel events fell from 200 paints and 300 layout reads to
-one paint and one layout read. The guardian inspector's full gesture test
+of 100 pan and 100 wheel events uses one paint and one layout read.
+The guardian inspector's full gesture test
 includes pointerdown and pointerup: those two commit events refresh layout,
 while the 200 motion events and their single paint share those measurements.
 The cached canvas origin expires after each frame and on resize or nested
 scroll, so moving the container does not leave stale pointer coordinates.
-JZ's drawing calls fell from 3,544,035 to 4,070; INC top's fell from 8,633,523 to
-5,111. These are deterministic drawing-operation counts, not measured browser
-frame rates; a usable browser surface was unavailable for visual timing checks.
+JZ uses 4,070 drawing calls and INC top 5,111 in this fixture. These are
+deterministic drawing-operation counts, not measured browser frame rates.
 Loading a large saved report still requires parsing its JSON, but pan and zoom
 operate on the selected fixture without rescanning other report cases.
 
@@ -249,11 +294,26 @@ reports identify their criteria and search options; earlier reports retain
 historical labels until refreshed under the current rules.
 Exposed-square categories describe the original position and guide captures.
 Current defender availability is displayed separately from that classification.
+Any legal physical capture of a Black king has absolute priority and ends the
+game, including captures by stationary actors and the state queen after a local
+release endpoint. Nonterminal capture-safety checks cannot veto it; an audit
+failure already observed after Black remains recorded.
 On a later queen attack, White tries the current White occupants of the
 designated defender squares in order, skipping absent, illegal or unsafe
 capturers. The remaining physical queen count governs practical defense
-diagnostics, while every actual capture must preserve Black immobility and
+diagnostics, while every nonterminal actual capture must preserve Black immobility and
 the relevant next pawn reply. Original unsafe targets remain forbidden.
+
+The Black reviewer, Black sandbox and Guardian inspector also provide
+**Capture restrictions**: orange dashed current-target outlines with per-origin
+reasons. `permitted` means the displayed checks passed, not that the move is the
+selected response or a proved continuation. `forbidden`, `not-prescribed` and
+`unchecked` distinguish a rejected capture, a missing ordinary prescription and
+checks blocked by an invalid or unidentified setup. State-queen captures needing
+unsearched release planning are not prescribed by this display. The view does not plan state-queen release routes;
+no orange outline is not a safety guarantee. Original exposed categories keep
+their green/red/purple outlines. See the [capture policy](white-guardian-roles.md#capture-restriction-diagnostics).
+
 The current reproducible JZ diagnostics are
 `node tools/analyze-jz-release-pockets.js` and
 `node tools/analyze-jz-guardian-clearance.js`; they state their finite scope and

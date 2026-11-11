@@ -8,7 +8,7 @@ import {componentLineBindings} from "./component-lines.js";
 import {instructionLines} from "./instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
 import {whiteGuardianException} from "./white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
 
@@ -700,6 +700,8 @@ export function localWhiteExitContext(template,stateQueen,board) {
 // Keep this preference limited to the exact offered sidestep; every move in
 // its remaining candidate is checked again before changing White's choice.
 export function chooseWhiteQueenRelease(board,options={}) {
+  const terminal=chooseWhiteKingCapture(board,{history:options.history??[],stateQueenOrigins:[options.stateQueenOrigin??options.continuation?.stateQueenOrigin??options.stateQueen].filter(Boolean)});
+  if(terminal)return terminal;
   const reply=chooseWhiteQueenReleaseCandidate(board,options),source=options.template?.source;
   const unsafe=reply.ok&&unsafeRegisterCapture(board,reply,options);
   if(unsafe)return fail("White must leave the register queen on its unsafe square; no allowed release response was selected.",

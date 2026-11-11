@@ -83,6 +83,7 @@ test("the separate compiler excludes transitions and applies exact source-specif
   const report=compileRegisterQueenAudit([a,b],{maxQueens:0,sourceOptions:{[a.source]:{maxEdges:3}}});
   assert.equal(report.templates.length,1);assert.equal(report.templates[0].options.maxEdges,3);
   assert.equal(report.format,"minsky-register-queen-audit/v1");
+  assert.equal(report.whitePolicyVersion,10,"New collections explicitly record the king-first White policy");
 });
 
 test("unsafe exposed queens stay uncaptured and their real causal continuation remains available",()=>{

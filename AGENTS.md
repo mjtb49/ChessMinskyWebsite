@@ -29,13 +29,37 @@ Use the overview's commands for checks relevant to the change. Keep the overview
 and affected documents current, including remaining limitations. Distinguish
 passing implementation tests and bounded search results from a complete proof.
 
+### Playback and sandbox interfaces
+
+Use one position-scoped programmed action for the main viewer's yellow preview,
+Move button, exact manual response matching and per-side automatic play.
+Discard stale asynchronous decisions after a move, Undo, input change or
+position replacement. Panning and zooming must not rerun strategy selection or
+audit analysis. Play enables both automatic sides; Pause disables both.
+
+Track the first deviator and whether the opponent followed the programmed
+responses. Unsupported or departed responder play is unknown and requires
+manual play for both sides; do not display the construction's strategy claim
+as a solved chess evaluation. The isolated Black sandbox permits
+explicit human passes. Virtual outside actions must be labelled and must not
+invent a physical move on the local board.
+
+Show dropdown titles before counts. Label each component's pockets Interior 1
+through N while preserving stable ownership IDs, colors and saved evidence.
+
 ### Register queens and exposed squares
 
 The local-interior Black-deviation and queen-release searches exclude register queens,
 their deployments, attacks and occupancy. Preserve originally trapped Black
 construction pieces. Keep abstract Black passes and all local-actor confinement
-checks. Register queens remain playable in the sandbox and machine viewer.
-Their highest-priority White response is capture on a defended or vulnerable
+checks. Register queens remain playable in the Black sandbox and machine viewer.
+Any legal physical White capture of a Black king has absolute priority and ends
+the game immediately, including captures by stationary actors or the tracked
+state queen after a local release endpoint. Guardian eligibility and immobility
+or blocker safety must not veto that terminal win. Audits retain failures already
+observed after the preceding actual Black ply; the win does not erase them.
+
+Among nonterminal responses, register queens have capture priority on a defended or vulnerable
 exposed square. White must never capture a Black queen on an unsafe exposed
 square, including through ordinary guardians, state-queen or HALT fallbacks.
 An original unsafe designation remains binding after later board changes.
@@ -67,6 +91,21 @@ guardian capture with authored priority, even after Black moves elsewhere or
 passes. Permitted exposed-register captures and king captures retain priority.
 These capture rules are separate from the original-identity blue exemptions.
 
+Black defense is not a blanket capture prohibition. An original gate bishop
+requires no Black defender of the capturing White piece after capture, except
+for the authored transition-entrance `(13,24)` target. Ordinary guardians retain
+enabled original identities; replacements do not inherit their roles. A moved
+knight has no generic ordinary capture prescription. Stationary actors remain
+excluded from ordinary captures, with separate physical exposed-register and
+terminal king-capture rules. State-queen release planning remains separate.
+
+The **Capture restrictions** overlay uses orange dashed outlines for current
+occupied Black targets and per-origin `permitted`, `forbidden`, `not-prescribed`
+and `unchecked` reasons. Permitted means only that the displayed checks passed,
+not that the move is selected or a continuation proved. No orange outline is
+not a safety guarantee. Do not replace the original green/red/purple exposure
+categories with a universal forbidden-square map or run route planning per frame.
+
 Exposed-square classifications and designated defenders guide White's capture
 policy; they impose no structural pass/fail requirement on entrance squares.
 See [exposed squares](docs/exposed-squares.md).
@@ -87,7 +126,7 @@ queens. Exclude quiet exterior continuations with none of those effects after
 checking their actual Black/White prefix. Do not expand arbitrary outside
 repositioning merely because it could precede a later attack.
 
-Check after every actual ply, before an opponent could recapture: a register
+Until a terminal king capture, check after every actual ply, before an opponent could recapture: a register
 queen entering any original interior is a failure, an original immobile Black
 non-pawn gaining even one legal move is a failure, and an enabled local Black
 pawn reaching the original bottom edge or below is a failure. This separate

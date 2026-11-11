@@ -512,7 +512,7 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       if(node.board.get(key(reply.from))!==reply.piece||(reply.captured??null)!==(node.board.get(key(reply.to))??null)
         ||!finiteMoves(reply.from,reply.piece,node.board,localBounds,true).has(key(reply.to))){
         return stop("failure","illegal-white-response","The programmed White response is not legal in the full local fixture.",node,{proposedMove:reply});}
-      const proposedInvariants=checkReleaseMove(node.board,reply,invariantOptions(node.history));
+      const proposedInvariants=reply.captured==="kingsB"?{ok:true,violations:[]}:checkReleaseMove(node.board,reply,invariantOptions(node.history));
       const defendedCapture=proposedInvariants.violations.find(v=>v.kind==="defended-gate-bishop-capture");
       if(defendedCapture)return stop("failure",defendedCapture.kind,"The programmed White move would capture a defended gate bishop. This forbidden capture was rejected before play.",node,
         {proposedMove:reply,proposedMovePlayed:false,analysis:{stage:"white-capture-invariants",violations:proposedInvariants.violations}});
@@ -521,6 +521,7 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       const next={...node,board:applied.board,history:[...node.history,move],continuation:reply.release??node.continuation,identities,
         queen:same(reply.from,node.queen)?[...reply.to]:node.queen};
       coverage.whiteMoves++;stats.whiteMoves++;
+      if(move.captured==="kingsB")return stop("defended","black-king-captured","White captured Black's king under the viewer's terminal convention before the non-state-queen endpoint.",next);
       if(!proposedInvariants.ok)return stop("failure",proposedInvariants.violations[0].kind,
         "White's move gives an originally immobile Black non-pawn a legal move or loses its original actor identity.",next,
         {analysis:{stage:"white-response-invariants",violations:proposedInvariants.violations}});
@@ -538,7 +539,6 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
         coverage.endpoints++;stats.endpoints++;return stop("endpoint","first-non-state-queen-move","White has made the first move by a queen other than the tracked state queen. Play stops at this requested endpoint.",next);
       }
       if(same(reply.from,node.queen))next.queen=[...reply.to];
-      if(move.captured==="kingsB")return stop("defended","black-king-captured","White captured Black's king under the viewer's terminal convention before the non-state-queen endpoint.",next);
       if(next.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");return stop("inconclusive","ply-limit","The recorded ply limit was reached before the first non-state queen move.",next,
         {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:next.history.length},nextStep:"Increase this phase's ply limit to examine further actual Black replies; eventual release has not been established on this branch."});}
       delete next.pendingMoves;delete next.nextCandidate;delete next.tailCandidate;delete next.tailAttempted;

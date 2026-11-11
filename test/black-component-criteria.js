@@ -6,6 +6,7 @@ import {BLUE_ENTRANCE_EXEMPT_ACTORS,BLUE_ENTRANCE_EXEMPT_PAWN_SOURCES,
 import {compileBlackDeviationAudit} from "../dist/black-deviation-audit.js";
 import {compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
 import {BLACK_INTERIOR_PARTITION_VERSION} from "../dist/black-interior-partition.js";
+import {WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 
 test("both audit formats declare the same complete current source and identity criteria",()=>{
@@ -29,7 +30,7 @@ test("both audit formats declare the same complete current source and identity c
   assert.deepEqual(expected.blueEntrances.exemptPawnSquares,[{source:"state_blocks/black_input_gate.txt",localDestination:[35,78]}]);
   for(const report of [compileBlackDeviationAudit(templates,{},()=>{},{includeSource:()=>false}),
     compileWhiteQueenReleaseAudit(templates,{},()=>{},{includeSource:()=>false})]){
-    assert.equal(report.whitePolicyVersion,9,"Original exposed categories persist; actual safe captures use the current occupants of designated squares");
+    assert.equal(report.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION,"Fresh reports declare the executable White capture policy, including absolute king priority");
     assert.ok(hasCurrentBlackComponentCriteria(report.invariants));
     assert.deepEqual(report.invariants.blackInputCapture,{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"});
     for(const key of ["version","automatedAttackers","blueEntrances","componentEdges","interiors"])assert.deepEqual(report.invariants[key],expected[key]);

@@ -1,3 +1,4 @@
+import {WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {currentBlackComponentCriteriaMetadata,hasCurrentBlackComponentCriteria,LOCAL_AUDIT_ATTACKER_MODEL} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -373,7 +374,7 @@ test("the current JZ reviewer shows eight stable colors with the original dual-g
   const {deviationRegions,serializeDeviationRegions}=await import("../dist/black-deviation-regions.js"),{interiorAreaColor}=await import("../dist/interior-area-view.js");
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))),jz=templates.find(template=>template.source==="state_blocks/jz.txt");
   const regions=serializeDeviationRegions(deviationRegions(jz)),center=regions.interiorAreas.find(area=>area.id==="interior-5");
-  const report=reportFixture();report.whitePolicyVersion=9;report.invariants=currentBlackComponentCriteriaMetadata();
+  const report=reportFixture();report.whitePolicyVersion=WHITE_CAPTURE_POLICY_VERSION;report.invariants=currentBlackComponentCriteriaMetadata();
   report.templates=[{...jz,regions,status:"continued",coverage:{blackMoves:0},cases:[{id:"center-view",status:"continued",witness:[],interiorScope:{id:center.id,label:center.label}}]}];
   const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   const layers=deviationRegionLayers(f.ui.current).filter(layer=>layer.areaId);assert.equal(layers.length,8);
@@ -382,7 +383,7 @@ test("the current JZ reviewer shows eight stable colors with the original dual-g
     const layer=layers.find(layer=>layer.areaId===id);assert.ok(layer.runs.length);assert.ok(layer.runs.every(([,x1,x2])=>inside(x1,x2)));
     assert.ok(f.element("deviation-region-legend").children.some(row=>row.children.some(child=>child.textContent===layer.label)));
   }
-  assert.match(f.element("deviation-regions-note").textContent,/Analysis scope: .*center/i);
+  assert.match(f.element("deviation-regions-note").textContent,/Analysis scope: Interior 5/);
 });
 
 test("the reviewer caches all three exposed categories through camera changes and refreshes on witness steps",async t=>{
@@ -399,7 +400,7 @@ test("the reviewer caches all three exposed categories through camera changes an
 
 test("the reviewer distinguishes rerun source evidence, retained rows and separately checked runtime changes",async t=>{
   const report=reportFixture(),[rerun,reused]=report.templates;
-  report.whitePolicyVersion=9;report.invariants=currentBlackComponentCriteriaMetadata();
+  report.whitePolicyVersion=WHITE_CAPTURE_POLICY_VERSION;report.invariants=currentBlackComponentCriteriaMetadata();
   report.evidenceRefresh={format:"source-selective-audit-refresh/v1",currentRuntimeFingerprint:"a".repeat(64),
     refreshedSources:[rerun.source],reusedSources:[reused.source],sourceGuardReview:"Only the corrected source was recollected.",
     priorRefreshes:[{currentRuntimeFingerprint:"b".repeat(64)}],
@@ -431,6 +432,12 @@ test("review dropdowns use all recorded outcomes and hide categories without rep
   assert.equal(menu("deviation-template-filter").has("misc/empty.txt"),false);
   assert.equal(menu("deviation-context-filter").has("empty-context"),false);
   assert.match(menu("deviation-status-filter").get("all"),new RegExp(`${(10755).toLocaleString()} tested Black moves`));
+  assert.equal(menu("deviation-status-filter").get("all"),`All results (${(10755).toLocaleString()} tested Black moves)`);
+  assert.equal(menu("deviation-status-filter").get("failure"),`Counterexamples (${(9938).toLocaleString()} outcomes)`);
+  assert.ok(menu("deviation-context-filter").get("all").startsWith("All contexts ("));
+  assert.ok(menu("deviation-template-filter").get("all").startsWith("All components ("));
+  for(const id of ["deviation-status-filter","deviation-context-filter","deviation-template-filter","deviation-probe-component"])
+    for(const option of f.element(id).children)assert.doesNotMatch(option.textContent,/^\d+[\d,.]* (?:tested|outcomes|unresolved)/,id);
   f.element("deviation-template-filter").value=gate.source;f.element("deviation-template-filter").onchange();
   assert.match(menu("deviation-status-filter").get("failure"),new RegExp(`${(9876).toLocaleString()} outcomes`));
   assert.equal(menu("deviation-status-filter").has("context-required"),false);
@@ -438,6 +445,18 @@ test("review dropdowns use all recorded outcomes and hide categories without rep
   assert.equal(menu("deviation-status-filter").has("failure"),false);
   assert.match(menu("deviation-status-filter").get("inconclusive"),/24 unresolved stops/);
   assert.deepEqual(report,before,"Menu construction preserves the saved audit");
+});
+
+test("probe arrangements show their normalized title before unchanged full counts",async t=>{
+  const report=reportFixture(),row=report.templates[0];row.coverage={blackMoves:1024,arrangementCoverage:[{id:"open",blackMoves:1020},{id:"closed",blackMoves:4}]};
+  row.arrangements=[{id:"open",label:"Open gate; Lower interior (y ≤ 21)",interiorAreaId:"gate@0,0/interior-1"},
+    {id:"closed",label:"Closed gate; Upper interior (y ≥ 22)",interiorAreaId:"gate@0,0/interior-2"}];
+  const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.deepEqual(f.element("deviation-probe-arrangement").children.map(option=>[option.value,option.textContent]),[
+    ["all",`All arrangements (${(1024).toLocaleString()} tested Black moves)`],
+    ["open",`Open gate; Interior 1 (${(1020).toLocaleString()} tested Black moves)`],
+    ["closed","Closed gate; Interior 2 (4 tested Black moves)"]]);
+  assert.deepEqual(report,before);
 });
 
 test("historical totals and generated probe pages never confuse retained examples with tested counts",()=>{
@@ -450,7 +469,7 @@ test("historical totals and generated probe pages never confuse retained example
   gate.cases[0].occurrences=900;delete gate.coverage;
   assert.equal(deviationOutcomeCount(gate,"failure"),900);
   const menus=deviationFilterOptions(report,deviationEntries(report),{},{pageMode:true});
-  assert.equal(menus.status.find(([,value])=>value==="failure")[0],"1 probe on this page · Counterexamples");
+  assert.equal(menus.status.find(([,value])=>value==="failure")[0],"Counterexamples (1 probe on this page)");
 });
 
 test("components without a release phase are counted as context records rather than tested outcomes",()=>{
@@ -458,7 +477,7 @@ test("components without a release phase are counted as context records rather t
     cases:[{id:"context",status:"context-required",kind:"missing-state-queen-context",occurrences:1,witness:[]}]};
   const report={format:DEVIATION_AUDIT_FORMAT,templates:[template]},entries=deviationEntries(report);
   const modern=deviationFilterOptions(report,entries).status.find(([,value])=>value==="context-required");
-  assert.equal(modern[0],"1 component context record · Context required / expected exclusions");
+  assert.equal(modern[0],"Context required / expected exclusions (1 component context record)");
   delete template.coverage.outcomesByStatus;
   assert.deepEqual(deviationFilterOptions(report,entries).status.find(([,value])=>value==="context-required"),modern,
     "Historical representative frequencies do not turn a missing phase into a tested outcome");
@@ -523,6 +542,42 @@ function uiFixture(report=reportFixture(),overrides={}) {
   return {ui,element,report,ctx};
 }
 
+test("review capture diagnostics use current witness positions without rewriting historical evidence or rerunning on camera moves",async t=>{
+  const report=reportFixture();report.templates[0].cases[0].witness[1].role="queen-release";
+  const before=structuredClone(report),calls=[],f=uiFixture(report,{analyzeRestrictions:async input=>{calls.push(input);return {complete:true,scope:"Current finite-position checks",targets:[
+    {to:[2,2],piece:"queensB",hasRestrictions:true,summary:"One candidate is forbidden.",candidates:[
+      {from:[0,0],piece:"queensW",status:"forbidden",reason:"Original unsafe exposed target remains forbidden."}]}]};}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;assert.equal(calls.length,0);
+  f.element("deviation-restrictions").checked=true;await f.element("deviation-restrictions").onchange();assert.equal(calls.length,1);
+  assert.match(f.element("deviation-restriction-note").textContent,/current capture checks.*does not change the saved audit's recorded policy/);
+  assert.match(f.element("deviation-restriction-details").children[0].textContent,/Forbidden.*Original unsafe/);
+  for(let n=0;n<100;n++)f.element("deviation-board").listeners.wheel({deltaY:1,preventDefault(){}});assert.equal(calls.length,1);
+  f.ui.next();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].history,f.ui.replay.moves.slice(0,1));assert.deepEqual(calls[1].board,f.ui.replay.board);assert.equal(calls[0].isCurrent(),false);
+  assert.equal(calls[1].activeRelease,false);f.ui.next();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.at(-1).activeRelease,true);
+  f.ui.previous();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.length,4);assert.deepEqual(report,before);
+});
+
+test("saved policy-nine evidence is historical when current king-first capture policy advances",async t=>{
+  const report=reportFixture();report.whitePolicyVersion=9;report.invariants=currentBlackComponentCriteriaMetadata();
+  const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  assert.equal(f.element("deviation-policy-note").hidden,false);assert.match(f.element("deviation-policy-note").textContent,/Historical evidence under White policy v9/);
+  assert.deepEqual(report,before);
+});
+
+test("register evidence with undeclared or older capture policy remains replayable with an explicit freshness note",async t=>{
+  for(const version of [undefined,9,WHITE_CAPTURE_POLICY_VERSION]){
+    const report=registerReportFixture();if(version!==undefined)report.whitePolicyVersion=version;
+    const before=structuredClone(report),f=uiFixture(report,{search:"?report=register&case=actual-queen-entry"});t.after(()=>f.ui.destroy());await f.ui.ready;
+    const note=f.element("deviation-register-note").textContent;
+    assert.match(note,/capture of Black's king ends the game before geometric checks.*earlier Black-ply failures remain failures/);
+    if(version===undefined)assert.match(note,/does not declare its White capture-policy version.*Current policy v10.*overlays do not refresh/);
+    else if(version===9)assert.match(note,/Historical collection under White capture policy v9.*current policy is v10/);
+    else assert.doesNotMatch(note,/Historical collection|does not declare/);
+    f.ui.next();assert.equal(f.ui.replay.step,1);assert.deepEqual(report,before);
+  }
+});
+
 test("Black review coalesces camera events into one frame and cancels queued work on close",async t=>{
   const queued=new Map();let sequence=0,layouts=0;
   const f=uiFixture(reportFixture(),{animationWindow:{requestAnimationFrame(fn){const id=++sequence;queued.set(id,fn);return id;},cancelAnimationFrame(id){queued.delete(id);}}});
@@ -560,7 +615,7 @@ test("audit selection loads only the chosen report, resets filters and downloads
 });
 
 test("policy-v2 archives stay historical, preserve saved evidence and cannot launch new probes",async t=>{
-  const archived=reportFixture(),current=reportFixture();archived.whitePolicyVersion=2;current.whitePolicyVersion=9;
+  const archived=reportFixture(),current=reportFixture();archived.whitePolicyVersion=2;current.whitePolicyVersion=WHITE_CAPTURE_POLICY_VERSION;
   const original=structuredClone(archived);let requests=0;
   const f=uiFixture(archived,{search:"?report=extended",fetchReport:async url=>url.includes("deep-audit")?archived:current,
     pageClient:{cancel(){},request(){requests++;throw new Error("Historical evidence must not launch a fresh search");}}});
@@ -684,10 +739,10 @@ test("release menus distinguish search limits, missing context, input choices an
   assert.match(f.element("deviation-summary").textContent,/20 unresolved search stops/);
   assert.match(f.element("deviation-summary").textContent,/1 unsupported White continuations/);
   const menu=new Map(f.element("deviation-status-filter").children.map(item=>[item.value,item.textContent]));
-  assert.equal(menu.get("inconclusive"),"3 unresolved stops · Inconclusive");
-  assert.equal(menu.get("context-required"),"11 outcomes · Context required / expected exclusions");
-  assert.equal(menu.get("choice-required"),"2 outcomes · WHITE input choice required");
-  assert.equal(menu.get("unsupported-policy"),"4 outcomes · Unsupported White continuation");
+  assert.equal(menu.get("inconclusive"),"Inconclusive (3 unresolved stops)");
+  assert.equal(menu.get("context-required"),"Context required / expected exclusions (11 outcomes)");
+  assert.equal(menu.get("choice-required"),"WHITE input choice required (2 outcomes)");
+  assert.equal(menu.get("unsupported-policy"),"Unsupported White continuation (4 outcomes)");
 });
 
 test("confirmed components without a main-line stop are expected exclusions, while active context stops remain unresolved",async t=>{
@@ -843,7 +898,7 @@ test("historical invariant metadata includes absent policy versions and the supe
 });
 
 test("current explicit confinement metadata keeps the standard report current and probe browsing available",async t=>{
-  const report=reportFixture();report.whitePolicyVersion=9;report.invariants={...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true};
+  const report=reportFixture();report.whitePolicyVersion=WHITE_CAPTURE_POLICY_VERSION;report.invariants={...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true};
   const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.element("deviation-policy-note").hidden,true);assert.equal(f.element("deviation-explorer").hidden,false);
   assert.equal(f.element("deviation-probe-load").disabled,false);

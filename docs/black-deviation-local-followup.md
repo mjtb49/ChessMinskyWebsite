@@ -1,5 +1,10 @@
 # Local-only Black deviation followup
 
+This is saved **White policy 9** evidence. Current policy 10 gives legal physical
+king captures absolute terminal priority; these searches have not been rerun
+or certified under that change. Counts, witnesses and collection provenance
+below retain their recorded policy-9 meaning.
+
 All sixteen JZ central-pocket variants received fresh, larger searches under
 White policy 9 and interior partition 3. They checked **3,484,150 Black
 turns**, including **286,534 abstract passes**, with
@@ -19,8 +24,8 @@ publication records the prior full-report hash and retained-continuation digest.
 
 ## Scope and completed searches
 
-The author's split divides former Interior 5 at x = 36 and x = 66. The central
-band, 36 < x < 66, retains Interior 5 and both local gate bishops. The left
+The central JZ band, 36 < x < 66, is Interior 5 and contains both local gate
+bishops. The left
 band is Interior 7; the right band is Interior 8. All other areas keep their
 identities. Every row below belongs to `state_blocks/jz.txt`, central Interior 5.
 

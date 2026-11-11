@@ -8,10 +8,16 @@ the programmed policy: the viewer uses king capture and permits moves into check
 
 ## Response order
 
-First check the original Black-piece invariants under [checks and scope](#checks-and-scope).
-An already-invalid position is not repaired by pretending that White recaptured
-earlier. A release continuation ends when an original White queen other than
-the tracked state queen actually moves.
+Any legal physical capture of a Black king ends the game immediately and has
+absolute priority. Every actual White piece may make it, including the tracked
+state queen, a stationary pawn or a piece excluded from ordinary guardian roles.
+Neither immobility safety nor a completed local release endpoint vetoes this
+terminal win. Audits still retain a failure already observed after Black's
+preceding actual ply; a later king capture does not erase that evidence.
+
+For nonterminal play, apply the original Black-piece invariants under
+[checks and scope](#checks-and-scope). A release continuation ends when an
+original White queen other than the tracked state queen actually moves.
 
 The capture dispatcher uses this order. It skips an unavailable capture and
 tries the next eligible guardian or target.
@@ -26,16 +32,14 @@ register-queen audit continues the uncaptured queen's subsequent attacks.
 
 | Order | Response |
 | --- | --- |
-| 0 | Immediately capture a Black register queen on a defended or vulnerable exposed square when a safe actual capture is available. Visit the original designated squares in order, using their current White occupants; skip empty, illegal and unsafe candidates, then try another actual safe White capturer. This takes precedence over king captures, authored targets, HALT moves and queen-release endpoints. Original unsafe targets are forbidden, including in all later fallback paths. |
-| 1 | Capture a surviving original Black king with the tracked state queen, if legal. |
-| 2 | Capture a surviving original Black king with an eligible guardian. |
-| 3 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
-| 4 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
-| 5 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops, pawns and kings. A moved Black knight has no generic target rule here. |
+| 0 | Capture a Black king with any actual White piece that can legally reach it. This terminal physical capture precedes every policy restriction and does not require guardian eligibility or immobility safety. |
+| 1 | Immediately capture a Black register queen on a defended or vulnerable exposed square when a safe actual capture is available. Visit the original designated squares in order, using their current White occupants; skip empty, illegal and unsafe candidates, then try another actual safe White capturer. This precedes authored targets, HALT moves and queen-release endpoints. Original unsafe targets are forbidden, including in all later fallback paths. |
+| 2 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
+| 3 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
+| 4 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops and pawns. A moved Black knight has no generic target rule here; a king is handled by the terminal rule above. |
 
-Target priority is separate from guardian priority: after the exposed-register
-response, an available king capture beats an ordinary capture by a higher-ranked
-piece. Authored captures on `(13,24)`
+Target priority is separate from guardian priority: an available king capture
+beats every nonterminal response. Authored captures on `(13,24)`
 and BLACK-input `(35,79)` / `(35,78)` use
 the normal eligible-guardian order; it does not enable stationary pawns or turn
 the state queen into a wall guardian.
@@ -59,12 +63,12 @@ The manuscript assumes those queens cannot approach HALT in the assembled
 construction. Concrete HALT regression fixtures check the capture priorities
 and distinguish a release endpoint from the subsequent king-capture game.
 
-Finite king targets are sorted by current Y then X; the live viewer uses the
-position manifest's king order. The ordinary construction has one Black king.
+The ordinary construction has one Black king; physical king-capture eligibility
+does not depend on that king's original identity.
 Multiple live authored exception targets are ordered by world Y then X; joined
 finite policies retain their compiled exception order.
 
-There is one live-viewer deferral before step 5. A recorded first quiet push by
+There is one live-viewer deferral before the ordinary moved-piece response. A recorded first quiet push by
 an original gate-guard pawn may be left alone when the surrounding original gate
 is intact, its bishop remains on an authored phase square, and no earlier
 capture, deployment or displacement invalidates that classification. Its purpose
@@ -83,8 +87,7 @@ the [release policy](#release-continuation-order) when needed. Before release is
 active, a successful prescribed capture takes priority. The exposed-register
 rule remains immediate on defended/vulnerable targets, even if a defender
 occupies the state queen's next route square. During an active release,
-exposed-register captures, captures by a White queen,
-captures of Black's king, and authored
+king captures, exposed-register captures, captures by a White queen, and authored
 `(13,24)` / `(35,79)` / `(35,78)` captures remain immediate. An ordinary non-queen guardian capture is passed to
 the release chooser so a ready queen endpoint can take priority over it.
 
@@ -149,7 +152,9 @@ replacement on the old square does not inherit the original guardian's role.
 
 The mobile state queen is excluded from these six ordinary ranks. The live viewer also
 excludes the original outside clock pawn. Explicitly stationary pawns never
-make ordinary guardian captures, including a king, and the release planner never moves them. The higher-priority exposed-register rule uses physical capturers.
+make ordinary guardian captures, and the release planner never moves them.
+The higher-priority exposed-register rule uses safe physical capturers; the
+terminal king-capture rule uses every legal physical capturer without a safety veto.
 These pieces remain
 occupied blocking squares with their normal physical chess attacks. See the
 [exact exclusions](white-guardian-exceptions.md#fixed-piece-and-square-rules).
@@ -160,6 +165,33 @@ White source can uncover a defender, so checking the position before capture
 is insufficient. The target-square exception at `(13,24)` overrides this
 defended-bishop restriction. Other Black bishops do not acquire gate identity
 merely by occupying a former gate square.
+
+Black defense does not prohibit captures in general. The post-capture defender
+test above belongs specifically to original gate bishops. For other targets,
+ordinary guardian eligibility, actual legality, applicable immobility checks
+and the separate queen-target rules determine the response. A legal move that
+has no programmed ordinary response is not automatically a forbidden move.
+
+## Capture restriction diagnostics
+
+The Black reviewer, Black sandbox and Guardian inspector offer **Capture
+restrictions**. Orange dashed inset outlines identify current occupied Black targets
+with `forbidden` or `not-prescribed` capture candidates. Select a target for the actual legal White
+capturers and the reason attached to each origin.
+
+| Candidate status | Meaning |
+| --- | --- |
+| `permitted` | This capture passes the displayed checks. It is not necessarily the selected response, and this is not a continuation proof. |
+| `forbidden` | A checked policy restriction rejects this candidate, such as an original unsafe queen target, failed immobility safety or a defended original gate bishop. |
+| `not-prescribed` | This legal capture has no applicable ordinary guardian prescription in the supplied context, for example a moved-knight target or a state-queen capture requiring release planning that this display does not run. |
+| `unchecked` | An already-invalid position or missing construction identity prevents the supplied context from settling the candidate. |
+
+These are finite current-position diagnostics, with active-release context when
+available. They do not run state-queen route planning or assign a permanent
+forbidden-square map. No orange outline is not a safety certificate. The green,
+red and purple exposed-square outlines retain their separate original-position
+meaning. Original identities, current occupancy and capture-specific rules can
+give different statuses to two White pieces attacking the same target.
 
 ## Release continuation order
 
@@ -270,7 +302,7 @@ the audit.
 
 | Check | Live automatic White | Finite audits and sandbox |
 | --- | --- | --- |
-| Original Black non-pawn immobility and identity | Enforced after moves and before proposed replies. | Enforced at setup and after each actual ply. |
+| Original Black non-pawn immobility and identity | Enforced for nonterminal responses; cannot veto a legal king capture. | Enforced at setup and on actual nonterminal play; an already observed Black-ply failure survives a later king capture. |
 | Defended original gate-bishop capture restriction, with `(13,24)` exception | Enforced. | Enforced. |
 | HALT king pair and original rook pair | Enforced; exact pairs below. | Enforced; exact pairs below. |
 | Actual local Black arrival on blue entrance squares | Not a general live-viewer restriction. | Non-pawns fail immediately except the original Crossing rook and Bishop Lock bishop. Pawns of all four pipe variants and BLACK-input pawns on `(35,78)` are blue-exempt; original BLACK-input pawn `(35,80)` is additionally exempt on `(35,79)`. Other pawn arrivals require immediate White capture. |
@@ -318,10 +350,11 @@ component source and translated exception coordinates.
 | View | Meaning |
 | --- | --- |
 | Exposed defense | Original geometry: green means five safe successive defenders, red fewer geometric defenders all safely usable, purple unsafe and never a Black-queen capture target. Select a target for its original definition and current remaining defenders; a reduced count is not a new failure. Unsafe targets show the rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
+| Capture restrictions | Orange dashed current-target outlines and per-origin `permitted`, `forbidden`, `not-prescribed` or `unchecked` reasons. These finite checks do not choose the next response or plan a state-queen route. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |
 | Potential | Geometry with all blockers ignored; not a claim that those blockers can be removed. |
-| Excluded actors | State queens and stationary pawns, with the reason they are not capture guardians. |
+| Excluded actors | State queens and stationary pawns, with the reason they are not ordinary capture guardians. Physical exposed-register captures and terminal king captures have separate eligibility. |
 
 The inspector is read-only. Its finite overlay is a drawing limit, not a limit
 on actual guardian rays or a proof about every reachable position.

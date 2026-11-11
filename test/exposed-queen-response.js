@@ -26,12 +26,15 @@ test("successive register queens use the five authored BLACK input defenders",()
   }
 });
 
-test("exposed capture outranks an available king capture and release endpoint",()=>{
+test("king capture outranks exposed capture, which still precedes a release endpoint",()=>{
   const template={source:"test/exposed-priority",width:10,height:10,stateQueenOrigins:[[1,1]],
     pieces:[[1,1,"queensW"],[1,8,"kingsB"],[4,4,"pawnsW"]]};
   const board=boardOf(template),policy=compileWhiteCapturePolicy(template);
   const last={side:"B",piece:"queensB",from:[9,5],to:[5,5]};board.set("5,5","queensB");
-  const reply=chooseWhiteCapture(board,last,policy,{history:[last]});
+  const terminal=chooseWhiteCapture(board,last,policy,{history:[last]});
+  assert.equal(terminal.captured,"kingsB");assert.deepEqual(terminal.to,[1,8]);
+  assert.equal(chooseWhiteQueenReleaseResponse(board,{template,guardianCapture:{ok:true,exposedQueenPriority:true},stateQueen:[1,1],history:[last]}).reply.captured,"kingsB");
+  board.delete("1,8");const reply=chooseWhiteCapture(board,last,policy,{history:[last]});
   assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.from,[4,4]);
   const release=chooseWhiteQueenReleaseResponse(board,{template,guardianCapture:reply,stateQueen:[1,1],history:[last]}).reply;
   assert.equal(release,reply);
@@ -174,9 +177,11 @@ test("an unsafe latest queen neither hides another exposed queen nor blocks an u
   ]},policy=compileWhiteCapturePolicy(template),board=boardOf(template);
   const earlier={side:"B",from:[11,9],to:[9,9],piece:"queensB",captured:null},last={side:"B",from:[11,2],to:[4,2],piece:"queensB",captured:"pawnsW"};
   board.set("9,9","queensB");board.set("4,2","queensB");
+  const terminal=chooseWhiteCapture(board,last,policy,{history:[earlier,last]});
+  assert.equal(terminal.captured,"kingsB");assert.deepEqual(terminal.to,[0,10]);board.delete("0,10");
   const reply=chooseWhiteCapture(board,last,policy,{history:[earlier,last]});
   assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.to,[9,9]);
-  board.delete("9,9");const king=chooseWhiteCapture(board,last,policy,{history:[last]});
+  board.delete("9,9");board.set("0,10","kingsB");const king=chooseWhiteCapture(board,last,policy,{history:[last]});
   assert.equal(king.ok,true,king.reason);assert.equal(king.captured,"kingsB");assert.deepEqual(king.to,[0,10]);
 });
 

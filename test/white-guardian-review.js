@@ -85,6 +85,8 @@ test("inspector controls expose role, target priority, mode and keyboard access"
   assert.match($("squares").textContent,/\(3, 1\)/);
   assert.equal($("actor").children.length,7);assert.match($("board").attributes["aria-label"],/arrow keys pan/);
   assert.deepEqual($("filter").children.map(option=>option.value),["all","queensW","pawnsW","other"],"An empty excluded-piece filter is omitted");
+  assert.deepEqual($("filter").children.map(option=>option.textContent),["All White pieces (7)","Queens (1)","Pawns (2)","Rooks, bishops, knights and kings (4)"],
+    "Piece titles precede exact counts even in a narrow selector");
   $("x").value="3";$("y").value="1";$("search").onsubmit({preventDefault(){}});
   assert.equal($("target-list").children.length,2);assert.match($("target-note").textContent,/not legal White capture targets/);
   $("target-list").children[1].children[0].onclick();assert.equal(ui.model.actor.piece,"pawnsW");
@@ -95,6 +97,24 @@ test("inspector controls expose role, target priority, mode and keyboard access"
   $("board").listeners.keydown({key:"n",preventDefault(){}});assert.equal(ui.model.actor.piece,"pawnsW");
   assert.ok(ctx.fills.includes("#78b7ca63"));
   ui.destroy();
+});
+
+test("guardian restriction targets are inspectable without changing selection geometry or recomputing on pan",async t=>{
+  const calls=[],f=fixture({analyzeRestrictions:async input=>{calls.push(input);return {complete:true,scope:"Finite current-position checks",targets:[
+    {to:[6,1],piece:"rooksB",hasRestrictions:true,summary:"Two actual candidates.",candidates:[
+      {from:[1,1],piece:"queensW",status:"forbidden",reason:"The capture frees an original immobile bishop.",violations:[{piece:"bishopsB",origin:[7,2],from:[7,2],to:[6,1]}]},
+      {from:[7,5],piece:"rooksW",status:"permitted",reason:"This alternative preserves the blocker."}]}]};}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;const before=new Map(f.ui.model.board),selected=f.ui.model.selected;
+  assert.equal(calls.length,0);f.$("restrictions").checked=true;await f.$("restrictions").onchange();assert.equal(calls.length,1);
+  f.$("x").value="6";f.$("y").value="1";f.$("search").onsubmit({preventDefault(){}});
+  assert.match(f.$("restriction-target-note").textContent,/Black rook \(6,1\)/);
+  assert.match(f.$("restriction-details").children[0].textContent,/bishop originally \(7,2\)/);
+  assert.match(f.$("restriction-details").children[1].textContent,/Permitted by these checks/);
+  for(let n=0;n<100;n++)f.$("board").listeners.wheel({deltaY:1,clientX:200,clientY:100,preventDefault(){}});
+  f.$("mode").value="potential";f.$("mode").onchange();assert.equal(calls.length,1);
+  assert.deepEqual(f.ui.model.board,before);assert.equal(f.ui.model.selected,selected);assert.equal(calls[0].policy,f.ui.model.policy);
+  f.$("arrangement").value="second";await f.$("arrangement").onchange();await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(calls.length,2);assert.equal(calls[0].isCurrent(),false);
 });
 
 test("guardian inspector shares optional area colors while preserving guard selection and occupancy",async t=>{
@@ -145,8 +165,8 @@ test("stationary pawns are colored and can be inspected as defended targets with
   assert.deepEqual(ui.model.squares(),[]);assert.ok(ui.model.guardians.length>0);
   assert.ok(ctx.fills.includes("#f478b638"));assert.ok(ctx.strokes.includes("#f478b6"));
   assert.ok(ctx.fills.includes("#ff9866"),"Stationary pawns also carry the common excluded-actor badge");
-  assert.match($("target").textContent,/White pawn/);assert.match($("enabled").textContent,/never captures/i);
-  assert.match($("role").textContent,/ordinary captures excluded/);assert.match($("enabled").textContent,/ordinary-policy restriction; safe exposed-square defense/);
+  assert.match($("target").textContent,/White pawn/);assert.match($("enabled").textContent,/during ordinary guardian play/i);
+  assert.match($("role").textContent,/ordinary captures excluded/);assert.match($("enabled").textContent,/ordinary-policy restriction; legal king captures and safe exposed-square defense/);
 });
 
 test("HALT inspector preserves the authored state queen as a separate actor rather than a wall guardian",()=>{
@@ -259,7 +279,7 @@ test("exposed targets show five numbered defenders and piece selection shows onl
   assert.equal(labels.some(label=>/^[1-5]$/.test(String(label))),false,"Even a later safe five does not designate captures on an originally unsafe target");
   assert.match(f.$("target-note").textContent,/No automatic capturer is designated.*later defender changes do not remove/);
   f.$("x").value="6";f.$("search").onsubmit({preventDefault(){}});assert.match(f.$("target").textContent,/vulnerable; fewer than five/);
-  assert.match(f.$("target-note").textContent,/Capture a Black queen here immediately/);assert.equal(f.$("target-list").children.length,5);
+  assert.match(f.$("target-note").textContent,/When no legal Black-king capture is available, capture a Black queen here/);assert.equal(f.$("target-list").children.length,5);
   f.$("x").value="8";f.$("search").onsubmit({preventDefault(){}});assert.match(f.$("target").textContent,/not an exposed square/);
   assert.match(f.$("target-note").textContent,/Not exposed within the inventory: White control, outside access or component eligibility is absent/);
   for(let n=0;n<100;n++)f.$("board").listeners.wheel({deltaY:1,clientX:400,clientY:250,preventDefault(){}});
@@ -290,7 +310,7 @@ test("the BLACK inspector explains defended, vulnerable, unsafe and not-exposed 
   inspect(38,41);assert.match(f.$("target").textContent,/five safe successive defenders/);assert.equal(f.$("target-list").children.length,5);
   assert.ok(f.$("target-list").children.every(li=>li.children.length===1));
   inspect(35,49);assert.match(f.$("target").textContent,/vulnerable; fewer than five safe defenders/);
-  assert.match(f.$("target-note").textContent,/Capture a Black queen here immediately/);
+  assert.match(f.$("target-note").textContent,/When no legal Black-king capture is available, capture a Black queen here/);
   inspect(31,43);assert.match(f.$("target").textContent,/not an exposed square/);assert.equal(f.$("target-list").children.length,0);
   assert.match(f.$("target-note").textContent,/White control, outside access or component eligibility is absent/);
   assert.match(f.$("exposed-note").textContent,/609 defended.*56 vulnerable; 2 unsafe/);
