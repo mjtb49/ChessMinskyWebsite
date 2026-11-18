@@ -4,7 +4,7 @@ Recorded local-piece standard evidence from [black-deviation-audit.json](../dist
 
 Recorded metadata: criteria version 10, White policy 9, interior partition version 3.
 
-The executable White policy is version 10, with absolute priority for a legal terminal king capture. This saved publication remains version 9; its counts are not a fresh audit of the current policy. See [validation](validation.md) for current implementation checks.
+White capture policy 12 gives king capture first priority and forbids other captures on static blockade squares. Outside HALT these include recaptures that can free a trapped piece through successive pawn pushes. The counts below were collected under policy 9. See [validation](validation.md) for current implementation checks.
 
 The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns, 286,534 abstract passes and 0 local failures. It retains 44,488 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.
 

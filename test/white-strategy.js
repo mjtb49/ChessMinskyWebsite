@@ -7,6 +7,7 @@ import {createWhiteGuardianSummary} from "../tools/compile-white-strategy.js";
 import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
+import {chooseWhiteQueenReleaseResponse} from "../dist/white-queen-release-response.js";
 
 const template=pieces=>({source:"Test/White guardians",width:8,height:8,pieces});
 const board=pieces=>new Map(pieces.map(([x,y,p])=>[`${x},${y}`,p]));
@@ -43,6 +44,61 @@ test("White capture policy is deterministic, covers the rim, and fingerprints ex
   const start=compileWhiteCapturePolicy({...t,source:"transitions/fifty_move_rule_gate_start.txt",pieces:[[4,26,"queensW"]],height:36});
   assert.equal(start.actors[0].role,"state-queen");assert.equal(start.actors[0].enabled,false);
   assert.deepEqual(whiteGuardianSquares(start,0),[],"The START state queen is never a wall guardian");
+});
+
+test("a fixed blockade square binds a replacement target in a later phase, except for the Black king",()=>{
+  const pristine=template([[3,3,"rooksB"],[2,3,"pawnsB"],[4,3,"pawnsB"],[3,2,"pawnsB"],[3,4,"pawnsB"],[5,0,"rooksW"]]);
+  const phase=template([[5,0,"rooksW"],[5,2,"rooksB"]]),current=board(phase.pieces);
+  const first=compileWhiteCapturePolicy(pristine),phasePolicy=compileWhiteCapturePolicy({...phase,exposureTemplate:pristine});
+  assert.equal(first.staticCaptureSquares,phasePolicy.staticCaptureSquares);
+  assert.equal(first.exposureGeometry,phasePolicy.exposureGeometry);
+  const policy=JSON.parse(JSON.stringify(phasePolicy));
+  const last={from:[6,2],to:[5,2],piece:"rooksB"},offered={ok:true,from:[5,0],to:last.to,piece:"rooksW",captured:last.piece};
+  assert.equal(chooseWhiteCapture(current,last,policy).ok,false);
+  const answer=chooseWhiteQueenReleaseResponse(current,{template:pristine,policy},{choose:()=>offered}).reply;
+  assert.equal(answer.status,"static-capture-restriction");assert.equal(answer.analysis.candidatePlayed,false);
+  current.set("5,2","kingsB");
+  assert.equal(chooseWhiteCapture(current,{...last,piece:"kingsB"},policy).terminalKingCapture,true);
+  current.delete("5,2");
+  const quiet={...offered,captured:null};
+  assert.equal(chooseWhiteQueenReleaseResponse(current,{template:pristine,policy},{choose:()=>quiet}).reply,quiet);
+});
+
+test("White guardians leave Black pawns on the deeper INC and BLACK Input restriction squares", async () => {
+  const {templates} = JSON.parse(await readFile(new URL("../dist/data/templates.json", import.meta.url)));
+  for (const [source, target] of [
+    ["state_caps/inc_state_top.txt", [18,34]],
+    ["state_blocks/black_input_gate.txt", [39,42]],
+  ]) {
+    const template = templates.find(entry => entry.source === source);
+    const policy = compileWhiteCapturePolicy(template);
+    const current = board(template.pieces);
+    current.set(target.join(","), "pawnsB");
+    const guardians = whiteCaptureCandidates(policy, target, {board: current});
+    assert.ok(guardians.length > 0, `A physical guardian can take the pawn in ${source}`);
+    const last = {piece: "pawnsB", to: target, from: [target[0], target[1]+1]};
+    const choice = chooseWhiteCapture(current, last, policy);
+    assert.equal(choice.ok, false);
+    assert.match(choice.reason, /can recapture there.*can push/);
+    current.set(target.join(","), "kingsB");
+    assert.equal(chooseWhiteCapture(current, {...last, piece: "kingsB"}, policy).terminalKingCapture, true);
+  }
+});
+
+test("the state queen cannot take a pawn a gate bishop would defend after capture",()=>{
+  const t={...template([[2,2,"bishopsB"],[3,3,"queensW"],[5,5,"pawnsB"],[5,1,"queensW"]]),
+    gateBishopGroups:[[[2,2],[1,1]]],stateQueenOrigins:[[3,3]]};
+  const current=board(t.pieces),policy=structuredClone(compileWhiteCapturePolicy(t));
+  const offered={ok:true,from:[3,3],to:[5,5],piece:"queensW",captured:"pawnsB"};
+  const propose=(move,history=[])=>chooseWhiteQueenReleaseResponse(current,{template:t,policy,history},{choose:()=>move}).reply;
+  assert.equal(propose(offered).status,"gate-bishop-defends-pawn");
+  const shifted={piece:"bishopsB",from:[2,2],to:[1,1]};
+  current.delete("2,2");current.set("1,1","bishopsB");
+  assert.deepEqual(propose(offered,[shifted]).analysis.violations[0].defender.from,[1,1]);
+  const wall={...offered,from:[5,1]};
+  assert.equal(propose(wall,[shifted]),wall);
+  const removed={from:[0,1],to:[1,1],piece:"rooksW",captured:"bishopsB"},replacement={from:[0,0],to:[1,1],piece:"bishopsB",captured:"rooksW"};
+  assert.equal(propose(offered,[shifted,removed,replacement]),offered);
 });
 
 test("White roles derive from every current template without a policy download artifact",async()=>{

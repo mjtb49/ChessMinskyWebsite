@@ -9,6 +9,37 @@ identifiers are in [standard results](black-deviation-results.md),
 
 ## Rules under test
 
+White capture policy **12** follows contiguous files of Black pawns that
+hold an originally immobile non-pawn in place. The author exempts HALT from
+the extension beyond immediate pawn recaptures. The catalog has **5,800
+marked squares across 57 source templates**, including **2,351** originally
+empty. There are 452 more squares than in policy 11, spread over 30 templates.
+32 templates have at least one mark. The 56 browser templates account for
+5,736 marks. The unused `state_blocks/gate_top_to_bottom.txt` has the other 64.
+
+`node --test test/static-capture-restrictions.js` checks a physical witness
+for every mark. On 2,547 squares the White capture directly gives a trapped
+piece a move. On 2,801 squares a Black pawn recapture suffices. The remaining
+452 require the recapture followed by one push (448 squares), two (2) or three
+(2). The test checks each individual Black move and the final
+newly available move of the original non-pawn. Longer synthetic chains and a
+gap in a file test the stopping rule. The world lookup agreed with the local
+map on all 190,634 squares in the 56 templates' rectangles plus a two-square
+margin. A separate test follows a 30-pawn file across a generated ray and a
+placed component. Run `node --test test/white-world-invariants.js` for the
+live lookup regressions.
+
+A separate original-geometry check allowed the recapturing pawn to push
+off its landing square as well. In all 57 source templates, the four
+finite corridor fixtures and all ten shipped machine presets, every target
+where this can open a second pawn file already had a static restriction.
+The preset check examined 388,980 original Black non-pawn target instances,
+including 33,146 with such a second-file release. Sequences involving new
+captures of other White pieces or the White capturer vacating a particular
+origin depend on the position and the intervening replies. The
+[JZ example](white-guardian-roles.md#capture-restriction-diagnostics) shows
+why those sequences do not automatically warrant a permanent square ban.
+
 Exposed squares retain their original defended, vulnerable or unsafe
 classification. White tries the current occupants of designated defender
 squares in order, then other safe physical capturers. A legal capture of Black's
@@ -38,14 +69,17 @@ entrance/interior geometry is unchanged. No construction template changed.
 
 ## Viewer and sandbox validation
 
-The final full implementation suite passed **1,450 / 1,450 tests**, with no
-failures, skips or cancellations. Run: `node --test --test-concurrency=4` with
-the current top-level `test/*.js` files. The complete local log is
-`.tmp/king-priority-final-full-tests.log`. Focused GUI validation passed
-**161 / 161** checks in `.tmp/capture-restriction-ui-final.log`.
-Reference hashes/counts, all 59,168 guardian roles across 56 templates, and
-the repository size guard also passed. HTTP checks returned 200 for the
-current pages and capture-diagnostic assets; the removed page returned 404.
+The full suite uses `node --test --test-concurrency=4 "test/*.js"` on Node
+22.14.0. The explicit test directory keeps local historical snapshots out
+of the run. On 2026-11-18 all **1,460 tests passed**, with zero failures,
+skips or cancellations. The log is `.tmp/white-pawn-chain-policy12-suite.log`.
+The focused GUI and exposure run passed all 150 checks. A Chrome inspection
+of BLACK Input `(39,42)` showed the orange dashed restriction over the purple
+unsafe exposure classification. The HALT inspector showed its nine earlier
+restrictions, its exception text and an unmarked rook on `(25,20)`.
+`npm run verify:full` passed all six reference hashes and five count checks,
+including the universal machine and game simulator. Both assembled fixture
+checks also matched their saved results.
 
 The main-line narration restoration passed **61 playback, viewer, status and
 Undo checks**, recorded in `.tmp/mainline-narration-tests.log`. These verify full
@@ -53,29 +87,68 @@ selected-move reasoning for both sides, cached-action consistency, notices,
 stale narration removal and the unchanged concise off-main-line status. This
 presentation change does not alter strategy selection or audit results.
 
-White capture policy **10** gives every physically legal capture of Black's king
+Since White capture policy **10**, every physically legal capture of Black's king has
 absolute priority in live play, main-line playback, the Black sandbox and all
 finite response adapters. Regression fixtures cover competing exposed/authored
 captures, stationary and replacement capturers, blocked rays, stale proposals,
 release endpoints and a terminal capture that would otherwise unblock a rook.
 The audits retain violations already observed on Black's preceding ply.
 
-The optional **Capture restrictions** overlay in the three Black-deviation
-inspection tools uses the executable capture checks. Tests distinguish an
-ordinary defended target from an original gate bishop defended only after the
-White capturer vacates its square; they also check original identities, unsafe
-exposure, authored exceptions and a pawn reply freeing a bishop. Candidate
-reasons and permitted alternatives remain inspectable. Camera redraws and
-hover reuse a cached position result; tests cover stale-result cancellation,
-clipped inset outlines and preserving the exposure colors. Analysis yields
-between target batches. No browser surface was available for a visual or
-frame-rate measurement.
+All three inspection tools use the **White capture restrictions** toggle. Tests cover
+marking an empty square, retaining its mark through play and Undo, jumping to
+it, and revealing its original blocker. The map is shared across arrangements
+with the same original geometry. The per-position candidate report has been
+removed. For the untouched JZ fixture, the old report serialized to 75,452
+UTF-8 JSON bytes for 407 occupied Black targets. The policy-12 map serializes to
+43,869 bytes for 420 fixed targets and can be reused on later turns.
+
+The median retained heap increase for creating the JZ policy and activating
+its inspector fell from **2,233,256 to 1,092,904 bytes** (51%). The measurement
+used seven fresh Node 22.14.0 processes per version, a mock DOM, the original
+JZ board already in memory, and forced garbage collection before and after
+activation. The baseline was commit `22913d5`. The fixture and readings are in
+`.tmp/static-capture-heap.mjs` and `.tmp/white-pawn-chain-policy12-heap.jsonl`.
+Whole-browser memory and rendering performance were not measured.
 
 The saved publications below retain policy 9 and their recorded runtime
-provenance. They were not recollected for the king-priority change. Current GUI
-diagnostics and passing implementation tests do not relabel those bounded
-results as policy-10 searches. New register collections now explicitly include
-their White policy version as well as the runtime fingerprint.
+provenance. The policy-12 comparison replayed saved examples at their recorded
+positions. It matched all **278** standard White choices (208 examples),
+**492** release choices (235 examples, using the recorded planning budgets)
+and **751** register responses (143 examples, including 432 White waits).
+These checks cover sampled continuations. The full search inventories still
+describe the rules and bounds used for their original collections.
+
+The four archived HALT counterexamples are separate regression fixtures.
+The HALT exception preserves the recorded pawn captures on `(25,15)` and
+`(25,16)`. The two preventive lines still match the White chooser at every
+recorded response. In the two older lines White can already intercept the
+first queen on `(22,18)` at ply 2. Replaying those historical lines still
+detects their recorded king-shuttle failures after the ply-6 queen-release
+endpoint. See `test/black-deviation-followup-evidence.js`.
+
+Fresh policy-12 standard local searches covered every recorded INC State Top
+and BLACK Input arrangement and each of their interiors. All 86 projections
+finished with zero failures, pending positions or dropped positions. Register
+queens were absent and Black could pass. INC State Top had 9,493 checked Black
+turns (1,756 passes) and 1,793 White replies. BLACK Input had 11,711 checked
+Black turns (2,434 passes) and 2,433 White replies. The table gives all Black
+turns by interior, including the initial turns and passes.
+
+| Component | Arrangements per interior | Interior 1 | Interior 2 | Interior 3 | Interior 4 | Interior 5 | Interior 6 | Interior 7 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| INC State Top | 6 | 1,791 | 1,766 | 1,766 | 2,085 | 2,085 | — | — |
+| BLACK Input | 8 | 1,184 | 2,775 | 1,574 | 2,385 | 1,184 | 2,385 | 224 |
+
+The [storage guide](audit-storage.md) records the commands, limits and local logs.
+
+Policy-11 standard-budget JZ searches closed all 16 arrangements in each of
+Interiors 7 and 8. Interior 7 had 128 Black turns (64 passes) and 64 White
+replies. Interior 8, containing the right-hand example squares, had 48 Black
+turns (32 passes) and 16 White replies. Both inventories finished with zero
+failures, pending or dropped positions. Run
+`node tools/compile-black-deviation-audit.js --source state_blocks/jz.txt --arrangement "Interior 8"`
+and repeat with `"Interior 7"`. These are local-piece projections with
+register queens absent. The other six JZ interiors were outside these runs.
 
 Implementation checks cover the main viewer, review tools and Black sandbox.
 The Black sandbox regressions include human passes, mandatory BLACK-input
@@ -208,5 +281,5 @@ The extended pipe archive remains byte-identical, SHA-256
 No extended pipe-crossing search was rerun, resumed or deepened.
 
 The working-tree size guard passed: **7 audit/log publications, 4.71 MiB
-combined**. All 154 checked local Markdown links and 29 anchors resolve.
+combined**. All 160 checked local Markdown links and 32 anchors resolve.
 The component templates and `dist/data/templates.json` are unchanged.

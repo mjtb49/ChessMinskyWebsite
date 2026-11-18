@@ -99,12 +99,21 @@ knight has no generic ordinary capture prescription. Stationary actors remain
 excluded from ordinary captures, with separate physical exposed-register and
 terminal king-capture rules. State-queen release planning remains separate.
 
-The **Capture restrictions** overlay uses orange dashed outlines for current
-occupied Black targets and per-origin `permitted`, `forbidden`, `not-prescribed`
-and `unchecked` reasons. Permitted means only that the displayed checks passed,
-not that the move is selected or a continuation proved. No orange outline is
-not a safety guarantee. Do not replace the original green/red/purple exposure
-categories with a universal forbidden-square map or run route planning per frame.
+The **White capture restrictions** overlay uses orange dashed outlines on fixed
+blockade squares, including empty or reoccupied targets. For each Black pawn
+holding back an originally immobile non-pawn, follow its entire contiguous file
+of Black pawns toward lower ranks. A recapture by any pawn in the file permits
+the pawns behind it to push into the vacancy in succession. Include these
+recapture destinations regardless of chain length and across construction joins.
+Every programmed nonterminal White capture respects the resulting squares.
+Examples include both five-square JZ files, INC State Top `(18,34)` and BLACK
+Input `(39,42)`. HALT is explicitly exempt from the extra restrictions that
+require further pawn pushes. Preserve its direct-blockade and immediate pawn
+recapture restrictions, king-capture priority and authored shuttles.
+Keep the separate green/red/purple exposure categories. Show general capture
+rules without building per-position, per-capturer explanation reports. The
+state queen must never take a Black pawn defended after capture by an original
+mobile Black gate bishop. An ordinary eligible guardian may still take that pawn.
 
 Exposed-square classifications and designated defenders guide White's capture
 policy; they impose no structural pass/fail requirement on entrance squares.

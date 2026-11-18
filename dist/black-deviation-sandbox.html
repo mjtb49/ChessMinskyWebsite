@@ -25,15 +25,15 @@
       </div>
       <p id="sandbox-scope" class="sandbox-note"></p>
       <section id="sandbox-restriction-panel" class="capture-restrictions" hidden aria-labelledby="sandbox-restriction-heading">
-        <h2 id="sandbox-restriction-heading">Capture restrictions</h2>
+        <h2 id="sandbox-restriction-heading">White capture restrictions</h2>
         <p id="sandbox-restriction-note"></p>
-        <label for="sandbox-restriction-select">Current Black target</label>
+        <label for="sandbox-restriction-select">Locate a restricted square</label>
         <select id="sandbox-restriction-select" disabled></select>
-        <p id="sandbox-restriction-target-note" role="status"></p>
-        <ol id="sandbox-restriction-details"></ol>
+        <p id="sandbox-restriction-details" role="status"></p>
+        <p id="sandbox-restriction-rules"></p>
       </section>
       <p id="sandbox-exposed-note" class="sandbox-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Register queens remain available for manual experiments.</p>
-      <p class="sandbox-note">All experiments preserve original Black immobility: an initially immobile non-pawn gaining any legal move stops play. White may not capture a defended gate bishop.</p>
+      <p class="sandbox-note">Enable White capture restrictions to see where a White capture can break a Black blockade. The experiment stops if an initially immobile Black non-pawn gains a legal move.</p>
       <section aria-labelledby="sandbox-state-queen-title">
         <h2 id="sandbox-state-queen-title">White state queen</h2>
         <label class="sandbox-check"><input id="sandbox-state-queen" type="checkbox" disabled /> Probe with the state queen inside</label>
@@ -115,7 +115,7 @@
         <div class="sandbox-actions"><button id="sandbox-fit">Fit all</button><button id="sandbox-local">Local view</button><button id="sandbox-zoom-out" aria-label="Zoom out">−</button><button id="sandbox-zoom-in" aria-label="Zoom in">+</button></div>
         <label class="sandbox-check"><input id="sandbox-regions" type="checkbox" checked /> Audit regions</label>
         <label class="sandbox-check"><input id="sandbox-exposed" type="checkbox" checked /> Exposed squares</label>
-        <label class="sandbox-check"><input id="sandbox-restrictions" type="checkbox" /> Capture restrictions</label>
+        <label class="sandbox-check"><input id="sandbox-restrictions" type="checkbox" aria-controls="sandbox-restriction-panel" /> White capture restrictions</label>
       </div>
       <div class="sandbox-status-strip"><span id="sandbox-turn">Preparing experiment</span><p id="sandbox-status" role="status" aria-live="polite">Loading component inventory…</p></div>
       <div class="sandbox-board-wrap">

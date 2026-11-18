@@ -173,9 +173,10 @@ export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=
   let safetyContext=null;
   const avoid=(target,details)=>{forbidden.add(key(target));avoided.push({square:[...target],...details});};
   const withAvoided=response=>({...response,remainingQueenBudget:resources.remaining,...(avoided.length?{avoidedUnsafeQueens:avoided}:{})});
-  const waiting=()=>withAvoided({ok:true,...pass("W"),...(avoided.length?{reason:"Leave register queens on unsafe exposed squares uncaptured; White plays elsewhere while their attack continuations remain under analysis."}:{})});
+  const waiting=()=>withAvoided({ok:true,...pass("W"),...(avoided.length?{reason:"White leaves the restricted register queens in play. Their attack continuations remain under analysis."}:{})});
   for(const target of queenTargets) {
     if(originalExposure.unsafe.has(key(target))){avoid(target,{basis:"original-unsafe-exposed-square"});continue;}
+    if(model.policy.staticCaptureSquares[key(target)]){avoid(target,{basis:"static-capture-restriction"});continue;}
     safetyContext??=registerQueenDefenderSafetyContext(model,state);
     // Later same-target chains are informational, not a condition for the
     // current capture. Avoid computing them for every search edge; exact

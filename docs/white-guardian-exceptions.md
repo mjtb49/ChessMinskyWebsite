@@ -14,6 +14,14 @@ actors and the tracked state queen after a local release endpoint. Guardian
 eligibility and immobility/blocker safety cannot veto that terminal capture;
 an audit failure already observed after Black remains recorded.
 
+For every other Black occupant, White first rules out the component's fixed
+blockade squares. These include both JZ files `(77,45–49)` and `(78,44–48)`,
+INC State Top `(18,34)` and BLACK Input `(39,42)`.
+The restriction stays with the target square across arrangements. Other checks
+follow particular pieces. In particular, the state queen cannot take a pawn
+defended by a local mobile gate bishop after the capture. See the
+[derivation and examples](white-guardian-roles.md#capture-restriction-diagnostics).
+
 The exposed-register capture rule on defended/vulnerable squares then precedes every ordinary target below.
 It uses actual White capturers even when ordinary guardian ranks exclude them;
 transition components have no exposed squares.
@@ -29,6 +37,7 @@ White occupants, including replacements, before trying other safe capturers.
 
 | Component | Piece or square | Current rule |
 | --- | --- | --- |
+| HALT | Blockades in HALT Top, Middle and Bottom | Exempt from fixed restrictions that require pushes after a Black pawn recapture. Direct blockades and immediate recapture restrictions still apply. |
 | Transition Entrance-R and Entrance-L, each with or without White Input | White pawn originally at `(23,12)` | Stationary: excluded from ordinary guardian captures and never moved by the release planner. Physical exposed-register captures and terminal king captures remain possible. It still blocks rays. |
 | The same four transition entrances | Target `(13,24)` | Always capture a Black bishop or pawn when an eligible original guardian can legally do so, including pawn `(12,23)`. Defense by a Black pawn or another Black piece does not prohibit this capture. Recheck this target even if Black's last move was elsewhere. |
 | Crossing (`transitions/crossing.txt`) | White pawns originally at `(20,22)` and `(24,22)` | Stationary for ordinary play, including against a deviating crossing rook. Physical exposed-register captures and terminal king captures use separate rules. |

@@ -8,7 +8,7 @@ import {componentLineBindings} from "./component-lines.js";
 import {instructionLines} from "./instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
 import {whiteGuardianException} from "./white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "./white-strategy.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
 
@@ -137,7 +137,7 @@ export function whiteReleaseSafety(board,{template,stateQueen,regions=null,histo
 
 function safeMove(board,move,options,{nonStateQueenEndpoint=false,onRejectedSafety=null}={}) {
   if(!legalWhiteReleaseMove(board,move))return null;
-  if(unsafeRegisterCapture(board,move,options))return null;
+  if(whiteCaptureViolation(board,move,options.policy,options))return null;
   const invariants=checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations});
   if(!invariants.ok)return null;
   const result=boardMove(board,move.from,move.to),stateQueen=same(move.from,options.stateQueen)?move.to:options.stateQueen;
@@ -547,13 +547,6 @@ function releaseCapturePolicy(options){
   return policy;
 }
 
-function unsafeRegisterCapture(board,move,options){
-  if(!move?.piece?.endsWith("W")||!move.to||board.get(key(move.to))!=="queensB")return null;
-  const index=templateIndex(options.template);
-  const policy=options.policy??(index.exposurePolicy??=compileWhiteCapturePolicy(options.template));
-  return whiteRegisterQueenCaptureViolation(board,move,policy,{history:options.history??[],remainingQueenBudget:options.remainingQueenBudget??null});
-}
-
 // Some authored threats (notably BLACK's square 9) deliberately offer the
 // state queen: every immediate capture is met by a prescribed guardian and a
 // release of another queen. Verify each actual local attacker separately.
@@ -561,7 +554,7 @@ function unsafeRegisterCapture(board,move,options){
 function defendedAuthoredMove(board,move,options,limits){
   const {template,stateQueen,stateQueenOrigin,history=[]}=options;
   if(move?.piece!=="queensW"||!same(move.from,stateQueen)||!legalWhiteReleaseMove(board,move))return null;
-  if(unsafeRegisterCapture(board,move,options))return null;
+  if(whiteCaptureViolation(board,move,options.policy,options))return null;
   const authored=localWhiteMainLineMove(template,stateQueen,board);
   if(!authored||!same(authored.to,move.to))return null;
   if(!checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations}).ok)return null;
@@ -703,10 +696,8 @@ export function chooseWhiteQueenRelease(board,options={}) {
   const terminal=chooseWhiteKingCapture(board,{history:options.history??[],stateQueenOrigins:[options.stateQueenOrigin??options.continuation?.stateQueenOrigin??options.stateQueen].filter(Boolean)});
   if(terminal)return terminal;
   const reply=chooseWhiteQueenReleaseCandidate(board,options),source=options.template?.source;
-  const unsafe=reply.ok&&unsafeRegisterCapture(board,reply,options);
-  if(unsafe)return fail("White must leave the register queen on its unsafe square; no allowed release response was selected.",
-    {status:"unsafe-exposed-queen-capture",invariantFailure:false,guardianCaptureRejected:true,
-      analysis:{stage:"unsafe-exposed-queen-capture",rejectedCandidate:compactMove(reply),violations:[unsafe],candidatePlayed:false}});
+  const unsafe=reply.ok&&whiteCaptureViolation(board,reply,options.policy,options);
+  if(unsafe)return rejectedWhiteCapture(unsafe,compactMove(reply));
   if(source!=="transitions/diagonal_turn_r.txt"&&source!=="transitions/diagonal_merger_r.txt")return reply;
   const release=reply.release,index=release?.cursor-1;
   const current=options.stateQueen===undefined?tracked(release?.stateQueenOrigin,"queensW",options.history??[]):options.stateQueen;
@@ -736,7 +727,7 @@ export function chooseWhiteQueenRelease(board,options={}) {
 function chooseWhiteQueenReleaseCandidate(board,options={}) {
   const {template,history=[],continuation=null}=options;
   if(!template?.pieces||!board?.get)return fail("Queen release needs a concrete component and current local board.");
-  if(options.guardianCapture?.ok&&unsafeRegisterCapture(board,options.guardianCapture,options))options={...options,guardianCapture:undefined};
+  if(options.guardianCapture?.ok&&whiteCaptureViolation(board,options.guardianCapture,options.policy,options))options={...options,guardianCapture:undefined};
   if(options.guardianCapture?.exposedQueenPriority)return options.guardianCapture;
   const limits={...DEFAULT_WHITE_RELEASE_LIMITS,...options.limits};
   for(const field of ["maxNodes","maxWhiteMoves"])if(!Number.isSafeInteger(limits[field])||limits[field]<1)return fail(`Invalid release limit: ${field}.`);

@@ -35,7 +35,9 @@ to the named component; original identities survive movement and translation.
    tracked state queen, even after a local release endpoint. This terminal win
    precedes all nonterminal responses and is not vetoed by guardian eligibility,
    original-immobility checks or a hypothetical blocker reply.
-2. **Never capture a Black queen on an unsafe exposed square.** This is an
+2. **Respect fixed capture restrictions.** White skips nonterminal captures on
+   [static blockade squares](white-guardian-roles.md#capture-restriction-diagnostics).
+   White also never captures a Black queen on an unsafe exposed square. This is an
    absolute prohibition on every capture path, not a low-priority response.
    An original unsafe designation remains binding after later board changes.
    On other targets, reject unsafe actual captures and try another candidate;
@@ -124,21 +126,21 @@ omitted. An example's occurrence count is not a count of distinct bugs.
 [queen-release results](white-queen-release-results.md) contain the saved totals
 and remaining limitations.
 
-**Capture restrictions** adds orange dashed inset outlines to current occupied Black
-targets with `forbidden` or `not-prescribed` capture candidates. Selecting a target lists actual
-legal White capturers and their per-origin reasons: `permitted`, `forbidden`,
-`not-prescribed` or `unchecked`. A permitted candidate passes only the displayed
-checks; it is not necessarily White's next response or a proof of safety.
-No orange outline does not certify a capture. This finite position inspection
-can use active-release context but does not plan a state-queen route.
+**White capture restrictions** shows fixed blockade squares with orange dashed
+outlines. These include empty squares where a Black pawn could recapture and
+allow a series of pushes that frees a trapped piece. Both five-square files in
+the JZ right chamber are marked before Black moves, as are INC State Top
+`(18,34)` and BLACK Input `(39,42)`. HALT is exempt from restrictions that
+require additional pawn pushes. A Black non-king on a marked square is left alone regardless of
+its identity or which White piece could capture it.
 
-Black defense is not a universal prohibition. Only an original gate bishop
-requires the capturing White piece to be undefended by Black after capture,
-subject to the authored `(13,24)` exception. Other restrictions concern original
-guardian identity, stationary roles, actual immobility/blocker safety and unsafe
-queen targets. These are capture-specific checks, not permanent forbidden
-squares. The green/red/purple exposed-square classifications remain separate.
-See the [complete diagnostic meanings](white-guardian-roles.md#capture-restriction-diagnostics).
+Two defense rules depend on the position after the proposed capture. White
+leaves a defended original gate bishop alone except on the authored
+transition-entrance target `(13,24)`. The tracked state queen also leaves a
+Black pawn alone when a local mobile gate bishop would recapture her.
+Other guardians can still take that pawn if eligible. Original unsafe
+exposure, guardian identity and capturer-origin safety continue to apply.
+See the [square derivation and worked example](white-guardian-roles.md#capture-restriction-diagnostics).
 
 **Browse tested scenarios** recomputes a page using the report's saved settings
 in a cancellable worker. It is new computation, unlike replaying a retained
@@ -449,13 +451,13 @@ crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
 Current local criteria use interior partition 3, including JZ's left, central
-and right bands. Current White policy 10 gives every legal physical Black-king
+and right bands. Current White policy 12 gives every legal physical Black-king
 capture absolute terminal priority, without guardian or immobility-safety
 vetoes. For nonterminal responses it keeps original exposed classifications
 fixed, treats remaining defenders as information, checks each actual capture's
 safety, and tries current White occupants of the original designated defender
 squares. Saved policy-9 continuation evidence has not thereby been rerun or
-certified under policy 10; its recorded version and provenance remain binding.
+certified under policy 12. Its recorded version and provenance remain binding.
 Both BLACK-input pawn targets retain their mandatory capture rules. The separate
 register model applies relevant-attack filtering, radius 15 and a 26-half-move
 horizon to the same White capture policy. The pipe archive keeps its recorded

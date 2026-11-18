@@ -155,12 +155,14 @@ an explicit finite-audit wait, without inventing a defender or closing the
 uncaptured queen's branch. The exposed-square defender captures immediately even if that occupies the
 state queen's next authored route square.
 
-The separate **Capture restrictions** overlay uses orange dashed outlines for
-current occupied Black targets and explains each actual legal White candidate.
-Its `permitted`, `forbidden`, `not-prescribed` and `unchecked` statuses concern
-the current capture, not the original exposed category. It does not calculate
-state-queen release routes. A permitted candidate merely passes the displayed
-checks; neither that status nor the absence of orange certifies a continuation.
+The **White capture restrictions** overlay marks fixed blockade squares for any
+nonterminal White capture, including targets that are currently empty. It is
+independent of the exposed defense overlay. For example, BLACK Input
+`(39,42)` is both an unsafe exposed square for register queens and a fixed
+restriction for every nonterminal White capture. BLACK Input `(31,43)` has a
+blockade restriction even though it has no exposure category.
+Captures on unmarked squares still need an eligible White actor and a safe
+actual move.
 See [capture restriction diagnostics](white-guardian-roles.md#capture-restriction-diagnostics).
 
 On an unsafe square White leaves the Black queen uncaptured and proceeds to

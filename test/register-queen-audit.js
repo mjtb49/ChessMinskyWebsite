@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {deviationRegions} from "../dist/black-deviation-regions.js";
+import {WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {createRegisterQueenAuditModel,registerQueenBoard,registerQueenBlackReplies,applyRegisterQueenAuditMove,checkRegisterQueenAuditState,chooseRegisterQueenWhiteReply,registerQueenAuditStateKey,auditRegisterQueenAttacks,compileRegisterQueenAudit,summarizeRegisterQueenAudit} from "../dist/register-queen-audit.js";
 const fixture=(pieces=[],extra={})=>({source:"synthetic/register-queens.txt",width:7,height:7,pieces,...extra});
 const modelFor=(template,options={},interior=[])=>createRegisterQueenAuditModel(template,options,{regions:{...deviationRegions(template),interior:new Set(interior)}});
@@ -83,7 +84,7 @@ test("the separate compiler excludes transitions and applies exact source-specif
   const report=compileRegisterQueenAudit([a,b],{maxQueens:0,sourceOptions:{[a.source]:{maxEdges:3}}});
   assert.equal(report.templates.length,1);assert.equal(report.templates[0].options.maxEdges,3);
   assert.equal(report.format,"minsky-register-queen-audit/v1");
-  assert.equal(report.whitePolicyVersion,10,"New collections explicitly record the king-first White policy");
+  assert.equal(report.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION,"New collections record the current White capture policy");
 });
 
 test("unsafe exposed queens stay uncaptured and their real causal continuation remains available",()=>{

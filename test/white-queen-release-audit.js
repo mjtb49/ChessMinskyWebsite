@@ -12,7 +12,7 @@ import {chooseWhiteCapture} from "../dist/white-strategy.js";
 const fixture=pieces=>({id:"test",source:"transitions/synthetic_release.txt",width:8,height:8,pieces});
 const initial={id:"start",label:"State queen in chamber",stateQueenOrigin:[1,1],setup:[]};
 
-test("audit rejects invalid setup and first Black or White ply which frees an originally immobile actor",()=>{
+test("audit records an invalid setup or Black liberation and rejects a White blockade capture before play",()=>{
   const pieces=[[6,6,"queensW"],[7,7,"queensW"],[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[5,2,"queensW"],[2,0,"pawnsW"]];
   const template={...fixture(pieces),width:9,height:9},arrangement={...initial,stateQueenOrigin:[6,6]},regions={bounds:{minX:0,minY:0,maxX:8,maxY:8},corridors:new Set(),entryRays:[]};
   const first=()=>({ok:true,from:[6,6],to:[6,5],piece:"queensW",captured:null});
@@ -21,7 +21,15 @@ test("audit rejects invalid setup and first Black or White ply which frees an or
   const black=auditWhiteQueenRelease(template,[arrangement],{maxNodes:8,maxEdges:32}, {regions,chooseResponse:(board,{history})=>history.length?{ok:false,reason:"Synthetic later continuation"}:first()});
   const released=black.cases.find(c=>c.analysis?.stage==="black-response-invariants");assert.ok(released);assert.equal(released.kind,"initially-immobile-black-piece-mobile");assert.equal(released.witness.length,2);assert.equal(released.witness.at(-1).side,"B");
   const white=auditWhiteQueenRelease(template,[arrangement],{}, {regions,chooseResponse:()=>({ok:true,from:[5,2],to:[3,2],piece:"queensW",captured:"pawnsB"})});
-  assert.equal(white.cases[0].analysis.stage,"white-response-invariants");assert.equal(white.coverage.endpoints,0);assert.equal(white.coverage.whiteMoves,1);
+  const rejected=white.cases[0];
+  assert.equal(rejected.analysis.stage,"static-capture-restriction");
+  assert.deepEqual(rejected.analysis.rejectedCandidate.to,[3,2]);
+  assert.equal(rejected.analysis.candidatePlayed,false);
+  assert.deepEqual(rejected.witness,[]);
+  assert.equal(rejected.status,"unsupported-policy");
+  assert.equal(white.coverage.failures,0);
+  assert.equal(white.coverage.endpoints,0);
+  assert.equal(white.coverage.whiteMoves,0);
 });
 
 test("audit refuses a defended gate bishop capture before recording a White endpoint",()=>{

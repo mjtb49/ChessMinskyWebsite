@@ -42,11 +42,25 @@ for(const evidence of [report,corrective])for(const run of evidence.runs)test(`$
     if(move.side==="W"){
       const response=chooseWhiteCapture(board,history.at(-1),policy,{history});
       if(move.kind==="wait")assert.equal(response.ok,false);
-      // Retain the old policy's genuine failure after a later HALT priority
-      // repair. The original quiet approach remains legal historical evidence;
-      // it need not be the new policy's selected response to the first queen.
-      else {if(evidence===corrective||move.role!=="halt-continuation"){assert.equal(response.ok,true);assert.deepEqual(response.from,move.from);assert.deepEqual(response.to,move.to);}
-        assert.equal(checkReleaseMove(board,move,{baseline,actorLocations,history}).ok,true);}
+      else {
+        if(index===1&&evidence===report){
+          // Today's guardian immediately captures the queen that made the
+          // archived second Black move. A Black wait then permits the approach.
+          assert.equal(response.ok,true);
+          assert.deepEqual([response.piece,response.from,response.to,response.captured],["pawnsW",[21,17],[22,18],"queensB"]);
+          assert.ok(finiteMoves(response.from,response.piece,board,item.bounds).has(key(response.to)));
+          assert.equal(checkReleaseMove(board,response,{baseline,actorLocations,history}).ok,true);
+          const branch=new Map(board),wait={side:"B",kind:"wait",pass:true};
+          branch.delete(key(response.from));branch.set(key(response.to),response.piece);
+          const afterWait=chooseWhiteCapture(branch,wait,policy,{history:[...history,{...response,side:"W"},wait]});
+          assert.equal(afterWait.ok,true);assert.equal(afterWait.role,"halt-continuation");
+          assert.deepEqual([afterWait.from,afterWait.to],[move.from,move.to]);
+        }else{
+          if(index===3)assert.equal(policy.staticCaptureSquares[key(move.to)],undefined,"HALT permits these pawn-file recaptures");
+          assert.equal(response.ok,true);assert.deepEqual(response.from,move.from);assert.deepEqual(response.to,move.to);
+        }
+        assert.equal(checkReleaseMove(board,move,{baseline,actorLocations,history}).ok,true);
+      }
     }
     if(move.kind!=="wait"){
       if(move.deploy){assert.equal(move.piece,"queensB");assert.equal(board.has(key(move.from)),false);board.set(key(move.from),move.piece);deployed++;}

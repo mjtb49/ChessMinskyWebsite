@@ -29,12 +29,12 @@
       <p id="deviation-policy-note" class="deviation-note" hidden></p>
       <p id="deviation-setup-inventory" class="deviation-note" hidden></p>
       <section id="deviation-restriction-panel" class="capture-restrictions" hidden aria-labelledby="deviation-restriction-heading">
-        <h2 id="deviation-restriction-heading">Capture restrictions</h2>
+        <h2 id="deviation-restriction-heading">White capture restrictions</h2>
         <p id="deviation-restriction-note"></p>
-        <label for="deviation-restriction-select">Current Black target</label>
+        <label for="deviation-restriction-select">Locate a restricted square</label>
         <select id="deviation-restriction-select" disabled></select>
-        <p id="deviation-restriction-target-note" role="status"></p>
-        <ol id="deviation-restriction-details"></ol>
+        <p id="deviation-restriction-details" role="status"></p>
+        <p id="deviation-restriction-rules"></p>
       </section>
       <p id="deviation-exposed-note" class="deviation-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. The exposed-square overlay uses current geometry.</p>
       <p id="deviation-register-note" class="deviation-note" hidden></p>
@@ -135,7 +135,7 @@
         <button id="deviation-next" type="button" disabled>Next →</button>
         <label class="deviation-region-toggle"><input id="deviation-regions" type="checkbox" checked /> Show tested regions</label>
         <label class="deviation-region-toggle"><input id="deviation-exposed" type="checkbox" checked /> Exposed squares</label>
-        <label class="deviation-region-toggle"><input id="deviation-restrictions" type="checkbox" /> Capture restrictions</label>
+        <label class="deviation-region-toggle"><input id="deviation-restrictions" type="checkbox" aria-controls="deviation-restriction-panel" /> White capture restrictions</label>
         <label for="deviation-view">View</label>
         <select id="deviation-view"><option value="local">Local action</option><option value="whole">Whole fixture</option></select>
         <button id="deviation-zoom-out" type="button" aria-label="Zoom out">−</button>

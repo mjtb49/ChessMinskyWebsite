@@ -7,7 +7,7 @@ const currentDefenseNote="This report preserves original exposed classifications
 export function registerQueenEvidenceNote(report={}){
   const saved=report.whitePolicyVersion;
   const provenance=!Number.isInteger(saved)
-    ?`This saved collection does not declare its White capture-policy version. Current policy v${WHITE_CAPTURE_POLICY_VERSION} gives legal king capture absolute priority; current overlays do not refresh saved results. `
+    ?`This saved collection does not declare its White capture-policy version. Current policy v${WHITE_CAPTURE_POLICY_VERSION} gives king capture priority and checks static blockade squares for other captures. Its overlays do not refresh saved results. `
     :saved<WHITE_CAPTURE_POLICY_VERSION
       ?`Historical collection under White capture policy v${saved}; current policy is v${WHITE_CAPTURE_POLICY_VERSION}. Saved counts and witnesses retain their recorded policy. Current overlays do not refresh these results. `:"";
   return provenance+currentDefenseNote;

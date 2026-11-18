@@ -31,6 +31,55 @@ test("every initially immobile Black nonpawn is rejected on its first available 
   }
 });
 
+test("an adjoining template completes a blockade and restricts the pawn's empty recapture square",async()=>{
+  const left={source:"test/left",width:5,height:8,pieces:[[4,4,"rooksB"],[3,4,"pawnsB"],[4,3,"pawnsB"],[4,5,"pawnsB"]]};
+  const right={source:"test/right",width:5,height:8,pieces:[[0,4,"pawnsB"],[1,1,"rooksW"]]};
+  const store=new PositionStore({bounds:{minX:20,maxX:29,minY:0,maxY:7},chunkSize:64,chunks:{"0,0":{file:"memory"}},
+    maxComponentWidth:5,maxComponentHeight:8,lines:[],states:[],kings:{white:[],black:[]},markers:{}},
+    [left,right],"",{"0,0":[[0,0,20,0],[1,1,25,0]]});
+  assert.equal(compileWhiteCapturePolicy(left).staticCaptureSquares["6,3"],undefined);
+  const game=new SparseGame(store),rules=await new WhiteStrategy(store).worldInvariants(),to=[26,3];
+  const square=await rules.staticCaptureRestriction(to);
+  assert.equal(square.kind,"pawn-recapture");assert.deepEqual(square.origin,[24,4]);assert.deepEqual(square.blocker,[25,4]);
+  game.dynamic.set("26,3","rooksB");
+  const move={from:[26,1],to,piece:"rooksW",captured:"rooksB"};
+  assert.equal((await rules.inspect(game,{move})).analysis.violations[0].kind,"static-capture-restriction");
+  assert.equal(await rules.staticCaptureRestriction(to),square);
+});
+
+test("a pawn file continued by a sparse ray transmits a capture restriction across chunks until its first gap",async()=>{
+  const cap={source:"test/rook-blockade",width:3,height:3,
+    pieces:[[0,0,"pawnsB"],[0,1,"pawnsB"],[1,1,"rooksB"],[2,1,"pawnsB"],[1,0,"pawnsB"],[1,2,"pawnsB"]]};
+  const atom={source:"test/pawn",width:1,height:1,pieces:[[0,0,"pawnsB"]]};
+  const to=[25,0],halt="state_caps/halt_state_top.txt";
+  for(const [lastRank,actorInHalt] of [[28,false],[27,false],[28,true]]){
+    // Put HALT at opposite ends of the file. The target template overlaps
+    // the rook's square but only the rook's actual home owns the exception.
+    const rookHome={...cap,source:actorInHalt?halt:cap.source};
+    const targetHome={source:actorInHalt?"test/target":halt,width:1,height:31,pieces:[[0,0,"pawnsB"]]};
+    const manifest={bounds:{minX:24,maxX:26,minY:0,maxY:1_000_000_000},chunkSize:16,
+      chunks:{"1,0":{file:"target"},"1,1":{file:"cap"},"1,62500000":{file:"distant"}},maxComponentWidth:3,maxComponentHeight:31,
+      lines:[[1,24,1,0,1,lastRank-1,0,0]],states:[],kings:{white:[],black:[]},markers:{}};
+    const store=new PositionStore(manifest,[rookHome,atom,targetHome],"",{"1,0":[[1,2,...to]],"1,1":[[0,0,24,29]]});
+    const rules=await new WhiteStrategy(store).worldInvariants();
+    const pieces=[[...to,"pawnsB"],...cap.pieces.map(([x,y,p])=>[24+x,29+y,p]),...Array.from({length:lastRank},(_,i)=>[24,i+1,"pawnsB"])];
+    const local=compileWhiteCapturePolicy({source:rookHome.source,width:27,height:32,pieces}).staticCaptureSquares[to.join(",")];
+    const actual=await rules.staticCaptureRestriction(to);
+    assert.deepEqual(actual,local??null);
+    if(lastRank===28&&!actorInHalt)assert.deepEqual(actual.origin,[25,30]);
+    else assert.equal(actual,null);
+    assert.equal(store.chunkCache.has("1,62500000"),false);
+  }
+});
+
+test("the world state queen's origin can conceal the gate bishop defending its pawn target",async()=>{
+  const {game,rules,store}=fixture([[2,2,"bishopsB"],[3,3,"queensW"],[5,5,"pawnsB"],[5,1,"queensW"]],{gateBishopGroups:[[[2,2]]]});
+  store.manifest.markers.whiteQueenStart=[3,3];
+  const move={from:[3,3],to:[5,5],piece:"queensW",captured:"pawnsB"};
+  assert.equal((await rules.inspect(game,{move})).analysis.violations[0].kind,"gate-bishop-defends-pawn");
+  assert.equal((await rules.inspect(game,{move:{...move,from:[5,1]}})).ok,true);
+});
+
 test("a White capture that gives a boxed rook even one recapture is rejected before execution",async()=>{
   const {game,store,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],[8,4,"knightsW"]]);
   let queries=0;const read=store.staticPieceAt.bind(store);store.staticPieceAt=async(...args)=>{queries++;return read(...args);};
@@ -142,6 +191,18 @@ test("live translated HALT king and rook shuttles retain the immediate king-capt
   }
 });
 
+test("translated HALT keeps direct blockades and immediate pawn recaptures while allowing the archived guardian targets",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="state_caps/halt_state_top.txt"),origin=[300,100];
+  const {rules}=componentFixture(template,origin),shift=at=>at.map((n,i)=>n+origin[i]);
+  for(const at of [[25,15],[25,16]])assert.equal(await rules.staticCaptureRestriction(shift(at)),null);
+  for(const [at,kind] of [[[26,22],"direct-blocker"],[[27,21],"pawn-recapture"]]){
+    const restriction=await rules.staticCaptureRestriction(shift(at));
+    assert.equal(restriction.kind,kind);assert.deepEqual(restriction.origin,shift([25,21]));
+    assert.deepEqual(restriction.blocker,shift([26,22]));
+  }
+});
+
 test("live HALT rejects an original rook's earlier outside move even after its return or capture",async()=>{
   const template={source:"state_caps/halt_state_top.txt",width:88,height:36,
     pieces:[[25,20,"rooksB"],[25,19,"kingsB"],[24,20,"pawnsB"],[26,20,"pawnsB"],[25,21,"pawnsB"],[23,18,"queensW"]]};
@@ -185,5 +246,5 @@ test("a surviving entrance target is captured after an unrelated Black move in a
   store.componentsFor=async bounds=>{queries.push(bounds);return original(bounds);};
   const reply=await strategy.proposeCapture(game);assert.equal(reply.ok,true,reply.reason);
   assert.deepEqual(reply.from,[12,23]);assert.deepEqual(reply.to,[13,24]);assert.equal(reply.authoredCaptureException,"transition-entrance-recapture");
-  assert.ok(queries.every(bounds=>bounds.minX===bounds.maxX&&bounds.minY===bounds.maxY),"Only changed-square/component queries are needed, never a full-board scan.");
+  assert.ok(queries.every(bounds=>bounds.maxX-bounds.minX<=10&&bounds.maxY-bounds.minY<=10),"The live lookup reads only small local bands.");
 });

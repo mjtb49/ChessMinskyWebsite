@@ -3,6 +3,7 @@ import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove} from "./release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
+import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(",");
@@ -23,7 +24,7 @@ function equalPosition(a,b){
 }
 const cancelled=()=>({ok:false,cancelled:true,reason:"Position changed."});
 function failed(violation,extra={}){
-  return {ok:false,invariantFailure:true,status:"release-invariant-violation",reason:violation.kind==="defended-gate-bishop-capture"
+  return {ok:false,invariantFailure:true,status:"release-invariant-violation",reason:violation.reason??(violation.kind==="defended-gate-bishop-capture"
     ?"White must not capture a defended gate bishop. The proposed capture is rejected."
     :violation.kind==="unsafe-exposed-queen-capture"?"White must not capture a register queen on an unsafe exposed square. The proposed capture is rejected."
     :violation.kind==="unsafe-register-queen-capture-reply"?"The proposed queen capture enables a Black pawn move that frees a protected original Black piece. White must leave this queen uncaptured."
@@ -31,7 +32,7 @@ function failed(violation,extra={}){
     :violation.kind==="release-actor-identity-unknown"?"The setup removed or relocated a protected original Black piece without a recorded capture. Its original identity cannot be verified."
     :violation.kind==="halt-king-left-shuffle"?"The HALT king left its two shuffle squares without an immediate White capture."
     :violation.kind==="halt-rook-left-shuffle"?"The original HALT rook moved outside its two shuffle squares."
-    :"An initially immobile Black non-pawn piece has gained a legal move. This continuation violates the construction rule.",
+    :"An initially immobile Black non-pawn piece has gained a legal move. This continuation violates the construction rule."),
     analysis:{stage:"release-invariants",violations:[violation],...extra}};
 }
 
@@ -42,7 +43,7 @@ function failed(violation,extra={}){
 export class WhiteWorldInvariants {
   constructor(store,{policyFor}){
     this.store=store;this.policyFor=policyFor;this.initial=new SparseGame(store);
-    this.baseline=new Map();this.histories=new WeakMap();this.gates=new Map();this.haltRules=new Map();
+    this.baseline=new Map();this.histories=new WeakMap();this.gates=new Map();this.haltRules=new Map();this.staticTargets=new Map();
   }
   async mobility(game,from,piece){
     const destinations=offsets(piece).map(([dx,dy])=>[from[0]+dx,from[1]+dy]);
@@ -71,7 +72,45 @@ export class WhiteWorldInvariants {
     this.gates.set(signature,gate);if(this.gates.size>512)this.gates.delete(this.gates.keys().next().value);
     return gate;
   }
+  async staticCaptureRestriction(to){
+    const square=key(to);
+    if(this.staticTargets.has(square))return this.staticTargets.get(square);
+    // A diagonal recapture can start a succession of pushes on either
+    // neighboring file. Read pristine geometry in narrow bands through the
+    // last connected pawn, including two knight jumps (four ranks/files)
+    // around each vacancy to find a blocked actor and test its mobility.
+    const [x,y]=to,pieces=[],parts=new Map();
+    let files=[x-1,x+1],requiredTop=y+4;
+    for(let bottom=y-5;bottom<=requiredTop;bottom+=11){
+      const top=bottom+10,bounds={minX:x-5,minY:bottom,maxX:x+5,maxY:top};
+      const components=await this.store.componentsFor(bounds),band=this.store.visiblePieces(bounds).pieces;
+      pieces.push(...band);
+      for(const part of components){
+        const {source,width,height,pieceMap}=this.store.templates[part[1]];
+        parts.set(part[0],{source,width,height,pieceMap,offset:part.slice(2,4)});
+      }
+      const pawns=new Set(band.filter(p=>p[2]==="pawnsB").map(([a,b])=>`${a},${b}`));
+      for(let rank=Math.max(bottom,y+1);files.length&&rank<=top;rank++){
+        files=files.filter(file=>pawns.has(`${file},${rank}`));
+        if(files.length)requiredTop=rank+4;
+      }
+    }
+    const restriction=staticCaptureRestrictions({pieces},{pieces,parts:[...parts.values()]})[square]??null;
+    this.staticTargets.set(square,restriction);
+    if(this.staticTargets.size>512)this.staticTargets.delete(this.staticTargets.keys().next().value);
+    return restriction;
+  }
   async captureViolation(game,move,history){
+    if(!move.piece?.endsWith("W")||!move.captured?.endsWith("B")||move.captured==="kingsB")return null;
+    const restriction=await this.staticCaptureRestriction(move.to);
+    if(restriction)return {kind:"static-capture-restriction",from:move.from,to:move.to,piece:move.piece,
+      restriction,reason:staticCaptureRestrictionReason(restriction)};
+    const stateQueenOrigin=this.store.manifest.markers?.whiteQueenStart;
+    if(stateQueenOrigin&&move.piece==="queensW"&&move.captured==="pawnsB"&&same(originalOrigin(move.from,"queensW",history),stateQueenOrigin)){
+      for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.gateBishop(defender.from,history))
+        return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,
+          reason:"The state queen cannot capture a Black pawn defended by a local gate bishop."};
+    }
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
       const contexts=await this.queenTargetDefenses(game,move.to,{history});
       const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition||context.defense?.currentCaptureUnsafe),incomplete=contexts.find(context=>context.incomplete);

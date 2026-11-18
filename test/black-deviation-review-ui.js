@@ -542,20 +542,26 @@ function uiFixture(report=reportFixture(),overrides={}) {
   return {ui,element,report,ctx};
 }
 
-test("review capture diagnostics use current witness positions without rewriting historical evidence or rerunning on camera moves",async t=>{
-  const report=reportFixture();report.templates[0].cases[0].witness[1].role="queen-release";
-  const before=structuredClone(report),calls=[],f=uiFixture(report,{analyzeRestrictions:async input=>{calls.push(input);return {complete:true,scope:"Current finite-position checks",targets:[
-    {to:[2,2],piece:"queensB",hasRestrictions:true,summary:"One candidate is forbidden.",candidates:[
-      {from:[0,0],piece:"queensW",status:"forbidden",reason:"Original unsafe exposed target remains forbidden."}]}]};}});
-  t.after(()=>f.ui.destroy());await f.ui.ready;assert.equal(calls.length,0);
-  f.element("deviation-restrictions").checked=true;await f.element("deviation-restrictions").onchange();assert.equal(calls.length,1);
-  assert.match(f.element("deviation-restriction-note").textContent,/current capture checks.*does not change the saved audit's recorded policy/);
-  assert.match(f.element("deviation-restriction-details").children[0].textContent,/Forbidden.*Original unsafe/);
-  for(let n=0;n<100;n++)f.element("deviation-board").listeners.wheel({deltaY:1,preventDefault(){}});assert.equal(calls.length,1);
-  f.ui.next();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.length,2);
-  assert.deepEqual(calls[1].history,f.ui.replay.moves.slice(0,1));assert.deepEqual(calls[1].board,f.ui.replay.board);assert.equal(calls[0].isCurrent(),false);
-  assert.equal(calls[1].activeRelease,false);f.ui.next();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.at(-1).activeRelease,true);
-  f.ui.previous();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(calls.length,4);assert.deepEqual(report,before);
+test("review retains static blockade squares through witness replay without changing saved evidence",async t=>{
+  const report=registerReportFixture(),before=structuredClone(report),f=uiFixture(report,{search:"?report=register"});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  const toggle=f.element("deviation-restrictions"),select=f.element("deviation-restriction-select");
+  toggle.checked=true;toggle.onchange();
+  const options=select.children;assert.ok(options.some(option=>option.value==="3,4"));
+  select.value="3,4";select.onchange();
+  assert.match(f.element("deviation-restriction-details").textContent,/Black bishop on \(4,5\)/);
+  f.ui.next();f.ui.previous();assert.equal(select.children,options);assert.deepEqual(report,before);
+});
+
+test("review includes embedded joined geometry when a release witness has no context ID",async t=>{
+  const report=reportFixture(),template=report.templates[0],item=template.cases[0];
+  const pieces=[...template.pieces,[12,2,"bishopsB"],[11,1,"pawnsB"],[11,3,"pawnsB"],[13,1,"pawnsB"],[13,3,"pawnsB"]];
+  template.arrangements=[{id:item.arrangementId,context:{pieces,parts:[
+    {source:template.source,offset:[0,0],width:6,height:6},{source:"misc/net.txt",offset:[10,0],width:5,height:5}]}}];
+  item.pieces=pieces;
+  const f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
+  const toggle=f.element("deviation-restrictions");toggle.checked=true;toggle.onchange();
+  assert.ok(f.element("deviation-restriction-select").children.some(option=>option.value==="11,1"));
 });
 
 test("saved policy-nine evidence is historical when current king-first capture policy advances",async t=>{
@@ -571,8 +577,8 @@ test("register evidence with undeclared or older capture policy remains replayab
     const before=structuredClone(report),f=uiFixture(report,{search:"?report=register&case=actual-queen-entry"});t.after(()=>f.ui.destroy());await f.ui.ready;
     const note=f.element("deviation-register-note").textContent;
     assert.match(note,/capture of Black's king ends the game before geometric checks.*earlier Black-ply failures remain failures/);
-    if(version===undefined)assert.match(note,/does not declare its White capture-policy version.*Current policy v10.*overlays do not refresh/);
-    else if(version===9)assert.match(note,/Historical collection under White capture policy v9.*current policy is v10/);
+    if(version===undefined)assert.match(note,new RegExp(`does not declare its White capture-policy version.*Current policy v${WHITE_CAPTURE_POLICY_VERSION}.*overlays do not refresh`));
+    else if(version===9)assert.match(note,new RegExp(`Historical collection under White capture policy v9.*current policy is v${WHITE_CAPTURE_POLICY_VERSION}`));
     else assert.doesNotMatch(note,/Historical collection|does not declare/);
     f.ui.next();assert.equal(f.ui.replay.step,1);assert.deepEqual(report,before);
   }

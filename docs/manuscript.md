@@ -64,13 +64,21 @@ queens are absent from ordinary automated projected analyses. Exposed-square
 classification uses south-edge access only for top state caps; see
 [exposed squares](exposed-squares.md).
 
-Under current White policy 10, any legal physical capture of a Black king has
+Since White policy 10, any legal physical capture of a Black king has
 absolute priority and ends the game immediately. This includes stationary
 actors and the tracked state queen after a local release endpoint; ordinary
 guardian eligibility and immobility/blocker safety cannot veto the win.
 Audits retain failures already observed after Black's preceding actual ply.
 This author rule does not retroactively refresh evidence collected under an
 earlier capture policy.
+
+For other occupants, the fixed capture map marks original blockade squares and
+the diagonal recapture squares of Black pawns that can open them. Policy 12
+follows a vacancy through successive pawn pushes to the original blockade.
+INC State Top and BLACK Input illustrate this rule. The author exempts HALT
+from this extension. The state queen must also
+leave a pawn defended by an original mobile gate bishop alone. See the
+[template coordinates and rules](white-guardian-roles.md#capture-restriction-diagnostics).
 
 Five safe successive same-target defenders in the original geometry designate a green **defended**
 square. Fewer geometric defenders, all safely usable in sequence, designate a

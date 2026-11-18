@@ -1,7 +1,6 @@
 import {chooseWhiteQueenRelease,DEFAULT_WHITE_RELEASE_LIMITS} from "./white-queen-release.js";
 import {retryWhiteReleasePlanning,RELEASE_PLANNING_RETRY_LEVELS} from "./release-planning-budget.js";
-import {compileWhiteCapturePolicy,chooseWhiteKingCapture,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
-const capturePolicies=new WeakMap();
+import {chooseWhiteKingCapture,whiteCaptureViolation,rejectedWhiteCapture} from "./white-strategy.js";
 
 // The audit and interactive responders share this bounded planning schedule.
 // Increasing a planning budget only retries an unresolved, concrete opening;
@@ -15,14 +14,8 @@ export function chooseWhiteQueenReleaseResponse(board,options={}, {
   if(terminal)return {reply:terminal,attempts:[],initialMaxNodes:limits.maxNodes,maxPlanNodes:limits.maxNodes,rescued:false};
   const chooseAt=maxNodes=>{
     const reply=choose(board,{...options,limits:{...limits,maxNodes}});
-    if(reply?.ok&&options.template&&board.get(reply.to?.join(","))==="queensB"){
-      let policy=options.policy??capturePolicies.get(options.template);
-      if(!policy){policy=compileWhiteCapturePolicy(options.template);capturePolicies.set(options.template,policy);}
-      const violation=whiteRegisterQueenCaptureViolation(board,reply,policy,{history:options.history??[],remainingQueenBudget:options.remainingQueenBudget??null});
-      if(violation)return {ok:false,status:"unsafe-exposed-queen-capture",invariantFailure:false,guardianCaptureRejected:true,
-        reason:"White must leave the register queen on its unsafe square.",
-        analysis:{stage:"unsafe-exposed-queen-capture",rejectedCandidate:reply,violations:[violation],candidatePlayed:false}};
-    }
+    const violation=reply?.ok&&options.template&&whiteCaptureViolation(board,reply,options.policy,options);
+    if(violation)return rejectedWhiteCapture(violation,reply);
     return reply;
   };
   const initial=chooseAt(limits.maxNodes);

@@ -99,22 +99,18 @@ test("inspector controls expose role, target priority, mode and keyboard access"
   ui.destroy();
 });
 
-test("guardian restriction targets are inspectable without changing selection geometry or recomputing on pan",async t=>{
-  const calls=[],f=fixture({analyzeRestrictions:async input=>{calls.push(input);return {complete:true,scope:"Finite current-position checks",targets:[
-    {to:[6,1],piece:"rooksB",hasRestrictions:true,summary:"Two actual candidates.",candidates:[
-      {from:[1,1],piece:"queensW",status:"forbidden",reason:"The capture frees an original immobile bishop.",violations:[{piece:"bishopsB",origin:[7,2],from:[7,2],to:[6,1]}]},
-      {from:[7,5],piece:"rooksW",status:"permitted",reason:"This alternative preserves the blocker."}]}]};}});
-  t.after(()=>f.ui.destroy());await f.ui.ready;const before=new Map(f.ui.model.board),selected=f.ui.model.selected;
-  assert.equal(calls.length,0);f.$("restrictions").checked=true;await f.$("restrictions").onchange();assert.equal(calls.length,1);
-  f.$("x").value="6";f.$("y").value="1";f.$("search").onsubmit({preventDefault(){}});
-  assert.match(f.$("restriction-target-note").textContent,/Black rook \(6,1\)/);
-  assert.match(f.$("restriction-details").children[0].textContent,/bishop originally \(7,2\)/);
-  assert.match(f.$("restriction-details").children[1].textContent,/Permitted by these checks/);
-  for(let n=0;n<100;n++)f.$("board").listeners.wheel({deltaY:1,clientX:200,clientY:100,preventDefault(){}});
-  f.$("mode").value="potential";f.$("mode").onchange();assert.equal(calls.length,1);
-  assert.deepEqual(f.ui.model.board,before);assert.equal(f.ui.model.selected,selected);assert.equal(calls[0].policy,f.ui.model.policy);
-  f.$("arrangement").value="second";await f.$("arrangement").onchange();await new Promise(resolve=>setTimeout(resolve,0));
-  assert.equal(calls.length,2);assert.equal(calls[0].isCurrent(),false);
+test("guardian inspector can locate an empty restricted square and explain its fixed blockade",async t=>{
+  const original=payload(),template={...original.template,width:16,pieces:[...original.template.pieces,
+    [12,5,"bishopsB"],[11,4,"pawnsB"],[11,6,"pawnsB"],[13,4,"pawnsB"],[13,6,"pawnsB"]]};
+  const f=fixture({loadComponent:async()=>({...original,template,pieces:template.pieces,policy:compileWhiteCapturePolicy(template)})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  f.$("restrictions").checked=true;f.$("restrictions").onchange();
+  const select=f.$("restriction-select");
+  assert.ok(select.children.some(option=>option.value==="10,3"));
+  select.value="10,3";select.onchange();assert.equal(f.ui.camera.x,10.5);assert.equal(f.ui.camera.y,3.5);
+  assert.match(f.$("restriction-details").textContent,/Black pawn on \(11,4\).*Black bishop on \(12,5\)/);
+  f.$("x").value="1";f.$("y").value="1";f.$("search").onsubmit({preventDefault(){}});
+  assert.match(f.$("restriction-details").textContent,/no static restriction/);
 });
 
 test("guardian inspector shares optional area colors while preserving guard selection and occupancy",async t=>{
@@ -304,7 +300,11 @@ test("the BLACK inspector explains defended, vulnerable, unsafe and not-exposed 
     f=fixture({loadComponent:async()=>payload(black)});t.after(()=>f.ui.destroy());await f.ui.ready;
   f.$("mode").value="exposed";f.$("mode").onchange();
   const inspect=(x,y)=>{f.$("x").value=String(x);f.$("y").value=String(y);f.$("search").onsubmit({preventDefault(){}});};
+  f.$("restrictions").checked=true;f.$("restrictions").onchange();
   inspect(39,42);assert.match(f.$("target").textContent,/unsafe; Black-queen captures forbidden/);
+  assert.equal(f.$("restriction-select").value,"39,42");
+  assert.match(f.$("restriction-details").textContent,/White capture.*pawn on \(38,43\) can recapture.*pawn on \(38,44\) can push.*Black bishop on \(37,43\)/);
+  assert.ok(f.ctx.strokes.includes("#ffb14c"),"The static outline accompanies the original exposure classification");
   assert.match(f.$("target-note").textContent,/No automatic capturer is designated.*pawn vacate and free an originally immobile Black non-pawn/);
   assert.equal(f.$("target-list").children.length,0);assert.deepEqual(f.ui.model.guardians,[]);
   inspect(38,41);assert.match(f.$("target").textContent,/five safe successive defenders/);assert.equal(f.$("target-list").children.length,5);

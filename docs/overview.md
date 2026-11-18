@@ -51,6 +51,7 @@ hypothetical review placements.
 | `dist/programmed-play.js`, `dist/playback-controls.js` | One cached upcoming move for manual stepping, automatic play and yellow preview; per-side automatic settings, deviation evaluation and Undo-safe response tracking. |
 | `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
 | `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
+| `dist/static-capture-restrictions.js` | Original blockade squares and their geometric reasons, shared by White's capture policy and the three review tools. |
 | `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
 | `tools/` | Browser-data generation, audit collection/rendering, diagnostics and the local server. |
 | `test/` | Implementation regressions, generator references and finite integration fixtures. |
@@ -72,7 +73,7 @@ claims.
 | `npm run web:builder` | Refresh the shared browser builder modules. |
 | `npm run web:data` | Rebuild browser manifests and chunks from the construction. |
 | `npm run web:reviews` | Compile the shared approved White-deviation capture overlay. Browser-local drafts are excluded. |
-| `npm run web:white-strategy` | Validate derived White roles and exceptions against current templates; no policy files are generated. |
+| `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
 | `npm run audit:black:report` | Render saved audit JSON; does not run probes. |
 
 Source templates and `dist/data/templates.json` must agree before collecting
@@ -94,7 +95,7 @@ Run checks relevant to the changed behavior, then the full implementation suite
 when the change spans shared policy or board logic:
 
 ```powershell
-node --test --test-concurrency=2
+node --test --test-concurrency=2 (Get-ChildItem test -File -Filter *.js).FullName
 npm run verify
 ```
 
@@ -304,15 +305,15 @@ capturers. The remaining physical queen count governs practical defense
 diagnostics, while every nonterminal actual capture must preserve Black immobility and
 the relevant next pawn reply. Original unsafe targets remain forbidden.
 
-The Black reviewer, Black sandbox and Guardian inspector also provide
-**Capture restrictions**: orange dashed current-target outlines with per-origin
-reasons. `permitted` means the displayed checks passed, not that the move is the
-selected response or a proved continuation. `forbidden`, `not-prescribed` and
-`unchecked` distinguish a rejected capture, a missing ordinary prescription and
-checks blocked by an invalid or unidentified setup. State-queen captures needing
-unsearched release planning are not prescribed by this display. The view does not plan state-queen release routes;
-no orange outline is not a safety guarantee. Original exposed categories keep
-their green/red/purple outlines. See the [capture policy](white-guardian-roles.md#capture-restriction-diagnostics).
+Toggle **White capture restrictions** in the Black reviewer, Black sandbox or Guardian
+inspector to see orange dashed outlines on fixed blockade squares, including empty
+squares where a pawn recapture could start a series of pushes. For HALT
+blockades the outlines cover direct captures and immediate pawn recaptures. Every nonterminal
+White capture skips those destinations. On other squares, the responder still
+checks original guardian eligibility, defended gate bishops and the safety of
+vacating the capturer's origin. The state queen cannot take a Black pawn
+defended by a local mobile gate bishop. The green/red/purple exposure overlay
+describes the separate register-queen rule. See the [examples and square derivation](white-guardian-roles.md#capture-restriction-diagnostics).
 
 The current reproducible JZ diagnostics are
 `node tools/analyze-jz-release-pockets.js` and

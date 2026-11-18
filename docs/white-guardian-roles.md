@@ -15,8 +15,9 @@ Neither immobility safety nor a completed local release endpoint vetoes this
 terminal win. Audits still retain a failure already observed after Black's
 preceding actual ply; a later king capture does not erase that evidence.
 
-For nonterminal play, apply the original Black-piece invariants under
-[checks and scope](#checks-and-scope). A release continuation ends when an
+For every other capture, first rule out a [static blockade square](#capture-restriction-diagnostics).
+Then apply the rules for the participating pieces and the actual position.
+A release continuation ends when an
 original White queen other than the tracked state queen actually moves.
 
 The capture dispatcher uses this order. It skips an unavailable capture and
@@ -164,7 +165,10 @@ defends the capturing White piece **after** that proposed capture. Vacating the
 White source can uncover a defender, so checking the position before capture
 is insufficient. The target-square exception at `(13,24)` overrides this
 defended-bishop restriction. Other Black bishops do not acquire gate identity
-merely by occupying a former gate square.
+merely by occupying a former gate square. The tracked state queen must also
+leave a Black pawn alone if an original mobile gate bishop defends that pawn
+after the proposed capture. Other White guardians can capture the pawn if
+their own rules permit it.
 
 Black defense does not prohibit captures in general. The post-capture defender
 test above belongs specifically to original gate bishops. For other targets,
@@ -174,24 +178,56 @@ has no programmed ordinary response is not automatically a forbidden move.
 
 ## Capture restriction diagnostics
 
-The Black reviewer, Black sandbox and Guardian inspector offer **Capture
-restrictions**. Orange dashed inset outlines identify current occupied Black targets
-with `forbidden` or `not-prescribed` capture candidates. Select a target for the actual legal White
-capturers and the reason attached to each origin.
+Turn on **White capture restrictions** in the Black sandbox, Black deviation
+review or White guardian inspector. Each orange dashed square forbids White to capture any
+Black occupant except the king. The mark stays when the square is empty,
+when another piece occupies it and when a new arrangement moves the original
+defenders. A quiet move onto the square still uses the ordinary movement rules.
 
-| Candidate status | Meaning |
-| --- | --- |
-| `permitted` | This capture passes the displayed checks. It is not necessarily the selected response, and this is not a continuation proof. |
-| `forbidden` | A checked policy restriction rejects this candidate, such as an original unsafe queen target, failed immobility safety or a defended original gate bishop. |
-| `not-prescribed` | This legal capture has no applicable ordinary guardian prescription in the supplied context, for example a moved-knight target or a state-queen capture requiring release planning that this display does not run. |
-| `unchecked` | An already-invalid position or missing construction identity prevents the supplied context from settling the candidate. |
+The map comes from the original construction. For each originally immobile
+Black non-pawn that must stay immobile, mark its blocked first steps (a
+knight's landing squares for a knight). Replacing one of those Black blockers
+with a White capturer would give the trapped piece a legal capture. When the
+blocker is a Black pawn, follow its file toward lower ranks to the first gap
+or other piece. Mark both diagonal capture destinations of every pawn in that
+uninterrupted file. If any of them recaptures a White arrival, the next pawn
+can push into its vacated square, and so on until the original blocking pawn
+can push. The file length sets the depth. A captured trapped piece cannot
+serve as its own witness.
 
-These are finite current-position diagnostics, with active-release context when
-available. They do not run state-queen route planning or assign a permanent
-forbidden-square map. No orange outline is not a safety certificate. The green,
-red and purple exposed-square outlines retain their separate original-position
-meaning. Original identities, current occupancy and capture-specific rules can
-give different statuses to two White pieces attacking the same target.
+**HALT is exempt from the extra pawn-push restrictions.** Its original
+blockades still forbid a White capture that directly frees a protected piece
+or offers the blocking pawn an immediate recapture. In HALT Top,
+`(25,15)` and `(25,16)` remain available to the earlier capture rules.
+The exception follows the protected piece's original component across joins.
+The original HALT king and rook keep their authored shuttles.
+
+In JZ the five Black pawns at `(77,45)` through `(77,49)` hold bishops and
+rooks in place. White capturing on any of those squares breaks the blockade
+immediately. A White capture one file farther right, at `(78,44)` through
+`(78,48)`, lets the pawn one file left and one rank up recapture. For example,
+after a capture on `(78,44)`, `(77,45) × (78,44)` frees the bishop at
+`(76,46)`.
+
+| Component | Restricted square | Black continuation after a White capture there |
+| --- | --- | --- |
+| INC State Top | `(18,34)` | The pawn on `(17,35)` recaptures on `(18,34)`. The pawn on `(17,36)` pushes to `(17,35)`, freeing the bishop on `(16,35)`. |
+| BLACK Input | `(39,42)` | The pawn on `(38,43)` recaptures on `(39,42)`. The pawn on `(38,44)` pushes to `(38,43)`, freeing the bishop on `(37,43)`. |
+| JZ | `(44,45)` | The pawn on `(43,46)` recaptures. The pawns on file 43 at ranks 47, 48 and 49 can then each push one square in order, freeing the bishop on `(42,50)`. |
+
+Each mark needs only the target, the original blocker and the protected piece.
+The inspector reconstructs the sequence from these coordinates when a square
+is selected. The same rule uses original world coordinates across component joins.
+
+On unmarked squares White still checks the actual move. Vacating the White
+origin can uncover a gate defender or let a blocking pawn advance. Which
+guardian moved matters in those cases. For example, in JZ a White pawn
+capturing on `(34,49)` from `(33,48)` opens a Black pawn push into
+`(33,48)`. Taking the same target from `(35,48)` leaves that square
+blocked. If Black then recaptures on `(34,49)` from `(35,50)`, White's
+queen on `(36,47)` can take that pawn. The destination alone would give
+the wrong answer. The original green, red and purple
+exposed-square classifications separately govern captures of register queens.
 
 ## Release continuation order
 
@@ -302,6 +338,8 @@ the audit.
 
 | Check | Live automatic White | Finite audits and sandbox |
 | --- | --- | --- |
+| Static blockade destination for a nonterminal capture | Enforced. | Enforced for programmed White moves. |
+| State queen capturing a pawn defended by an original mobile gate bishop | Forbidden. | Forbidden. |
 | Original Black non-pawn immobility and identity | Enforced for nonterminal responses; cannot veto a legal king capture. | Enforced at setup and on actual nonterminal play; an already observed Black-ply failure survives a later king capture. |
 | Defended original gate-bishop capture restriction, with `(13,24)` exception | Enforced. | Enforced. |
 | HALT king pair and original rook pair | Enforced; exact pairs below. | Enforced; exact pairs below. |
@@ -350,7 +388,7 @@ component source and translated exception coordinates.
 | View | Meaning |
 | --- | --- |
 | Exposed defense | Original geometry: green means five safe successive defenders, red fewer geometric defenders all safely usable, purple unsafe and never a Black-queen capture target. Select a target for its original definition and current remaining defenders; a reduced count is not a new failure. Unsafe targets show the rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
-| Capture restrictions | Orange dashed current-target outlines and per-origin `permitted`, `forbidden`, `not-prescribed` or `unchecked` reasons. These finite checks do not choose the next response or plan a state-queen route. |
+| White capture restrictions | Orange dashed outlines on fixed destinations where a nonterminal White capture allows a trapped Black piece to move, immediately or through a pawn recapture and successive pushes. Includes empty squares. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |
 | Potential | Geometry with all blockers ignored; not a claim that those blockers can be removed. |

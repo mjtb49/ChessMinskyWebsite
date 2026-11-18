@@ -1,7 +1,7 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
 import {pieceSources} from "./cburnett-pieces.js";
 import {createCaptureRestrictionInspector} from "./capture-restriction-view.js";
-import {chooseWhiteQueenRelease,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
+import {chooseWhiteQueenRelease} from "./white-queen-release.js";
 import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
 import {interiorAreaLayers,interiorAreaLabelAt,interiorArrangementLabel,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
 import {reviewOptionLabel} from "./review-labels.js";
@@ -21,7 +21,7 @@ export function createSandboxWorkerClient(WorkerClass=globalThis.Worker) {
     destroy(){worker.terminate();for(const job of pending.values())job.reject(new Error("Sandbox closed."));pending.clear();}};
 }
 
-export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true,analyzeExposed=analyzeExposedSquares,analyzeRestrictions}={}) {
+export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true,analyzeExposed=analyzeExposedSquares}={}) {
   let client,pageClient,releaseClient;
   if(!loadInventory || !loadComponent) {
     client=createSandboxWorkerClient();
@@ -39,8 +39,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   let camera={x:0,y:0,scale:24},width=800,height=600;const images=new Map();
   let renderFrame=null,viewport={left:0,top:0},hover=null,boardPieces=null,drawnRegions=null,regionLayers=[];
   let exposureView=null,exposurePosition=null;
-  let restrictionPosition=null;
-  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"sandbox",analyze:analyzeRestrictions,onChange:draw});
+  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"sandbox",onChange:draw,onLocate:focus});
   function prepareExposure(){
     if(!session)return;
     const signature=session.queens.map(queen=>queen.initial.join(",")).join(";");
@@ -194,14 +193,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   }
   function refresh() {
     boardPieces=null;
-    const signature=session?.queens.map(queen=>queen.initial.join(",")).join(";");
-    if(session&&(!restrictionPosition||restrictionPosition.session!==session||restrictionPosition.board!==session.board||restrictionPosition.policy!==session.policy||restrictionPosition.cursor!==session.cursor||restrictionPosition.turn!==session.turns[session.cursor-1]||restrictionPosition.signature!==signature)){
-      restrictionPosition={session,board:session.board,policy:session.policy,cursor:session.cursor,turn:session.turns[session.cursor-1],signature};
-      const continuation=session.turns.slice(0,session.cursor).findLast(turn=>turn.white?.release)?.white.release;
-      restrictions.setPosition(restrictionPosition,{template:metadata.template,board:session.board,history:session.history,policy:session.policy,
-        baseline:session.invariantBaseline,actorLocations:session.invariantActorLocations,stateQueenOrigin:session.stateQueenOrigin,
-        activeRelease:continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===metadata.template.source,remainingQueenBudget:session.remainingRegisterQueens});
-    }else if(!session){restrictionPosition=null;restrictions.setPosition(null,null);}
+    restrictions.setGeometry(metadata?.template,session?.arrangement.context,session?.policy.staticCaptureSquares);
     const ready=Boolean(session)&&!busy;
     $("sandbox-component").disabled=!inventory.length;$("sandbox-arrangement").disabled=!inventory.length;
     $("sandbox-undo").disabled=!ready || !session.canUndo;$("sandbox-redo").disabled=!ready || !session.canRedo;

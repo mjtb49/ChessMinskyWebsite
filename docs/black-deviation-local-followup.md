@@ -1,9 +1,9 @@
 # Local-only Black deviation followup
 
-This is saved **White policy 9** evidence. Current policy 10 gives legal physical
-king captures absolute terminal priority; these searches have not been rerun
-or certified under that change. Counts, witnesses and collection provenance
-below retain their recorded policy-9 meaning.
+These searches used **White policy 9**. They predate terminal king priority
+(policy 10), the static blockade and state-queen capture rules (policy 11)
+and their extension to successive pawn pushes outside HALT (policy 12).
+Counts, witnesses and collection provenance below describe those searches.
 
 All sixteen JZ central-pocket variants received fresh, larger searches under
 White policy 9 and interior partition 3. They checked **3,484,150 Black

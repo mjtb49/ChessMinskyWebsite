@@ -2,10 +2,10 @@
 
 The [release report](../dist/data/white-queen-release-audit.json) covers **52 components**, **371 base release phases** and **1,777 projected variants** under White policy 9, criteria 10 and interior partition 3. Select **White queen release continuations** in the [reviewer](../dist/black-deviation-review.html).
 
-This is saved **policy-9 evidence**, not a refresh under current White policy 10.
-Policy 10 gives legal physical king captures absolute terminal priority. The
-searches below have not been rerun or certified under that change; their exact
-counts, witnesses and collection provenance remain unchanged.
+This **policy-9 evidence** predates terminal king priority (policy 10) and the
+static blockade and state-queen capture rules (policy 11), including their
+subsequent extension to successive pawn pushes outside HALT (policy 12). The counts and
+witnesses below describe the recorded searches.
 
 The latest investigation genuinely reran **all 54 previously budget-inconclusive central JZ projections** with larger limits. **8 now close**, **46 remain inconclusive**, and the fresh searches record **0 failures**. Their new counts replace the earlier prefixes. The other **1,723 projected records retain their earlier evidence**; they were not rerun for this followup or for the criteria metadata update. Exact original and followup runtime hashes remain separate in the publication provenance.
 

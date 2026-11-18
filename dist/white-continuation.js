@@ -1,7 +1,8 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {SparseGame} from "./game.js";
 import {leakSquares} from "./main-line-defense.js";
-import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
+import {chooseWhiteKingCaptureInGame,compileWhiteCapturePolicy,rejectedWhiteCapture} from "./white-strategy.js";
+import {WhiteWorldInvariants} from "./white-world-invariants.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const inside=(p,b)=>p&&p[0]>=b.minX&&p[0]<=b.maxX&&p[1]>=b.minY&&p[1]<=b.maxY;
@@ -19,13 +20,15 @@ function tracked(origin,history,piece="queensW") {
 // Recheck a local defended-queen candidate against the actual sparse board.
 // The branches are capture-response plans, not alternating-play certificates:
 // future Black moves still go through the ordinary live responder and audit.
-export async function validateGuardedStateQueenMove(game,move,certificate,{template,offset=[0,0],isCurrent=()=>true}={}) {
+export async function validateGuardedStateQueenMove(game,move,certificate,{template,offset=[0,0],isCurrent=()=>true,
+  worldRules=new WhiteWorldInvariants(game.store,{policyFor:compileWhiteCapturePolicy})}={}) {
   if(!certificate||certificate.version!==1||certificate.source!==template?.source||!Array.isArray(certificate.branches))return false;
   const world=p=>Array.isArray(p)&&p.length===2?p.map((n,i)=>n+offset[i]):null;
   const equalMove=(local,actual)=>local&&same(world(local.from),actual.from)&&same(world(local.to),actual.to)
     &&local.piece===actual.piece&&(local.captured??null)===(actual.captured??null);
   const origin=game.store.manifest.markers?.whiteQueenStart;
   if(!origin||move.piece!=="queensW"||!same(tracked(origin,game.history),move.from)||!equalMove(certificate.move,move))return false;
+  if(await worldRules.captureViolation(game,move,game.history))return false;
   const attackers=await whiteQueenAttackersAfter(game,move);
   if(!isCurrent())return false;
   const originalActor=(actorOrigin,piece,history,from)=>{
@@ -40,7 +43,8 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
     const apply=async actual=>{
       if(!isCurrent()||await probe.pieceAt(...actual.from)!==actual.piece
         ||(await probe.pieceAt(...actual.to))!==(actual.captured??null)
-        ||!await probe.validatePattern(actual.piece,actual.from,actual.to,actual.captured??null))return false;
+        ||!await probe.validatePattern(actual.piece,actual.from,actual.to,actual.captured??null)
+        ||await worldRules.captureViolation(probe,actual,history))return false;
       probe.applySparseMove(actual.from,actual.to,actual.piece,actual.captured??null);history.push(actual);return true;
     };
     if(!await apply(move)||!await apply(attack))return false;
@@ -100,11 +104,22 @@ export class WhiteReleasePlanner {
 // Loaded only after the existing capture policy has no reply. The main viewer
 // fetches one local position at a time and never downloads an audit artifact.
 export class WhiteContinuation {
-  constructor(store){this.store=store;this.leaks=null;this.planner=new WhiteReleasePlanner();}
+  constructor(store,worldRules=new WhiteWorldInvariants(store,{policyFor:compileWhiteCapturePolicy})){
+    this.store=store;this.worldRules=worldRules;this.leaks=null;this.planner=new WhiteReleasePlanner();
+  }
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
   async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
+    if(guardianCapture?.ok){
+      const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history);
+      if(violation){
+        const alternative=await this.propose(game,{playback,isCurrent});
+        if(alternative.ok)return alternative;
+        return {...alternative,guardianCaptureRejected:true,analysis:{...alternative.analysis,
+          guardianRejection:rejectedWhiteCapture(violation,guardianCapture).analysis}};
+      }
+    }
     if(guardianCapture?.exposedQueenPriority)return guardianCapture;
     const origin=this.store.manifest.markers?.whiteQueenStart;
     if(!origin)return stop("No tracked state queen is available for a release continuation.");
@@ -178,9 +193,11 @@ export class WhiteContinuation {
         || !await game.validatePattern(result.piece,from,to,captured)) {
         diagnostic="The proposed local release is obstructed by the assembled position.";continue;
       }
+      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history);
+      if(violation){diagnostic=violation.reason??"The assembled capture violates the White capture policy.";continue;}
       if(result.piece==="queensW"&&same(from,queen)&&(await whiteQueenAttackersAfter(game,{...result,from,to})).length) {
         if(!await validateGuardedStateQueenMove(game,{...result,from,to,captured},result.guardedStateQueenMove??result.release?.guardedStateQueenMove,
-          {template:source,offset:[part[2],part[3]],isCurrent})){
+          {template:source,offset:[part[2],part[3]],isCurrent,worldRules:this.worldRules})){
           diagnostic="The proposed release square is guarded on the assembled board without a validated capture-response continuation.";continue;
         }
       }
@@ -190,6 +207,8 @@ export class WhiteContinuation {
     }
     if(previous)return stop(`${diagnostic} The active release cannot safely continue with a recorded move.`);
     const fallback=await whiteMainLineContinuation(game,playback,{isCurrent});
+    if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history);
+      if(violation)return rejectedWhiteCapture(violation,fallback);}
     return fallback.ok?fallback:stop(`${diagnostic} ${fallback.reason}`);
   }
 }

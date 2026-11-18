@@ -58,12 +58,12 @@ export function compileAuditWhitePolicy(template,board,context=null,arrangement=
   const actors=new Map(),kings=new Map(),gateBishops=new Map();
   for(const part of context.parts){const [ox,oy]=part.offset,local=[];
     for(const[key,piece]of board){const[x,y]=squarePoint(key);if(x>=ox&&x<ox+part.width&&y>=oy&&y<oy+part.height)local.push([x-ox,y-oy,piece]);}
-    const policy=compileWhiteCapturePolicy({...part,pieces:local});
+    const policy=compileWhiteCapturePolicy({...part,pieces:local,captureRestrictionContext:context});
     for(const actor of policy.actors){const shifted={...actor,origin:[actor.origin[0]+ox,actor.origin[1]+oy],componentSource:part.source,componentOrigin:part.offset};actors.set(squareKey(shifted.origin),shifted);}
     for(const king of policy.kingOrigins){const shifted=[king[0]+ox,king[1]+oy];kings.set(squareKey(shifted),shifted);}
     for(const bishop of policy.gateBishopOrigins??[]){const shifted=[bishop[0]+ox,bishop[1]+oy];gateBishops.set(squareKey(shifted),shifted);}
   }
-  const policy=compileWhiteCapturePolicy({...template,pieces:pieceList(board),exposureTemplate:template});
+  const policy=compileWhiteCapturePolicy({...template,pieces:pieceList(board),exposureTemplate:template,captureRestrictionContext:context});
   policy.actors=[...actors.values()].sort((a,b)=>guardianOrder.indexOf(a.piece)-guardianOrder.indexOf(b.piece)||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
   policy.kingOrigins=[...kings.values()];
   policy.gateBishopOrigins=[...gateBishops.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);

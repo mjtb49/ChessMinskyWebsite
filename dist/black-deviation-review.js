@@ -323,7 +323,7 @@ export function deviationPendingReplies(entry) {
 export function setupBlackDeviationReview({document:doc=globalThis.document,
   fetchReport=async(url,{signal}={})=>{const response=await fetch(url,{cache:"no-cache",signal});
     if(!response.ok)throw new Error(`Could not load the review (${response.status}).`);return response.json();},
-  loadImages=true,pageClient=createDeviationPageClient(),search=doc.defaultView?.location?.search??"",analyzeExposed=analyzeExposedSquares,analyzeRestrictions}={}) {
+  loadImages=true,pageClient=createDeviationPageClient(),search=doc.defaultView?.location?.search??"",analyzeExposed=analyzeExposedSquares}={}) {
   const $=id=>doc.getElementById(id),canvas=$("deviation-board"),ctx=canvas.getContext("2d",{alpha:false});
   const images=new Map(),window=doc.defaultView??globalThis;
   let initialLink=new URLSearchParams(search);
@@ -334,7 +334,9 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   let camera={x:0,y:0,scale:18},viewWidth=800,viewHeight=600,drag=null,tween=null,renderFrame=null,disposed=false,hover=null;
   let drawnBoard=null,boardPieces=[];
   let exposureView=null,exposureBoard=null;
-  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"deviation",analyze:analyzeRestrictions,onChange:draw});
+  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"deviation",onChange:draw,onLocate:at=>{
+    camera={x:at[0]+.5,y:at[1]+.5,scale:Math.max(18,camera.scale)};draw();
+  }});
   function prepareExposure(){
     if(!replay||!selected)return;
     if(exposureBoard!==replay.board){exposureBoard=replay.board;exposureView=analyzeExposedView(exposedViewTemplate(selected.template),{board:replay.board,regions:reviewRegions(selected.template,selected.registerQueenAudit),history:replay.moves.slice(0,replay.step)},analyzeExposed);}
@@ -483,11 +485,9 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     try {
       const entry=pendingReply?{...selected,item:{...selected.item,witness:[...(selected.item.witness??[]),pendingReply]}}:selected;
       replay=deviationReplay(entry,next);step=next;
-      const history=replay.moves.slice(0,replay.step),arrangement=selected.template.arrangements?.find(item=>item.id===selected.item.arrangementId);
-      const context=arrangement?.context??selected.template.contexts?.find(item=>item.id===selected.item.contextId);
-      restrictions.setPosition(replay.board,{template:exposedViewTemplate(selected.template),board:replay.board,history,context,
-        stateQueenOrigin:arrangement?.stateQueenOrigin??null,activeRelease:history.some(move=>move.role==="queen-release"),
-        viewNote:"This overlay uses the current capture checks on the displayed position; it does not change the saved audit's recorded policy, counts or outcome."});
+      // Release reports can store joined geometry directly on the arrangement.
+      const geometry=replay.context??selected.template.arrangements?.find(a=>a.id===selected.item.arrangementId)?.context;
+      restrictions.setGeometry(exposedViewTemplate(selected.template),geometry);
       if($("deviation-exposed").checked)prepareExposure();
       $("deviation-step").classList.remove("deviation-error");
       $("deviation-step").textContent=`Step ${step} of ${replay.moves.length}. `+(replay.move?deviationMoveText(replay.move):
@@ -505,14 +505,14 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         tween={move:replay.move,start:window.performance?.now()??Date.now()};
       controls();draw();
     } catch(error) {
-      stop();clearAnimation();replay=null;restrictions.setPosition(null,null);controls();draw();
+      stop();clearAnimation();replay=null;restrictions.setGeometry(null);controls();draw();
       $("deviation-step").textContent=`The retained witness cannot be replayed: ${error.message}`;
       $("deviation-step").classList.add("deviation-error");
     }
   }
   function select(id) {
     stop();selected=visible.find(entry=>entry.key===id)??null;replay=null;pendingReply=null;step=0;clearAnimation();
-    restrictions.setPosition(null,null);
+    restrictions.setGeometry(null);
     const recordIndex=visible.indexOf(selected);
     recordPageStart=Math.floor(Math.max(0,recordIndex)/recordPageSize)*recordPageSize;
     options($("deviation-case"),visible.slice(recordPageStart,recordPageStart+recordPageSize).map((entry,index)=>[

@@ -21,8 +21,9 @@ checkout can display totals, regions, explanations and representative moves
 without the ignored full records.
 
 The saved policy-9 publications predate policy 10's absolute terminal king-capture
-priority. They retain their exact counts and recorded policy; current GUI capture
-diagnostics use policy 10 and do not refresh those searches. The implementation
+priority, policy 11's static blockade and state-queen capture rules, and
+policy 12's extension to successive Black pawn pushes outside HALT.
+Their counts and witnesses describe their recorded searches. The implementation
 checks and remaining evidence limits are recorded in [validation](validation.md).
 
 | Publication | Meaning |
@@ -131,6 +132,32 @@ Detailed release commands and effective per-phase limits are in
 passing flags from PowerShell, since an `npm.ps1` wrapper may consume them.
 General testing and publication requests do not authorize the extended pipe
 search; see [the archive policy](black-deviations.md#extended-pipe-crossing-runs).
+
+The policy-11 JZ checks used the standard collector with
+`--source state_blocks/jz.txt --arrangement "Interior 7"` and then
+`--arrangement "Interior 8"`. Local coverage logs are
+`.tmp/static-restrictions-jz-7.log` (SHA-256
+`d94846813c68269a17052ad927bbb4ddefc7411291a9da95a0595b387f48ab94`)
+and `.tmp/static-restrictions-jz-8.log` (SHA-256
+`7e3789f4bb4203a89843b46afc7b5998d4cd6b779cc812f9e99b8392596e318d`).
+Both used the ordinary ceilings of 1,024 nodes, 20,000 edges, 25,000 frontier
+positions and 256 plies. These filtered runs have no effect on the published
+standard inventory. The [validation record](validation.md) gives the counts and
+the separate retained-example comparisons.
+
+The policy-12 local checks use the same ordinary ceilings and Node 22.14.0.
+Each command projects all interiors of the named component, permits Black
+passes and prints the coverage for each projection.
+
+```powershell
+node tools/compile-black-deviation-audit.js --source state_caps/inc_state_top.txt > .tmp/white-pawn-chain-inc-standard.log
+node tools/compile-black-deviation-audit.js --source state_blocks/black_input_gate.txt > .tmp/white-pawn-chain-black-input-standard.log
+```
+
+The respective log SHA-256 values are
+`b19c4cb7448af89fdb0c33a17477ac5a6e869af54ad859da1a81c32bdd4441c3` and
+`0d1493cbdba60d6e17c08fb52367f893659092fd4239c6c6d3a630de36888e9e`
+(Windows PowerShell output encoding).
 
 ## Enforce size limits
 

@@ -275,7 +275,8 @@ test("a White proposal that frees an originally immobile Black piece is rejected
   const result=game.play([7,7],[7,6],{releaseReply});
   assert.equal(result.ok,true);assert.equal(result.turn.white.kind,"stopped");assert.equal(game.releaseStopped,true);
   assert.equal(game.board.get("1,0"),"queensW");assert.equal(game.board.get("3,2"),"pawnsB");
-  assert.equal(game.history.length,1);assert.equal(game.releaseStatus.analysis.stage,"white-response");
+  assert.equal(game.history.length,1);assert.equal(game.releaseStatus.analysis.stage,"static-capture-restriction");
+  assert.equal(game.releaseStatus.analysis.candidatePlayed,false);
   assert.deepEqual(game.releaseStatus.analysis.rejectedCandidate.from,[1,0]);
   assert.equal(game.releaseComplete,false);assert.equal(game.outcome,null);
 });

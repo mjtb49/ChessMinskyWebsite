@@ -7,10 +7,10 @@ continue to exclude register queens. This inventory combines outside attacks
 and their newly enabled local consequences without mixing ordinary interior
 play into the search.
 
-The executable capture policy is version 10. The saved publication below was
-collected under policy 9 and has not been rerun for the terminal king-priority
-change. Its exact counts and witnesses remain evidence under that recorded
-policy; the current diagnostic overlays do not update the collection.
+The saved publication below was collected under policy 9. The live responder
+uses policy 12, including terminal king priority and fixed blockade squares
+that account for successive Black pawn pushes outside HALT.
+The counts and witnesses below describe the original collection.
 
 ## Actors and responses
 

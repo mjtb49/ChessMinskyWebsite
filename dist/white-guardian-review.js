@@ -27,7 +27,7 @@ export function guardianWorkerClient(WorkerClass=globalThis.Worker) {
   };
 }
 
-export function setupWhiteGuardianReview({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true,analyzeExposed=analyzeExposedSquares,analyzeRestrictions}={}) {
+export function setupWhiteGuardianReview({document:doc=globalThis.document,loadInventory,loadComponent,loadImages=true,analyzeExposed=analyzeExposedSquares}={}) {
   const $=id=>doc.getElementById(`guardian-${id}`),win=doc.defaultView??globalThis;
   const canvas=$("board"),ctx=canvas.getContext("2d",{alpha:false});
   let client;
@@ -38,7 +38,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   let defendedLimit=40,defendedActor=null;
   let regions=null,areaLayers=[],frame=null,coverage=null;
   let exposureView=null;
-  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"guardian",analyze:analyzeRestrictions,onChange:draw});
+  const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"guardian",onChange:draw,onLocate:focus});
   let viewWidth=800,viewHeight=600,viewportRect=null;
   const camera={x:0,y:0,scale:12},images=new Map();
   const viewport=(fresh=false)=>{
@@ -229,12 +229,12 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     if(!item)return;
     if(resetArrangement){$("arrangement").replaceChildren(...item.arrangements.map(a=>option(a.id,interiorArrangementLabel(a))));$("arrangement").value=item.arrangements[0]?.id??"";}
     const arrangementId=$("arrangement").value;
-    model=null;restrictions.setPosition(null,null);regions=null;areaLayers=[];$("interior-legend").replaceChildren();hover=null;renderedFilter=null;defendedActor=null;$("arrangement").disabled=true;render();message("Deriving White capture roles for this arrangement…");
+    model=null;restrictions.setGeometry(null);regions=null;areaLayers=[];$("interior-legend").replaceChildren();hover=null;renderedFilter=null;defendedActor=null;$("arrangement").disabled=true;render();message("Deriving White capture roles for this arrangement…");
     try {
       const payload=await loadComponent({source,arrangementId});if(destroyed||ticket!==generation)return;
       const mode=$("mode").value;model=new WhiteGuardianModel(payload);if(mode)model.setMode(mode);exposureView=null;$("arrangement").disabled=item.arrangements.length<2;
       regions=payload.regions??deviationRegions(payload.template);areaLayers=interiorAreaLayers(regions);
-      restrictions.setPosition(model,{template:model.template,board:model.board,policy:model.policy,context:model.arrangement?.context,stateQueenOrigin:model.policy.stateQueenOrigins?.[0]??null});
+      restrictions.setGeometry(model.template,model.arrangement?.context,model.policy.staticCaptureSquares);
       if($("exposed").checked||model.mode==="exposed")prepareExposure();
       renderRegionLegend(doc,$("interior-legend"),areaLayers);
       const filters=[["all","All White pieces",model.actors.length],

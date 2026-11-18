@@ -1,4 +1,4 @@
-import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups,whiteRegisterQueenCaptureViolation} from "./white-strategy.js";
+import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "./white-strategy.js";
 import {registerQueenBudget,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
 import {localWhiteMainLineMove,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
@@ -378,9 +378,9 @@ export class BlackDeviationSession {
         if(color(reply.piece)!=="W" || board.get(key(reply.from))!==reply.piece || target!==(reply.captured??null)
           || (!haltQuiet&&!releaseQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
           throw new Error("The local White policy returned an invalid response.");
-        const unsafe=whiteRegisterQueenCaptureViolation(board,reply,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
-        const invariant=reply.captured==="kingsB"?{ok:true,violations:[]}:unsafe?{ok:false,violations:[unsafe]}:checkReleaseMove(board,reply,this.invariantOptions(history));
-        if(!invariant.ok){responseStatus=invariantStop(invariant,"white-response",reply);
+        const unsafe=whiteCaptureViolation(board,reply,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
+        const invariant=unsafe||reply.captured==="kingsB"?{ok:true}:checkReleaseMove(board,reply,this.invariantOptions(history));
+        if(unsafe||!invariant.ok){responseStatus=unsafe?rejectedWhiteCapture(unsafe,reply):invariantStop(invariant,"white-response",reply);
           white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};
         }else{
           white={...cloneMove(reply),side:"W"};apply(board,white);

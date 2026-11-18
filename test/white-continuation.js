@@ -112,6 +112,18 @@ test("live adapters preserve a guardian veto through context, choice and plannin
   }
 });
 
+test("a restricted optional guardian leaves a supported alternative available",async()=>{
+  const {game,store,playback}=await createGateDemo(templates);await playback.next();
+  game.dynamic.set("1000,1000","knightsB");await game.move([1000,1000],[1002,1001]);
+  const guardian={ok:true,from:[151,13],to:[150,14],piece:"pawnsW",captured:"bishopsB"};
+  const rules={captureViolation:async(_game,move)=>move===guardian?{kind:"static-capture-restriction",reason:"Fixture blockade."}:null};
+  const continuation=new WhiteContinuation(store,rules),alternate=await continuation.propose(game,{playback,guardianCapture:guardian});
+  assert.equal(alternate.ok,true);assert.notDeepEqual(alternate.to,guardian.to);
+  continuation.planner.plan=async()=>({ok:false,reason:"No further plan in this fixture."});
+  const stopped=await continuation.propose(game,{guardianCapture:guardian});
+  assert.equal(stopped.guardianCaptureRejected,true);assert.deepEqual(stopped.analysis.guardianRejection.rejectedCandidate,guardian);
+});
+
 test("live release worker is reused between turns, cancelled promptly, and disposed on replacement",async t=>{
   const previous=globalThis.Worker,workers=[];
   t.after(()=>{if(previous===undefined)delete globalThis.Worker;else globalThis.Worker=previous;});

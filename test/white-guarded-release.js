@@ -43,6 +43,15 @@ test("a distant attacker absent from the local certificate prevents a guarded au
   assert.equal(await validateGuardedStateQueenMove(game,move,certificate,{template}),true);
 });
 
+test("a quiet offer cannot rely on a recapture forbidden by the original world blockade",async()=>{
+  const {template,certificate}=example();
+  const construction={...template,pieces:[...template.pieces,[5,4,"rooksB"],[4,4,"pawnsB"],[6,4,"pawnsB"],[5,3,"pawnsB"],[5,5,"pawnsB"]]};
+  const {game}=fixture(construction,[3,0]);
+  for(const square of ["4,4","5,4","5,5"])game.removed.add(square);
+  assert.deepEqual((await whiteQueenAttackersAfter(game,move)).map(actor=>actor.from),[[7,7]]);
+  assert.equal(await validateGuardedStateQueenMove(game,move,certificate,{template}),false);
+});
+
 test("blocked clearance and captured/replaced guardians invalidate a local capture-response plan",async()=>{
   const blocked=example();blocked.game.dynamic.set("2,1","knightsW");
   assert.equal(await validateGuardedStateQueenMove(blocked.game,move,blocked.certificate,{template:blocked.template}),false);
