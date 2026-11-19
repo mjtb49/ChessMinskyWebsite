@@ -8,7 +8,8 @@ import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {registerQueenBudget} from "../dist/black-deviation-regions.js";
-import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants} from "../dist/release-invariants.js";
+import {checkRecordedReleaseMove} from "../tools/replay-audit-capture.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
@@ -163,7 +164,8 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const strict=artifact==="black-deviation-audit.json"&&[6,7,8,9].includes(report.whitePolicyVersion)&&[6,7,8,9,10].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
+  const reviewedPolicy=report.whitePolicyVersion>=6&&report.whitePolicyVersion<=13;
+  const strict=artifact==="black-deviation-audit.json"&&reviewedPolicy&&[6,7,8,9,10].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
   assert.ok((report.invariants?.version??0)<=10,"Future confinement evidence needs an explicitly updated replay checker");
   if(localOnly)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current local evidence declares the absence of register queens");
@@ -242,7 +244,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       }
       assert.equal(await game.pieceAt(...move.from),move.piece,label);
       assert.equal(await game.pieceAt(...move.to),move.captured??null,label);
-      if(strict&&move.side==="W")assert.equal(checkReleaseMove(strictBoard,move,{...invariantOptions,history:strictHistory}).ok,true,
+      if(strict&&move.side==="W")assert.equal(checkRecordedReleaseMove(strictBoard,move,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt},report.whitePolicyVersion).ok,true,
         `${label}: an unsafe White candidate must be recorded as rejected, never included among played plies`);
       const stateQueenMoved=stateQueenAt?.join()===move.from.join();
       const result=await game.move(move.from,move.to);
@@ -271,7 +273,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       assert.ok(proposed);assert.equal(proposed.piece?.endsWith("W"),true);assert.equal(witness.witness.at(-1)?.side,"B");
       assert.equal(await game.pieceAt(...proposed.from),proposed.piece,label);assert.equal(await game.pieceAt(...proposed.to),proposed.captured??null,label);
       assert.equal(await game.validatePattern(proposed.piece,proposed.from,proposed.to,proposed.captured??null),true,label);
-      const before=new Map(strictBoard),rejected=checkReleaseMove(strictBoard,proposed,{...invariantOptions,history:strictHistory});
+      const before=new Map(strictBoard),rejected=checkRecordedReleaseMove(strictBoard,proposed,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt},report.whitePolicyVersion);
       const stage=rejected.violations.some(v=>v.kind==="defended-gate-bishop-capture")?"white-capture-invariants":"white-response-invariants";
       assertRecordedInvariant(rejected,witness,stage,label);assert.deepEqual(strictBoard,before,"Checking a rejected move must leave the replay position unchanged");
       foundInvariantFailure=true;strictFailures++;rejectedCandidates++;
@@ -301,6 +303,35 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     assert.equal(pending.length,6);assert.ok(pending.every(c=>c.depth>=40));
     assert.ok(pending.filter(c=>c.arrangementId==="prior-interior-entry").every(c=>c.depth>=100),"Deep seeded follow-through is directly inspectable and independently replayed");
   }
+});
+
+test("the larger JZ publication accounts for each ordinary central arrangement exactly once",async()=>{
+  const load=async name=>decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/"+name+".json",import.meta.url))));
+  const [base,followup]=await Promise.all([load("black-deviation-audit"),load("black-deviation-local-followup")]);
+  assert.equal(followup.whitePolicyVersion,base.whitePolicyVersion);
+  const central=base.templates.find(row=>row.source==="state_blocks/jz.txt").coverage.arrangementCoverage
+    .filter(row=>row.interiorAreaId==="state_blocks/jz.txt@0,0/interior-5");
+  const ids=rows=>rows.map(row=>row.id).sort();
+  assert.equal(central.length,16);
+  assert.deepEqual(ids(followup.inventory),ids(central));
+  assert.deepEqual(ids(followup.attempts),ids(central));
+  let closed=0,failures=0,blackTurns=0,pending=0;
+  for(const attempt of followup.attempts){
+    const c=attempt.row.coverage,inventory=followup.inventory.find(row=>row.id===attempt.id);
+    assert.equal(inventory.testedBlackTurns,c.blackMoves);
+    assert.equal(inventory.pendingPositions,c.frontierRemaining);
+    assert.match(attempt.collectionRuntimeFingerprint,/^[0-9a-f]{64}$/);
+    assert.deepEqual(inventory.actualLimits,attempt.requestedOptions);
+    if(c.searchComplete&&!c.failures){
+      assert.equal(c.frontierRemaining+c.frontierDropped,0);
+      closed++;
+    }
+    blackTurns+=c.blackMoves;failures+=c.failures;pending+=c.frontierRemaining;
+  }
+  assert.equal(followup.summary.closedVariants,closed);
+  assert.equal(followup.summary.failures,failures);
+  assert.equal(followup.summary.blackMoves,blackTurns);
+  assert.equal(followup.summary.attemptPendingPositions,pending);
 });
 
 test("saved standard outcome totals count every probe and invalid setup independently of retained examples",async()=>{

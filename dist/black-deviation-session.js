@@ -257,7 +257,7 @@ export class BlackDeviationSession {
     const board=new Map(this.board);apply(board,black);const history=[...this.history,black];
     if(!this.checkPosition(board,history).ok)return null;
     const continuation=[...this.turns.slice(0,this.cursor)].reverse().find(turn=>turn.white?.release)?.white.release??null;
-    const guardianCapture=chooseWhiteCapture(board,black,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
+    const guardianCapture=chooseWhiteCapture(board,black,this.policy,{...this.invariantOptions(history),remainingQueenBudget:this.remainingRegisterQueens});
     if(guardianCapture.exposedQueenPriority)return null;
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
     const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
@@ -268,7 +268,8 @@ export class BlackDeviationSession {
     if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
     if(!stateQueen&&!continuation)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
-      policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,
+      policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,interiorSetup:this.interiorSetup,
+      ...(this.arrangement.context?{repeatGateContext:this.arrangement.context}:{}),
       continuation,remainingQueenBudget:this.remainingRegisterQueens,...(guardianCapture.ok?{guardianCapture}:{}),
       mainLineMove:localWhiteMainLineMove(this.template,stateQueen,board)}};
   }
@@ -326,6 +327,8 @@ export class BlackDeviationSession {
   }
   checkSetupInvariants() {
     this.invariantActorLocations=releaseInvariantActorLocations(this.board,{baseline:this.invariantBaseline});
+    this.interiorSetup={pieces:[...this.board].map(([at,piece])=>[...point(at),piece]),
+      ...(this.interiorComponents.length?{parts:this.interiorComponents,blackActorOwners:this.arrangement.context?.blackActorOwners}:{})};
     this.boundaryBaseline=compileBlackComponentBoundary(this.template,{board:this.board,parts:this.arrangement.context?.parts,
       ownerBySquare:this.arrangement.context?.blackActorOwners,originalActors:this.invariantBaseline.actors,actorLocations:this.invariantActorLocations});
     this.interiorBaseline=compileBlackInteriorPartition({boundary:this.boundaryBaseline,regions:this.regions,parts:this.interiorComponents});
@@ -356,7 +359,7 @@ export class BlackDeviationSession {
     let white=null,responseStatus=null,outcome=afterBlack.ok&&black.captured==="kingsW"?{winner:"B",reason:"Black captured White's king."}:null;
     if(!afterBlack.ok){responseStatus=invariantStop(afterBlack,"after-black");white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};}
     else if(!outcome) {
-      let reply=chooseWhiteCapture(board,black,this.policy,{history:[...this.history,black],remainingQueenBudget:this.remainingRegisterQueens});
+      let reply=chooseWhiteCapture(board,black,this.policy,{...this.invariantOptions([...this.history,black]),remainingQueenBudget:this.remainingRegisterQueens});
       if(this.stateQueenOrigin&&reply.captured!=="kingsB") {
         const request=this.queenReleaseRequest(from,to,{pass});
         if(request)reply=releaseReply??chooseWhiteQueenReleaseResponse(new Map(request.board),request.options).reply;
@@ -378,8 +381,8 @@ export class BlackDeviationSession {
         if(color(reply.piece)!=="W" || board.get(key(reply.from))!==reply.piece || target!==(reply.captured??null)
           || (!haltQuiet&&!releaseQuiet&&color(target)!=="B") || !legalSandboxMove(board,reply.from,reply.to))
           throw new Error("The local White policy returned an invalid response.");
-        const unsafe=whiteCaptureViolation(board,reply,this.policy,{history,remainingQueenBudget:this.remainingRegisterQueens});
-        const invariant=unsafe||reply.captured==="kingsB"?{ok:true}:checkReleaseMove(board,reply,this.invariantOptions(history));
+        const unsafe=whiteCaptureViolation(board,reply,this.policy,{...this.invariantOptions(history),remainingQueenBudget:this.remainingRegisterQueens});
+        const invariant=unsafe||reply.captured==="kingsB"?{ok:true}:checkReleaseMove(board,reply,{...this.invariantOptions(history),stateQueen:this.stateQueenPosition});
         if(unsafe||!invariant.ok){responseStatus=unsafe?rejectedWhiteCapture(unsafe,reply):invariantStop(invariant,"white-response",reply);
           white={side:"W",kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus};
         }else{

@@ -26,6 +26,14 @@
         <option value="register">Register-queen combinations</option>
       </select>
       <p id="deviation-summary" role="status">Loading review…</p>
+      <details id="deviation-jz-followup" hidden>
+        <summary>Stronger JZ searches by variant</summary>
+        <p id="deviation-jz-summary" role="status"></p>
+        <table id="deviation-jz-table" hidden>
+          <thead><tr><th scope="col">Variant</th><th scope="col">Result</th><th scope="col">Black turns</th><th scope="col">Pending</th></tr></thead>
+          <tbody id="deviation-jz-rows"></tbody>
+        </table>
+      </details>
       <p id="deviation-policy-note" class="deviation-note" hidden></p>
       <p id="deviation-setup-inventory" class="deviation-note" hidden></p>
       <section id="deviation-restriction-panel" class="capture-restrictions" hidden aria-labelledby="deviation-restriction-heading">
@@ -155,6 +163,7 @@
       </div>
       <section class="deviation-witness" aria-label="Recorded witness">
         <p id="deviation-step" role="status" aria-live="polite">Choose a record to inspect its witness.</p>
+        <p id="deviation-liberation" role="status" hidden></p>
         <ol id="deviation-history"></ol>
       </section>
     </main>

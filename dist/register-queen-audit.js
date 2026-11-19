@@ -5,9 +5,10 @@ import {mobilityDestinations} from "./release-invariants.js";
 import {cachedExposedSquares,exposedDefenseAt,whiteCapturersOf} from "./exposed-squares.js";
 import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,WHITE_CAPTURE_POLICY_VERSION} from "./white-strategy.js";
 import {deviationRegions,serializeDeviationRegions} from "./black-deviation-regions.js";
+import {registerPawnHorizonCertificate} from "./register-pawn-horizon.js";
 
 export const REGISTER_QUEEN_AUDIT_FORMAT="minsky-register-queen-audit/v1";
-export const REGISTER_QUEEN_AUDIT_VERSION=6;
+export const REGISTER_QUEEN_AUDIT_VERSION=7;
 export const REGISTER_QUEEN_INTERACTION_RADIUS=15;
 export const REGISTER_QUEEN_HALF_MOVE_HORIZON=26;
 export const REGISTER_QUEEN_AUDIT_DEFAULTS=Object.freeze({maxQueens:3,halo:2,maxNodes:1024,maxEdges:20000,maxPlies:REGISTER_QUEEN_HALF_MOVE_HORIZON,maxFrontier:25000,maxCases:16,workQuantum:16,searchOrder:"causal-balanced",allowBlackPass:true,criterionClosure:true,interactionRadius:REGISTER_QUEEN_INTERACTION_RADIUS});
@@ -33,7 +34,7 @@ function settingsFor(options,source) {
 // thousands of unchanged wall pieces into every search node.
 export function registerQueenBoard(model,state) {
   const actorAt=at=>state.delta.has(at)?state.delta.get(at):model.originalActors.get(at);
-  return {get:at=>actorAt(at)?.piece,has:at=>Boolean(actorAt(at)),actorAt,
+  return {get:at=>actorAt(at)?.piece,has:at=>Boolean(actorAt(at)),actorAt,blackKingAbsent:model.blackKingAbsent,
     *keys(){for(const [at]of this)yield at;},*values(){for(const [,piece]of this)yield piece;},*entries(){yield* this;},
     *[Symbol.iterator](){for(const [at,actor]of model.originalActors)if(!state.delta.has(at))yield [at,actor.piece];
       for(const [at,actor]of state.delta)if(actor)yield [at,actor.piece];}};
@@ -71,8 +72,41 @@ export function createRegisterQueenAuditModel(template,options={},execution={}) 
   const compiled=compileWhiteCapturePolicy({...template,exposureTemplate:template});
   const policy={...compiled,...(compiled.source==="state_caps/halt_state_top.txt"?{source:`${compiled.source}#register-queen-captures-only`}:{})};
   const contactSquares=new Set([...initialBoard.keys(),...regions.interior,...(regions.corridors??[])].filter(at=>inBounds(point(at),regions.bounds)));
-  return {template,settings,regions,bounds,southOnly,initialBoard,originalActors,protectedActors,eligiblePawns,frozenActors,residentRegisters,root,ring,policy,contactSquares,
+  const protection=registerProtectionIndex(protectedActors,originalActors);
+  // Physical moves, passes and reserve-queen admissions cannot introduce a king.
+  const blackKingAbsent=![...initialBoard.values()].includes("kingsB");
+  return {template,settings,regions,bounds,southOnly,initialBoard,originalActors,protectedActors,eligiblePawns,frozenActors,residentRegisters,root,ring,policy,contactSquares,blackKingAbsent,protection,
     eligiblePawnIds:new Set(eligiblePawns.map(a=>a.id)),protectedIds:new Set(protectedActors.map(a=>a.id))};
+}
+
+// A slider needs an open neighboring square for its first step. Knights need
+// one of their eight landing squares. A pawn blocking such a step may vacate
+// it if its own square or a push/capture destination changes. A resident
+// register queen can move as a blocker even in untouched original geometry.
+function registerProtectionIndex(protectedActors,originalActors){
+  const mobility=new Map(),pawnChanges=new Map(),blockers=[],residentBlockers=[];
+  function index(table,at,value){
+    if(!table.has(at))table.set(at,[]);
+    table.get(at).push(value);
+  }
+  for(const [i,actor]of protectedActors.entries()){
+    for(const from of mobilityDestinations({get:()=>undefined},actor.origin,actor.piece)){
+      const at=key(from),j=blockers.length;
+      index(mobility,at,i);
+      blockers.push({actor,from,at});
+      if(originalActors.get(at)?.register)residentBlockers.push(j);
+      index(pawnChanges,at,j);
+      for(const dx of [-1,0,1])index(pawnChanges,key([from[0]+dx,from[1]-1]),j);
+    }
+  }
+  return {mobility,pawnChanges,blockers,residentBlockers};
+}
+
+function affectedEntries(entries,index,squares,always=[]){
+  const indexes=new Set(always);
+  for(const at of squares)for(const i of index.get(at)??[])indexes.add(i);
+  // Preserve the original actor and destination order in failure diagnostics.
+  return [...indexes].sort((a,b)=>a-b).map(i=>entries[i]);
 }
 
 export function registerQueenAuditStateKey(state) {
@@ -107,7 +141,10 @@ export function checkRegisterQueenAuditState(model,state) {
   if(last?.side==="B"&&last.registerQueen&&model.regions.interior.has(key(last.to)))violations.push({kind:"register-queen-entered-interior",from:last.from,to:last.to,movePlayed:true,reason:"A register queen actually arrived in the fixed original interior, before any White recapture."});
   if(last?.side==="B"&&last.piece==="pawnsB"&&model.eligiblePawnIds.has(last.actorId)&&last.to[1]<=model.regions.bounds.minY)
     violations.push({kind:"activated-pawn-reached-bottom",origin:last.actorOrigin,from:last.from,to:last.to,movePlayed:true,reason:"An originally immobile Black pawn reached the component's original bottom row."});
-  for(const actor of model.protectedActors) {
+  // Only originally immobile actors adjacent to a changed mobility square can gain a move.
+  // Consult every changed square, so even unchecked input states are valid.
+  const candidates=state===model.root?model.protectedActors:affectedEntries(model.protectedActors,model.protection.mobility,state.delta.keys());
+  for(const actor of candidates) {
     const at=key(actor.origin),current=board.actorAt(at);if(current?.id!==actor.id)continue; // captured actors cannot inherit replacement identities
     const destinations=mobilityDestinations(board,actor.origin,actor.piece);
     if(destinations.length)violations.push({kind:"original-nonpawn-liberated",origin:actor.origin,from:actor.origin,piece:actor.piece,to:destinations[0],destinations,movePlayed:false,reason:"An originally immobile Black nonpawn has a legal move."});
@@ -117,11 +154,13 @@ export function checkRegisterQueenAuditState(model,state) {
 
 export function registerQueenBlackReplies(model,state) {
   const board=registerQueenBoard(model,state),moves=[];
-  for(const [at,piece]of board) {
-    const actor=board.actorAt(at);if(!actor.register&&!model.eligiblePawnIds.has(actor.id))continue;
-    const from=point(at);
+  function add(from,actor){
+    const piece=actor.piece;
     for(const target of finiteMoves(from,piece,board,model.bounds,true))moves.push({side:"B",from,to:point(target),piece,captured:board.get(target)??null,...(actor.register?{registerQueen:true}:{actorOrigin:actor.origin})});
   }
+  for(const at of registerSquares(model,state))add(point(at),board.actorAt(at));
+  for(const pawn of model.eligiblePawns)if(!state.delta.has(key(pawn.origin)))add(pawn.origin,pawn);
+  for(const [at,actor]of state.delta)if(actor&&model.eligiblePawnIds.has(actor.id))add(point(at),actor);
   if(state.usedQueens<model.settings.maxQueens) {
     // Every arrival is an actual unobstructed ray from an empty outer-ring
     // origin. Equivalent post-arrival states retain one canonical legal origin.
@@ -138,24 +177,42 @@ export function registerQueenBlackReplies(model,state) {
   return moves;
 }
 
+// Original actors precede inserted/relocated actors, matching sparse board iteration.
+function* registerSquares(model,state){
+  for(const actor of model.residentRegisters){const at=key(actor.origin);if(!state.delta.has(at))yield at;}
+  for(const [at,actor]of state.delta)if(actor?.register)yield at;
+}
+
 export function registerQueenResources(model,state){
-  const board=registerQueenBoard(model,state),alive=[...board].filter(([at])=>board.actorAt(at).register).length,reserve=model.settings.maxQueens-state.usedQueens;
+  const reserve=model.settings.maxQueens-state.usedQueens;
+  let alive=model.residentRegisters.filter(actor=>!state.delta.has(key(actor.origin))).length;
+  for(const actor of state.delta.values())if(actor?.register)alive++;
   return {alive,reserve,captured:state.usedQueens-alive,remaining:alive+reserve};
 }
 
 // This audit freezes original mobile local actors. Its next-reply check must
 // therefore consider eligible pawns and register queens only, while retaining
 // the stricter original-nonpawn criterion (including the HALT rook).
-export function registerQueenDefenderSafetyContext(model,state){
-  const board=registerQueenBoard(model,state),protectedActors=model.protectedActors.filter(actor=>board.actorAt(key(actor.origin))?.id===actor.id);
-  return {check(position){
+export function registerQueenDefenderSafetyContext(model,state,{indexedCaptureChanges=false}={}){
+  const board=registerQueenBoard(model,state),{mobility,pawnChanges,blockers,residentBlockers}=model.protection;
+  const present=actor=>board.actorAt(key(actor.origin))?.id===actor.id;
+  return {check(position,changed){
+    // The internal capture evaluator supplies every change relative to board,
+    // including earlier vacancies in a defender chain. External calls on an
+    // arbitrary position keep the complete scan.
+    const squares=indexedCaptureChanges&&changed?[...state.delta.keys(),...changed]:null;
+    const candidates=squares?affectedEntries(model.protectedActors,mobility,squares):model.protectedActors;
     const view={get:at=>position.get(at),has:at=>Boolean(position.get(at))};
-    for(const actor of protectedActors){
+    for(const actor of candidates){
+      if(!present(actor))continue;
       const destinations=mobilityDestinations(view,actor.origin,actor.piece);
       if(destinations.length)return {ok:false,violations:[{kind:"original-nonpawn-liberated",origin:actor.origin,from:actor.origin,piece:actor.piece,to:destinations[0],destinations,movePlayed:false}]};
     }
-    for(const actor of protectedActors)for(const from of mobilityDestinations({get:()=>undefined},actor.origin,actor.piece)){
-      const blocker=board.actorAt(key(from));if(!blocker||!blocker.register&&!model.eligiblePawnIds.has(blocker.id)||view.get(key(from))!==blocker.piece)continue;
+    const candidatesToMove=squares?affectedEntries(blockers,pawnChanges,squares,residentBlockers):blockers;
+    for(const {actor,from,at}of candidatesToMove){
+      if(!present(actor))continue;
+      const blocker=board.actorAt(at);
+      if(!blocker||!blocker.register&&!model.eligiblePawnIds.has(blocker.id)||view.get(at)!==blocker.piece)continue;
       const target=finiteMoves(from,blocker.piece,view,model.bounds,true).values().next().value;if(!target)continue;
       return {ok:false,reply:{side:"B",from,to:point(target),piece:blocker.piece,captured:view.get(target)??null},violations:[{kind:"original-nonpawn-liberated",origin:actor.origin,from:actor.origin,piece:actor.piece,to:from,movePlayed:false,reason:"An eligible Black blocker can vacate an original nonpawn's mobility square on its next reply."}]};
     }
@@ -167,7 +224,7 @@ export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=
   const board=registerQueenBoard(model,state),last=state.history.at(-1),resources=registerQueenResources(model,state);
   const terminal=chooseWhiteKingCapture(board,{history:state.history,stateQueenOrigins:model.policy.stateQueenOrigins});
   if(terminal)return {...terminal,side:"W",remainingQueenBudget:resources.remaining};
-  const queenTargets=[...board].filter(([at])=>board.actorAt(at).register).map(([at])=>point(at))
+  const queenTargets=[...registerSquares(model,state)].map(point)
     .sort((a,b)=>Number(last?.registerQueen&&key(b)===key(last.to))-Number(last?.registerQueen&&key(a)===key(last.to))||a[1]-b[1]||a[0]-b[0]);
   const avoided=[],forbidden=new Set(),originalExposure=queenTargets.length?cachedExposedSquares(model.template):null;
   let safetyContext=null;
@@ -177,7 +234,7 @@ export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=
   for(const target of queenTargets) {
     if(originalExposure.unsafe.has(key(target))){avoid(target,{basis:"original-unsafe-exposed-square"});continue;}
     if(model.policy.staticCaptureSquares[key(target)]){avoid(target,{basis:"static-capture-restriction"});continue;}
-    safetyContext??=registerQueenDefenderSafetyContext(model,state);
+    safetyContext??=registerQueenDefenderSafetyContext(model,state,{indexedCaptureChanges:true});
     // Later same-target chains are informational, not a condition for the
     // current capture. Avoid computing them for every search edge; exact
     // physical resources and actual capture/next-blocker safety remain checked.
@@ -196,6 +253,7 @@ export function chooseRegisterQueenWhiteReply(model,state,{forceGenericFallback=
   // generic scheduler has no king, authored target or moved local pawn left to
   // capture; its otherwise expensive guardian scan can only lead to this wait.
   if(!forceGenericFallback&&(last?.pass||last?.registerQueen)&&!(model.policy.captureExceptions??[]).length){
+    if(model.blackKingAbsent)return waiting();
     let hasKing=false;for(const [,piece]of board)if(piece==="kingsB"){hasKing=true;break;}
     if(!hasKing)return waiting();
   }
@@ -238,7 +296,7 @@ export function registerQueenInteractionFootprint(model,before,afterBlack,afterW
     if(available.slice(1).some(value=>!sameSet(value,available[0]))){add(from);add(actor.origin);affectedPawns.push({origin:actor.origin,from});}
   }
   const queenTargets=new Set(anchor.map(key));
-  for(const board of boards)for(const [at]of board)if(board.actorAt(at).register)queenTargets.add(at);
+  for(const state of states)for(const at of registerSquares(model,state))queenTargets.add(at);
   for(const at of queenTargets){
     const target=point(at),capturers=boards.map(board=>whiteCapturersOf(board,target,{bounds:model.bounds}));
     const identities=capturers.map(actors=>new Set(actors.map(actor=>`${key(actor.from)}:${actor.piece}`)));
@@ -247,7 +305,7 @@ export function registerQueenInteractionFootprint(model,before,afterBlack,afterW
       affectedWhiteTargets.push(target);
     }
   }
-  for(const [at]of boards[0])if(boards[0].actorAt(at).register&&!(moves[0].registerQueen&&!moves[0].deploy&&key(moves[0].from)===at)){
+  for(const at of registerSquares(model,before))if(!(moves[0].registerQueen&&!moves[0].deploy&&key(moves[0].from)===at)){
     const from=point(at),available=boards.map(board=>board.actorAt(at)?.register?finiteMoves(from,"queensB",board,model.bounds,true):new Set());
     if(available.slice(1).some(value=>!sameSet(value,available[0]))){
       add(from);const changed=new Set(available.flatMap(value=>[...value].filter(target=>available.some(other=>!other.has(target)))));
@@ -315,7 +373,8 @@ const emptyCoverage=()=>({arrangements:1,originalArrangements:1,criterionCertifi
 // nonpawn every actual queen capture passes this audit's strict safety check;
 // without a mandatory exception, the responder can otherwise explicitly wait.
 export function registerQueenCriterionCertificate(model){
-  if(model.regions.interior.size||model.protectedActors.length||model.eligiblePawns.length||(model.policy.captureExceptions??[]).length)return null;
+  if(model.regions.interior.size||model.protectedActors.length||(model.policy.captureExceptions??[]).length)return null;
+  if(model.eligiblePawns.length)return registerPawnHorizonCertificate(model,registerQueenBoard(model,model.root));
   return {kind:"empty-failure-domains",method:"structural-criterion-discharge",originalRootOnly:true,
     forbiddenInteriorSquares:0,protectedOriginalNonpawns:0,eligibleOriginalPawns:0,mandatoryCaptureExceptions:0,
     reason:"The three immutable failure domains are empty. Future queen moves and White captures cannot create an original actor identity or a forbidden interior square; capture-or-wait remains defined. No move graph was enumerated."};
@@ -353,7 +412,7 @@ export function auditRegisterQueenAttacks(template,options={},execution={}) {
   let serial=0;const enqueue=state=>frontier.add({state,replies:null,cursor:0,serial:serial++,signature:registerQueenAuditStateKey(state),priority:causalPriority(model,state)});
   const certificate=rootCheck.ok&&settings.criterionClosure?registerQueenCriterionCertificate(model):null;
   if(!rootCheck.ok)fail(model.root,rootCheck);
-  else if(certificate){coverage.criterionCertificates++;record("empty-failure-domains","bounded",model.root,{certificate});}
+  else if(certificate){coverage.criterionCertificates++;record(certificate.kind,"bounded",model.root,{certificate});}
   else enqueue(model.root);
   let cutoff=null,frame=null,quantum=0,selections=0;
   const pick=()=>{

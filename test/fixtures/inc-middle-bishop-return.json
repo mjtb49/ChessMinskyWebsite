@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "source": "misc/inc_state_middle.txt",
+  "stateQueenOrigin": [
+    154,
+    17
+  ],
+  "opening": {
+    "kind": "critical-gate-pawn",
+    "from": [
+      154,
+      17
+    ],
+    "to": [
+      151,
+      14
+    ]
+  },
+  "sequence": [
+    {
+      "from": [
+        151,
+        14
+      ],
+      "to": [
+        149,
+        14
+      ],
+      "piece": "queensW",
+      "captured": "bishopsB"
+    },
+    {
+      "from": [
+        149,
+        14
+      ],
+      "to": [
+        151,
+        14
+      ],
+      "piece": "queensW",
+      "captured": null
+    },
+    {
+      "from": [
+        151,
+        14
+      ],
+      "to": [
+        152,
+        14
+      ],
+      "piece": "queensW",
+      "captured": null
+    },
+    {
+      "from": [
+        151,
+        13
+      ],
+      "to": [
+        151,
+        14
+      ],
+      "piece": "pawnsW",
+      "captured": null
+    },
+    {
+      "from": [
+        152,
+        14
+      ],
+      "to": [
+        152,
+        13
+      ],
+      "piece": "queensW",
+      "captured": "pawnsB"
+    },
+    {
+      "from": [
+        152,
+        13
+      ],
+      "to": [
+        153,
+        12
+      ],
+      "piece": "queensW",
+      "captured": "pawnsB"
+    },
+    {
+      "from": [
+        153,
+        12
+      ],
+      "to": [
+        152,
+        13
+      ],
+      "piece": "queensW",
+      "captured": null
+    },
+    {
+      "from": [
+        153,
+        11
+      ],
+      "to": [
+        153,
+        12
+      ],
+      "piece": "pawnsW",
+      "captured": null
+    },
+    {
+      "from": [
+        152,
+        10
+      ],
+      "to": [
+        153,
+        11
+      ],
+      "piece": "bishopsW",
+      "captured": null
+    },
+    {
+      "from": [
+        152,
+        9
+      ],
+      "to": [
+        152,
+        10
+      ],
+      "piece": "queensW",
+      "captured": null
+    }
+  ],
+  "cursor": 1,
+  "status": "candidate-line",
+  "endpoint": {
+    "from": [
+      152,
+      9
+    ],
+    "to": [
+      152,
+      10
+    ],
+    "piece": "queensW",
+    "captured": null
+  },
+  "limits": {
+    "maxNodes": 64,
+    "maxWhiteMoves": 20
+  },
+  "expandedNodes": 1,
+  "scope": "Executable local White line with immediate Black-capture and entrance checks; all-response coverage is reported separately by the bounded audit.",
+  "bishopDetour": true
+}

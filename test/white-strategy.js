@@ -64,6 +64,27 @@ test("a fixed blockade square binds a replacement target in a later phase, excep
   assert.equal(chooseWhiteQueenReleaseResponse(current,{template:pristine,policy},{choose:()=>quiet}).reply,quiet);
 });
 
+test("a spare gate square identifies the relocated original bishop only when its original square is empty",()=>{
+  const original={...template([[2,2,"bishopsB"],[5,3,"pawnsB"],[4,3,"rooksW"]]),
+    gateBishopGroups:[[[2,2],[3,3]]]};
+  const last={side:"B",from:[3,3],to:[4,2],piece:"bishopsB",captured:null};
+  for(const originalStillHome of [true,false]){
+    const pieces=original.pieces.filter(([, ,piece])=>piece!=="bishopsB"||originalStillHome);
+    pieces.push([3,3,"bishopsB"]);
+    const policy=compileWhiteCapturePolicy({...original,pieces,exposureTemplate:original});
+    const current=board(pieces);current.delete("3,3");current.set("4,2","bishopsB");
+    const expectedOrigins=[originalStillHome?[2,2]:[3,3]];
+    assert.deepEqual(policy.gateBishopOrigins,expectedOrigins);
+    assert.deepEqual(policy.mobileGateBishopOrigins,expectedOrigins);
+    // In both positions the Black pawn on (5,3) defends the bishop on (4,2).
+    const reply=chooseWhiteCapture(current,last,policy,{history:[last]});
+    if(originalStillHome){
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual([reply.from,reply.to,reply.captured],[[4,3],[4,2],"bishopsB"]);
+    }else assert.equal(reply.ok,false,"The defended original gate bishop retains its protection after moving.");
+  }
+});
+
 test("White guardians leave Black pawns on the deeper INC and BLACK Input restriction squares", async () => {
   const {templates} = JSON.parse(await readFile(new URL("../dist/data/templates.json", import.meta.url)));
   for (const [source, target] of [

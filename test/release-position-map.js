@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {ReleasePositionMap,releaseBoardMove} from "../dist/release-position-map.js";
+import {ReleasePositionMap,blackReleaseOccupants,releaseBoardMove} from "../dist/release-position-map.js";
 import {boardMove} from "../dist/finite-review-board.js";
 import {auditWhiteQueenRelease,whiteQueenReleaseArrangements} from "../dist/white-queen-release-audit.js";
 import {deviationRegions} from "../dist/black-deviation-regions.js";
@@ -25,13 +25,39 @@ test("forked release maps preserve native Map occupancy, insertion order and ind
   }
 });
 
+test("release board metadata conservatively bounds every occupant independently in each fork",()=>{
+  const root=new ReleasePositionMap([["-2,7","queensW"],["4,-1","knightsW"]],{trackOccupancy:true});
+  const branch=root.fork(),expected={minX:-2,maxX:4,minY:-1,maxY:7};
+  assert.deepEqual(root.occupiedBounds,expected);assert.equal(root.blackKingAbsent,true);
+  branch.set("-8,12","kingsB");assert.equal(branch.blackKingAbsent,false);
+  assert.deepEqual(branch.occupiedBounds,{...expected,minX:-8,maxY:12});
+  branch.delete("-8,12");assert.deepEqual(root.occupiedBounds,expected);assert.equal(root.blackKingAbsent,true);
+  branch.clear();branch.set("99,55","pawnsB");
+  assert.deepEqual(branch.occupiedBounds,{minX:99,maxX:99,minY:55,maxY:55});assert.equal(branch.blackKingAbsent,true);
+  assert.equal(new ReleasePositionMap([["0,0","kingsB"]],{trackOccupancy:true}).blackKingAbsent,false);
+  assert.equal(new ReleasePositionMap().occupiedBounds,undefined);
+});
+
 test("move copies preserve capture and vacated-square iteration order without mutating parents",()=>{
   const initial=new Map([["1,1","queensW"],["2,2","pawnsB"],["4,4","bishopsB"]]);
   let sparse=new ReleasePositionMap(initial),native=new Map(initial);
   for(const [from,to]of [[[1,1],[2,2]],[[2,2],[3,3]],[[3,3],[1,1]],[[4,4],[2,2]]]){
     const before=[...sparse],a=releaseBoardMove(sparse,from,to),b=boardMove(native,from,to);
     assert.deepEqual(a.move,b.move);assert.deepEqual([...a.board],[...b.board]);assert.deepEqual([...sparse],before);
+    assert.deepEqual([...blackReleaseOccupants(a.board)],[...b.board].filter(([,piece])=>piece.endsWith("B")));
     sparse=a.board;native=b.board;
+  }
+});
+
+test("Black occupant iteration retains original order for replacements, captures and reinsertions",()=>{
+  const base=new ReleasePositionMap([["0,0","pawnsW"],["1,0","bishopsB"],["2,0","queensW"],["3,0","pawnsB"]]);
+  const branch=base.fork();
+  branch.set("2,0","pawnsB");branch.set("0,0","knightsB");
+  branch.set("1,0","pawnsW");branch.set("4,0","rooksB");
+  branch.delete("3,0");branch.set("3,0","bishopsB");
+  for(const position of [base,branch,branch.fork(),new Map(branch)]){
+    const expected=[...position].filter(([,piece])=>piece.endsWith("B"));
+    assert.deepEqual([...blackReleaseOccupants(position)],expected);
   }
 });
 

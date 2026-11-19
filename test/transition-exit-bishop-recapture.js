@@ -64,9 +64,9 @@ for(const source of ["transitions/transition_exit.txt","transitions/transition_e
     assert.equal(reply.piece,"bishopsW");assert.equal(reply.captured,"bishopsB");assert.deepEqual(reply.actorOrigin,f.at([14,16]));
     const first=f.apply(f.before,reply,"W");
     assert.deepEqual(whiteReleaseSafety(first.board,f.options(first)).violations,[]);
-    // Enumerate every local Black continuation until the requested endpoint or
-    // a position with no local Black move. Keep full histories, with no
-    // transposition merge or independence assumption in this regression.
+    // Exercise live play through the actual wall-queen move. A gate bishop
+    // taking another pawn first gives the original guardian an immediate
+    // recapture even when a wall queen can already move.
     const queue=[first],stats={states:0,edges:0,endpoints:0,externalTempo:0};
     while(queue.length){
       const n=queue.pop();assert.ok(++stats.states<10000,"The finite regression must close, not silently truncate.");
@@ -83,8 +83,7 @@ for(const source of ["transitions/transition_exit.txt","transitions/transition_e
         queue.push(afterWhite);
       }
     }
-    assert.ok(stats.edges>0&&stats.endpoints>0);
-    if(!mirror&&source==="transitions/transition_exit.txt")assert.deepEqual(stats,{states:63,edges:149,endpoints:87,externalTempo:6});
+    assert.deepEqual(stats,{states:59,edges:159,endpoints:101,externalTempo:0});
   });
 
 test("the live history projection retains the bishop recapture, but a disabled guardian cannot gain it",()=>{

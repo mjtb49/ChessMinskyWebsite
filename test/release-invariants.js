@@ -63,6 +63,28 @@ test("gate defense uses complete post-capture geometry including a newly discove
   const blocked=new Map(board);blocked.set("1,0","pawnsB");assert.deepEqual(blackDefendersAfterWhiteCapture(blocked,{from:[2,0],to:[4,0],piece:"queensW"}).map(m=>m.piece),["knightsB"]);
 });
 
+test("bounded ray checks find the same physical defenders as scanning every occupied square",()=>{
+  const move={from:[-2,0],to:[0,0],piece:"queensW"};
+  const fixtures=[
+    [[-40,0,"rooksB"],[-2,0,"queensW"],[0,0,"bishopsB"],[1,1,"pawnsB"],[-1,-1,"pawnsB"],[1,0,"kingsB"],[-1,2,"knightsB"],[16,-16,"bishopsB"]],
+    [[-40,0,"queensB"],[-10,0,"pawnsW"],[-2,0,"queensW"],[0,0,"pawnsB"],[1,0,"rooksW"],[8,0,"rooksB"],[1,1,"rooksB"],[2,2,"queensB"]],
+  ];
+  for(const pieces of fixtures){
+    const board=boardOf(pieces),expected=blackDefendersAfterWhiteCapture(board,move);
+    board.occupiedBounds={minX:-40,maxX:16,minY:-16,maxY:2};
+    assert.deepEqual(blackDefendersAfterWhiteCapture(board,move),expected);
+  }
+});
+
+test("two mobile gate bishops defending a third still prevent a guardian capture",()=>{
+  const gates=[[4,4],[8,8],[1,7]],pieces=[...gates.map(at=>[...at,"bishopsB"]),[4,1,"rooksW"]];
+  const baseline=compileReleaseInvariants(template(pieces),{gateBishopGroups:gates.map(at=>[at])});
+  const board=boardOf(pieces),move={from:[4,1],to:[4,4],piece:"rooksW"};
+  const result=checkReleaseMove(board,move,{baseline,history:[],stateQueen:null});
+  const denied=result.violations.find(v=>v.kind==="defended-gate-bishop-capture");
+  assert.ok(denied);assert.equal(denied.defenders.length,1);
+});
+
 test("mirrored EXIT pawn captures release the original boxed bishop immediately, before a rook escapes",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   for(const [side,from,to,origin]of [["l",[17,10],[18,9],[16,9]],["r",[27,10],[26,9],[28,9]]]){

@@ -3,6 +3,8 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { loadPieceLibrary } from "../src/build-chess-machines.js";
 import { templateCatalog } from "../src/web-position.js";
+import { expandViewerTemplate } from "../dist/template-rows.js";
+import { packViewerTemplate } from "../tools/pack-viewer-templates.js";
 
 const root = new URL("../dist/data/", import.meta.url);
 const templates = JSON.parse(await readFile(new URL("templates.json", root))).templates;
@@ -11,6 +13,9 @@ const catalog = JSON.parse(await readFile(new URL("positions.json", root))).posi
 test("bundled templates and browser construction pieces match the source components", async () => {
   assert.deepEqual(templates, templateCatalog(await loadPieceLibrary()).data,
     "Run npm run web:data after changing component geometry or flags");
+  const packed = JSON.parse(await readFile(new URL("viewer-templates.json", root)));
+  assert.deepEqual(packed, templates.map(packViewerTemplate));
+  assert.deepEqual(packed.map(expandViewerTemplate), templates, "Every coordinate, identity and authored ordering survives transfer");
   const pieces = JSON.parse(await readFile(new URL("builder-pieces.json", root)));
   const sources = [...new Set(templates.map((template) => template.source))];
   assert.deepEqual(Object.keys(pieces).sort(), [...sources].sort());

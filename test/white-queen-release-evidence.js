@@ -6,8 +6,10 @@ import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../dist/audit
 import {deviationReplay} from "../dist/black-deviation-review.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
 import {ABSTRACT_BLACK_PASS,scopedBlackReplies,localAuditSetup} from "../dist/interior-analysis.js";
-import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
-import {authoredGateBishopGroups} from "../dist/white-strategy.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants} from "../dist/release-invariants.js";
+import {checkRecordedReleaseMove} from "../tools/replay-audit-capture.js";
+import {authoredGateBishopGroups,chooseWhiteCapture} from "../dist/white-strategy.js";
+import {compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
 function strictEvidenceRules(report){
@@ -17,7 +19,9 @@ function strictEvidenceRules(report){
   for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
   const confinement=version>=6;
   if(confinement){
-    assert.ok(version===10?report.whitePolicyVersion===9:version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
+    assert.ok((report.releaseAuditVersion??0)<=9,"Unreviewed release audit version");
+    const policiesV10=report.releaseAuditVersion===9?[13]:report.releaseAuditVersion===8?[12,13]:[9];
+    assert.ok(version===10?policiesV10.includes(report.whitePolicyVersion):version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
     const current=currentBlackComponentCriteriaMetadata();
     if(version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
       criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"});
@@ -31,12 +35,32 @@ function strictEvidenceRules(report){
   return {strict:true,confinement,...(version===6?{historicalInteriorTargets:true}:{}),...(version>=8?{localActorsOnly:true}:{})};
 }
 
-function strictReplay(template,item,arrangement,{confinement=false,historicalInteriorTargets=false,localActorsOnly=false}={}){
+function checkLiberation(entry,original,board){
+  const {from,to,piece,captured}=entry.item.liberation,{item}=entry;
+  assert.equal(piece,"queensW");assert.equal(item.potentialMovePlayed,false);
+  assert.notEqual(from.join(),item.stateQueenOrigin?.join(),"State queen claimed as a liberation");
+  assert.equal(original.get(from.join()),piece,"Liberation requires an original queen");
+  assert.equal(board.get(from.join()),piece);
+  assert.equal(board.get(to.join())??null,captured);
+  const [x,y]=from,bounds={minX:x-1,maxX:x+1,minY:y-1,maxY:y+1};
+  const moves=position=>finiteMoves(from,piece,position,bounds);
+  assert.ok(moves(board).has(to.join()),"Claimed liberation destination must be physically legal");
+  // The opening is established at setup, after a move, or before the
+  // immediately required White reply which resolves a pending obligation.
+  const n=item.witness.length;
+  const predecessors=n?[deviationReplay(entry,n-1).board]:[original];
+  if(n&&item.witness.at(-1).side==="W")predecessors.push(n===1?original:deviationReplay(entry,n-2).board);
+  assert.ok(predecessors.some(previous=>previous.get(from.join())===piece&&!moves(previous).size),"Liberation requires a newly opened blockade");
+}
+
+function strictReplay(template,item,arrangement,{confinement=false,historicalInteriorTargets=false,localActorsOnly=false,terminalKingPriority=false,whitePolicyVersion=13,releaseAuditVersion=9}={}){
   const context=arrangement?.context,originalPieces=item.pieces??context?.pieces??template.pieces;
   const groups=context?.parts?context.parts.flatMap(part=>authoredGateBishopGroups(part.source).map(group=>group.map(([x,y])=>[x+part.offset[0],y+part.offset[1]]))):template.gateBishopGroups??authoredGateBishopGroups(template.source);
   const originalBoard=localActorsOnly?localAuditSetup(originalPieces).originalBoard:new Map(originalPieces.map(([x,y,p])=>[`${x},${y}`,p]));
   const baseline=compileReleaseInvariants(template,{initialBoard:originalBoard,parts:context?.parts,gateBishopGroups:groups});
   let board=deviationReplay({template,item},0).board;
+  const setupBoard=board;
+  let stateQueen=item.stateQueenOrigin??arrangement?.stateQueenOrigin??null;
   const actorLocations=releaseInvariantActorLocations(board,{baseline}),history=[];
   const confinementBaseline=confinement?compileBlackComponentConfinement(template,{board,parts:context?.parts,ownerBySquare:context?.blackActorOwners,
     originalActors:baseline.actors,actorLocations,regions:template.regions}):null;
@@ -63,14 +87,31 @@ function strictReplay(template,item,arrangement,{confinement=false,historicalInt
       assert.equal(move.side,"W");history.push(move);
       validateCombined(checkReleaseInvariants(board,{baseline,actorLocations,history,allowPendingKingCapture:false}),index+1,false);continue;
     }
-    const checked=checkReleaseMove(board,move,{baseline,actorLocations,history});
+    const checked=checkRecordedReleaseMove(board,move,{baseline,actorLocations,history,stateQueen},whitePolicyVersion);
     assert.ok(!checked.violations.some(v=>v.kind==="defended-gate-bishop-capture"),`A forbidden defended gate capture was actually played ${item.id}`);
     board=new Map(board);board.delete(move.from.join());board.set(move.to.join(),move.piece);history.push(move);
+    if(stateQueen?.join()===move.from.join())stateQueen=move.to;
+    else if(stateQueen?.join()===move.to.join())stateQueen=null;
+    if(terminalKingPriority&&move.captured==="kingsB"){
+      assert.equal(item.kind,"black-king-captured");assert.equal(index+1,item.witness.length);
+      continue;
+    }
     validateCombined(checked,index+1,move.side==="B");
+  }
+  if(item.kind==="non-state-queen-liberated"){
+    checkLiberation({template,item},originalBoard,board);
+    const last=history.at(-1);
+    if(releaseAuditVersion>=9&&last?.side==="B"&&last.piece==="bishopsB"&&last.captured==="pawnsW"){
+      const stateOrigin=item.stateQueenOrigin??arrangement?.stateQueenOrigin;
+      const policy=compileAuditWhitePolicy(template,setupBoard,context??null,arrangement??{stateQueenOrigin:stateOrigin});
+      const reply=chooseWhiteCapture(board,last,policy,{baseline,actorLocations,history,excludedOrigins:stateOrigin?[stateOrigin]:[]});
+      assert.ok(!(reply.ok&&reply.captured==="bishopsB"&&reply.to.join()===last.to.join()),"Liberation was credited before a due guardian recapture");
+    }
+    validateCombined(checkReleaseInvariants(board,{baseline,actorLocations,history,allowPendingKingCapture:false}),item.witness.length,false,item.witness.at(-1)?.side==="W");
   }
   if(item.kind==="defended-gate-bishop-capture"){
     assert.equal(item.proposedMovePlayed,false);assert.ok(item.proposedMove);
-    assert.ok(checkReleaseMove(board,item.proposedMove,{baseline,actorLocations,history}).violations.some(v=>v.kind===item.kind),`Rejected capture is no longer demonstrably defended ${item.id}`);
+    assert.ok(checkRecordedReleaseMove(board,item.proposedMove,{baseline,actorLocations,history,stateQueen},whitePolicyVersion).violations.some(v=>v.kind===item.kind),`Rejected capture is no longer demonstrably defended ${item.id}`);
   }
   if(item.kind==="halt-king-left-shuffle")assert.ok(checkReleaseInvariants(board,{baseline,actorLocations,history,allowPendingKingCapture:false})
     .violations.some(v=>v.kind===item.kind),`The reported HALT king departure must survive White's response ${item.id}`);
@@ -83,9 +124,20 @@ function checkEndpointLabel(item,nonStateQueens){
   const uncertainConfinement=["inconclusive","context-required"].includes(item.status)&&["adjoining-context-required","black-component-confinement-context-required"].includes(item.kind)
     &&["assembly-context","white-response-confinement","white-response-invariants"].includes(item.analysis?.stage);
   const failedConfinement=item.status==="failure"&&["white-response-invariants","white-response-confinement"].includes(item.analysis?.stage);
-  if(uncertainConfinement||failedConfinement)assert.ok(nonStateQueens<=1,`Multiple queen endpoints before unresolved confinement ${item.id}`);
+  if(uncertainConfinement||failedConfinement||item.kind==="black-king-captured")assert.ok(nonStateQueens<=1,`Multiple queen endpoints before the recorded stop ${item.id}`);
+  else if(item.kind==="non-state-queen-liberated"){assert.equal(item.status,"endpoint");assert.equal(nonStateQueens,0);}
   else assert.equal(nonStateQueens,item.status==="endpoint"?1:0,`Wrong endpoint label ${item.id}`);
 }
+
+test("saved gate-bishop captures retain the policy and tracked state queen of their own witness",()=>{
+  const template={source:"mutual-guard-replay",pieces:[[0,0,"bishopsB"],[2,2,"bishopsB"],[0,2,"queensW"],[4,4,"queensW"]],
+    gateBishopGroups:[[[0,0]],[[2,2]]]};
+  const item={id:"companion-only",status:"continued",stateQueenOrigin:[4,4],witness:[
+    {side:"W",piece:"queensW",from:[0,2],to:[0,0],captured:"bishopsB"}]};
+  assert.doesNotThrow(()=>strictReplay(template,item,null,{whitePolicyVersion:13}));
+  assert.throws(()=>strictReplay(template,item,null,{whitePolicyVersion:12}),/forbidden defended gate capture/);
+  assert.throws(()=>strictReplay(template,{...item,stateQueenOrigin:[0,2]},null,{whitePolicyVersion:13}),/forbidden defended gate capture/);
+});
 
 test("strict evidence replay distinguishes an observed invariant failure from an unsafe claimed endpoint",()=>{
   const template={source:"synthetic/invariant.txt",width:9,height:9,pieces:[[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[5,2,"queensW"]]};
@@ -100,6 +152,10 @@ test("strict evidence replay distinguishes an observed invariant failure from an
 test("current invariant metadata enables every-ply confinement and cannot silently fall back to historical replay",()=>{
   const invariants={...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true};
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:9,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
+  for(const whitePolicyVersion of [12,13])assert.deepEqual(strictEvidenceRules({releaseAuditVersion:8,whitePolicyVersion,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
+  assert.deepEqual(strictEvidenceRules({releaseAuditVersion:9,whitePolicyVersion:13,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
+  assert.throws(()=>strictEvidenceRules({releaseAuditVersion:9,whitePolicyVersion:12,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),/White policy version/);
+  assert.throws(()=>strictEvidenceRules({releaseAuditVersion:8,whitePolicyVersion:14,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),/White policy version/);
   const partitionTwo={...invariants,version:8,interiors:{...invariants.interiors,partitionVersion:2}};
   for(const whitePolicyVersion of [7,8])assert.deepEqual(strictEvidenceRules({whitePolicyVersion,invariants:partitionTwo,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true},
     "Earlier partition-two reports retain their original local-only replay rules");
@@ -127,6 +183,18 @@ test("current invariant metadata enables every-ply confinement and cannot silent
     "Historical v6 evidence retains its own strict off-turn target checks without being labeled current");
   assert.throws(()=>strictEvidenceRules({whitePolicyVersion:7,invariants:historical}),/White policy version/);
   assert.throws(()=>strictEvidenceRules({invariants:{...invariants,version:11}}),/Unreviewed saved invariant version/);
+});
+
+test("release evidence independently verifies the physical destination and preceding blockade",()=>{
+  const pieces=Array.from({length:9},(_,i)=>[i%3+1,Math.floor(i/3)+1,i===4?"queensW":"pawnsW"]);
+  const template={source:"synthetic/queen.txt",pieces,width:6,height:6},item={id:"liberation",status:"endpoint",kind:"non-state-queen-liberated",
+    liberation:{from:[2,2],to:[2,3],piece:"queensW",captured:null},potentialMovePlayed:false,
+    witness:[{from:[2,3],to:[2,4],side:"W",piece:"pawnsW",captured:null}]};
+  assert.doesNotThrow(()=>strictReplay(template,item));
+  assert.throws(()=>strictReplay({...template,pieces:pieces.slice(1)},item),/newly opened blockade/);
+  assert.throws(()=>strictReplay(template,{...item,liberation:{...item.liberation,to:[0,0]}}),/physically legal/);
+  assert.throws(()=>strictReplay(template,{...item,stateQueenOrigin:[2,2]}),/State queen/);
+  assert.throws(()=>checkEndpointLabel(item,1));
 });
 
 test("strict evidence replays abstract Black passes without inventing an actor or changing the board",()=>{
@@ -222,18 +290,22 @@ test("BLACK-input blue replay distinguishes the identity-specific79 square from 
 
 test("every retained release witness and candidate replays legally to its stated endpoint or limitation",async t=>{
   const report=decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/white-queen-release-audit.json",import.meta.url))));
+  if(report.releaseAuditVersion>=8){
+    assert.match(report.collectionRuntime.fingerprint,/^[0-9a-f]{64}$/);
+    assert.match(report.collectionRuntime.node,/^\d+\.\d+\.\d+/);
+  }
   assert.equal(report.retention.allUnresolved,false);assert.equal(report.retention.allPendingPositions,false);
   const rules=strictEvidenceRules(report),{strict}=rules;
   const sampled=report.publication?.format==="compact-audit-publication/v1";
   const representedCount=(actual,expected,label)=>sampled?assert.ok(actual<=expected,`${label}: published examples cannot exceed the exact recorded total`):assert.equal(actual,expected,label);
-  let unresolved=0,allUnresolved=0,examples=0,endpoints=0,candidates=0,pendingReplies=0;
+  let unresolved=0,allUnresolved=0,examples=0,endpoints=0,candidates=0,pendingReplies=0,jzEmptyLiberations=0;
   for(const template of report.templates){
     const stats=new Map(template.coverage.arrangementCoverage.map(phase=>[phase.id,phase])),ids=new Set();
     for(const item of template.cases){
       const {board}=deviationReplay({template,item},item.witness.length);examples++;
       assert.ok(!ids.has(item.id),`Duplicate example ${item.id}`);ids.add(item.id);
       const initial=deviationReplay({template,item},0).board;
-      if(strict)strictReplay(template,item,template.arrangements.find(a=>a.id===item.arrangementId),rules);
+      if(strict)strictReplay(template,item,template.arrangements.find(a=>a.id===item.arrangementId),{...rules,terminalKingPriority:report.releaseAuditVersion>=8,whitePolicyVersion:report.whitePolicyVersion,releaseAuditVersion:report.releaseAuditVersion??0});
       const identities=new Map([...initial].map(([at,piece])=>[at,`${piece}@${at}`]));
       const stateIdentity=`queensW@${item.stateQueenOrigin?.join()}`;
       let nonStateQueens=0;
@@ -249,6 +321,11 @@ test("every retained release witness and candidate replays legally to its stated
         identities.delete(move.from.join());identities.set(move.to.join(),actor);
       }
       checkEndpointLabel(item,nonStateQueens);
+      if(item.kind==="non-state-queen-liberated"){
+        const at=item.liberation.from.join();
+        assert.equal(identities.get(at),`queensW@${at}`,`Replacement queen labelled liberated ${item.id}`);
+        if(template.source==="state_blocks/jz.txt"&&item.interiorScope?.areaId?.endsWith("/interior-5")&&item.liberation.captured===null)jzEmptyLiberations++;
+      }
       if(item.status==="endpoint")endpoints++;
       if(item.arrangementId&&["inconclusive","context-required","choice-required","unsupported-policy"].includes(item.status))unresolved+=item.occurrences;
       assert.ok(item.witness.length<=(stats.get(item.arrangementId)?.effectiveOptions??report.options).maxPlies,`Ply limit ${item.id}`);
@@ -295,6 +372,7 @@ test("every retained release witness and candidate replays legally to its stated
   representedCount(unresolved,report.summary.unresolved??report.summary.inconclusive,"All unresolved representatives");
   assert.equal(allUnresolved,report.summary.unresolved??report.summary.inconclusive,"Every phase remains in the exact aggregate inventory, including phases without a published witness");
   assert.equal(allUnresolved,report.summary.pendingPositions+report.summary.unresolvedBranchStops);
+  if(report.releaseAuditVersion>=8)assert.ok(jzEmptyLiberations>0,"The published JZ Interior 5 examples should include a queen newly able to move to an empty square");
   assert.ok(examples>0&&endpoints>0&&candidates>0);
   // These are artifact integrity checks. Reconstructing the displayed pending
   // replies does not add them to tested coverage or run their continuations.

@@ -5,6 +5,14 @@ export function conciseProgrammedReason(reason="") {
   return text.length>220?`${text.slice(0,217).trimEnd()}…`:text;
 }
 
+function mayHaveBlackKing(game) {
+  // Older/custom stores can lack an index. Their full physical scan still
+  // runs, as does the scan for an edited or newly placed king in a sparse game.
+  if (game.store?.manifest?.kings?.black?.length !== 0) return true;
+  for (const piece of game.dynamic?.values() ?? []) if (piece === "kingsB") return true;
+  return game.history.some(move => move.piece === "kingsB");
+}
+
 // One position-scoped decision feeds the preview, manual matching and playback.
 // Rendering never invokes a strategy. Stale asynchronous decisions cannot be
 // used after a move, Undo, input change or position replacement.
@@ -34,7 +42,7 @@ export class ProgrammedPlay {
         if(!current())return null;
         const prompt=this.getPrompt();
         let kingAction=null;
-        if(!game.outcome&&game.turn==="W") {
+        if(!game.outcome&&game.turn==="W"&&mayHaveBlackKing(game)) {
           const opponent=await this.whiteFor(game);if(!current())return null;
           const proposal=await opponent?.proposeKingCapture?.(game,{isCurrent:current});if(!current())return null;
           if(proposal?.ok)kingAction={...proposal,kind:"response",opponent,

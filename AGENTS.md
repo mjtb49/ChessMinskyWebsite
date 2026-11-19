@@ -53,6 +53,25 @@ The local-interior Black-deviation and queen-release searches exclude register q
 their deployments, attacks and occupancy. Preserve originally trapped Black
 construction pieces. Keep abstract Black passes and all local-actor confinement
 checks. Register queens remain playable in the Black sandbox and machine viewer.
+In queen-release tests an original non-state White queen gaining a legal move
+after being blockaded settles a branch, as does its actual move. Record the
+possible destination separately from played plies. Apply actual-ply safety and
+mandatory capture checks first. If a Black bishop's capture of a White pawn
+also frees a White queen, play any due safe original guardian recapture and
+recheck the resulting position before declaring that release. Confinement and register-attack audits continue
+past queen liberation.
+Follow the manuscript's critical targets and clear the next square needed by
+the blocked White pieces. Recheck the actual board after each Black reply,
+including whether a proposed White release move offers any original Black
+actor a destination in a different original interior. Use full adjoining
+geometry when it is supplied. A previously moved White pawn need not keep
+advancing once the piece behind it can use the vacancy.
+After the JZ state queen captures the critical pawn on `(54,49)`, use
+`(55,49) → (58,46) → (55,43) → (56,44)`. Take the direct file from
+`(55,49)` to `(55,43)` when it is clear and safe. The ordinary safe capture
+of an undefended gate bishop remains available. Rejoin the route after that
+capture. Push the pawn on `(55,42)` into the vacancy. In the original JZ
+wall, a rank-41 guardian must then move before a rank-40 queen can move.
 Any legal physical White capture of a Black king has absolute priority and ends
 the game immediately, including captures by stationary actors or the tracked
 state queen after a local release endpoint. Guardian eligibility and immobility
@@ -91,9 +110,14 @@ guardian capture with authored priority, even after Black moves elsewhere or
 passes. Permitted exposed-register captures and king captures retain priority.
 These capture rules are separate from the original-identity blue exemptions.
 
-Black defense is not a blanket capture prohibition. An original gate bishop
-requires no Black defender of the capturing White piece after capture, except
-for the authored transition-entrance `(13,24)` target. Ordinary guardians retain
+When two original mobile Black gate bishops already guard each other, any
+eligible White guardian can take either on an unrestricted square. The state
+queen cannot take a member of the guarded pair. Waive only one partner's
+defense. Other Black defenders, including a third mobile gate bishop or
+a newly uncovered defender, still prevent a gate-bishop capture
+except at the authored transition entrance `(13,24)`. An eligible wall
+guardian immediately recaptures a bishop that takes a White pawn, subject to
+the existing safety and higher-priority capture rules. Ordinary guardians retain
 enabled original identities; replacements do not inherit their roles. A moved
 knight has no generic ordinary capture prescription. Stationary actors remain
 excluded from ordinary captures, with separate physical exposed-register and

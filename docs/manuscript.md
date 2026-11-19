@@ -46,6 +46,59 @@ padded, mirrored or translated. Check named squares, component bindings and
 actual occupancy before translating a move. Component tools use local
 coordinates; the assembled viewer uses world coordinates.
 
+## How White opens a queen wall
+
+The examples identify the Black blocker to remove and the White piece that
+needs its square. Each advance serves that clearance. After a pawn has moved
+out of the way, the state queen can take the next blocker or move aside for the
+piece behind her. The remaining length of the pawn's file plays no part in the
+manuscript's strategy.
+
+| Reference | White's response to the missed defense |
+| --- | --- |
+| Ordinary gate, Figure 5, pp. 16–17 | Take t15, sidestep to u15, push the t-pawn once, take u14 and v13, return to u14 and push the v-pawn once. This opens the rook, bishops and queens below. A bishop sacrifice can delay the sequence. Reflected gates use the same geometry. |
+| Critical pipe crossing, Figure 9 | Enter square **1**, turn on **2**, go to **3**, then take j33. The proof also allows Black to take the state queen on the i-file when White can recapture from the h-file and open the wall. |
+| JZ, Figures 13–15, pp. 32–33 | At **3** the printed diagram identifies ab11 and the text describes approaching ae5 on dark squares. The author's corrected central route instead takes the pawn on `(55,43)`, steps aside to `(56,44)` and advances the pawn on `(55,42)`. At **5** the JA threat is k12–k22–l22. The JB route is reflected. |
+| BLACK input, Figure 17 and its analysis | Take ag44, take ai44 and sidestep to ah44. At **9**, taking the queen on **X** may precede that route. If the queen sacrifices itself on af11, White can ignore it and continue the main line. The reason that wins depends on the assembled machine. |
+| Transition entrance, Figure 22, pp. 48–49 | From **1**, take s12 and u12 if the bishop misses its defense. Both **2** and **2′** threaten h27. On WHITE's repeat route, **3** threatens ai26 and **4** threatens ah43. The printed board specifies targets for these last three threats without prescribing every subsequent clearance move. |
+| Transition exit, Figure 23, p. 50 | The two arrivals threaten j14 and ab14. After White crosses to **2**, the opposite pawn of that gate is p12 or v12. A horizontal WHITE arrival may use i15, j15 or k15 for its first stop. All three threaten j14. |
+| Diagonal crossing, Figure 24, pp. 51–52 | A Black rook taking a central rank-16 pawn is recaptured and can release a White queen. Captures on k14/o14 and rook moves onto l13/n13 also receive immediate captures. The author has separately classified the two original side pawns as stationary for ordinary White responses. |
+| Diagonal turns and mergers, Figure 25 | White threatens one pawn at **1** and the other at **2**. Reflect the gate for the opposite orientation. The straight diagonal through a merger has no local stop. The paper leaves later clearance sidesteps to the board position. |
+| HALT, Figure 26 | Take m17 and threaten mate from n16. The viewer implements the authored approach followed by a physical king capture. The optional selfmate on m19 belongs to the manuscript's separate selfmate construction. |
+| Fifty-move gate, Figure 27, p. 59 | **2** forks r23 and x27. Black's upper and right bishops determine which target can be taken. The ordinary fifty-move main line includes the outside pawn advance before **2** so the move counter resets. The START setup supplies the initial bishop positions. |
+
+INC, WHITE, the ordinary gates embedded in JZDEC and BLACK, and the tempo-losing
+turns reuse the gate geometry. A final turn may threaten a critical crossing
+in another component. The horizontal connector, diagonal pipe, ordinary
+vertical pipe, safe pipe crossing, wall edges, corners and holes supply
+occupancy or transit. They have no prescribed single-state-queen stop of
+their own. Bishop locks distinguish a single queen approaching from the side
+from the later attack by multiple queens already free in the pipe.
+
+The paper supplies examples of forcing play and identifies specific critical
+targets. It leaves choices of clearance moves in disturbed positions to White.
+The programmed responder must make those choices on the current board. A
+finite test of its choices measures this implementation; it does not establish
+a global fastest line against every defense. See the [named local
+coordinates](white-guardian-exceptions.md#named-release-routes) and
+[response order](white-guardian-roles.md#release-continuation-order).
+
+On the corrected central JZ route, White reaches `(55,49)` after ab11. The
+queen can take `(55,43)` straight down the file, or use `(58,46)` if the
+file is blocked. Capturing a gate bishop on the file can reopen the direct
+route from the capture square. At Figure 22's repeat gate, the implemented
+continuation after ah43 checks each local Black reply during the state queen's
+temporary absence, including diversions for prescribed guardian captures.
+On both WHITE-input entrances the queen can use the bridge on `(36,41)`
+when the original gate bishop moves from gamma to `(38,39)`. The responder
+rechecks the position after the next actual Black move.
+Figure 22 gives no subsequent move for a late bishop return to delta after
+the ah43 capture. Against that return followed by outside tempi, the live
+responder reaches `(39,24)` and stops because the planned sidestep would
+leave a cleared entrance route unguarded. Liberation remains open on this line.
+The [named routes](white-guardian-exceptions.md#named-release-routes) give the
+actual White moves, adjoining-board requirements and search limits.
+
 ## Current rules and evidence
 
 Current author rules are specified in
@@ -132,8 +185,11 @@ histories.
 
 The viewer uses king capture, permits moving into check and has no general
 checkmate search. HALT fixtures retain the actual state queen and authored
-winning continuation. Release tests stop at the first actual non-state queen
-move; they do not implement the subsequent queen-army strategy.
+winning continuation. In the local queen-release test, an original non-state
+White queen gaining its first legal destination suffices. An actual move by
+such a queen or capture of the Black king also settles a branch. The stronger
+confinement and register-attack checks continue after liberation. The subsequent
+queen-army strategy lies beyond the release test.
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The
@@ -142,14 +198,14 @@ inventory explicitly records its finite exterior starting assumptions. The live 
 preventive guardian priority protects the authored quiet threat when an existing
 guardian can remove every queen attack on that threat square; it is an extension
 for interactive artificial placements, not a new manuscript claim. An exposed
-register-queen capture on a defended/vulnerable target takes priority over that
-fallback and every other White response; all fallback captures obey the
-unsafe-square prohibition. HALT regression fixtures distinguish a local queen
+register-queen capture on a defended or vulnerable target takes priority after
+any terminal king capture and before that fallback. All fallback captures obey
+the unsafe-square prohibition. HALT regression fixtures distinguish a local queen
 release endpoint from the subsequent king-capture game.
 
 Use [White deviations](white-deviations.md) for Black's response policy and
 [guardian roles](white-guardian-roles.md) for White's exact response order.
-The two results documents record bounded evidence, unresolved obligations and
+The standard, central JZ, queen-release and register reports record bounded evidence, unresolved obligations and
 scope. Implementation tests, retained witnesses and finite search closure are
 distinct from a proof of the complete manuscript strategy.
 

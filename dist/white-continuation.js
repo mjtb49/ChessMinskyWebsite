@@ -1,12 +1,22 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {SparseGame} from "./game.js";
+import {rayRange} from "./position-store.js";
 import {leakSquares} from "./main-line-defense.js";
 import {chooseWhiteKingCaptureInGame,compileWhiteCapturePolicy,rejectedWhiteCapture} from "./white-strategy.js";
 import {WhiteWorldInvariants} from "./white-world-invariants.js";
+import {deviationRegions,isDeviationComponent} from "./black-deviation-regions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const inside=(p,b)=>p&&p[0]>=b.minX&&p[0]<=b.maxX&&p[1]>=b.minY&&p[1]<=b.maxY;
 const stop=reason=>({ok:false,reason});
+const templateInteriors=new WeakMap();
+function interiorGeometry(template){
+  if(!templateInteriors.has(template)){
+    const {bounds,interiorAreas}=deviationRegions(template);
+    templateInteriors.set(template,{bounds,interiorAreas});
+  }
+  return templateInteriors.get(template);
+}
 function tracked(origin,history,piece="queensW") {
   let at=origin;
   for(const move of history) {
@@ -109,6 +119,91 @@ export class WhiteContinuation {
   }
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
+  // The one-turn return to ah43 needs both connectors and their exit.
+  // Identify actual placements before expanding the ordinary entrance crop.
+  async repeatGateGeometry(game,anchor,queen){
+    const template=this.store.templates[anchor[1]],x=anchor[2],y=anchor[3];
+    if(!/^transitions\/transition_entrance_[rl]_with_white_input\.txt$/.test(template.source)
+      ||![[39,42],[38,41],[36,41],[27,32]].some(([dx,dy])=>same(queen,[x+dx,y+dy])))return null;
+    const connector="transitions/horizontal_white_input_connector.txt",exit="transitions/transition_exit_r_with_white_input.txt";
+    const candidates=await this.store.componentsFor({minX:x,maxX:x+132,minY:y,maxY:y+30}),placements=[anchor];
+    for(const [source,dx,dy] of [[connector,44,30],[connector,88,30],[exit,132,28]]){
+      const match=candidates.find(p=>p[2]===x+dx&&p[3]===y+dy&&this.store.templates[p[1]]?.source===source);
+      if(!match)return null;
+      placements.push(match);
+    }
+    const bounds={minX:x,minY:y,maxX:x,maxY:y};
+    for(const p of placements){
+      const t=this.store.templates[p[1]];
+      bounds.maxX=Math.max(bounds.maxX,p[2]+t.width-1);bounds.maxY=Math.max(bounds.maxY,p[3]+t.height-1);
+    }
+    // A register queen outside the inspected position can also interrupt the
+    // return. Check the segment up to its first square in the rectangle.
+    // Only an intervening outside blocker certifies that ray as unavailable.
+    const queens=new Set([...game.dynamic].filter(([,p])=>p==="queensB").map(([at])=>at));
+    for(const origin of this.store.manifest.markers?.registerQueens??[]){
+      const at=tracked(origin,game.history,"queensB");if(at)queens.add(at.join());
+    }
+    for(const square of queens){
+      const from=square.split(",").map(Number);
+      if(await game.pieceAt(...from)!=="queensB")continue;
+      if(inside(from,bounds))return null;
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+        if(!dx&&!dy)continue;
+        const range=rayRange([null,...from,dx,dy,Infinity],bounds);
+        if(range&&await game.validatePattern("queensB",from,[from[0]+range[0]*dx,from[1]+range[0]*dy],null))return null;
+      }
+    }
+    return {placements,bounds};
+  }
+  // The release planner moves pieces within its original crop. A piece on
+  // the adjacent side of a join can still attack an interior or block a ray.
+  // Supply the complete physical placements at this join in local coordinates,
+  // and keep out-of-crop occupancy separate from the planner's moving pieces.
+  async interiorSetup(game,anchor,bounds,selectedPlacements=null){
+    const anchors=new Map();
+    for(const part of selectedPlacements??await this.store.componentsFor(bounds)){
+      const t=this.store.templates[part[1]];
+      if(!t||!isDeviationComponent(t)||t.width===1&&t.height===1||part[2]>bounds.maxX||part[2]+t.width<=bounds.minX
+        ||part[3]>bounds.maxY||part[3]+t.height<=bounds.minY)continue;
+      anchors.set(part.slice(1,4).join(),part);
+    }
+    const anchorId=anchor.slice(1,4).join();
+    if(!anchors.has(anchorId))anchors.set(anchorId,anchor);
+    const placements=[...anchors.values()];
+    const area={...bounds},parts=[];
+    for(const part of placements){
+      const t=this.store.templates[part[1]],offset=[part[2]-anchor[2],part[3]-anchor[3]];
+      parts.push({source:t.source,offset,width:t.width,height:t.height,regions:interiorGeometry(t)});
+      area.minX=Math.min(area.minX,part[2]);area.maxX=Math.max(area.maxX,part[2]+t.width-1);
+      area.minY=Math.min(area.minY,part[3]);area.maxY=Math.max(area.maxY,part[3]+t.height-1);
+    }
+    if(parts.reduce((n,part)=>n+part.regions.interiorAreas.length,0)<2)return null;
+    await this.store.ensureBounds(area);
+    const original=this.store.visiblePieces(area,undefined,undefined,30000);
+    if(original.truncated)return {incomplete:true};
+    const local=([x,y,piece])=>[x-anchor[2],y-anchor[3],piece];
+    if(parts.length===1)return {parts,pieces:original.pieces.map(local)};
+    // Only shared rectangles need an explicit owner. A template can have a
+    // hole where its neighbor supplies the actual piece on an overlapping square.
+    const blackActorOwners={};
+    for(const [x,y,piece] of original.pieces){
+      if(!piece.endsWith("B"))continue;
+      const candidates=placements.filter(part=>{
+        const t=this.store.templates[part[1]];
+        return x>=part[2]&&x<part[2]+t.width&&y>=part[3]&&y<part[3]+t.height;
+      });
+      if(candidates.length<2)continue;
+      const owner=candidates.find(part=>this.store.templates[part[1]].pieceMap.get([x-part[2],y-part[3]].join())===piece);
+      if(!owner)continue;
+      const t=this.store.templates[owner[1]],minX=owner[2]-anchor[2],minY=owner[3]-anchor[3];
+      blackActorOwners[[x-anchor[2],y-anchor[3]].join()]={source:t.source,minX,minY,maxX:minX+t.width-1,maxY:minY+t.height-1};
+    }
+    const current=this.store.visiblePieces(area,game.removed,game.dynamic,30000);
+    if(current.truncated)return {incomplete:true};
+    return {parts,blackActorOwners,pieces:original.pieces.map(local),
+      additionalOccupancy:current.pieces.filter(([x,y])=>!inside([x,y],bounds)).map(local)};
+  }
   async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
     if(guardianCapture?.ok){
@@ -164,12 +259,13 @@ export class WhiteContinuation {
       const signature=part.slice(1,4).join();if(seen.has(signature))continue;seen.add(signature);
       const source=this.store.templates[part[1]];
       if(!source||source.source.startsWith("single_pieces/"))continue;
-      const bounds={minX:part[2]-2,maxX:part[2]+source.width+1,minY:part[3]-2,maxY:part[3]+source.height+1};
+      const crop={minX:part[2]-2,maxX:part[2]+source.width+1,minY:part[3]-2,maxY:part[3]+source.height+1};
       const continuing=previous?.component?.slice(1,4).join()===signature;
       // A local endpoint can preempt a nonqueen recapture only inside this
       // active release fixture. A response elsewhere keeps its world priority.
-      if(guardianCapture&&(!continuing||!inside(guardianCapture.from,bounds)||!inside(guardianCapture.to,bounds)))return guardianCapture;
-      if(!continuing&&!inside(queen,bounds)&&!reachable.has(signature))continue;
+      if(guardianCapture&&(!continuing||!inside(guardianCapture.from,crop)||!inside(guardianCapture.to,crop)))return guardianCapture;
+      if(!continuing&&!inside(queen,crop)&&!reachable.has(signature))continue;
+      const repeat=await this.repeatGateGeometry(game,part,queen),bounds=repeat?.bounds??crop;
       await this.store.ensureBounds(bounds);
       const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);
       if(visible.truncated){diagnostic="The local release fixture exceeds its piece budget.";continue;}
@@ -179,10 +275,15 @@ export class WhiteContinuation {
       if(queen&&await game.pieceAt(...queen)==="queensW")board.set(local(queen).join(),"queensW");
       const template={source:source.source,width:source.width,height:source.height,pieces:source.pieces,
         ...(source.flags?{flags:source.flags}:{}),stateQueenOrigins:[local(origin)]};
-      const history=game.history.map(m=>({from:local(m.from),to:local(m.to),piece:m.piece,captured:m.captured}));
+      const history=game.history.map(m=>({from:local(m.from),to:local(m.to),piece:m.piece,captured:m.captured,side:m.side,pass:m.pass}));
       const localGuardian=guardianCapture?{...guardianCapture,from:local(guardianCapture.from),to:local(guardianCapture.to),
         ...(guardianCapture.actorOrigin?{actorOrigin:local(guardianCapture.actorOrigin)}:{})}:null;
-      const result=await this.planner.plan(board,{template,stateQueen:local(queen),stateQueenOrigin:local(origin),history,
+      const interiorSetup=await this.interiorSetup(game,part,bounds,repeat?.placements);
+      if(!isCurrent())return stop("Position changed.");
+      if(interiorSetup?.incomplete)return {ok:false,status:"context-required",guardianCaptureRejected:Boolean(localGuardian),
+        reason:"The adjoining interior geometry exceeds the local release inspection limit.",component:[...part]};
+      const repeatGateContext=repeat&&interiorSetup?{...interiorSetup,bounds:{minX:0,minY:0,maxX:bounds.maxX-part[2],maxY:bounds.maxY-part[3]}}:null;
+      const result=await this.planner.plan(board,{template,stateQueen:local(queen),stateQueenOrigin:local(origin),history,interiorSetup,repeatGateContext,
         continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})},isCurrent);
       if(!isCurrent())return stop("Position changed.");
       if(!result.ok&&(result.invariantFailure||result.guardianCaptureRejected||result.status==="unsafe-guardian-capture"))return {...result,component:[...part]};

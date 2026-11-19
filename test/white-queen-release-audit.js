@@ -82,6 +82,90 @@ test("release audit stops on the actual first non-state queen move and retains l
   assert.equal(deviationReplay({template:report,item:entry},1).board.get("4,3"),"queensW");
 });
 
+const enclosedQueen=()=>[[4,4,"queensW"],[1,1,"queensW"],
+  ...[[3,3],[3,4],[3,5],[4,3],[4,5],[5,3],[5,4],[5,5]].map(at=>[...at,"pawnsW"])];
+const releasePawn=()=>({ok:true,from:[4,5],to:[4,6],piece:"pawnsW",captured:null});
+
+test("a checked White blocker move liberates an untouched queen, including at the last allowed ply",()=>{
+  const template=fixture(enclosedQueen());
+  const row=auditWhiteQueenRelease(template,[initial],{maxPlies:1},{chooseResponse:releasePawn});
+  const item=row.cases[0];
+  assert.equal(item.kind,"non-state-queen-liberated");
+  assert.deepEqual(item.liberation,{from:[4,4],to:[4,5],piece:"queensW",captured:null});
+  assert.equal(item.potentialMovePlayed,false);assert.equal(item.witness.length,1);
+  assert.equal(row.coverage.whiteMoves,1);assert.equal(row.coverage.blackMoves,0);
+  const {board}=deviationReplay({template:row,item},1);
+  assert.equal(board.get("4,4"),"queensW");
+  assert.ok(finiteMoves([4,4],"queensW",board,item.bounds).has("4,5"));
+});
+
+test("an authored position may already liberate an original queen, but ordinary mobility and the state queen do not count",()=>{
+  const opened={...initial,setup:[["4,5",null]]};
+  const template=fixture(enclosedQueen());
+  const row=auditWhiteQueenRelease(template,[opened],{},{chooseResponse:()=>assert.fail("no White move is needed")});
+  assert.equal(row.coverage.endpoints,1);assert.equal(row.cases[0].witness.length,0);
+  assert.deepEqual(row.cases[0].liberation.to,[4,5]);
+  const unsupported=()=>({ok:false,reason:"No move in this fixture."});
+  for(const [t,arrangement] of [
+    [fixture(template.pieces.filter(([x,y])=>x!==3||y!==4)),opened],
+    [template,{...opened,stateQueenOrigin:[4,4]}],
+    [fixture(template.pieces.filter(([x,y])=>x!==4||y!==4)),{...opened,setup:[...opened.setup,["4,4","queensW"]]}]
+  ])assert.equal(auditWhiteQueenRelease(t,[arrangement],{},{chooseResponse:unsupported}).coverage.endpoints,0);
+});
+
+test("Black can uncover a queen on his own ply; a pending blue-pawn recapture must still be answered",()=>{
+  const template=fixture([...enclosedQueen(),[6,6,"pawnsB"]]);
+  const chooseResponse=()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null});
+  const limits={maxNodes:1,maxEdges:64,maxPlies:4};
+  const bounds={minX:0,minY:0,maxX:7,maxY:7};
+  const run=corridors=>auditWhiteQueenRelease(template,[initial],limits,{chooseResponse,regions:{bounds,corridors:new Set(corridors)}});
+  const capturesOpening=(item)=>item.witness[1]?.captured==="pawnsW" && item.witness[1]?.to.join()==="5,5";
+  const physical=run([]).cases.find(capturesOpening);
+  assert.equal(physical.kind,"non-state-queen-liberated");assert.equal(physical.witness.length,2);
+  assert.deepEqual(physical.liberation,{from:[4,4],to:[5,5],piece:"queensW",captured:"pawnsB"});
+  const required=run(["5,5"]).cases.find(capturesOpening);
+  assert.equal(required.kind,"first-non-state-queen-move");
+  assert.deepEqual(required.witness[2].from,[4,4]);assert.equal(required.witness[2].captured,"pawnsB");
+});
+
+test("a legal Black-king capture outranks a simultaneously available setup liberation",()=>{
+  const template=fixture([...enclosedQueen(),[1,2,"kingsB"]]);
+  const row=auditWhiteQueenRelease(template,[{...initial,setup:[["4,5",null]]}],{},{chooseResponse:()=>assert.fail()});
+  assert.equal(row.cases[0].kind,"black-king-captured");assert.equal(row.coverage.endpoints,0);
+  assert.equal(row.cases[0].witness.at(-1).captured,"kingsB");
+});
+
+test("the original White queen recaptures a pawn-taking bishop before its new mobility can end the branch",()=>{
+  const t=fixture([...enclosedQueen(),[6,6,"bishopsB"]]);
+  const bounds={minX:0,minY:0,maxX:7,maxY:7};
+  const row=auditWhiteQueenRelease(t,[initial],{maxNodes:1,maxEdges:64,maxPlies:4},{
+    regions:{bounds,corridors:new Set(),entryRays:[]},
+    chooseResponse:()=>({ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null})});
+  const capture=row.cases.find(c=>c.witness[1]?.piece==="bishopsB"&&c.witness[1].to.join()==="5,5");
+  assert.ok(capture);
+  assert.equal(capture.kind,"first-non-state-queen-move");
+  assert.equal(capture.witness.length,3);
+  assert.deepEqual(capture.witness[2].from,[4,4]);
+  assert.deepEqual(capture.witness[2].to,[5,5]);
+  assert.equal(capture.witness[2].captured,"bishopsB");
+});
+
+test("an authored setup capture is played before either release planning or an available liberation",()=>{
+  const template={...fixture([...enclosedQueen(),[34,77,"pawnsW"],[35,78,"pawnsB"]]),
+    source:"state_blocks/black_input_gate.txt",width:70,height:120};
+  const regions={bounds:{minX:0,minY:0,maxX:69,maxY:119},corridors:new Set(),entryRays:[]};
+  for(const open of [false,true]){
+    const arrangement={...initial,setup:open?[["4,5",null]]:[]};
+    const row=auditWhiteQueenRelease(template,[arrangement],{maxPlies:1},{
+      regions,chooseResponse:()=>assert.fail("the available guardian capture takes priority")});
+    const item=row.cases[0];
+    assert.equal(item.kind,open?"non-state-queen-liberated":"ply-limit");
+    assert.equal(item.witness.length,1);
+    assert.deepEqual(item.witness[0],{side:"W",piece:"pawnsW",from:[34,77],to:[35,78],
+      captured:"pawnsB",role:"guardian-capture"});
+  }
+});
+
 test("a White endpoint may expose a possible edge move while an actual Black edge arrival fails immediately",()=>{
   const template=fixture([[1,1,"queensW"],[3,3,"queensW"],[2,3,"rooksB"],[1,3,"pawnsW"],[2,2,"pawnsW"],[2,4,"pawnsW"]]);
   const response=()=>({ok:true,from:[3,3],to:[3,4],piece:"queensW",captured:null});
@@ -394,6 +478,33 @@ test("all-interior setup pages are deterministic, include earlier guard pushes, 
     assert.ok(!template.pieces.some(([x,y])=>`${x},${y}`===square)||config.priorGuardPush?.from.join(",")===square);}
 });
 
+test("Figure 22 transpositions remember how the queen captured ah43 only at the joined WHITE entrances",async()=>{
+  const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
+  const home=[39,42],target=[38,41],corner=[38,42];
+  const original=new Map([[home.join(),"queensW"],[target.join(),"pawnsB"]]);
+  const final=new Map([[home.join(),"queensW"]]),identities=new Map([[home.join(),"queensW@39,42"]]);
+  const move=(from,to,captured=null)=>({side:"W",piece:"queensW",from,to,captured});
+  const pass={side:"B",pass:true};
+  const direct=[move(home,target,"pawnsB"),pass,move(target,home)];
+  const around=[move(home,corner),pass,move(corner,target,"pawnsB"),pass,move(target,home)];
+  const policy={actors:[],kingOrigins:[]},node={board:final,identities,owners:new Map(),queen:home,continuation:null};
+  const key=(history,source,compact=false)=>releaseTranspositionKey({...node,history},original,policy,
+    {source,...(compact?{stateQueenOrigin:home}:{})});
+  const ordinary=key(direct,undefined);
+  assert.equal(ordinary,key(around,undefined));
+  for(const source of ["state_blocks/jz.txt","transitions/transition_entrance_r.txt","transitions/transition_exit_r_with_white_input.txt"]){
+    assert.equal(key(direct,source),ordinary);
+    assert.equal(key(around,source),ordinary);
+  }
+  for(const side of ["l","r"]){
+    const source=`transitions/transition_entrance_${side}_with_white_input.txt`;
+    assert.equal(key(around,source),ordinary);
+    assert.deepEqual(JSON.parse(key(direct,source)),[...JSON.parse(ordinary),true]);
+    assert.equal(key(direct,source,true),key(direct,source));
+    assert.equal(key(around,source,true),key(around,source));
+  }
+});
+
 test("release transpositions retain actor identity, Black ownership and the unplayed strategy suffix",async()=>{
   const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
   const board=new Map([["1,1","queensW"],["2,2","queensW"],["4,4","pawnsB"]]);
@@ -414,6 +525,10 @@ test("release transpositions retain actor identity, Black ownership and the unpl
   assert.equal(releaseTranspositionKey({...node,continuation:{...suspended,resumeCandidate:{...continuation,sequence:[move,move],cursor:1,status:"inconclusive"}}},board,policy),
     releaseTranspositionKey({...node,continuation:suspended},board,policy),"a suspended bishop-detour plan also normalizes only its consumed prefix and annotations");
   assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,futurePolicyFlag:true}},board,policy),signature,"unknown fields remain semantic until reviewed");
+  const saved=JSON.parse(await readFile(new URL("./fixtures/inc-middle-bishop-return.json",import.meta.url)));
+  assert.notEqual(releaseTranspositionKey({...node,continuation:saved},board,policy),
+    releaseTranspositionKey({...node,continuation:{...saved,bishopDetour:false}},board,policy),
+    "the same remaining destinations can permit a shortcut only for an actual saved gate-bishop return");
 });
 
 test("release transpositions preserve the opening pocket and historical clearance used after a state-queen capture",async()=>{
@@ -476,7 +591,13 @@ test("an exit phase exhausts its graph under actual-arrival criteria while retai
   assert.equal(phase.pendingPositions,0);assert.deepEqual(phase.truncations,[]);assert.ok(phase.blackMoves<1024);
   assert.equal(phase.failures,0);assert.equal(phase.inconclusive,0);
   assert.ok(phase.endpoints>0);assert.equal(phase.rootRepliesTested,phase.rootRepliesTotal);
-  assert.ok(phase.tailClosed>0);assert.ok(phase.tailCacheClosures>0);
+  const liberated=phase.outcomesByKind["non-state-queen-liberated"],played=phase.outcomesByKind["first-non-state-queen-move"];
+  assert.ok(liberated>0&&played>0);
+  assert.equal(liberated+played,phase.endpoints);assert.ok(phase.tailCacheClosures>0);
+  const queenRecapture=report.cases.find(c=>c.kind==="first-non-state-queen-move"&&c.witness.at(-1)?.captured==="bishopsB");
+  assert.ok(queenRecapture);
+  assert.equal(queenRecapture.witness.at(-2).captured,"pawnsW");
+  assert.deepEqual(queenRecapture.witness.at(-1).to,queenRecapture.witness.at(-2).to);
   assert.deepEqual(Object.keys(phase.unresolvedByKind),["external-black-turn-required"]);
   assert.equal(report.status,"context-required","Closing the frontier does not invent a Black waiting move elsewhere");
   const external=report.cases.find(item=>item.kind==="external-black-turn-required");assert.ok(external);
@@ -490,12 +611,12 @@ test("an exit phase exhausts its graph under actual-arrival criteria while retai
 test("staged edge budgets continue the same live phase and stop extending after its frontier closes",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
   const template=templates.find(t=>t.source==="transitions/transition_exit_l.txt"),arrangements=whiteQueenReleaseArrangements(templates).get(template.source),extensions=[];
-  const report=auditWhiteQueenRelease(template,[arrangements[0]],{maxNodes:64,maxEdges:512,maxPlies:48,edgeSchedule:[512,2048,8192]},
+  const report=auditWhiteQueenRelease(template,[arrangements[0]],{maxNodes:64,maxEdges:128,maxPlies:48,edgeSchedule:[128,512,8192]},
     {regions:deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin)),onBudgetExtension:step=>extensions.push(step)});
   const phase=report.coverage.arrangementCoverage[0];
-  assert.equal(phase.pendingPositions,0);assert.equal(extensions.length,1);assert.equal(extensions[0].afterBlackMoves,512);
-  assert.equal(extensions[0].maxEdges,2048);assert.equal(phase.effectiveOptions.maxEdges,2048);assert.equal(phase.effectiveOptions.maxNodes,8192);
-  assert.ok(phase.blackMoves>512&&phase.blackMoves<2048);assert.equal(phase.depthCoverage.reduce((n,d)=>n+d.testedReplies,0),phase.blackMoves);
+  assert.equal(phase.pendingPositions,0);assert.equal(extensions.length,1);assert.equal(extensions[0].afterBlackMoves,128);
+  assert.equal(extensions[0].maxEdges,512);assert.equal(phase.effectiveOptions.maxEdges,512);assert.equal(phase.effectiveOptions.maxNodes,8192);
+  assert.ok(phase.blackMoves>128&&phase.blackMoves<512);assert.equal(phase.depthCoverage.reduce((n,d)=>n+d.testedReplies,0),phase.blackMoves);
   assert.equal(report.cases.filter(c=>c.status==="endpoint").reduce((n,c)=>n+c.occurrences,0),phase.endpoints);
   assert.throws(()=>auditWhiteQueenRelease(template,[arrangements[0]],{edgeSchedule:[1024,512]}),/edgeSchedule/);
 });

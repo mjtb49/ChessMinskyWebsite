@@ -1,4 +1,5 @@
 import { PositionStore } from "./position-store.js";
+import { expandViewerTemplate } from "./template-rows.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
 import {
@@ -35,7 +36,7 @@ import {
   canCopyPosition,
   positionClipboardBlob,
   gameClipboardBlob,
-} from "./position-export.js";
+} from "./position-clipboard.js";
 import {
   componentFrame,
   visibleMovePath,
@@ -57,8 +58,7 @@ import {
 } from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
 import { setupMachineStrategyUI } from "./machine-strategy-ui.js";
-import { WhiteStrategy } from "./white-strategy.js";
-import { MachineStrategy, ReviewedBlackOpponent } from "./machine-strategy.js";
+import { loadReviewedStrategy } from "./reviewed-strategy-loader.js";
 import { ProgrammedPlay, conciseProgrammedReason } from "./programmed-play.js";
 
 const canvas = document.querySelector("#board");
@@ -3221,13 +3221,13 @@ async function start() {
     machinePanelToggle.setAttribute("aria-label", "Expand abstract machine");
   }
   const [templateResponse, catalogResponse] = await Promise.all([
-    fetch("./data/templates.json"),
+    fetch("./data/viewer-templates.json"),
     fetch("./data/positions.json"),
     loadPieceImages(),
   ]);
   if (!templateResponse.ok || !catalogResponse.ok)
     throw new Error("Position data is unavailable");
-  templates = (await templateResponse.json()).templates;
+  templates = (await templateResponse.json()).map(expandViewerTemplate);
   catalog = (await catalogResponse.json()).positions;
   builtinTemplates = templates;
   let storageError = null;
@@ -3246,19 +3246,22 @@ async function start() {
 
 const automaticControls={B:document.getElementById("black-plays-automatically"),W:document.getElementById("white-plays-automatically")};
 const blackOpponents=new WeakMap(),whiteOpponents=new WeakMap();
-let approvalsPromise=null,automaticStopKey=null;
+let automaticStopKey=null;
 const programmedPlay=new ProgrammedPlay({
   getGame:()=>game,getPlayback:()=>componentPlayback,getChoice:()=>lineChoice.value,
   getInput:()=>({value:lineInput.value.trim(),squareOffset:inputSquareOffset.value}),
   getPrompt:()=>playbackInputPrompt(componentPlayback,{choice:lineChoice.value,whiteIterationsVisible:!whiteInputControls.hidden}),
   blackFor:async activeGame=>{
-    if(!blackOpponents.has(activeGame.store)){
-      approvalsPromise??=fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved responses.");return r.text();});
-      blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,await approvalsPromise)));
-    }
+    const {ReviewedBlackOpponent, MachineStrategy, approvals} = await loadReviewedStrategy();
+    if(!blackOpponents.has(activeGame.store))
+      blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,approvals)));
     return blackOpponents.get(activeGame.store);
   },
-  whiteFor:activeGame=>{if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store));return whiteOpponents.get(activeGame.store);},
+  whiteFor:async activeGame=>{
+    const {WhiteStrategy} = await import("./white-strategy.js");
+    if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store));
+    return whiteOpponents.get(activeGame.store);
+  },
   onChange:()=>{updatePlaybackUi();scheduleRender();},
 });
 function pauseAutomatic(){programmedPlay.setBoth(false);programmedPlay.invalidate();playbackControls.pause();}

@@ -225,7 +225,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-release-status").textContent=session.releaseComplete?"Endpoint reached: the first non-state White queen has moved. Undo to inspect another Black response; further play is deferred.":
       session.releaseStopped?`${session.setupFailure?"Invalid setup":"Stopped"}: ${release?.reason??"The prescribed White capture is unsafe."} Undo, Reset or select another setup. No win or loss is inferred.`:
       session.stateQueenOrigin?release?`${release.status??"Bounded local result"}: ${release.reason??session.turns[session.cursor-1]?.white?.reason??"Inspect the White response in the history."}`:
-        "State queen probing is active. During a release, the planner checks undefended gate bishops and safe newly freed wall-queen moves before further non-queen captures. Queen captures and captures of Black’s king keep priority.":
+        "State queen probing is active. White immediately gives an eligible wall guardian the recapture when a gate bishop takes a White pawn, including when two original mobile gate bishops guard each other. The state queen can take an undefended gate bishop. Queen captures and captures of Black’s king keep priority.":
       $("sandbox-state-queen").checked?"Choose an empty interior square or a recorded local stop, then restart with the queen there.":"State queen probing is off. White uses the existing local capture policy.";
     $("sandbox-release-line").replaceChildren(...(release?.sequence??[]).map((move,index)=>make("li",`${index<(release.cursor??0)?"Played":"Planned"}: ${moveText(move)}`)));
     const guardianDiagnostic=guardianRejectionDiagnostic(release,moveText);

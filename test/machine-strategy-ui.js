@@ -24,6 +24,7 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
       async analyze(game,placement,options){stats.analyses++;assert.equal(options.overlay,true);await onAnalyze(placement);return {green:new Map([[placement.origin.join(),{summaryOnly:true}]])};}
       async at(){stats.inspections++;return null;}
     },ReviewedBlackOpponent:class {async propose(){stats.proposals++;return onPropose ? onPropose() : result;}}};
+  scope.loadReviewedStrategy=async()=>({MachineStrategy:scope.MachineStrategy,approvals:await (await scope.fetch("./data/reviews/component-redesign-reviews.json")).text()});
   vm.createContext(scope);vm.runInContext(code,scope);
   const ui=scope.setupMachineStrategyUI({getGame:()=>game,getPlayback:()=>({paused:null}),isBusy:()=>busy,
     isPlaying:()=>playing,render(){},pause(){},pieceImages:()=>new Map(),

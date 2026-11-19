@@ -65,3 +65,7 @@
   .deviation-controls button, .deviation-controls select { min-height: 2rem; font-size: .7rem; }
   .deviation-witness { max-height: 7rem; }
 }
+#deviation-jz-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+#deviation-jz-table th, #deviation-jz-table td { padding: .35rem .2rem; text-align: left; vertical-align: top; }
+#deviation-jz-table tr { border-bottom: 1px solid var(--line); }
+#deviation-jz-table th[scope="row"] { font-weight: normal; }

@@ -3,13 +3,68 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {BlackDeviationSession} from "../dist/black-deviation-session.js";
 import {compileWhiteCapturePolicy} from "../dist/white-strategy.js";
-import {chooseWhiteQueenRelease,WHITE_QUEEN_RELEASE_VERSION} from "../dist/white-queen-release.js";
+import {chooseWhiteQueenRelease,legalWhiteReleaseMove,WHITE_QUEEN_RELEASE_VERSION} from "../dist/white-queen-release.js";
 
 const make=(pieces,options={})=>new BlackDeviationSession({
   template:{source:"misc/release_test.txt",width:10,height:10,pieces},queenBudget:0,queenStops:[[3,3]],
   regions:{bounds:{minX:0,minY:0,maxX:9,maxY:9},runs:{interior:[[2,2,4],[3,2,4]],corridors:[],transit:[],uncertain:[]}},...options
 });
 const unresolved={ok:false,reason:"No verified local continuation in this fixture.",release:{status:"inconclusive"}};
+
+test("after a JZ gate-bishop capture White rejoins the authored route at (55,49)",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="state_blocks/jz.txt"),stateQueen=[48,55];
+  const session=new BlackDeviationSession({template,stateQueen,queenBudget:0,queenStops:[stateQueen]});
+  assert.deepEqual(session.pass().turn.white.to,[54,49]);
+  const bishop=session.play([62,55],[56,49]).turn.white;
+  assert.equal(bishop.captured,"bishopsB");
+  const turn=session.play([40,55],[50,45]).turn.white;
+  assert.equal(turn.piece,"queensW");
+  assert.deepEqual(turn.to,[55,49]);
+  const capture=session.pass().turn.white;
+  assert.deepEqual(capture.to,[55,43]);
+  assert.equal(capture.captured,"pawnsB");
+  const freed={from:[53,40],to:[54,41],piece:"queensW"};
+  for(let i=0;i<3&&!legalWhiteReleaseMove(session.board,freed);i++)assert.ok(session.pass().ok);
+  assert.ok(legalWhiteReleaseMove(session.board,freed),"the wall opens by White's seventh actual turn");
+});
+
+test("taking the bishop that obstructs the JZ shortcut opens the direct capture without a return",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="state_blocks/jz.txt"),stateQueen=[48,55];
+  const session=new BlackDeviationSession({template,stateQueen,queenBudget:0,queenStops:[stateQueen]});
+  assert.deepEqual(session.pass().turn.white.to,[54,49]);
+  assert.deepEqual(session.pass().turn.white.to,[55,49]);
+  const bishop=session.play([62,55],[55,48]).turn.white;
+  assert.deepEqual(bishop.to,[55,48]);assert.equal(bishop.captured,"bishopsB");
+  const pawn=session.pass().turn.white;
+  assert.deepEqual(pawn.from,[55,48]);assert.deepEqual(pawn.to,[55,43]);assert.equal(pawn.captured,"pawnsB");
+  assert.deepEqual(session.pass().turn.white.to,[56,44]);
+});
+
+test("Figure 27 opens the wall through x27 while the two pawns below the fork stay put",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="transitions/fifty_move_rule_gate.txt"),stateQueen=[22,26];
+  const session=new BlackDeviationSession({template,stateQueen,queenBudget:0,queenStops:[stateQueen]});
+  const freed={from:[28,26],to:[27,27],piece:"queensW"};
+  assert.equal(legalWhiteReleaseMove(session.board,freed),false);
+  let turns=0;
+  while(turns<5&&!legalWhiteReleaseMove(session.board,freed)){
+    const {ok,turn}=session.pass();
+    assert.ok(ok);
+    if(turns===0){
+      assert.deepEqual(turn.white.to,[23,25]);
+      assert.equal(turn.white.captured,"pawnsB");
+    }
+    assert.equal(session.board.get("23,24"),"pawnsW");
+    assert.equal(session.board.get("23,23"),"pawnsW");
+    turns++;
+  }
+  assert.ok(legalWhiteReleaseMove(session.board,freed),"the original wall queen can move after at most five White turns");
+  const {turn}=session.pass();
+  assert.deepEqual(turn.white.from,freed.from);
+  assert.deepEqual(turn.white.to,freed.to);
+});
 const quiet=(from,to,piece="queensW")=>({ok:true,from,to,piece,captured:null,role:"queen-release",
   reason:"Continue the checked release route.",release:{status:"continuing",sequence:[{from,to,piece,captured:null}]}});
 

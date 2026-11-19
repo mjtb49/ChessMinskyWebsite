@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { createGzip } from "node:zlib";
 
 const ROOT = await realpath(fileURLToPath(new URL("../dist/", import.meta.url)));
 const HOST = "127.0.0.1";
@@ -27,6 +28,14 @@ function isInsideRoot(filename) {
 function reply(response, status, message) {
   response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
   response.end(`${message}\n`);
+}
+
+function acceptsGzip(header = "") {
+  const encodings = new Map(header.toLowerCase().split(",").map(entry => {
+    const [name, quality] = entry.trim().split(/\s*;\s*q=/);
+    return [name, quality === undefined ? 1 : Number(quality)];
+  }));
+  return (encodings.get("gzip") ?? encodings.get("*") ?? 0) > 0;
 }
 
 const server = createServer(async (request, response) => {
@@ -72,13 +81,18 @@ const server = createServer(async (request, response) => {
       reply(response, 404, "Not found");
       return;
     }
+    const type = CONTENT_TYPES.get(path.extname(filename).toLowerCase()) ?? "application/octet-stream";
+    const compressible = /^(text\/|application\/(?:json|x-ndjson)|image\/svg)/.test(type);
+    const gzip = compressible && acceptsGzip(request.headers["accept-encoding"]);
     response.writeHead(200, {
-      "Content-Type": CONTENT_TYPES.get(path.extname(filename).toLowerCase()) ?? "application/octet-stream",
-      "Content-Length": info.size,
+      "Content-Type": type,
+      ...(compressible ? { "Vary": "Accept-Encoding" } : {}),
+      ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": info.size }),
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     });
     if (request.method === "HEAD") response.end();
+    else if (gzip) await pipeline(createReadStream(filename), createGzip(), response);
     else await pipeline(createReadStream(filename), response);
   } catch (error) {
     if (response.headersSent || response.destroyed) {

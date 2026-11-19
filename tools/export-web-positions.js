@@ -9,6 +9,7 @@ import { loadMachine } from "../src/node-machine-data.js";
 import { PipeMode, StateMachineBuilder } from "../src/machine-builder.js";
 import { templateCatalog, addOverview, positionManifest } from "../src/web-position.js";
 import { prepareBrowserBuilder } from "./prepare-browser-builder.js";
+import { packViewerTemplate } from "./pack-viewer-templates.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = path.join(ROOT, "dist", "data");
@@ -164,6 +165,7 @@ async function main() {
   await prepareBrowserBuilder();
   await mkdir(path.join(OUTPUT, "positions"), { recursive: true });
   await writeFile(path.join(OUTPUT, "templates.json"), templateData);
+  await writeFile(path.join(OUTPUT, "viewer-templates.json"), JSON.stringify(templates.data.map(packViewerTemplate)));
   const catalog = [];
   for (const item of CASES) catalog.push(!only || only.has(item.id)
     ? await exportPosition(item, library, templates) : previous.find(({ id }) => id === item.id));

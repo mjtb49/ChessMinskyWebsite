@@ -1,8 +1,64 @@
 # Streamed generation and position loading
 
-The current implementation streams fixed components during export and loads
-position chunks on demand in the browser. It does not construct the whole
-position procedurally from a small layout descriptor.
+Export streams fixed components, and the browser loads the spatial chunks it
+needs to draw and play the selected machine.
+
+## Main viewer download
+
+A November 19 cold visit to the default Small INC machine took **122,764 bytes (0.123 MB)
+with HTTP gzip**, or **488,628 bytes (0.489 MB)** on an uncompressed static
+host. This includes drawing the board and preparing the yellow first-move
+preview. Clicking **Move** played that move and displayed Black’s reply with
+zero additional requests.
+
+The 31 response bodies were checked again after the final gate-bishop
+change. Their uncompressed and gzip sizes were identical. The changed
+strategy modules load on demand.
+
+| Cold load at 1280 × 800 | HTTP requests | Uncompressed bytes | Gzip bytes |
+| --- | ---: | ---: | ---: |
+| Before optimization (`d5f691a`) | 57 | 1,951,273 | 365,424 |
+| Current viewer | 31 | 488,628 | 122,764 |
+
+The main viewer loads a 75,251-byte run-length encoding of all 56 component
+templates. It expands these to the original 66,260 piece records, preserving
+their coordinates and order. The exporter also generates the 1,183,436-byte
+expanded catalog used by the development interfaces. Clipboard serialization
+loads in its worker when requested. The viewer loads deviation strategies when
+play needs them, including White’s terminal-capture search whenever a Black
+king could be present. The green strategy overlay shares Black’s approval
+download with the programmed responder.
+
+After the first move, explicitly turning on the green capture-square overlay
+downloaded an additional 353,851 gzip bytes (4,542,113 uncompressed). Other
+machines, panning into new chunks, and opening debugging tools have their own
+request sets.
+
+### Reproduce the measurement
+
+Serve the checked-in `dist/` with `npm run web`. The preview server negotiates
+gzip for JavaScript, CSS, HTML, JSON and SVG. A static deployment can enable
+the same compression on its host. In a fresh browser profile, disable the
+network cache, load the main page with its default selection and wait for the
+yellow preview. The following DevTools Console expression sums the document
+and its same-origin resources, including dynamically fetched position chunks.
+
+```js
+const loaded = [
+  ...performance.getEntriesByType("navigation"),
+  ...performance.getEntriesByType("resource"),
+].filter(entry => new URL(entry.name).origin === location.origin);
+console.table({
+  requests: loaded.length,
+  encodedBodyBytes: loaded.reduce((sum, entry) => sum + entry.encodedBodySize, 0),
+  decodedBodyBytes: loaded.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+});
+```
+
+The table uses Chrome 157.0.8103.79, a 1280 × 800 browser window and separate
+cold profiles for identity and gzip level 6. It counts HTTP response bodies
+and uses decimal MB. Headers, TLS framing and browser cache metadata are
+outside the measurement. Browser size can change the visible chunks.
 
 ## Export and custom builds
 

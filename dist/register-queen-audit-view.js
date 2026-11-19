@@ -31,6 +31,8 @@ export const registerQueenLimitReason=record=>record?.kind==="author-horizon-saf
 }[record?.kind]??null);
 export function registerQueenCertificateNote(template,record){
   const certificate=record?.analysis?.certificate??template?.criterionCertificate;
+  if(certificate?.kind==="pawn-distance-beyond-horizon")
+    return `Original-position pawn-distance certificate. The ${certificate.eligibleOriginalPawns} eligible Black pawns need at least ${certificate.earliestPossibleBlackTurn} Black turns to reach rank ${certificate.bottomRank}. Every push or capture advances one rank, and an initially blocked pawn must wait for another turn to open its path. Only ${certificate.availableBlackTurns} Black turns are available through half-move ${certificate.halfMoveHorizon}. The component has no forbidden interior, protected non-pawn or mandatory capture exception. This proves the stated criteria through the author’s horizon without enumerating the attack graph.`;
   return certificate?.kind==="empty-failure-domains"?
     "Original-position criterion certificate: this model has no forbidden interior, no protected original Black non-pawn, no eligible originally immobile pawn, and no mandatory capture exception. Those failure domains are empty, so these criteria are discharged without enumerating queen moves. The attack graph was not exhausted; this certificate does not prove an arbitrary assembled-game strategy.":null;
 }

@@ -3,12 +3,47 @@ import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {auditBlackDeviation,localAuditArrangements,horizontalDeviationContexts,compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {finiteMoves} from "../dist/finite-review-board.js";
+import {localBlackMoveGenerator} from "../dist/black-local-moves.js";
 import {packDeviationCheckpoint,unpackDeviationCheckpoint,mergeArrangementAudits} from "../tools/compile-black-deviation-audit.js";
 
 const initial=[{id:"initial",label:"Initial",setup:[]}];
 const fixture=(pieces,width=5,height=5,source="Synthetic chamber")=>({id:0,source,width,height,pieces});
 const small={maxQueens:0,maxPlies:16,maxNodes:100,maxEdges:1000,maxFrontier:1000,maxCases:20};
 const blackMoves=entry=>entry.witness.filter(m=>m.side==="B");
+
+test("sparse Black move enumeration preserves full move order after blockers move or an identity is replaced",()=>{
+  const initial=new Map([["0,2","rooksB"],["2,2","pawnsB"],["4,2","pawnsW"],["2,1","pawnsW"],["4,4","bishopsB"]]);
+  const initialBlack=new Set([...initial].filter(([,piece])=>piece.endsWith("B")).map(([at])=>at));
+  const areaByActor=new Map([["at:0,2","selected"],["at:2,2","selected"],["at:4,4","other"]]);
+  const searchBounds={minX:0,maxX:5,minY:0,maxY:5};
+  const generate=localBlackMoveGenerator({initial,initialBlack,searchBounds,areaByActor,interiorScope:{areaId:"selected"},allowBlackPass:false});
+  const point=at=>at.split(",").map(Number);
+  for(const edits of [[],[["2,1",null]],[["2,2",null],["3,1",{piece:"pawnsB",id:"at:2,2"}]],
+    [["2,2",null],["4,4",{piece:"pawnsB",id:"at:2,2"}]],
+    [["2,2",{piece:"bishopsB",id:"at:4,4"}],["4,4",null]],
+    [["2,2",null],["4,2",{piece:"pawnsB",id:"at:2,2"}]]]){
+    const delta=new Map(edits),actorAt=at=>delta.has(at)?delta.get(at):initial.has(at)?{piece:initial.get(at),id:`at:${at}`}:null;
+    const board={actorAt,get:at=>actorAt(at)?.piece,has:at=>Boolean(actorAt(at))};
+    const expected=[];
+    for(const at of [...initialBlack,...[...delta.keys()].filter(at=>!initialBlack.has(at))]){
+      const actor=actorAt(at);
+      if(!actor?.piece.endsWith("B")||areaByActor.get(actor.id)==="other")continue;
+      for(const target of finiteMoves(point(at),actor.piece,board,searchBounds))
+        expected.push({from:point(at),to:point(target),piece:actor.piece,captured:board.get(target)??null,role:"local-piece"});
+    }
+    assert.deepEqual(generate({delta},board),expected);
+  }
+});
+
+test("returning to a previously safe original edge square fails before White replies",()=>{
+  const template=fixture([[0,0,"bishopsB"]],4,4,"transitions/synthetic.txt");
+  const options={...small,probeLimit:100,stopAfterCounterexample:false};
+  const fast=auditBlackDeviation(template,initial,options);
+  assert.deepEqual(fast,auditBlackDeviation(template,initial,options,[],{trustedConfinementHistory:false}));
+  const returned=fast.probes.find(probe=>probe.witness.length>1&&probe.witness.at(-1)?.to?.join()==="0,0");
+  assert.equal(returned?.kind,"black-piece-reached-component-boundary");
+  assert.equal(returned.status,"failure");
+});
 
 test("standard audit tests legal Black blocker moves and reports mobility before any White recapture",()=>{
   const t=fixture([[2,2,"rooksB"],[1,2,"pawnsB"],[3,2,"pawnsB"],[2,1,"pawnsB"],[2,3,"pawnsB"],[2,0,"pawnsW"],[6,6,"queensW"]],8,8);

@@ -1,4 +1,4 @@
-import {MachineStrategy} from "./machine-strategy.js";
+import {loadReviewedStrategy} from "./reviewed-strategy-loader.js";
 import {componentLabel} from "./component-names.js";
 
 // Optional, read-only background overlay. It never delays a player move, reads
@@ -12,8 +12,8 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
   const dialog=$("strategy-preview"),board=$("strategy-preview-board"),ctx=board.getContext("2d");
   async function initialize(game) {
     if(source!==game) {source=game;engine=null;load=null;overlayLoad=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
-    load??=fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error("Could not load approved reviews.");return r.text();}).then(raw=>{
-      const result=new MachineStrategy(game.store,raw);
+    load??=loadReviewedStrategy().then(({MachineStrategy,approvals})=>{
+      const result=new MachineStrategy(game.store,approvals);
       if(source===game){engine=result;}return result;
     }).catch(error=>{if(source===game)load=null;throw error;});
     return load;

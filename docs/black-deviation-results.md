@@ -2,14 +2,9 @@
 
 Recorded local-piece standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
-Recorded metadata: criteria version 10, White policy 9, interior partition version 3.
+Recorded metadata: criteria version 10, White policy 13, interior partition version 3.
 
-White capture policy 12 gives king capture first priority and forbids other captures on static blockade squares. Outside HALT these include recaptures that can free a trapped piece through successive pawn pushes. The counts below were collected under policy 9. See [validation](validation.md) for current implementation checks.
-
-The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns, 286,534 abstract passes and 0 local failures. It retains 44,488 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.
-
-Criteria metadata updated without rerunning the local searches. Every recorded continuation, move, counter, option, setup and unresolved position inventory is retained unchanged. Collection runtime fingerprints, where originally recorded, remain unchanged.
-Prior full evidence SHA-256: `1d529a1c573bdb7000e13b998ef08648ec3b964d55a1fbbe8d356f73173a6948`. The local searches were not rerun for this metadata update.
+The [current local-only JZ followup](black-deviation-local-followup.md) records 16 larger central-pocket attempts under the same policy and partition: 16 closed variants, 0 still inconclusive, 7,501,946 tested Black turns, 639,506 abstract passes and 0 local failures. It retains 0 pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.
 
 This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.
 
@@ -37,7 +32,7 @@ The declared checks cover original immobility and identities, authored capture/H
 
 Component statuses: bounded-no-counterexample: 38; context-required: 13; inconclusive: 1. Single-piece exclusions are not tested components. Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.
 
-JZ has 16 unresolved projected configurations from 16 original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. These results do not establish arbitrary cross-band interleavings.
+At the ordinary limits the JZ baseline recorded 16 unresolved projected configurations from 16 original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. The larger followup closed every central arrangement. Cross-band interleavings remain outside this search.
 
 Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and their deployments are absent; original trapped construction queens and unassigned local actors keep their obligations. The results do not certify arbitrary interleavings of White wall changes between interiors.
 

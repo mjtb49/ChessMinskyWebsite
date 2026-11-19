@@ -11,6 +11,8 @@ import {auditWhiteQueenRelease} from "../dist/white-queen-release-audit.js";
 import {chooseWhiteQueenReleaseResponse} from "../dist/white-queen-release-response.js";
 import {localWhiteMainLineMove} from "../dist/white-queen-release.js";
 import {BlackDeviationSession} from "../dist/black-deviation-session.js";
+import {createReleaseInteriorTargetChecker,whiteReleaseInteriorTargets} from "../dist/release-interior-targets.js";
+import {checkBlackInteriorPartition} from "../dist/black-interior-partition.js";
 
 const same=(a,b)=>a?.join()===b?.join();
 function fixture(){
@@ -52,6 +54,67 @@ test("an actual crossing fails on White's turn and remains a failure after recap
 test("White opening a wall is rejected before Black can play the new cross-interior target",()=>{
   const f=fixture(),white=boardMove(f.board,[5,4],[5,5]),history=[{...white.move,side:"W"}];
   assert.ok(f.check(white.board,history,true).violations.some(v=>v.kind==="black-piece-can-reach-other-interior"));
+});
+
+test("release planning sees a newly opened rook ray, its current blocker and the original attacker's capture",()=>{
+  const f=fixture(),check=createReleaseInteriorTargetChecker(f.board,f.baseline);
+  const white=boardMove(f.board,[5,4],[5,5]),history=[white.move];
+  const run=(board,moves)=>check(board,moves).map(v=>v.to);
+  assert.deepEqual(run(white.board,history),[[6,4],[7,4],[8,4],[9,4]]);
+  const blocked=boardMove(white.board,[5,6],[7,4]),after=[...history,blocked.move];
+  assert.deepEqual(run(blocked.board,after),[[6,4],[7,4]]);
+  const captured=boardMove(blocked.board,[7,4],[3,4]);
+  assert.deepEqual(run(captured.board,[...after,captured.move]),[]);
+  const direct=whiteReleaseInteriorTargets({template:f.template,regions:f.regions,history},white.board);
+  assert.deepEqual(direct(blocked.board,after),check(blocked.board,after));
+});
+
+test("a joined release worker sees original actors and current blockers beyond its moving-board crop",()=>{
+  const f=fixture(),parts=[{source:f.template.source,offset:[0,0],regions:f.regions}];
+  const white=boardMove(f.board,[5,4],[5,5]),history=[white.move];
+  const additionalOccupancy=[[3,4,"rooksB"],[5,4,"pawnsW"]];
+  const setup={parts,pieces:f.template.pieces,additionalOccupancy};
+  const cropped=new Map(f.board);cropped.delete("3,4");cropped.delete("5,4");
+  const check=whiteReleaseInteriorTargets({template:f.template,interiorSetup:setup},cropped);
+  assert.deepEqual(check(cropped,[]),[]);
+  cropped.set("5,5","pawnsW");
+  assert.deepEqual(check(cropped,history).map(v=>v.to),[[6,4],[7,4],[8,4],[9,4]]);
+});
+
+test("the release destination index agrees with the full original-actor scan after physical move histories",()=>{
+  const bounds={minX:0,maxX:11,minY:0,maxY:9},rows=Array.from({length:10},(_,i)=>i);
+  const regions={bounds,interiorAreas:[{id:"left",gateBishopGroups:[],runs:rows.map(y=>[y,0,5])},
+    {id:"right",gateBishopGroups:[],runs:rows.map(y=>[y,6,11])}]};
+  const template={source:"test/two-interiors",width:12,height:10,pieces:[
+    [1,7,"rooksB"],[4,7,"pawnsB"],[5,5,"pawnsB"],[8,7,"bishopsB"],[9,4,"knightsB"],[10,2,"kingsB"],
+    [3,5,"pawnsW"],[6,4,"pawnsW"],[1,3,"rooksW"],[4,2,"queensW"],[11,5,"bishopsW"]]};
+  const initial=new Map(template.pieces.map(([x,y,piece])=>[[x,y].join(),piece]));
+  const {boundary,interiors}=compileBlackComponentConfinement(template,{board:initial,regions});
+  const check=createReleaseInteriorTargetChecker(initial,{boundary,interiors});
+  const destinations=violations=>violations.filter(v=>v.kind==="black-piece-can-reach-other-interior")
+    .map(v=>JSON.stringify([v.actorId,v.from,v.to,v.fromArea,v.toArea])).sort();
+  let seed=175,checked=0;
+  for(let trial=0;trial<12;trial++){
+    const history=[];let board=initial;
+    for(let ply=0;ply<24;ply++){
+      const reference=checkBlackInteriorPartition(board,{boundary,baseline:interiors,history});
+      assert.deepEqual(destinations(check(board,history)),destinations(reference.violations));checked++;
+      const side=ply%2?"B":"W",moves=[];
+      for(const [square,piece] of board){
+        if(!piece.endsWith(side))continue;
+        const from=square.split(",").map(Number);
+        for(const target of finiteMoves(from,piece,board,bounds)){
+          const to=target.split(",").map(Number);
+          if(board.get(target)==="kingsB")continue;
+          if(side==="W"||interiors.areaAt(from)===interiors.areaAt(to))moves.push([from,to]);
+        }
+      }
+      if(!moves.length){history.push({side,pass:true});continue;}
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const next=boardMove(board,...moves[seed%moves.length]);board=next.board;history.push({...next.move,side});
+    }
+  }
+  assert.equal(checked,288);
 });
 
 test("standard audit, release audit and sandbox allow the immediate correct recapture",()=>{

@@ -1,6 +1,6 @@
 import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
-import {pieceMobilityOffsets as offsets,allowedInvariantActorMove} from "./release-invariants.js";
+import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "./release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
@@ -24,8 +24,11 @@ function equalPosition(a,b){
 }
 const cancelled=()=>({ok:false,cancelled:true,reason:"Position changed."});
 function failed(violation,extra={}){
+  if(violation.kind==="unsafe-guardian-capture-reply")return {ok:false,status:"unsafe-guardian-capture",
+    guardianCaptureRejected:true,invariantFailure:false,reason:violation.reason,
+    analysis:{stage:"guardian-reply-safety",blackReply:violation.blackReply,violations:violation.violations,diagnosticMovesPlayed:false,...extra}};
   return {ok:false,invariantFailure:true,status:"release-invariant-violation",reason:violation.reason??(violation.kind==="defended-gate-bishop-capture"
-    ?"White must not capture a defended gate bishop. The proposed capture is rejected."
+    ?"A Black defender prevents this White capture of the gate bishop."
     :violation.kind==="unsafe-exposed-queen-capture"?"White must not capture a register queen on an unsafe exposed square. The proposed capture is rejected."
     :violation.kind==="unsafe-register-queen-capture-reply"?"The proposed queen capture enables a Black pawn move that frees a protected original Black piece. White must leave this queen uncaptured."
     :violation.kind==="exposed-defense-context-too-large"?"The exposed-target safety context exceeds the finite inspection limit; this capture is not authorized."
@@ -72,6 +75,11 @@ export class WhiteWorldInvariants {
     this.gates.set(signature,gate);if(this.gates.size>512)this.gates.delete(this.gates.keys().next().value);
     return gate;
   }
+  async mobileGateBishop(at,history){
+    const origin=originalOrigin(at,"bishopsB",history);
+    return Boolean(origin&&await this.gateBishop(origin,[])
+      &&await this.initial.pieceAt(...origin)==="bishopsB"&&!await this.initiallyImmobile(origin,"bishopsB"));
+  }
   async staticCaptureRestriction(to){
     const square=key(to);
     if(this.staticTargets.has(square))return this.staticTargets.get(square);
@@ -100,16 +108,21 @@ export class WhiteWorldInvariants {
     if(this.staticTargets.size>512)this.staticTargets.delete(this.staticTargets.keys().next().value);
     return restriction;
   }
-  async captureViolation(game,move,history){
+  async captureViolation(game,move,history,{candidate=true}={}){
     if(!move.piece?.endsWith("W")||!move.captured?.endsWith("B")||move.captured==="kingsB")return null;
     const restriction=await this.staticCaptureRestriction(move.to);
     if(restriction)return {kind:"static-capture-restriction",from:move.from,to:move.to,piece:move.piece,
       restriction,reason:staticCaptureRestrictionReason(restriction)};
     const stateQueenOrigin=this.store.manifest.markers?.whiteQueenStart;
-    if(stateQueenOrigin&&move.piece==="queensW"&&move.captured==="pawnsB"&&same(originalOrigin(move.from,"queensW",history),stateQueenOrigin)){
-      for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.gateBishop(defender.from,history))
+    const stateQueen=move.piece==="queensW"&&stateQueenOrigin&&same(originalOrigin(move.from,"queensW",history),stateQueenOrigin);
+    const last=history.at(-1);
+    if(candidate&&!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to)){
+      const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
+    }
+    if(stateQueen&&move.captured==="pawnsB"){
+      for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history))
         return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,
-          reason:"The state queen cannot capture a Black pawn defended by a local gate bishop."};
+          reason:"The state queen cannot capture a Black pawn defended by an original mobile gate bishop."};
     }
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
       const contexts=await this.queenTargetDefenses(game,move.to,{history});
@@ -123,8 +136,22 @@ export class WhiteWorldInvariants {
       const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
     }
     if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
-    if(await this.captureException(move))return null;
-    const defenders=await whitePieceAttackersAfter(game,move);
+    const entranceException=Boolean(await this.captureException(move));
+    if(entranceException&&!stateQueen)return null;
+    const attackers=await whitePieceAttackersAfter(game,move);
+    let defenders=attackers;
+    if(!stateQueen||entranceException){
+      const mobileTarget=attackers.some(actor=>actor.piece==="bishopsB")&&await this.mobileGateBishop(move.to,history);
+      defenders=[];
+      let waivedPartner=false;
+      for(const attacker of attackers){
+        // The actual post-capture ray counts only when White's departure
+        // did not uncover it. Both bishops need original mobile identities.
+        const partner=mobileTarget&&attacker.piece==="bishopsB"&&gateBishopsGuardedBeforeCapture(move,attacker)&&await this.mobileGateBishop(attacker.from,history);
+        if(entranceException?partner:!partner||waivedPartner)defenders.push(attacker);
+        if(partner)waivedPartner=true;
+      }
+    }
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
   }
   async remainingRegisterQueens(game,history=game.history){
@@ -274,7 +301,7 @@ export class WhiteWorldInvariants {
       const movedActor=await this.actorMoveViolation(played,prior);
       if(!isCurrent())return cancelled();
       if(movedActor){state.refs.push(played);return state.failure=failed(movedActor,{recordedPly:index+1});}
-      const forbidden=await this.captureViolation(state.probe,played,prior);
+      const forbidden=await this.captureViolation(state.probe,played,prior,{candidate:false});
       if(!isCurrent())return cancelled();
       if(forbidden){state.refs.push(played);return state.failure=failed(forbidden,{recordedPly:index+1});}
       if(played.from&&played.to)state.probe.applySparseMove(played.from,played.to,played.piece,played.captured??null);
@@ -325,8 +352,9 @@ export class WhiteWorldInvariants {
       probe.applySparseMove(reply.from,reply.to,"pawnsB",captured);
       const violation=await this.changedPositionViolation(probe,[reply.from,reply.to],[...afterHistory,actual],isCurrent);
       if(!isCurrent())return null;
-      if(violation)return {kind:"unsafe-register-queen-capture-reply",from:[...move.from],to:[...move.to],piece:move.piece,
-        blackReply:actual,violations:[violation],diagnosticMovesPlayed:false};
+      if(violation)return {kind:move.captured==="queensB"?"unsafe-register-queen-capture-reply":"unsafe-guardian-capture-reply",
+        ...(move.captured!=="queensB"?{reason:"This guardian recapture enables a Black pawn reply that frees a protected original piece."}:{}),
+        from:[...move.from],to:[...move.to],piece:move.piece,blackReply:actual,violations:[violation],diagnosticMovesPlayed:false};
     }
     return null;
   }

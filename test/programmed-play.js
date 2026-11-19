@@ -22,6 +22,23 @@ function fixture() {
   return {game,playback,controller,set unsupported(v){unsupported=v;},get proposals(){return proposals;},get executions(){return executions;}};
 }
 
+test("kingless main-line playback defers the responder and an edited king restores terminal priority", async () => {
+  const {game, controller} = fixture();
+  game.store.manifest = {kings: {black: []}};
+  game.dynamic = new Map();
+  let loads = 0;
+  controller.whiteFor = () => {
+    loads++;
+    return {proposeKingCapture: () => ({ok: true, terminalKingCapture: true})};
+  };
+  assert.equal((await controller.refresh()).kind, "mainline");
+  assert.equal(loads, 0);
+  game.dynamic.set("1,2", "kingsB");
+  game.positionVersion++;
+  assert.equal((await controller.refresh()).terminalKingCapture, true);
+  assert.equal(loads, 1);
+});
+
 test("preview, single step and manual exact reply share one cached decision and certificate",async()=>{
   const f=fixture(),c=f.controller;
   const mainline=await c.refresh();assert.equal(mainline.kind,"mainline");

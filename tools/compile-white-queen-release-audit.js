@@ -73,6 +73,59 @@ export function releaseAuditPhaseCache(directory,runtimeFingerprint,{onReuse=()=
   };
 }
 
+function validateRuntimeIdentity(runtime) {
+  if(!runtime || typeof runtime.fingerprint!=="string" || !/^[0-9a-f]{64}$/.test(runtime.fingerprint) ||
+    typeof runtime.node!=="string" || !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(runtime.node))
+    throw new Error("Release collectionRuntime must contain a SHA-256 fingerprint and a Node version.");
+}
+
+function validateCollectionRuntime(report) {
+  const runtime=report.collectionRuntime;
+  validateRuntimeIdentity(runtime);
+  const keys=Object.keys(runtime).sort().join(",");
+  if(keys==="fingerprint,node")return;
+  if(keys!=="additionalRuntimes,fingerprint,node" || !Array.isArray(runtime.additionalRuntimes) || !runtime.additionalRuntimes.length)
+    throw new Error("Invalid release collectionRuntime provenance.");
+  const claimed=new Set(),versions=new Map([[runtime.fingerprint,runtime.node]]);
+  for(const group of runtime.additionalRuntimes){
+    validateRuntimeIdentity(group);
+    const row=report.templates.find(t=>t.source===group.source);
+    if(Object.keys(group).sort().join(",")!=="fingerprint,node,projectionIds,source" || !Array.isArray(row?.arrangements) ||
+        group.fingerprint===runtime.fingerprint || (versions.has(group.fingerprint)&&versions.get(group.fingerprint)!==group.node) ||
+        !Array.isArray(group.projectionIds) || !group.projectionIds.length)
+      throw new Error("Invalid release collectionRuntime projection group.");
+    versions.set(group.fingerprint,group.node);
+    const ids=new Set(row.arrangements.map(p=>p.id));
+    for(const id of group.projectionIds){
+      const key=JSON.stringify([group.source,id]);
+      if(!ids.has(id) || claimed.has(key))throw new Error("Release collectionRuntime names an unknown or duplicate projection.");
+      claimed.add(key);
+    }
+  }
+}
+
+export function verifyReleaseAuditPublication(saved,recomputed) {
+  const recorded=decodeAuditReport(saved),original=recorded.collectionRuntime,current=recomputed.collectionRuntime;
+  validateCollectionRuntime(recomputed);
+  if(current.additionalRuntimes)throw new Error("Fresh release verification requires a single recomputation runtime.");
+  if(recorded.releaseAuditVersion>=8 || original!==undefined)validateCollectionRuntime(recorded);
+  const collections=original?[original,...(original.additionalRuntimes??[])]:[];
+  if(collections.some(r=>r.fingerprint===current.fingerprint && r.node!==current.node))
+    throw new Error("A release runtime fingerprint includes its Node version.");
+  // Recreate the original evidence byte stream using its original attribution.
+  // The options, every counter and every sampled or omitted witness must match.
+  const comparison=original?{...recomputed,collectionRuntime:original}:recomputed;
+  return {matches:auditPublicationMatches(recorded,comparison),recordedRuntime:original??null,verifiedRuntime:current};
+}
+
+export function releaseExampleIds(report) {
+  // Keep an inspectable JZ witness in which the potential move reaches an empty square.
+  const jz=report.templates.find(row=>row.source==="state_blocks/jz.txt");
+  const example=jz?.cases.find(c=>c.kind==="non-state-queen-liberated" && c.liberation?.captured===null &&
+    c.arrangementId?.endsWith("/interior-5") && c.witness?.at(-1)?.from);
+  return example?[example.id]:[];
+}
+
 export async function compileWhiteQueenReleaseAuditFile({check=false,source=null,checkpoint=null,phaseCheckpoints=null,workers=1,...options}={}) {
   const output=new URL("../dist/data/white-queen-release-audit.json",import.meta.url);
   // A normal refresh preserves explicitly recorded phase budgets as well as a
@@ -81,17 +134,29 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const runtimeFingerprint=await releaseAuditRuntimeFingerprint();
   const completedRows=[];
-  const raw=await collectReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,phaseCheckpoints,runtimeFingerprint,onProgress:row=>{
-    completedRows.push(row);
-    if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:false,options,templates:completedRows})+"\n");
+  if(check && phaseCheckpoints)console.log("Release verification freshly collects every phase. The checkpoint directory is unused.");
+  const raw=await collectReleaseAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,phaseCheckpoints:check?null:phaseCheckpoints,runtimeFingerprint,onProgress:row=>{
+    if(checkpoint){
+      completedRows.push(row);
+      writeFileSync(checkpoint,JSON.stringify({complete:false,options,templates:completedRows})+"\n");
+    }
     console.log(`${row.source}: ${row.status}; ${row.coverage.arrangements} phases, ${row.coverage.blackMoves} Black replies, ${row.coverage.endpoints} endpoints, ${row.coverage.tailClosed} completed finishing checks`);
   },onPhaseProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`)});
   if(runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
-  const report=packWhiteQueenReleaseAudit(raw);
-  const json=JSON.stringify(report)+"\n";
+  const report={
+    ...packWhiteQueenReleaseAudit(raw),
+    collectionRuntime:{fingerprint:runtimeFingerprint,node:process.versions.node},
+  };
   if(source)console.log(JSON.stringify(report.summary));
-  else if(check){if(!auditPublicationMatches(JSON.parse(await readFile(output,"utf8")),report))throw new Error("White queen release evidence is stale; run npm run audit:release.");}
-  else {const published=await publishAuditReport({report,output:fileURLToPath(output),archiveDirectory:"audit-results",rawText:json});
+  else if(check){
+    const {matches,recordedRuntime,verifiedRuntime}=verifyReleaseAuditPublication(JSON.parse(await readFile(output,"utf8")),report);
+    if(recordedRuntime)console.log(`Recorded collection runtime ${recordedRuntime.fingerprint} (Node ${recordedRuntime.node}).`);
+    for(const group of recordedRuntime?.additionalRuntimes??[])console.log(`Recorded runtime ${group.fingerprint} (Node ${group.node}) collected ${group.projectionIds.length} projections of ${group.source}.`);
+    console.log(`Recomputed using runtime ${verifiedRuntime.fingerprint} (Node ${verifiedRuntime.node}).`);
+    if(!matches)throw new Error("Recomputed White queen release evidence differs from the publication.");
+    console.log("The full release evidence digest matches.");
+  }
+  else {const published=await publishAuditReport({report,output:fileURLToPath(output),archiveDirectory:"audit-results",extraCaseIds:releaseExampleIds(report)});
     console.log(`Full evidence: ${published.archivePath}; compact publication: ${published.bytes} bytes.`);}
   if(checkpoint)writeFileSync(checkpoint,JSON.stringify({complete:true,report})+"\n");
   console.log(JSON.stringify(report.summary));return report;

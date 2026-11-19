@@ -2,13 +2,13 @@
 // The capture policy below remains independent of the bounded release planner;
 // neither its tests nor a candidate release line prove White's eventual win.
 import {classifyBlackPawnObligation,gateGuardPawnRules,gateGuardObligations} from "./black-deviation-obligations.js";
-import {blackDefendersAfterWhiteCapture} from "./release-invariants.js";
+import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopStarts} from "./release-invariants.js";
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 12;
+export const WHITE_CAPTURE_POLICY_VERSION = 13;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
 const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
@@ -100,15 +100,18 @@ export function compileWhiteCapturePolicy(template) {
     })
     .sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)
       || a.origin[1]-b.origin[1] || a.origin[0]-b.origin[0]);
-  const gateSquares=new Set((template.gateBishopGroups??authoredGateBishopGroups(source)).flat().map(key));
+  const groups=template.gateBishopGroups??authoredGateBishopGroups(source);
+  const exposureTemplate=template.exposureTemplate??template;
+  const asBoard=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+  const setup=groups.length?asBoard(geometry.pieces):null;
   const policy={schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:whiteGeometryFingerprint(geometry),
     source,bounds,actors,kingOrigins:geometry.pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2)),
-    gateBishopOrigins:geometry.pieces.filter(([x,y,piece])=>piece==="bishopsB"&&gateSquares.has(key([x,y]))).map(p=>p.slice(0,2)),
+    ...(setup?gateBishopStarts(exposureTemplate===template?setup:asBoard(exposureTemplate.pieces),setup,groups)
+      :{gateBishopOrigins:[],mobileGateBishopOrigins:[]}),
     captureExceptions:authoredWhiteCaptureExceptions(source),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
     rules:"identity-tracked-guardians-with-static-blockade-squares",coverage:{maxVacatedWhiteBlockers:null,
       displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
-  const exposureTemplate=template.exposureTemplate??template;
   // Policies cross worker/structured-clone boundaries and are copied when the
   // sandbox changes its state-queen setup. Keep the original geometry as data;
   // a WeakMap alone would silently lose exposed priority after either operation.
@@ -294,7 +297,7 @@ function kingCaptureResult(from,to,piece,{history=[],stateQueenOrigins=[]}={}) {
 // Terminal captures depend only on physical move legality. Guardian identity,
 // exposure, construction safety and release endpoints cannot restrict a win.
 export function chooseWhiteKingCapture(board,options={}) {
-  if(!board?.get)return null;
+  if(!board?.get || board.blackKingAbsent === true)return null;
   const kings=[],actors=[];
   if(options.kingSquares&&options.bounds) {
     const nearby=new Map(),add=from=>{const piece=board.get(key(from));if(white(piece))nearby.set(key(from),{from,piece});};
@@ -395,14 +398,21 @@ export function whiteCaptureViolation(board,move,policy,options={}){
   const restriction=policy.staticCaptureSquares[key(move.to)];
   if(restriction)return {kind:"static-capture-restriction",to:move.to,from:move.from,piece:move.piece,captured,
     restriction,reason:staticCaptureRestrictionReason(restriction)};
-  if(captured==="pawnsB"&&move.piece==="queensW"&&policy.gateBishopOrigins?.length){
+  if(policy.gateBishopOrigins?.length&&(captured==="bishopsB"||captured==="pawnsB"&&move.piece==="queensW")){
     const history=options.history??[];
     const origin=options.stateQueenOrigin??options.continuation?.stateQueenOrigin;
     const stateOrigins=origin?[origin]:policy.stateQueenOrigins??[];
-    const state=options.stateQueen!==undefined?same(options.stateQueen,move.from):
-      stateOrigins.some(origin=>same(originalActorAt(origin,"queensW",history),move.from));
-    if(state){
-      const gates=new Set(policy.gateBishopOrigins.map(origin=>originalActorAt(origin,"bishopsB",history)).filter(Boolean).map(key));
+    const state=move.piece==="queensW"&&(options.stateQueen!==undefined?same(options.stateQueen,move.from):
+      stateOrigins.some(origin=>same(originalActorAt(origin,"queensW",history),move.from)));
+    const currentGates=origins=>new Set(origins.map(origin=>originalActorAt(origin,"bishopsB",history)).filter(Boolean).map(key));
+    if(captured==="bishopsB"&&currentGates(policy.gateBishopOrigins).has(key(move.to))){
+      const mobile=currentGates(policy.mobileGateBishopOrigins??[]);
+      const defenders=gateBishopCaptureDefenders(board,move,state,at=>mobile.has(key(at)),isAuthoredWhiteCapture({...move,captured},policy.captureExceptions));
+      if(defenders.length)return {kind:"defended-gate-bishop-capture",from:move.from,to:move.to,piece:move.piece,captured,defenders,
+        reason:"A Black defender still prevents this White capture of the gate bishop."};
+    }
+    if(captured==="pawnsB"&&state){
+      const gates=currentGates(policy.mobileGateBishopOrigins??[]);
       const defender=blackDefendersAfterWhiteCapture(board,move).find(d=>d.piece==="bishopsB"&&gates.has(key(d.from)));
       if(defender)return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,captured,defender,
         reason:"The state queen cannot capture a Black pawn defended by a local gate bishop."};
@@ -419,7 +429,7 @@ export function rejectedWhiteCapture(violation,move){
 
 // Offline callers must supply the full local move history when the fixture
 // has changed. An empty history denotes an untouched set of original actors.
-export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null,remainingQueenBudget=null}={}) {
+export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOrigins=[],kingSquares=null,remainingQueenBudget=null,baseline=null,actorLocations=null}={}) {
   const terminalOptions={history,stateQueenOrigins:policy?.stateQueenOrigins??[]};
   const knownKings=kingSquares??(policy?.kingOrigins??[]).map(origin=>originalActorAt(origin,"kingsB",history));
   const indexedTerminal=knownKings.length&&policy?.bounds?chooseWhiteKingCapture(board,{...terminalOptions,kingSquares:knownKings,bounds:policy.bounds}):null;
@@ -429,7 +439,10 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
   if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
   const exposureTemplate=exposureTemplates.get(policy)??policy.exposureGeometry,defenses=new Map();
   const targetDefense=to=>{const at=key(to);if(!defenses.has(at))defenses.set(at,registerQueenTargetDefense(board,to,policy,{history,remainingQueenBudget}));return defenses.get(at);};
-  const hasQueenIdentity=lastMove?.piece==="queensB"||history.some(move=>move.piece==="queensB")||exposureTemplate?.pieces.some(([, ,piece])=>piece==="queensB");
+  // A local board with a certified absence can skip both the original
+  // geometry and the move-history scan. Other callers retain the full check.
+  const hasQueenIdentity=board.blackQueenAbsent!==true&&(lastMove?.piece==="queensB"||
+    history.some(move=>move.piece==="queensB")||exposureTemplate?.pieces.some(([, ,piece])=>piece==="queensB"));
   const queens=(hasQueenIdentity?[...board]:[]).filter(([,piece])=>piece==="queensB").map(([at])=>at.split(",").map(Number))
     .sort((a,b)=>Number(same(b,lastMove?.to))-Number(same(a,lastMove?.to))||a[1]-b[1]||a[0]-b[0]);
   for(const target of queens) {
@@ -453,7 +466,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
   }
   if(!abstractPass&&allowedTargets.has(lastMove.piece) && board.get(key(lastMove.to))===lastMove.piece && !targets.some(p=>same(p,lastMove.to)))targets.push(lastMove.to);
   const excluded=new Set(excludedOrigins.map(key));
-  let state,gateBishops;
+  let state,bishopSafety;
   let haltContinuation=null;
   // After Qxm17, HALT has a quiet approach before the final king capture.
   for(const origin of policy.stateQueenOrigins??[]) {
@@ -476,20 +489,20 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
     }
     if(!mandatoryKeys.has(key(to))&&haltContinuation&&!haltThreatKeys.has(key(to)))return haltContinuation;
     state??=guardianState(policy,history);
-    if(board.get(key(to))==="bishopsB")gateBishops??=new Set((policy.gateBishopOrigins??[]).map(origin=>originalActorAt(origin,"bishopsB",history)).filter(Boolean).map(key));
     for(const actorIndex of whiteCaptureCandidates(policy,to,{board,state})) {
       const actor=policy.actors[actorIndex];if(!actor || excluded.has(key(actor.origin)))continue;
       const from=state.position(actorIndex);
       if(!from || board.get(key(from))!==actor.piece || !legalCapture(board,from,to,actor.piece))continue;
       if(board.get(key(to))==="queensB"&&targetDefense(to)?.captureChecks?.some(check=>same(check.capture.from,from)&&!check.ok))continue;
       if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&!protectsHaltApproach(board,haltContinuation,{from,to,piece:actor.piece}))continue;
-      // A gate bishop may be taken only after every Black defender is gone.
-      // Evaluate the resulting occupancy: moving this guardian can uncover a
-      // defender that could not capture the bishop's friendly occupied square.
-      if(board.get(key(to))==="bishopsB"&&gateBishops.has(key(to))
-        &&!isAuthoredWhiteCapture({from,to,piece:actor.piece,captured:"bishopsB"},policy.captureExceptions)
-        &&blackDefendersAfterWhiteCapture(board,{from,to,piece:actor.piece}).length)continue;
+      // Ordinary guardians may recapture mutually defending original mobile
+      // gate bishops. Every independent or newly discovered defender still counts.
+      if(board.get(key(to))==="bishopsB"&&whiteCaptureViolation(board,{from,to,piece:actor.piece},policy,{history}))continue;
       const exception=policy.captureExceptions?.find(rule=>isAuthoredWhiteCapture({to,piece:actor.piece,captured:board.get(key(to))},[rule]));
+      if(lastMove.piece==="bishopsB"&&lastMove.captured==="pawnsW"&&same(lastMove.to,to)&&exposureTemplate){
+        bishopSafety??=createDefenderSafetyContext(exposureTemplate,{board,history,baseline,actorLocations});
+        if(!defenderCaptureSafety(board,{from,to,piece:actor.piece},{context:bishopSafety}).ok)continue;
+      }
       return {ok:true,from:[...from],to:[...to],piece:actor.piece,captured:board.get(key(to)),
         ...(exception?{authoredCaptureException:exception.id}:{}),
         actorOrigin:[...actor.origin],actorIndex,reason:"Capture Black's moved piece with its prescribed local White guardian."};

@@ -106,14 +106,68 @@ first non-state queen has already moved.
 | Critical Pipe-L (`misc/pipe_l_leak.txt`) | `(11,21)` → `(23,21)` → `(23,28)` → `(22,28)`. |
 | JZ, side JA | Critical pawn `(26,51)` → side-file turn `(26,61)` → blockade `(27,61)`. |
 | JZ, side JB | Critical pawn `(76,51)` → side-file turn `(76,61)` → blockade `(75,61)`. |
-| BLACK Input | Pawn `(35,80)` → quiet sidestep `(37,80)` → blockade `(36,80)`. If the input queen remains on `(35,48)`, capture it first and follow the same route. |
+| JZ, central dual gate (Figure 14, author correction) | Take the original critical pawn on `(54,49)` (ab11), then go to `(55,49)`. Take the pawn on `(55,43)` directly down that file when possible. Otherwise approach it via `(58,46)`. Move aside to `(56,44)`, then advance the pawn from `(55,42)` to open the queen wall below. The route can pause for a permitted capture of an undefended gate bishop. Resume at the next available step on the actual board. |
+| BLACK Input | Take the pawn on `(35,80)` (ag44), take the pawn on `(37,80)` (ai44), then move aside to `(36,80)` (ah44). If the input queen remains on `(35,48)`, capture it first and follow the same route. |
+| Transition entrance, both directions (Figure 22) | At **1** `(22,11)`, take `(23,10)` (s12) and `(25,10)` (u12). After the bishop has moved to `(20,13)`, **2** `(22,25)` and **2′** `(22,35)` both threaten `(12,25)` (h27). Only the WHITE repeat corridor has **2**, **3** and **4**. Its **3** `(39,25)` threatens `(39,24)` (ai26) and **4** `(39,42)` threatens `(38,41)` (ah43). |
+| Transition exit (Figure 23) | The left arrival on `(13,14)` threatens `(13,13)` (j14). The right arrival on `(31,14)` threatens `(31,13)` (ab14). From the shared second stop `(22,14)`, the first bishop to answer determines the threatened blocker, `(19,11)` (p12) or `(25,11)` (v12). Horizontal WHITE arrivals on `(12,14)` and `(14,14)` also threaten j14. |
+| Fifty-move gate (Figure 27) | At **2** `(22,26)` the state queen threatens both `(17,21)` (r23) and `(23,25)` (x27). The two bishop defenses are independent. |
 | Right diagonal turn and merger (`transitions/diagonal_turn_r.txt`, `transitions/diagonal_merger_r.txt`) | When the existing candidate offers the quiet state-queen sidestep `(24,10)` → `(22,12)`, prefer `(26,12)` if that move and the complete remaining White suffix pass every existing release and clearance-defense check. Otherwise keep the existing response. |
 
-For JZ, an absent critical pawn makes the first move quiet. A state queen
+On the JZ side routes (JA and JB), an absent critical pawn makes the first move quiet. A state queen
 already on one of the route squares uses its remaining suffix. Other occupants
 or unsafe moves block the candidate. The test inventory includes both critical
 pawns present or both absent; these are the two tested conditions and are
 conditional setups, not claims that every setup is reachable.
+
+In central JZ, a gate bishop can enter the file after White reaches `(55,49)`.
+For example, Black can play `(62,55)` to `(55,48)`. Once the state queen
+captures the undefended bishop on `(55,48)`, she can take `(55,43)` directly
+from there if the remaining clearance is safe. The capture itself has cleared
+the shortcut. A blocker that remains on the file can still require `(58,46)`.
+
+In the shared pocket the Black gate bishop on `(56,51)` can guard the bishop
+that has just taken the White pawn on `(59,48)`. The two Black bishops
+already guard each other. White immediately plays `B(60,47)×(59,48)`.
+That square has no static capture restriction. The wall bishop leaves the
+Black pawn on `(59,49)` blocked and opens the original White queens on
+`(60,46)` and `(61,46)`. The state queen cannot make this recapture while
+the gate bishops guard each other.
+
+In BLACK Input the tracked state queen can resume the route on ag44 or ai44,
+including a sandbox position without a saved continuation. The chooser checks
+the two original pawn squares, their present occupants, the vacancy on ah44
+and the remaining physical continuation. The replay starts at the supplied
+position. It adds no earlier capture to the history.
+
+At the WHITE repeat gate's **4**, the responder can take the unguarded pawn on
+ah43 as a single checked move. If the bishop returns late from gamma to delta
+and Black then spends its tempi elsewhere, the state queen takes the pawn chain from
+`(37,40)` to `(30,33)` and the pawn on `(39,24)`. The saved sidestep to
+`(38,24)` drops the guard of `(30,33)`. The bishop on `(39,40)` could reach
+that square via `(38,41)` and threaten the entrances on `(39,42)` and `(25,38)`
+without a safe recapture. The live responder stops here with all 153 originally
+blockaded queens in the four-part corridor still blocked.
+
+With the entrance, both connectors and the exit supplied, White has another
+continuation when the bishop stays on gamma or the same original gate bishop
+plays `(31,32) → (38,39)` after the ah43 capture. A Black pawn on `(37,40)`
+defends the bishop on `(38,39)` and no White piece can capture it there.
+White instead plays Q`(36,41)`, Qx`(27,32)`, Q`(36,41)` if Black permits. The last
+square guards both captured pawns' squares. The pawn on `(27,31)` advances
+to `(27,32)` and the rook on `(27,30)` follows to `(27,31)`, opening
+`(27,30)` to the original queen on `(27,29)`.
+
+Before leaving ah43's guard, the responder checks each legal Black reply in
+the supplied corridor, including a tempo elsewhere, and White's physical
+return. A prescribed guardian capture can liberate another queen immediately
+or delay the return. The check follows up to two such delays and examines at
+most 256 Black replies. Unsupported interference or incomplete geometry leaves
+this continuation open. The initial ah43 capture alone has an empty endpoint.
+Two actual interruptions cover both outcomes in the translated viewer and the
+sandbox. A bishop offering itself on `(13,24)` is taken by the pawn on
+`(12,23)`, freeing the queen on `(11,22)`. A bishop capture on `(147,43)` in
+the distant exit receives its prescribed recapture, then the state queen can
+return to `(36,41)` and the pawn and rook can open the original queen wall.
 
 The generic critical-gate route is matched from actual occupancy. For a target
 Black pawn `T=(x,y)` and reflection sign `s=+1` or `-1`, require White pawns at
@@ -126,7 +180,9 @@ The candidate prefix is:
 4. White pawn `T+(2s,-3)` advances to `T+(2s,-2)`.
 
 The planner then searches for a checked clearance ending at an original
-non-state queen move. See [release candidate ranking](white-guardian-roles.md#release-candidates)
+non-state queen's available move. In a release audit the physical ply that
+creates the first legal destination already settles the branch. The saved
+destination is separate from the played plies. See [release candidate ranking](white-guardian-roles.md#release-candidates)
 and [white-queen-release.js](../dist/white-queen-release.js) for its bounded search.
 The retained [extended pipe-crossing archive](black-deviations.md#extended-pipe-crossing-runs)
 is separate evidence; these route descriptions do not authorize rerunning it.

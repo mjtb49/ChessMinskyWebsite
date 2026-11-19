@@ -7,9 +7,245 @@ identifiers are in [standard results](black-deviation-results.md),
 [release results](white-queen-release-results.md), and
 [register results](register-queen-audit.md).
 
+## November 19 manuscript checks
+
+The author specifies the central JZ route after `Q×(54,49)` as
+`(55,49) → (58,46) → (55,43) → (56,44)`, with the immediate
+`(55,49) → (55,43)` shortcut when available. A conditional obstruction on
+the file verifies the full route. Reopening a saved long route on a clear file
+selects the shortcut. In the original setup White pushes `(55,42) → (55,43)`,
+then plays `B(54,41) → (55,42)`. That sixth White turn unblocks the queen
+on `(53,40)`. The pawn push alone still leaves a full row of White pieces
+on rank 41.
+
+All 69 legal physical local Black replies and the abstract pass immediately
+after the critical capture permit the move to `(55,49)`. Three also offer
+a safe gate-bishop capture. After a Black pass and the move to `(55,49)`,
+69 of the 70 next local choices permit the direct file capture. The other
+choice puts a capturable gate bishop on `(55,48)`. In the line
+`…B(62,55) → (56,49)`, White takes that bishop. If the other bishop then
+goes to `(50,45)`, White rejoins on `(55,49)` and the wall opens on White's
+seventh turn against subsequent passes.
+
+After those same two physical Black bishop moves, both JZ setups (both
+critical pawns present or both absent) were searched independently. Each
+exhausted all 3,832 subsequent Black turns and stopped by actual ply 17.
+Under release audit 9 each reached 2,371 newly mobile queens and 166
+actual first non-state queen moves, for 2,537 successful endpoints.
+There were zero unsupported
+responses, failures or pending positions. The November 18 strategy had 46
+unsupported responses per setup after this prefix. The [archive
+record](audit-storage.md) distinguishes these conditional results from the
+searches that start before either bishop moves.
+
+The two full central JZ `release-4` searches also closed under the final
+rule. Starting before either physical bishop move, each exhausted 113,721
+Black replies, including passes, and reached a maximum depth of 25 plies.
+Each recorded 61,624 geometric liberations and 7,181 actual first queen
+moves. Neither left a pending position, an unsupported reply or a safety
+failure. These are two of the 46 historically budget-limited JZ starts.
+
+In both central JZ setups the Black bishop on `(56,51)` guards its partner
+as that bishop takes the White pawn on `(59,48)`. The former policy rejected
+the wall guardian because it applied the state queen's defense rule to every
+White piece. White now plays `B(60,47)×(59,48)` immediately on ply 9.
+The pawn on `(59,49)` remains blocked. Both original queens on `(60,46)`
+and `(61,46)` acquire physical moves. The [viewer and audit regression](../test/jz-guardian-endpoint-priority.js)
+checks both setups and the confinement of the original Black pieces after
+each subsequent full-component Black reply, including a pass.
+
+Release audit 9 also covers the case where the Black bishop's capture itself
+gives a White queen a move. When an eligible guardian can safely recapture,
+the audit plays that move first, checks the resulting position, and records
+the actual ply that satisfies the release condition. An eligible wall queen
+can make the recapture herself. A third Black defender still prevents a
+guardian from taking a gate bishop under the mutual-defense exception.
+The finite-board and main-viewer regressions also cover a third defender
+that is itself an original mobile gate bishop.
+
+In both joined WHITE-input entrances, after `Q(39,42)×(38,41)` and
+`…B(31,32) → (38,39)`, White can reach `(36,41)`. If Black spends the
+following turns elsewhere, the pawn and rook on the 27-file open `(27,30)`
+for the queen on `(27,29)`. The certificate checks 33 Black replies on
+the first return and another 56 and 46 after one and two compulsory guardian
+captures, respectively. If Black instead returns to `(39,40)` after the
+bridge and later occupies `(38,41)`, the verified prefix is safe but the
+responder has no supported next move. See [the named release routes](white-guardian-exceptions.md#named-release-routes).
+
+In Figure 27 the programmed queen now takes x27 when the other fork arm r23
+is guarded. She can step away from the newly opened pawn file while still
+covering x27. Only the pawns that clear the wall ahead advance. The
+[sandbox regression](../test/black-deviation-release-session.js) checks that
+the original wall queen can move within five White turns and that both pawns
+below x27 stay in place.
+
+The bishop-interruption comparison used a physical Black move from each
+recorded position and passes thereafter. Across the two samples there were
+169 distinct interventions. Both policies reached the same intervening board
+in 166 cases, and every one liberated a queen. In those paired lines 67
+saved one White turn and 99 tied, reducing the total from 1,625 to 1,558.
+In three other JZ lines the author's new route diverged before the recorded
+intervention. Each reached liberation at ply 11 when the probe followed
+the recorded Black choices where legal and otherwise passed. Those three
+have no matched speed comparison. Exact branch counts and
+outstanding positions belong to the [branching audit](white-queen-release-results.md).
+
+With Black passing throughout, the final strategy liberated an original
+non-state queen in 302 of the 371 authored openings. In all 302 the next
+live White response moved an original non-state queen. Of the other openings,
+61 needed adjoining geometry, six ended in a Black-king capture and two
+required the player's WHITE-input choice. Across the 302 releases a verifier
+tried removing each quiet pawn or state-queen move, keeping the original
+actors, capture victims and the newly available queen move. Of 1,389 such
+edits, 203 preserved the physical line. All 203 omit a move explicitly
+prescribed in Figure 5. This checks single-move deletions under Black passes.
+The [archive record](audit-storage.md) gives the replay data and commands.
+
+The independent browser export reproduced all 354 generated files
+byte-for-byte, including all 332 spatial chunks and the 75,251-byte packed
+template catalog. See the [main viewer measurements](lazy-generation.md#main-viewer-download)
+for the assets actually transferred on an initial visit.
+
+### Implementation and safety checks
+
+All **1,540 tests passed** with `npm test -- --test-concurrency=3` on the
+final source, with zero failures, skips or cancellations. The separate
+23-test sparse-viewer invariant run also passed.
+`npm run verify:full` reproduced six exact construction outputs and all
+five larger counts, including the 2,106,382,126-piece game simulator.
+`npm run web:white-strategy` validated 59,168 original White roles and
+5,736 fixed White capture squares across the 56 exported templates.
+
+The standard confinement search tested all 4,620 initial local actions in
+564 arrangements across 52 components. After 357,059 Black turns, 38
+components closed at the ordinary limits, 13 required adjoining geometry
+and central JZ needed the [larger followup](black-deviation-local-followup.md).
+The register-attack search tested 799,040 Black turns across 30 roots.
+Five roots closed and 25 remained budget-inconclusive. Neither safety audit
+recorded a violation. Both continued past White queen liberation. The 134
+retained register examples also replayed all 1,361 plies and reproduced
+all 673 White responses. [Register results](register-queen-audit.md)
+
+The final release collection checked **2,779,087 Black replies** across
+1,777 projections. It closed 1,382, including all 1,366 previously closed
+projections. Of the rest, 329 required adjoining geometry only, 12 required
+an external input choice only, and 54 reached a search or White-planning
+limit. One of those 54 also had a branch requiring adjoining geometry.
+There were zero played failures. The separately replayed Figure 22 bishop
+re-entry still leaves White without a verified continuation. The published
+report passed 111 evidence, reviewer and retention checks. [Release results](white-queen-release-results.md)
+
+## November 18 collection
+
+Queen-release audit 8 accepts a newly mobile original non-state White queen,
+an actual move by one, or a terminal Black-king capture. A liberation witness
+ends at the change in occupancy, with the queen's available move stored
+separately. The local confinement and register-attack audits continue their
+checks. In one central JZ release, White's bishop moves from `(64,63)` to
+`(65,64)` at ply 15. That opens `(64,63)` to the queen on `(65,62)`.
+
+The shared release planner now lets a pawn stop as soon as it has cleared
+the square another White piece needs. In a disturbed JZ line, the original
+queen on `(36,47)` gains a move in nine further White turns against outside
+tempi; the earlier candidate required fourteen. In the pristine dual gate
+that strategy opened a wall queen on White's sixth turn using the light
+intermediate square corrected in the November 19 implementation.
+
+The disputed JZ decision also has an alternating check. After the eighth
+actual Black turn the gate bishop stands on `(57,50)` and the White pawn has
+reached `(36,51)`. White takes the Black pawn on `(37,50)` with the state
+queen from `(35,50)`. The table gives counts **per critical-pawn setup**. The
+intact and both-absent setups were searched independently. All scoped Black
+replies and passes were allowed after each prefix. Every row closed with zero
+failures and zero pending positions.
+
+| Actual plies before the decision | Subsequent Black turns | Abstract passes | Liberation leaves | Latest total ply |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 1,549 | 135 | 986 | 25 |
+| 12 | 468 | 40 | 353 | 23 |
+| 14 | 460 | 38 | 349 | 23 |
+| 16 | 151 | 12 | 140 | 21 |
+
+Against two passes, the White pawns on `(35,49)` and `(35,48)` each advance
+once after the queen capture. The queen on `(36,47)` can then enter
+`(35,48)`. The searches begin at different positions along the same line, so
+their counts overlap. Each conclusion is conditional on its stated prefix.
+
+Against repeated abstract Black passes, all 1,777 authored projections were
+run with both strategies. The number that reached geometric liberation rose
+from 1,462 to 1,474. Among the 1,462 common releases, 56 were one White turn
+faster and the other 1,406 took the same number of turns. The twelve newly
+successful starts belong to the left and right transition entrances with
+WHITE input. These counts include each authored pocket projection. The
+branching audit separately varies Black's responses.
+
+For the 46 historically hard JZ projections, a second comparison tried every
+legal *physical* first Black reply, then used passes. All 1,154 paired lines
+reached liberation with both strategies. The revised strategy used fewer
+plies in 80 lines and the same number in 1,074, saving 132 White turns across
+the sample. This experiment fixes the later Black choices.
+
+The [adapter regressions](../test/manuscript-release-adapters.js) exercise
+actual assembled and sandbox play for both BLACK-input captures and the
+sidestep to ah44, ignoring the af11 sacrifice, the critical pipe crossing and
+the two captures at the transition entrance. A joined-board check follows an
+original Black bishop in a *second* JZ block after it moves: an adjoining pawn
+can vacate its diagonal, giving that bishop a destination in another interior.
+The live response checks this even when the bishop falls outside the anchor
+component's planning crop.
+
+The November 18 policy-12 confinement audit checked all 4,620 initial local
+actions across 52 components and 564 arrangements or pocket projections.
+Its 357,059 Black turns included 42,246 abstract passes. At ordinary limits,
+38 components closed in the local model, 13 required adjoining context and
+central JZ retained pending positions. The November 19 policy-13 followup
+independently closed all 16 central JZ arrangements in 7,501,946 Black turns,
+including 639,506 passes. Every complete result row matched the earlier
+larger policy-12 search, with zero failures, pending states or omitted states.
+The followup records how the final guardian rule applies to these exact
+configurations. [Larger JZ followup](black-deviation-local-followup.md)
+
+Both the final 52-component ordinary collection and the 30-root register
+collection reproduced every full component row, including omitted witnesses,
+from the preceding runtime. The register audit checked 799,040 Black turns
+with zero played failures. Three formerly open roots gained horizon
+certificates, leaving 25 budget-inconclusive roots with 79,438 pending
+positions. Actual replay checked all 134 register examples, including 1,361
+plies, and reproduced all 673 White responses. A separate tactical sample
+prioritizing unsafe and restricted queen landing squares checked 4,929 Black
+turns across eleven state components without finding a violation. This sample
+does not close an open root. See [register results](register-queen-audit.md).
+
+### Checking for unnecessary White moves
+
+An independent November 19 replay checked one original interior per authored
+opening on the November 18 strategy. Black passed on every turn. Of the 371
+openings, 298 reached geometric liberation. In all 298 the next live White
+response moved an original non-state queen. Of the other openings, 65 reached
+the edge of the supplied geometry, six ended with a Black-king capture and two
+required the player's WHITE-input choice.
+
+For each successful line the verifier tried removing every quiet White pawn
+or state-queen move in turn. Every remaining move had to use the same original
+actor, land on its recorded destination and capture the same original victim.
+A queen could go directly to her next destination if the shortened path was
+legal. Success required the same original wall queen to gain the same move.
+Of 1,371 attempted omissions, 203 were geometrically possible. All 203
+removed a move in the seven-move gate example printed in Figure 5. Thus none
+of these lines contained a removable quiet move outside the printed sequence
+under this test. Black interventions and continuations requiring several
+changes of destination need separate checks. The [stored
+replays](audit-storage.md) include all attempts that survived the geometry check.
+
+The [main viewer transfer measurements](lazy-generation.md#main-viewer-download)
+cover a cold load through the first programmed preview and the first move.
+The construction verifier matched the exact small machines and completed the
+count-only builds through the 2,106,382,126-piece game simulator. The assembled
+geometry checks reproduced all 56 boundary cases and 66 pawn-deviation cases.
+
 ## Rules under test
 
-White capture policy **12** follows contiguous files of Black pawns that
+White capture policy **13** retains the policy-12 restrictions on contiguous files of Black pawns that
 hold an originally immobile non-pawn in place. The author exempts HALT from
 the extension beyond immediate pawn recaptures. The catalog has **5,800
 marked squares across 57 source templates**, including **2,351** originally
@@ -67,12 +303,12 @@ The exposed categories, square colors and defender safety calculations were
 compared for all 56 templates during the cleanup and are unchanged. The
 entrance/interior geometry is unchanged. No construction template changed.
 
-## Viewer and sandbox validation
+## Earlier viewer and sandbox validation
 
-The full suite uses `node --test --test-concurrency=4 "test/*.js"` on Node
-22.14.0. The explicit test directory keeps local historical snapshots out
-of the run. On 2026-11-18 all **1,460 tests passed**, with zero failures,
-skips or cancellations. The log is `.tmp/white-pawn-chain-policy12-suite.log`.
+The November 18 strategy passed **1,494 tests**, with zero failures, skips or
+cancellations, using `node --test --test-concurrency=2 "test/*.js"` on
+Node 22.14.0. The explicit test directory keeps local historical snapshots
+out of the run. The log is `.tmp/nov18-final-white-strategy-suite.log`.
 The focused GUI and exposure run passed all 150 checks. A Chrome inspection
 of BLACK Input `(39,42)` showed the orange dashed restriction over the purple
 unsafe exposure classification. The HALT inspector showed its nine earlier
@@ -80,6 +316,14 @@ restrictions, its exception text and an unmarked rook on `(25,20)`.
 `npm run verify:full` passed all six reference hashes and five count checks,
 including the universal machine and game simulator. Both assembled fixture
 checks also matched their saved results.
+
+Fresh Chrome checks on the revised site loaded 31 resources through the first
+programmed move and fetched no audit report. The packed release reviewer
+stopped at the bishop move for the 15-ply JZ liberation. It left the queen
+on `(65,62)` and its destination `(64,63)` empty, disabled the Next button
+and restored the notice correctly after stepping back and forward.
+The [transfer measurements](lazy-generation.md#main-viewer-download) cover
+both compressed and uncompressed hosting.
 
 The main-line narration restoration passed **61 playback, viewer, status and
 Undo checks**, recorded in `.tmp/mainline-narration-tests.log`. These verify full
@@ -110,8 +354,8 @@ activation. The baseline was commit `22913d5`. The fixture and readings are in
 `.tmp/static-capture-heap.mjs` and `.tmp/white-pawn-chain-policy12-heap.jsonl`.
 Whole-browser memory and rendering performance were not measured.
 
-The saved publications below retain policy 9 and their recorded runtime
-provenance. The policy-12 comparison replayed saved examples at their recorded
+The November 11 archives retain policy 9 and their recorded runtime
+provenance. The original policy-12 comparison replayed their examples at recorded
 positions. It matched all **278** standard White choices (208 examples),
 **492** release choices (235 examples, using the recorded planning budgets)
 and **751** register responses (143 examples, including 432 White waits).
@@ -187,9 +431,9 @@ the remaining standard rows retain their recorded collection provenance.
 The three-source comparison is `.tmp/nov11-standard-check.json`.
 `npm run web:white-strategy` validated 59,168 roles across all 56 templates.
 
-All **30 register roots** were freshly collected under the component-contact,
+All **30 register roots** were collected under the component-contact,
 radius-15 and 26-half-move rules. HALT top then received one larger search;
-the other 29 fresh rows were preserved exactly. The final inventory has
+the other 29 rows were preserved exactly. The November 11 inventory had
 **0 detected failures, 2 structural certificates and 28 inconclusive roots**.
 It checked **478,767 candidate Black turns**, including **26,312 enabled-pawn
 moves**, and expanded **21,394 retained states**. It accepted **255,063 contact
@@ -205,20 +449,20 @@ The final HALT replacement changed one source row; hashes verified that the
 remaining 29 rows were identical. GUI replay used the published compact data
 and dispatched no new probes. Its final limits and totals matched the report.
 
-The retained ordinary local audit has **0 played failures**. Its strongest JZ
-followup leaves **15 inconclusive central-pocket arrangements / 44,488 pending
+The November 11 ordinary local audit had **0 played failures**. Its JZ
+followup left **15 inconclusive central-pocket arrangements / 44,488 pending
 positions**; one of the original sixteen arrangements closed. The ordinary
-report also identifies **13 components requiring adjoining context**. These
+report also identified **13 components requiring adjoining context**. These
 records retain their original search provenance, apart from the fresh
 three-source comparison described above. Their continuation counts were not
 increased merely by updating criteria metadata.
 
 All **54 previously inconclusive JZ release projections** received genuine
 larger searches: 53 used a 131,072-Black-reply cap, and the release-0 pilot
-used 262,144. **Eight closed; 46 remain inconclusive.** The other **1,723
+used 262,144. **Eight closed and 46 were still inconclusive on November 11.** The other **1,723
 projection records** were verified unchanged and retain their original
 collection provenance. No White continuation strategy or local confinement
-rule was weakened. The updated release inventory has **1,350 closed variants**,
+rule was weakened. That release inventory had **1,350 closed variants**,
 **8,616,228 checked Black replies**, **631,684 passes**, **5,165,258 endpoints**
 and **0 played failures**. It records **108,536 pending positions** separately
 from **871 adjoining-context stops and 12 WHITE-input choice stops**.
@@ -238,7 +482,7 @@ was dispatched. Logs include `.tmp/nov11-final-release-artifact-tests.log`,
 `.tmp/final-release-policy-replay.log`, `.tmp/final-release-dom-smoke.log` and
 `.tmp/final-release-publication-tests.log`.
 
-These are the remaining budget-inconclusive cases, counting each audited
+These were the budget-inconclusive cases on November 11, counting each audited
 arrangement, projection or original register root once:
 
 | Audit | Played failures | Inconclusive cases | Pending positions |
@@ -247,10 +491,10 @@ arrangement, projection or original register root once:
 | White queen release | 0 | 46 projections | 108,536 |
 | Register combinations | 0 | 28 component roots | 53,777 |
 
-There are **89 budget-inconclusive cases across these three inventories**.
+There were **89 budget-inconclusive cases across those three inventories**.
 Context/choice obligations are separate from this total. Increasing the
 release budget uncovered more positions in some open variants, even while
-eight variants closed. All remaining release truncations are reply-budget
+eight variants closed. All release truncations in that collection were reply-budget
 limits, rather than the 128-half-move local release limit. The author's
 26-half-move safe cutoff applies only to the register audit.
 
@@ -280,6 +524,6 @@ The extended pipe archive remains byte-identical, SHA-256
 `047d3d6da45d57bde99ceb361265e01b56cd97fa9ecbb1bcfb2d2c00b426bb29`.
 No extended pipe-crossing search was rerun, resumed or deepened.
 
-The working-tree size guard passed: **7 audit/log publications, 4.71 MiB
-combined**. All 160 checked local Markdown links and 32 anchors resolve.
+The earlier capture-policy validation passed the working-tree size guard with **7 audit/log publications, 4.71 MiB
+combined**. Its 160 checked local Markdown links and 32 anchors resolved.
 The component templates and `dist/data/templates.json` are unchanged.

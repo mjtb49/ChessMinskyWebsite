@@ -79,18 +79,63 @@ export function releaseInvariantActorLocations(board,{baseline}) {
   return locations;
 }
 
-function setupBoard(board,history) {
+// Resolve setup relocations against the original position. Occupying an
+// alternative gate square does not turn a second bishop into the original.
+export function gateBishopStarts(original,setup,groups) {
+  const actors=groups.flatMap(group=>group.filter(at=>original.get(key(at))==="bishopsB").map(origin=>({
+    id:key(origin),origin,piece:"bishopsB",gateBishop:true,setupSquares:group,
+    initiallyImmobile:mobilityDestinations(original,origin,"bishopsB").length===0
+  })));
+  const locations=releaseInvariantActorLocations(setup,{baseline:{actors}});
+  const present=[...new Map([...locations.values()].filter(Boolean).map(at=>[key(at),at])).values()];
+  return {
+    gateBishopOrigins:present.sort((a,b)=>a[1]-b[1]||a[0]-b[0]),
+    mobileGateBishopOrigins:actors.filter(actor=>!actor.initiallyImmobile).map(actor=>locations.get(actor.id)).filter(Boolean)
+  };
+}
+
+// Phase baselines and original identity locations are immutable for the life
+// of this audit. An unrelated hypothetical board still checks real occupancy
+// at every untouched actor and every first-step square. Any uncertain actor
+// goes through the ordinary full diagnostics, in their original order.
+const phaseGeometry=new WeakMap();
+export function prepareReleaseInvariantGeometry(baseline,actorLocations){
+  const actors=baseline.actors.map(actor=>{
+    const from=actorLocations.get(actor.id);
+    return {actor,start:from?key(from):null,always:!from||actor.rookShuffle||actor.kingShuffle||actor.initiallyImmobile&&!same(from,actor.origin),
+      blocked:from&&actor.initiallyImmobile?pieceMobilityOffsets(actor.piece).map(([dx,dy])=>key([add(from[0],dx),add(from[1],dy)])):[]};
+  });
+  phaseGeometry.set(baseline,{actorLocations,actors});
+}
+function uncertainPhaseActors(board,{baseline,actorLocations,history=[]}){
+  const geometry=phaseGeometry.get(baseline);
+  if(!geometry||geometry.actorLocations!==actorLocations)return undefined;
+  const touched=new Set();
+  for(const move of history)if(move.from&&move.to){touched.add(key(move.from));touched.add(key(move.to));}
+  const result=[];
+  for(const row of geometry.actors){
+    if(row.always||touched.has(row.start)||board.get(row.start)!==row.actor.piece||row.blocked.some(at=>!board.get(at)?.endsWith("B")))result.push(row.actor);
+  }
+  return result;
+}
+
+export function releaseSetupBoard(board,history) {
   const before=new Map(board);
   for(let n=history.length-1;n>=0;n--){const m=history[n];
-    if((m.pass||m.kind==="wait")&&!m.from&&!m.to&&!m.piece&&!m.captured)continue;
-    before.delete(key(m.to));if(m.captured)before.set(key(m.to),m.captured);before.set(key(m.from),m.piece);
+    // A deployment changes only its destination. Abstract outside turns
+    // change neither square and never manufacture a local actor.
+    if(m.to){
+      if(m.captured)before.set(key(m.to),m.captured);
+      else before.delete(key(m.to));
+    }
+    if(m.from)before.set(key(m.from),m.piece);
   }
   return before;
 }
 
-function trackedActors(board,{baseline,history=[],actorLocations=null}) {
-  const starts=actorLocations??releaseInvariantActorLocations(setupBoard(board,history),{baseline});
-  return trackReleaseInvariantActors(baseline.actors,starts,history);
+function trackedActors(board,{baseline,history=[],actorLocations=null},actors=baseline.actors) {
+  const starts=actorLocations??releaseInvariantActorLocations(releaseSetupBoard(board,history),{baseline});
+  return trackReleaseInvariantActors(actors,starts,history);
 }
 
 // For a currently valid position, a Black move can newly free an originally
@@ -114,7 +159,9 @@ export function immobileBlackReplyOrigins(board,options) {
 // later blocker could otherwise hide an earlier forbidden mobility gain.
 export function checkReleaseInvariants(board,options) {
   const violations=[];
-  for(const {actor,at,captured,moved,forbiddenRookMove}of trackedActors(board,options)) {
+  const candidates=uncertainPhaseActors(board,options);
+  if(candidates?.length===0)return {ok:true,violations};
+  for(const {actor,at,captured,moved,forbiddenRookMove}of trackedActors(board,options,candidates)) {
     const details={origin:[...actor.origin],from:at?[...at]:null,piece:actor.piece};
     if(forbiddenRookMove)violations.push({kind:"halt-rook-left-shuffle",...details,move:forbiddenRookMove,
       reason:"The original HALT rook moved outside its (25,20)/(25,19) shuttle."});
@@ -136,7 +183,33 @@ export function checkReleaseInvariants(board,options) {
 // Defense is measured AFTER the proposed capture. Vacating the White origin
 // can discover a defender which did not attack the bishop before the capture.
 export function blackDefendersAfterWhiteCapture(board,move) {
-  const to=move.to,fromKey=key(move.from),toKey=key(to),mover=move.piece??board.get(fromKey);
+  const to=move.to,fromKey=key(move.from),toKey=key(to);
+  const bounds=board.occupiedBounds;
+  if(bounds && Math.max(bounds.maxX-bounds.minX,bounds.maxY-bounds.minY)<=4096 &&
+      to[0]>=bounds.minX && to[0]<=bounds.maxX && to[1]>=bounds.minY && to[1]<=bounds.maxY) {
+    // All occupants lie in this rectangle. Look past the vacated White origin
+    // before deciding which piece, if any, is the first defender on each ray.
+    const result=[];
+    for(const [dx,dy] of around) {
+      for(let n=1;;n++) {
+        const x=to[0]+dx*n,y=to[1]+dy*n;
+        if(x<bounds.minX||x>bounds.maxX||y<bounds.minY||y>bounds.maxY)break;
+        const at=`${x},${y}`;
+        if(at===fromKey)continue;
+        const piece=board.get(at);
+        if(!piece)continue;
+        if(piece==="queensB" || piece===(dx&&dy?"bishopsB":"rooksB") ||
+            (n===1 && (piece==="kingsB" || (piece==="pawnsB" && dx!==0 && dy===1))))
+          result.push({from:[x,y],to:[...to],piece});
+        break;
+      }
+    }
+    for(const [dx,dy] of knight) {
+      const from=[to[0]+dx,to[1]+dy];
+      if(board.get(key(from))==="knightsB")result.push({from,to:[...to],piece:"knightsB"});
+    }
+    return result.sort(compare);
+  }
   const defenders=[],nearest=new Map();
   for(const [at,piece]of board) {
     if(at===fromKey||at===toKey)continue;
@@ -153,14 +226,38 @@ export function blackDefendersAfterWhiteCapture(board,move) {
   return defenders.sort(compare);
 }
 
+// The caller has established a diagonal bishop defense after capture. The
+// only possible difference on that ray beforehand is White's occupied origin.
+export function gateBishopsGuardedBeforeCapture(move,defender) {
+  const dx=move.from[0]-move.to[0],dy=move.from[1]-move.to[1];
+  const bx=defender.from[0]-move.to[0],by=defender.from[1]-move.to[1];
+  return !(Math.abs(dx)===Math.abs(dy)&&Math.sign(dx)===Math.sign(bx)&&Math.sign(dy)===Math.sign(by)&&Math.abs(dx)<Math.abs(bx));
+}
+
+export function gateBishopCaptureDefenders(board,move,stateQueenCapture,isMobileGateAt,authoredException=false) {
+  if(authoredException&&!stateQueenCapture)return [];
+  const defenders=blackDefendersAfterWhiteCapture(board,move);
+  if(!defenders.length||stateQueenCapture&&!authoredException)return defenders;
+  const mobileTarget=isMobileGateAt(move.to);
+  const guardsPartner=d=>mobileTarget&&d.piece==="bishopsB"&&isMobileGateAt(d.from)&&gateBishopsGuardedBeforeCapture(move,d);
+  if(authoredException)return defenders.filter(guardsPartner);
+  const partner=defenders.find(guardsPartner);
+  return defenders.filter(d=>d!==partner);
+}
+
 export function checkReleaseMove(board,move,options) {
   const before=checkReleaseInvariants(board,options);
   if(!before.ok)return before; // A forbidden earlier release cannot be repaired away.
   const piece=move.piece??board.get(key(move.from)),captured=board.get(key(move.to))??null;
   const actual={...move,piece,captured},violations=[];
   if(colour(piece)==="W"&&captured==="bishopsB") {
-    const actor=trackedActors(board,options).find(s=>s.actor.gateBishop&&same(s.at,move.to));
-    if(actor&&!isAuthoredWhiteCapture(actual,options.baseline.captureExceptions)){const defenders=blackDefendersAfterWhiteCapture(board,actual);if(defenders.length)violations.push({kind:"defended-gate-bishop-capture",origin:[...actor.actor.origin],from:[...move.from],to:[...move.to],piece,captured,defenders});}
+    const gates=trackedActors(board,options,options.baseline.gateActors).filter(s=>!s.captured&&s.at);
+    const actor=gates.find(s=>same(s.at,move.to));
+    if(actor){
+      const defenders=gateBishopCaptureDefenders(board,actual,piece==="queensW"&&same(options.stateQueen,move.from),
+        at=>gates.some(s=>!s.actor.initiallyImmobile&&same(s.at,at)),isAuthoredWhiteCapture(actual,options.baseline.captureExceptions));
+      if(defenders.length)violations.push({kind:"defended-gate-bishop-capture",origin:[...actor.actor.origin],from:[...move.from],to:[...move.to],piece,captured,defenders});
+    }
   }
   // The hypothetical check only reads occupancy. Avoid copying every fixed
   // template piece for each candidate; retain iteration for callers that must

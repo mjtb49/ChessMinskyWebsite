@@ -5,8 +5,79 @@ import {createGateDemo} from "../dist/component-demo.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
 import {playbackStatus} from "../dist/playback-status.js";
 import {WhiteContinuation,WhiteReleasePlanner} from "../dist/white-continuation.js";
+import {PositionStore} from "../dist/position-store.js";
+import {SparseGame} from "../dist/game.js";
+import {whiteReleaseInteriorTargets} from "../dist/release-interior-targets.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+
+test("the WHITE repeat-gate worker gets its actual complete corridor only at the relevant phase",async()=>{
+  const names=["transition_entrance_l_with_white_input","horizontal_white_input_connector","transition_exit_r_with_white_input"];
+  const members=names.map(name=>templates.find(t=>t.source==="transitions/"+name+".txt"));
+  const anchor=[0,0,100,200],placements=[anchor,[1,1,144,230],[2,1,188,230],[3,2,232,228]];
+  const queen=[138,241],outside=[96,207],manifest={
+    chunkSize:512,bounds:{minX:80,maxX:300,minY:180,maxY:300},maxComponentWidth:44,maxComponentHeight:60,
+    chunks:{"0,0":{file:"memory"}},lines:[],states:[],markers:{whiteQueenStart:queen,registerQueens:[outside]},kings:{white:[],black:[]},
+  };
+  const store=new PositionStore(manifest,members,"",{"0,0":placements}),game=new SparseGame(store);
+  game.dynamic.set(queen.join(),"queensW");
+  const continuation=new WhiteContinuation(store);
+  const [ex,ey,piece]=members[2].pieces.find(([, ,p])=>p==="pawnsB");
+  game.removed.add([232+ex,228+ey].join());
+  let request;
+  continuation.planner.plan=async (board,options)=>{request={board,...options};return {ok:false,invariantFailure:true};};
+  await continuation.propose(game);
+  assert.deepEqual(request.repeatGateContext.parts.map(p=>p.offset),[[0,0],[44,30],[88,30],[132,28]]);
+  assert.deepEqual(request.repeatGateContext.bounds,{minX:0,minY:0,maxX:175,maxY:59});
+  const far=[132+ex,28+ey];
+  assert.ok(request.repeatGateContext.pieces.some(([x,y,p])=>x===far[0]&&y===far[1]&&p===piece));
+  assert.equal(request.board.has(far.join()),false);
+  assert.ok([...request.board.keys()].some(k=>Number(k.split(",")[0])>=132));
+  assert.deepEqual(request.interiorSetup.parts,request.repeatGateContext.parts);
+  assert.equal(await continuation.repeatGateGeometry(game,anchor,[122,211]),null);
+  const partial=new WhiteContinuation(new PositionStore(manifest,members,"",{"0,0":placements.slice(0,3)}));
+  assert.equal(await partial.repeatGateGeometry(game,anchor,queen),null);
+  game.dynamic.set(outside.join(),"queensB");
+  assert.equal(await continuation.repeatGateGeometry(game,anchor,queen),null,"a remote queen has an open ray into the corridor");
+  for(const dy of [-2,0,2])game.dynamic.set([98,207+dy].join(),"pawnsB");
+  assert.ok(await continuation.repeatGateGeometry(game,anchor,queen),"outside blockers close all entering rays");
+  game.dynamic.set("167,240","queensB");
+  assert.equal(await continuation.repeatGateGeometry(game,anchor,queen),null,"the second tile contains a register queen");
+});
+
+test("a live release at a component join keeps original owners and the actual distant blockers in worker coordinates",async()=>{
+  const tile=templates.find(t=>t.source==="state_blocks/jz.txt"),anchor=[0,0,100,200],second=[1,0,100+tile.width,200];
+  const bounds={minX:98,minY:198,maxX:anchor[2]+tile.width+1,maxY:anchor[3]+tile.height+1};
+  const manifest={chunkSize:512,maxComponentWidth:tile.width,maxComponentHeight:tile.height,chunks:{"0,0":{file:"memory"}},lines:[]};
+  const external={source:"single_pieces/test-knight.txt",width:1,height:1,pieces:[[0,0,"knightsW"]]};
+  const translated=([x,y])=>[second[2]+x,second[3]+y],local=([x,y])=>[x-anchor[2],y-anchor[3]];
+  const store=new PositionStore(manifest,[tile,external],"",{"0,0":[anchor,second,[2,1,...translated([34,52])]]}),game=new SparseGame(store);
+  game.turn="B";
+  const continuation=new WhiteContinuation(store);
+  async function current(){
+    const interiorSetup=structuredClone(await continuation.interiorSetup(game,anchor,bounds));
+    const history=game.history.map(m=>({...m,from:local(m.from),to:local(m.to)}));
+    const board=new Map(store.visiblePieces(bounds,game.removed,game.dynamic).pieces.map(([x,y,p])=>[local([x,y]).join(),p]));
+    const check=whiteReleaseInteriorTargets({template:tile,interiorSetup,history},board);
+    return {setup:interiorSetup,threat:check(board,history).find(v=>v.piece==="bishopsB"&&v.origin.join()===[tile.width+40,55].join())};
+  }
+  assert.equal((await game.move(translated([40,55]),translated([38,53]))).ok,true);
+  assert.equal((await game.move(translated([34,52]),translated([36,53]))).ok,true);
+  assert.equal((await current()).threat,undefined,"the pawn still blocks the relocated bishop");
+  assert.equal((await game.move(translated([37,54]),translated([36,53]))).ok,true);
+  const {setup,threat}=await current();
+  assert.deepEqual(setup.parts.map(part=>part.offset),[[0,0],[tile.width,0]]);
+  assert.ok(setup.parts.every(part=>part.regions.interiorAreas.length>1));
+  const square=(list,x,y)=>list.find(([a,b])=>x===a&&y===b)?.[2];
+  assert.equal(square(setup.pieces,tile.width+37,54),"pawnsB");
+  assert.equal(square(setup.additionalOccupancy,tile.width+37,54),undefined);
+  assert.equal(square(setup.additionalOccupancy,tile.width+36,53),"pawnsB");
+  assert.ok(setup.additionalOccupancy.every(([a,b])=>a+anchor[2]>bounds.maxX||a+anchor[2]<bounds.minX||b+anchor[3]>bounds.maxY||b+anchor[3]<bounds.minY));
+  assert.deepEqual(threat.from,[tile.width+38,53]);
+  assert.deepEqual(threat.to,[tile.width+36,55]);
+  assert.ok(threat.fromArea.endsWith("/interior-5")&&threat.toArea.endsWith("/interior-7"));
+  assert.equal(threat.actualMovePlayed,false);
+});
 
 test("live White responder follows the manuscript gate motif through its first non-state queen move and Undo",async()=>{
   const {game,store,playback}=await createGateDemo(templates);

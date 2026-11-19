@@ -703,6 +703,59 @@ test("release totals count unresolved stops separately from representative recor
   assert.match(f.element("deviation-count").textContent,/representative examples.*every tested branch/);
 });
 
+test("the release reviewer marks a newly mobile queen and a possible destination without playing it",async t=>{
+  const report=reportFixture(),component=report.templates[0],coverage={endpoints:9,blackMoves:4,outcomesByKind:{"non-state-queen-liberated":7,"first-non-state-queen-move":2}};
+  Object.assign(report,{auditKind:"white-queen-release",releaseAuditVersion:8,templates:[component],summary:{endpoints:9,blackMoves:4}});
+  report.collectionRuntime={node:"22.14.0",fingerprint:"a".repeat(64),additionalRuntimes:[
+    {node:"22.14.0",fingerprint:"b".repeat(64),source:component.source,projectionIds:["open"]}]};
+  component.coverage={...coverage,arrangementCoverage:[{id:"open",...coverage}]};
+  component.pieces=Array.from({length:9},(_,i)=>[i%3+1,Math.floor(i/3)+1,i===4?"queensW":"pawnsW"]);
+  component.cases=[{id:"liberation",arrangementId:"open",status:"endpoint",kind:"non-state-queen-liberated",
+    liberation:{from:[2,2],to:[2,3],piece:"queensW",captured:null},potentialMovePlayed:false,
+    witness:[{from:[2,3],to:[2,4],side:"W",piece:"pawnsW",captured:null}]}];
+  const f=uiFixture(report,{search:"?report=release"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const detail=f.element("deviation-liberation"),outlines=[];
+  f.ctx.strokeRect=function(...rect){if(this.strokeStyle==="#23b7bc")outlines.push(rect);};
+  assert.equal(detail.hidden,true);assert.equal(f.element("deviation-result").textContent,"Non-state queen liberated");
+  const provenance=f.element("deviation-scope").children.map(item=>item.textContent).join(" ");
+  assert.match(provenance,/Primary release collection used Node 22\.14\.0/);
+  assert.match(provenance,/Deeper searches for .*fingerprint b{64}\. This run covers open/);
+  assert.match(f.element("deviation-summary").textContent,/2 first non-state queen moves and 7 liberations/);
+  assert.match(f.element("deviation-phase-result").textContent,/2 first non-state queen moves and 7 liberations/);
+  assert.ok(f.element("deviation-status-filter").children.some(item=>item.textContent==="Non-state queen moved or liberated (9 outcomes)"));
+  f.ui.next();assert.equal(detail.hidden,false);assert.match(detail.textContent,/on \(2,2\) can now move to \(2,3\)/);
+  assert.equal(outlines.length,2);assert.equal(f.ui.replay.step,1);assert.equal(f.ui.replay.moves.length,1);
+  assert.equal(f.ui.replay.board.get("2,2"),"queensW");assert.equal(f.ui.replay.board.has("2,3"),false);
+  f.ui.previous();assert.equal(detail.hidden,true);
+});
+
+test("the standard review loads stronger JZ results once on request and keeps their counts separate",async t=>{
+  const report=reportFixture(),source="state_blocks/jz.txt",requests=[];
+  report.templates[0].source=source;
+  const base={source,interiorAreaId:source+"@0,0/interior-5",originalArrangementId:"arrangement-0"};
+  const followup={format:"minsky-local-black-deviation-followup/v1",whitePolicyVersion:12,inventory:[
+    {...base,testedBlackTurns:12,localStatus:"bounded-no-counterexample",remaining:false,pendingPositions:0},
+    {...base,originalArrangementId:"arrangement-1",testedBlackTurns:31,localStatus:"inconclusive",remaining:true,pendingPositions:2}]};
+  let respond;
+  const f=uiFixture(report,{fetchReport:async url=>{
+    requests.push(url);return url.includes("local-followup")?new Promise(resolve=>{respond=resolve;}):report;
+  }});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const panel=f.element("deviation-jz-followup"),table=f.element("deviation-jz-table");
+  const standard=f.element("deviation-summary").textContent;
+  assert.equal(panel.hidden,false);assert.equal(requests.length,1);
+  panel.open=true;const pending=panel.ontoggle();assert.equal(requests.length,2);
+  const menu=f.element("deviation-audit");menu.value="release";await menu.onchange();
+  respond(followup);await pending;assert.equal(panel.hidden,true);assert.equal(table.hidden,true);
+  menu.value="standard";await menu.onchange();panel.open=true;await panel.ontoggle();
+  assert.equal(table.hidden,false);
+  assert.match(f.element("deviation-jz-summary").textContent,/2 JZ variants, 1 closed.*0 failed and 1 remains open.*43 Black turns/);
+  assert.deepEqual(f.element("deviation-jz-rows").children.map(tr=>tr.children.map(td=>td.textContent)),
+    [["arrangement 0 · Interior 5","Closed","12","0"],["arrangement 1 · Interior 5","Open","31","2"]]);
+  assert.equal(f.element("deviation-summary").textContent,standard);
+  panel.open=false;await panel.ontoggle();panel.open=true;await panel.ontoggle();
+  assert.equal(requests.filter(url=>url.includes("local-followup")).length,1);
+});
+
 test("setup inventory shows exclusive confinement categories separately from overlapping attack checks and tested outcomes",async t=>{
   const report=reportFixture();report.auditKind="white-queen-release";
   report.summary={blackMoves:300,endpoints:20,interiorConfigurations:11,safeInitialSquares:8,attackedInitialSquares:3,

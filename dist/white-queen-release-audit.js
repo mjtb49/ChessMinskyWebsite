@@ -1,4 +1,5 @@
 import {currentBlackComponentCriteriaMetadata} from "./black-component-criteria.js";
+import {hasRepeatGateCapture,isWhiteRepeatGateEntrance} from "./repeat-gate-clearance.js";
 // Offline/worker evidence only. The main viewer does not import this inventory.
 import { componentLineBindings } from "./component-lines.js";
 import { instructionLines } from "./instruction-lines.js";
@@ -7,19 +8,20 @@ import {ReleasePositionMap,forkReleaseMap,releaseBoardMove as boardMove} from ".
 import { compileAuditWhitePolicy, horizontalDeviationContexts, localAuditArrangements } from "./black-deviation-audit.js";
 import { chooseWhiteCapture, authoredGateBishopGroups, WHITE_CAPTURE_POLICY_VERSION } from "./white-strategy.js";
 import { deviationRegions, deviationContext, isDeviationComponent, serializeDeviationRegions, classifyDeviationSquare } from "./black-deviation-regions.js";
-import { chooseWhiteQueenRelease, chooseNewlyFreedWhiteQueen, localWhiteMainLineMove, WHITE_QUEEN_RELEASE_VERSION } from "./white-queen-release.js";
+import { chooseWhiteQueenRelease, chooseNewlyFreedWhiteQueen, localWhiteMainLineMove, pendingGateBishopReturn, WHITE_QUEEN_RELEASE_VERSION } from "./white-queen-release.js";
 import { verifyReleaseTail } from "./release-tail-search.js";
 import { ReleaseSearchQueue } from "./release-search-queue.js";
 import { ReleaseProofGraph } from "./release-proof-graph.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement,createTrustedBlackComponentConfinementChecker} from "./black-component-confinement.js";
 import {checkBlackInteriorPartition} from "./black-interior-partition.js";
+import {createReleaseInteriorTargetChecker} from "./release-interior-targets.js";
 import {RELEASE_PLANNING_RETRY_LEVELS} from "./release-planning-budget.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
 import { gateGuardPawnRules } from "./black-deviation-obligations.js";
-import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove,pieceMobilityOffsets,prepareReleaseInvariantGeometry} from "./release-invariants.js";
 import {LOCAL_AUDIT_ATTACKER_MODEL,LOCAL_AUDIT_PROJECTION_SCOPE,localAuditSetup,localAuditContext,expandInteriorArrangements,compileInteriorScope,scopedBlackReplies} from "./interior-analysis.js";
 
-export const WHITE_QUEEN_RELEASE_AUDIT_VERSION = 7;
+export const WHITE_QUEEN_RELEASE_AUDIT_VERSION = 9;
 export const DEFAULT_RELEASE_AUDIT_OPTIONS = Object.freeze({maxNodes:32,maxEdges:256,maxPlies:24,maxPlanNodes:64});
 const limitFields=Object.keys(DEFAULT_RELEASE_AUDIT_OPTIONS);
 const validateLimits=settings=>{for(const field of limitFields)if(!Number.isSafeInteger(settings[field])||settings[field]<1)throw new Error(`Invalid ${field}`);return settings;};
@@ -31,6 +33,25 @@ const key=squareKey, point=squarePoint;
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 const piecesOf=board=>[...board].map(([at,piece])=>[...point(at),piece]);
 const boardOf=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+const queenDirections=pieceMobilityOffsets("queensW");
+
+// A blockaded queen has a friendly piece on all eight adjacent squares.
+// Her first possible move must land on a changed square where that friendly
+// occupancy disappeared. The actual opening can occur on either side's turn.
+function newlyLiberatedQueen(original, before, node, changedSquares) {
+  for (const to of changedSquares) {
+    const target = key(to);
+    if (!before.get(target)?.endsWith("W") || node.board.get(target)?.endsWith("W")) continue;
+    for (const [dx,dy] of queenDirections) {
+      const from = [to[0]+dx,to[1]+dy], at = key(from);
+      if (original.get(at)!=="queensW" || before.get(at)!=="queensW" ||
+          node.identities.get(at)!==`queensW@${at}`) continue;
+      if (queenDirections.every(([x,y])=>before.get(`${from[0]+x},${from[1]+y}`)?.endsWith("W")))
+        return {from,to,piece:"queensW",captured:node.board.get(target)??null};
+    }
+  }
+  return null;
+}
 const invariantGroups=(template,context)=>context?.parts?context.parts.flatMap(part=>authoredGateBishopGroups(part.source)
   .map(group=>group.map(([x,y])=>[x+part.offset[0],y+part.offset[1]]))):template.gateBishopGroups??authoredGateBishopGroups(template.source);
 
@@ -168,10 +189,11 @@ export function inventoryWhiteQueenInteriorSetups(template,arrangements) {
 function continuationKey(value) {
   if(!value)return null;
   const {sequence,cursor,expandedNodes,scope,status,limits,bishopDetour,evasionDetour,clearanceRestart,confinementDetour,stateQueenCaptured,resumeCandidate,...semantic}=value;
-  return {...semantic,sequence:sequence?.slice(cursor??0),...(resumeCandidate?{resumeCandidate:continuationKey(resumeCandidate)}:{})};
+  return {...semantic,sequence:sequence?.slice(cursor??0),...(pendingGateBishopReturn(value)?{pendingGateBishopReturn:true}:{}),
+    ...(resumeCandidate?{resumeCandidate:continuationKey(resumeCandidate)}:{})};
 }
 
-export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=false,initialOwners=null,stateQueenOrigin=null}={}) {
+export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=false,initialOwners=null,stateQueenOrigin=null,source=null}={}) {
   // Internal searches start with one exceptional identity (the state queen),
   // then mutate occupancy/identities/owners only through recorded moves. Every
   // other square is therefore provably unchanged. Public callers that do not
@@ -196,8 +218,12 @@ export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=fa
   // Each search's seen/graph tables belong to one immutable policy and owner
   // baseline. Repeating thousands of unchanged actors in every key exhausted
   // memory without adding information. Public cross-policy keys keep that data.
-  return JSON.stringify([deltas,node.queen,owners,continuation,[...cleared].sort(),[...moved].sort(),[...capturedBlockades].sort(),
-    phasePolicy?null:policy.actors.filter(a=>a.enabled),phasePolicy?null:policy.kingOrigins]);
+  const fields=[deltas,node.queen,owners,continuation,[...cleared].sort(),[...moved].sort(),[...capturedBlockades].sort(),
+    phasePolicy?null:policy.actors.filter(a=>a.enabled),phasePolicy?null:policy.kingOrigins];
+  // The Figure 22 continuation distinguishes this exact capture from a
+  // different queen route that captured the same pawn and returned home.
+  if(isWhiteRepeatGateEntrance(source)&&hasRepeatGateCapture(node.history??[]))fields.push(true);
+  return JSON.stringify(fields);
 }
 
 export function releaseGraphHasCycle(graph) {
@@ -359,9 +385,11 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       gateBishopGroups:invariantGroups(template,arrangement.context)});
     const board=localSetup.board;
     const invariantActorLocations=releaseInvariantActorLocations(board,{baseline:invariantBaseline});
+    prepareReleaseInvariantGeometry(invariantBaseline,invariantActorLocations);
     const confinementBaseline=compileBlackComponentConfinement(template,{board,parts:arrangement.context?.parts,ownerBySquare:arrangement.context?.blackActorOwners,
       originalActors:invariantBaseline.actors,actorLocations:invariantActorLocations,regions});
     const interiorScope=compileInteriorScope(template,arrangement,regions,{baseline:confinementBaseline,localActorsOnly:true});
+    const checkInteriorTargets=createReleaseInteriorTargetChecker(board,confinementBaseline);
     const checkConfinement=execution.trustedConfinementHistory===false?
       (position,options)=>checkBlackComponentConfinement(position,{...options,baseline:confinementBaseline}):
       createTrustedBlackComponentConfinementChecker(board,{baseline:confinementBaseline});
@@ -370,14 +398,14 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
     const initialOwners=new Map([...board].filter(([,piece])=>piece.endsWith("B")).map(([at])=>[at,{...(arrangement.context?.blackActorOwners?.[at]??localBounds),origin:point(at)}]));
     const initialIdentities=new Map([...board].map(([at,piece])=>[at,at===key(arrangement.stateQueenOrigin)?"state-queen":`${piece}@${at}`]));
     const exactKey=node=>{
-      const baseline={phasePolicy:true,initialOwners};
+      const baseline={phasePolicy:true,initialOwners,source:template.source};
       const signature=releaseTranspositionKey(node,board,policy,{...baseline,stateQueenOrigin:arrangement.stateQueenOrigin});
       if(execution.verifyKeys&&signature!==releaseTranspositionKey(node,board,policy,baseline))throw new Error("History-indexed release key differs from the full-board key.");
       return signature;
     };
     const blackReplies=node=>scopedBlackReplies(node.board,localBounds,{scope:interiorScope,history:node.history,allowBlackPass:settings.allowBlackPass,registerQueens:false,protectedQueenOrigins:localSetup.protectedQueenOrigins});
     const compact=({board:_board,owners:_owners,identities:_identities,...node})=>node;
-    const boardBase=execution.compactBoards===false?board:new ReleasePositionMap(board);
+    const boardBase=execution.compactBoards===false?board:new ReleasePositionMap(board,{trackOccupancy:true});
     const ownerBase=execution.compactBoards===false?initialOwners:new ReleasePositionMap(initialOwners);
     const identityBase=execution.compactBoards===false?initialIdentities:new ReleasePositionMap(initialIdentities);
     const restore=node=>{
@@ -455,28 +483,48 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       return true;
     };
     const reuseTailProof=()=>{for(const target of [stats,coverage]){target.tailCacheClosures++;target.tailTranspositionHits++;target.transpositionHits++;}};
-    const white=(node,entranceChecked=false)=>{
+    const liberationEndpoint=(node,liberation)=>{
+      coverage.endpoints++;stats.endpoints++;
+      return stop("endpoint","non-state-queen-liberated","An original blockaded non-state White queen now has a physical move.",node,
+        {liberation,potentialMovePlayed:false});
+    };
+    const refusedGateCapture=(node,proposedMove,violations)=>stop("failure","defended-gate-bishop-capture",
+      "The proposed White capture of a defended gate bishop was rejected before play.",node,
+      {proposedMove,proposedMovePlayed:false,analysis:{stage:"white-capture-invariants",violations}});
+    const white=(node,entranceChecked=false,beforeOpening=null,changedSquares=[])=>{
       const invariantState=checkReleaseInvariants(node.board,invariantOptions(node.history));
       if(!invariantState.ok)return stop("failure",invariantState.violations[0].kind,
         "An original-construction Black immobility or actor-identity invariant is already violated at this position.",node,
         {analysis:{stage:node.history.length?"black-response-invariants":"setup-invariants",violations:invariantState.violations}});
       if(!entranceChecked){const stopped=entranceStop(node,node.history.length?"black-response-invariants":"setup-invariants");if(stopped)return stopped;}
+      const last=node.history.at(-1);
+      const liberation=beforeOpening&&newlyLiberatedQueen(originalBoard,beforeOpening,node,changedSquares);
+      // The opening assumes a spent Black tempo. Check standing capture
+      // obligations without recording a fictitious preceding move.
+      const openingCapture=!last&&policy.captureExceptions.some(rule=>rule.targets.includes(node.board.get(key(rule.to))));
+      const captureTarget=last?.side==="B"?last:!last&&policy.kingOrigins?.length?{piece:"kingsB",to:policy.kingOrigins[0]}:
+        openingCapture||liberation?{side:"B",pass:true}:null;
+      let reply=captureTarget?chooseWhiteCapture(node.board,captureTarget,policy,{...invariantOptions(node.history),excludedOrigins:[arrangement.stateQueenOrigin]}):null;
+      // A bishop can capture a pawn adjacent to a blockaded queen and thereby
+      // open its own square. Play the eligible guardian's due recapture before
+      // testing whether the queen is still free on the resulting board.
+      const bishopRecapture=last?.piece==="bishopsB"&&last.captured==="pawnsW"&&
+        reply?.ok&&reply.captured==="bishopsB"&&same(reply.to,last.to);
+      if(liberation && !bishopRecapture && reply?.captured!=="kingsB" && !reply?.authoredCaptureException &&
+          (!last?.to || inBounds(last.to,localBounds)) &&
+          checkReleaseInvariants(node.board,{...invariantOptions(node.history),allowPendingKingCapture:false}).ok &&
+          checkConfinement(node.board,{history:node.history,allowPendingPawnCapture:false,blackToMove:false}).ok)
+        return liberationEndpoint(node,liberation);
       if(node.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");return stop("inconclusive","ply-limit","The recorded ply limit was reached before the next programmed White response.",node,
         {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:node.history.length},nextStep:"Increase this phase's ply limit to inspect the next actual White response; this stopped branch is not a proven failure."});}
-      const stateQueenPresent=node.queen&&node.board.get(key(node.queen))==="queensW";
-      const last=node.history.at(-1);
-      // The opening already assumes a spent Black tempo. Query an existing
-      // king as a capture target for the terminal/HALT policy without adding
-      // an invented Black move or a chess pass to the retained witness.
-      const captureTarget=last?.side==="B"?last:!last&&policy.kingOrigins?.length?{piece:"kingsB",to:policy.kingOrigins[0]}:null;
-      let reply=captureTarget?chooseWhiteCapture(node.board,captureTarget,policy,{history:node.history,excludedOrigins:[arrangement.stateQueenOrigin]}):null;
       const activeRelease=node.continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&node.continuation.source===template.source;
       const releaseMayPreempt=activeRelease&&reply?.ok&&!reply.exposedQueenPriority&&!reply.authoredCaptureException&&reply.piece!=="queensW"&&reply.captured!=="kingsB";
       let planningAttempts=[];
       if(!reply?.ok||releaseMayPreempt){
         const guardianCapture=releaseMayPreempt?reply:null;
         const retried=chooseWhiteQueenReleaseResponse(node.board,{template,stateQueen:node.queen,stateQueenOrigin:arrangement.stateQueenOrigin,history:node.history,policy,regions,
-          baseline:invariantBaseline,actorLocations:invariantActorLocations,...(guardianCapture?{guardianCapture}:{}),
+          baseline:invariantBaseline,actorLocations:invariantActorLocations,checkInteriorTargets,
+          ...(arrangement.context?{repeatGateContext:arrangement.context}:{}),...(guardianCapture?{guardianCapture}:{}),
           continuation:node.continuation,mainLineMove:localWhiteMainLineMove(template,node.queen,node.board),limits:{maxNodes:limits.maxPlanNodes,maxWhiteMoves:limits.maxPlies}},
           {levels:planningRetryLevels,choose,onAttempt:attempt=>{
             for(const target of [stats,coverage]){target.planningRetries++;target.maximumPlanNodes=Math.max(target.maximumPlanNodes,attempt.maxPlanNodes);
@@ -492,6 +540,8 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
         const settled=checkReleaseInvariants(node.board,{...invariantOptions(node.history),allowPendingKingCapture:false});
         if(!settled.ok)return stop("failure",settled.violations[0].kind,"The HALT king left its two shuffle squares and White supplied no immediate capture.",node,
           {analysis:{stage:"white-response-invariants",violations:settled.violations}});
+        if(reply?.status==="defended-gate-bishop-capture"&&reply.analysis?.rejectedCandidate)
+          return refusedGateCapture(node,reply.analysis.rejectedCandidate,reply.analysis.violations);
         const contextRequired=reply?.status==="context-required",planningLimit=reply?.status==="inconclusive",authoredChoice=reply?.status==="authored-choice-required",unsafeGuardian=reply?.status==="unsafe-guardian-capture";
         return stop("inconclusive",unsafeGuardian?"unsafe-white-guardian-response":authoredChoice?"authored-white-choice-required":contextRequired?"component-context-required":planningLimit?"release-planning-limit":"unsupported-white-continuation",
           reply?.reason??reply?.message??"No programmed White continuation is available.",node,{
@@ -512,10 +562,9 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       if(node.board.get(key(reply.from))!==reply.piece||(reply.captured??null)!==(node.board.get(key(reply.to))??null)
         ||!finiteMoves(reply.from,reply.piece,node.board,localBounds,true).has(key(reply.to))){
         return stop("failure","illegal-white-response","The programmed White response is not legal in the full local fixture.",node,{proposedMove:reply});}
-      const proposedInvariants=reply.captured==="kingsB"?{ok:true,violations:[]}:checkReleaseMove(node.board,reply,invariantOptions(node.history));
+      const proposedInvariants=reply.captured==="kingsB"?{ok:true,violations:[]}:checkReleaseMove(node.board,reply,{...invariantOptions(node.history),stateQueen:node.queen});
       const defendedCapture=proposedInvariants.violations.find(v=>v.kind==="defended-gate-bishop-capture");
-      if(defendedCapture)return stop("failure",defendedCapture.kind,"The programmed White move would capture a defended gate bishop. This forbidden capture was rejected before play.",node,
-        {proposedMove:reply,proposedMovePlayed:false,analysis:{stage:"white-capture-invariants",violations:proposedInvariants.violations}});
+      if(defendedCapture)return refusedGateCapture(node,reply,proposedInvariants.violations);
       const applied=boardMove(node.board,reply.from,reply.to),move={...applied.move,side:"W",role:reply.role??"guardian-capture"};
       const identities=forkReleaseMap(node.identities);identities.set(key(move.to),identities.get(key(move.from)));identities.delete(key(move.from));
       const next={...node,board:applied.board,history:[...node.history,move],continuation:reply.release??node.continuation,identities,
@@ -538,8 +587,11 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       if(reply.piece==="queensW"&&!same(reply.from,node.queen)){
         coverage.endpoints++;stats.endpoints++;return stop("endpoint","first-non-state-queen-move","White has made the first move by a queen other than the tracked state queen. Play stops at this requested endpoint.",next);
       }
+      const freed=newlyLiberatedQueen(originalBoard,node.board,next,[move.from]) ||
+        (liberation&&newlyLiberatedQueen(originalBoard,beforeOpening,next,[...changedSquares,move.from]));
+      if(freed)return liberationEndpoint(next,freed);
       if(same(reply.from,node.queen))next.queen=[...reply.to];
-      if(next.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");return stop("inconclusive","ply-limit","The recorded ply limit was reached before the first non-state queen move.",next,
+      if(next.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");return stop("inconclusive","ply-limit","The recorded ply limit was reached before a non-state White queen moved or became unblocked.",next,
         {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:next.history.length},nextStep:"Increase this phase's ply limit to examine further actual Black replies; eventual release has not been established on this branch."});}
       delete next.pendingMoves;delete next.nextCandidate;delete next.tailCandidate;delete next.tailAttempted;
       return {kind:"continue",node:next};
@@ -599,7 +651,8 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
         {analysis:{stage:"black-response-invariants",violations:invariantState.violations}}));
       const blackEntrance=entranceStop(next,"black-response-invariants");if(blackEntrance)return recorded(blackEntrance);
       const violation=releaseSafetyViolation(move);
-      return recorded(violation?stop("failure",violation.kind,violation.reason,next,{survivor:move.to}):white(next,true));
+      return recorded(violation?stop("failure",violation.kind,violation.reason,next,{survivor:move.to}):
+        white(next,true,node.board,move.captured?.endsWith("W")?[move.to]:[]));
     };
     const finishTail=root=>{
       root.tailAttempted=true;root.tailCandidate=false;
@@ -636,7 +689,8 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
         target.tailEdges+=result.edges;target.tailTranspositionHits+=result.transpositionHits;target.transpositionHits+=result.transpositionHits;
       }
     };
-    accept(white({board:boardBase,queen:arrangement.stateQueenOrigin,history:[],continuation:null,owners:ownerBase,identities:identityBase,ancestors:new Set()}));
+    accept(white({board:boardBase,queen:arrangement.stateQueenOrigin,history:[],continuation:null,owners:ownerBase,identities:identityBase,ancestors:new Set()},
+      false,originalBoard,arrangement.setup.map(([at])=>point(at))));
     // Three replies prefer the shortest remaining executable release suffix,
     // descending by recency on ties. Every fourth serves the shallowest waiting
     // cursor, so one large subtree cannot hide the immediate Black responses.
@@ -837,9 +891,9 @@ export function compileWhiteQueenReleaseAudit(templates,options={},onProgress=()
   return {format:"minsky-black-deviation-audit/v3",auditKind:"white-queen-release",attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL},releaseAuditVersion:WHITE_QUEEN_RELEASE_AUDIT_VERSION,whitePolicyVersion:WHITE_CAPTURE_POLICY_VERSION,
     invariants:{...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"}},
     retention:{allUnresolved:false,allPendingPositions:false,successfulWitnesses:"representative",unresolvedWitnesses:"representative",pendingWitnesses:"representative"},
-    options:{...DEFAULT_RELEASE_AUDIT_OPTIONS,...options},scope:{settlement:"With stopAfterCounterexample enabled, a real counterexample settles the phase's universal claim and remaining queued positions are retired explicitly. Their counts do not inflate tests, endpoint counts or passes. Zero pending positions after such retirement is not full search coverage.",endpoint:"Stop exactly when White makes the first move by a queen other than the state queen. A captured Black king is separately terminal.",
+    options:{...DEFAULT_RELEASE_AUDIT_OPTIONS,...options},scope:{settlement:"With stopAfterCounterexample enabled, a real counterexample settles the phase's universal claim and remaining queued positions are retired explicitly. Their counts do not inflate tests, endpoint counts or passes. Zero pending positions after such retirement is not full search coverage.",endpoint:"After checking the reached position and any mandatory immediate response, stop when an original non-state White queen gains a physical move from complete blockade or actually moves. A captured Black king is separately terminal. The potential move is recorded without playing it.",
       model:"Each authored local phase assumes a preceding noninterfering Black tempo. Register queens are removed before the baseline and setup; they cannot move, attack, block or be deployed. Original trapped construction queens retain their immobility obligations. With isolateInteriors enabled, each interior is searched separately with original actor ownership and unassigned local actors. Black actors assigned to other interiors cannot initiate moves; White still acts on the full board and may capture or alter those pieces. With allowBlackPass enabled, an abstract Black pass represents a move elsewhere. Global actual cross-interior steps and occupancy are checked after every ply; potential cross-interior targets are forbidden when Black is next to move. An immediate correct White response may remove an off-turn threat before Black can play it. These projected variants do not certify arbitrary joint interleavings or commutation of White's responses; finite limits remain explicit.",
-      safety:"Original geometry is the immobility baseline, before any phase/setup edits. Every initially immobile Black non-pawn must retain zero legal moves after each Black and White ply; gaining even one move is an immediate failure except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. The original HALT king may stay within (25,19)/(25,18); a move elsewhere requires the immediate White reply to capture it. White may not capture a defended authored gate bishop except on local (13,24) in transition entrances; defense includes discovered recaptures after vacating the White origin. Actor identity follows authored setup relocation and actual history. Local non-pawns must not actually reach blue, except the original Crossing rook and Bishop Lock bishop. Original pawns of all four Pipe-L/Pipe-R variants are blue-exempt. BLACK-input pawns are blue-exempt on (35,78); the original pawn (35,80) is additionally exempt on (35,79). Other local pawn arrivals on blue require immediate White capture. Register queens are exempt. Actual arrival onto or beyond an original component edge fails for other non-pawns; for pawns only top/bottom arrivals fail, while lateral arrivals are allowed. Merely targeting blue or an edge is allowed, and White may recapture before arrival. These checks run at setup and after every actual ply, including before White recaptures. For nonexempt blue pawn arrivals, the capture deadline is settled after White responds; surviving moves beyond supplied geometry require context.",
+      safety:"Original geometry is the immobility baseline, before any phase/setup edits. Every initially immobile Black non-pawn must retain zero legal moves after each Black and White ply; gaining even one move is an immediate failure except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. The original HALT king may stay within (25,19)/(25,18); a move elsewhere requires the immediate White reply to capture it. When two original mobile Black gate bishops already guard each other, an eligible White guardian may capture either. Their mutual defense still excludes the state queen. Other Black defenders, including discovered recaptures, prevent a gate-bishop capture except on local (13,24) in transition entrances. Actor identity follows authored setup relocation and actual history. Local non-pawns must not actually reach blue, except the original Crossing rook and Bishop Lock bishop. Original pawns of all four Pipe-L/Pipe-R variants are blue-exempt. BLACK-input pawns are blue-exempt on (35,78); the original pawn (35,80) is additionally exempt on (35,79). Other local pawn arrivals on blue require immediate White capture. Register queens are exempt. Actual arrival onto or beyond an original component edge fails for other non-pawns; for pawns only top/bottom arrivals fail, while lateral arrivals are allowed. Merely targeting blue or an edge is allowed, and White may recapture before arrival. These checks run at setup and after every actual ply, including before White recaptures. For nonexempt blue pawn arrivals, the capture deadline is settled after White responds; surviving moves beyond supplied geometry require context.",
       limits:"This is bounded evidence, not proof over all possible states or infinite-board Black responses. Register queens and deployments do not exist in this model; arbitrary changed arrangements and missing through-route contexts remain open.",
       counters:"Every encountered unresolved branch stop and pending frontier position is counted internally. The interface retains one representative per phase/outcome kind with exact occurrences and reasonCounts. Unresolved equals unresolvedBranchStops plus pendingPositions; inconclusive counts only budget, planning, region or cycle uncertainty, while context-required, choice-required and unsupported-policy retain distinct unresolved outcomes; truncatedPhases counts affected searches separately. A pendingBlackReplyCursor reproduces untested legal replies at the displayed representative only, without searching further or counting those moves as tested. Counts are not independent proofs or unique bugs, and future descendants of untested replies remain unknown.",
       scheduling:"The explicit shallow-first order is the default when stopping after a counterexample: it serves shortest histories first and disables preferential tail searches so short failures cannot hide behind deep successful endpoints. Balanced order otherwise follows this schedule: three replies prefer the shortest remaining candidate sequence, descending on ties; every fourth serves the shallowest pending position. Expanded cursors continue at the general node limit. After all immediate Black replies have been tested, positions with an available wall-queen move or a one-move endpoint suffix receive an exact finishing check of at most two Black turns and 256 edges. These checks do not spend general maxNodes slots; every attempted edge still consumes the same global maxEdges budget, and unfinished branches return to the queue. tailPositions/tailEdges/tailClosed report their separate work and completed checks, not complete phases. Both ordinary expansion and finishing checks populate a graph of complete legal reply sets. A completion certificate is reused only after all its replies and successor obligations resolve, and only when its maximum remaining Black-turn distance fits the ply allowance. Negative completions retain their failure/context/policy outcome and never become successful releases. Partial reply suffixes and ply cutoffs cannot certify a complete position. proofCacheClosures/proofSuccessClosures count graph reuse; tailCacheClosures counts additional positive-tail reuse, without inventing fresh endpoint counts. Per-phase rootRepliesTotal/rootRepliesTested and depthCoverage expose immediate-response coverage and deeper untested work separately.",

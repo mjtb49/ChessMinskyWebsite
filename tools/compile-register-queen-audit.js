@@ -28,13 +28,27 @@ export async function collectRegisterQueenAudit(templates,options={}, {workers=1
     return {...base,templates:rows,summary:summarizeRegisterQueenAudit(rows)};
   }
   const base=compileRegisterQueenAudit(templates,options,{includeSource:()=>false});
-  const groups=Array.from({length:Math.min(workers,templates.length)},()=>[]),running=[],rows=[];
-  templates.forEach((template,index)=>groups[index%groups.length].push(template.source));
-  try{await Promise.all(groups.map(sources=>new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("./register-queen-audit-worker.js",import.meta.url),{workerData:{templates,options,sources}});running.push(worker);let complete=false;
-    worker.on("message",message=>{if(message.type==="row"){rows.push(message.row);onProgress(message.row);}else if(message.type==="complete")complete=true;});
-    worker.on("error",reject);worker.on("exit",code=>complete&&code===0?resolve():reject(new Error(`Register-queen worker stopped before completion (${code})`)));
-  })));}catch(error){await Promise.all(running.map(worker=>worker.terminate()));throw error;}
+  // Start larger boards early. Each idle worker takes the next independent
+  // root, so one long search cannot leave a queue of unstarted small roots.
+  const pending=[...templates].sort((a,b)=>a.pieces.length-b.pieces.length),running=[],rows=[];
+  function runWorker(){
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL("./register-queen-audit-worker.js",import.meta.url),{workerData:{options}});
+      running.push(worker);
+      let finished=false;
+      const next=()=>{
+        const template=pending.pop();
+        finished=!template;
+        worker.postMessage(template??null);
+      };
+      worker.on("message",row=>{if(row){rows.push(row);onProgress(row);}next();});
+      worker.on("error",reject);
+      worker.on("exit",code=>finished&&code===0?resolve():reject(new Error(`Register-queen worker stopped before completion (${code})`)));
+      next();
+    });
+  }
+  try{await Promise.all(Array.from({length:Math.min(workers,templates.length)},runWorker));}
+  catch(error){await Promise.all(running.map(worker=>worker.terminate()));throw error;}
   const order=new Map(templates.map((template,index)=>[template.source,index]));rows.sort((a,b)=>order.get(a.source)-order.get(b.source));
   return {...base,templates:rows,summary:summarizeRegisterQueenAudit(rows)};
 }

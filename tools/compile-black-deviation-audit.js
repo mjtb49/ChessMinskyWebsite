@@ -14,11 +14,18 @@ import {savedLocalAuditOptions} from "./local-audit-options.js";
 export const DEEP_PIPE_OPTIONS=Object.freeze({...DEFAULT_DEVIATION_OPTIONS,maxPlies:1024,maxNodes:50000,maxEdges:800000,maxFrontier:250000,maxCases:12});
 const deepOutput=new URL("../dist/data/black-deviation-deep-audit.json",import.meta.url);
 const checkpointRoot=new URL("../.tmp/deviation-checkpoints/",import.meta.url);
-async function engineFingerprint(){
+async function engineFingerprint({portable=false}={}){
   const pending=[new URL("../dist/black-deviation-audit.js",import.meta.url)],files=new Map();
   while(pending.length){const url=pending.pop();if(files.has(url.href))continue;
     const content=await readFile(url,"utf8");files.set(url.href,content);
     if(url.pathname.endsWith(".js"))for(const match of content.matchAll(/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\()\s*["'](\.[^"']+)["']/g))pending.push(new URL(match[1],url));
+  }
+  if(portable){
+    const root=fileURLToPath(new URL("../",import.meta.url));
+    const manifest=[...files].map(([url,content])=>[
+      path.relative(root,fileURLToPath(url)).replaceAll("\\","/"),createHash("sha256").update(content).digest("hex")
+    ]).sort();
+    return createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
   }
   const hash=createHash("sha256");for(const [url,content]of [...files].sort(([a],[b])=>a.localeCompare(b)))hash.update(url+"\0"+content+"\0");return hash.digest("hex");
 }
@@ -159,9 +166,11 @@ export async function compileAuditFile({check=false,strict=false,source=null,dee
     const row=auditBlackDeviation(selected[0],inventory.arrangements.get(selected[0].source),options,inventory.queenStops.get(selected[0].source),
       {fingerprint,...(resume?{resume:await readCheckpoint(resume)}:{}),checkpoint:value=>snapshot=value});
     await writeCheckpoint(checkpoint??resume,snapshot);result.templates=[row];result.summary=summarizeBlackDeviation([row]);
-  }else {const fingerprint=await engineFingerprint();result=await collectBlackAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,onProgress:(item,n,total)=>{
+  }else {const fingerprint=await engineFingerprint({portable:true});result=await collectBlackAudit(templates,{...options,...(source?{sourceFilter:source}:{})},{workers,onProgress:(item,n,total)=>{
     if(!source || item.source.includes(source))console.log(`${n}/${total} ${item.source}: ${item.status}; ${item.coverage.initialLocalMovesTested} initial local moves/passes`);
-  }});if(fingerprint!==await engineFingerprint())throw new Error("Standard audit code changed during collection; regenerate after the implementation is stable.");}
+  }});if(fingerprint!==await engineFingerprint({portable:true}))throw new Error("Standard audit code changed during collection; regenerate after the implementation is stable.");
+    result.provenance={runtimeFingerprint:fingerprint,runtimeFingerprintKind:"SHA-256 of sorted relative module paths and their SHA-256 digests",
+      node:process.versions.node,geometryAndFlagsSha256:createHash("sha256").update(JSON.stringify(templates)).digest("hex")};}
   if(source) {
     result.templates=result.templates.filter(t=>t.source.includes(source));
     result.scope.filteredSource=source;

@@ -3,7 +3,7 @@ import {immobileBlackReplyOrigins} from "./release-invariants.js";
 // tracked state queen. These are executable candidate lines, not certificates
 // against every Black continuation. The separate release audit explores replies.
 import {finiteMoves,finiteBlackReplies,squareKey as key,squarePoint as point,inBounds} from "./finite-review-board.js";
-import {releaseBoardMove as boardMove} from "./release-position-map.js";
+import {blackReleaseOccupants,releaseBoardMove as boardMove} from "./release-position-map.js";
 import {componentLineBindings} from "./component-lines.js";
 import {instructionLines} from "./instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
@@ -11,6 +11,8 @@ import {whiteGuardianException} from "./white-guardian-exceptions.js";
 import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "./white-strategy.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
+import {whiteReleaseInteriorTargets} from "./release-interior-targets.js";
+import {repeatGateWallPlan} from "./repeat-gate-clearance.js";
 
 export const WHITE_QUEEN_RELEASE_VERSION=1;
 export const DEFAULT_WHITE_RELEASE_LIMITS=Object.freeze({maxNodes:64,maxWhiteMoves:20});
@@ -122,7 +124,7 @@ export function whiteReleaseSafety(board,{template,stateQueen,regions=null,histo
     const at=tracked(start,actor.piece,history);
     if(at&&board.get(key(at))===actor.piece)blueExempt.add(key(at));
   }
-  for(const [square,piece]of board)if(black(piece)){
+  for(const [square,piece]of blackReleaseOccupants(board)){
     const from=point(square);
     if(stateQueen&&attacks(board,from,piece,stateQueen))violations.push({kind:"state-queen-capturable",from,piece,to:[...stateQueen]});
     if(!["bishopsB","rooksB","knightsB"].includes(piece)||!inBounds(from,bounds))continue;
@@ -138,14 +140,19 @@ export function whiteReleaseSafety(board,{template,stateQueen,regions=null,histo
 function safeMove(board,move,options,{nonStateQueenEndpoint=false,onRejectedSafety=null}={}) {
   if(!legalWhiteReleaseMove(board,move))return null;
   if(whiteCaptureViolation(board,move,options.policy,options))return null;
-  const invariants=checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations});
+  const invariants=checkReleaseMove(board,move,{stateQueen:options.stateQueen,baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations});
   if(!invariants.ok)return null;
   const result=boardMove(board,move.from,move.to),stateQueen=same(move.from,options.stateQueen)?move.to:options.stateQueen;
   // The requested endpoint is an actual move of an original non-state queen.
   // Only at that endpoint is a later capture of the state queen deferred.
   // Every Black entrance/confinement check still runs on the resulting board.
   const safety=whiteReleaseSafety(result.board,{...options,history:[...(options.history??[]),result.move],stateQueen:nonStateQueenEndpoint?null:stateQueen});
-  if(safety.ok)return {...result,stateQueen};
+  if(safety.ok){
+    const targets=options.checkCandidateInteriors?.(result.board,[...(options.history??[]),{...result.move,side:"W"}]);
+    if(!targets?.length)return {...result,stateQueen};
+    onRejectedSafety?.({move:result.move,violations:targets});
+    return null;
+  }
   onRejectedSafety?.({move:result.move,violations:safety.violations});
   return null;
 }
@@ -214,7 +221,7 @@ function safeBishopCaptures(board,options){
 // queen move anywhere, so inspect these historically vacated blocker squares
 // before continuing a longer local script. Baseline exterior mobility is never
 // used as evidence of a newly freed queen.
-export function chooseNewlyFreedWhiteQueen(board,{template,stateQueen=null,history=[],regions=null,baseline=null,actorLocations}={}) {
+export function chooseNewlyFreedWhiteQueen(board,{template,stateQueen=null,history=[],regions=null,baseline=null,actorLocations,checkCandidateInteriors}={}) {
   if(!template?.pieces||!board?.get)return fail("A concrete component and move history are required.");
   if(!history.some(move=>white(move.piece)&&move.piece!=="queensW"&&Array.isArray(move.from)))
     return fail("No tracked original wall queen has a safe move onto a newly vacated friendly-blocker square.");
@@ -228,7 +235,7 @@ export function chooseNewlyFreedWhiteQueen(board,{template,stateQueen=null,histo
     const candidates=[...nearest.values()].filter(candidate=>candidate.piece==="queensW"&&!same(candidate.from,stateQueen))
       .sort((a,b)=>a.from[1]-b.from[1]||a.from[0]-b.from[0]);
     for(const {from}of candidates){const actorOrigin=originalQueenOrigin(from,original,history);if(!actorOrigin)continue;
-      const checked=safeMove(board,{from,to,piece:"queensW"},{template,stateQueen,regions,history,baseline,actorLocations},{nonStateQueenEndpoint:true,
+      const checked=safeMove(board,{from,to,piece:"queensW"},{template,stateQueen,regions,history,baseline,actorLocations,checkCandidateInteriors},{nonStateQueenEndpoint:true,
         onRejectedSafety:({move,violations})=>{
           if(contextRequired||!violations.length||violations.some(violation=>violation.kind!=="black-piece-needs-neighbor-context"))return;
           const proposedMove=compactMove(move);
@@ -313,9 +320,40 @@ function gatePrefix(board,from,target) {
   return null;
 }
 
-function openingDescriptors(board,{template,stateQueen}) {
+// The author's Figure 14 continuation. The direct file from the first turn
+// to the blockade pawn and the longer diagonal are checked on the live board.
+const dualGateRoute=[[54,49],[55,49],[58,46],[55,43],[56,44]];
+function dualGateOpenings(board,template,stateQueen,history){
+  const blocked=board.get("54,49")==="pawnsB",at=dualGateRoute.findIndex(square=>same(square,stateQueen));
+  if(at<0&&!(blocked&&same(stateQueen,[48,55])))return [];
+  if(at>=0&&blocked&&!history.some(move=>white(move.piece)&&black(move.captured)&&same(move.to,dualGateRoute[0])))return [];
+  const waitingPawn=board.get("55,42")==="pawnsW";
+  if(at===dualGateRoute.length-1&&!waitingPawn)return [];
+  const remaining=dualGateRoute.slice(at+1);
+  const routes=at<2?[remaining.filter(square=>!same(square,[58,46])),remaining]:[remaining];
+  const cleared=[...historicalClearance(template,history).initialCleared];
+  return routes.map(route=>{
+    const prefix=route.map((to,i)=>({from:i?route[i-1]:stateQueen,to,piece:"queensW"}));
+    if(waitingPawn)prefix.push({from:[55,42],to:[55,43],piece:"pawnsW"});
+    return {kind:"critical-dual-gate",from:prefix[0].from,to:prefix[0].to,prefix,cleared};
+  });
+}
+
+function openingDescriptors(board,{template,stateQueen,history=[]}) {
   if(!stateQueen||board.get(key(stateQueen))!=="queensW")return [];
-  const list=[],source=template.source;
+  const source=template.source,list=source==="state_blocks/jz.txt"?dualGateOpenings(board,template,stateQueen,history):[];
+  // Figure 27, square 2 forks r23 and x27. On the x27 side White can
+  // then take the pawn blocking two White pawns, keeping the first hole on
+  // her diagonal. Only the fork target is prescribed.
+  // Try the short clearance when those pieces are present, and also offer
+  // the single capture for positions where Black has disturbed the file.
+  if((source==="transitions/fifty_move_rule_gate.txt"||source==="transitions/fifty_move_rule_gate_start.txt")&&same(stateQueen,[22,26])){
+    for(const route of [[[17,21]],[[23,25],[27,29]],[[23,25]]]){
+      if(!route.every(to=>board.get(key(to))==="pawnsB"))continue;
+      const prefix=route.map((to,i)=>({from:i?route[i-1]:stateQueen,to,piece:"queensW"}));
+      if(legalWhiteReleaseMove(board,prefix[0]))list.push({kind:"critical-fork-pawn",from:stateQueen,to:route[0],prefix});
+    }
+  }
   for(const [square,piece]of board)if(piece==="pawnsB"){
     const to=point(square),prefix=gatePrefix(board,stateQueen,to);
     if(prefix&&legalWhiteReleaseMove(board,prefix[0]))list.push({kind:"critical-gate-pawn",from:stateQueen,to,prefix});
@@ -349,6 +387,15 @@ function openingDescriptors(board,{template,stateQueen}) {
       let from=stateQueen;const prefix=route.map(to=>{const move={from,to,piece:"queensW"};from=to;return move;});
       if(legalWhiteReleaseMove(board,prefix[0]))list.push({kind:route.length===4?"critical-input-queen":"critical-input-pawn",from:stateQueen,to:route[0],prefix});
     }
+    // Resume the same named route at ag44 or ai44. A manually supplied
+    // starting position contributes present vacancies, never earlier plies.
+    const route=[[35,80],[37,80],[36,80]],at=route.slice(0,2).findIndex(to=>same(to,stateQueen));
+    if(at>=0&&route.slice(0,2).every(to=>templateIndex(template).original.get(key(to))==="pawnsB")&&
+        (at===0?board.get(key(route[1]))==="pawnsB":!board.has(key(route[0])))&&!board.has(key(route[2]))){
+      const prefix=route.slice(at+1).map((to,i)=>({from:route[at+i],to,piece:"queensW"}));
+      if(legalWhiteReleaseMove(board,prefix[0]))list.push({kind:"critical-input-pawn",from:stateQueen,to:prefix[0].to,
+        cleared:route.slice(0,at+1).map(key),prefix});
+    }
   }
   // Other authored components use short blockade-clearing routes. A pawn is
   // considered only when it physically holds back a White pawn or sliding
@@ -360,8 +407,9 @@ function openingDescriptors(board,{template,stateQueen}) {
     const move={from:stateQueen,to,piece:"queensW"};
     if(legalWhiteReleaseMove(board,move))list.push({kind:piece==="pawnsB"?"blockade-pawn":"critical-black-piece",from:stateQueen,to,prefix:[move]});
   }
-  const rank={"critical-gate-pawn":0,"critical-pipe-crossing":1,"critical-register-pawn":2,"critical-input-queen":2,"critical-input-pawn":2,"critical-black-piece":3,"blockade-pawn":4};
-  return list.sort((a,b)=>rank[a.kind]-rank[b.kind]||a.to[1]-b.to[1]||a.to[0]-b.to[0]);
+  const rank={"critical-dual-gate":-1,"critical-gate-pawn":0,"critical-pipe-crossing":1,"critical-register-pawn":2,"critical-input-queen":2,"critical-input-pawn":2,"critical-fork-pawn":2,"critical-black-piece":3,"blockade-pawn":4};
+  return list.sort((a,b)=>rank[a.kind]-rank[b.kind]||
+    (a.kind==="critical-dual-gate"&&b.kind===a.kind?a.prefix.length-b.prefix.length:0)||a.to[1]-b.to[1]||a.to[0]-b.to[0]);
 }
 
 export function listWhiteReleaseCandidates(board,options={}) {
@@ -394,7 +442,7 @@ function preservesClearanceDefense(node,next,options){
     &&attacks(node.board,node.stateQueen,"queensB",to)&&!attacks(next.board,next.stateQueen,"queensB",to));
   if(!holes.length)return true;
   const history=[...(options.history??[]),...node.sequence,next.move];
-  for(const [square,piece]of next.board)if(black(piece)){
+  for(const [square,piece]of blackReleaseOccupants(next.board)){
     const from=point(square);
     for(const to of holes){const target=next.board.get(key(to)),legal=piece==="pawnsB"?
       to[0]===from[0]&&to[1]===from[1]-1&&!target||white(target)&&attacks(next.board,from,piece,to):attacks(next.board,from,piece,to);
@@ -407,7 +455,7 @@ function preservesClearanceDefense(node,next,options){
       // that must not give it an unanswered route to an entrance. Check only
       // the newly lost queen guard, not unrelated arbitrary Black replies.
       const policy=releaseCapturePolicy(options);
-      const guardian=chooseWhiteCapture(arrival.board,arrival.move,policy,{history:arrivalHistory,excludedOrigins:[options.stateQueenOrigin??options.stateQueen]});
+      const guardian=chooseWhiteCapture(arrival.board,arrival.move,policy,{baseline:options.baseline,actorLocations:options.actorLocations,history:arrivalHistory,excludedOrigins:[options.stateQueenOrigin??options.stateQueen]});
       if(guardian.ok&&same(guardian.to,to)&&safeMove(arrival.board,guardian,{...options,history:arrivalHistory,stateQueen:next.stateQueen},
         {nonStateQueenEndpoint:guardian.piece==="queensW"}))continue;
       if(safeMove(arrival.board,{from:next.stateQueen,to,piece:"queensW"},{...options,history:arrivalHistory,stateQueen:next.stateQueen}))continue;
@@ -426,22 +474,49 @@ function clearingMoves(node,base,options,opening) {
   const pocket=p=>distance(p,opening.to)<=16||clearedPoints.some(hole=>distance(p,hole)<=4);
   const add=(from,to,piece,priority)=>{const move={from,to,piece};if(!legalWhiteReleaseMove(board,move))return;
     const next=safeMove(board,move,moveOptions,{nonStateQueenEndpoint:piece==="queensW"&&!same(from,stateQueen)});if(next&&(piece==="queensW"||preservesClearanceDefense(node,next,options)))result.push({...next,priority});};
-  for(const [square,piece]of board)if(white(piece)&&!same(point(square),stateQueen)){
-    const from=point(square);if(!pocket(from)||piece==="kingsW")continue;
-    if(options.stationaryActors?.has(square))continue;
-    for(const target of finiteMoves(from,piece,board,bounds)){
-      const to=point(target);if(!pocket(to))continue;
-      const newlyOpen=cleared.has(target),displaced=moved.has(square);
-      if(piece==="queensW"){
-        if(newlyOpen&&base.get(target))add(from,to,piece,1000);
-      }else if(newlyOpen||displaced)add(from,to,piece,piece==="pawnsW"?50:20);
+  // An undisplaced actor can only move onto a cleared square. Sliders and
+  // pawns must be the nearest occupant on their ray. Knights can jump.
+  const eligible=(from,piece)=>white(piece)&&piece!=="kingsW"&&!same(from,stateQueen)
+    &&pocket(from)&&!options.stationaryActors?.has(key(from));
+  for (const to of clearedPoints) {
+    const target=key(to);
+    if (!inBounds(to,bounds) || white(board.get(target))) continue;
+    const origins=[...nearestReleaseRayPieces(board,to).values()];
+    for (const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) {
+      const from=[to[0]+dx,to[1]+dy];
+      if (board.get(key(from))==="knightsW") origins.push({from,piece:"knightsW"});
+    }
+    for (const {from,piece} of origins) {
+      if (!eligible(from,piece)) continue;
+      if (piece==="queensW" ? !base.get(target) : moved.has(key(from))) continue;
+      // The finite generator clips a slider ray at the fixture boundary.
+      if (!inBounds(from,bounds) && !finiteMoves(from,piece,board,bounds).has(target)) continue;
+      add(from,to,piece,piece==="queensW"?1000:piece==="pawnsW"?50:20);
+    }
+  }
+  // Already displaced non-queens also have destinations outside those holes.
+  for (const square of moved) {
+    const from=point(square),piece=board.get(square);
+    if (piece==="queensW" || !eligible(from,piece)) continue;
+    for (const target of finiteMoves(from,piece,board,bounds)) {
+      const to=point(target);
+      if (pocket(to)) add(from,to,piece,piece==="pawnsW"?50:20);
     }
   }
   if(result.some(r=>r.move.piece==="queensW"))return result.filter(r=>r.move.piece==="queensW").sort(compare);
-  // Once a blockade square has been cleared, move the waiting local piece
-  // before inventing another queen excursion. This follows the manuscript's
-  // pawn/rook/bishop clearance order and keeps candidate generation bounded.
-  if(result.length)return result.sort(compare);
+  // An actor still on its original square may be holding the queen wall.
+  // A pawn that already vacated that square need not march to the end of
+  // its file before the state queen steps aside for a waiting defender.
+  if(result.length){
+    if(!stateQueen||!cleared.has(key(stateQueen))||result.some(next=>!moved.has(key(next.move.from))))return result.sort(compare);
+    const square=key(stateQueen),vacated={has:at=>at!==square&&board.has(at),get:at=>at===square?undefined:board.get(at)};
+    const waiting=[...nearestReleaseRayPieces(board,stateQueen).values()];
+    for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]){
+      const from=[stateQueen[0]+dx,stateQueen[1]+dy];
+      if(board.get(key(from))==="knightsW")waiting.push({from,piece:"knightsW"});
+    }
+    if(!waiting.some(({from,piece})=>eligible(from,piece)&&!moved.has(key(from))&&legalWhiteReleaseMove(vacated,{from,to:stateQueen,piece})))return result.sort(compare);
+  }
   if(stateQueen){
     for(const target of finiteMoves(stateQueen,"queensW",board,bounds)){
       const to=point(target),victim=board.get(target);if(!pocket(to))continue;
@@ -472,11 +547,129 @@ function clearingMoves(node,base,options,opening) {
   return result.sort(compare);
 }
 
+// Removing a quiet move can change blockers, defenses and even which queen
+// occupies an endpoint. Replay the complete alternative on the actual board.
+function validClearanceSuffix(start, sequence, options) {
+  let node = {...start, cleared: new Set(start.cleared)};
+  for (let i = start.sequence.length; i < sequence.length; i++) {
+    const move = sequence[i], endpoint = move.piece === "queensW" && !same(move.from, node.stateQueen);
+    if (endpoint !== (i === sequence.length - 1) || (node.board.get(key(move.to)) ?? null) !== (move.captured ?? null)) return false;
+    const history = [...(options.history ?? []), ...node.sequence];
+    if (endpoint && !originalQueenOrigin(move.from, templateIndex(options.template).original, history)) return false;
+    const next = safeMove(node.board, move, {...options, stateQueen: node.stateQueen, history,
+      checkCandidateInteriors: options.checkCandidateInteriors ?? options.checkInteriorTargets}, {nonStateQueenEndpoint: endpoint});
+    if (!next || !endpoint && !preservesClearanceDefense(node, next, options)) return false;
+    if (move.captured) node.cleared.add(key(move.to));
+    if (move.piece !== "queensW") node.cleared.add(key(move.from));
+    node = {...node, ...next, sequence: [...node.sequence, move]};
+  }
+  return true;
+}
+
+function withoutQuietMove(sequence, index, {keepNextDestination = false} = {}) {
+  const move = sequence[index], trial = sequence.slice();
+  // If this queen moves again before the endpoint, she must reach that
+  // destination from her current square. An unneeded round trip can vanish
+  // entirely in a generic tail. A named next destination stays in the route.
+  if (move.piece === "queensW") {
+    const next = sequence.findIndex((step, i) => i > index && i < sequence.length - 1 && step.piece === "queensW");
+    if (next >= 0) {
+      const onward = sequence[next];
+      if (!same(onward.from, move.to)) return null;
+      if (same(move.from, onward.to)) {
+        if (keepNextDestination || onward.captured) return null;
+        trial.splice(next, 1);
+      } else {
+        const dx = Math.abs(move.from[0] - onward.to[0]), dy = Math.abs(move.from[1] - onward.to[1]);
+        if (dx && dy && dx !== dy) return null;
+        trial[next] = {...onward, from: move.from};
+      }
+    }
+  } else {
+    let at = move.to;
+    for (let i = index + 1; i < trial.length - 1; i++) {
+      const next = trial[i];
+      if (!same(next.from, at)) continue;
+      if (next.piece !== move.piece || next.captured) break;
+      at = next.to;
+      trial.splice(i--, 1);
+    }
+  }
+  trial.splice(index, 1);
+  return trial;
+}
+
+function shortenClearanceRun(start, sequence, options) {
+  // Work back from the released queen. Removing a later pawn push or
+  // changing a queen's later route can make an earlier move unnecessary.
+  // The opening in start.sequence is already fixed, including its pawns.
+  const prefix = start.sequence.length;
+  for (let i = sequence.length - 2; i >= prefix; i--) {
+    if (sequence[i].captured) continue;
+    const trial = withoutQuietMove(sequence, i);
+    if (trial && validClearanceSuffix(start, trial, options)) {
+      sequence = trial;
+      i = sequence.length - 1;
+    }
+  }
+  return sequence;
+}
+
+// Capturing the sacrificed gate bishop is prescribed. Returning to its
+// attacker's previous square is useful only if the remaining route needs it.
+// All subsequent named destinations and captures stay in the same order.
+function skipBishopReturn(board, options, back, remaining) {
+  if (!remaining.length) return null;
+  const start = {board, stateQueen: options.stateQueen, sequence: [], cleared: historicalClearance(options.template, options.history ?? []).initialCleared};
+  // Removing the gate bishop from the JZ shortcut clears the file that
+  // forced the saved detour via (58,46). Check the direct remaining line.
+  if (options.template.source==="state_blocks/jz.txt" && same(back.to,[55,49]) &&
+      back.from[0]===55 && back.from[1]>43 && back.from[1]<49 && !remaining[0].captured &&
+      same(remaining[0].from,back.to) && same(remaining[0].to,[58,46]) && same(remaining[1]?.to,[55,43])) {
+    const direct=[{...remaining[1],from:back.from},...remaining.slice(2)];
+    if(validClearanceSuffix(start,direct,options))return direct;
+  }
+  const sequence = withoutQuietMove([back, ...remaining], 0, {keepNextDestination: true});
+  if (!sequence) return null;
+  return validClearanceSuffix(start, sequence, options) ? sequence : null;
+}
+
+// A saved version-1 bishop detour starts with the actual capture and its
+// proposed return. Recognize only that cursor, keeping the quiet steps of a
+// named staircase intact. No extra state needs to be stored in the session.
+export function pendingGateBishopReturn(release) {
+  if (release?.cursor !== 1 || !release.endpoint || !release.bishopDetour && release.opening?.kind !== "unguarded-gate-bishop") return false;
+  const [capture, back] = release.sequence ?? [];
+  return capture?.piece === "queensW" && capture.captured === "bishopsB" && back?.piece === "queensW" && !back.captured &&
+    same(capture.to, back.from) && same(capture.from, back.to);
+}
+
+
+// Only the departing White piece's origin can newly unblock a queen during
+// a candidate White move. Check all neighboring original wall queens, even
+// when the vacated square was never entered in this opening's clearance set.
+function queenOpenedBy(before,next,sequence,options){
+  const to=next.move.from,original=templateIndex(options.template).original;
+  for(const [dx,dy] of axes){
+    const from=[to[0]+dx,to[1]+dy],square=key(from);
+    if(original.get(square)!=="queensW"||next.board.get(square)!=="queensW"||same(from,next.stateQueen))continue;
+    if(!axes.every(([x,y])=>white(before.get(key([from[0]+x,from[1]+y])))))continue;
+    const history=[...(options.history??[]),...sequence];
+    if(!originalQueenOrigin(from,original,history))continue;
+    const freed=safeMove(next.board,{from,to,piece:"queensW"},{...options,history,stateQueen:next.stateQueen},{nonStateQueenEndpoint:true});
+    if(freed)return compactMove(freed.move);
+  }
+  return null;
+}
+
 function clearancePlan(board,opening,options,limits) {
   const base=options.clearanceBase??board;let node={board,stateQueen:options.stateQueen,sequence:[],
-    cleared:new Set(options.initialCleared??[]),moved:new Set(options.initialMoved??[])};
+    cleared:new Set([...(options.initialCleared??[]),...(opening.cleared??[])]),moved:new Set(options.initialMoved??[])};
   for(const move of opening.prefix){
     const result=safeMove(node.board,move,{...options,stateQueen:node.stateQueen,history:[...(options.history??[]),...node.sequence]});if(!result)return null;
+    if((opening.kind==="critical-fork-pawn"||opening.kind==="critical-dual-gate")&&!preservesClearanceDefense(node,result,options))return null;
+    const freed=queenOpenedBy(node.board,result,[...node.sequence,result.move],options);
+    if(freed&&node.sequence.length+2<=limits.maxWhiteMoves)return {sequence:[...node.sequence,compactMove(result.move),freed],expanded:0};
     node={...node,...result,sequence:[...node.sequence,compactMove(result.move)]};
     if(result.move.captured)node.cleared.add(key(move.to));
     if(move.piece!=="queensW"){node.cleared.add(key(move.from));node.moved.delete(key(move.from));node.moved.add(key(move.to));}
@@ -486,29 +679,53 @@ function clearancePlan(board,opening,options,limits) {
   // including clearance eligibility and the original occupancy of every hole.
   // This shares the expensive suffix without identifying distinct positions
   // before the capture or treating different Black replies as equivalent.
-  let suffixes=suffixCaches.get(options.template);if(!suffixes){suffixes=new Map();suffixCaches.set(options.template,suffixes);}
-  if(options.policy&&!capturePolicyIds.has(options.policy))capturePolicyIds.set(options.policy,nextCapturePolicyId++);
-  const guardianHistory=[...(options.history??[]),...node.sequence].map(compactMove);
-  const suffixKey=JSON.stringify([[...node.board].sort(([a],[b])=>a.localeCompare(b)),node.stateQueen,
-    [...node.cleared].sort().map(square=>[square,base.get(square)??null]),[...node.moved].sort(),
-    [...options.stationaryActors??[]].sort(),opening.to,limits.maxNodes,limits.maxWhiteMoves-node.sequence.length,
-    regionId(options.regions??regionsFor(options.template)),options.stateQueenOrigin,options.policy?capturePolicyIds.get(options.policy):0,guardianHistory]);
-  const cacheable=!options.baseline&&!options.actorLocations;
-  if(cacheable&&suffixes.has(suffixKey)){const saved=suffixes.get(suffixKey);return saved?{sequence:[...node.sequence,...saved.map(compactMove)],expanded:0,cacheHit:true}:null;}
-  const rememberSuffix=value=>{if(!cacheable)return;suffixes.set(suffixKey,value);if(suffixes.size>16)suffixes.delete(suffixes.keys().next().value);};
+  let suffixes,suffixKey;
+  if(!options.baseline&&!options.actorLocations&&!options.checkCandidateInteriors){
+    suffixes=suffixCaches.get(options.template);if(!suffixes){suffixes=new Map();suffixCaches.set(options.template,suffixes);}
+    if(options.policy&&!capturePolicyIds.has(options.policy))capturePolicyIds.set(options.policy,nextCapturePolicyId++);
+    const guardianHistory=[...(options.history??[]),...node.sequence].map(compactMove);
+    suffixKey=JSON.stringify([[...node.board].sort(([a],[b])=>a.localeCompare(b)),node.stateQueen,
+      [...node.cleared].sort().map(square=>[square,base.get(square)??null]),[...node.moved].sort(),
+      [...options.stationaryActors??[]].sort(),opening.to,limits.maxNodes,limits.maxWhiteMoves-node.sequence.length,
+      regionId(options.regions??regionsFor(options.template)),options.stateQueenOrigin,options.policy?capturePolicyIds.get(options.policy):0,guardianHistory]);
+    if(suffixes.has(suffixKey)){const saved=suffixes.get(suffixKey);return saved?{sequence:[...node.sequence,...saved.map(compactMove)],expanded:0,cacheHit:true}:null;}
+  }
+  const rememberSuffix=value=>{if(!suffixes)return;suffixes.set(suffixKey,value);if(suffixes.size>16)suffixes.delete(suffixes.keys().next().value);};
   const prefixLength=node.sequence.length;
+  let initialDifferences;
   const queue=[node],seen=new Map();let expanded=0;
   while(queue.length&&expanded<limits.maxNodes){
     const current=queue.shift();expanded++;
     if(current.sequence.length>=limits.maxWhiteMoves)continue;
     for(const next of clearingMoves(current,base,options,opening)){
       const sequence=[...current.sequence,compactMove(next.move)];
-      if(next.move.piece==="queensW"&&!same(next.move.from,current.stateQueen)){rememberSuffix(sequence.slice(prefixLength).map(compactMove));return {sequence,expanded};}
+      const endpoint=next.move.piece==="queensW"&&!same(next.move.from,current.stateQueen);
+      const freed=!endpoint&&sequence.length<limits.maxWhiteMoves&&queenOpenedBy(current.board,next,sequence,options);
+      if(endpoint||freed){
+        const shortest=shortenClearanceRun(node,freed?[...sequence,freed]:sequence,options);
+        rememberSuffix(shortest.slice(prefixLength).map(compactMove));return {sequence:shortest,expanded};
+      }
       const cleared=new Set(current.cleared),moved=new Set(current.moved);
       if(next.move.captured)cleared.add(key(next.move.to));
       if(!same(next.move.from,current.stateQueen)){cleared.add(key(next.move.from));moved.delete(key(next.move.from));moved.add(key(next.move.to));}
-      const changes=[...next.board].filter(([square,piece])=>base.get(square)!==piece).sort(([a],[b])=>a.localeCompare(b));
-      const removed=[...base.keys()].filter(square=>!next.board.has(square)).sort();
+      // The speculative sequence changes only origins and destinations.
+      // Include pre-existing setup/history edits when the clearance base is
+      // the original template, so identical keys retain their old meaning.
+      if(!initialDifferences){
+        initialDifferences=new Set();
+        if(board!==base){
+          for(const [square,piece] of board)if(base.get(square)!==piece)initialDifferences.add(square);
+          for(const square of base.keys())if(!board.has(square))initialDifferences.add(square);
+        }
+      }
+      const touched=new Set(initialDifferences),changes=[],removed=[];
+      for(const move of sequence){touched.add(key(move.from));touched.add(key(move.to));}
+      for(const square of touched){
+        if(next.board.has(square)){
+          const piece=next.board.get(square);if(base.get(square)!==piece)changes.push([square,piece]);
+        }else if(base.has(square))removed.push(square);
+      }
+      changes.sort(([a],[b])=>a.localeCompare(b));removed.sort();
       // Moved-piece eligibility changes subsequent clearance moves. Retain it
       // in the transposition key, as well as occupancy, the state queen and
       // cleared squares. A longer visit must never prune a shorter one.
@@ -557,7 +774,7 @@ function defendedAuthoredMove(board,move,options,limits){
   if(whiteCaptureViolation(board,move,options.policy,options))return null;
   const authored=localWhiteMainLineMove(template,stateQueen,board);
   if(!authored||!same(authored.to,move.to))return null;
-  if(!checkReleaseMove(board,move,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations}).ok)return null;
+  if(!checkReleaseMove(board,move,{stateQueen,baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations}).ok)return null;
   const first=boardMove(board,move.from,move.to),safety=whiteReleaseSafety(first.board,{...options,history:[...history,first.move],stateQueen:move.to});
   if(safety.ok||safety.violations.some(v=>v.kind!=="state-queen-capturable"))return null;
   const policy=options.policy??compileWhiteCapturePolicy({...template,stateQueenOrigins:stateQueenOrigin?[stateQueenOrigin]:[]});
@@ -567,7 +784,7 @@ function defendedAuthoredMove(board,move,options,limits){
     const captured=boardMove(first.board,attacker.from,move.to),capture=compactMove(captured.move);
     if(capture.piece!==attacker.piece||capture.captured!=="queensW")return null;
     const afterCapture=[...afterWhite,captured.move];
-    const recapture=chooseWhiteCapture(captured.board,captured.move,policy,{history:afterCapture,excludedOrigins:stateQueenOrigin?[stateQueenOrigin]:[]});
+    const recapture=chooseWhiteCapture(captured.board,captured.move,policy,{baseline:options.baseline,actorLocations:options.actorLocations,history:afterCapture,excludedOrigins:stateQueenOrigin?[stateQueenOrigin]:[]});
     if(!recapture.ok||!same(recapture.to,move.to)||recapture.captured!==capture.piece||!legalWhiteReleaseMove(captured.board,recapture))return null;
     const guarded=safeMove(captured.board,recapture,{...options,history:afterCapture,stateQueen:null},{nonStateQueenEndpoint:recapture.piece==="queensW"});if(!guarded)return null;
     const afterRecapture=[...afterCapture,guarded.move];let continuation=[],endpoint,actorOrigin;
@@ -695,6 +912,29 @@ export function localWhiteExitContext(template,stateQueen,board) {
 export function chooseWhiteQueenRelease(board,options={}) {
   const terminal=chooseWhiteKingCapture(board,{history:options.history??[],stateQueenOrigins:[options.stateQueenOrigin??options.continuation?.stateQueenOrigin??options.stateQueen].filter(Boolean)});
   if(terminal)return terminal;
+  const targets=whiteReleaseInteriorTargets(options,board);
+  const selected=selectWhiteQueenRelease(board,{...options,checkInteriorTargets:targets});
+  if(!selected.ok||selected.captured==="kingsB")return selected;
+  if(!targets)return selected;
+  const crossing=reply=>{
+    const after=boardMove(board,reply.from,reply.to);
+    return targets(after.board,[...(options.history??[]),{...after.move,side:"W"}]);
+  };
+  const violations=crossing(selected);
+  if(!violations.length)return selected;
+  // A quiet candidate gives way to another checked route. Preserve any
+  // independently mandatory capture obligation when the move is rejected.
+  if(!selected.authoredCaptureException&&!selected.exposedQueenPriority){
+    const alternative=selectWhiteQueenRelease(board,{...options,checkCandidateInteriors:targets});
+    if(alternative.ok&&!crossing(alternative).length)return alternative;
+    if(!alternative.ok&&alternative.status==="inconclusive")return {...alternative,guardianCaptureRejected:true};
+  }
+  return fail("The proposed White move would let a local Black piece enter another original interior. No safe release response was found.",{
+    status:"unsafe-guardian-capture",guardianCaptureRejected:true,analysis:{stage:"white-response-confinement",
+      rejectedCandidate:compactMove(selected),candidatePlayed:false,violations}});
+}
+
+function selectWhiteQueenRelease(board,options){
   const reply=chooseWhiteQueenReleaseCandidate(board,options),source=options.template?.source;
   const unsafe=reply.ok&&whiteCaptureViolation(board,reply,options.policy,options);
   if(unsafe)return rejectedWhiteCapture(unsafe,compactMove(reply));
@@ -725,7 +965,8 @@ export function chooseWhiteQueenRelease(board,options={}) {
 }
 
 function chooseWhiteQueenReleaseCandidate(board,options={}) {
-  const {template,history=[],continuation=null}=options;
+  const {template,history=[]}=options;
+  let continuation=options.continuation??null;
   if(!template?.pieces||!board?.get)return fail("Queen release needs a concrete component and current local board.");
   if(options.guardianCapture?.ok&&whiteCaptureViolation(board,options.guardianCapture,options.policy,options))options={...options,guardianCapture:undefined};
   if(options.guardianCapture?.exposedQueenPriority)return options.guardianCapture;
@@ -742,19 +983,43 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   const result=(move,release)=>({ok:true,...compactMove(move),role:"queen-release",reason:release.endpoint&&release.cursor===release.sequence.length?
     "Move the first non-state White queen; this is the requested endpoint.":`Continue the local ${release.opening.kind.replaceAll("-"," ")} release candidate.`,
     release});
+  // Black can open or block the direct file after a plan has been saved.
+  // Restore the author's next waypoint before considering a bishop detour,
+  // including when a manual capture placed the state queen on ab11.
+  if(template.source==="state_blocks/jz.txt"&&dualGateRoute.some(square=>same(square,current))&&
+      !(continuation?.endpoint&&continuation.cursor>=continuation.sequence.length)){
+    let supported=null;
+    for(const opening of dualGateOpenings(board,template,current,history)){
+      const plan=clearancePlan(board,opening,normalized,limits);
+      if(plan){
+        supported={...releaseRecord(template,origin,opening,plan,limits),cursor:0};
+        break;
+      }
+      // A later blocked waypoint does not cancel a presently safe authored
+      // move. Record only that move and reconsider the board after Black plays.
+      if(supported)continue;
+      const first=safeMove(board,opening.prefix[0],normalized);
+      if(first&&preservesClearanceDefense({board,stateQueen:current,sequence:[],cleared:opening.cleared},first,normalized)){
+        supported={...releaseRecord(template,origin,opening,{sequence:[compactMove(first.move)]},limits),cursor:0,endpoint:null,
+          status:"supported-prefix",scope:"The next authored dual-gate move is safe. The remaining clearance requires a fresh response to Black."};
+      }
+    }
+    if(supported){continuation=supported;normalized.continuation=supported;}
+  }
   const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===template.source;
   // This cache reuses only exact finite positions and relevant bishop identity
   // histories. It is an acceleration of candidate generation, never a proof
   // that different Black positions or move histories are equivalent.
   let cache=planCaches.get(template);if(!cache){cache=new Map();planCaches.set(template,cache);}
   if(options.policy&&!capturePolicyIds.has(options.policy))capturePolicyIds.set(options.policy,nextCapturePolicyId++);
-  const cacheKey=!active&&!options.baseline&&!options.actorLocations?JSON.stringify([[...board].sort(([a],[b])=>a.localeCompare(b)),current,origin,limits,[...stationaryActors].sort(),
+  const cacheKey=!active&&!options.baseline&&!options.actorLocations&&!options.checkCandidateInteriors?JSON.stringify([[...board].sort(([a],[b])=>a.localeCompare(b)),current,origin,limits,[...stationaryActors].sort(),
     history.map(compactMove),
     regionId(normalized.regions),options.policy?capturePolicyIds.get(options.policy):0]):null;
   const remember=answer=>{if(cacheKey&&answer.release){cache.set(cacheKey,JSON.stringify(answer));if(cache.size>32)cache.delete(cache.keys().next().value);}return answer;};
   if(active&&continuation.endpoint&&continuation.cursor>=continuation.sequence.length)return fail("The first non-state queen has already moved; subsequent queen-army play is deferred.",{endpointReached:true});
-  const guardian=options.guardianCapture,validGuardian=active&&guardian?.ok&&white(guardian.piece)&&guardian.piece!=="queensW"&&black(guardian.captured)
+  const guardian=options.guardianCapture,offeredGuardian=guardian?.ok&&white(guardian.piece)&&guardian.piece!=="queensW"&&black(guardian.captured)
     &&guardian.captured!=="kingsB"&&board.get(key(guardian.to))===guardian.captured&&legalWhiteReleaseMove(board,guardian);
+  const validGuardian=active&&offeredGuardian;
   if(cacheKey&&cache.has(cacheKey))return JSON.parse(cache.get(cacheKey));
   let guardianSafety=null;
   const safeGuardian=()=>{guardianSafety??=guardianReplySafety(board,guardian,normalized);return guardianSafety.ok;};
@@ -764,6 +1029,16 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     analysis:{...answer.analysis,guardianRejection:{rejectedCandidate:compactMove(guardian),
       ...(guardianSafety.reply?{blackReply:guardianSafety.reply,violations:guardianSafety.violations}:{})}}}:answer;
   const stopped=(reason,extra={})=>declined(fail(reason,extra));
+  // Recapture a pawn-taking bishop with its eligible original wall guardian
+  // before any optional state-queen detour or further pawn clearance.
+  const last=history.at(-1);
+  if(offeredGuardian&&guardian.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"
+    &&same(last.to,guardian.to)){
+    const prescribed=chooseWhiteCapture(board,last,releaseCapturePolicy(normalized),{baseline:options.baseline,actorLocations:options.actorLocations,history,excludedOrigins:origin?[origin]:[]});
+    if(prescribed.ok&&same(prescribed.from,guardian.from)&&same(prescribed.to,guardian.to)&&safeGuardian())
+      return {...prescribed,guardianBishopRecapture:true,
+        reason:"Recapture the bishop that took the White pawn with its original wall guardian."};
+  }
   // A guard-pawn deviation can leave the gate bishop undefended. Recheck this
   // on every White turn, including in the middle of a planned pawn sequence.
   // Capture it first, then return to the previous square and resume the route.
@@ -776,25 +1051,9 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     // the pawn behind it (the two-sided Transition Exit supplies such a line).
     // Re-select the original guardian and retain every normal safety check;
     // neither a replacement actor nor an unsafe capture gains this priority.
-    const last=history.at(-1);
-    // In JZ, a gate bishop can capture the pawn which keeps an immobility-
-    // critical Black pawn blocked. A state-queen recapture followed by its
-    // scripted return reopens that square. Prefer the prescribed original
-    // White bishop when it recaptures that same bishop and its vacancy has a
-    // checked wall-queen endpoint. Keep the ordinary next-reply safety veto.
-    if(template.source==="state_blocks/jz.txt"&&validGuardian&&guardian.piece==="bishopsW"&&guardian.captured==="bishopsB"
-      &&last?.side==="B"&&last.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,guardian.to)&&same(capture.to,guardian.to)){
-      const prescribed=chooseWhiteCapture(board,last,releaseCapturePolicy(normalized),{history,excludedOrigins:origin?[origin]:[]});
-      if(prescribed.ok&&prescribed.piece==="bishopsW"&&same(prescribed.from,guardian.from)&&same(prescribed.to,guardian.to)){
-        const captured=boardMove(board,prescribed.from,prescribed.to),endpoint=chooseNewlyFreedWhiteQueen(captured.board,
-          {...normalized,history:[...history,{...captured.move,side:"W"}]});
-        if(endpoint.ok&&same(endpoint.vacatedBlocker,prescribed.from)&&safeGuardian())return {...prescribed,guardianBishopEndpointPreference:true,
-          reason:"Recapture JZ's pawn-taking gate bishop with its prescribed White bishop, preserving the pawn blocker and vacating a checked wall-queen endpoint."};
-      }
-    }
     if(validGuardian&&guardian.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.side!=="W"
       &&same(last.to,guardian.to)&&!same(guardian.to,capture.to)){
-      const prescribed=chooseWhiteCapture(board,last,releaseCapturePolicy(normalized),{history,excludedOrigins:origin?[origin]:[]});
+      const prescribed=chooseWhiteCapture(board,last,releaseCapturePolicy(normalized),{baseline:options.baseline,actorLocations:options.actorLocations,history,excludedOrigins:origin?[origin]:[]});
       if(prescribed.ok&&same(prescribed.from,guardian.from)&&same(prescribed.to,guardian.to)&&safeGuardian())
         return {...prescribed,reason:"Recapture Black's moved bishop with its original guardian before the state queen detours to a different bishop."};
     }
@@ -804,6 +1063,12 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
       status:"inconclusive",endpoint:null,limits,pendingContinuation:true,returnSquare:[...current],
       resumeCandidate:active?(continuation.resumeCandidate??continuation):null,
       scope:"The undefended gate bishop is safely captured now. A complete continuation to the first non-state queen remains unresolved; replan on the actual next White turn."}};
+    if(active&&continuation.endpoint){
+      const direct=skipBishopReturn(after.board,{...normalized,stateQueen:after.stateQueen,history:[...history,after.move]},back,
+        continuation.sequence.slice(continuation.cursor));
+      if(direct){const sequence=[compactMove(after.move),...direct];
+        return result(after.move,{...continuation,sequence,cursor:1,endpoint:sequence.at(-1),bishopDetour:true});}
+    }
     const restored=safeMove(after.board,back,{...normalized,history:[...history,after.move],stateQueen:capture.to});if(!restored)continue;
     if(active&&continuation.endpoint){
       let trial=restored.board,queen=current,valid=true;const remaining=[];
@@ -819,6 +1084,8 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     for(const opening of openingDescriptors(restored.board,normalized)){
       const combined={kind:"unguarded-gate-bishop",from:current,to:capture.to,prefix:[capture,back,...opening.prefix]};
       const plan=clearancePlan(board,combined,normalized,limits);if(!plan)continue;
+      const direct=skipBishopReturn(after.board,{...normalized,stateQueen:after.stateQueen,history:[...history,after.move]},back,plan.sequence.slice(2));
+      if(direct)plan.sequence=[compactMove(after.move),...direct];
       return remember({...result(plan.sequence[0],releaseRecord(template,origin,combined,plan,limits)),reason:"Capture the undefended gate bishop, then clear the pawn blockade and move the first non-state queen."});
     }
   }
@@ -833,6 +1100,16 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   // immediate responses; a supplied non-queen guardian otherwise keeps its
   // existing priority over all remaining scripted or newly planned moves.
   if(validGuardian&&safeGuardian())return guardian;
+  if(active&&continuation.opening?.kind==="repeat-gate-wall"&&same(current,[27,32])){
+    const expected=continuation.sequence[continuation.cursor];
+    if(same(expected?.from,current)&&same(expected.to,[36,41])){
+      const back=safeMove(board,expected,normalized);
+      if(back&&[[38,41],[27,32]].every(hole=>attacks(back.board,back.stateQueen,"queensB",hole)))
+        return result(back.move,{...continuation,cursor:continuation.cursor+1});
+      return stopped("The current board no longer permits the checked return to guard both WHITE repeat-gate openings.",
+        {status:"context-required",limits});
+    }
+  }
   if(active&&continuation.endpoint&&continuation.sequence.length-continuation.cursor>2&&limits.maxWhiteMoves>=2){
     const plan=shortGuardianClearancePlan(board,normalized);
     if(plan){const first=plan.sequence[0],opening={kind:"guardian-clearance",from:first.from,to:first.to};
@@ -841,6 +1118,22 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   }
   if(active){
     const expected=continuation.sequence[continuation.cursor];
+    if(pendingGateBishopReturn(continuation)&&same(expected.from,current)){
+      const direct=skipBishopReturn(board,normalized,expected,continuation.sequence.slice(2));
+      if(direct)return result(direct[0],{...continuation,sequence:direct,cursor:1,endpoint:direct.at(-1)});
+    }
+    if(expected&&!expected.captured&&continuation.endpoint){
+      const clearance=historicalClearance(template,history);
+      const generic=["blockade-pawn","critical-black-piece","guardian-clearance"].includes(continuation.opening?.kind);
+      if(generic||expected.piece!=="queensW"&&clearance.initialMoved.has(key(expected.from))){
+        const remaining=continuation.sequence.slice(continuation.cursor);
+        const start={board,stateQueen:current,sequence:[],cleared:clearance.initialCleared};
+        const candidate=generic?null:withoutQuietMove(remaining,0);
+        const shorter=generic?shortenClearanceRun(start,remaining,normalized):
+          candidate&&validClearanceSuffix(start,candidate,normalized)?candidate:remaining;
+        if(shorter.length<remaining.length)return result(shorter[0],{...continuation,sequence:shorter,cursor:1});
+      }
+    }
     if(expected){const checked=safeMove(board,expected,normalized,{nonStateQueenEndpoint:expected.piece==="queensW"&&!same(expected.from,current)});
       const stateMove=expected.piece==="queensW"&&(!continuation.endpoint||continuation.cursor<continuation.sequence.length-1);
       const endpoint=expected.piece==="queensW"&&!same(expected.from,current);
@@ -853,7 +1146,10 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     // A changed Black reply never licenses replay through a blocker. The
     // caller's ordinary guardian capture has priority before reaching here.
     if(continuation.pendingContinuation&&current&&continuation.returnSquare&&!same(current,continuation.returnSquare)){
-      const back=safeMove(board,{from:current,to:continuation.returnSquare,piece:"queensW"},normalized);
+      const returnMove={from:current,to:continuation.returnSquare,piece:"queensW"},oldPlan=continuation.resumeCandidate;
+      if(oldPlan?.endpoint){const direct=skipBishopReturn(board,normalized,returnMove,oldPlan.sequence.slice(oldPlan.cursor));
+        if(direct)return result(direct[0],{...oldPlan,sequence:direct,cursor:1,endpoint:direct.at(-1)});}
+      const back=safeMove(board,returnMove,normalized);
       if(back){
         const old=continuation.resumeCandidate;let trial=back.board,queen=back.stateQueen,valid=Boolean(old?.endpoint);const remaining=[];
         for(const move of old?.sequence?.slice(old.cursor)??[]){const checked=safeMove(trial,move,{...normalized,history:[...history,back.move,...remaining],stateQueen:queen},
@@ -876,11 +1172,56 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     return stopped("The state queen was captured; the remaining pawn-recapture release is unresolved within the local planning limits.",{status:"inconclusive",limits});
   }
   if(!current||board.get(key(current))!=="queensW")return stopped("No surviving tracked state queen is available for a local release plan.",{status:"unsupported"});
+  const repeat=options.repeatGateContext&&repeatGateWallPlan(board,normalized,limits,{safeMove,preservesClearanceDefense,
+    safeBishopCaptures,guardianReplySafety,queenOpenedBy,attacks});
+  if(repeat){
+    const first=compactMove(repeat[0]),opening={kind:"repeat-gate-wall",from:first.from,to:first.to};
+    // Recompute the excursion on its actual departure turn after Black has
+    // answered the bridge move. Only that second check supplies a return.
+    if(same(current,[38,41]))return result(first,{version:WHITE_QUEEN_RELEASE_VERSION,source:template.source,
+      stateQueenOrigin:origin,opening,sequence:[first],cursor:1,endpoint:null,pendingContinuation:true,
+      status:"supported-prefix",limits,scope:"Recheck the wall pawn and its return guard after the next Black reply."});
+    return result(first,{...releaseRecord(template,origin,opening,{sequence:repeat,expanded:0},limits),
+      scope:"The temporary departure from the ah43 guard has a checked return against the finite adjoining corridor's Black replies and prescribed guardian captures. Recheck the remaining clearance on each actual turn."});
+  }
   const candidates=listWhiteReleaseCandidates(board,normalized);
+  // Named manuscript openings retain priority. Among interchangeable local
+  // blockades, keep the shortest checked line found within the planning
+  // budget. A later candidate only needs searching if it can improve it.
+  let best=null;
   for(const opening of candidates){
-    const plan=clearancePlan(board,opening,normalized,limits);if(!plan)continue;
-    const release=releaseRecord(template,origin,opening,plan,limits);
-    return remember(result(plan.sequence[0],release));
+    if(best&&opening.kind!==best.opening.kind)break;
+    const horizon=best?best.plan.sequence.length-1:limits.maxWhiteMoves;
+    if(best&&opening.prefix.length>=horizon)continue;
+    const plan=clearancePlan(board,opening,normalized,{...limits,maxWhiteMoves:horizon});if(!plan)continue;
+    best={opening,plan};
+    if(!["blockade-pawn","critical-black-piece"].includes(opening.kind)||plan.sequence.length<=2)break;
+  }
+  if(best){
+    // A bishop can attack the state queen while an already-opened wall
+    // needs only one or two more moves. Try a checked evasion that keeps
+    // that clearance before capturing more interchangeable blockade pawns.
+    if(active && ["blockade-pawn","critical-black-piece"].includes(best.opening.kind) && continuation.endpoint &&
+        continuation.sequence.length - continuation.cursor + 1 < best.plan.sequence.length) {
+      const shorter = forcedEvasionPlan(board, {...normalized,checkCandidateInteriors:normalized.checkCandidateInteriors??normalized.checkInteriorTargets}, continuation, limits);
+      if (shorter) return result(shorter.sequence[0], {...continuation, sequence:shorter.sequence, cursor:1,
+        endpoint:shorter.sequence.at(-1), evasionDetour:true, expandedNodes:shorter.expanded});
+    }
+    const {opening,plan}=best;
+    return remember(result(plan.sequence[0],releaseRecord(template,origin,opening,plan,limits)));
+  }
+  // Figure 22 explicitly names this last threat of WHITE's repeat gate.
+  // Its later clearance depends on the next physical bishop move.
+  if(same(current,[39,42])&&/^transitions\/transition_entrance_[rl]_with_white_input\.txt$/.test(template.source)
+    &&board.get("38,41")==="pawnsB"&&templateIndex(template).original.get("38,41")==="pawnsB"){
+    const checked=safeMove(board,{from:current,to:[38,41],piece:"queensW"},normalized);
+    if(checked){
+      const move=compactMove(checked.move),opening={kind:"critical-repeat-pawn",from:move.from,to:move.to};
+      return {...result(move,{version:WHITE_QUEEN_RELEASE_VERSION,source:template.source,stateQueenOrigin:origin,
+        opening,sequence:[move],cursor:1,endpoint:null,status:"supported-prefix",pendingContinuation:true,limits,
+        scope:"The circled pawn on ah43 can be taken safely now. Re-evaluate the local clearance after Black's next move."}),
+        reason:"Take the unguarded ah43 pawn of the WHITE repeat gate. The remaining route depends on Black's reply."};
+    }
   }
   const fallback=options.mainLineMove;
   if(fallback&&safeMove(board,fallback,normalized))return {ok:true,...compactMove({...fallback,captured:board.get(key(fallback.to))??null}),role:"main-line-continuation",
@@ -912,7 +1253,7 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   const choices=localWhiteMainLineChoices(template,current,board).filter(move=>move.branch&&safeMove(board,move,normalized));
   if(choices.length)return stopped("The authored WHITE input requires an explicit choice: continue to the next state or repeat this state. Select a safe authored option; the planner does not choose the input value.",
     {status:"authored-choice-required",choices,candidateCount:candidates.length,limits,analysis:{stage:"authored-white-choice",choices}});
-  if(validGuardian){const rejected=checkReleaseMove(board,guardian,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations});
+  if(validGuardian){const rejected=checkReleaseMove(board,guardian,{stateQueen:current,baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations});
     if(!rejected.ok)return stopped("The offered guardian capture violates the strict gate-bishop or original Black confinement invariant.",
       {status:"release-invariant-violation",invariantFailure:true,analysis:{stage:"release-invariants",rejectedCandidate:compactMove(guardian),violations:rejected.violations}});}
   if(guardianSafety?.reply)return stopped("The offered guardian capture lets Black release an originally immobile piece on the next move; no safe local alternative was found.",
@@ -941,7 +1282,7 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   // authored-move helper intentionally declines that ambiguity. Only after
   // every existing response above has failed, select an authored branch with
   // a complete checked clearance suffix; this is not a WHITE-input choice.
-  if(template.source==="state_blocks/jz.txt"&&active&&!continuation.endpoint
+  if(template.source==="state_blocks/jz.txt"&&active
     &&continuation.opening?.kind==="unguarded-gate-bishop"&&same(current,[48,55])
     &&Array.isArray(continuation.opening.to)&&continuation.opening.to.length===2&&continuation.opening.to.every(Number.isSafeInteger)){
     const routes=localWhiteMainLineChoices(template,current,board).filter(move=>!move.branch);

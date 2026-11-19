@@ -25,8 +25,8 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
-| [Current JZ followup](black-deviation-local-followup.md) | Sixteen larger local-only dual-gate searches, one closed variant and all remaining standard configuration IDs. |
-| [Queen-release results](white-queen-release-results.md) | Saved continuation evidence through the first non-state queen move. |
+| [Current JZ followup](black-deviation-local-followup.md) | Results and remaining positions for the sixteen central JZ confinement arrangements. |
+| [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
 | [Register-queen combinations](register-queen-audit.md) | Separate outside attacks, newly enabled pawn continuations and strict intrusion/liberation failures. |
@@ -51,6 +51,7 @@ hypothetical review placements.
 | `dist/programmed-play.js`, `dist/playback-controls.js` | One cached upcoming move for manual stepping, automatic play and yellow preview; per-side automatic settings, deviation evaluation and Undo-safe response tracking. |
 | `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
 | `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
+| `dist/release-interior-targets.js` | Checks a proposed release against the original Black actors' available destinations in adjoining interiors, using the same ownership geometry in the viewer, sandbox and audit. |
 | `dist/static-capture-restrictions.js` | Original blockade squares and their geometric reasons, shared by White's capture policy and the three review tools. |
 | `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
 | `tools/` | Browser-data generation, audit collection/rendering, diagnostics and the local server. |
@@ -133,7 +134,7 @@ and from resource exhaustion before the horizon. See the
 [register audit guide](register-queen-audit.md).
 The [audit guide](black-deviations.md) documents budgets, workers, resumable
 frontiers, stop-after-counterexample behavior and report rendering. Current
-aggregate results belong in the two results documents, not this command guide.
+aggregate results are recorded in the standard, central JZ, queen-release and register reports linked above.
 
 Implementation tests may pass by correctly detecting a construction failure.
 A finite successful phase establishes only its declared inventory, geometry,
@@ -217,8 +218,24 @@ asserting that both players deviated. Actual game outcomes take precedence over 
 evaluations. A missing programmed response has a centered notification for
 either side; loading and explicit input choices are separate states.
 
-White's release endpoint is the first actual move of an original non-state
-queen, or a terminal king capture. Subsequent queen-army play is not implemented.
+The queen-release test succeeds when an original non-state White queen gains a
+legal destination after being blockaded, when one actually moves, or when White
+captures the Black king. A liberation replay ends on the ply that opened the
+square and identifies the available move. The viewer can still play the queen's
+move. If a Black bishop takes a White pawn and an eligible original guardian
+can safely recapture, that White move is checked before counting a newly
+mobile queen. The separate confinement and register-attack audits continue their
+safety checks after liberation. Subsequent queen-army play is not implemented.
+In the central JZ gate, after the state queen takes the critical pawn on
+`(54,49)`, she goes to `(55,49)` and then directly to `(55,43)` whenever
+the file is available. The prescribed detour goes through `(58,46)`. From
+`(55,43)` she goes to `(56,44)`, freeing the file for the White pawn and the
+piece behind it. An undefended local gate bishop can be taken along the way.
+When the two mobile gate bishops guard one another, an eligible wall
+guardian can still recapture on an unrestricted square. At `(59,48)` the
+bishop from `(60,47)` does so immediately, opening two original White queens.
+The [manuscript checks](validation.md#november-19-manuscript-checks) give the
+actual moves that open the first non-state queen's square.
 The finite Black-deviation tools additionally enforce their
 documented blue-entry and original-edge criteria; these are not general chess
 legality rules in the machine viewer.

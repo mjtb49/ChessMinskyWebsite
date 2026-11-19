@@ -80,6 +80,16 @@ test("the world state queen's origin can conceal the gate bishop defending its p
   assert.equal((await rules.inspect(game,{move:{...move,from:[5,1]}})).ok,true);
 });
 
+test("a named bishop originally blockaded by Black pawns is outside the state queen's pawn-defense rule",async()=>{
+  const pieces=[[2,2,"bishopsB"],[4,5,"queensW"],[4,4,"pawnsB"],...[[1,1],[3,1],[1,3],[3,3]].map(at=>[...at,"pawnsB"])];
+  const {game,rules,store}=fixture(pieces,{gateBishopGroups:[[[2,2]]]});
+  store.manifest.markers.whiteQueenStart=[4,5];game.turn="B";
+  assert.ok((await game.move([3,3],[3,2])).ok);
+  const move={from:[4,5],to:[4,4],piece:"queensW",captured:"pawnsB"};
+  assert.equal(await rules.captureViolation(game,move,game.history),null);
+  assert.equal((await rules.inspect(game,{move})).analysis.violations[0].kind,"initially-immobile-black-piece-mobile");
+});
+
 test("a White capture that gives a boxed rook even one recapture is rejected before execution",async()=>{
   const {game,store,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],[8,4,"knightsW"]]);
   let queries=0;const read=store.staticPieceAt.bind(store);store.staticPieceAt=async(...args)=>{queries++;return read(...args);};
@@ -109,6 +119,79 @@ test("world gate-bishop capture checks include distant register defenders outsid
   assert.equal(answer.analysis.violations[0].kind,"defended-gate-bishop-capture");
   assert.deepEqual(answer.analysis.violations[0].defenders[0].from,[1000,4]);
   game.dynamic.set("500,4","pawnsW");assert.equal((await rules.inspect(game,{move})).ok,true,"Actual intervening blockers are respected.");
+});
+
+test("an original wall queen can take a mutually guarded gate bishop across two placed components",async()=>{
+  const template={source:"test/paired-gate",width:5,height:5,gateBishopGroups:[[[4,2]]],
+    pieces:[[4,2,"bishopsB"],[3,0,"queensW"]]};
+  const placements=[[0,0,0,0],[1,0,5,7]],manifest={bounds:{minX:0,minY:0,maxX:12,maxY:12},chunkSize:32,
+    chunks:{"0,0":{file:"memory"}},maxComponentWidth:5,maxComponentHeight:5,lines:[],states:[],
+    kings:{white:[],black:[]},markers:{whiteQueenStart:[8,7]},fiftyMoveRule:false};
+  const store=new PositionStore(manifest,[template],"",{"0,0":placements}),game=new SparseGame(store);
+  game.turn="B";assert.ok((await game.move([4,2],[3,3])).ok);
+  const strategy=new WhiteStrategy(store),reply=await strategy.propose(game);
+  assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.from,[3,0]);assert.deepEqual(reply.to,[3,3]);
+  assert.equal(reply.piece,"queensW");assert.equal(reply.captured,"bishopsB");
+  assert.ok((await strategy.play(game,reply)).ok);
+});
+
+test("a tracked state queen and a queen exposing the bishop diagonal must both decline the capture",async()=>{
+  const gates={gateBishopGroups:[[[4,4]],[[8,8]]]};
+  const {game,store,rules}=fixture([[4,4,"bishopsB"],[8,8,"bishopsB"],[4,0,"queensW"]],gates);
+  store.manifest.markers.whiteQueenStart=[4,0];assert.ok((await game.move([4,0],[4,1])).ok);
+  const guarded=await rules.captureViolation(game,{from:[4,1],to:[4,4],piece:"queensW",captured:"bishopsB"},game.history);
+  assert.equal(guarded.kind,"defended-gate-bishop-capture");assert.deepEqual(guarded.defenders.map(d=>d.from),[[8,8]]);
+  const concealed=fixture([[4,4,"bishopsB"],[8,8,"bishopsB"],[6,6,"bishopsW"]],gates);
+  const discovered=await concealed.rules.captureViolation(concealed.game,{from:[6,6],to:[4,4],piece:"bishopsW",captured:"bishopsB"},[]);
+  assert.equal(discovered.kind,"defended-gate-bishop-capture");assert.deepEqual(discovered.defenders[0].from,[8,8]);
+});
+
+test("independent defenders, replacement bishops and White capture restrictions survive the mutual-gate exception",async()=>{
+  const gates={gateBishopGroups:[[[4,4]],[[8,8]]]},pieces=[[4,4,"bishopsB"],[8,8,"bishopsB"],[4,1,"rooksW"]];
+  const move={from:[4,1],to:[4,4],piece:"rooksW",captured:"bishopsB"};
+  const independent=fixture([...pieces,[3,5,"pawnsB"]],gates);
+  const denied=await independent.rules.captureViolation(independent.game,move,[]);
+  assert.deepEqual(denied.defenders.map(d=>[d.piece,d.from]),[["pawnsB",[3,5]]]);
+  const threeGates=fixture([...pieces,[1,7,"bishopsB"]],{gateBishopGroups:[...gates.gateBishopGroups,[[1,7]]]});
+  const third=await threeGates.rules.captureViolation(threeGates.game,move,[]);
+  assert.equal(third.kind,"defended-gate-bishop-capture");assert.equal(third.defenders.length,1);
+  const replacement=fixture([...pieces,[7,7,"pawnsW"],[10,6,"bishopsB"]],gates);
+  assert.ok((await replacement.game.move([7,7],[8,8])).ok);
+  assert.ok((await replacement.game.move([10,6],[8,8])).ok);
+  const replaced=await replacement.rules.captureViolation(replacement.game,move,replacement.game.history);
+  assert.equal(replaced.kind,"defended-gate-bishop-capture");assert.deepEqual(replaced.defenders[0].from,[8,8]);
+  const immobile=fixture([...pieces,...[[7,7],[7,9],[9,7],[9,9]].map(at=>[...at,"pawnsB"])],gates);
+  immobile.game.turn="B";assert.ok((await immobile.game.move([7,7],[7,6])).ok);
+  const unblocked=await immobile.rules.captureViolation(immobile.game,move,immobile.game.history);
+  assert.equal(unblocked.kind,"defended-gate-bishop-capture");assert.deepEqual(unblocked.defenders[0].from,[8,8]);
+  const restricted=fixture([...pieces,[3,4,"rooksB"],[2,4,"pawnsB"],[3,5,"pawnsB"],[3,3,"pawnsB"]],gates);
+  assert.equal((await restricted.rules.captureViolation(restricted.game,move,[])).kind,"static-capture-restriction");
+});
+
+test("the viewer tries another guardian if a bishop recapture would free a protected piece on a Black pawn reply",async()=>{
+  const {game,rules,store}=fixture([[8,8,"bishopsB"],[6,6,"pawnsW"],[5,5,"pawnsW"],[6,2,"rooksW"],
+    [4,7,"bishopsB"],...[[3,6],[3,8],[5,6],[5,8]].map(at=>[...at,"pawnsB"])]);
+  game.turn="B";assert.ok((await game.move([8,8],[6,6])).ok);
+  const unsafe={from:[5,5],to:[6,6],piece:"pawnsW",captured:"bishopsB"};
+  const denied=await rules.inspect(game,{move:unsafe});assert.equal(denied.status,"unsafe-guardian-capture");
+  assert.equal(denied.invariantFailure,false);assert.equal(denied.analysis.diagnosticMovesPlayed,false);
+  assert.deepEqual(denied.analysis.blackReply.from,[5,6]);assert.deepEqual(denied.analysis.blackReply.to,[5,5]);
+  assert.deepEqual(denied.analysis.violations[0].origin,[4,7]);assert.equal(game.history.length,1);
+  const strategy=new WhiteStrategy(store),reply=await strategy.propose(game);assert.ok(reply.ok,reply.reason);
+  assert.deepEqual(reply.from,[6,2]);assert.deepEqual(reply.to,[6,6]);assert.ok((await strategy.play(game,reply)).ok);
+});
+
+test("the entrance exception still bars the tracked state queen from capturing a member of a mutually guarding mobile gate pair",async()=>{
+  for(const paired of [true,false]){
+    const t={source:"transitions/transition_entrance_r.txt",width:28,height:30,gateBishopGroups:paired?[[[13,24]],[[15,26]]]:[[[13,24]]],
+      pieces:[[13,24,"bishopsB"],[15,26,"bishopsB"],[12,25,"pawnsB"],[12,23,"pawnsW"],[13,20,"queensW"]]};
+    const {game,rules,store}=componentFixture(t);store.manifest.markers.whiteQueenStart=[13,20];
+    const captured={to:[13,24],captured:"bishopsB"};
+    const queen=await rules.captureViolation(game,{...captured,from:[13,20],piece:"queensW"},[]);
+    if(paired){assert.equal(queen.kind,"defended-gate-bishop-capture");assert.deepEqual(queen.defenders.map(d=>d.from),[[15,26]]);}
+    else assert.equal(queen,null);
+    assert.equal(await rules.captureViolation(game,{...captured,from:[12,23],piece:"pawnsW"},[]),null);
+  }
 });
 
 test("cancellation does not authorize a move or mutate the game",async()=>{

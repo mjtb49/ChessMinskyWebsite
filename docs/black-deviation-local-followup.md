@@ -1,127 +1,53 @@
 # Local-only Black deviation followup
 
-These searches used **White policy 9**. They predate terminal king priority
-(policy 10), the static blockade and state-queen capture rules (policy 11)
-and their extension to successive pawn pushes outside HALT (policy 12).
-Counts, witnesses and collection provenance below describe those searches.
+**16 of the 16 central JZ arrangements closed, 0 failed and 0 remain inconclusive.** White policy 13 and interior partition 3 produced 7,501,946 tested Black turns, including 639,506 abstract passes. The strongest completed attempt for each original arrangement contributes once. Together they retain 0 pending and 0 omitted positions.
 
-All sixteen JZ central-pocket variants received fresh, larger searches under
-White policy 9 and interior partition 3. They checked **3,484,150 Black
-turns**, including **286,534 abstract passes**, with
-**0 local failures**. **1 variant closed and
-15 remain inconclusive**, with 44,488 pending
-positions and 0 omitted positions. These totals select one
-strongest completed attempt per variant; they do not count repeated prefixes
-from earlier attempts twice.
+Central Interior 5 covers 36 < x < 66 and contains both local gate bishops. Black can move actors in this pocket or spend a tempo elsewhere. White responds on the full component. The search continues checking confinement and original non-pawn immobility after White liberates a queen. Joint play across original pockets lies outside this model.
 
-The [compact followup](../dist/data/black-deviation-local-followup.json) records
-every variant identifier, exact counters, actual options, evidence hashes and
-eleven representative witnesses, covering both critical-pawn setup families.
-The standard report retains its ordinary-budget counts. Criteria metadata was
-updated to version 10 without rerunning these searches; the exact continuation
-records and original collection fingerprints remain unchanged. The compact
-publication records the prior full-report hash and retained-continuation digest.
+| Arrangement | Continuation edge budget | Black turns | Abstract passes | Expanded states | Pending | Omitted | Outcome |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 1 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 2 | 1,600,000 | 466,669 | 40,275 | 40,275 | 0 | 0 | bounded-no-counterexample |
+| 3 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 4 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 5 | 1,600,000 | 381,756 | 32,578 | 32,578 | 0 | 0 | bounded-no-counterexample |
+| 6 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 7 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 8 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 9 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 10 | 1,600,000 | 466,669 | 40,275 | 40,275 | 0 | 0 | bounded-no-counterexample |
+| 11 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 12 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 13 | 1,600,000 | 381,756 | 32,578 | 32,578 | 0 | 0 | bounded-no-counterexample |
+| 14 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
+| 15 | 1,600,000 | 483,758 | 41,150 | 41,150 | 0 | 0 | bounded-no-counterexample |
 
-## Scope and completed searches
+Each search allowed 131,072 expanded states, 100,000 frontier positions and 256 plies. Initial Black replies are counted separately from the continuation edge budget. The full report records source data, exact limits, individual counters and hashes for each selected and superseded attempt.
 
-The central JZ band, 36 < x < 66, is Interior 5 and contains both local gate
-bishops. The left
-band is Interior 7; the right band is Interior 8. All other areas keep their
-identities. Every row below belongs to `state_blocks/jz.txt`, central Interior 5.
-
-Register queens and their deployments are absent. Black may pass. Black actors
-in other interiors cannot initiate moves in a projection, while White still
-acts on the full board. Original immobility and confinement checks remain
-enabled. Actual crossings are checked throughout the history; all available
-cross-area targets are checked whenever Black is to move.
-
-| Original arrangement | Black turns | Abstract passes | Expanded states, including root | Pending states | Omitted states | Local result |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `arrangement-0` | 483,758 | 41,150 | 41,150 | 0 | 0 | Bounded search complete |
-| `arrangement-1` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-2` | 200,027 | 16,351 | 16,355 | 3,666 | 0 | Inconclusive |
-| `arrangement-3` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-4` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-5` | 200,026 | 16,284 | 16,286 | 2,727 | 0 | Inconclusive |
-| `arrangement-6` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-7` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-8` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-9` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-10` | 200,027 | 16,351 | 16,355 | 3,666 | 0 | Inconclusive |
-| `arrangement-11` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-12` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-13` | 200,026 | 16,284 | 16,286 | 2,727 | 0 | Inconclusive |
-| `arrangement-14` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-| `arrangement-15` | 200,026 | 16,374 | 16,375 | 2,882 | 0 | Inconclusive |
-
-Every variant was first allowed 32,768 additional expanded states, 200,000
-continuation edges, 100,000 frontier positions and 256 plies. None closed at
-that budget. Arrangement 0 then resumed with the same state cap and a 400,000
-edge cap: 390,110 Black turns left 1,194 pending
-positions. Because that frontier had shrunk, a final fresh search raised its
-limits to 65,536 additional states and 600,000 continuation edges. Its actual
-result, 483,758 Black turns and
-0 pending positions, is the arrangement-0
-row above. Earlier genuine reports and their checkpoint hashes remain archived;
-their counters are excluded from the current total.
-
-The sixteen operational setups are distinct. Matching counts in several rows
-do not justify treating their searches as a single proof. Pending positions are
-counts within separate conditional analyses, not globally unique chess positions.
-Separate pocket searches do not establish that arbitrary interleavings of
-White's wall changes commute.
+The previous policy-12 searches closed all 16 variants in 7,501,946 Black turns. Their full archive is preserved at `audit-results/black-deviation-local-followup-bd990bb746be5b8d2eaa9738204f452f08fec08882ed5d0bf609cff771d9fd3f.json`. Earlier policies and partitions remain identifiable in the report history.
 
 ## Hypothetical queen placements
 
 The JZ release setup inventory also rejects **640 hypothetical White-queen
-placements**, versus 128 before the split: **512 newly rejected configurations**.
+placements**, including **512 newly rejected configurations** since the split.
 Every one places the White queen where an original Black pawn already attacks
 it. There are 128 configurations at each of five squares: (28,44), (36,49),
 (66,49), (36,53) and (66,53). None is an authored release-stop square. For
 example, placing the White queen at (36,49) immediately permits the original
 Black pawn at (37,50), owned by Interior 5, to capture into Interior 7.
-The pre-placement Black setups pass confinement. These rejected, already
-attacked queen placements are distinct from the authored continuation searches,
-which recorded no local failure; they are not evidence that the prescribed
-White policy actually chose those placements.
+The pre-placement Black setups pass confinement. These 640 cases test hypothetical placements of the state queen. The prescribed White replies in the 16 central JZ confinement searches produced zero failures.
 
 ## Reproduction and full evidence
 
-Full current reports, exact input metadata and compressed frontier checkpoints
-are retained under ignored `audit-results/jz-bands-v3/`. Publication metadata
-identifies the content-addressed full followup archive. The tracked compact
-file retains every unresolved identifier and exact aggregate counters without
-shipping full queued search graphs.
-
-This fresh command repeats the larger ordinary attempt for one variant without
-replacing the standard report. Substitute another arrangement number from the
-table to repeat its corresponding setup.
+The [compact followup](../dist/data/black-deviation-local-followup.json) contains all 16 inventories and representative replay cases. To repeat a particular row, use its arrangement number and continuation edge budget. For example, arrangement 0 used the following command.
 
 ```powershell
-node tools/compile-black-deviation-audit.js --source state_blocks/jz.txt `
-  --arrangement "arrangement-1@state_blocks/jz.txt@0,0/interior-5" `
-  --max-queens 0 --max-nodes 32768 --max-edges 200000 `
-  --max-frontier 100000 --max-plies 256 --stop-after-counterexample
+node tools/compile-black-deviation-audit.js --source state_blocks/jz.txt --arrangement "arrangement-0@state_blocks/jz.txt@0,0/interior-5" --max-queens 0 --max-nodes 131072 --max-edges 1600000 --max-frontier 100000 --max-plies 256 --stop-after-counterexample
 ```
 
-For the final arrangement-0 attempt, use its identifier with
-`--max-nodes 65536 --max-edges 600000`; other options remain the same.
-The CLI enables pocket isolation and abstract Black passes. Exact commands are
-also stored beside every result. A CLI-created checkpoint can be requested
-with a new `--checkpoint` path. Checkpoints require matching runtime, geometry
-and options; only the edge budget may increase on resume. Raising the state
-limit requires a fresh search. The private collection's release-dependency
-fingerprint is recorded explicitly and is not presented as a CLI checkpoint
-signature.
+The archived full report is `audit-results/black-deviation-local-followup-9a23bb6d3a8b2de33f102725ebc65be8724f3abf9570190522a541a49e75a327.json`. Per-attempt wrappers, input hashes, collector and original component hashes are in `audit-results/nov19-confinement-policy13/`. Node v22.14.0 used standard graph SHA-256 `43fce5e61cc0e06ae0a99a303c48d054dd6773618625ae09741acbc2bf136743`, from the frozen release snapshot `07b1c310e5984e5ae8401dbbf20fc0b002326e59998b32deacbd96ebc2271c8a`.
 
-The compact publication samples nonfailure examples across all sixteen attempts;
-every counter, setup identifier, option and failure witness remains recorded.
-It can be regenerated from its full archive without running searches:
+The final ordinary baseline is archived under SHA-256 `d931bd8d5d29aeda0c3c4ec74b70b2c22fa3588660f8746b18740ddb4efc3426` and uses standard graph `d3088379d00c9f1cbeda708d78098f663ded08ec28244b150cfd149707bfc4d3`. The gate-identity compiler preserved every ordered policy for 148 standard bases and 564 pocket projections. The subsequent single-partner rule yields identical play here. The two active gate bishops are the only ones on their square colour. The other five gate bishops stay on their setup squares unless captured, and none share a diagonal in any central JZ arrangement. The last runtime change revised a viewer message shown after a refused capture. The archived comparisons are `audit-results/queen-liberation-2026-11-18/1f2b71f9c464c5037d6c5c0e5db2a1e171daa0ee54a6db9edcadcb226d50cf1c/gate-identity-equivalence/inventory-8d3489b3052a6101b9c4d0d37f342c83d9de677e21acd61e486397469c1c2fb5.json` and `audit-results/nov19-confinement-policy13/one-partner-equivalence-5df0874d47082ee643e376aaaaef931b1382a3e91a8885186ebda97e08911cb0.json`.
 
-```powershell
-node tools/publish-audit-report.js `
-  --input audit-results/black-deviation-local-followup-ba59664197d67aea4dc00cde2a1d96ddc1fad3c6d8e084d314435cebe9af0100.json `
-  --output dist/data/black-deviation-local-followup.json --sampling-scope report
-```
-
-No extended pipe-crossing search was run, resumed or deepened.
+All 16 independently repeated larger searches reproduced their complete policy-12 result rows, including all recorded cases. The row-by-row comparison is archived at `audit-results/nov19-confinement-policy13/comparison-policy12-669e5713cac4eb9ddd6e7437786c37ef7ede909cf157caa0b8d442090b2468ab.json`.

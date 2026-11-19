@@ -19,17 +19,18 @@ test("empty immutable failure domains receive an explicit certificate rather tha
   assert.equal(enumerated.coverage.testedBlackTurns,3);assert.ok(enumerated.pendingPositions>0);
 });
 
-test("every nonempty failure domain and mandatory-policy obligation prevents structural discharge",()=>{
+test("live interior, nonpawn, pawn and mandatory-policy obligations prevent structural discharge",()=>{
   const bare=createRegisterQueenAuditModel(template([]),{}, {regions:regions([])});
   assert.ok(registerQueenCriterionCertificate(bare));
   assert.equal(registerQueenCriterionCertificate({...bare,regions:{...bare.regions,interior:new Set(["3,3"])}}),null);
   assert.equal(registerQueenCriterionCertificate({...bare,protectedActors:[{id:"protected"}]}),null);
-  assert.equal(registerQueenCriterionCertificate({...bare,eligiblePawns:[{id:"eligible"}]}),null);
+  const lowPawn=createRegisterQueenAuditModel(template([[3,5,"pawnsB"],[3,4,"pawnsW"]]),{}, {regions:regions([])});
+  assert.equal(registerQueenCriterionCertificate(lowPawn),null);
   assert.equal(registerQueenCriterionCertificate({...bare,policy:{...bare.policy,captureExceptions:[{to:[1,1]}]}}),null);
   assert.throws(()=>auditRegisterQueenAttacks(template([]),{initialQueens:[[1,1]]},{regions:regions([])}),/exterior/);
 });
 
-test("the real quantum and vertical-wall roots have no obligations, while all four pipe crossings retain pawn obligations",()=>{
+test("the empty domains and the two unperforated pipe horizon bounds receive distinct certificates",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   for(const source of ["misc/pipe_quantum.txt","misc/wall_vertical.txt"]){
     const row=auditRegisterQueenAttacks(templates.find(item=>item.source===source));
@@ -37,7 +38,13 @@ test("the real quantum and vertical-wall roots have no obligations, while all fo
     assert.deepEqual([row.rootActors.protectedNonpawns,row.rootActors.eligiblePawns,row.scope.hasInterior],[0,0,false]);
   }
   for(const item of templates.filter(item=>/^misc\/pipe_[lr]_(?:no_)?leak\.txt$/.test(item.source))){
-    const model=createRegisterQueenAuditModel(item);assert.equal(registerQueenCriterionCertificate(model),null);
+    const model=createRegisterQueenAuditModel(item),certificate=registerQueenCriterionCertificate(model);
+    if(item.source.includes("_no_leak")){
+      assert.equal(certificate.kind,"pawn-distance-beyond-horizon");
+      const result=auditRegisterQueenAttacks(item);
+      assert.equal(result.criterionCertificate.kind,result.cases[0].kind);assert.equal(result.graphExhausted,false);
+      assert.equal(result.coverage.testedBlackTurns,0);assert.equal(result.status,"bounded");
+    }else assert.equal(certificate,null);
     assert.ok(model.eligiblePawns.length>0,item.source);
   }
 });

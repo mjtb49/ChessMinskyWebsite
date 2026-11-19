@@ -124,9 +124,24 @@ receive an **empty-failure-domains certificate**. Moves cannot add an identity o
 square to those immutable sets, and capture-or-wait remains defined. This
 discharges the stated criteria without enumerating quiet queen configurations.
 The report marks `analysisMethod: structural-criterion-discharge`, zero tested
-moves and `graphExhausted: false`; it does not invent graph coverage. The current
-vertical-wall and pipe-quantum templates satisfy the predicate. The four pipe
-crossings have eligible pawns and therefore still require actual searches.
+moves and `graphExhausted: false`. The vertical-wall and pipe-quantum
+templates satisfy this predicate.
+
+A second certificate uses the 26-half-move horizon. With no forbidden interior,
+protected non-pawn or mandatory capture exception, only an eligible pawn
+reaching the bottom could violate the criteria. Each physical Black pawn move
+descends exactly one rank. A pawn initially unable to move also needs at least
+one earlier Black turn before its descent can begin. HALT Middle requires at
+least 27 Black turns and each non-leaking pipe crossing at least 14. Only 13
+Black turns are available. The leaking crossings can reach the relevant ranks
+sooner and retain their search obligations.
+
+The same argument leaves 23 non-pipe roots open. In 13 of them a queen can
+threaten an interior or a protected non-pawn, which also needs checking.
+In the ten remaining wall and HALT-bottom roots the pawn distance only gives
+a lower bound of eight or ten Black turns. A White blocker may move or be
+captured within the thirteen turns available. These positions need continuation
+evidence beyond the rank count.
 
 The other searches still distinguish physical exterior queen arrangements.
 Returning a surviving queen to an abstract reserve would need an additional
@@ -244,67 +259,69 @@ To repeat a selected component without overwriting the published inventory:
 node tools/compile-register-queen-audit.js --source state_blocks/jz.txt --workers 1 --output .tmp/register-jz-reproduced.json
 ```
 
-## Collected results — 2026-11-11
+## Collected results on November 19, 2026
 
-All **30 original component roots** were freshly collected with version 6. **29 sources used 1,024 nodes / 20,000 Black turns**; **HALT-top used a larger 4,096-node / 80,000-turn attempt**. All sources used three physical queens, halo 2 and a 25,000-position frontier cap. The author's **component-contact / radius-15 / 26-half-move** model applied everywhere. All evidence was collected under this runtime. The larger HALT row replaced only that source; the other 29 fresh rows remained byte-for-byte identical. The four pipe crossings used only these ordinary budgets; the extended pipe archive was untouched.
+All 30 original component roots were checked under White policy 13 with three physical register queens, finite halo 2, trusted Chebyshev radius 15 and the author’s 26-half-move horizon. The separate register audit continues checking after either side liberates a White queen. Each row records its actual budget. Ordinary non-pipe roots allowed 2,048 states and 40,000 Black turns, HALT top allowed 6,144 states and 120,000 turns, and the four pipe crossings retained their ordinary 1,024-state, 20,000-turn limits. The frontier cap was 25,000.
 
-The collection checked **478,767 candidate Black turns**, including **431,654 queen-move prefixes**, **26,312 enabled-pawn moves**, and **20,801 abstract Black passes**. Initial legal-reply screening covered **91,682 / 91,682** candidates; that count includes quiet arrivals whose continuing branches were then excluded. It recorded **0 actual invariant or White-policy failures**.
+**5 roots closed, 0 showed a played failure and 25 remain budget-inconclusive.** 79,438 pending positions and 12,376 finite-exterior context stops remain. 5 roots have structural certificates. This result uses the declared exterior and horizon assumptions.
 
-The contact rule excluded **255,063 irrelevant exterior continuations** (226,548 admissions and 28,515 existing-queen turns). Supplementary radius pruning discharged **41,378 continuations** (40,029 admissions and 1,349 existing-queen turns). **30,774 branches reached 26 checked half-moves and were designated safe under the author's horizon rule.** These are separate accepted outcomes, not unfinished search positions. After excluding irrelevant queen prefixes, 176,591 other checked queen candidates remain; this is not an expanded-attack count, because it also includes transpositions, context stops and accepted horizon/radius leaves. The exact number of expanded retained states is 21,394.
-
-**2 components have empty-failure-domains certificates**, **0 additional components closed the declared search model**, **0 have only finite-context requirements**, and **28 remain inconclusive**. There are **53,777 pending positions**, **5,376 finite-exterior context stops**, and **0 dropped frontier states**. Zero detected failures therefore does not establish that every component search has closed.
+| Quantity | Count |
+| --- | ---: |
+| Actual invariant or White-policy failures | 0 |
+| Black turns tested | 799,040 |
+| Queen move prefixes | 731,617 |
+| Activated-pawn moves | 34,749 |
+| Abstract Black passes | 32,674 |
+| Initial candidates tested | 88,123 |
+| Initial candidates enumerated | 88,123 |
+| Expanded positions | 33,506 |
+| Irrelevant exterior continuations | 391,268 |
+| Trusted radius exclusions | 63,953 |
+| Checked branches reaching 26 plies | 55,725 |
+| Partly expanded pending positions | 832 |
+| Unexpanded pending positions | 78,606 |
+| Dropped pending positions | 0 |
+| Enumerated Black replies still untested | 963,568 |
 
 ### Complete original-root inventory
 
-Every row uses arrangement ID `original-root`; the component path and that ID identify every unresolved search. “Certificate” discharges immutable failure domains without graph enumeration. Accepted exclusions and safe horizon leaves are separate from the pending column.
+Each component path below pairs with arrangement ID `original-root`. Pending positions, finite-context stops and accepted horizon leaves have distinct meanings. A certificate row is settled by its stated argument; it has no enumerated turns.
 
-| Component | Result | Checked Black turns | Enabled-pawn moves | Contact exclusions | Radius exclusions | Safe at 26 | Pending |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `state_caps/inc_state_top.txt` | inconclusive | 20,000 | 123 | 11,444 | 1,220 | 2,131 | 1,047 |
-| `state_caps/jzdec_state_top.txt` | inconclusive | 20,000 | 62 | 16,879 | 1,334 | 2 | 1,371 |
-| `state_caps/black_input_state_top.txt` | inconclusive | 20,000 | 129 | 9,524 | 360 | 2,457 | 681 |
-| `state_caps/halt_state_top.txt` | inconclusive | 31,976 | 0 | 21,716 | 1,251 | 0 | 1,250 |
-| `misc/inc_state_middle.txt` | inconclusive | 20,000 | 334 | 13,721 | 2,901 | 284 | 1,564 |
-| `misc/jzdec_state_middle.txt` | inconclusive | 20,000 | 157 | 14,583 | 3,241 | 0 | 1,874 |
-| `misc/black_input_state_middle.txt` | inconclusive | 20,000 | 380 | 14,692 | 2,200 | 154 | 1,223 |
-| `misc/halt_state_middle.txt` | inconclusive | 20,000 | 666 | 15,916 | 1,632 | 0 | 1,163 |
-| `state_caps/inc_state_bottom.txt` | inconclusive | 20,000 | 172 | 15,316 | 2,879 | 0 | 1,475 |
-| `state_caps/jzdec_state_bottom.txt` | inconclusive | 20,000 | 2 | 16,421 | 1,250 | 0 | 2,328 |
-| `state_caps/black_input_state_bottom.txt` | inconclusive | 20,000 | 150 | 11,021 | 1,537 | 2,686 | 1,176 |
-| `state_caps/halt_state_bottom.txt` | inconclusive | 15,203 | 1,094 | 7,813 | 3,337 | 0 | 1,970 |
-| `misc/wall_bottom_right_corner.txt` | inconclusive | 8,888 | 1,004 | 3,170 | 409 | 0 | 3,312 |
-| `misc/wall_bottom_left_corner.txt` | inconclusive | 12,473 | 1,018 | 7,621 | 426 | 0 | 2,429 |
-| `misc/wall_hole_r.txt` | inconclusive | 12,819 | 1,478 | 3,996 | 329 | 1,375 | 3,268 |
-| `misc/wall_hole_l.txt` | inconclusive | 10,101 | 1,007 | 3,053 | 392 | 444 | 3,505 |
-| `misc/wall_right_t.txt` | inconclusive | 9,087 | 1,004 | 2,821 | 897 | 0 | 3,368 |
-| `misc/wall_left_t.txt` | inconclusive | 11,087 | 1,021 | 6,139 | 480 | 0 | 2,467 |
-| `misc/wall_top_right_corner.txt` | inconclusive | 8,927 | 1,006 | 2,955 | 790 | 0 | 3,183 |
-| `misc/wall_top_left_corner.txt` | inconclusive | 18,250 | 1,091 | 10,925 | 505 | 0 | 2,626 |
-| `misc/wall_horizontal.txt` | inconclusive | 10,416 | 1,019 | 4,274 | 1,670 | 0 | 2,479 |
-| `misc/wall_vertical.txt` | certificate | 0 | 0 | 0 | 0 | 0 | 0 |
-| `state_blocks/black_input_gate.txt` | inconclusive | 20,000 | 388 | 7,669 | 1,925 | 2,630 | 1,288 |
-| `state_blocks/jz.txt` | inconclusive | 20,000 | 257 | 8,140 | 1,279 | 3,307 | 1,035 |
-| `state_blocks/gate_bottom_to_top.txt` | inconclusive | 20,000 | 405 | 5,756 | 2,126 | 2,002 | 1,400 |
-| `misc/pipe_l_leak.txt` | inconclusive | 11,319 | 3,442 | 4,171 | 1,441 | 1,402 | 1,264 |
-| `misc/pipe_l_no_leak.txt` | inconclusive | 20,000 | 2,429 | 4,653 | 1,885 | 3,845 | 1,706 |
-| `misc/pipe_r_leak.txt` | inconclusive | 19,657 | 3,486 | 5,837 | 1,946 | 4,276 | 1,612 |
-| `misc/pipe_r_no_leak.txt` | inconclusive | 18,564 | 2,988 | 4,837 | 1,736 | 3,779 | 1,713 |
-| `misc/pipe_quantum.txt` | certificate | 0 | 0 | 0 | 0 | 0 | 0 |
-
-Pending work comprises **593 partially tested positions**, **53,184 unexpanded positions**, and **0 frontier-cutoff positions**. Already enumerated but untested Black replies total **727,655**; this excludes unknown replies of unexpanded positions. No position is pending merely because it reached the author's 26-half-move horizon.
+| Component | Outcome or certificate | Black turns | Enabled pawn moves | Contact exclusions | Radius exclusions | Safe at 26 | Context stops | Pending |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `state_caps/inc_state_top.txt` | inconclusive | 40,000 | 324 | 16,554 | 1,918 | 7,251 | 517 | 1,246 |
+| `state_caps/jzdec_state_top.txt` | inconclusive | 40,000 | 150 | 22,234 | 1,578 | 4,333 | 279 | 1,427 |
+| `state_caps/black_input_state_top.txt` | inconclusive | 40,000 | 248 | 22,354 | 1,049 | 2,722 | 624 | 997 |
+| `state_caps/halt_state_top.txt` | inconclusive | 46,781 | 0 | 31,632 | 1,692 | 0 | 0 | 1,816 |
+| `misc/inc_state_middle.txt` | inconclusive | 40,000 | 544 | 19,807 | 4,613 | 2,481 | 740 | 1,873 |
+| `misc/jzdec_state_middle.txt` | inconclusive | 40,000 | 406 | 22,710 | 5,618 | 2,952 | 382 | 2,133 |
+| `misc/black_input_state_middle.txt` | inconclusive | 40,000 | 552 | 25,861 | 3,101 | 651 | 700 | 1,714 |
+| `misc/halt_state_middle.txt` | pawn-distance-beyond-horizon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `state_caps/inc_state_bottom.txt` | inconclusive | 40,000 | 370 | 31,518 | 6,075 | 0 | 0 | 1,689 |
+| `state_caps/jzdec_state_bottom.txt` | inconclusive | 40,000 | 164 | 31,945 | 5,198 | 0 | 0 | 2,541 |
+| `state_caps/black_input_state_bottom.txt` | inconclusive | 40,000 | 286 | 16,315 | 2,389 | 5,730 | 516 | 1,244 |
+| `state_caps/halt_state_bottom.txt` | inconclusive | 28,665 | 2,188 | 14,725 | 5,958 | 0 | 0 | 3,804 |
+| `misc/wall_bottom_right_corner.txt` | inconclusive | 17,941 | 2,009 | 6,446 | 1,592 | 0 | 0 | 5,914 |
+| `misc/wall_bottom_left_corner.txt` | inconclusive | 23,574 | 2,031 | 14,309 | 583 | 0 | 0 | 4,681 |
+| `misc/wall_hole_r.txt` | inconclusive | 28,962 | 3,921 | 8,757 | 1,080 | 3,949 | 1,085 | 6,094 |
+| `misc/wall_hole_l.txt` | inconclusive | 31,879 | 2,380 | 8,429 | 1,274 | 2,791 | 1,443 | 7,083 |
+| `misc/wall_right_t.txt` | inconclusive | 17,977 | 2,009 | 5,689 | 1,809 | 0 | 0 | 6,472 |
+| `misc/wall_left_t.txt` | inconclusive | 20,275 | 2,035 | 10,835 | 488 | 0 | 0 | 4,943 |
+| `misc/wall_top_right_corner.txt` | inconclusive | 18,612 | 2,041 | 6,559 | 1,751 | 0 | 85 | 6,049 |
+| `misc/wall_top_left_corner.txt` | inconclusive | 34,033 | 2,213 | 20,753 | 931 | 0 | 826 | 4,923 |
+| `misc/wall_horizontal.txt` | inconclusive | 19,365 | 2,030 | 7,655 | 2,851 | 0 | 0 | 4,856 |
+| `misc/wall_vertical.txt` | empty-failure-domains | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `state_blocks/black_input_gate.txt` | inconclusive | 40,000 | 779 | 13,865 | 3,307 | 6,525 | 1,601 | 1,631 |
+| `state_blocks/jz.txt` | inconclusive | 40,000 | 371 | 12,506 | 1,940 | 6,143 | 1,099 | 1,224 |
+| `state_blocks/gate_bottom_to_top.txt` | inconclusive | 40,000 | 770 | 9,802 | 3,771 | 4,519 | 2,397 | 2,208 |
+| `misc/pipe_l_leak.txt` | inconclusive | 11,319 | 3,442 | 4,171 | 1,441 | 1,402 | 0 | 1,264 |
+| `misc/pipe_l_no_leak.txt` | pawn-distance-beyond-horizon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `misc/pipe_r_leak.txt` | inconclusive | 19,657 | 3,486 | 5,837 | 1,946 | 4,276 | 82 | 1,612 |
+| `misc/pipe_r_no_leak.txt` | pawn-distance-beyond-horizon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `misc/pipe_quantum.txt` | empty-failure-domains | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Evidence and validation
 
-The [compact report](../dist/data/register-queen-audit.json) is **571,791 bytes** and retains **143 representative histories**. Exact source counters, outcomes, limits and unresolved inventories remain independent of this sample. Full evidence is preserved at `audit-results/register-queen-audit-17f48e266449eb918cbfb94c76dcf6af3594dbfa7fa56b4605a40b3cf51c5378.json`, SHA-256 `17f48e266449eb918cbfb94c76dcf6af3594dbfa7fa56b4605a40b3cf51c5378`.
+The [compact report](../dist/data/register-queen-audit.json) is 551,144 bytes and includes 134 replay examples. Every root retains its exact outcome, counters and limits. Full evidence is archived at `audit-results/register-queen-audit-f4724b4f8d95973d9a5898cb41bc1d11d65d13c4c50a10ec7ee4d64584328f44.json`, SHA-256 `f4724b4f8d95973d9a5898cb41bc1d11d65d13c4c50a10ec7ee4d64584328f44`. Runtime and collection provenance are recorded with the report. The November 18 collection had identical complete rows and limits. Its full archive has SHA-256 faa71dce61b370bc5a1349c4beda5c37f39d1ef20983071935caebff0d8ec6a8. The November 11 collection is preserved at `audit-results/register-queen-audit-17f48e266449eb918cbfb94c76dcf6af3594dbfa7fa56b4605a40b3cf51c5378.json`.
 
-The actual collected runtime fingerprint is `b66ca9bb41fdcb95f3a939779c7605815551a4525462d7946828cb1d93b82a72`, using Node 22.14.0. The register model changes do not alter the live capture policy or ordinary local-interior searches.
-
-The focused implementation suite passed **58 tests**, including quiet-contact exclusion, actual unsafe-queen continuations, distant captures and blocker effects, fixed-horizon option validation, horizon-safe pawn branches, and actual bottom escape before the cutoff. Full-archive/publication reconciliation checks every source and retained example without rerunning searches.
-
-The final 143 retained histories passed replay of 1,517 plies, including 751
-exact White-response and physical-resource checks. The GUI displayed the
-published examples and limits without dispatching new probes. See the
-[validation record](validation.md) for the full implementation suite and
-cross-audit checks.
-
-HALT-top exhausted its larger node cap after 31,976 checked turns and still has 1,250 pending positions. Its tested prefixes reach only eight half-moves: the unresolved work is broad combinations of captures, not a path beyond the 26-half-move horizon. No further deepening was performed.
+Use `npm run audit:register:check` to repeat the published limits. The four ordinary crossing rows are independent of the archived extended pipe investigation. See [validation](validation.md) and [audit storage](audit-storage.md) for verification and provenance.
