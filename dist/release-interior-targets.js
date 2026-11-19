@@ -51,6 +51,7 @@ export function createReleaseInteriorTargetChecker(initialBoard,{boundary,interi
 }
 
 const boardOf=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+const geometryChecks=new WeakMap();
 
 // Audits share one index per phase. Live workers receive structured-cloneable
 // original geometry; direct callers can recover the phase board from history.
@@ -61,14 +62,23 @@ export function whiteReleaseInteriorTargets(options,currentBoard){
   const regions=setup?.parts?.length?undefined:options.regions??deviationRegions(template);
   const count=setup?.parts?.length?setup.parts.reduce((n,part)=>n+(part.regions?.interiorAreas?.length??0),0):regions?.interiorAreas?.length;
   if(!(count>1))return null;
-  const initial=setup?boardOf(setup.pieces):currentBoard?releaseSetupBoard(currentBoard,history):boardOf(template.pieces);
-  const original=options.baseline??compileReleaseInvariants(template,{gateBishopGroups:authoredGateBishopGroups(template.source)});
-  const actorLocations=options.actorLocations??releaseInvariantActorLocations(initial,{baseline:original});
-  const boundary=compileBlackComponentBoundary(template,{board:initial,parts:setup?.parts,
-    ownerBySquare:setup?.blackActorOwners,originalActors:original.actors,actorLocations});
-  const interiors=compileBlackInteriorPartition({boundary,regions,parts:setup?.parts});
-  const check=createReleaseInteriorTargetChecker(initial,{boundary,interiors});
-  if(!setup?.additionalOccupancy?.length)return check;
+  // The viewer reuses the immutable original geometry of this component join.
+  // Dynamic occupancy and actual history are applied below on every turn.
+  const cacheable=setup?.parts&&options.immutableInteriorSetup&&!options.actorLocations;
+  let cached=cacheable&&geometryChecks.get(setup.pieces);
+  if(!cached||cached.template!==template||cached.parts!==setup?.parts||cached.owners!==setup?.blackActorOwners||cached.baseline!==options.baseline){
+    const initial=setup?boardOf(setup.pieces):currentBoard?releaseSetupBoard(currentBoard,history):boardOf(template.pieces);
+    const original=options.baseline??compileReleaseInvariants(template,{gateBishopGroups:authoredGateBishopGroups(template.source)});
+    const actorLocations=options.actorLocations??releaseInvariantActorLocations(initial,{baseline:original});
+    const boundary=compileBlackComponentBoundary(template,{board:initial,parts:setup?.parts,
+      ownerBySquare:setup?.blackActorOwners,originalActors:original.actors,actorLocations});
+    const interiors=compileBlackInteriorPartition({boundary,regions,parts:setup?.parts});
+    cached={template,parts:setup?.parts,owners:setup?.blackActorOwners,baseline:options.baseline,
+      check:createReleaseInteriorTargetChecker(initial,{boundary,interiors})};
+    if(cacheable)geometryChecks.set(setup.pieces,cached);
+  }
+  const {check}=cached;
+  if(!check||!setup?.additionalOccupancy?.length)return check;
   // Assembled release planning crops its move board. Outside pieces retain
   // their current occupancy unless the proposed continuation touches them.
   const outside=boardOf(setup.additionalOccupancy);

@@ -16,7 +16,7 @@ const world=([x,y])=>[x+100,y+200];
 // Each opening is conditional on Black spending the last tempo elsewhere.
 // Preserve the actual prior bishop defense and the queen's approach in the
 // translated viewer. The sandbox opens at the resulting authored phase.
-async function missedDefense(source,queen,target,{approach,defense,blackReply,laterReplies={},expectedReplies={},followRelease=false,defended=false}={}){
+async function missedDefense(source,queen,target,{approach,defense,blackReply,laterReplies={},expectedReplies={},followRelease=false,completeSequence=false,defended=false}={}){
   const template=bySource.get(source),context=horizontalDeviationContexts(template,templates)[0];
   const parts=context?.parts??[{source,offset:[0,0]}];
   const members=parts.map(p=>bySource.get(p.source));
@@ -53,13 +53,17 @@ async function missedDefense(source,queen,target,{approach,defense,blackReply,la
     if(defended){
       assert.notDeepEqual(move.to,target);assert.notDeepEqual(actual.to,world(target));return;
     }
-    assert.ok(actual.ok,actual.reason);
+    assert.ok(actual.ok,`White turn ${i+1} in ${source}: ${actual.reason}. Sandbox: ${move.reason}`);
     if(i===0){assert.equal(move.piece,"queensW");assert.deepEqual(move.from,queen);
       assert.deepEqual(move.to,target);assert.equal(move.captured,"pawnsB");}
     if(expectedReplies[i])assert.deepEqual([move.from,move.to],expectedReplies[i]);
     assert.deepEqual(actual.from,world(move.from));assert.deepEqual(actual.to,world(move.to));
     assert.equal(actual.piece,move.piece);assert.equal(actual.captured,move.captured);
     const played=await strategy.play(game,actual);assert.ok(played.ok,played.message);
+    if(completeSequence){
+      if(i === expectedReplies.length - 1) return;
+      continue;
+    }
     if(!followRelease||blocked.some(([x,y,p])=>session.board.get([x,y].join())===p
       &&finiteMoves([x,y],p,session.board,bounds).size))return;
   }
@@ -79,11 +83,62 @@ for(const side of ["l","r"]){
     await missedDefense(source,[39,42],[38,41],{...phase,followRelease:true});
     await missedDefense(source,[39,42],[38,41],{...phase,blackReply:[[31,32],[39,40]],defended:true});
   });
-  test(`Figure 22's ${side} repeat gate clears the wall after the bishop leaves gamma for (38,39)`,async()=>{
+  for(const [label,laterReplies] of [
+    ["outside tempi",{}],
+    ["the bishop staying on (38,39)",{1:[[31,32],[38,39]]}],
+    ["the immediate late return to (39,40)",{1:[[31,32],[39,40]]}],
+  ]) test(`Figure 22's ${side} repeat gate follows the six prescribed moves after ${label}`,async()=>{
+    const route = [
+      [[39,42],[38,41]], [[38,41],[36,41]], [[36,41],[27,32]], [[27,32],[36,41]],
+      [[27,31],[27,32]], [[27,30],[27,31]], [[27,29],[27,30]],
+    ];
     await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
-      laterReplies:{1:[[31,32],[38,39]]},expectedReplies:{1:[[38,41],[36,41]],2:[[36,41],[27,32]]},followRelease:true});
+      laterReplies,expectedReplies:route,followRelease:true,completeSequence:true});
   });
+
+  test(`Figure 22's ${side} repeat gate takes the bishop on ah43 from the bridge before pushing the wall pawn`,async()=>{
+    const route = [
+      [[39,42],[38,41]], [[38,41],[36,41]], [[36,41],[27,32]], [[27,32],[36,41]],
+      [[36,41],[38,41]], [[27,31],[27,32]], [[27,30],[27,31]], [[27,29],[27,30]],
+    ];
+    await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
+      laterReplies:{1:[[31,32],[38,39]],2:[[38,39],[39,40]],3:[[39,40],[38,41]]},
+      expectedReplies:route,followRelease:true,completeSequence:true});
+  });
+
+  test(`Figure 22's ${side} repeat gate releases the wall queen when Black continues from ah43 to internal square 4`,async()=>{
+    await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
+      laterReplies:{1:[[31,32],[38,39]],2:[[38,39],[39,40]],3:[[39,40],[38,41]],4:[[38,41],[39,42]]},
+      expectedReplies:[[[39,42],[38,41]],[[38,41],[36,41]],[[36,41],[27,32]],[[27,32],[36,41]],
+        [[27,31],[27,32]],[[27,30],[27,31]],[[27,29],[27,30]]],
+      followRelease:true,completeSequence:true});
+  });
+
 }
+
+test("WHITE entrance guardians still clear a wall when a pawn reoccupies s12 or the bishop attacks the h27 clearance",async()=>{
+  const source="transitions/transition_entrance_r_with_white_input.txt";
+  await missedDefense(source,[22,11],[23,10],{
+    laterReplies:{1:[[22,15],[20,13]],2:[[23,11],[23,10]]},
+    expectedReplies:{1:[[23,10],[25,10]],2:[[25,10],[27,10]]},followRelease:true,
+  });
+  await missedDefense(source,[22,35],[12,25],{
+    approach:[22,11],defense:[[22,15],[20,13]],
+    laterReplies:{1:[[20,13],[22,15]],2:[[22,15],[11,26]]},
+    expectedReplies:{1:[[12,25],[10,25]],2:[[10,25],[11,24]]},followRelease:true,
+  });
+});
+
+test("WHITE resumes the file-29 guardians after a mandatory bishop capture midway through their clearance",async()=>{
+  await missedDefense("transitions/transition_entrance_r_with_white_input.txt",[22,11],[23,10],{
+    laterReplies:{2:[[22,15],[20,13]],3:[[20,13],[22,15]],4:[[22,15],[21,14]],
+      5:[[23,11],[23,10]],6:[[21,14],[23,12]],7:[[24,12],[24,11]]},
+    expectedReplies:[[[22,11],[23,10]],[[23,10],[25,10]],[[25,10],[27,10]],[[27,10],[29,10]],
+      [[29,10],[25,10]],[[29,9],[29,10]],[[24,11],[23,12]],[[25,10],[26,9]],
+      [[28,8],[29,9]],[[27,7],[28,8]]],
+    followRelease:true,completeSequence:true,
+  });
+});
 
 test("the repeat gate declines the same bridge when an independent Black knight guards it",()=>{
   const template=bySource.get("transitions/transition_entrance_r_with_white_input.txt");

@@ -8,6 +8,33 @@ import {isDeviationComponent,classifyDeviationSquare} from "../dist/black-deviat
 const template=(pieces,source="misc/test_component.txt")=>({source,width:8,height:8,pieces});
 const session=(pieces,options={})=>new BlackDeviationSession({template:template(pieces),...options});
 
+test("central JZ keeps its target after a physical capture without a saved plan and preserves a blue-pawn deadline",()=>{
+  const home=[48,55],aboutToPush=[63,53],pawn=[63,52],guardian=[60,52];
+  const t={source:"state_blocks/jz.txt",width:80,height:65,pieces:[[54,49,"pawnsB"],
+    [55,43,"pawnsB"],[55,42,"pawnsW"],[...aboutToPush,"pawnsB"],[...guardian,"queensW"]]};
+  const black=(blue=[])=>{
+    const game=new BlackDeviationSession({template:t,stateQueen:home,queenStops:[home],queenBudget:0,
+      regions:{entranceCorridors:blue,entryRays:[],corridors:new Set(blue.map(p=>p.join()))}});
+    const opening=game.pass({releaseReply:{ok:true,from:home,to:[54,49],piece:"queensW",captured:"pawnsB"}});
+    assert.equal(opening.ok,true,opening.message);
+    assert.deepEqual(opening.turn.white.to,[54,49]);
+    return game;
+  };
+  const ordinary=black();
+  const request=ordinary.queenReleaseRequest(aboutToPush,pawn);
+  assert.deepEqual(request?.options.guardianCapture?.from,guardian);
+  assert.deepEqual(request.options.guardianCapture.to,pawn);
+  assert.equal(request.options.continuation,null);
+  const stopped=ordinary.play(aboutToPush,pawn,{releaseReply:{ok:false,status:"no-local-candidate",reason:"The prescribed JZ square is blocked."}});
+  assert.equal(stopped.turn.white.kind,"stopped");assert.equal(ordinary.releaseStopped,true);
+  assert.equal(ordinary.board.get(pawn.join()),"pawnsB");
+  const compulsory=black([pawn]);
+  assert.equal(compulsory.queenReleaseRequest(aboutToPush,pawn),null);
+  const actual=compulsory.play(aboutToPush,pawn);
+  assert.deepEqual(actual.turn.white.from,guardian);
+  assert.deepEqual(actual.turn.white.to,pawn);assert.equal(actual.turn.releaseComplete,true);
+});
+
 test("the interactive session rejects cross-interior targets opened by White",()=>{
   const t={source:"transitions/interior-fixture.txt",width:12,height:9,pieces:[[3,4,"rooksB"],[5,4,"pawnsW"]]};
   const regions={source:t.source,bounds:{minX:0,minY:0,maxX:11,maxY:8},entryRays:[],corridors:new Set(),

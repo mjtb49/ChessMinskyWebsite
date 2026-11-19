@@ -238,6 +238,11 @@ test("worker requests are matched by identity and errors reject pending work",as
   worker.onmessage({data:{id:worker.messages[0].id,ok:true,value:"first"}});
   assert.equal((await first).value,"first");assert.equal((await second).value,"second");
   const failed=client.request({kind:"component"});worker.onerror({message:"Worker failed"});await assert.rejects(failed,/Worker failed/);
+  const dead=worker,retried=client.request({kind:"release"});assert.notEqual(dead,worker);
+  worker.onmessage({data:{id:worker.messages[0].id,ok:true,reply:{ok:false}}});assert.equal((await retried).reply.ok,false);
+  const broken=client.request({kind:"component"});worker.onmessageerror();await assert.rejects(broken,/could not be read/);
+  const silentClient=createSandboxWorkerClient(FakeWorker,10);
+  await assert.rejects(silentClient.request({kind:"release"}),/timed out/);silentClient.destroy();
   client.destroy();assert.equal(worker.stopped,true);
 });
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createGateDemo} from "../dist/component-demo.js";
-import {WhiteStrategy} from "../dist/white-strategy.js";
+import {WhiteStrategy,committedJzPlacement} from "../dist/white-strategy.js";
 import {playbackStatus} from "../dist/playback-status.js";
 import {WhiteContinuation,WhiteReleasePlanner} from "../dist/white-continuation.js";
 import {PositionStore} from "../dist/position-store.js";
@@ -27,22 +27,19 @@ test("the WHITE repeat-gate worker gets its actual complete corridor only at the
   let request;
   continuation.planner.plan=async (board,options)=>{request={board,...options};return {ok:false,invariantFailure:true};};
   await continuation.propose(game);
-  assert.deepEqual(request.repeatGateContext.parts.map(p=>p.offset),[[0,0],[44,30],[88,30],[132,28]]);
-  assert.deepEqual(request.repeatGateContext.bounds,{minX:0,minY:0,maxX:175,maxY:59});
+  assert.deepEqual(request.interiorSetup.parts.map(p=>p.offset),[[0,0],[44,30],[88,30],[132,28]]);
+  assert.deepEqual((await continuation.repeatGateGeometry(game,anchor,queen)).bounds,{minX:100,minY:200,maxX:275,maxY:259});
   const far=[132+ex,28+ey];
-  assert.ok(request.repeatGateContext.pieces.some(([x,y,p])=>x===far[0]&&y===far[1]&&p===piece));
+  assert.ok(request.interiorSetup.pieces.some(([x,y,p])=>x===far[0]&&y===far[1]&&p===piece));
   assert.equal(request.board.has(far.join()),false);
   assert.ok([...request.board.keys()].some(k=>Number(k.split(",")[0])>=132));
-  assert.deepEqual(request.interiorSetup.parts,request.repeatGateContext.parts);
   assert.equal(await continuation.repeatGateGeometry(game,anchor,[122,211]),null);
   const partial=new WhiteContinuation(new PositionStore(manifest,members,"",{"0,0":placements.slice(0,3)}));
   assert.equal(await partial.repeatGateGeometry(game,anchor,queen),null);
   game.dynamic.set(outside.join(),"queensB");
-  assert.equal(await continuation.repeatGateGeometry(game,anchor,queen),null,"a remote queen has an open ray into the corridor");
-  for(const dy of [-2,0,2])game.dynamic.set([98,207+dy].join(),"pawnsB");
-  assert.ok(await continuation.repeatGateGeometry(game,anchor,queen),"outside blockers close all entering rays");
   game.dynamic.set("167,240","queensB");
-  assert.equal(await continuation.repeatGateGeometry(game,anchor,queen),null,"the second tile contains a register queen");
+  await continuation.propose(game);
+  assert.equal(request.board.get("67,40"),"queensB","inspect the physical register queen and the complete corridor");
 });
 
 test("a live release at a component join keeps original owners and the actual distant blockers in worker coordinates",async()=>{
@@ -160,6 +157,60 @@ test("broad spatial chunks never trigger planning in unrelated leaky crossings",
   assert.deepEqual(sources,["misc/inc_state_middle.txt"],"Only the actual current/target component is a planning context");
 });
 
+test("a manual capture of the JZ critical pawn pins its translated gate even when the route cannot be played",async t=>{
+  const gate={source:"state_blocks/jz.txt",width:80,height:80,pieces:[[54,49,"pawnsB"],[55,49,"rooksW"]]};
+  const other=[0,0,10,150],active=[1,0,110,150],start=[164,200],central=[164,199];
+  const manifest={chunkSize:512,maxComponentWidth:80,maxComponentHeight:80,bounds:{minX:0,maxX:400,minY:0,maxY:300},
+    chunks:{"0,0":{file:"memory"}},lines:[],states:[],markers:{whiteQueenStart:start},kings:{white:[],black:[]}};
+  const store=new PositionStore(manifest,[gate],"",{"0,0":[other,active]}),game=new SparseGame(store);
+  game.dynamic.set(start.join(),"queensW");game.dynamic.set("205,220","knightsB");
+  assert.equal((await game.move(start,central)).ok,true);
+  assert.equal((await game.move([205,220],[207,221])).ok,true);
+  assert.deepEqual(await committedJzPlacement(game),active);
+  const strategy=new WhiteStrategy(store),continuation=new WhiteContinuation(store);
+  strategy.continuation=continuation;
+  const guardian={ok:true,from:[175,200],to:[175,201],captured:"pawnsB",piece:"rooksW"};
+  t.mock.method(strategy,"proposeCapture",async()=>guardian);
+  t.mock.method(await strategy.worldInvariants(),"inspect",async()=>({ok:true}));
+  t.mock.method(continuation,"interiorSetup",async(_game,part)=>{assert.deepEqual(part,active);return null;});
+  t.mock.method(game,"slidingRayLimits",()=>assert.fail("No other gate or leak may replace the committed JZ route."));
+  const playback={sync:()=>assert.fail("A blocked central release must not resume a different move on the machine line.")};
+  let proposals=0;
+  continuation.planner.plan=async(board,options)=>{
+    proposals++;assert.deepEqual(options.stateQueen,[54,49]);assert.equal(options.guardianCapture,undefined);
+    assert.equal(board.get("54,49"),"queensW");
+    return {ok:false,status:"unsupported",reason:"Central route blocked."};
+  };
+  const blocked=await strategy.propose(game,{playback});
+  assert.equal(blocked.ok,false);assert.equal(blocked.jzDualGateCommitted,true);assert.deepEqual(blocked.component,active);
+  assert.equal(proposals,1);assert.match(blocked.reason,/central route blocked/i);
+
+  continuation.planner.plan=async()=>({ok:true,piece:"queensW",from:[54,49],to:[55,49]});
+  const obstructed=await strategy.propose(game,{playback});
+  assert.equal(obstructed.ok,false);assert.equal(obstructed.jzDualGateCommitted,true);
+  assert.match(obstructed.reason,/obstructed/);
+  t.mock.method(strategy,"proposeCapture",async()=>({...guardian,authoredCaptureException:"mandatory-guardian-target"}));
+  assert.equal((await strategy.propose(game,{playback})).authoredCaptureException,"mandatory-guardian-target");
+
+  game.undo();
+  const blue=[138,199];game.dynamic.set("138,200","pawnsB");
+  assert.equal((await game.move([138,200],blue)).ok,true);
+  const mandatoryPawn={...guardian,from:[137,198],to:blue,piece:"pawnsW"};
+  t.mock.method(strategy,"proposeCapture",async()=>mandatoryPawn);
+  continuation.planner.plan=async(_board,{guardianCapture})=>{
+    assert.deepEqual(guardianCapture.to,[28,49],"The blue-pawn deadline uses the actual gate offset.");
+    return guardianCapture;
+  };
+  const recapture=await strategy.propose(game,{playback});
+  assert.equal(recapture.ok,true);assert.deepEqual(recapture.to,blue);
+
+  game.undo();game.undo();
+  assert.equal(await committedJzPlacement(game),null,"Undo before the pawn capture unlocks other routes.");
+  game.dynamic.set("164,198","queensW");
+  assert.equal((await game.move([164,198],central)).ok,true);
+  assert.equal(await committedJzPlacement(game),null,"A different White queen does not commit the state queen.");
+});
+
 test("live adapters preserve a guardian veto through context, choice and planning diagnostics",async t=>{
   const {game,store,playback}=await createGateDemo(templates);await playback.next();
   game.dynamic.set("1000,1000","knightsB");await game.move([1000,1000],[1002,1001]);
@@ -204,11 +255,35 @@ test("live release worker is reused between turns, cancelled promptly, and dispo
     terminate(){this.terminated=true;}
     reply(result){this.onmessage?.({data:{result}});}
   };
-  const planner=new WhiteReleasePlanner(),board=new Map();let current=true;
+  const planner=new WhiteReleasePlanner(50),board=new Map();let current=true;
   const first=planner.plan(board,{},()=>current);workers[0].reply({ok:false,reason:"First result"});await first;
   planner.cancel();assert.equal(workers[0].terminated,false,"An idle worker retains geometry caches");
   const second=planner.plan(board,{},()=>current);assert.equal(workers.length,1);assert.equal(workers[0].sent,2);
   current=false;workers[0].reply({ok:true});assert.equal((await second).ok,false);assert.equal(workers[0].terminated,true);
   current=true;const third=planner.plan(board,{},()=>current);assert.equal(workers.length,2);
   planner.dispose();assert.equal((await third).ok,false);assert.equal(workers[1].terminated,true);
+  const silent=planner.plan(board,{},()=>true);
+  await assert.rejects(silent,/timed out/);assert.equal(workers[2].terminated,true);
+  const restarted=planner.plan(board,{},()=>true);workers[3].reply({ok:false,reason:"No response"});
+  assert.equal((await restarted).reason,"No response");planner.dispose();
+});
+
+test("release worker reuses only original geometry and receives live outside blockers every turn",async t=>{
+  const old=globalThis.Worker,requests=[];let worker;
+  t.after(()=>{if(old===undefined)delete globalThis.Worker;else globalThis.Worker=old;});
+  globalThis.Worker=class{constructor(){worker=this;}postMessage(data){requests.push(data);}terminate(){}};
+  const planner=new WhiteReleasePlanner(),template={source:"fixture",pieces:[]},parts=[{}],pieces=[[1,2,"pawnsB"]];
+  const send=async(template,setup)=>{
+    const result=planner.plan(new Map(),{template,interiorSetup:setup,immutableInteriorSetup:true},()=>true);
+    worker.onmessage({data:{result:{ok:false}}});await result;
+  };
+  await send(template,{parts,pieces});
+  const additionalOccupancy=[[4,3,"queensB"]];
+  await send(template,{parts,pieces,additionalOccupancy});
+  assert.equal(requests[0].reuseTemplate,false);assert.equal(requests[0].reuseSetup,false);
+  assert.equal(requests[1].reuseTemplate,true);assert.equal(requests[1].reuseSetup,true);
+  assert.deepEqual(requests[1].options.interiorSetup,{additionalOccupancy});
+  await send(template,{parts,pieces:[...pieces]});assert.equal(requests[2].reuseSetup,false);
+  await send({...template},{parts,pieces});assert.equal(requests[3].reuseTemplate,false);assert.equal(requests[3].reuseSetup,false);
+  planner.dispose();
 });

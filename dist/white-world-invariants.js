@@ -1,7 +1,7 @@
 import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "./release-invariants.js";
-import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 
@@ -81,6 +81,9 @@ export class WhiteWorldInvariants {
       &&await this.initial.pieceAt(...origin)==="bishopsB"&&!await this.initiallyImmobile(origin,"bishopsB"));
   }
   async staticCaptureRestriction(to){
+    return (await this.captureTarget(to)).restriction;
+  }
+  async captureTarget(to){
     const square=key(to);
     if(this.staticTargets.has(square))return this.staticTargets.get(square);
     // A diagonal recapture can start a succession of pushes on either
@@ -103,14 +106,16 @@ export class WhiteWorldInvariants {
         if(files.length)requiredTop=rank+4;
       }
     }
-    const restriction=staticCaptureRestrictions({pieces},{pieces,parts:[...parts.values()]})[square]??null;
-    this.staticTargets.set(square,restriction);
+    const placements=[...parts.values()];
+    const target={restriction:staticCaptureRestrictions({pieces},{pieces,parts:placements})[square]??null,
+      unrestricted:unrestrictedWhiteCaptureSquares(null,placements).some(p=>same(p,to))};
+    this.staticTargets.set(square,target);
     if(this.staticTargets.size>512)this.staticTargets.delete(this.staticTargets.keys().next().value);
-    return restriction;
+    return target;
   }
   async captureViolation(game,move,history,{candidate=true}={}){
     if(!move.piece?.endsWith("W")||!move.captured?.endsWith("B")||move.captured==="kingsB")return null;
-    const restriction=await this.staticCaptureRestriction(move.to);
+    const {restriction,unrestricted}=await this.captureTarget(move.to);
     if(restriction)return {kind:"static-capture-restriction",from:move.from,to:move.to,piece:move.piece,
       restriction,reason:staticCaptureRestrictionReason(restriction)};
     const stateQueenOrigin=this.store.manifest.markers?.whiteQueenStart;
@@ -119,6 +124,7 @@ export class WhiteWorldInvariants {
     if(candidate&&!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to)){
       const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
     }
+    if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history}):null;
     if(stateQueen&&move.captured==="pawnsB"){
       for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history))
         return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,

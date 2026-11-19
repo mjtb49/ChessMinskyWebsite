@@ -391,6 +391,7 @@ with their offsets; absent neighboring geometry is not presumed known.
 | Authored square or threshold | Current interpretation |
 | --- | --- |
 | All four transition entrances: `x=22, y<=10` | Incoming blue ray. Q1 `(22,11)` and the original/return bishop square `(22,15)` are internal gate squares. |
+| WHITE-input transition entrances: `(39,42)` | Square **4** belongs to Interior 2. The horizontal blue corridor starts at `(40,42)` and extends through the port on `(43,42)`. This applies in both hands and at their translated positions. |
 | Transition entrances: `(13,24)` | Mandatory available White capture of a Black bishop or pawn, even defended; includes White pawn `(12,23)`. This target exception does not redefine the blue region. |
 | Transition entrances: White pawn `(23,12)` | Stationary pawn; distinct from the mandatory capture target above. |
 | JZ: `(28,49)`, `(74,49)` | Finite blue entrance thresholds. JA `(26,51)`, JB `(76,51)` and approaches `(27,50)`, `(75,50)` lie on the exterior side. The classification is unchanged when JA/JB are absent. |
@@ -472,7 +473,7 @@ crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
 Current local criteria use interior partition 3, including JZ's left, central
-and right bands. White policy 13 gives every legal physical Black-king
+and right bands. White policy 14 gives every legal physical Black-king
 capture absolute terminal priority, without guardian or immobility-safety
 vetoes. For nonterminal responses it keeps original exposed classifications
 fixed, treats remaining defenders as information, checks each actual capture's
@@ -480,6 +481,7 @@ safety, and tries current White occupants of the original designated defender
 squares. If two original mobile gate bishops guard each other, an eligible
 guardian may recapture on an unrestricted square when every independent
 defender permits it. The state queen still respects their mutual defense.
+JZ (52,43) permits a legal White capture even under a gate bishop's defense.
 The release audit plays an available recapture of a pawn-taking bishop
 before counting a queen liberation on the same line. The policy-9,
 policy-12 and policy-13 collections retain their own counts, witnesses and
@@ -591,10 +593,9 @@ and applies the usual White response policy. These checks are scoped to each
 arrangement independently.
 
 Exact transpositions preserve occupancy, original identities, pawn ownership
-and the remaining release obligation. In the two joined WHITE repeat-gate
-entrances, they also preserve whether White's queen captured the pawn on
-`(38,41)` directly from `(39,42)`. That exact capture enables the Figure 22
-continuation when two histories have the same board and cleared squares.
+and the remaining release obligation. In both WHITE-input entrances they also
+preserve whether the tracked state queen captured the pawn on `(38,41)`.
+That capture enables the Figure 22 continuation from any approach.
 Register resources are not present in
 the ordinary local-interior model; the separate outside-attack model tracks its
 three physical register resources explicitly. Concrete regression witnesses retain their
@@ -619,14 +620,14 @@ Short finishing searches still enumerate Black replies and consume the same
 edge budget. Forced pawn scheduling retains every real push and White response.
 Validated setups permit reusing unchanged original actors; touched actors still
 follow complete history. These accelerations remove repeated work, not rules or
-legal branches. Candidate-generation retries use 256, 1024 and 4096 nodes only
-for eligible unresolved openings; missing context and authored choices are not
-budget problems.
+legal branches. The current audit applies the same fixed White routes and
+capture rules as physical play. Earlier reports record planning retries at
+256, 1,024 and 4,096 nodes. Black's branching search still has explicit limits.
 
 Default standard limits per arrangement are 1,024 continuation states, 20,000
 continuation edges, 256 plies and a 25,000-position frontier. The initial candidate
 list is tested separately. Default release limits per phase are 32 expanded
-states, 256 Black replies, 24 plies and 64 initial planning nodes. Saved phase
+states, 256 Black replies and 24 plies. Saved phase
 overrides and report settings are authoritative. Both searches are finite;
 the finite enumeration rim does not establish a global strategy or arbitrary
 interleavings of independently analyzed interiors.
@@ -737,6 +738,15 @@ npm run audit:release:check
 npm run audit:black:report
 npm run audit:assembled
 npm run audit:boundaries
+```
+
+The full release publication records policy 13. A full `audit:release:check`
+compares every result with that historical inventory. To reproduce a current
+WHITE-input entrance or JZ retest independently, use its component source and
+exact pocket ID. The following command checks the right-hand repeat gate.
+
+```powershell
+node tools/publish-release-retest.js --check-projection transitions/transition_entrance_r_with_white_input.txt "release-8@transitions/transition_entrance_r_with_white_input.txt@0,0/interior-2"
 ```
 
 The independent outside-queen inventory uses `npm run audit:register`; its

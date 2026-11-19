@@ -38,11 +38,11 @@ test("the shared responder retains supported replies and concrete non-budget dia
   assert.deepEqual(invalid.reply,chooseWhiteQueenRelease(f.board,f.options));assert.deepEqual(invalid.attempts,[]);
 });
 
-test("live fallback and both browser workers rescue the same actual bounded entrance plan",async t=>{
+test("the live fallback and both browser workers read the same physical entrance move without search",async t=>{
   const {board,options}=gate(),limited=chooseWhiteQueenRelease(board,options);
   assert.equal(limited.ok,false);assert.equal(limited.status,"inconclusive");
   const result=chooseWhiteQueenReleaseResponse(board,options);
-  assert.equal(result.rescued,true);assert.equal(result.reply.ok,true);assert.equal(result.maxPlanNodes,256);
+  assert.equal(result.rescued,false);assert.equal(result.reply.ok,true);assert.deepEqual(result.attempts,[]);assert.equal(result.reply.release.expandedNodes,0);
   assert.equal(legalWhiteReleaseMove(board,result.reply),true);
   assert.deepEqual(result.reply.to,[23,10]);
   const previousWorker=globalThis.Worker,previousSelf=globalThis.self;

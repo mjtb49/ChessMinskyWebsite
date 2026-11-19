@@ -3,12 +3,12 @@
 // neither its tests nor a candidate release line prove White's eventual win.
 import {classifyBlackPawnObligation,gateGuardPawnRules,gateGuardObligations} from "./black-deviation-obligations.js";
 import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopStarts} from "./release-invariants.js";
-import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 13;
+export const WHITE_CAPTURE_POLICY_VERSION = 14;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
 const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
@@ -109,6 +109,7 @@ export function compileWhiteCapturePolicy(template) {
     ...(setup?gateBishopStarts(exposureTemplate===template?setup:asBoard(exposureTemplate.pieces),setup,groups)
       :{gateBishopOrigins:[],mobileGateBishopOrigins:[]}),
     captureExceptions:authoredWhiteCaptureExceptions(source),
+    unrestrictedCaptureSquares:unrestrictedWhiteCaptureSquares(source,template.captureRestrictionContext?.parts),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
     rules:"identity-tracked-guardians-with-static-blockade-squares",coverage:{maxVacatedWhiteBlockers:null,
       displacedGuardians:true,criticalPawnContinuations:false,scope:"surviving original guardians with unbounded capture rays"}};
@@ -242,6 +243,35 @@ function originalActorAt(origin,piece,history) {
     if(!at)break;
   }
   return at;
+}
+
+// A physical state-queen capture identifies the exact JZ placement even on a
+// manually played line. A guardian or an earlier move on the same coordinates
+// in a different gate does not identify this release.
+const jzPawnCapturePlacements=new WeakMap();
+export async function committedJzPlacement(game) {
+  let queen=game.store.manifest.markers?.whiteQueenStart;
+  for(const move of game.history){
+    if(!queen)break;
+    if(!same(move.from,queen)){
+      if(same(move.to,queen)&&move.captured)break;
+      continue;
+    }
+    if(move.piece!=="queensW")break;
+    queen=move.to;
+    if(move.captured!=="pawnsB")continue;
+    let cached=jzPawnCapturePlacements.get(move);
+    if(!cached||cached.store!==game.store){
+      const [x,y]=queen;
+      const matches=part=>game.store.templates[part[1]]?.source==="state_blocks/jz.txt"&&part[2]+54===x&&part[3]+49===y;
+      const recorded=move.whiteResponse?.component;
+      const part=recorded&&matches(recorded)?recorded:
+        (await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y})).find(matches);
+      cached={store:game.store,part:part??null};jzPawnCapturePlacements.set(move,cached);
+    }
+    if(cached.part)return cached.part;
+  }
+  return null;
 }
 
 function firstReleasedQueenMove(game) {
@@ -395,6 +425,7 @@ export function whiteCaptureViolation(board,move,policy,options={}){
     if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
     policy=compiledRoles.get(template);
   }
+  if(isUnrestrictedWhiteCaptureSquare(move.to,policy))return null;
   const restriction=policy.staticCaptureSquares[key(move.to)];
   if(restriction)return {kind:"static-capture-restriction",to:move.to,from:move.from,piece:move.piece,captured,
     restriction,reason:staticCaptureRestrictionReason(restriction)};
@@ -484,7 +515,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
   for(const to of orderedTargets) {
     const restriction=policy.staticCaptureSquares[key(to)];
     if(restriction){restrictedTarget??=restriction;continue;}
-    if(board.get(key(to))==="queensB"){
+    if(board.get(key(to))==="queensB"&&!isUnrestrictedWhiteCaptureSquare(to,policy)){
       const defense=targetDefense(to);if(defense?.unsafeInOriginalPosition||defense?.currentCaptureUnsafe)continue;
     }
     if(!mandatoryKeys.has(key(to))&&haltContinuation&&!haltThreatKeys.has(key(to)))return haltContinuation;
@@ -628,13 +659,14 @@ export class WhiteStrategy {
     const activeRelease=game.history.some(move=>move.whiteResponse?.release);
     const checkEndpoint=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
     const routeStart=this.store.manifest.markers?.whiteQueenStart;
-    const checkContinuation=checkEndpoint;
-    if((!capture.ok||checkContinuation) && routeStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
+    const optionalCapture=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.captured!=="kingsB";
+    const committed=optionalCapture?await committedJzPlacement(game):undefined;
+    if((!capture.ok||checkEndpoint||committed) && routeStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store,invariants);
-      result=await this.continuation.propose(game,{isCurrent:current,playback,...(checkContinuation?{guardianCapture:capture}:{})});
-      if(!result.ok&&checkContinuation&&!result.invariantFailure&&!result.guardianCaptureRejected&&result.status!=="unsafe-guardian-capture")result=capture;
-      if(!result.ok && capture.deferred)result={...result,deferred:true,
+      result=await this.continuation.propose(game,{isCurrent:current,playback,committed,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
+      if(!result.ok&&checkEndpoint&&!committed&&!result.jzDualGateCommitted&&!result.invariantFailure&&!result.guardianCaptureRejected&&result.status!=="unsafe-guardian-capture")result=capture;
+      if(!result.ok && capture.deferred&&!result.jzDualGateCommitted)result={...result,deferred:true,
         reason:`${capture.reason} ${result.reason}`};
     }
     if(!current())return stop("Position changed.");
@@ -724,9 +756,9 @@ export class WhiteStrategy {
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(!current())return stamped(stop("Position changed."));
-      const restriction=await invariants.staticCaptureRestriction(to);
+      const {restriction,unrestricted}=await invariants.captureTarget(to);
       if(restriction){rejectedCapture??=stop(staticCaptureRestrictionReason(restriction));continue;}
-      if(await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
+      if(!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
       if(!mandatoryKeys.has(key(to))) {
         if(!current())return stamped(stop("Position changed."));
         if(haltContinuation&&!haltThreatKeys.has(key(to)))return stamped(haltContinuation);

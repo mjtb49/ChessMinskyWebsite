@@ -27,7 +27,7 @@ state-queen capture rules, and policy 12 extended the blockade rule to
 successive pawn pushes outside HALT. Policy 13 lets an eligible White piece
 other than the state queen take one of two mutually guarding original mobile
 gate bishops when the capture square and every independent defender permit
-it. The queen-release endpoint version is
+it. Policy 14 adds the JZ capture permission on (52,43). The queen-release endpoint version is
 independent of these capture policies. Release audit 8 accepts newly acquired
 mobility as well as an actual queen move. Version 9 also plays the eligible
 guardian's recapture when a Black bishop has just taken a White pawn and
@@ -38,7 +38,8 @@ first actual move. See [validation](validation.md).
 | --- | --- |
 | [Standard local audit](../dist/data/black-deviation-audit.json) | Local Black actors and abstract passes, with register queens absent. |
 | [JZ local followup](../dist/data/black-deviation-local-followup.json) | Strongest recorded attempts for the sixteen central-pocket standard configurations. |
-| [Queen-release audit](../dist/data/white-queen-release-audit.json) | Authored release phases and pocket projections, with exact continuation outcomes. |
+| [Full queen-release inventory](../dist/data/white-queen-release-audit.json) | Historical policy 13 audit of 371 authored bases and 1,777 pocket projections. |
+| [Queen-release retest](../dist/data/white-queen-release-retest.json) | Policy 14, release audit 10. Both WHITE-input entrances, earlier unfinished JZ searches and two JZ controls. |
 | [Register attack audit](../dist/data/register-queen-audit.json) | Relevant component attacks, enabled pawns, radius 15 and the author's 26-half-move horizon. |
 | [Extended pipe archive](../dist/data/black-deviation-deep-audit.json) | Preserved one-off evidence under its recorded rules; its pending frontiers are not a task backlog. |
 
@@ -46,6 +47,127 @@ Construction templates, capture approvals, deviation policies, actor identity
 rules and regression fixtures are essential project data. They must not be
 removed to satisfy a size check. Compression of full dumps, Git LFS, base64
 encoding and many small shards are not alternatives to this policy.
+
+## Ordinary safety audits
+
+On Node 22.14.0 the confinement check reproduced all 52 complete policy-14
+component rows, 564 arrangements and 356,247 Black turns, including 42,246
+passes. It recorded 57,656 White replies and zero failures. Of the 52 components,
+38 closed within the model, 13 required assembly context and one reached its
+budget. The complete report is stored at
+`audit-results/black-deviation-audit-bb857e8027eaf7f70f78ef8998c0a9c0797957cc90e082999a63710ed7fe502e.json`.
+The filename contains its SHA-256. The confinement runtime fingerprint is
+`b8bd46069e4c15fccba29c213e2cd9f6d25a49b9b774f851e08ad0d142661b22`.
+Every unsampled row, counter and limit matched the preceding policy-14 collection,
+archived as `black-deviation-audit-6d94d6679d0ec1f7301cab830539abff648ad4db88f95a9534aff83e424a4b3f.json`.
+Run `npm run audit:black:check -- --workers 4` to verify the saved full-evidence
+digest at the published limits.
+
+The register audit recomputed all 30 component roots on the same frozen
+sources. Its 799,040 Black turns and 655,786 White replies, including abstract
+passes, reproduced the preceding policy-14 rows and limits exactly. Five
+roots closed in the declared radius-15, 26-half-move model. The other 25
+reached a resource limit, with 79,438 pending positions and zero observed
+safety or policy failures. The complete report is stored at
+`audit-results/register-queen-audit-050b34851b73690669935b6b0e71bb9a06bfd5191c7699dceeb0f11ea4f75058.json`.
+Its register runtime fingerprint is
+`b5d8b7cd8497cbbd1d78b4d0b05f55fa1e670e5441d07aaa26084ca149282062`.
+Run `npm run audit:register:check -- --workers 6` to verify the full report at
+the same per-component budgets, including the four ordinary pipe limits.
+[Register results and budgets](register-queen-audit.md#collected-results-on-november-19-2026)
+
+Both check logs and `verified-safety.json` are in
+`audit-results/fixed-white-response-2026-11-19/0ed1198622aba3a8c2ee0b67d1fd8d22711a50128a6abfe6ca90ec9824fa4dee/`.
+Each check hashes every newly collected row and its unsampled witnesses.
+The separate `safety-import-comparison-0ee87eddf642.json` records the
+dependency comparison with the preceding release revision. All 40 static
+confinement imports and all 17 static register imports matched. The broader
+fingerprints include the changed JZ route and release-selector modules.
+
+## WHITE-input entrance retest
+
+The policy 14 retest ran all 120 projections of the left and right WHITE-input
+transition entrances on Node 22.14.0. The frozen runtime and full rows are in
+`audit-results/white-input-gate-recheck/d35a79ccfe009d311d4f7477e9723e229a87f34bf8ccd6ac533e0657660959e1/`.
+All 120 rows were checked against their file and row hashes. Each row records
+the original setup, pocket, bounds, counters and its representative physical lines.
+
+| Local file in the frozen collection | Contents | SHA-256 |
+|---|---|---|
+| `complete.json` | Index of `row-0.json` through `row-119.json`, with the individual files' hashes and effective parameters | `5c9d6268f420ab4594e26af24c53ff9b46b003f63304be5b0c28bedf7ebc513a` |
+| `comparison.json` | All 120 and the 18 previously limited pockets, with disjoint outcomes, endpoint counts and unresolved IDs | `0745d98fcf47d3251015b9d8e92b11b02c4fd2e2d8a2a89fe473dd4b54183eb3` |
+| `witnesses.json` | Four complete physical replays, both hands, with the bishop either captured on ah43 or returning to square 4 | `90800a02a2adb364c1c209f84f69bbc0ba7b052896844b19ccfd95fdbb8aac6a` |
+| `geometry-diff.json` | Region and pocket comparison across all 167,246 component squares in the 56 templates | `ff62b27d86a000204dcebc2acb84813efb2b217f1722a19ab3b3ce3b49ff0014` |
+
+An independent replay on the JZ runtime that tracks the original file-55 pawn
+`0ed1198622aba3a8c2ee0b67d1fd8d22711a50128a6abfe6ca90ec9824fa4dee`
+searched all 46,804 Black replies using each projection's original settings.
+All 120 complete result rows matched their collection SHA-256, including the
+witnesses and depth counters. The full replay manifest is
+`audit-results/white-input-gate-recheck/<runtime>/verification.json`, SHA-256
+`464628167e481ee5f8eaf643c170e47a7d39af146823e6ed9ae646a485c5ea7b`.
+Independent replays on the intermediate runtimes `4c85de9f…`, `443c5b24…` and `0ee87edd…`
+also matched all 120 rows. Each runtime's directory contains its verification
+manifest and script. From the repository root, with the ignored source rows
+and runtime present, run
+`node audit-results/white-input-gate-recheck/<runtime>/verify-entrances.mjs`.
+
+The comparison with pre-correction runtime `6bdd3d8f…` found exactly two
+changes. Square `(39,42)` entered Interior 2 in each WHITE-input entrance.
+The full path and coordinates of each difference are in the geometry file.
+The regression also checks the finite corridor after translation and its
+display when an older saved report is open.
+
+All 120 entrance searches used shallow-first traversal, allowed an abstract Black
+pass, isolated the selected original interior, and used a horizon of 128 plies. The fixed White responder uses its
+programmed routes. The stored initial planning setting is 64 nodes. The Black
+reply limits were 16 (12 projections), 64 (4), 512 (7), 1,024 (29), 2,048 (50),
+4,096 (16) and 8,192 (2). Both release-5 Interior 2 roots were raised to
+8,192 to finish the internal graph despite a known context obligation.
+
+The following commands rerun the physical regressions and the right-hand
+release-8 Interior 2 search in a fresh checkout. To rerun a different pocket,
+use its exact source, arrangement and node/reply limits from the publication
+or the complete manifest.
+
+```sh
+node --test test/manuscript-critical-targets.js test/black-deviation-regions.js
+node tools/compile-white-queen-release-audit.js --source transitions/transition_entrance_r_with_white_input.txt --arrangement release-8@transitions/transition_entrance_r_with_white_input.txt@0,0/interior-2 --isolate-interiors --allow-black-pass --stop-after-counterexample --max-nodes 4096 --max-edges 4096 --max-plies 128 --max-plan-nodes 64
+```
+
+Within the ignored frozen collection, `run-roots.mjs` takes comma-separated
+indices from `all-tasks.json` and saves each absent row against the recorded
+runtime. `node witness.mjs` reproduces the four conditional replays.
+[Entrance results](white-queen-release-results.md#both-white-input-transition-entrances)
+
+## JZ target and wall retest
+
+The complete policy 14 JZ retest ran on Node 22.14.0 against frozen release
+runtime `0ed1198622aba3a8c2ee0b67d1fd8d22711a50128a6abfe6ca90ec9824fa4dee`.
+Its 38 raw projection files, exact budgets and traversal settings, execution
+snapshot, and independent physical move observer are under
+`audit-results/jz-capture-2026-11-19/<runtime>/`. The two critical-pawn
+setups at `release-4` each had a budget of 196,608 Black replies. The other
+36 used their strongest published limits.
+
+| File | Contents | SHA-256 |
+|---|---|---|
+| `audit-results/jz-capture-2026-11-19/retest-index-0ed11986.json` | All 38 projections, individual hashes, limits, exact prior and current outcomes | `f825d1e5db9422506e37061f88b823f1387bb336d77048ea896d98d84e2142b3` |
+| `<runtime>/route-coverage-index.json` | Original state-queen identity, all actual White moves, subsequent pawn-capture squares and representative histories | `8e687eaa4fc9f9b4af10311d62324a983948fb1242138b84f16126e05395f2a8` |
+
+The current [retest results](white-queen-release-results.md) combine these
+38 searches with both complete WHITE-input entrance inventories. The 420,723-byte
+compact publication has SHA-256 `4a0f0f7a9e2fd03994a3a9af82ad91642caa23f29d1d82ca9ed7264d09338501`.
+The complete unsampled publication is in
+`audit-results/white-queen-release-retest-40031f1ba77cca774ac74e263ce783b032310fe1b985f95fb474527a6049e3b5.json`,
+with its SHA-256 in the filename. From a fresh
+checkout, the following command reproduces a JZ projection using its saved
+limits and verifies the coverage, setups and every witness the collector
+retained before GUI sampling.
+
+```powershell
+node tools/publish-release-retest.js --check-projection state_blocks/jz.txt "release-17@state_blocks/jz.txt@0,0/interior-5"
+```
 
 ## Full local records and provenance
 
@@ -234,9 +356,9 @@ Its `figure14-obstructed-opening/comparison-85b2c23f09ff1dc0a1927a70477e93c863a0
 indexes the two complete search trees and the immediate ply-9 guardian
 capture on both starts. Every searched row and physical witness matched.
 
-The Figure 22 release search also records whether the White queen took the
-pawn on `(38,41)` directly from `(39,42)`. The two joined WHITE entrance
-sources use runtime
+In this historical Figure 22 collection, the release search recorded whether
+the White queen took the pawn on `(38,41)` directly from `(39,42)`. The two
+joined WHITE entrance sources used runtime
 `73c93d7869f997d94f06cc4e49891dd25102fb6f632e427164278b3f45424af8`.
 The two search-key variants have identical JZ behavior, as verified by the
 local `jz-key-equivalence-12440f191fc4201f4eaad0244a4e8ed44f0454de951ab65c05d33ad29691f5ff.json`
@@ -249,7 +371,7 @@ checks, the extracted capture compiler and two further complete independent
 phase comparisons. The [release results](white-queen-release-results.md)
 identify which actual collection supplied each part of the current report.
 
-The final November 19 ordinary local collection is archived at
+The November 19 policy-13 ordinary local collection is archived at
 `audit-results/black-deviation-audit-d931bd8d5d29aeda0c3c4ec74b70b2c22fa3588660f8746b18740ddb4efc3426.json`.
 It reproduced all 52 unsampled component rows, limits and totals after the
 viewer diagnostic was updated. The immediately preceding collection under
@@ -362,7 +484,48 @@ number of turns, for a total of 1,558 White turns compared with 1,625.
 In the other three JZ cases, the revised route departed from the recorded
 prefix and liberated a queen on ply 11.
 
-The final November 19 register collection is archived at
+### Fixed White responses against passes and bishop interruptions
+
+The frozen fixed-rule responder on Node 22.14.0 has fingerprint
+`0ed1198622aba3a8c2ee0b67d1fd8d22711a50128a6abfe6ca90ec9824fa4dee`.
+Its runtime, complete results and comparison script are under
+`audit-results/fixed-white-response-2026-11-19/<fingerprint>/`.
+
+Across 371 authored starts in 32 components, 302 original non-state White
+queens became mobile, 6 lines ended in a Black king capture, 61 required
+adjoining geometry and 2 required a WHITE input. After an additional abstract
+Black pass, all 302 liberation positions supplied a physical move of an
+original non-state queen. The collector probes that reply separately from
+the played prefix. Every prefix and outcome matched the policy-13 run. Four
+WHITE-input followthroughs in phases 7 and 8 now use the prescribed
+`(27,29) → (27,30)`. Two HALT records differ in their response labels.
+
+All 169 distinct bishop-interruption records matched policy 13 exactly,
+including the subsequent moves and liberation squares. In 166 cases Black
+reached the specified interruption and White freed a queen. In the three
+remaining cases the programmed line had already departed from that prefix.
+These runs cover the declared pass and single-interruption cohorts.
+
+| Local evidence | SHA-256 |
+| --- | --- |
+| `replays.json` | `408fb26d13620b22bae6a379d8d1cdba4deb7261a031a169c2d8fb16770f5ada` |
+| `before-after-f68cf476…json` | `f68cf4760e161e89958089e3702c06c938f926cb845c0d33b03f2a625e7de2e7` |
+| `summary.json` | `28654f445b3174f8f31b074d68abb365b49d0d1363254811e99182772f408bf4` |
+
+Reproduce the comparisons from the repository root with the archived inputs.
+
+```powershell
+$archive = 'audit-results/queen-liberation-2026-11-18'
+$prior = "$archive/5193f4426e2c6a47eef42bb431d1588af18f4ede71a7918b1b875c4ecf8fcca1"
+$first = "$archive/31ef46bad160ec184b460fe4b9456dbe287349d79307e3737e54990d3e2507ec"
+$cohorts = 'audit-results/queen-clearance-interventions-2026-11-19'
+$fixed = 'audit-results/fixed-white-response-2026-11-19/0ed1198622aba3a8c2ee0b67d1fd8d22711a50128a6abfe6ca90ec9824fa4dee'
+node "$prior/move-omissions/inspect-live-release-followthrough.mjs" "$fixed/runtime" "$prior/options.json" "$fixed/replays.json"
+node "$fixed/compare.mjs" "$cohorts/cohort-9c57efdb2dfa6211a1000ab2a4bc618c3044b4d197a433f45595121aa039cb11.json" $first $fixed
+node "$fixed/compare-final.mjs" $fixed $prior $cohorts
+```
+
+The November 19 policy-13 register collection is archived at
 `audit-results/register-queen-audit-f4724b4f8d95973d9a5898cb41bc1d11d65d13c4c50a10ec7ee4d64584328f44.json`.
 It reproduced every complete row of the preceding one-partner collection at
 `audit-results/register-queen-audit-65cad37322b451d9ebcd95729305cbcf6b0ff6a40e6c5857e5a3da5ac641fee0.json`.

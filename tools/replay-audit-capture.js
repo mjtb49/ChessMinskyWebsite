@@ -5,6 +5,9 @@ import {isAuthoredWhiteCapture} from "../dist/white-guardian-exceptions.js";
 // Retained witnesses are checked under the policy that actually generated them.
 // Through version 12 even an original mobile companion's defense was binding.
 export function checkRecordedReleaseMove(board,move,options,whitePolicyVersion) {
+  const baseline=options.baseline;
+  if(whitePolicyVersion<14&&baseline.unrestrictedCaptureSquares?.length)
+    options={...options,baseline:{...baseline,unrestrictedCaptureSquares:[]}};
   const checked=checkReleaseMove(board,move,options);
   if(whitePolicyVersion>=13||checked.violations.some(v=>v.kind==="defended-gate-bishop-capture")||!move.piece?.endsWith("W")||board.get(move.to.join())!=="bishopsB")return checked;
   const actual={...move,captured:"bishopsB"};

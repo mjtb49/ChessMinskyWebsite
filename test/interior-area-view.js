@@ -9,8 +9,9 @@ test("every component has consecutive interior names with unchanged IDs, geometr
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const records=templates.map(template=>({source:template.source,areas:serializeDeviationRegions(deviationRegions(template)).interiorAreas}));
   const geometry=JSON.stringify(records,(key,value)=>key==="label"?undefined:value);
-  assert.equal(createHash("sha256").update(geometry).digest("hex"),"e241cd1816bed8846d843ca99f2fef6b542a88af836a85ead8db489fae36870e",
-    "Renaming alone must preserve all 56 component partitions and their stable ownership metadata");
+  // The corrected WHITE-input entrances assign (39,42) to Interior 2.
+  assert.equal(createHash("sha256").update(geometry).digest("hex"),"2b595348e438f5f5ee8f162d76abf6437b70dedab7486784b083a7f7b727f6d8",
+    "Labels must preserve the current 56 partitions and their stable ownership metadata");
   for(const {source,areas}of records){
     const layers=interiorAreaLayers({interiorAreas:areas});
     if(!areas.length)continue;

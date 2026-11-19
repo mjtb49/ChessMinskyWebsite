@@ -1,8 +1,19 @@
 // Small authored exceptions to the generic White capture roles. Coordinates
 // are local to the named template, never global board coordinates. Keep the
 // matching human-readable explanations in docs/white-guardian-exceptions.md.
-export const WHITE_GUARDIAN_EXCEPTION_VERSION=4;
+export const WHITE_GUARDIAN_EXCEPTION_VERSION=5;
 const entrance=/^transitions\/transition_entrance_[rl](?:_with_white_input)?\.txt$/;
+
+// Permission for an otherwise eligible physical capture. Unlike the standing
+// obligations below, this square never requests a capture after an unrelated move.
+export function unrestrictedWhiteCaptureSquares(source,parts=null) {
+  return (parts??[{source,offset:[0,0]}]).filter(part=>part.source==="state_blocks/jz.txt")
+    .map(({offset:[x,y]})=>[x+52,y+43]);
+}
+
+export function isUnrestrictedWhiteCaptureSquare(square,policy) {
+  return policy?.unrestrictedCaptureSquares?.some(([x,y])=>x===square[0]&&y===square[1])??false;
+}
 
 // This is a target-square exception, independent of which eligible White
 // guardian reaches it. The distinct stationary pawn at (23,12) stays excluded.

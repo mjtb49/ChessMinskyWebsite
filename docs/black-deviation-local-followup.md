@@ -1,5 +1,9 @@
 # Local-only Black deviation followup
 
+This is the policy 13 confinement record. The current ordinary confinement
+run and the current release retests have their own budgets and results.
+[Ordinary confinement](black-deviation-results.md) · [Queen release](white-queen-release-results.md)
+
 **16 of the 16 central JZ arrangements closed, 0 failed and 0 remain inconclusive.** White policy 13 and interior partition 3 produced 7,501,946 tested Black turns, including 639,506 abstract passes. The strongest completed attempt for each original arrangement contributes once. Together they retain 0 pending and 0 omitted positions.
 
 Central Interior 5 covers 36 < x < 66 and contains both local gate bishops. Black can move actors in this pocket or spend a tempo elsewhere. White responds on the full component. The search continues checking confinement and original non-pawn immobility after White liberates a queen. Joint play across original pockets lies outside this model.

@@ -113,7 +113,7 @@ npm run verify
 | Exposed capture safety | `test/exposed-squares.js`; exposed-capture policy regressions | Original category definitions, designated capturers, current occupants and immobility-safe replies. |
 | Separate register-queen attacks | `npm run audit:register`; `npm run audit:register:check` | Multiple outside queens and newly enabled local pawns, with ordinary interior actors frozen; strict entry, immobility and bottom-edge checks within the declared finite model. |
 | Standard finite audit | `npm run audit:black`; `npm run audit:black:check` | Standard-budget local-piece probes and their bounded continuations, without register queens. |
-| Queen-release audit | `npm run audit:release`; `npm run audit:release:check` | Finite local release phases, including JZ with both critical pawns present or both absent. |
+| Queen-release audits | `node tools/publish-release-retest.js --check-projection <source> <projection-id>`; `npm run audit:release` | Reproduce one current retest at its saved bounds, or collect the full release inventory. The currently published full inventory used policy 13. |
 | Assembled fixtures | `npm run audit:assembled`; `npm run audit:boundaries`; `npm run audit:boundaries:check` | Explicit joins, ports and tested machine-boundary fixtures. |
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
 | Unified viewer and Black sandbox | `test/programmed-play.js`, `test/main-viewer-controls.js`, `test/ui-interactions.js`, `test/black-deviation-session.js`, `test/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
@@ -174,6 +174,8 @@ Playback speed ranges from **0.1×** to **8×**, including **0.25×** and **0.5�
 for slower inspection; it scales both move animations and the pauses between moves.
 With only one side enabled, Play enables the other side too. Automatic settings
 remain armed while waiting for human input or the deviating player's move.
+Switching browser tabs keeps playback running with the same sides selected.
+Hidden tabs skip move animations. The browser may slow background timers.
 
 **Move →** plays the upcoming recorded move or supported deviation response.
 That same move is highlighted in yellow. After a deviation, the deviating
@@ -230,11 +232,13 @@ In the central JZ gate, after the state queen takes the critical pawn on
 `(54,49)`, she goes to `(55,49)` and then directly to `(55,43)` whenever
 the file is available. The prescribed detour goes through `(58,46)`. From
 `(55,43)` she goes to `(56,44)`, freeing the file for the White pawn and the
-piece behind it. An undefended local gate bishop can be taken along the way.
+piece behind it. The physical capture on `(54,49)` commits White to that
+pawn and wall. A permitted gate-bishop capture can interrupt the route. If
+the next prescribed move is blocked, the viewer reports the blocked route.
 When the two mobile gate bishops guard one another, an eligible wall
 guardian can still recapture on an unrestricted square. At `(59,48)` the
 bishop from `(60,47)` does so immediately, opening two original White queens.
-The [manuscript checks](validation.md#november-19-manuscript-checks) give the
+The [manuscript checks](validation.md#november-19-manuscript-checks-and-earlier-collections) give the
 actual moves that open the first non-state queen's square.
 The finite Black-deviation tools additionally enforce their
 documented blue-entry and original-edge criteria; these are not general chess
@@ -310,7 +314,13 @@ pieces. Such projections do not establish
 that arbitrary interleavings of guardian-induced wall changes commute. Saved
 reports identify their criteria and search options; earlier reports retain
 historical labels until refreshed under the current rules.
+The release dropdown includes a rerun of both WHITE-input entrances, all
+previously planning- or budget-limited projections and two JZ controls. The full
+policy 13 inventory is available separately. [Release results](white-queen-release-results.md)
 Exposed-square categories describe the original position and guide captures.
+In the two WHITE-input transition entrances, (39,42) belongs to Interior 2.
+The four horizontal entrance squares run from (40,42) through (43,42).
+BLACK Input has separate geometry and its own White capture restriction on (39,42).
 Current defender availability is displayed separately from that classification.
 Any legal physical capture of a Black king has absolute priority and ends the
 game, including captures by stationary actors and the state queen after a local

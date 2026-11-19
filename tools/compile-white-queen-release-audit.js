@@ -126,6 +126,12 @@ export function releaseExampleIds(report) {
   return example?[example.id]:[];
 }
 
+// The audit engine also accepts injected search-based diagnostic choosers.
+// Official publications run the same fixed-route responder as the viewer.
+export function programmedReleaseScope(scope) {
+  return {...scope,transpositions:"The search merges positions with equivalent chess occupancy, original actor identities, Black pawn ownership, remaining White route and relevant physical history. For the central JZ route it retains the named pawn, last achieved waypoint, wall progress and genuine guardian liberations. Shorter arrivals can reopen a position. The fixed-route White responder checks the actual board on every turn. Planning-retry budgets apply only to an explicitly injected diagnostic chooser. JZ tests cover both side critical pawns present and both absent."};
+}
+
 export async function compileWhiteQueenReleaseAuditFile({check=false,source=null,checkpoint=null,phaseCheckpoints=null,workers=1,...options}={}) {
   const output=new URL("../dist/data/white-queen-release-audit.json",import.meta.url);
   // A normal refresh preserves explicitly recorded phase budgets as well as a
@@ -144,7 +150,7 @@ export async function compileWhiteQueenReleaseAuditFile({check=false,source=null
   },onPhaseProgress:phase=>console.log(`  ${phase.source} / ${phase.arrangementId}: ${phase.blackMoves} Black replies, ${phase.endpoints} endpoints, ${phase.states} general positions, ${phase.tailClosed} completed finishing checks (${phase.tailEdges} replies)`)});
   if(runtimeFingerprint!==await releaseAuditRuntimeFingerprint())throw new Error("Release audit code or geometry changed during collection. Completed checkpoints remain tagged with their original inputs; rerun after the implementation is stable.");
   const report={
-    ...packWhiteQueenReleaseAudit(raw),
+    ...packWhiteQueenReleaseAudit({...raw,scope:programmedReleaseScope(raw.scope)}),
     collectionRuntime:{fingerprint:runtimeFingerprint,node:process.versions.node},
   };
   if(source)console.log(JSON.stringify(report.summary));

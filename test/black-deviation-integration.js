@@ -164,7 +164,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
   // The archive is historical evidence. Never impose the later capture policy
   // on it or run a search to replace it. Old standard files remain replayable
   // while a new collector is running; the explicit marker enables strict replay.
-  const reviewedPolicy=report.whitePolicyVersion>=6&&report.whitePolicyVersion<=13;
+  const reviewedPolicy=report.whitePolicyVersion>=6&&report.whitePolicyVersion<=14;
   const strict=artifact==="black-deviation-audit.json"&&reviewedPolicy&&[6,7,8,9,10].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
   assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
   assert.ok((report.invariants?.version??0)<=10,"Future confinement evidence needs an explicitly updated replay checker");
@@ -308,7 +308,9 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
 test("the larger JZ publication accounts for each ordinary central arrangement exactly once",async()=>{
   const load=async name=>decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/"+name+".json",import.meta.url))));
   const [base,followup]=await Promise.all([load("black-deviation-audit"),load("black-deviation-local-followup")]);
-  assert.equal(followup.whitePolicyVersion,base.whitePolicyVersion);
+  assert.equal(followup.whitePolicyVersion,13,"The archived deeper roots used policy 13");
+  assert.equal(followup.baseline.fullReportSha256,"d931bd8d5d29aeda0c3c4ec74b70b2c22fa3588660f8746b18740ddb4efc3426");
+  assert.equal(base.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);
   const central=base.templates.find(row=>row.source==="state_blocks/jz.txt").coverage.arrangementCoverage
     .filter(row=>row.interiorAreaId==="state_blocks/jz.txt@0,0/interior-5");
   const ids=rows=>rows.map(row=>row.id).sort();

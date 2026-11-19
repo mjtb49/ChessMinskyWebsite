@@ -18,7 +18,7 @@ import {isRegisterQueenAudit,registerQueenHasNoInterior,registerQueenScopeNote,r
 export {releaseSafetyObstacle};
 
 export const DEVIATION_AUDIT_FORMAT="minsky-black-deviation-audit/v3";
-const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json",register:"./data/register-queen-audit.json"};
+const auditReports={standard:"./data/black-deviation-audit.json",extended:"./data/black-deviation-deep-audit.json",release:"./data/white-queen-release-audit.json","release-retest":"./data/white-queen-release-retest.json",register:"./data/register-queen-audit.json"};
 const historicalPolicy=report=>!isRegisterQueenAudit(report)&&Boolean(report?.format==="minsky-black-deviation-audit/v2"||!hasLocalAuditAttackerModel(report?.attackerModel)
   ||Number.isInteger(report?.whitePolicyVersion)&&report.whitePolicyVersion<WHITE_CAPTURE_POLICY_VERSION
   ||report?.invariants?.originalBlackImmobility&&!hasCurrentBlackComponentCriteria(report.invariants));
@@ -91,7 +91,9 @@ function reviewRegions(template,registerQueenAudit=false){
     if(!registerDisplayRegions.has(template)){const regions=template.regions??{};registerDisplayRegions.set(template,{...regions,interior:[],interiorAreas:[],runs:{...regions.runs,interior:[]}});}
     return registerDisplayRegions.get(template);
   }
-  if(template?.source!=="state_blocks/black_input_gate.txt")return template?.regions;
+  const currentOverlay = template?.source==="state_blocks/black_input_gate.txt" ||
+    /^transitions\/transition_entrance_[lr]_with_white_input\.txt$/.test(template?.source);
+  if(!currentOverlay)return template?.regions;
   if(!displayRegions.has(template))displayRegions.set(template,deviationRegions(exposedViewTemplate(template)));
   return displayRegions.get(template);
 }

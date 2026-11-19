@@ -19,8 +19,9 @@ function strictEvidenceRules(report){
   for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
   const confinement=version>=6;
   if(confinement){
-    assert.ok((report.releaseAuditVersion??0)<=9,"Unreviewed release audit version");
-    const policiesV10=report.releaseAuditVersion===9?[13]:report.releaseAuditVersion===8?[12,13]:[9];
+    assert.ok((report.releaseAuditVersion??0)<=10,"Unreviewed release audit version");
+    const policiesV10=report.releaseAuditVersion===10?[14]:report.releaseAuditVersion===9?[13]:report.releaseAuditVersion===8?[12,13]:[9];
+    if(report.releaseAuditVersion===10)assert.deepEqual(report.invariants.jzUnrestrictedCaptureSquare,[52,43]);
     assert.ok(version===10?policiesV10.includes(report.whitePolicyVersion):version===9?[8,9].includes(report.whitePolicyVersion):version===8?[7,8].includes(report.whitePolicyVersion):report.whitePolicyVersion===6,"Saved evidence must retain the White policy version belonging to its recorded criteria");
     const current=currentBlackComponentCriteriaMetadata();
     if(version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
@@ -154,6 +155,7 @@ test("current invariant metadata enables every-ply confinement and cannot silent
   assert.deepEqual(strictEvidenceRules({whitePolicyVersion:9,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
   for(const whitePolicyVersion of [12,13])assert.deepEqual(strictEvidenceRules({releaseAuditVersion:8,whitePolicyVersion,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
   assert.deepEqual(strictEvidenceRules({releaseAuditVersion:9,whitePolicyVersion:13,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
+  assert.deepEqual(strictEvidenceRules({releaseAuditVersion:10,whitePolicyVersion:14,invariants:{...invariants,jzUnrestrictedCaptureSquare:[52,43]},attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),{strict:true,confinement:true,localActorsOnly:true});
   assert.throws(()=>strictEvidenceRules({releaseAuditVersion:9,whitePolicyVersion:12,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),/White policy version/);
   assert.throws(()=>strictEvidenceRules({releaseAuditVersion:8,whitePolicyVersion:14,invariants,attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL}}),/White policy version/);
   const partitionTwo={...invariants,version:8,interiors:{...invariants.interiors,partitionVersion:2}};
@@ -288,8 +290,25 @@ test("BLACK-input blue replay distinguishes the identity-specific79 square from 
     witness:[{...move([36,79],[35,78]),captured:"knightsW"},wait]},null,rules));
 });
 
-test("every retained release witness and candidate replays legally to its stated endpoint or limitation",async t=>{
-  const report=decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/white-queen-release-audit.json",import.meta.url))));
+test("the current release retest covers both complete entrances and every previously unfinished JZ root at its saved budget or higher",async()=>{
+  const load=async name=>decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${name}`,import.meta.url))));
+  const [previous,current]=await Promise.all([load("white-queen-release-audit.json"),load("white-queen-release-retest.json")]);
+  const rows=report=>report.templates.flatMap(t=>t.coverage.arrangementCoverage.map(phase=>({source:t.source,phase})));
+  const prior=rows(previous).filter(({source,phase})=>source.endsWith("_with_white_input.txt")&&source.includes("transition_entrance_")||
+    source==="state_blocks/jz.txt" && (phase.pendingPositions>0 || (phase.id.endsWith("/interior-5") &&
+    ["release-4","release-4-critical-both-absent"].includes(phase.originalArrangementId))));
+  const result=new Map(rows(current).map(({source,phase})=>[source+" "+phase.id,phase]));
+  assert.equal(result.size,158);
+  assert.equal(prior.length,result.size);
+  for(const {source,phase} of prior){
+    assert.ok(result.get(source+" "+phase.id)?.effectiveOptions.maxEdges>=phase.effectiveOptions.maxEdges,phase.id);
+    assert.match(current.replayDigests[source][phase.id],/^[a-f0-9]{64}$/);
+  }
+});
+
+for(const file of ["white-queen-release-audit.json","white-queen-release-retest.json"])
+test(`every retained release witness and candidate in ${file} replays legally to its stated endpoint or limitation`,async t=>{
+  const report=decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${file}`,import.meta.url))));
   if(report.releaseAuditVersion>=8){
     assert.match(report.collectionRuntime.fingerprint,/^[0-9a-f]{64}$/);
     assert.match(report.collectionRuntime.node,/^\d+\.\d+\.\d+/);

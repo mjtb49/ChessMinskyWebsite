@@ -1,8 +1,96 @@
 # White queen release results
 
-The revised White strategy was tested afresh on **52 components, 371 authored base phases and 1,777 pocket projections**. The release audit evaluates actual White responses against every local Black choice reached within its recorded limits, including abstract passes. The current rules use White capture policy 13, release audit 9 and confinement criteria 10. The [reviewer](../dist/black-deviation-review.html) displays the counts and playable examples under **White queen release continuations**.
+## Current targeted retest
 
-Of the 46 JZ Interior 5 projections that were budget-inconclusive under the historical first-move-only criterion, **10 closed, 0 failed, 36 remain budget-inconclusive**. Across the full corpus, 1,382 projections closed, 0 had a counterexample and 54 remained budget-inconclusive. Other unresolved outcomes record missing component context, a required external input choice. [Compact release evidence](../dist/data/white-queen-release-audit.json)
+The release retest covers both complete WHITE-input entrance inventories, all
+54 previously planning- or budget-limited pocket projections and two JZ controls.
+The full policy 13 inventory below
+records the earlier strategy and entrance geometry. The Black deviation
+reviewer offers these as separate reports.
+
+Of the 158 retested projections, 82 closed, 28 exhausted their local search
+and need adjoining geometry, 12 require an external WHITE input choice, and
+36 reached their search budgets. The 602,174 tested Black replies produced
+354,730 queen liberations and 31,964 first non-state queen moves, with zero
+played failures or unsupported White replies. [Current compact evidence](../dist/data/white-queen-release-retest.json)
+
+In both WHITE-input transition entrances, after Q×(38,41) White plays
+Q(36,41), Q×(27,32), Q(36,41), P(27,32), R(27,31), Q(27,30).
+The rook opens (27,30) for the original queen on (27,29), satisfying the
+release test one White turn before her actual move. Allowed captures of
+the local gate bishop take priority. A bishop reaching (39,42) stays in
+Interior 2. The horizontal entrance ray runs from (40,42) to (43,42).
+Both joined hands replay through the queen move after the bishop re-enters.
+
+### Both WHITE-input transition entrances
+
+All 60 original pocket projections in each hand were rerun from their authored setups.
+The two hands returned identical counts. All 120 searches exhausted their Black
+move frontiers. Eighty projections proved queen release for every branch in their
+finite model. Each of the remaining 40 encountered either a required external
+WHITE input choice or a move that needs further machine geometry.
+
+| Disjoint pocket outcome | Previous 120 | Current 120 | Previously planning- or budget-limited 18, current |
+|---|---:|---:|---:|
+| Queen release on every branch | 66 | 80 | 14 |
+| Further component context required | 24 | 28 | 4 |
+| External WHITE input required | 12 | 12 | 0 |
+| Search budget reached with queued positions | 16 | 0 | 0 |
+| Planning limit with no queued position | 2 | 0 | 0 |
+| Unsupported programmed reply or observed failure | 0 | 0 | 0 |
+
+The earlier 120 searches tested 22,038 Black replies. The retest checked 46,804,
+with 18,634 physical queen liberations and 1,210 actual non-state queen moves.
+The 18 previously limited pockets accounted for 27,988 of those replies, 7,866
+liberations and 778 queen moves. Their four remaining context stops each
+occurred on a fully explored local graph. In each hand, release-5 Interior 2
+exhausted 4,636 Black replies and release-7 Interior 2 exhausted 3,302.
+Release-8 Interior 2, which contains the repeat-gate re-entry, closed after
+2,552 replies in each hand.
+
+Four separate joined-board replays follow the bishop onto ah43. In each hand,
+a Black pass allows the state queen to take the bishop from the bridge, while
+B`(38,41) → (39,42)` allows the pawn, rook and original wall queen to move.
+Both continuations preserve confinement through the actual queen move.
+[Full entrance records and commands](audit-storage.md#white-input-entrance-retest)
+
+### JZ central dual gate
+
+The original Black pawn on (55,43) and the file-55 wall remain White's
+objective after the state queen takes (54,49). When a bishop draws her
+back to a square she visited earlier, White resumes from the last waypoint
+she reached on the prescribed route. A second pawn arriving on (55,43)
+cannot inherit the original pawn's role.
+
+In one tested line, the White pawn from (55,42) must take a gate bishop on
+(56,43). The original Black target can now push from (55,43) to (55,42).
+White plays R(55,41)×(55,42) immediately. That capture frees the original
+queen on (54,40) to move to (55,41). [Physical regressions](../test/white-queen-release.js)
+
+All 36 previously budget-limited JZ Interior 5 searches tested their 940
+opening Black replies. At their matched budgets they checked 344,064 Black
+replies, played 341,294 White moves and reached 233,492 queen-release endpoints.
+They found zero failures and zero positions without a programmed White reply.
+All 36 still had Black moves left to explore. Their pending positions totaled
+27,866, compared with 27,848 under policy 13 at the same limits.
+
+The two stronger `release-4` controls each exhausted their full local search
+in 105,653 Black replies under the same 196,608-reply cap. Each played
+103,140 White moves, reached 66,679 queen-release endpoints and checked
+through ply 21. Neither left an unsupported reply, failure or pending position.
+Policy 13 had closed each of these roots in 113,721 Black replies.
+
+An independent observer checked the identity of the White mover on all
+547,574 actual White plies across these 38 JZ searches. It observed 552
+captures of the critical pawn on (54,49). Among 43,566 later state-queen
+moves, all **10,856 pawn captures** landed on (55,43). These counts describe
+visited search edges. [Full JZ records](audit-storage.md#jz-target-and-wall-retest)
+
+## Full policy 13 inventory (historical)
+
+The historical inventory covered **52 components, 371 authored base phases and 1,777 pocket projections**. It evaluated the actual White response to every local Black choice reached within the recorded limits, including abstract passes. It used White capture policy 13, release audit 9 and confinement criteria 10. The full counts and playable examples are available under **White queen release — full inventory** in the [reviewer](../dist/black-deviation-review.html).
+
+Of the 46 JZ Interior 5 projections that were budget-inconclusive under the historical first-move-only criterion, **10 closed and 36 reached their budgets** under policy 13. Across the full corpus, 1,382 projections closed, 0 had a counterexample and 54 reached a planning or search limit. Other unresolved outcomes recorded missing component context or a required external input choice. [Compact release evidence](../dist/data/white-queen-release-audit.json)
 
 | Outcome | Count |
 | --- | ---: |
@@ -47,9 +135,9 @@ A separate set of 169 recorded Black-bishop interventions covered several compon
 
 In a separate interference check, Black made a verified bishop interruption before passing on later turns. All 125 of the selected histories reached the same physical prefix and liberated a queen under both strategies. On 50 of those lines White finished one turn sooner, 75 took the same number of turns, and 0 took longer. The total changed from 1,225 to 1,175 White turns. These histories ran on `5193f4426e2c6a47eef42bb431d1588af18f4ede71a7918b1b875c4ecf8fcca1` and cover no joined WHITE entrance. The selected histories, source digests and individual results are recorded in `audit-results/queen-clearance-interventions-2026-11-19/before-after-517820cd6d7f3f072f10f8be87f73df639c9f65f31b3b50b949d50418b1c1d86.json`.
 
-## The two strongest Figure 14 whole-root searches
+## Historical Figure 14 whole-root searches under policy 13
 
-Both authored release-4 positions were searched independently from their original roots with a limit of 196,608 Black replies, 128 actual plies and the ordinary planning retries through 4,096 nodes. The preceding version 8 policy exhausted these same roots after 170,625 Black replies each and encountered 46 unsupported branch stops per setup. The current rows below use release audit 9 and the one-partner capture rule.
+Both authored release-4 positions were searched independently from their original roots with a limit of 196,608 Black replies, 128 actual plies and planning retries through 4,096 nodes. The preceding version 8 audit exhausted these same roots after 170,625 Black replies each and encountered 46 unsupported branch stops per setup. The rows below used release audit 9 and the one-partner capture rule.
 
 | Critical pawns | Black replies tested | Newly mobile queens | First actual queen moves | Deepest ply | Pending | Context | External input | Unsupported | Failures |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -270,7 +358,7 @@ The full per-projection comparison, including every initial and final current li
 
 Planning may retry with 256, 1,024 or 4,096 nodes. Each finishing check consumes the same reply budget. Pipe-L/Pipe-R use their ordinary limits. The separate extended pipe archive remains historical. The setup inventory checked 257,569 hypothetical placements. 256,848 passed cross-interior confinement, 721 violated it, and 0 require adjoining geometry. 0 violated original immobility. These counts describe setup geometry.
 
-In both joined WHITE transition entrances, the revised Figure 22 plan now supplies a checked White move after Q(39,42) takes the pawn on (38,41) and Black plays B(31,32) to (38,39). No White piece can physically take the bishop on (38,39). On the preceding version even a 4,096-node planning retry found no continuation there. The revised plan lets White move the state queen to the bridge (36,41); the checks below and in the reviewer show which subsequent play was resolved. Both independent root-prefix reports are in `joined-white-release-8/` under the current joined-source runtime. [Audit storage](audit-storage.md)
+In both joined WHITE transition entrances, the policy 13 Figure 22 plan supplied a checked White move after Q(39,42) takes the pawn on (38,41) and Black plays B(31,32) to (38,39). No White piece can physically take the bishop on (38,39). On the preceding version even a 4,096-node planning retry found no continuation there. That plan let White move the state queen to the bridge (36,41). The two independent root-prefix reports for this historical strategy are in `joined-white-release-8/` under the policy 13 joined-source runtime. [Audit storage](audit-storage.md)
 
 Supplementary root searches covered the two previously closed release-0 Interior 1 roots with a 64-node initial planning search and no deeper planner retries. 6 attempts finished and 0 reached their declared wall limits. The catalog selects the strongest completed row for each pocket. The exact per-attempt bounds and outcomes are in `audit-results/queen-liberation-2026-11-18/5aaaf744b6e3ce162a82f7dfa3ae0938f78fd358e7af6fcbde1a433eefe34c15/previously-closed-release-0/attempts.jsonl`.
 
@@ -280,7 +368,7 @@ The joined release-8 projection of the adjoining exit?s Interior 1 initially exh
 
 Both release-8 Interior 2 whole-pocket attempts at 128 Black replies and the normal three planning retries reached their separate 24-minute wall limits. Neither produced a complete row under those normal retry limits. Each published row records the reply and planning budgets that actually finished. Their timing journal is `audit-results/queen-liberation-2026-11-18/5aaaf744b6e3ce162a82f7dfa3ae0938f78fd358e7af6fcbde1a433eefe34c15/release-8-normal-retries/attempts.jsonl`.
 
-A later line remains unsupported in each hand. From the bridge, Black returns its bishop to (39,40), White takes the pawn on (27,32), and Black moves to (38,41). No White piece can take the bishop there and the local planner supplies no supported move. The actual moves up to that point pass the safety and confinement checks. The conditional trace is stored separately from the whole-pocket totals in `audit-results/queen-liberation-2026-11-18/5aaaf744b6e3ce162a82f7dfa3ae0938f78fd358e7af6fcbde1a433eefe34c15/moved-repeat-gate-bishop/certificate-3f28d4bcc64bb5e64b7481bc09472c3dbb4b35e31c539d685d66d4ccb0de5c87.json`.
+In the historical policy 13 run, both hands stopped after Black returned its bishop to (39,40), White took the pawn on (27,32), and Black moved to (38,41). The current White response is Q(27,32) to (36,41). The corrected entrance geometry permits the subsequent B(38,41) to (39,42), and White continues the wall release. The actual moves up to that point pass the safety and confinement checks. The conditional trace is stored separately from the whole-pocket totals in `audit-results/queen-liberation-2026-11-18/5aaaf744b6e3ce162a82f7dfa3ae0938f78fd358e7af6fcbde1a433eefe34c15/moved-repeat-gate-bishop/certificate-3f28d4bcc64bb5e64b7481bc09472c3dbb4b35e31c539d685d66d4ccb0de5c87.json`.
 
 Release audit 9 plays a due eligible guardian recapture after a Black bishop takes a White pawn, even when that Black capture itself opens a queen move. A wall queen making that recapture counts as an actual first queen move. Other qualifying queens must still have a physical move after White has met the obligation. In the release-4 witness with the two mutually guarding bishops, the White wall bishop recaptures on (59,48) at ply 9. The independent check includes all 55 physical next Black moves and an outside pass in each setup. Its full signed record is `audit-results/queen-liberation-2026-11-18/5193f4426e2c6a47eef42bb431d1588af18f4ede71a7918b1b875c4ecf8fcca1/conditional-mutual-bishop/report-971ca05ce11f1305c04ce4c0a097a23726ee82562d52738817445f73d1a8f518.json` under the recorded runtime directory.
 
@@ -302,7 +390,7 @@ The strategy before the November 18 route revision recorded 7,152,410 Black repl
 
 The November 18 revision immediately before the current interrupted-route changes was also checked across all 1,777 projections. At its recorded limits it tested 3,324,925 Black replies, observed 1,765,400 liberations, 0 failures and 108 unsupported responses. 1,366 projections closed and 36 remained budget-inconclusive. That earlier full report occupies 129,393,696 bytes at `audit-results/white-queen-release-audit-2b8887c53fd91cce42a491752e6304a25053b9a64175d00163e196d9894b04af.json` (SHA-256 `2b8887c53fd91cce42a491752e6304a25053b9a64175d00163e196d9894b04af`). Its published report, guide and source data are indexed by `audit-results/queen-liberation-2026-11-18/31ef46bad160ec184b460fe4b9456dbe287349d79307e3737e54990d3e2507ec/publications/manifest-6920f535c35d5bc994a0bcbe73c68b401e30d18ed322491e352e49c0c6d1bdca.json`. Different response policies and budgets can change all of these counts.
 
-To reproduce every projection using the limits recorded in the publication, run either command below. The check bypasses phase caches, compares the entire unsampled proof digest and reports the collection and verification fingerprints.
+To reproduce the full policy 13 inventory, use its recorded runtime and limits. The check bypasses phase caches and compares the entire unsampled evidence digest. For the current targeted publication, use the per-projection command in the [deviation guide](black-deviations.md).
 
 ```powershell
 npm run audit:release

@@ -2,12 +2,73 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {whiteGuardianExceptions,validateWhiteGuardianExceptions} from "../dist/white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares} from "../dist/white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares,whiteCaptureViolation} from "../dist/white-strategy.js";
+import {chooseWhiteQueenRelease} from "../dist/white-queen-release.js";
+import {checkRecordedReleaseMove} from "../tools/replay-audit-capture.js";
+import {PositionStore} from "../dist/position-store.js";
+import {SparseGame} from "../dist/game.js";
+import {WhiteWorldInvariants} from "../dist/white-world-invariants.js";
 import {WhiteGuardianModel,guardianRoleName} from "../dist/white-guardian-model.js";
 import {authoredGateBishopGroups} from "../dist/white-strategy.js";
 import {compileReleaseInvariants,checkReleaseMove,blackDefendersAfterWhiteCapture} from "../dist/release-invariants.js";
 import {compileAuditWhitePolicy,horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
-import {boardMove} from "../dist/finite-review-board.js";
+import {boardMove,finiteMoves} from "../dist/finite-review-board.js";
+
+test("JZ (52,43) permits a state-queen capture under multiple defenses without creating a standing obligation",async()=>{
+  const source="state_blocks/jz.txt",from=[52,41],to=[52,43],piece="queensW";
+  const pieces=[[...to,"bishopsB"],[54,45,"bishopsB"],[51,44,"pawnsB"],[...from,piece],[50,43,"rooksW"],
+    [55,46,"pawnsB"],[55,44,"pawnsB"],[53,46,"pawnsB"]];
+  const template={source,width:64,height:60,pieces,gateBishopGroups:[[to],[[54,45]]],stateQueenOrigins:[from]};
+  const board=new Map(pieces.map(([x,y,p])=>[`${x},${y}`,p])),move={from,to,piece,captured:"bishopsB"};
+  const baseline=compileReleaseInvariants(template,{gateBishopGroups:template.gateBishopGroups}),policy=compileWhiteCapturePolicy(template);
+  assert.equal(blackDefendersAfterWhiteCapture(board,move).length,2);
+  assert.equal(whiteCaptureViolation(board,move,policy,{stateQueen:from}),null);
+  assert.equal(checkReleaseMove(board,move,{stateQueen:from,baseline}).ok,true);
+  assert.equal(checkRecordedReleaseMove(board,move,{stateQueen:from,baseline},13).ok,false);
+  assert.equal(chooseWhiteCapture(board,{pass:true},policy).ok,false,"An unrelated pass does not compel the rook to capture");
+  assert.deepEqual(chooseWhiteCapture(board,{piece:"bishopsB",from:[53,42],to},policy).from,[50,43]);
+  const regions={bounds:{minX:0,minY:0,maxX:63,maxY:59}};
+  const chosen=chooseWhiteQueenRelease(board,{template,regions,stateQueen:from,stateQueenOrigin:from,history:[],policy,baseline,fixedRoutes:true});
+  assert.deepEqual([chosen.from,chosen.to,chosen.captured],[from,to,"bishopsB"]);
+  const other={...template,source:"test/unexceptional"};
+  assert.equal(whiteCaptureViolation(board,move,compileWhiteCapturePolicy(other),{stateQueen:from}).kind,"defended-gate-bishop-capture");
+  const joinedPieces=pieces.map(([x,y,p])=>[100+x,200+y,p]),joinedBoard=new Map(joinedPieces.map(([x,y,p])=>[`${x},${y}`,p]));
+  const joinedTemplate={source:"test/joined",width:164,height:260,pieces:joinedPieces};
+  const context={pieces:joinedPieces,parts:[{...template,offset:[100,200]}],bounds:{minX:100,minY:200,maxX:163,maxY:259}};
+  const joined=compileAuditWhitePolicy(joinedTemplate,joinedBoard,context,{stateQueenOrigin:[152,241]});
+  assert.deepEqual(joined.unrestrictedCaptureSquares,[[152,243]]);
+  assert.equal(whiteCaptureViolation(joinedBoard,{...move,from:[152,241],to:[152,243]},joined,{stateQueen:[152,241]}),null);
+  const pawnBoard=new Map(board).set(to.join(),"pawnsB");
+  assert.equal(whiteCaptureViolation(pawnBoard,{from,to,piece},policy,{stateQueen:from}),null);
+  assert.equal(whiteCaptureViolation(pawnBoard,{from,to,piece},compileWhiteCapturePolicy(other),{stateQueen:from}).kind,"gate-bishop-defends-pawn");
+  // The same square permission must follow the JZ placement in the sparse world.
+  const manifest={bounds:{minX:100,maxX:163,minY:200,maxY:259},chunkSize:512,chunks:{"0,0":{file:"memory"}},
+    maxComponentWidth:64,maxComponentHeight:60,lines:[],states:[],kings:{white:[],black:[]},markers:{whiteQueenStart:[152,241]}};
+  for(const t of [template,other]){
+    const store=new PositionStore(manifest,[t],"",{"0,0":[[0,0,100,200]]}),game=new SparseGame(store);
+    const rules=new WhiteWorldInvariants(store,{policyFor:async component=>compileWhiteCapturePolicy(component)});
+    const capture={...move,from:[152,241],to:[152,243]};
+    assert.equal((await rules.inspect(game,{move:capture})).ok,t===template);
+  }
+});
+
+test("the original JZ gate bishop can enter (52,43) with a pawn behind it and both White responses are physical",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const queen=[52,42],target=[52,43],template={...templates.find(t=>t.source==="state_blocks/jz.txt"),stateQueenOrigins:[queen]};
+  let board=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));
+  assert.equal(board.has(queen.join()),false);board.set(queen.join(),"queensW");
+  const bounds={minX:0,maxX:template.width-1,minY:0,maxY:template.height-1},history=[];
+  for(const [from,to] of [[[62,55],[57,50]],[[57,50],[58,49]],[[58,49],target]]){
+    assert.ok(finiteMoves(from,"bishopsB",board,bounds).has(to.join()));
+    const next=boardMove(board,from,to);board=next.board;history.push({...next.move,side:"B"});
+  }
+  const policy=compileWhiteCapturePolicy(template);
+  const move=chooseWhiteQueenRelease(board,{template,stateQueen:queen,stateQueenOrigin:queen,policy,history,fixedRoutes:true});
+  assert.deepEqual([move.from,move.to,move.captured],[queen,target,"bishopsB"]);
+  assert.ok(blackDefendersAfterWhiteCapture(board,move).some(d=>d.piece==="pawnsB"&&d.from.join()==="51,44"));
+  const guardian=chooseWhiteCapture(board,history.at(-1),policy,{history});
+  assert.deepEqual([guardian.from,guardian.to],[[51,42],target]);
+});
 
 test("every authored exception matches the expected piece in current component geometry",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));

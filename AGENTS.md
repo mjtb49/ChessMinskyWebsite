@@ -36,6 +36,8 @@ Move button, exact manual response matching and per-side automatic play.
 Discard stale asynchronous decisions after a move, Undo, input change or
 position replacement. Panning and zooming must not rerun strategy selection or
 audit analysis. Play enables both automatic sides; Pause disables both.
+Switching browser tabs must keep playback running and preserve both selections.
+Finish an in-flight visual animation when hidden so the next move can proceed.
 
 Track the first deviator and whether the opponent followed the programmed
 responses. Unsupported or departed responder play is unknown and requires
@@ -66,11 +68,21 @@ including whether a proposed White release move offers any original Black
 actor a destination in a different original interior. Use full adjoining
 geometry when it is supplied. A previously moved White pawn need not keep
 advancing once the piece behind it can use the vacancy.
+After the state queen takes `(38,41)` in either WHITE-input transition entrance,
+play Q(36,41), Q×(27,32), Q(36,41), P(27,32), R(27,31), Q(27,30).
+Take an available permitted gate bishop first. Recheck the wall after any
+interruption. The rook already liberates the queen on (27,29).
+Square `(39,42)` belongs to Interior 2 of both WHITE-input transition
+entrances. Their horizontal blue corridor begins on `(40,42)`.
+In JZ, (52,43) permits any legal White capture, including a defended bishop.
 After the JZ state queen captures the critical pawn on `(54,49)`, use
 `(55,49) → (58,46) → (55,43) → (56,44)`. Take the direct file from
 `(55,49)` to `(55,43)` when it is clear and safe. The ordinary safe capture
 of an undefended gate bishop remains available. Rejoin the route after that
-capture. Push the pawn on `(55,42)` into the vacancy. In the original JZ
+capture. The state queen's actual capture on `(54,49)` commits White to this
+pawn and wall even when no saved continuation exists. If neither the next
+prescribed step nor a permitted interruption is available, report the blocked
+route. Push the pawn on `(55,42)` into the vacancy. In the original JZ
 wall, a rank-41 guardian must then move before a rank-40 queen can move.
 Any legal physical White capture of a Black king has absolute priority and ends
 the game immediately, including captures by stationary actors or the tracked
@@ -115,7 +127,8 @@ eligible White guardian can take either on an unrestricted square. The state
 queen cannot take a member of the guarded pair. Waive only one partner's
 defense. Other Black defenders, including a third mobile gate bishop or
 a newly uncovered defender, still prevent a gate-bishop capture
-except at the authored transition entrance `(13,24)`. An eligible wall
+except at the authored transition entrance `(13,24)` and the JZ capture
+square `(52,43)`. An eligible wall
 guardian immediately recaptures a bishop that takes a White pawn, subject to
 the existing safety and higher-priority capture rules. Ordinary guardians retain
 enabled original identities; replacements do not inherit their roles. A moved
@@ -136,8 +149,9 @@ require further pawn pushes. Preserve its direct-blockade and immediate pawn
 recapture restrictions, king-capture priority and authored shuttles.
 Keep the separate green/red/purple exposure categories. Show general capture
 rules without building per-position, per-capturer explanation reports. The
-state queen must never take a Black pawn defended after capture by an original
-mobile Black gate bishop. An ordinary eligible guardian may still take that pawn.
+state queen must decline a Black pawn defended after capture by an original
+mobile Black gate bishop except on JZ `(52,43)`. An ordinary eligible guardian
+may still take that pawn.
 
 Exposed-square classifications and designated defenders guide White's capture
 policy; they impose no structural pass/fail requirement on entrance squares.

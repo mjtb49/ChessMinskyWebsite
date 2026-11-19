@@ -478,7 +478,7 @@ test("all-interior setup pages are deterministic, include earlier guard pushes, 
     assert.ok(!template.pieces.some(([x,y])=>`${x},${y}`===square)||config.priorGuardPush?.from.join(",")===square);}
 });
 
-test("Figure 22 transpositions remember how the queen captured ah43 only at the joined WHITE entrances",async()=>{
+test("Figure 22 transpositions remember the tracked queen captured ah43 from either approach in the WHITE entrances",async()=>{
   const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
   const home=[39,42],target=[38,41],corner=[38,42];
   const original=new Map([[home.join(),"queensW"],[target.join(),"pawnsB"]]);
@@ -498,11 +498,73 @@ test("Figure 22 transpositions remember how the queen captured ah43 only at the 
   }
   for(const side of ["l","r"]){
     const source=`transitions/transition_entrance_${side}_with_white_input.txt`;
-    assert.equal(key(around,source),ordinary);
+    assert.equal(key(around,source),key(direct,source));
     assert.deepEqual(JSON.parse(key(direct,source)),[...JSON.parse(ordinary),true]);
     assert.equal(key(direct,source,true),key(direct,source));
     assert.equal(key(around,source,true),key(around,source));
   }
+});
+
+test("the JZ audit delegates an elective wall-queen capture after Qx(54,49) and plays a compulsory blue capture",()=>{
+  const home=[48,55],guardian=[60,52],arrival=[63,52];
+  const template={id:1,source:"state_blocks/jz.txt",width:80,height:65,pieces:[[...home,"queensW"],[54,49,"pawnsB"],
+    [55,43,"pawnsB"],[55,42,"pawnsW"],[63,53,"pawnsB"],[...guardian,"queensW"]]};
+  const start={id:"central",label:"Central JZ",stateQueenOrigin:home,setup:[]};
+  for(const compulsory of [false,true]){
+    let elective=0;
+    const report=auditWhiteQueenRelease(template,[start],{maxNodes:8,maxEdges:8,maxPlies:8},{verifyKeys:true,
+      regions:{entranceCorridors:compulsory?[arrival]:[]},chooseResponse:(_board,{history,guardianCapture})=>{
+        if(!history.length)return {ok:true,from:home,to:[54,49],piece:"queensW",captured:"pawnsB"};
+        if(history.at(-1).to?.join()===arrival.join()){
+          assert.equal(compulsory,false);
+          assert.deepEqual(guardianCapture?.from,guardian);
+          assert.deepEqual(guardianCapture?.to,arrival);
+          elective++;
+        }
+        return {ok:false,status:"no-local-candidate",reason:"No further fixture move."};
+      }});
+    assert.equal(elective,Number(!compulsory));
+    const captured=report.cases.find(c=>c.kind==="first-non-state-queen-move");
+    assert.equal(Boolean(captured),compulsory);
+    if(compulsory)assert.deepEqual(captured.witness.at(-1).to,arrival);
+  }
+});
+
+test("central JZ proof keys remember the stage and anchor after a queen returns to the same square",async()=>{
+  const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
+  const source="state_blocks/jz.txt",home=[48,55],critical=[54,49],turn=[55,49];
+  const move=(from,to,captured=null)=>({piece:"queensW",side:"W",from,to,captured});
+  const root=new Map([[home.join(),"queensW"],[critical.join(),"pawnsB"]]);
+  const board=new Map([[critical.join(),"queensW"]]),node={board,queen:critical,owners:new Map(),identities:new Map([[critical.join(),"state-queen"]]),continuation:null};
+  const policy={actors:[],kingOrigins:[]};
+  const signature=(history,fullBoard=false)=>releaseTranspositionKey({...node,history},root,policy,{source,stateQueenOrigin:home,fullBoard});
+  const capture=move(home,critical,"pawnsB"),pass={side:"B",pass:true},first=[capture],advanced=[capture,pass,move(critical,turn),pass,move(turn,critical)];
+  assert.notEqual(signature(first),signature(advanced));
+  assert.equal(signature(advanced),signature(advanced,true));
+  assert.equal(signature([pass,...advanced]),signature(advanced));
+  const push={side:"B",piece:"pawnsB",from:[55,43],to:[55,42],captured:null};
+  const targetPosition=history=>JSON.parse(signature(history)).at(-1)[2];
+  assert.deepEqual(targetPosition(first),[55,43]);
+  assert.deepEqual(targetPosition([capture,push]),[55,42]);
+  assert.equal(targetPosition([capture,push,{side:"W",piece:"rooksW",from:[55,41],to:[55,42],captured:"pawnsB"}]),null);
+  const elsewhere=[capture,pass,move([8,8],[9,8]),pass,move([9,8],[8,8])];
+  assert.notEqual(signature(first),signature(elsewhere));
+  const guardian={side:"W",piece:"bishopsW",from:[60,47],to:[59,48],captured:"bishopsB"};
+  assert.notEqual(signature([guardian,pass,capture]),signature([capture,pass,guardian]));
+  // The same guardian origin can be vacated with or without a new queen move.
+  // Both orders finish on the same board after the neighboring rook returns.
+  for(let x=59;x<=61;x++)for(let y=45;y<=47;y++){
+    const at=[x,y].join(),piece=at==="60,46"?"queensW":at==="60,47"?"bishopsW":at==="61,45"?"rooksW":"pawnsW";
+    root.set(at,piece);board.set(at,piece);
+  }
+  root.set("59,48","bishopsB");board.delete("60,47");board.set("59,48","bishopsW");
+  const leave={side:"W",piece:"rooksW",from:[61,45],to:[62,45],captured:null};
+  const back={...leave,from:leave.to,to:leave.from};
+  const actuallyFreed=signature([capture,pass,guardian,pass,leave,pass,back]);
+  const previouslyMobile=signature([capture,pass,leave,pass,guardian,pass,back]);
+  assert.notEqual(actuallyFreed,previouslyMobile);
+  assert.deepEqual(JSON.parse(actuallyFreed).at(-1).at(-1),[[[60,46],[60,47]]]);
+  assert.deepEqual(JSON.parse(previouslyMobile).at(-1).at(-1),[]);
 });
 
 test("release transpositions retain actor identity, Black ownership and the unplayed strategy suffix",async()=>{

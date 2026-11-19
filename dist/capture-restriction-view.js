@@ -1,5 +1,6 @@
 import {isHaltCaptureRestrictionSource, staticCaptureRestrictions, staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 import {forEachVisibleRegionRun} from "./interior-area-view.js";
+import {unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
 
 const coordinate = square => `(${square.join(",")})`;
 export const CAPTURE_RESTRICTION_COLOR = "#ffb14c";
@@ -10,14 +11,18 @@ export function createCaptureRestrictionInspector({document, prefix, onChange, o
   const toggle = document.getElementById(`${prefix}-restrictions`);
   const element = name => document.getElementById(`${prefix}-restriction-${name}`);
   const select = element("select");
-  let template = null, context = null, records = null, layer = null;
-  element("rules").textContent = "White always takes Black’s king when a legal capture is available. When two original mobile Black gate bishops guard each other, an eligible White guardian can capture either on an unrestricted square. The state queen cannot. Other Black defenders still prevent a gate-bishop capture, except at the transition entrance (13,24). White’s state queen must leave a Black pawn that a local mobile Black gate bishop would defend after the capture.";
+  let template = null, context = null, records = null, layer = null, permitted = [];
+  element("rules").textContent = "White always takes Black’s king when a legal capture is available. When two original mobile Black gate bishops guard each other, an eligible White guardian may capture either on an unrestricted square. The state queen must respect their mutual defense. Additional defenders prevent a gate-bishop capture except at transition entrance (13,24). The state queen must leave a pawn defended by a local mobile gate bishop. JZ (52,43) permits White to capture any Black occupant, including a defended bishop with the state queen.";
 
   function inspect(square) {
     if (!toggle.checked || !records) return;
     const id = square.join(",");
     const restriction = records?.[id];
     select.value = restriction ? id : "";
+    if (permitted.some(([x,y]) => x === square[0] && y === square[1])) {
+      element("details").textContent = `${coordinate(square)} is the JZ capture exception. White may capture any Black occupant here, including a defended gate bishop with the state queen.`;
+      return;
+    }
     element("details").textContent = restriction
       ? staticCaptureRestrictionReason(restriction)
       : `${coordinate(square)} has no static restriction on White captures. White’s general capture rules still apply.`;
@@ -42,6 +47,8 @@ export function createCaptureRestrictionInspector({document, prefix, onChange, o
     else element("note").textContent = template ? "Original geometry is unavailable for this position." : "Select a position to see White’s capture restrictions.";
     if (isHaltCaptureRestrictionSource(template?.source) || context?.parts?.some(part => isHaltCaptureRestrictionSource(part.source)))
       element("note").textContent += " HALT exempts later Black pawn pushes while retaining restrictions for direct blockers and immediate pawn recaptures.";
+    if (permitted.length)
+      element("note").textContent += ` White may capture any Black occupant on JZ ${permitted.map(coordinate).join(", ")}, including a defended gate bishop.`;
     if (squares.length) inspect(squares[0]);
     else {select.value = ""; element("details").textContent = "";}
   }
@@ -57,6 +64,7 @@ export function createCaptureRestrictionInspector({document, prefix, onChange, o
     setGeometry(nextTemplate, nextContext = null, compiled = null) {
       if (template === nextTemplate && context === nextContext) return;
       template = nextTemplate; context = nextContext; records = compiled; layer = null;
+      permitted = unrestrictedWhiteCaptureSquares(template?.source, context?.parts);
       refresh();
     },
     inspect,

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {chooseWhiteQueenRelease,localWhiteMainLineMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
+import {chooseWhiteQueenReleaseResponse} from "../dist/white-queen-release-response.js";
 import {createJzGuardianClearanceFixture} from "../tools/analyze-jz-guardian-clearance.js";
 import {compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {chooseWhiteCapture,authoredGateBishopGroups} from "../dist/white-strategy.js";
@@ -66,7 +67,8 @@ test("the two-move shortcut respects a one-White-move planning limit",()=>{
   assert.notDeepEqual(reply.from,bishop.from);
 });
 
-for(const side of ["r","l"])test(`Entrance-${side.toUpperCase()}: all Black replies retain the early endpoint or required capture`,()=>{
+for(const side of ["r","l"])for(const programmed of [false,true])test(
+  `Entrance-${side.toUpperCase()} ${programmed?"programmed file clearance":"historical guardian shortcut"}: all local Black replies reach a checked leaf`,()=>{
   const template=templates.find(t=>t.source===`transitions/transition_entrance_${side}.txt`),origin=[22,11],same=(a,b)=>a?.join()===b?.join();
   const original=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));
   const baseline=compileReleaseInvariants(template,{initialBoard:original,gateBishopGroups:authoredGateBishopGroups(template.source)});
@@ -79,7 +81,8 @@ for(const side of ["r","l"])test(`Entrance-${side.toUpperCase()}: all Black repl
   const select=node=>{
     const last=node.history.at(-1),capture=last?.side==="B"?chooseWhiteCapture(node.board,last,policy,{history:node.history,excludedOrigins:[origin]}):null;
     if(capture?.ok&&(capture.authoredCaptureException||capture.piece==="queensW"||capture.captured==="kingsB"))return capture;
-    return chooseWhiteQueenRelease(node.board,{...options(node),...(capture?.ok?{guardianCapture:capture}:{})});
+    const current={...options(node),...(capture?.ok?{guardianCapture:capture}:{})};
+    return programmed?chooseWhiteQueenReleaseResponse(node.board,current).reply:chooseWhiteQueenRelease(node.board,current);
   };
   const apply=(node,move,side)=>{
     assert.ok(finiteMoves(move.from,move.piece,node.board,bounds,true).has(move.to.join()),"Every retained move must be legal on its actual board.");
@@ -95,24 +98,25 @@ for(const side of ["r","l"])test(`Entrance-${side.toUpperCase()}: all Black repl
   const route=[[[22,11],[22,35]],[[20,13],[21,14]],[[22,35],[12,25]],[[21,14],[22,15]],[[12,25],[10,25]],
     [[22,15],[15,22]],[[12,24],[12,25]],[[15,22],[14,21]],[[10,25],[8,25]],[[14,21],[15,22]]];
   let root={board:initial,history:[],queen:origin,continuation:null};
-  for(const[index,[from,to]]of route.entries()){
+  for(const[index,[from,to]]of (programmed?route.slice(0,8):route).entries()){
     const side=index%2?"B":"W",reply=side==="W"?select(root):{from,to,piece:root.board.get(from.join())};
     assert.deepEqual(reply.from,from);assert.deepEqual(reply.to,to);root=apply(root,reply,side).node;
   }
   const shortcut=select(root);
-  assert.deepEqual(shortcut.release.sequence,[{from:[11,23],to:[12,24],piece:"bishopsW",captured:null},{from:[10,22],to:[11,23],piece:"queensW",captured:null}]);
+  if(programmed){assert.deepEqual(shortcut.from,[10,25]);assert.deepEqual(shortcut.to,[11,25]);}
+  else assert.deepEqual(shortcut.release.sequence,[{from:[11,23],to:[12,24],piece:"bishopsW",captured:null},{from:[10,22],to:[11,23],piece:"queensW",captured:null}]);
   root=apply(root,shortcut,"W").node;
   const specialReplies=new Set(),unresolved=[];
-  const result=verifyReleaseTail(root,{maxBlackTurns:2,maxEdges:256,moves:node=>finiteBlackReplies(node.board,bounds),advance:(node,move)=>{
+  const result=verifyReleaseTail(root,{maxBlackTurns:programmed?4:2,maxEdges:256,moves:node=>finiteBlackReplies(node.board,bounds),advance:(node,move)=>{
     const afterBlack=apply(node,move,"B").node,reply=select(afterBlack);assert.equal(reply.ok,true);
     if(reply.authoredCaptureException)specialReplies.add("transition-entrance-recapture");
     if(reply.release?.bishopDetour)specialReplies.add("unguarded-bishop-capture");
     const response=apply(afterBlack,reply,"W");return {kind:response.endpoint?"endpoint":"continue",node:response.node};
   },onLeaf:outcome=>{if(outcome.kind==="unresolved")unresolved.push(outcome);}});
-  assert.equal(result.rootRepliesTested,13);assert.equal(result.endpoints,11);assert.equal(result.failures,0);assert.equal(result.pending,0);
+  assert.equal(result.rootRepliesTested,programmed?5:13);assert.equal(result.endpoints,programmed?13:11);assert.equal(result.failures,0);assert.equal(result.pending,0);
   // Capturing the only mobile local Black bishop leaves no next Black move.
   // An isolated fixture cannot manufacture that tempo or claim an endpoint.
-  assert.equal(result.closed,false);assert.equal(result.unresolved,2);
+  assert.equal(result.closed,false);assert.equal(result.unresolved,programmed?4:2);
   assert.ok(unresolved.every(outcome=>outcome.reason==="no-black-moves"&&finiteBlackReplies(outcome.node.board,bounds).length===0));
-  assert.deepEqual([...specialReplies].sort(),["transition-entrance-recapture","unguarded-bishop-capture"]);
+  if(!programmed)assert.deepEqual([...specialReplies].sort(),["transition-entrance-recapture","unguarded-bishop-capture"]);
 });

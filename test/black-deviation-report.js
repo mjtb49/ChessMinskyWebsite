@@ -36,8 +36,10 @@ test("current report separates probes, setup failures, representatives and one c
   assert.match(markdown,/white-guardian-roles\.md#response-order/);
   assert.match(markdown,/black-deviations\.md#regions-and-square-labels/);
   assert.match(markdown,/status=failure&case=edge-arrival/);
-  assert.match(markdown,/followup is shown as current only when its recorded policy and interior partition match/);
-  assert.doesNotMatch(markdown,/current local-only JZ followup/);
+  assert.match(markdown,/No larger JZ collection is recorded here/);
+  const historical=blackDeviationMarkdown(report,assembled,null,null,{whitePolicyVersion:13});
+  assert.match(historical,/larger JZ confinement searches.*used White policy 13/);
+  assert.doesNotMatch(historical,/current local-only JZ followup/);
 });
 
 test("all-probe accounting checks component totals and the global total",()=>{

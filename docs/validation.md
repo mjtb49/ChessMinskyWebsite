@@ -7,7 +7,44 @@ identifiers are in [standard results](black-deviation-results.md),
 [release results](white-queen-release-results.md), and
 [register results](register-queen-audit.md).
 
-## November 19 manuscript checks
+## WHITE-input entrance and responder checks
+
+Comparing the previous and corrected geometry across all 167,246 squares of
+the 56 component templates found two changed classifications. In each
+WHITE-input transition entrance (39,42) now belongs to Interior 2, and
+(40,42) through (43,42) form the horizontal entrance ray. The exact bishop
+re-entry sequence runs in the sandbox and translated machine viewer through
+the physical wall queen move on (27,30).
+
+In central JZ, one regression physically blocks both approaches to (55,43)
+while leaving a different Black pawn available on (51,49). White stops.
+Removing the file blocker restores Q×(55,43), including when a saved plan
+points at the other pawn. Another regression plays both bishop captures,
+discards the saved continuation, and checks the return from (53,49) to (55,49)
+using the physical move history. [JZ regressions](../test/white-queen-release.js)
+
+All 1,570 Node tests passed on the final original-target implementation.
+The 1,470 tests independent of the two published-evidence and reviewer suites
+ran while the searches finished. The remaining 100 ran against the final
+publication. Chrome loaded the 158-projection report, selected the right-hand
+WHITE entrance and stepped through a replay with zero JavaScript errors.
+The reviewer harness also replayed all 51 retained examples through 149
+physical or abstract plies. [Current release results](white-queen-release-results.md)
+
+The background-tab regression runs a second programmed move while hidden
+for White only, Black only and both sides. Each setting and the already
+prepared response survive the tab switch. The main viewer's cold transfer
+and White response timings are in the [performance measurements](lazy-generation.md).
+
+The ordinary confinement audit under policy 14 tested 356,247 Black turns,
+including 42,246 abstract passes, with zero failures. Of 52 component rows,
+38 closed at their recorded bounds, 13 required context and JZ remained
+budget-limited. The larger policy 13 JZ confinement collection is historical.
+A fresh construction verification reproduced the six exact outputs and five
+larger counts, including the 2,106,382,126-piece simulator. The assembled
+boundary check reproduced 56 cases in five machines. [Standard results](black-deviation-results.md)
+
+## November 19 manuscript checks and earlier collections
 
 The author specifies the central JZ route after `Q×(54,49)` as
 `(55,49) → (58,46) → (55,43) → (56,44)`, with the immediate
@@ -38,8 +75,8 @@ unsupported responses per setup after this prefix. The [archive
 record](audit-storage.md) distinguishes these conditional results from the
 searches that start before either bishop moves.
 
-The two full central JZ `release-4` searches also closed under the final
-rule. Starting before either physical bishop move, each exhausted 113,721
+The two full central JZ `release-4` searches also closed under policy 13.
+Starting before either physical bishop move, each exhausted 113,721
 Black replies, including passes, and reached a maximum depth of 25 plies.
 Each recorded 61,624 geometric liberations and 7,181 actual first queen
 moves. Neither left a pending position, an unsupported reply or a safety
@@ -63,14 +100,14 @@ guardian from taking a gate bishop under the mutual-defense exception.
 The finite-board and main-viewer regressions also cover a third defender
 that is itself an original mobile gate bishop.
 
-In both joined WHITE-input entrances, after `Q(39,42)×(38,41)` and
-`…B(31,32) → (38,39)`, White can reach `(36,41)`. If Black spends the
-following turns elsewhere, the pawn and rook on the 27-file open `(27,30)`
-for the queen on `(27,29)`. The certificate checks 33 Black replies on
-the first return and another 56 and 46 after one and two compulsory guardian
-captures, respectively. If Black instead returns to `(39,40)` after the
-bridge and later occupies `(38,41)`, the verified prefix is safe but the
-responder has no supported next move. See [the named release routes](white-guardian-exceptions.md#named-release-routes).
+In both joined WHITE-input entrances, the sandbox and assembled viewer
+replay the six Figure 22 moves after the capture on `(38,41)`. They agree on
+each physical response when Black passes, when the bishop stays on
+`(38,39)`, and when it returns immediately to `(39,40)`. In the later
+bishop re-entry line, a further Black pass lets White take the bishop and
+finish the release. When Black instead moves the bishop from `(38,41)`
+to the internal square `(39,42)`, White plays the prescribed pawn, rook and
+queen moves. Both hands pass the actual-ply confinement checks. [Figure 22 regressions](../test/manuscript-critical-targets.js)
 
 In Figure 27 the programmed queen now takes x27 when the other fork arm r23
 is guarded. She can step away from the newly opened pawn file while still
@@ -109,7 +146,7 @@ for the assets actually transferred on an initial visit.
 ### Implementation and safety checks
 
 All **1,540 tests passed** with `npm test -- --test-concurrency=3` on the
-final source, with zero failures, skips or cancellations. The separate
+policy 13 source, with zero failures, skips or cancellations. The separate
 23-test sparse-viewer invariant run also passed.
 `npm run verify:full` reproduced six exact construction outputs and all
 five larger counts, including the 2,106,382,126-piece game simulator.
@@ -410,11 +447,12 @@ rejected manual takeover, stale position loads, worker disposal and failed
 programmed moves without automatic retries. The retired response panels and
 demo controls have no active interface code.
 
-Interior names change only presentation. All 56 serialized region objects,
-omitting their labels, retain SHA-256
+When the interior labels were renamed, the 56 serialized region objects,
+omitting their labels, retained SHA-256
 `34dd0c60deebb7eb66e18f7a55e96e5ce19d55027cbcf201cd2edca6590a0564`.
-`test/interior-area-view.js` also checks the exact area geometry/ownership
-digest `e241cd1816bed8846d843ca99f2fef6b542a88af836a85ead8db489fae36870e`.
+The later (39,42) correction assigns one additional square to Interior 2 in
+each WHITE-input entrance. The current geometry and ownership digest in
+`test/interior-area-view.js` is `2b595348e438f5f5ee8f162d76abf6437b70dedab7486784b083a7f7b727f6d8`.
 Saved audit examples normalize labels when displayed; saved search histories,
 counts and provenance are unchanged. This interface work does not refresh
 the bounded searches below. Presentation edits can change a whole-module runtime fingerprint without

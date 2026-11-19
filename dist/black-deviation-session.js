@@ -2,6 +2,8 @@ import {chooseWhiteCapture,compileWhiteCapturePolicy,authoredGateBishopGroups,wh
 import {registerQueenBudget,deviationRegions,classifyDeviationSquare} from "./black-deviation-regions.js";
 import {localWhiteMainLineMove,WHITE_QUEEN_RELEASE_VERSION} from "./white-queen-release.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
+import {jzDualGateCommitted} from "./jz-dual-gate.js";
+import {mandatoryJzGuardian} from "./jz-guardian-priority.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "./release-invariants.js";
 import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "./gate-bishop-entrance.js";
 import {compileBlackComponentBoundary,checkBlackComponentBoundary,trackBlackComponentActors} from "./black-component-boundary.js";
@@ -261,15 +263,16 @@ export class BlackDeviationSession {
     if(guardianCapture.exposedQueenPriority)return null;
     const active=continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&continuation.source===this.template.source;
     const beforeQueen=this.stateQueenPosition,stateQueen=beforeQueen&&key(to)!==key(beforeQueen)?beforeQueen:null;
+    const committed=jzDualGateCommitted(this.template,history,this.stateQueenOrigin);
     // During a release, a newly freed wall queen may already supply the
     // requested endpoint. Keep queen captures and Black-king captures first;
     // otherwise let the release policy compare that endpoint with a further
     // non-queen guardian capture, retaining the capture when no endpoint exists.
-    if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB"))return null;
-    if(!stateQueen&&!continuation)return null;
+    if(guardianCapture.ok&&(!active||guardianCapture.authoredCaptureException||guardianCapture.piece==="queensW"||guardianCapture.captured==="kingsB")&&
+        (!committed||mandatoryJzGuardian(guardianCapture,black,this.regions)))return null;
+    if(!stateQueen&&!continuation&&!committed)return null;
     return {board:[...board],options:{template:this.template,stateQueen,stateQueenOrigin:this.stateQueenOrigin,history,
       policy:this.policy,regions:this.regions,baseline:this.invariantBaseline,actorLocations:this.invariantActorLocations,interiorSetup:this.interiorSetup,
-      ...(this.arrangement.context?{repeatGateContext:this.arrangement.context}:{}),
       continuation,remainingQueenBudget:this.remainingRegisterQueens,...(guardianCapture.ok?{guardianCapture}:{}),
       mainLineMove:localWhiteMainLineMove(this.template,stateQueen,board)}};
   }
@@ -392,7 +395,8 @@ export class BlackDeviationSession {
             white={...white,kind:"stopped",reason:responseStatus.reason,releaseStatus:responseStatus,release:responseStatus};
           }else if(white.captured==="kingsB")outcome={winner:"W",reason:"White captured Black's king."};
         }
-      } else white={side:"W",kind:preventiveStop||reply.guardianCaptureRejected||reply.status==="unsafe-guardian-capture"||reply.invariantFailure?"stopped":"pass",reason:reply.reason,
+      } else white={side:"W",kind:preventiveStop||reply.guardianCaptureRejected||reply.status==="unsafe-guardian-capture"||reply.invariantFailure||
+        jzDualGateCommitted(this.template,history,this.stateQueenOrigin)?"stopped":"pass",reason:reply.reason,
         ...(reply.release?{release:reply.release}:{}),...(responseStatus?{releaseStatus:responseStatus}:{})};
     }
     if(!outcome&&white?.kind==="pass"){const settled=this.checkPosition(board,history,{allowPendingKingCapture:false,allowPendingPawnCapture:false});

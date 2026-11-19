@@ -1,7 +1,7 @@
 // Original-construction invariants shared by the finite strategy, audit and GUI.
 // Sliding-piece witnesses stop at one square: a slider has any legal move iff
 // an adjacent ray square is empty or occupied by the other colour.
-import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {trackReleaseInvariantActors} from "./release-actor-tracking.js";
 import {BLUE_ENTRANCE_EXEMPT_ACTORS} from "./black-component-criteria.js";
 const straight=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -51,7 +51,7 @@ export function compileReleaseInvariants(template,{initialBoard=null,gateBishopG
       ...(kingShuffle?{kingShuffle}:{}),...(rookShuffle?{rookShuffle}:{}),setupSquares:kingShuffle?.squares??rookShuffle?.squares??groups.get(at)??[origin]});
   }
   actors.sort((a,b)=>a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
-  return {version:3,source:template.source,actors,captureExceptions,kingShuffles,blueEntranceExemptActors,
+  return {version:3,source:template.source,actors,captureExceptions,unrestrictedCaptureSquares:unrestrictedWhiteCaptureSquares(template.source,parts),kingShuffles,blueEntranceExemptActors,
     immobileActors:actors.filter(a=>a.initiallyImmobile),gateActors:actors.filter(a=>a.gateBishop)};
 }
 
@@ -250,7 +250,7 @@ export function checkReleaseMove(board,move,options) {
   if(!before.ok)return before; // A forbidden earlier release cannot be repaired away.
   const piece=move.piece??board.get(key(move.from)),captured=board.get(key(move.to))??null;
   const actual={...move,piece,captured},violations=[];
-  if(colour(piece)==="W"&&captured==="bishopsB") {
+  if(colour(piece)==="W"&&captured==="bishopsB"&&!isUnrestrictedWhiteCaptureSquare(move.to,options.baseline)) {
     const gates=trackedActors(board,options,options.baseline.gateActors).filter(s=>!s.captured&&s.at);
     const actor=gates.find(s=>same(s.at,move.to));
     if(actor){

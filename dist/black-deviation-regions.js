@@ -21,8 +21,8 @@ export const authoredDeviationGeometry=Object.fromEntries([
   ["state_caps/halt_state_bottom.txt",{"size":[88,10],"ports":[],"seeds":[]}],
   ["transitions/transition_entrance_r.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,56,1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
   ["transitions/transition_entrance_l.txt",{"size":[32,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35]],"center":[[22,35]]}],
-  ["transitions/transition_entrance_r_with_white_input.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,42,1,0,"pathExit"],[43,56,1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
-  ["transitions/transition_entrance_l_with_white_input.txt",{"size":[44,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"],[43,42,1,0,"pathExit"]],"entryRayCaps":[[22,10,-1]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_r_with_white_input.txt",{"size":[44,59],"ports":[[22,0,0,1,"pathEntrance"],[43,42,1,0,"pathExit"],[43,56,1,1,"pathExit"]],"entryRayCaps":[[22,10,-1]],"internalPortStops":[[39,42]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
+  ["transitions/transition_entrance_l_with_white_input.txt",{"size":[44,60],"ports":[[22,0,0,1,"pathEntrance"],[0,57,-1,1,"pathExit"],[43,42,1,0,"pathExit"]],"entryRayCaps":[[22,10,-1]],"internalPortStops":[[39,42]],"seeds":[[22,11],[22,35],[22,25],[39,25],[39,42]],"center":[[22,35]]}],
   ["transitions/transition_exit.txt",{"size":[44,30],"ports":[[43,26,-1,-1,"pathEntrance"],[0,27,1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[13,14],[22,14],[31,14]],"center":[[22,5]]}],
   ["transitions/transition_exit_r.txt",{"size":[44,29],"ports":[[43,26,-1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[31,14],[22,14]],"center":[[22,5]]}],
   ["transitions/transition_exit_l.txt",{"size":[24,30],"ports":[[0,27,1,-1,"pathEntrance"],[22,0,0,-1,"pathExit"]],"seeds":[[13,14],[22,14]],"center":[[22,5]]}],
@@ -206,6 +206,9 @@ export function deviationRegions(template,queenStops=[]) {
     if(type==="path"&&!inBounds([x+d[0],y+d[1]],bounds))d=d.map(n=>-n);
     if(!d[0]&&!d[1])continue;
     for(let p=[x,y];inBounds(p,bounds)&&!whiteBlocked(p);p=p.map((n,i)=>n+d[i])) {
+      // In both WHITE-input entrances square 4 belongs to the repeat chamber.
+      // Its adjacent horizontal outgoing pipe starts one file farther right.
+      if(authored?.internalPortStops?.some(at=>at[0]===p[0]&&at[1]===p[1]))break;
       addCorridor(p);
       if(d[0]!==0&&seedKeys.has(key(p)))break;
     }

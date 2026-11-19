@@ -56,6 +56,7 @@ export function staticCaptureRestrictions(template, context = null) {
       }
     }
   }
+  for (const square of baseline.unrestrictedCaptureSquares) delete restrictions[square.join(",")];
   cache.set(cacheKey, {source, restrictions});
   return restrictions;
 }

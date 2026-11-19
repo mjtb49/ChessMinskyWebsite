@@ -83,21 +83,25 @@ a global fastest line against every defense. See the [named local
 coordinates](white-guardian-exceptions.md#named-release-routes) and
 [response order](white-guardian-roles.md#release-continuation-order).
 
-On the corrected central JZ route, White reaches `(55,49)` after ab11. The
-queen can take `(55,43)` straight down the file, or use `(58,46)` if the
-file is blocked. Capturing a gate bishop on the file can reopen the direct
-route from the capture square. At Figure 22's repeat gate, the implemented
-continuation after ah43 checks each local Black reply during the state queen's
-temporary absence, including diversions for prescribed guardian captures.
-On both WHITE-input entrances the queen can use the bridge on `(36,41)`
-when the original gate bishop moves from gamma to `(38,39)`. The responder
-rechecks the position after the next actual Black move.
-Figure 22 gives no subsequent move for a late bishop return to delta after
-the ah43 capture. Against that return followed by outside tempi, the live
-responder reaches `(39,24)` and stops because the planned sidestep would
-leave a cleared entrance route unguarded. Liberation remains open on this line.
-The [named routes](white-guardian-exceptions.md#named-release-routes) give the
-actual White moves, adjoining-board requirements and search limits.
+On the author's corrected central JZ route in Figure 14, the state queen's
+capture on ab11 `(54,49)` fixes the target pawn at `(55,43)`. She goes to
+`(55,49)`, takes that pawn straight down the file when possible, and otherwise
+approaches it through `(58,46)`. Capturing a gate bishop on the file can
+reopen the direct route from the capture square. She then steps aside to
+`(56,44)`. The pawn on `(55,42)` advances and an original rank-41 guardian
+can enter the vacancy to free a rank-40 queen. White keeps this target and
+wall throughout intervening Black replies. If Black draws the White pawn off
+`(55,42)` and advances the target pawn there, the rook on `(55,41)` can
+capture it and free the same wall. A genuine queen liberation during
+a compulsory recapture can already settle the queen-release test.
+
+Figure 22 identifies the critical pawn on ah43. The author's continuation in
+both WHITE-input entrances begins after the state queen captures it on
+`(38,41)`. Play Q`(36,41)`, Qx`(27,32)`, Q`(36,41)`, P`(27,32)`,
+R`(27,31)`, Q`(27,30)`. The rook's move frees the queen on `(27,29)`.
+Take a permitted local gate bishop first and check the next move on the
+actual board. The [named routes](white-guardian-exceptions.md#named-release-routes)
+give the corridor's interfering bishop line and its effect on confinement.
 
 ## Current rules and evidence
 

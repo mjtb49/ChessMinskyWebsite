@@ -4,7 +4,7 @@ import {currentBlackComponentCriteriaMetadata} from "./black-component-criteria.
 import { finiteMoves, squareKey, squarePoint, inBounds } from "./finite-review-board.js";
 import { chooseWhiteCapture, authoredGateBishopGroups, WHITE_CAPTURE_POLICY_VERSION } from "./white-strategy.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,pieceMobilityOffsets,invariantMobilityDestinations,allowedInvariantActorMove,gateBishopCaptureDefenders} from "./release-invariants.js";
-import {isAuthoredWhiteCapture} from "./white-guardian-exceptions.js";
+import {isAuthoredWhiteCapture,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import { componentLineBindings } from "./component-lines.js";
 import { instructionReviewArrangements } from "./additional-review.js";
 import { classifyBlackPawnObligation, classifyExistingGateGuardObligation } from "./black-deviation-obligations.js";
@@ -388,7 +388,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
       const kings=initial.blackKingAbsent?[]:blackActors(initialBlack,board,delta).filter(([,p])=>p==="kingsB").map(([k])=>squarePoint(k));
       const selected=blackWin||blackViolations.length||blackEntrance?{ok:false}:chooseWhiteCapture(board,move,policy,{history:blackHistory,kingSquares:kings,baseline:invariantBaseline,actorLocations:invariantActorLocations});
       let reply=null,rejectedGateCapture=null,rejectedMobilityReply=null,whiteViolations=[];
-      if(selected.ok&&board.get(squareKey(selected.to))==="bishopsB"){
+      if(selected.ok&&board.get(squareKey(selected.to))==="bishopsB"&&!isUnrestrictedWhiteCaptureSquare(selected.to,invariantBaseline)){
         const gateAt=at=>gateActorIds.get(board.actorAt(squareKey(at))?.id),actor=gateAt(selected.to);
         const stateQueenCapture=selected.piece==="queensW"&&policy.stateQueenOrigins?.some(origin=>squareKey(origin)===squareKey(selected.actorOrigin??selected.from));
         const defenders=actor?gateBishopCaptureDefenders(board,selected,stateQueenCapture,at=>gateAt(at)?.initiallyImmobile===false,

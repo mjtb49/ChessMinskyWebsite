@@ -3073,9 +3073,8 @@ lineFollow.onchange = () => {
     focusComponentLine(true).catch(console.error);
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) pauseAutomatic();
   if (document.hidden) finishMoveAnimation();
-  if (!document.hidden) requestAnimationFrame(render);
+  else requestAnimationFrame(render);
 });
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;

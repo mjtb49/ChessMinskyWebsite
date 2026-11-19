@@ -1,7 +1,7 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
 import {pieceSources} from "./cburnett-pieces.js";
 import {createCaptureRestrictionInspector} from "./capture-restriction-view.js";
-import {chooseWhiteQueenRelease} from "./white-queen-release.js";
+import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
 import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
 import {interiorAreaLayers,interiorAreaLabelAt,interiorArrangementLabel,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
 import {reviewOptionLabel} from "./review-labels.js";
@@ -13,12 +13,32 @@ const key=point=>point.join(","),point=value=>value.split(",").map(Number);
 const pieceName=piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")??"piece";
 const moveText=move=>move?.pass||move?.kind==="pass"?"passes (abstract move elsewhere)":`${pieceName(move.piece)} (${move.from}) ${move.captured?"captures on":"→"} (${move.to})`;
 
-export function createSandboxWorkerClient(WorkerClass=globalThis.Worker) {
-  const worker=new WorkerClass(new URL("./black-deviation-sandbox-worker.js",import.meta.url),{type:"module"}),pending=new Map();let sequence=0;
-  worker.onmessage=({data})=>{const job=pending.get(data.id);if(!job)return;pending.delete(data.id);data.ok?job.resolve(data):job.reject(new Error(data.message));};
-  worker.onerror=event=>{for(const job of pending.values())job.reject(new Error(event.message??"The component worker stopped."));pending.clear();};
-  return {request:payload=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({...payload,id});}),
-    destroy(){worker.terminate();for(const job of pending.values())job.reject(new Error("Sandbox closed."));pending.clear();}};
+export function createSandboxWorkerClient(WorkerClass=globalThis.Worker,releaseTimeoutMs=12000) {
+  let worker=null,closed=false,sequence=0;
+  const pending=new Map();
+  function stop(message){
+    if(worker){worker.onerror=worker.onmessageerror=worker.onmessage=null;worker.terminate();worker=null;}
+    for(const job of pending.values()){clearTimeout(job.timer);job.reject(new Error(message));}
+    pending.clear();
+  }
+  function connect(){
+    worker=new WorkerClass(new URL("./black-deviation-sandbox-worker.js",import.meta.url),{type:"module"});
+    worker.onmessage=({data})=>{
+      const job=pending.get(data.id);if(!job)return;
+      clearTimeout(job.timer);pending.delete(data.id);
+      data.ok?job.resolve(data):job.reject(new Error(data.message));
+    };
+    worker.onerror=event=>stop(event.message||"The component worker stopped.");
+    worker.onmessageerror=()=>stop("The component worker response could not be read.");
+  }
+  return {request:payload=>new Promise((resolve,reject)=>{
+    if(closed){reject(new Error("Sandbox closed."));return;}
+    if(!worker)connect();
+    const id=++sequence;
+    const timer=payload.kind==="release"?setTimeout(()=>stop("The White response worker timed out."),releaseTimeoutMs):null;
+    pending.set(id,{resolve,reject,timer});
+    try{worker.postMessage({...payload,id});}catch(error){stop(error.message);}
+  }),destroy(){closed=true;stop("Sandbox closed.");}};
 }
 
 export function setupBlackDeviationSandbox({document:doc=globalThis.document,loadInventory,loadComponent,loadRelease,loadConfigurationPage,loadConfiguration,loadImages=true,analyzeExposed=analyzeExposedSquares}={}) {
@@ -29,7 +49,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     loadComponent??=(source,arrangementId)=>client.request({kind:"component",source,arrangementId});
   }
   loadRelease??=client?async context=>{releaseClient??=createSandboxWorkerClient();return (await releaseClient.request({kind:"release",context})).reply;}:
-    async context=>chooseWhiteQueenRelease(new Map(context.board),context.options);
+    async context=>chooseWhiteQueenReleaseResponse(new Map(context.board),context.options).reply;
   loadConfiguration??=client?(source,configuration)=>client.request({kind:"configuration",source,configuration}):null;
   loadConfigurationPage??=client?payload=>{pageClient??=createSandboxWorkerClient();return pageClient.request({kind:"configuration-page",...payload});}:null;
   const $=id=>doc.getElementById(id),canvas=$("sandbox-board"),ctx=canvas.getContext("2d",{alpha:false}),win=doc.defaultView??globalThis;

@@ -315,10 +315,12 @@ test("compact publication hydrates representative replays while menus retain eve
 });
 
 test("published compact inventories expose every component and their exact totals in the existing reviewer",async t=>{
-  for(const artifact of ["black-deviation-audit.json","white-queen-release-audit.json"]){
+  for(const [artifact,search] of [["black-deviation-audit.json",""],
+    ["white-queen-release-audit.json","?report=release"],["white-queen-release-retest.json","?report=release-retest"]]){
     const publication=JSON.parse(await readFile(new URL(`../dist/data/${artifact}`,import.meta.url))),report=decodeAuditReport(publication);
     assert.equal(publication.publication.format,COMPACT_AUDIT_FORMAT);
-    const f=uiFixture(publication,{search:artifact.startsWith("white")?"?report=release":""});t.after(()=>f.ui.destroy());await f.ui.ready;
+    const f=uiFixture(publication,{search});t.after(()=>f.ui.destroy());await f.ui.ready;
+    assert.equal(f.element("deviation-download").href,"./data/"+artifact);
     const choices=new Set(f.element("deviation-template-filter").children.map(option=>option.value));
     assert.equal(choices.size,report.templates.length+1,`${artifact}: every component remains selectable`);
     for(const template of report.templates){assert.ok(choices.has(template.source));assert.ok(template.cases.length>0);}

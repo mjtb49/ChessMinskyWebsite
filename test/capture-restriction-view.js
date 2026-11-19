@@ -38,6 +38,9 @@ test("JZ displays and explains all ten named squares without requiring a Black o
   strokes.length=0;
   view.paint(ctx,{minX:77,maxX:78,minY:45,maxY:45},at=>at.map(n=>n*scale),scale);
   assert.deepEqual(strokes.map(({rect})=>rect[0]),[77*scale+inset,78*scale+inset],"Adjacent targets each have an outline");
+  view.inspect([52,43]);
+  assert.match(document.getElementById("test-restriction-details").textContent,/White may capture any Black occupant here, including a defended gate bishop with the state queen/);
+  assert.equal(view.labelAt([52,43]),"");
   toggle.checked=false;toggle.onchange();assert.equal(view.labelAt([78,44]),"");
   const before=strokes.length;view.paint(ctx,{minX:0,minY:0,maxX:100,maxY:100},at=>at,1);
   assert.equal(strokes.length,before);

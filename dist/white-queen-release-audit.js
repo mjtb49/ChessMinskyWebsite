@@ -1,5 +1,7 @@
 import {currentBlackComponentCriteriaMetadata} from "./black-component-criteria.js";
 import {hasRepeatGateCapture,isWhiteRepeatGateEntrance} from "./repeat-gate-clearance.js";
+import {jzDualGateCommitted,jzDualGateProgress,jzGuardianLiberations} from "./jz-dual-gate.js";
+import {mandatoryJzGuardian} from "./jz-guardian-priority.js";
 // Offline/worker evidence only. The main viewer does not import this inventory.
 import { componentLineBindings } from "./component-lines.js";
 import { instructionLines } from "./instruction-lines.js";
@@ -21,7 +23,7 @@ import { gateGuardPawnRules } from "./black-deviation-obligations.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove,pieceMobilityOffsets,prepareReleaseInvariantGeometry} from "./release-invariants.js";
 import {LOCAL_AUDIT_ATTACKER_MODEL,LOCAL_AUDIT_PROJECTION_SCOPE,localAuditSetup,localAuditContext,expandInteriorArrangements,compileInteriorScope,scopedBlackReplies} from "./interior-analysis.js";
 
-export const WHITE_QUEEN_RELEASE_AUDIT_VERSION = 9;
+export const WHITE_QUEEN_RELEASE_AUDIT_VERSION = 10;
 export const DEFAULT_RELEASE_AUDIT_OPTIONS = Object.freeze({maxNodes:32,maxEdges:256,maxPlies:24,maxPlanNodes:64});
 const limitFields=Object.keys(DEFAULT_RELEASE_AUDIT_OPTIONS);
 const validateLimits=settings=>{for(const field of limitFields)if(!Number.isSafeInteger(settings[field])||settings[field]<1)throw new Error(`Invalid ${field}`);return settings;};
@@ -193,12 +195,12 @@ function continuationKey(value) {
     ...(resumeCandidate?{resumeCandidate:continuationKey(resumeCandidate)}:{})};
 }
 
-export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=false,initialOwners=null,stateQueenOrigin=null,source=null}={}) {
+export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=false,initialOwners=null,stateQueenOrigin=null,source=null,fullBoard=false}={}) {
   // Internal searches start with one exceptional identity (the state queen),
   // then mutate occupancy/identities/owners only through recorded moves. Every
   // other square is therefore provably unchanged. Public callers that do not
   // supply this baseline contract retain the complete-board comparison.
-  const changed=stateQueenOrigin?new Set([key(stateQueenOrigin),...(node.history??[]).filter(move=>move.from&&move.to).flatMap(move=>[key(move.from),key(move.to)])]):null;
+  const changed=stateQueenOrigin&&!fullBoard?new Set([key(stateQueenOrigin),...(node.history??[]).filter(move=>move.from&&move.to).flatMap(move=>[key(move.from),key(move.to)])]):null;
   const deltas=[];
   for(const at of changed??new Set([...initialBoard.keys(),...node.board.keys()])){
     const piece=node.board.get(at)??null,identity=node.identities.get(at)??null,original=initialBoard.get(at)??null;
@@ -220,9 +222,18 @@ export function releaseTranspositionKey(node,initialBoard,policy,{phasePolicy=fa
   // memory without adding information. Public cross-policy keys keep that data.
   const fields=[deltas,node.queen,owners,continuation,[...cleared].sort(),[...moved].sort(),[...capturedBlockades].sort(),
     phasePolicy?null:policy.actors.filter(a=>a.enabled),phasePolicy?null:policy.kingOrigins];
-  // The Figure 22 continuation distinguishes this exact capture from a
-  // different queen route that captured the same pawn and returned home.
-  if(isWhiteRepeatGateEntrance(source)&&hasRepeatGateCapture(node.history??[]))fields.push(true);
+  // Figure 22 depends on which queen took the pawn, regardless of her approach.
+  if(isWhiteRepeatGateEntrance(source)&&hasRepeatGateCapture(node.history??[],node.queen))fields.push(true);
+  if(source==="state_blocks/jz.txt"){
+    const progress=jzDualGateProgress({source},node.history??[],stateQueenOrigin??policy.stateQueenOrigins?.[0]);
+    if(progress){
+      const vacancies=new Set(node.history.slice(progress.captureIndex+1)
+        .filter(move=>move.piece?.endsWith("W")&&move.piece!=="queensW"&&move.captured&&move.from)
+        .map(move=>key(move.from)));
+      const liberated=jzGuardianLiberations(node.board,node.history,progress.captureIndex).map(move=>[move.from,move.to]);
+      fields.push([progress.stage,progress.anchor,progress.targetPawn,Boolean(progress.completed),[...vacancies].sort(),liberated]);
+    }
+  }
   return JSON.stringify(fields);
 }
 
@@ -398,9 +409,9 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
     const initialOwners=new Map([...board].filter(([,piece])=>piece.endsWith("B")).map(([at])=>[at,{...(arrangement.context?.blackActorOwners?.[at]??localBounds),origin:point(at)}]));
     const initialIdentities=new Map([...board].map(([at,piece])=>[at,at===key(arrangement.stateQueenOrigin)?"state-queen":`${piece}@${at}`]));
     const exactKey=node=>{
-      const baseline={phasePolicy:true,initialOwners,source:template.source};
-      const signature=releaseTranspositionKey(node,board,policy,{...baseline,stateQueenOrigin:arrangement.stateQueenOrigin});
-      if(execution.verifyKeys&&signature!==releaseTranspositionKey(node,board,policy,baseline))throw new Error("History-indexed release key differs from the full-board key.");
+      const baseline={phasePolicy:true,initialOwners,source:template.source,stateQueenOrigin:arrangement.stateQueenOrigin};
+      const signature=releaseTranspositionKey(node,board,policy,baseline);
+      if(execution.verifyKeys&&signature!==releaseTranspositionKey(node,board,policy,{...baseline,fullBoard:true}))throw new Error("History-indexed release key differs from the full-board key.");
       return signature;
     };
     const blackReplies=node=>scopedBlackReplies(node.board,localBounds,{scope:interiorScope,history:node.history,allowBlackPass:settings.allowBlackPass,registerQueens:false,protectedQueenOrigins:localSetup.protectedQueenOrigins});
@@ -518,13 +529,15 @@ export function auditWhiteQueenRelease(template,arrangements,options={},executio
       if(node.history.length>=limits.maxPlies){stats.truncations.push("maxPlies");return stop("inconclusive","ply-limit","The recorded ply limit was reached before the next programmed White response.",node,
         {analysis:{stage:"continuation-search",limitsReached:["maxPlies"],recordedPlies:node.history.length},nextStep:"Increase this phase's ply limit to inspect the next actual White response; this stopped branch is not a proven failure."});}
       const activeRelease=node.continuation?.version===WHITE_QUEEN_RELEASE_VERSION&&node.continuation.source===template.source;
-      const releaseMayPreempt=activeRelease&&reply?.ok&&!reply.exposedQueenPriority&&!reply.authoredCaptureException&&reply.piece!=="queensW"&&reply.captured!=="kingsB";
+      const committed=jzDualGateCommitted(template,node.history,arrangement.stateQueenOrigin);
+      const releaseMayPreempt=reply?.ok&&!reply.exposedQueenPriority&&!reply.authoredCaptureException&&reply.captured!=="kingsB"&&
+        ((activeRelease&&reply.piece!=="queensW")||(committed&&!mandatoryJzGuardian(reply,last,regions)));
       let planningAttempts=[];
       if(!reply?.ok||releaseMayPreempt){
         const guardianCapture=releaseMayPreempt?reply:null;
         const retried=chooseWhiteQueenReleaseResponse(node.board,{template,stateQueen:node.queen,stateQueenOrigin:arrangement.stateQueenOrigin,history:node.history,policy,regions,
           baseline:invariantBaseline,actorLocations:invariantActorLocations,checkInteriorTargets,
-          ...(arrangement.context?{repeatGateContext:arrangement.context}:{}),...(guardianCapture?{guardianCapture}:{}),
+          ...(guardianCapture?{guardianCapture}:{}),
           continuation:node.continuation,mainLineMove:localWhiteMainLineMove(template,node.queen,node.board),limits:{maxNodes:limits.maxPlanNodes,maxWhiteMoves:limits.maxPlies}},
           {levels:planningRetryLevels,choose,onAttempt:attempt=>{
             for(const target of [stats,coverage]){target.planningRetries++;target.maximumPlanNodes=Math.max(target.maximumPlanNodes,attempt.maxPlanNodes);
@@ -889,11 +902,11 @@ export function compileWhiteQueenReleaseAudit(templates,options={},onProgress=()
   }
   const summary=summarizeWhiteQueenReleaseAudit(rows);
   return {format:"minsky-black-deviation-audit/v3",auditKind:"white-queen-release",attackerModel:{...LOCAL_AUDIT_ATTACKER_MODEL},releaseAuditVersion:WHITE_QUEEN_RELEASE_AUDIT_VERSION,whitePolicyVersion:WHITE_CAPTURE_POLICY_VERSION,
-    invariants:{...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,transitionEntranceCaptureSquare:[13,24],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"}},
+    invariants:{...currentBlackComponentCriteriaMetadata(),originalBlackImmobility:true,defendedGateBishopCaptureForbidden:true,checkedAfterEveryPly:true,transitionEntranceCaptureSquare:[13,24],jzUnrestrictedCaptureSquare:[52,43],haltKingShuffle:[[25,19],[25,18]],haltRookShuffle:[[25,20],[25,19]],blackInputCapture:{source:"state_blocks/black_input_gate.txt",squares:[[35,78],[35,79]],piece:"pawnsB"}},
     retention:{allUnresolved:false,allPendingPositions:false,successfulWitnesses:"representative",unresolvedWitnesses:"representative",pendingWitnesses:"representative"},
     options:{...DEFAULT_RELEASE_AUDIT_OPTIONS,...options},scope:{settlement:"With stopAfterCounterexample enabled, a real counterexample settles the phase's universal claim and remaining queued positions are retired explicitly. Their counts do not inflate tests, endpoint counts or passes. Zero pending positions after such retirement is not full search coverage.",endpoint:"After checking the reached position and any mandatory immediate response, stop when an original non-state White queen gains a physical move from complete blockade or actually moves. A captured Black king is separately terminal. The potential move is recorded without playing it.",
       model:"Each authored local phase assumes a preceding noninterfering Black tempo. Register queens are removed before the baseline and setup; they cannot move, attack, block or be deployed. Original trapped construction queens retain their immobility obligations. With isolateInteriors enabled, each interior is searched separately with original actor ownership and unassigned local actors. Black actors assigned to other interiors cannot initiate moves; White still acts on the full board and may capture or alter those pieces. With allowBlackPass enabled, an abstract Black pass represents a move elsewhere. Global actual cross-interior steps and occupancy are checked after every ply; potential cross-interior targets are forbidden when Black is next to move. An immediate correct White response may remove an off-turn threat before Black can play it. These projected variants do not certify arbitrary joint interleavings or commutation of White's responses; finite limits remain explicit.",
-      safety:"Original geometry is the immobility baseline, before any phase/setup edits. Every initially immobile Black non-pawn must retain zero legal moves after each Black and White ply; gaining even one move is an immediate failure except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. The original HALT king may stay within (25,19)/(25,18); a move elsewhere requires the immediate White reply to capture it. When two original mobile Black gate bishops already guard each other, an eligible White guardian may capture either. Their mutual defense still excludes the state queen. Other Black defenders, including discovered recaptures, prevent a gate-bishop capture except on local (13,24) in transition entrances. Actor identity follows authored setup relocation and actual history. Local non-pawns must not actually reach blue, except the original Crossing rook and Bishop Lock bishop. Original pawns of all four Pipe-L/Pipe-R variants are blue-exempt. BLACK-input pawns are blue-exempt on (35,78); the original pawn (35,80) is additionally exempt on (35,79). Other local pawn arrivals on blue require immediate White capture. Register queens are exempt. Actual arrival onto or beyond an original component edge fails for other non-pawns; for pawns only top/bottom arrivals fail, while lateral arrivals are allowed. Merely targeting blue or an edge is allowed, and White may recapture before arrival. These checks run at setup and after every actual ply, including before White recaptures. For nonexempt blue pawn arrivals, the capture deadline is settled after White responds; surviving moves beyond supplied geometry require context.",
+      safety:"Original geometry is the immobility baseline, before any phase/setup edits. Every initially immobile Black non-pawn must retain zero legal moves after each Black and White ply; gaining even one move is an immediate failure except for the original HALT rook, whose actual moves may stay within (25,20)/(25,19); available rook moves alone are permitted, but any actual departure fails. The original HALT king may stay within (25,19)/(25,18); a move elsewhere requires the immediate White reply to capture it. When two original mobile Black gate bishops already guard each other, an eligible White guardian may capture either. Their mutual defense still excludes the state queen. Other Black defenders, including discovered recaptures, prevent a gate-bishop capture except on local (13,24) in transition entrances. JZ (52,43) permits any White capture, including a state-queen capture of a defended gate bishop. Actor identity follows authored setup relocation and actual history. Local non-pawns must not actually reach blue, except the original Crossing rook and Bishop Lock bishop. Original pawns of all four Pipe-L/Pipe-R variants are blue-exempt. BLACK-input pawns are blue-exempt on (35,78); the original pawn (35,80) is additionally exempt on (35,79). Other local pawn arrivals on blue require immediate White capture. Register queens are exempt. Actual arrival onto or beyond an original component edge fails for other non-pawns; for pawns only top/bottom arrivals fail, while lateral arrivals are allowed. Merely targeting blue or an edge is allowed, and White may recapture before arrival. These checks run at setup and after every actual ply, including before White recaptures. For nonexempt blue pawn arrivals, the capture deadline is settled after White responds; surviving moves beyond supplied geometry require context.",
       limits:"This is bounded evidence, not proof over all possible states or infinite-board Black responses. Register queens and deployments do not exist in this model; arbitrary changed arrangements and missing through-route contexts remain open.",
       counters:"Every encountered unresolved branch stop and pending frontier position is counted internally. The interface retains one representative per phase/outcome kind with exact occurrences and reasonCounts. Unresolved equals unresolvedBranchStops plus pendingPositions; inconclusive counts only budget, planning, region or cycle uncertainty, while context-required, choice-required and unsupported-policy retain distinct unresolved outcomes; truncatedPhases counts affected searches separately. A pendingBlackReplyCursor reproduces untested legal replies at the displayed representative only, without searching further or counting those moves as tested. Counts are not independent proofs or unique bugs, and future descendants of untested replies remain unknown.",
       scheduling:"The explicit shallow-first order is the default when stopping after a counterexample: it serves shortest histories first and disables preferential tail searches so short failures cannot hide behind deep successful endpoints. Balanced order otherwise follows this schedule: three replies prefer the shortest remaining candidate sequence, descending on ties; every fourth serves the shallowest pending position. Expanded cursors continue at the general node limit. After all immediate Black replies have been tested, positions with an available wall-queen move or a one-move endpoint suffix receive an exact finishing check of at most two Black turns and 256 edges. These checks do not spend general maxNodes slots; every attempted edge still consumes the same global maxEdges budget, and unfinished branches return to the queue. tailPositions/tailEdges/tailClosed report their separate work and completed checks, not complete phases. Both ordinary expansion and finishing checks populate a graph of complete legal reply sets. A completion certificate is reused only after all its replies and successor obligations resolve, and only when its maximum remaining Black-turn distance fits the ply allowance. Negative completions retain their failure/context/policy outcome and never become successful releases. Partial reply suffixes and ply cutoffs cannot certify a complete position. proofCacheClosures/proofSuccessClosures count graph reuse; tailCacheClosures counts additional positive-tail reuse, without inventing fresh endpoint counts. Per-phase rootRepliesTotal/rootRepliesTested and depthCoverage expose immediate-response coverage and deeper untested work separately.",

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {isDeviationComponent,registerQueenBudget,deviationContext,deviationRegions,classifyDeviationSquare,serializeDeviationRegions,authoredDeviationGeometry} from "../dist/black-deviation-regions.js";
+import {compileGateBishopEntranceGeometry} from "../dist/gate-bishop-entrance.js";
+import {deviationRegionLayers} from "../dist/black-deviation-review.js";
 import {componentLineBindings} from "../dist/component-lines.js";
 import {instructionLines} from "../dist/instruction-lines.js";
 import {finiteMoves,boardMove} from "../dist/finite-review-board.js";
@@ -112,6 +114,25 @@ test("external vertical entry rays include their first White cap and stop there"
   for(const [source,point]of [["state_caps/inc_state_top.txt",[136,30]],["state_blocks/black_input_gate.txt",[27,65]],
     ["state_blocks/jz.txt",[48,60]],["transitions/fifty_move_rule_gate.txt",[22,20]]])
     assert.equal(classifyDeviationSquare(regions.get(source),point),"interior",`${source}: internal connector remains interior`);
+});
+
+test("the WHITE-input horizontal pipe begins after square 4 in both hands and joined coordinates",()=>{
+  const has=(runs,x,y)=>runs.some(([row,a,b])=>row===y&&x>=a&&x<=b);
+  for(const hand of ["l","r"]){
+    const source=`transitions/transition_entrance_${hand}_with_white_input.txt`,template=bySource.get(source);
+    const regions=serializeDeviationRegions(deviationRegions(template));
+    assert.equal(classifyDeviationSquare(regions,[39,42]),"interior");
+    assert.equal(regions.interiorAreas.find(area=>has(area.runs,39,42)).id,"interior-2");
+    for(let x=40;x<=43;x++)assert.equal(classifyDeviationSquare(regions,[x,42]),"entry");
+    const joined=compileGateBishopEntranceGeometry({components:[{source,offset:[100,200],regions}]});
+    const blue=x=>joined.rows.some(row=>row.y===242&&x>=row.minX&&x<=row.maxX);
+    assert.equal(blue(139),false);assert.equal(blue(140),true);
+    // An archived report contains the earlier corridor. Its current overlay
+    // should still show the author's revised endpoint.
+    const archived={...template,regions:{...regions,runs:{...regions.runs,corridors:[[42,39,43]]}}};
+    const overlay=deviationRegionLayers({template:archived}).find(layer=>layer.id==="entranceCorridors");
+    assert.equal(has(overlay.runs,39,42),false);assert.equal(has(overlay.runs,40,42),true);
+  }
 });
 
 test("the transition entrance pipe ends before its internal queen arrival and trapped bishop endpoints",()=>{

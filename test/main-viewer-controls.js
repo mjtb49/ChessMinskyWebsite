@@ -8,7 +8,7 @@ import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt} from 
 const source=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8"))
   .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"");
 function fixture(){
-  const nodes=new Map(),queued=[],draw=[];
+  const nodes=new Map(),queued=[],draw=[],listeners=new Map();
   const context=new Proxy({createPattern:()=>({}),moveTo:(...v)=>draw.push(["from",...v]),lineTo:(...v)=>draw.push(["to",...v])},{get:(o,k)=>o[k]??(()=>{})});
   const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",checked:false,hidden:false,disabled:false,textContent:"",dataset:{},style:{},
     classList:{toggle(){},add(){},remove(){}},getContext:()=>context,addEventListener(){},setAttribute(name,value){this[name]=value;},
@@ -17,7 +17,7 @@ function fixture(){
   node("#animate-moves").checked=false;
   const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,console,performance,setTimeout,clearTimeout,
     queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
-    document:{querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener(){}},
+    document:{hidden:false,querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener:(name,handler)=>listeners.set(name,handler)},
     Option:class {constructor(text,value){this.text=text;this.value=value;}},
     setupPositionEditor:()=>({}),setupMachineStrategyUI:()=>({cancel(){},frame(){},inspect(){return false;}}),
     blackInputReservedOffsets:()=>[],blackInputBlockedOffsets:()=>[],registerGuidesFor:()=>[],
@@ -29,8 +29,33 @@ function fixture(){
   const playback={paused:null,complete:false,baseLength:0,steps:0,choices:[{from:[2,3],to:[4,5],piece:"queensW",edge:{id:"go",text:"State queen travels"}}],sync(){},prepare(){},
     async next(){game.history.push({piece:"queensW",from:[2,3],to:[4,5]});game.turn="B";game.positionVersion++;this.paused="Black deviation";return {ok:true};}};
   scope.api.setPosition(game,playback);
-  return {node,scope,api:scope.api,game,playback,queued,draw};
+  const setHidden=hidden=>{scope.document.hidden=hidden;listeners.get("visibilitychange")();};
+  return {node,scope,api:scope.api,game,playback,queued,draw,setHidden};
 }
+
+test("switching tabs preserves single-side and two-side playback, including the next scheduled move",async()=>{
+  for(const sides of [["W"],["B"],["W","B"]]){
+    const f=fixture(),{playbackControls:controls,programmedPlay:program}=f.api;
+    f.game.turn=sides[0];
+    program.whiteFor=()=>({proposeKingCapture:async()=>null});
+    await program.refresh();
+    for(const side of sides)program.setAutomatic(side,true);
+    let nextTick,moves=0;
+    controls.step=async()=>({ok:++moves<2});
+    controls.clock={setTimeout(callback){nextTick=callback;return 1;},clearTimeout(){}};
+    await controls.play();
+    const generation=controls.generation,action=program.action;
+    f.setHidden(true);
+    assert.equal(controls.running,true);
+    assert.equal(controls.generation,generation);
+    assert.equal(program.action,action);
+    await nextTick();
+    assert.equal(moves,2,"the second move runs while the tab is hidden");
+    f.setHidden(false);
+    assert.equal(f.node("#white-plays-automatically").checked,sides.includes("W"));
+    assert.equal(f.node("#black-plays-automatically").checked,sides.includes("B"));
+  }
+});
 
 test("actual viewer checkbox and Play/Pause handlers agree for partial automatic play",async()=>{
   const f=fixture();f.api.playbackControls.play=async()=>true;

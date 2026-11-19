@@ -7,10 +7,9 @@ continue to exclude register queens. This inventory combines outside attacks
 and their newly enabled local consequences without mixing ordinary interior
 play into the search.
 
-The saved publication below was collected under policy 9. The live responder
-uses policy 12, including terminal king priority and fixed blockade squares
-that account for successive Black pawn pushes outside HALT.
-The counts and witnesses below describe the original collection.
+The current publication uses White capture policy 14. Terminal king captures
+have priority, fixed blockade squares account for successive Black pawn pushes
+outside HALT, and JZ permits White to capture on `(52,43)`.
 
 ## Actors and responses
 
@@ -261,7 +260,7 @@ node tools/compile-register-queen-audit.js --source state_blocks/jz.txt --worker
 
 ## Collected results on November 19, 2026
 
-All 30 original component roots were checked under White policy 13 with three physical register queens, finite halo 2, trusted Chebyshev radius 15 and the author’s 26-half-move horizon. The separate register audit continues checking after either side liberates a White queen. Each row records its actual budget. Ordinary non-pipe roots allowed 2,048 states and 40,000 Black turns, HALT top allowed 6,144 states and 120,000 turns, and the four pipe crossings retained their ordinary 1,024-state, 20,000-turn limits. The frontier cap was 25,000.
+All 30 original component roots were rerun under White policy 14 with three physical register queens, finite halo 2, trusted Chebyshev radius 15 and the author’s 26-half-move horizon. The separate register audit continues checking after either side liberates a White queen. Each row records its actual budget. Ordinary non-pipe roots allowed 2,048 states and 40,000 Black turns, HALT top allowed 6,144 states and 120,000 turns, and the four pipe crossings retained their ordinary 1,024-state, 20,000-turn limits. The frontier cap was 25,000.
 
 **5 roots closed, 0 showed a played failure and 25 remain budget-inconclusive.** 79,438 pending positions and 12,376 finite-exterior context stops remain. 5 roots have structural certificates. This result uses the declared exterior and horizon assumptions.
 
@@ -322,6 +321,16 @@ Each component path below pairs with arrangement ID `original-root`. Pending pos
 
 ### Evidence and validation
 
-The [compact report](../dist/data/register-queen-audit.json) is 551,144 bytes and includes 134 replay examples. Every root retains its exact outcome, counters and limits. Full evidence is archived at `audit-results/register-queen-audit-f4724b4f8d95973d9a5898cb41bc1d11d65d13c4c50a10ec7ee4d64584328f44.json`, SHA-256 `f4724b4f8d95973d9a5898cb41bc1d11d65d13c4c50a10ec7ee4d64584328f44`. Runtime and collection provenance are recorded with the report. The November 18 collection had identical complete rows and limits. Its full archive has SHA-256 faa71dce61b370bc5a1349c4beda5c37f39d1ef20983071935caebff0d8ec6a8. The November 11 collection is preserved at `audit-results/register-queen-audit-17f48e266449eb918cbfb94c76dcf6af3594dbfa7fa56b4605a40b3cf51c5378.json`.
+The compact report is 551,144 bytes and includes 134 replay examples. Every
+root retains its exact outcome, counters and limits. The full check on Node
+22.14.0 recomputed the unsampled evidence at register runtime
+`b5d8b7cd8497cbbd1d78b4d0b05f55fa1e670e5441d07aaa26084ca149282062`.
+The complete report is archived at
+`audit-results/register-queen-audit-050b34851b73690669935b6b0e71bb9a06bfd5191c7699dceeb0f11ea4f75058.json`.
+The filename contains its SHA-256. All 30 complete rows, limits and counters
+matched the preceding policy-14 collection, whose archive SHA-256 is
+`50bd1c19400bb8b63e50b606495e5ec54cacce26b9c3845783a6309eed8d30fe`.
+Earlier collections and their limits are listed in the storage guide.
+[Compact report](../dist/data/register-queen-audit.json) · [Audit storage](audit-storage.md)
 
 Use `npm run audit:register:check` to repeat the published limits. The four ordinary crossing rows are independent of the archived extended pipe investigation. See [validation](validation.md) and [audit storage](audit-storage.md) for verification and provenance.
