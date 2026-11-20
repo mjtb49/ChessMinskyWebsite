@@ -12,7 +12,7 @@ export function createCaptureRestrictionInspector({document, prefix, onChange, o
   const element = name => document.getElementById(`${prefix}-restriction-${name}`);
   const select = element("select");
   let template = null, context = null, records = null, layer = null, permitted = [];
-  element("rules").textContent = "White always takes Black’s king when a legal capture is available. When two original mobile Black gate bishops guard each other, an eligible White guardian may capture either on an unrestricted square. The state queen must respect their mutual defense. Additional defenders prevent a gate-bishop capture except at transition entrance (13,24). The state queen must leave a pawn defended by a local mobile gate bishop. JZ (52,43) permits White to capture any Black occupant, including a defended bishop with the state queen.";
+  element("rules").textContent = "White always takes Black’s king when a legal capture is available. For other captures, a White piece must stay in place if the Black pawn above it could push into its square and free an originally blockaded Black non-pawn. Another eligible White piece can make the capture. When two original mobile Black gate bishops guard each other, an eligible White guardian may capture either on an unrestricted square. The state queen must respect their mutual defense. Additional defenders prevent a gate-bishop capture except at transition entrance (13,24). The state queen must leave a pawn defended by a local mobile gate bishop. JZ (52,43) permits White to capture any Black occupant, including a defended bishop with the state queen.";
 
   function inspect(square) {
     if (!toggle.checked || !records) return;

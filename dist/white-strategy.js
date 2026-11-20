@@ -7,8 +7,8 @@ import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCap
 import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
-import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
-export const WHITE_CAPTURE_POLICY_VERSION = 14;
+import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
+export const WHITE_CAPTURE_POLICY_VERSION = 15;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
 const exposedMap=cachedExposedSquares;
 const key = p => `${p[0]},${p[1]}`;
@@ -123,6 +123,7 @@ export function compileWhiteCapturePolicy(template) {
   // Workers, saved policy bundles and phase-specific copies use the same
   // template-local lookup. Share the dictionary across setup variants.
   policy.staticCaptureSquares=staticCaptureRestrictions(exposureTemplate,template.captureRestrictionContext);
+  policy.pawnPushGuards=pawnPushGuards(exposureTemplate,template.captureRestrictionContext);
   return policy;
 }
 
@@ -414,6 +415,28 @@ export function whiteRegisterQueenCaptureViolation(board,move,policy,{history=[]
     ...(candidate?.ok===false?{candidateUnsafe:true,captureSafety:candidate}:{})};
 }
 
+// Vacating the square below a Black pawn lets it push on Black's next turn.
+// The original square index resolves the only actors that push could release.
+function vacatedPawnBlockade(board,move,policy,{history=[],actorLocations=null}={}) {
+  if(!square(move.from))return null;
+  const guards=policy.pawnPushGuards?.[key(move.from)];
+  if(!guards)return null;
+  const pawn=[move.from[0],move.from[1]+1];
+  if(same(move.to,pawn)||board.get(key(pawn))!=="pawnsB")return null;
+  for(const [x,y,piece] of guards){
+    const origin=[x,y],id=key(origin);
+    if(same(move.to,origin)||board.get(id)!==piece)continue;
+    const start=actorLocations instanceof Map&&actorLocations.has(id)?actorLocations.get(id):
+      actorLocations&&Object.hasOwn(actorLocations,id)?actorLocations[id]:origin;
+    if(!start||!same(originalActorAt(start,piece,history),origin))continue;
+    return {kind:"unsafe-guardian-capture-reply",from:move.from,to:move.to,piece:move.piece,
+      blackReply:{from:pawn,to:move.from,piece:"pawnsB",captured:null},
+      violations:[{kind:"initially-immobile-black-piece-mobile",origin,piece,from:origin,to:pawn}],
+      reason:"Vacating the capturer's square would let a Black pawn push and free an originally blockaded Black piece."};
+  }
+  return null;
+}
+
 // All physical White capture paths share the target veto. A king capture
 // ends play before the construction's blockade could matter.
 export function whiteCaptureViolation(board,move,policy,options={}){
@@ -425,10 +448,11 @@ export function whiteCaptureViolation(board,move,policy,options={}){
     if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
     policy=compiledRoles.get(template);
   }
-  if(isUnrestrictedWhiteCaptureSquare(move.to,policy))return null;
   const restriction=policy.staticCaptureSquares[key(move.to)];
   if(restriction)return {kind:"static-capture-restriction",to:move.to,from:move.from,piece:move.piece,captured,
     restriction,reason:staticCaptureRestrictionReason(restriction)};
+  const opened=vacatedPawnBlockade(board,move,policy,options);if(opened)return opened;
+  if(isUnrestrictedWhiteCaptureSquare(move.to,policy))return null;
   if(policy.gateBishopOrigins?.length&&(captured==="bishopsB"||captured==="pawnsB"&&move.piece==="queensW")){
     const history=options.history??[];
     const origin=options.stateQueenOrigin??options.continuation?.stateQueenOrigin;
@@ -482,6 +506,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
       if(defense?.originallyExposed&&!defense.unsafeInOriginalPosition&&!defense.currentCaptureUnsafe) {
         const candidates=defense.safeCapturers.map(actor=>({from:actor.from,piece:actor.piece,origin:originalOriginAt(actor.from,actor.piece,history)}));
         for(const actor of candidates)if(actor.from&&board.get(key(actor.from))===actor.piece&&legalCapture(board,actor.from,target,actor.piece)) {
+          if(vacatedPawnBlockade(board,{...actor,to:target},policy,{history,actorLocations}))continue;
           return {ok:true,from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",
             ...(actor.origin?{actorOrigin:[...actor.origin]}:{}),exposedQueenPriority:true,role:"exposed-register-queen-capture",
             reason:"Immediately capture the register queen on an exposed square."};
@@ -528,7 +553,10 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
       if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&!protectsHaltApproach(board,haltContinuation,{from,to,piece:actor.piece}))continue;
       // Ordinary guardians may recapture mutually defending original mobile
       // gate bishops. Every independent or newly discovered defender still counts.
-      if(board.get(key(to))==="bishopsB"&&whiteCaptureViolation(board,{from,to,piece:actor.piece},policy,{history}))continue;
+      const candidate={from,to,piece:actor.piece};
+      const forbidden=board.get(key(to))==="bishopsB"?whiteCaptureViolation(board,candidate,policy,{history,actorLocations}):
+        vacatedPawnBlockade(board,candidate,policy,{history,actorLocations});
+      if(forbidden)continue;
       const exception=policy.captureExceptions?.find(rule=>isAuthoredWhiteCapture({to,piece:actor.piece,captured:board.get(key(to))},[rule]));
       if(lastMove.piece==="bishopsB"&&lastMove.captured==="pawnsW"&&same(lastMove.to,to)&&exposureTemplate){
         bishopSafety??=createDefenderSafetyContext(exposureTemplate,{board,history,baseline,actorLocations});

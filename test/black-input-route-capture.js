@@ -17,16 +17,15 @@ function fixture(){
     mainLineMove:localWhiteMainLineMove(template,[27,48],board)}};
 }
 
-test("exposed BLACK-input queen is captured by its defender, superseding the old route-square preference",()=>{
+test("the designated pawn captures the exposed BLACK-input queen while the state queen holds its square",()=>{
   const {board,options}=fixture(),reply=chooseWhiteQueenRelease(board,options);
   assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.from,[30,43]);assert.deepEqual(reply.to,[31,44]);
   assert.equal(reply.piece,"pawnsW");assert.equal(reply.captured,"queensB");
-  assert.equal(reply.routeCapturePreference,undefined);
   const applied=boardMove(board,reply.from,reply.to);
   assert.equal(applied.board.get("27,48"),"queensW");
   assert.equal(applied.board.get("31,44"),"pawnsW");
   assert.equal(localWhiteMainLineMove(template,[27,48],applied.board),null,
-    "Immediate capture does not claim that the old authored route remains open");
+    "The capturing pawn now occupies the state queen's route");
 });
 
 test("exposed BLACK-input response stays first during a release and without an authored route",()=>{

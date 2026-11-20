@@ -34,6 +34,14 @@ test("the WHITE repeat-gate worker gets its actual complete corridor only at the
   assert.equal(request.board.has(far.join()),false);
   assert.ok([...request.board.keys()].some(k=>Number(k.split(",")[0])>=132));
   assert.equal(await continuation.repeatGateGeometry(game,anchor,[122,211]),null);
+  const atBishop=[137,242];
+  assert.equal(await continuation.repeatGateGeometry(game,anchor,atBishop),null);
+  const stateHistory=[
+    {piece:"queensW",from:[139,242],to:[138,241],captured:"pawnsB"},
+    {piece:"queensW",from:[138,241],to:[136,241]},
+    {piece:"queensW",from:[136,241],to:atBishop,captured:"bishopsB"},
+  ];
+  assert.deepEqual((await continuation.repeatGateGeometry({history:stateHistory},anchor,atBishop)).bounds,{minX:100,minY:200,maxX:275,maxY:259});
   const partial=new WhiteContinuation(new PositionStore(manifest,members,"",{"0,0":placements.slice(0,3)}));
   assert.equal(await partial.repeatGateGeometry(game,anchor,queen),null);
   game.dynamic.set(outside.join(),"queensB");

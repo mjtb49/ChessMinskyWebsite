@@ -3,7 +3,7 @@ import {pieceSources} from "./cburnett-pieces.js";
 import {createCaptureRestrictionInspector} from "./capture-restriction-view.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
 import {releaseSafetyObstacle,setupInventoryExplanation,guardianRejectionDiagnostic} from "./deviation-diagnostics.js";
-import {interiorAreaLayers,interiorAreaLabelAt,interiorArrangementLabel,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
+import {interiorAreaLayers,interiorAreaLabelAt,interiorArrangementLabel,criticalPawnExplanation,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "./interior-area-view.js";
 import {reviewOptionLabel} from "./review-labels.js";
 import {componentLabel} from "./component-names.js";
 import {analyzeExposedSquares} from "./exposed-squares.js";
@@ -116,6 +116,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         if(coverage.uniquePositions!==undefined)item.append(make("p",`${coverage.uniquePositions} distinct positions, ${coverage.transpositionHits??0} repeated positions reused, ${coverage.unexpandedStates??0} unexpanded states.`));
         for(const evidence of (result.cases??[]).slice(0,3)){
           item.append(make("p",`${evidence.status}: ${evidence.reason}`));
+          if(evidence.criticalPawn)item.append(make("p",criticalPawnExplanation(evidence.criticalPawn,metadata.template)));
           if(evidence.witness?.length){const detail=make("details"),moves=make("ol");detail.append(make("summary","Observed move sequence"));
             for(const move of evidence.witness){
               if(move.pass&&move.side==="B")moves.append(make("li","Black: abstract pass (a move elsewhere; local board unchanged)."));

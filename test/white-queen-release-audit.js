@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {whiteQueenReleaseArrangements,expandJzCriticalPawnArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseGraphHasCycle,packWhiteQueenReleaseAudit,replaceWhiteQueenReleasePhase,summarizeWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
+import {whiteQueenReleaseArrangements,expandJzCriticalPawnArrangements,whiteQueenInteriorConfigurations,inventoryWhiteQueenInteriorSetups,auditWhiteQueenRelease,releaseGraphHasCycle,packWhiteQueenReleaseAudit,combineWhiteQueenReleasePhases,compileWhiteQueenReleaseAudit} from "../dist/white-queen-release-audit.js";
 import {deviationReplay} from "../dist/black-deviation-review.js";
 import {finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
 import {localAuditArrangements,compileAuditWhitePolicy,deviationRegions} from "../dist/black-deviation-audit.js";
@@ -51,27 +51,16 @@ test("representative evidence preserves all internal outcome counts and distinct
   assert.equal(report.retention.allUnresolved,false);assert.equal(report.retention.unresolvedWitnesses,"representative");assert.deepEqual(packWhiteQueenReleaseAudit(report),report);
 });
 
-test("refreshing one phase matches a complete fresh small audit while preserving the other phases exactly",()=>{
+test("combining independently searched phases reproduces a complete component search",()=>{
   const template=fixture([[1,1,"queensW"],[4,4,"queensW"]]),options={maxNodes:2,maxEdges:4,maxPlies:6};
   const arrangements=[{...initial,id:"one"},{...initial,id:"two"},{...initial,id:"changed",stateQueenOrigin:[2,1],setup:[["1,1",null],["2,1","queensW"]]}];
   const regions=deviationRegions(template,arrangements.map(a=>a.stateQueenOrigin));
   const endpoint=()=>({ok:true,from:[4,4],to:[4,3],piece:"queensW",captured:null});
-  const changed=(board,{stateQueen})=>stateQueen[0]===2?{ok:false,reason:"A specific updated policy stop."}:endpoint();
   const base=auditWhiteQueenRelease(template,arrangements,options,{regions,chooseResponse:endpoint});
   const split=arrangements.map(a=>auditWhiteQueenRelease(template,[a],options,{regions,chooseResponse:endpoint}));
   assert.deepEqual(combineWhiteQueenReleasePhases(split),base,"checkpointed phases reproduce the complete component search exactly");
   assert.throws(()=>combineWhiteQueenReleasePhases([split[0],split[0]]),/Duplicate/);
-  const replacement=auditWhiteQueenRelease(template,[arrangements[2]],options,{regions,chooseResponse:changed});
-  const merged=replaceWhiteQueenReleasePhase(base,replacement),fresh=auditWhiteQueenRelease(template,arrangements,options,{regions,chooseResponse:changed});
-  const packed=row=>packWhiteQueenReleaseAudit({scope:{},templates:[row]}).templates[0];
-  assert.deepEqual(packed(merged),packed(fresh));
-  assert.deepEqual(merged.coverage.arrangementCoverage.slice(0,2),base.coverage.arrangementCoverage.slice(0,2));
-  assert.deepEqual(merged.cases.filter(c=>c.arrangementId!=="changed"),base.cases.filter(c=>c.arrangementId!=="changed"));
-  const inventory={configurations:0,safeInitialSquares:0,attackedInitialSquares:0,unexpandedContinuations:0};
-  for(const row of [merged,fresh])row.coverage.setupInventory=inventory;
-  assert.deepEqual(summarizeWhiteQueenReleaseAudit([merged]),summarizeWhiteQueenReleaseAudit([fresh]));
-  assert.throws(()=>replaceWhiteQueenReleasePhase(base,{...replacement,pieces:[]}),/component pieces/);
-  assert.throws(()=>replaceWhiteQueenReleasePhase(base,{...replacement,regions:{}}),/component regions/);
+
 });
 
 test("release audit stops on the actual first non-state queen move and retains legal evidence",()=>{
@@ -492,16 +481,27 @@ test("Figure 22 transpositions remember the tracked queen captured ah43 from eit
     {source,...(compact?{stateQueenOrigin:home}:{})});
   const ordinary=key(direct,undefined);
   assert.equal(ordinary,key(around,undefined));
-  for(const source of ["state_blocks/jz.txt","transitions/transition_entrance_r.txt","transitions/transition_exit_r_with_white_input.txt"]){
+  assert.equal(key(direct,"state_blocks/jz.txt"),key(around,"state_blocks/jz.txt"),"a different approach to the WHITE entrance square creates no JZ obligation");
+  for(const source of ["transitions/transition_entrance_r.txt","transitions/transition_exit_r_with_white_input.txt"]){
     assert.equal(key(direct,source),ordinary);
     assert.equal(key(around,source),ordinary);
   }
   for(const side of ["l","r"]){
     const source=`transitions/transition_entrance_${side}_with_white_input.txt`;
     assert.equal(key(around,source),key(direct,source));
-    assert.deepEqual(JSON.parse(key(direct,source)),[...JSON.parse(ordinary),true]);
+    assert.deepEqual(JSON.parse(key(direct,source)),[...JSON.parse(ordinary),"critical-pawn-capture"]);
     assert.equal(key(direct,source,true),key(direct,source));
     assert.equal(key(around,source,true),key(around,source));
+    const bridge=[36,41],bishop=[37,42];
+    const straight=[move(home,target,"pawnsB"),pass,move(target,bishop,"bishopsB")];
+    const detour=[move(home,target,"pawnsB"),pass,move(target,bridge),pass,move(bridge,bishop,"bishopsB")];
+    const originalWithBishop=new Map([...original,[bishop.join(),"bishopsB"]]);
+    const arrived={...node,queen:bishop,board:new Map([[bishop.join(),"queensW"]]),identities:new Map([[bishop.join(),"queensW@39,42"]])};
+    const atBishop=(history,fullBoard)=>releaseTranspositionKey({...arrived,history},originalWithBishop,policy,
+      {source,stateQueenOrigin:home,fullBoard});
+    assert.notEqual(atBishop(straight,true),atBishop(detour,true));
+    assert.equal(atBishop(straight,false),atBishop(straight,true));
+    assert.equal(atBishop(detour,false),atBishop(detour,true));
   }
 });
 
@@ -581,16 +581,34 @@ test("release transpositions retain actor identity, Black ownership and the unpl
   assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,sequence:[{...move,to:[2,1]}]}},board,policy),signature,"different future White responses cannot share a certificate");
   assert.equal(releaseTranspositionKey({...node,continuation:{...continuation,sequence:[{...move,from:[9,9]},move],cursor:1}},board,policy),signature,"an irrelevant consumed script prefix is normalized away");
   assert.equal(releaseTranspositionKey({...node,continuation:{...continuation,status:"candidate-line",limits:{maxNodes:200},expandedNodes:99,
-    scope:"Descriptive evidence",bishopDetour:true,clearanceRestart:true,evasionDetour:true,confinementDetour:true,stateQueenCaptured:true}},board,policy),signature,
+    scope:"Descriptive evidence",clearanceRestart:true,evasionDetour:true,confinementDetour:true,stateQueenCaptured:true}},board,policy),signature,
     "search provenance and presentation fields cannot prevent reuse of identical future policy state");
   const suspended={...continuation,pendingContinuation:true,resumeCandidate:continuation};
   assert.equal(releaseTranspositionKey({...node,continuation:{...suspended,resumeCandidate:{...continuation,sequence:[move,move],cursor:1,status:"inconclusive"}}},board,policy),
     releaseTranspositionKey({...node,continuation:suspended},board,policy),"a suspended bishop-detour plan also normalizes only its consumed prefix and annotations");
   assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,futurePolicyFlag:true}},board,policy),signature,"unknown fields remain semantic until reviewed");
+  assert.notEqual(releaseTranspositionKey({...node,continuation:{...continuation,bishopDetour:true}},board,policy),signature,
+    "a shortened bishop detour can capture a pawn interposed before the next way point even without the original return cursor");
   const saved=JSON.parse(await readFile(new URL("./fixtures/inc-middle-bishop-return.json",import.meta.url)));
   assert.notEqual(releaseTranspositionKey({...node,continuation:saved},board,policy),
     releaseTranspositionKey({...node,continuation:{...saved,bishopDetour:false}},board,policy),
     "the same remaining destinations can permit a shortcut only for an actual saved gate-bishop return");
+});
+
+test("release transpositions preserve spent pawn captures, played entrance wall moves, and the two JZ guard pushes",async()=>{
+  const {releaseTranspositionKey}=await import("../dist/white-queen-release-audit.js");
+  const board=new Map(),policy={actors:[],kingOrigins:[]};
+  const node={board,identities:new Map(),owners:new Map(),queen:null,continuation:null};
+  const signature=(history,source)=>releaseTranspositionKey({...node,history},board,policy,{source});
+  const pawn=(from,to,captured=null)=>({piece:"pawnsW",from,to,captured});
+  const left=pawn([2,2],[3,3],"bishopsB"),right=pawn([4,2],[3,3]),vacate=pawn([3,3],[3,4]);
+  assert.notEqual(signature([left,vacate,right]),signature([{...left,captured:null},vacate,{...right,captured:"bishopsB"}]),
+    "the same captured blockade can be taken from different wall squares");
+  const a=pawn([27,30],[27,31]),b=pawn([28,30],[28,31]);
+  assert.notEqual(signature([a,b],"transitions/transition_entrance_l.txt"),signature([{...a,to:b.to},{...b,to:a.to}],"transitions/transition_entrance_l.txt"),
+    "the entrance recovery checks which exact blocker moves have already been played");
+  const push={piece:"pawnsB",from:[39,56],to:[39,55]};
+  assert.notEqual(signature([push],"state_blocks/jz.txt"),signature([],"state_blocks/jz.txt"));
 });
 
 test("release transpositions preserve the opening pocket and historical clearance used after a state-queen capture",async()=>{

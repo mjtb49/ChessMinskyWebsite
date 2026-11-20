@@ -4,7 +4,6 @@ import {readFile} from "node:fs/promises";
 import {whiteGuardianExceptions,validateWhiteGuardianExceptions} from "../dist/white-guardian-exceptions.js";
 import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares,whiteCaptureViolation} from "../dist/white-strategy.js";
 import {chooseWhiteQueenRelease} from "../dist/white-queen-release.js";
-import {checkRecordedReleaseMove} from "../tools/replay-audit-capture.js";
 import {PositionStore} from "../dist/position-store.js";
 import {SparseGame} from "../dist/game.js";
 import {WhiteWorldInvariants} from "../dist/white-world-invariants.js";
@@ -24,7 +23,6 @@ test("JZ (52,43) permits a state-queen capture under multiple defenses without c
   assert.equal(blackDefendersAfterWhiteCapture(board,move).length,2);
   assert.equal(whiteCaptureViolation(board,move,policy,{stateQueen:from}),null);
   assert.equal(checkReleaseMove(board,move,{stateQueen:from,baseline}).ok,true);
-  assert.equal(checkRecordedReleaseMove(board,move,{stateQueen:from,baseline},13).ok,false);
   assert.equal(chooseWhiteCapture(board,{pass:true},policy).ok,false,"An unrelated pass does not compel the rook to capture");
   assert.deepEqual(chooseWhiteCapture(board,{piece:"bishopsB",from:[53,42],to},policy).from,[50,43]);
   const regions={bounds:{minX:0,minY:0,maxX:63,maxY:59}};

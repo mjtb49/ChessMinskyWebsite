@@ -8,6 +8,7 @@ import {boardMove,finiteMoves} from "../dist/finite-review-board.js";
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 const sources=["transitions/fifty_move_rule_gate.txt","transitions/fifty_move_rule_gate_start.txt"];
 const coordinates=runs=>runs.flatMap(([y,x1,x2])=>Array.from({length:x2-x1+1},(_,i)=>`${x1+i},${y}`));
+const extraRightSquares=[[15,26],[16,26],[17,26],[16,25],[17,25],[17,24]];
 
 for(const source of sources)test(`${source}: the complete right gate uses Interior 3`,()=>{
   const template=templates.find(t=>t.source===source),regions=deviationRegions(template);
@@ -18,6 +19,11 @@ for(const source of sources)test(`${source}: the complete right gate uses Interi
   const colored=regions.interiorAreas.flatMap(area=>coordinates(area.runs));
   assert.equal(new Set(colored).size,colored.length,"Numbering cannot create overlapping areas");
   assert.deepEqual(new Set(colored),regions.interior,"Every declared interior square has exactly one owner");
+  assert.deepEqual(regions.interiorAreas.map(area=>coordinates(area.runs).length),
+    [88,86,source.endsWith("_start.txt")?131:133]);
+  for(const at of colored.filter(square=>square!=="18,20").map(square=>square.split(",").map(Number)).filter(([x])=>x>=18).concat(extraRightSquares))
+    assert.equal(interiorAreaAt(regions,at),"interior-3",`The author assigns (${at}) to the right gate`);
+  for(const at of [[15,25],[16,24],[17,23],[17,21],[18,20]])assert.equal(interiorAreaAt(regions,at),"interior-2");
   for(const square of coordinates(right.gateQuietRuns))
     assert.equal(interiorAreaAt(regions,square.split(",").map(Number)),"interior-3");
   assert.equal(coordinates(regions.blackChamberRuns).length,44,"Only the finite enclosed chamber is added");

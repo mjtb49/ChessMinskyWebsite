@@ -61,12 +61,12 @@ test("joined WHITE corridors retain the Exit split at each concrete placement",(
   }
 });
 
-for(const source of sources)test(`${source}: every authored release closes without a cross-area failure or pending frontier`,()=>{
+for(const source of sources)test(`${source}: each authored release is searched once through liberation or the component exit`,()=>{
   const template=templates.find(t=>t.source===source),arrangements=whiteQueenReleaseArrangements(templates).get(source);
   const row=auditWhiteQueenRelease(template,arrangements,{maxNodes:8192,maxEdges:8192,maxPlies:128,maxPlanNodes:64,
     planningRetryLevels:[256,1024,4096],stopAfterCounterexample:true,searchOrder:"balanced",isolateInteriors:true,allowBlackPass:true});
   assert.equal(row.coverage.failures,0);assert.equal(row.coverage.pendingPositions,0);
   assert.ok(row.coverage.abstractBlackPasses>0);assert.ok(row.coverage.endpoints>0);
   assert.deepEqual(Object.keys(row.coverage.unresolvedByKind),["component-context-required"]);
-  assert.equal(row.coverage.arrangementCoverage.length,arrangements.length*2);
+  assert.deepEqual(row.coverage.arrangementCoverage.map(phase=>phase.id),arrangements.map(setup=>setup.id));
 });

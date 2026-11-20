@@ -1,6 +1,7 @@
 // One palette and area labels across the component review tools. Historical
 // reports without a partition keep their original, single interior overlay.
 import {deviationRegions} from "./black-deviation-regions.js";
+import {componentName} from "./component-names.js";
 const palette=["#e97840","#b777d5","#e5c34e","#54b5aa","#e77caa","#9fb851","#7c92db","#bba17c","#c27663","#b3a5e8","#7cb9ce","#daa76a","#81a67b","#c79bb1","#a8bfa8","#c9ba8d"];
 const point=value=>Array.isArray(value)?value:value.split(",").map(Number);
 
@@ -43,6 +44,26 @@ export function interiorScopeLabel(scope,regions) {
   const id=scope?.areaId??scope?.id;
   const index=regions?.interiorAreas?.findIndex(area=>area.id===id||id?.endsWith(`/${area.id}`))??-1;
   return index>=0?interiorAreaLabel(regions.interiorAreas[index],index):interiorAreaLabel(scope);
+}
+
+export function releaseInteriorLabel(areaId,template) {
+  if(areaId==="before-capture")return "Before the first pawn capture";
+  if(areaId==="no-interior")return "Component without interiors";
+  if(areaId==="unknown-owner")return "Critical pawn with unknown interior";
+  if(areaId==="unrestricted")return "All local actors";
+  const label=interiorScopeLabel({areaId},template?.regions);
+  const placement=/^(.*)@(-?\d+,-?\d+)\/interior-\d+$/.exec(areaId);
+  if(!placement||placement[1]===template?.source&&placement[2]==="0,0")return label;
+  return `${label} of ${componentName(placement[1])} at (${placement[2]})`;
+}
+
+export function criticalPawnExplanation(pawn,template) {
+  const origin=`(${pawn.origin})`,target=`(${pawn.square})`;
+  const capture=pawn.origin.toString()===pawn.square.toString()
+    ?`The state queen captured the critical pawn on ${target}.`
+    :`The state queen captured the critical pawn on ${target}. The pawn began on ${origin}.`;
+  return pawn.areaId?`${capture} Black can now pass or move a piece originally in ${releaseInteriorLabel(pawn.areaId,template)}.`
+    :`${capture} The pawn has no assigned original interior.`;
 }
 
 export function interiorArrangementLabel(arrangement,regions) {

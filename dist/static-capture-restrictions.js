@@ -9,12 +9,12 @@ export function isHaltCaptureRestrictionSource(source) {
 
 // Original construction geometry only. A joined fixture includes the neighbors
 // which complete its edge blockades, with every coordinate in the fixture frame.
-export function staticCaptureRestrictions(template, context = null) {
+function blockadeGeometry(template, context) {
   const geometry = context ?? template;
   const cacheKey = context ?? template.pieces;
   const source = context?.parts ? null : template.source;
   const cached = cache.get(cacheKey);
-  if (cached && cached.source === source) return cached.restrictions;
+  if (cached && cached.source === source) return cached;
   const board = new Map(geometry.pieces.map(([x, y, piece]) => [`${x},${y}`, piece]));
   const baseline = compileReleaseInvariants(template, {initialBoard: board, parts: context?.parts});
   const haltParts = context?.parts?.filter(part => isHaltCaptureRestrictionSource(part.source));
@@ -28,7 +28,7 @@ export function staticCaptureRestrictions(template, context = null) {
       return x >= 0 && x < width && y >= 0 && y < height;
     });
   }
-  const restrictions = {};
+  const restrictions = {}, pawnPushGuards = {};
   function record(square, actor, blocker, kind) {
     const id = square.join(",");
     const previous = restrictions[id];
@@ -40,9 +40,13 @@ export function staticCaptureRestrictions(template, context = null) {
   for (const actor of baseline.immobileActors) {
     if (actor.rookShuffle) continue;
     const haltActor = belongsToHalt(actor);
+    const guard = [...actor.origin, actor.piece];
     for (const [dx, dy] of pieceMobilityOffsets(actor.piece)) {
       const x = actor.origin[0] + dx, y = actor.origin[1] + dy;
       const blocker = [x, y];
+      // A White piece on the square below may be keeping a Black pawn here.
+      // Keep every original protected actor, including at unrestricted targets.
+      (pawnPushGuards[[x, y - 1].join(",")] ??= []).push(guard);
       record(blocker, actor, blocker, "direct-blocker");
       // A recapture by any pawn in this uninterrupted file vacates its square.
       // Every pawn behind it can then push once, all the way to the blockade.
@@ -57,8 +61,17 @@ export function staticCaptureRestrictions(template, context = null) {
     }
   }
   for (const square of baseline.unrestrictedCaptureSquares) delete restrictions[square.join(",")];
-  cache.set(cacheKey, {source, restrictions});
-  return restrictions;
+  const result = {source, restrictions, pawnPushGuards};
+  cache.set(cacheKey, result);
+  return result;
+}
+
+export function staticCaptureRestrictions(template, context = null) {
+  return blockadeGeometry(template, context).restrictions;
+}
+
+export function pawnPushGuards(template, context = null) {
+  return blockadeGeometry(template, context).pawnPushGuards;
 }
 
 // The witness explains the permanent designation using the original position,

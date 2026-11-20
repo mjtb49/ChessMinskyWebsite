@@ -8,7 +8,7 @@ import {chooseWhiteCapture,authoredGateBishopGroups} from "../dist/white-strateg
 import {chooseWhiteQueenReleaseResponse} from "../dist/white-queen-release-response.js";
 import {localWhiteMainLineMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
-import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances,diagnoseGateBishopEntranceTargets} from "../dist/gate-bishop-entrance.js";
+import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "../dist/gate-bishop-entrance.js";
 import {compileBlackComponentBoundary} from "../dist/black-component-boundary.js";
 import {deviationRegions} from "../dist/black-deviation-regions.js";
 import {finiteMoves,boardMove} from "../dist/finite-review-board.js";
@@ -47,15 +47,9 @@ for(const phaseId of ["release-20","release-20-critical-both-absent"])for(const 
     const black=boardMove(board,path[turn],path[turn+1]);board=black.board;history.push({...black.move,side:"B"});
     assert.equal(checkReleaseInvariants(board,{baseline,actorLocations,history}).ok,true);
     assert.equal(checkBlackPieceEntrances(board,{baseline:entranceActors,history,geometry}).ok,true);
-    // Retain the superseded targeting calculation only to distinguish these
-    // positions from an actual entry. It must not fail the current criterion.
-    const checked=diagnoseGateBishopEntranceTargets(board,{baseline,actorLocations,history,geometry});
-    assert.equal(checked.ok,turn===0);
     if(turn===1){
-      assert.equal(checked.violations.length,1);
-      const threat=checked.violations[0];assert.deepEqual(threat.origin,path[0]);assert.deepEqual(threat.from,path[2]);assert.deepEqual(threat.to,blue);
-      assert.equal(threat.requiresAdjoiningGeometry,false);assert.equal(threat.threatenedMovePlayed,false);
-      assert.equal(finiteMoves(path[2],"bishopsB",board,bounds,true).has(key(blue)),true);
+      assert.equal(finiteMoves(path[2],"bishopsB",board,bounds,true).has(key(blue)),true,
+        "The bishop actually has a move onto the entrance before White recaptures it");
     }
   }
   assert.equal(history.length,4);
@@ -66,5 +60,6 @@ for(const phaseId of ["release-20","release-20-critical-both-absent"])for(const 
   assert.equal(checkReleaseMove(board,guardian,{baseline,actorLocations,history}).ok,true);
   const after=boardMove(board,guardian.from,guardian.to),afterHistory=[...history,{...after.move,side:"W"}];
   assert.equal(checkBlackPieceEntrances(after.board,{baseline:entranceActors,history:afterHistory,geometry}).ok,true);
-  assert.equal(diagnoseGateBishopEntranceTargets(after.board,{baseline,actorLocations,history:afterHistory,geometry}).ok,true);
+  assert.deepEqual(guardian.to,path[2]);
+  assert.equal(after.board.get(key(path[2])),"queensW");
 });

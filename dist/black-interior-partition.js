@@ -95,9 +95,9 @@ export function buildInteriorAreas(template,interior){
     const area=[...areas].sort((a,b)=>distance(a)-distance(b)||a.index-b.index)[0];
     for(const at of pending){owner.set(at,area);area.squares.add(at);}
   }
-  // Stable physical-gate numbering in both clock placements: lower-left 1,
-  // upper-left 2, right-hand chamber 3. Renumber only after the domain/filler
-  // partition is complete, so this correction cannot move a colored square.
+  // The author places the right side of both clock components in Interior 3,
+  // including six squares west of file 18. The upper-left gate keeps
+  // (18,20). Restrict the transfer to the existing colored squares.
   if(wholeQuietChambers){
     for(const area of areas){
       const right=area.gateBishopGroups.some(group=>group.some(at=>key(at)==="30,18"));
@@ -105,6 +105,15 @@ export function buildInteriorAreas(template,interior){
       area.index=right?2:upper?1:0;area.id=`interior-${area.index+1}`;area.label=`Interior ${area.index+1}`;
     }
     areas.sort((a,b)=>a.index-b.index);
+    const rightGate=areas[2],extraSquares=new Set(["15,26","16,26","17,26","16,25","17,25","17,24"]);
+    for(const area of areas.slice(0,2)){
+      for(const at of area.squares){
+        if(interior.has(at)&&at!=="18,20"&&(point(at)[0]>=18||extraSquares.has(at))){
+          area.squares.delete(at);
+          rightGate.squares.add(at);
+        }
+      }
+    }
   }
   const partition=areas.map(({squares,seed,...area})=>({...area,runs:runsOf([...squares].filter(at=>interior.has(at)))}));
   if(template.source==="state_blocks/jz.txt"){

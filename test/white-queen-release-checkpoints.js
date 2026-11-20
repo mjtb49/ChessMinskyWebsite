@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdtemp,readFile,writeFile,readdir,rm,mkdir} from "node:fs/promises";
 import {resolve,relative,join,sep} from "node:path";
-import {releaseAuditPhaseCache,releaseAuditRuntimeFingerprint,collectReleaseAudit,verifyReleaseAuditPublication} from "../tools/compile-white-queen-release-audit.js";
+import {releaseAuditPhaseCache,releaseAuditRuntimeFingerprint,collectReleaseAudit,verifyReleaseAuditPublication,releasePhaseEvidenceHash} from "../tools/compile-white-queen-release-audit.js";
 import {prepareAuditPublication} from "../tools/compact-audit-publication.js";
 
 test("release phase checkpoints require identical policy inputs and intact completed evidence",async()=>{
@@ -33,7 +33,7 @@ test("release runtime fingerprint follows the local audit dependency graph",asyn
 
 test("fresh release verification compares complete proof data and retains its recorded collection runtime",()=>{
   const original={fingerprint:"a".repeat(64),node:"22.1.0"},current={fingerprint:"b".repeat(64),node:"24.2.0"};
-  const report={releaseAuditVersion:8,collectionRuntime:original,summary:{blackMoves:2},templates:[{
+  const report={collectionRuntime:original,summary:{blackMoves:2},templates:[{
     source:"fixture/release.txt",coverage:{blackMoves:2},cases:[1,2].map(id=>({id:String(id),kind:"endpoint",status:"endpoint",witness:[{to:[id,1]}]})),
   }]};
   const publication=prepareAuditPublication(report),fresh={...structuredClone(report),collectionRuntime:current};
@@ -49,15 +49,22 @@ test("fresh release verification compares complete proof data and retains its re
   assert.throws(()=>verifyReleaseAuditPublication(publication,{...fresh,collectionRuntime:{...original,node:current.node}}),/Node version/);
 });
 
-test("mixed release collection identifies each separately collected projection exactly once",()=>{
-  const original={fingerprint:"a".repeat(64),node:"22.1.0"},secondary={fingerprint:"b".repeat(64),node:"24.2.0"};
-  const group={...secondary,source:"fixture/release.txt",projectionIds:["JZ 5"]};
-  const full={releaseAuditVersion:8,templates:[{source:group.source,arrangements:[{id:"JZ 5"},{id:"JZ 6"}],cases:[]}]};
-  const verify=groups=>verifyReleaseAuditPublication(prepareAuditPublication({...full,collectionRuntime:{...original,additionalRuntimes:groups}}),
-    {...full,collectionRuntime:secondary});
-  assert.equal(verify([group]).matches,true);
-  assert.throws(()=>verify([group,group]),/duplicate projection/);
-  assert.throws(()=>verify([{...group,projectionIds:["JZ 7"]}]),/unknown/);
+test("verified phase provenance identifies the earlier runtime, the exact replays and an existing start",()=>{
+  const source="fixture/release.txt",id="release-1",sha256="d".repeat(64);
+  const row={source,arrangements:[{id}],coverage:{arrangementCoverage:[{id,blackMoves:2}]},cases:[{arrangementId:id,witness:[{to:[1,2]}]}]};
+  const sourceRuntime={fingerprint:"a".repeat(64),node:"22.14.0"},runtime={fingerprint:"b".repeat(64),node:"22.14.0"};
+  const reuse={sourceRuntime,rationale:"Independent scoped comparison.",phases:{[source]:[id]},sha256,archivePath:`audit-results/release-equivalence-${sha256}.json`};
+  const compiled={templates:[row],collectionRuntime:runtime},recorded={...compiled,collectionRuntime:{...runtime,verifiedReuse:reuse}};
+  assert.equal(verifyReleaseAuditPublication(prepareAuditPublication(recorded),compiled).matches,true);
+  const measuredRuntime="c".repeat(64),rows={[source]:{[id]:"e".repeat(64)}};
+  const withMeasurements=measurements=>({...recorded,collectionRuntime:{...runtime,verifiedReuse:{...reuse,measurements}}});
+  assert.equal(verifyReleaseAuditPublication(prepareAuditPublication(withMeasurements({[measuredRuntime]:rows})),compiled).matches,true);
+  assert.throws(()=>verifyReleaseAuditPublication(withMeasurements({}),compiled),/Missing original release measurement/);
+  assert.throws(()=>verifyReleaseAuditPublication(withMeasurements({[measuredRuntime]:rows,[sourceRuntime.fingerprint]:rows}),compiled),/duplicate original/);
+  const changed=structuredClone(row);
+  changed.cases[0].witness[0].to=[2,1];
+  assert.notEqual(releasePhaseEvidenceHash(row,id),releasePhaseEvidenceHash(changed,id));
+  assert.throws(()=>verifyReleaseAuditPublication({...recorded,collectionRuntime:{...runtime,verifiedReuse:{...reuse,phases:{[source]:["missing"]}}}},compiled),/Unknown or duplicate/);
 });
 
 test("parallel collection preserves serial report order, counts and every witness",async()=>{

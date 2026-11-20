@@ -46,12 +46,6 @@ export function releaseSafetyObstacle(violation) {
       (violation.setup?"This is a setup violation; no move is added to the witness.":"The arrival fails before White responds; a later capture or return cannot erase it.")+
       (violation.piece==="pawnsB"?" Pawn boundaries apply only to top/bottom; lateral edges are allowed.":"")+" A merely available future edge move is allowed.";
   }
-  if(violation.kind==="black-piece-can-reach-component-boundary"){
-    const owner=violation.owner,bounds=owner?` (x=${owner.minX}…${owner.maxX}, y=${owner.minY}…${owner.maxY})`:"";
-    return `${actor} ${violation.requiresAdjoiningGeometry?"has a possible move":"has a legal move"} to ${position(violation.to)} on or beyond its original component edge${bounds}. `+
-      "This Black move was not played. This historical hypothetical-edge criterion is superseded: the current rule requires an actual Black arrival. "+(owner?.source?`Original component: ${owner.source}. `:"")+
-      (violation.requiresAdjoiningGeometry?"Empty squares outside the supplied components require adjoining geometry before this access can be established.":"");
-  }
   if(violation.kind==="black-component-owner-unknown")return `The original component of ${actor} is unknown; its edge arrivals require additional component information.`;
   if(violation.kind==="black-component-actor-identity-unknown")return `The original Black ${name} from ${position(violation.origin)} cannot be identified; its component-edge arrivals cannot be established.`;
   if(violation.kind==="gate-bishop-can-reach-entrance") {
@@ -59,7 +53,7 @@ export function releaseSafetyObstacle(violation) {
     if(violation.onEntrance)return `${bishop}, occupies blue entrance square ${position(violation.to)}.`;
     const path=(violation.path??[violation.from,violation.to]).map(position).join(" → ");
     return `${bishop}, ${violation.requiresAdjoiningGeometry?"has a possible move":"has a legal move"} to blue entrance square ${position(violation.to)}. `+
-      `Threat path: ${path}. This Black move was not played. This is a historical target diagnostic; the current blue rule permits an available move unless Black actually enters blue.`+
+      `The path is ${path}. The blue rule checks actual arrivals.`+
       (violation.requiresAdjoiningGeometry?" Empty squares on this path lie outside the supplied components; adjoining geometry is required to establish access.":"");
   }
   if(violation.kind==="halt-rook-left-shuffle")return `The original HALT rook may move only between (25,20) and (25,19). `+

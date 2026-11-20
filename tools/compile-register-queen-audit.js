@@ -56,9 +56,15 @@ export async function collectRegisterQueenAudit(templates,options={}, {workers=1
 export async function compileRegisterQueenAuditFile({check=false,source=null,workers=4,output=null,...options}={}){
   if(check&&source)throw new Error("--check applies to the complete published inventory, not a filtered diagnostic");
   const target=output??fileURLToPath(new URL("../dist/data/register-queen-audit.json",import.meta.url));
-  // A plain check reproduces the published per-source budgets, including
-  // deeper non-pipe rows. Explicit diagnostic options remain authoritative.
-  if(check&&!Object.keys(options).length)options={...decodeAuditReport(JSON.parse(await readFile(target,"utf8"))).options};
+  // Full publication and verification use the same per-source budgets.
+  // A filtered probe, fresh output or explicit settings can use its own limits.
+  if((check||(!source&&!output))&&!Object.keys(options).length){
+    const saved=await readFile(target,"utf8").catch(error=>{
+      if(!check&&error.code==="ENOENT")return null;
+      throw error;
+    });
+    if(saved)options={...decodeAuditReport(JSON.parse(saved)).options};
+  }
   const raw=await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"),all=JSON.parse(raw).templates;
   const templates=source?all.filter(template=>template.source.includes(source)):all;
   if(!templates.length)throw new Error("No matching source");

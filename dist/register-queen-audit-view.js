@@ -2,7 +2,7 @@
 // be interpreted as a local-only deviation report or a replay of its probes.
 import {WHITE_CAPTURE_POLICY_VERSION} from "./white-strategy.js";
 export const REGISTER_QUEEN_AUDIT_FORMAT="minsky-register-queen-audit/v1";
-export const isRegisterQueenAudit=report=>report?.format===REGISTER_QUEEN_AUDIT_FORMAT&&report.auditKind==="register-queen-combinations"&&report.version===6;
+export const isRegisterQueenAudit=report=>report?.format===REGISTER_QUEEN_AUDIT_FORMAT&&report.auditKind==="register-queen-combinations"&&report.version===7;
 const currentDefenseNote="This report preserves original exposed classifications and the permanent original-unsafe capture ban. Later defender depletion is not a failure. White considers actual available captures and their immediate/next-blocker safety; a shortened hypothetical later chain does not prohibit the first safe capture. Remaining queen resources are tracked explicitly. ";
 export function registerQueenEvidenceNote(report={}){
   const saved=report.whitePolicyVersion;
@@ -10,7 +10,8 @@ export function registerQueenEvidenceNote(report={}){
     ?`This saved collection does not declare its White capture-policy version. Current policy v${WHITE_CAPTURE_POLICY_VERSION} gives king capture priority and checks static blockade squares for other captures. Its overlays do not refresh saved results. `
     :saved<WHITE_CAPTURE_POLICY_VERSION
       ?`Historical collection under White capture policy v${saved}; current policy is v${WHITE_CAPTURE_POLICY_VERSION}. Saved counts and witnesses retain their recorded policy. Current overlays do not refresh these results. `:"";
-  return provenance+currentDefenseNote;
+  const refresh=report.evidenceRefresh?.refreshDescription;
+  return provenance+currentDefenseNote+(refresh?refresh+" ":"");
 }
 export function registerQueenRelevanceNote(report,template=null){
   if(template?.criterionCertificate)return "";

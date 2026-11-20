@@ -22,13 +22,12 @@
       <select id="deviation-audit">
         <option value="standard">Standard inventory</option>
         <option value="extended">Archived extended pipe crossings</option>
-        <option value="release-retest">White queen release — WHITE entrances and JZ retests</option>
-        <option value="release">White queen release — full inventory</option>
+        <option value="release">White queen release</option>
         <option value="register">Register-queen combinations</option>
       </select>
       <p id="deviation-summary" role="status">Loading review…</p>
       <details id="deviation-jz-followup" hidden>
-        <summary>Stronger JZ searches by variant</summary>
+        <summary>Central JZ confinement by arrangement</summary>
         <p id="deviation-jz-summary" role="status"></p>
         <table id="deviation-jz-table" hidden>
           <thead><tr><th scope="col">Variant</th><th scope="col">Result</th><th scope="col">Black turns</th><th scope="col">Pending</th></tr></thead>
@@ -47,9 +46,15 @@
       </section>
       <p id="deviation-exposed-note" class="deviation-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. The exposed-square overlay uses current geometry.</p>
       <p id="deviation-register-note" class="deviation-note" hidden></p>
-      <p id="deviation-local-model-note" class="deviation-note">Current automated local-piece searches use local Black actors and abstract passes, with register queens absent. The separate register-queen inventory tests actual attacks and pawn moves. Exposed-square colors describe capture safety, not an entrance pass/fail condition. Older queen-inclusive reports remain historical. Register queens remain available in the manual sandbox.</p>
+      <p id="deviation-local-model-note" class="deviation-note">Local searches use original Black pieces and abstract passes. The register-queen report covers outside attacks and the pawns they enable. Register queens are also available in the manual sandbox.</p>
       <ul id="deviation-unresolved" hidden aria-label="Unresolved release stops by cause"></ul>
-      <p id="deviation-local-rules-note" class="deviation-note">Current-policy reviews check original Black immobility and defended gate-bishop captures, with the authored transition-entrance capture exception and HALT king shuttle between (25,19) and (25,18). A king leaving those squares must be captured immediately. The original HALT rook may shuttle between (25,20) and (25,19). A local Black non-pawn actually entering blue fails before White responds, except the original Crossing rook and Bishop Lock bishop. Pawns of all four Pipe-L/Pipe-R variants are blue-exempt, as are BLACK-input pawns on (35,78) and the original pawn (35,80) on (35,79); other pawns entering blue must be captured by White's very next move. Merely targeting blue is allowed. Separately, actual non-pawn moves onto or beyond any original component edge fail before White responds. Pawn arrivals fail only at the original top/bottom edges; lateral edges are allowed. A possible future edge move is allowed, and White may capture the piece before that arrival. Register queens are exempt from both geometric criteria. A bounded pass means no counterexample was found within the recorded search limits. A recorded capture response demonstrates only that individual case. Expected exclusions have no main-line state-queen stop and are outside this release review. Search limits, missing context, unsupported White continuations and WHITE input choices are separate unresolved categories. Exterior deployments and waits are model assumptions, explicitly marked in the witness.</p>
+      <details id="deviation-local-rules-note">
+        <summary>Local rules and result labels</summary>
+        <p>Original Black pieces must stay confined to their own interiors, and originally blockaded Black non-pawns must stay blockaded. The HALT king may shuttle between (25,19) and (25,18); White must take it immediately if it leaves. The original HALT rook may shuttle between (25,20) and (25,19).</p>
+        <p>A non-pawn entering a blue entrance square fails before White replies, except the original Crossing rook and Bishop Lock bishop. White must immediately recapture a pawn entering blue. The pipe-crossing pawns, BLACK-input pawns on (35,78) and the original BLACK-input pawn from (35,80) on (35,79) are exempt. Non-pawns also fail on arrival at or beyond any original component edge. Pawns fail only at the original top and bottom edges.</p>
+        <p>White’s nonterminal captures follow the fixed square restrictions and defender rules. The authored gate-bishop capture exceptions apply at (13,24) in transition entrances and (52,43) in JZ. A legal capture of the Black king ends play immediately.</p>
+        <p>A bounded pass means no counterexample was found within the recorded search limits. Search limits, adjoining context, unsupported White moves and WHITE input choices have separate result labels. Components without a main-line state-queen stop are listed as expected exclusions.</p>
+      </details>
       <p id="deviation-deferred-note" class="deviation-note">Designated gate-guard pawn pushes are deferred until the state queen arrives; they require no immediate White response in this review.</p>
       <details id="deviation-explorer">
         <summary>Browse tested scenarios</summary>
@@ -80,7 +85,7 @@
       <label for="deviation-template-filter">Component</label>
       <select id="deviation-template-filter"><option value="all">All components</option></select>
       <label for="deviation-search">Search records</label>
-      <input id="deviation-search" type="search" placeholder="Component, arrangement, or finding" />
+      <input id="deviation-search" type="search" placeholder="Component, phase, interior, square or finding" />
       <p id="deviation-count" role="status"></p>
       <label for="deviation-case">Representative example</label>
       <select id="deviation-case" size="7" aria-describedby="deviation-count"></select>
@@ -111,7 +116,14 @@
           <ul id="deviation-reason-counts"></ul>
         </details>
         <p id="deviation-phase-result" class="deviation-note" hidden></p>
-        <button id="deviation-phase-endpoint" type="button" hidden>Show a successful release from this phase</button>
+        <details id="deviation-phase-interiors" hidden>
+          <summary>Release phases, Black replies and outcomes by interior</summary>
+          <label for="deviation-release-phase">Phase in this component</label>
+          <select id="deviation-release-phase"></select>
+          <p id="deviation-inspected-phase"></p>
+          <ul id="deviation-phase-interior-counts"></ul>
+        </details>
+        <button id="deviation-phase-endpoint" type="button" hidden>Show a successful endpoint from this phase</button>
         <details id="deviation-pending-replies" hidden>
           <summary>Untested Black replies at this position</summary>
           <p id="deviation-pending-note" class="deviation-note"></p>
@@ -164,6 +176,7 @@
       </div>
       <section class="deviation-witness" aria-label="Recorded witness">
         <p id="deviation-step" role="status" aria-live="polite">Choose a record to inspect its witness.</p>
+        <p id="deviation-release-scope" hidden></p>
         <p id="deviation-liberation" role="status" hidden></p>
         <ol id="deviation-history"></ol>
       </section>

@@ -9,8 +9,7 @@ test("every component has consecutive interior names with unchanged IDs, geometr
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const records=templates.map(template=>({source:template.source,areas:serializeDeviationRegions(deviationRegions(template)).interiorAreas}));
   const geometry=JSON.stringify(records,(key,value)=>key==="label"?undefined:value);
-  // The corrected WHITE-input entrances assign (39,42) to Interior 2.
-  assert.equal(createHash("sha256").update(geometry).digest("hex"),"2b595348e438f5f5ee8f162d76abf6437b70dedab7486784b083a7f7b727f6d8",
+  assert.equal(createHash("sha256").update(geometry).digest("hex"),"6b19cb4990db0744eaa05ea2257b2cf447742ba17ff75d110bc7150f503d2773",
     "Labels must preserve the current 56 partitions and their stable ownership metadata");
   for(const {source,areas}of records){
     const layers=interiorAreaLayers({interiorAreas:areas});
@@ -127,7 +126,9 @@ test("current Exit cuts and both full clock chambers reach the shared overlays a
     const right=layers.find(layer=>layer.areaId==="interior-3");assert.equal(right.color,"#e5c34e77");
     assert.ok(areaLayerSquares(right).some(at=>at.join()==="30,18"),source);
     assert.ok(areaLayerSquares(right).some(at=>at.join()==="24,24"),source);
-    assert.equal(interiorAreaLabelAt(regions,[30,18]),right.label);assert.equal(interiorAreaLabelAt(regions,[24,24]),right.label);
+    for(const at of [[30,18],[24,24],[20,24],[19,23],[18,22],[15,26],[16,26],[17,26],[16,25],[17,25],[17,24]])
+      assert.equal(interiorAreaLabelAt(regions,at),right.label);
+    assert.equal(interiorAreaLabelAt(regions,[18,20]),"Interior 2");
     assert.deepEqual(interiorAreaLayers(JSON.parse(JSON.stringify(serializeDeviationRegions(regions)))),layers);
     assert.deepEqual(componentReviewInteriorLayers({componentSource:source},templates),layers);
   }

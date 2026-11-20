@@ -121,8 +121,12 @@ export class WhiteWorldInvariants {
     const stateQueenOrigin=this.store.manifest.markers?.whiteQueenStart;
     const stateQueen=move.piece==="queensW"&&stateQueenOrigin&&same(originalOrigin(move.from,"queensW",history),stateQueenOrigin);
     const last=history.at(-1);
-    if(candidate&&!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to)){
-      const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
+    if(candidate&&move.captured!=="queensB"){
+      const bishopRecapture=!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to);
+      const pawn=[move.from[0],move.from[1]+1];
+      if(bishopRecapture||!same(move.to,pawn)&&await game.pieceAt(...pawn)==="pawnsB"){
+        const reply=await this.newlyEnabledPawnViolation(game,move,{history,onlyPush:!bishopRecapture});if(reply)return reply;
+      }
     }
     if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history}):null;
     if(stateQueen&&move.captured==="pawnsB"){
@@ -338,15 +342,15 @@ export class WhiteWorldInvariants {
     const violation=await this.changedPositionViolation(probe,[move.from,move.to],[...game.history,move],isCurrent);
     if(!isCurrent())return cancelled();return violation?failed(violation,{rejectedCandidate:move}):{ok:true};
   }
-  async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true}={}) {
+  async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true,onlyPush=false}={}) {
     const after=new SparseGame(this.store);after.restore(game.snapshot());
     after.applySparseMove(move.from,move.to,move.piece,move.captured);
     const afterHistory=[...history,move];
     // A new Black pawn move can arise only from the vacated White origin
     // (quiet push) or the newly White-occupied destination (capture). Test
     // these on the sparse world board, including adjoining components.
-    const candidates=[{from:[move.from[0],move.from[1]+1],to:move.from},
-      ...[-1,1].map(dx=>({from:[move.to[0]+dx,move.to[1]+1],to:move.to}))];
+    const candidates=[{from:[move.from[0],move.from[1]+1],to:move.from}];
+    if(!onlyPush)for(const dx of [-1,1])candidates.push({from:[move.to[0]+dx,move.to[1]+1],to:move.to});
     for(const reply of candidates){
       if(!isCurrent())return null;
       if(await after.pieceAt(...reply.from)!=="pawnsB")continue;
@@ -359,7 +363,7 @@ export class WhiteWorldInvariants {
       const violation=await this.changedPositionViolation(probe,[reply.from,reply.to],[...afterHistory,actual],isCurrent);
       if(!isCurrent())return null;
       if(violation)return {kind:move.captured==="queensB"?"unsafe-register-queen-capture-reply":"unsafe-guardian-capture-reply",
-        ...(move.captured!=="queensB"?{reason:"This guardian recapture enables a Black pawn reply that frees a protected original piece."}:{}),
+        ...(move.captured!=="queensB"?{reason:"This capture enables a Black pawn reply that frees a protected original piece."}:{}),
         from:[...move.from],to:[...move.to],piece:move.piece,blackReply:actual,violations:[violation],diagnosticMovesPlayed:false};
     }
     return null;

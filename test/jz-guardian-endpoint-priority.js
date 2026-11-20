@@ -189,7 +189,7 @@ for(const phaseId of ["release-4","release-4-critical-both-absent"]){
     // choices stop at the next planner call to keep this a conditional test.
     let auditReached=false;
     const matches=(move,expected)=>expected&&move.piece===expected.piece&&key(move.from??[])===key(expected.from)&&key(move.to??[])===key(expected.to);
-    auditWhiteQueenRelease(original,[phase],{isolateInteriors:true,arrangementFilter:phaseId+"@"+original.source+"@0,0/interior-5",
+    auditWhiteQueenRelease(original,[phase],{isolateInteriors:true,arrangementFilter:phaseId,
       maxNodes:512,maxEdges:1024,maxPlies:10,maxPlanNodes:64,planningRetryLevels:[]},{regions,chooseResponse:(board,options)=>{
         if(!options.history.every((move,i)=>matches(move,history[i])))return {ok:false,status:"unsupported",reason:"Different Black reply."};
         const reply=chooseWhiteQueenRelease(board,options);

@@ -4,16 +4,19 @@ import {readFile} from "node:fs/promises";
 import {boardMove,finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
 import {compileAuditWhitePolicy} from "../dist/black-deviation-audit.js";
 import {deviationRegions} from "../dist/black-deviation-regions.js";
-import {authoredGateBishopGroups,chooseWhiteCapture} from "../dist/white-strategy.js";
+import {authoredGateBishopGroups,chooseWhiteCapture,whiteCaptureViolation,WhiteStrategy} from "../dist/white-strategy.js";
+import {PositionStore} from "../dist/position-store.js";
+import {SparseGame} from "../dist/game.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
-import {chooseWhiteQueenRelease,localWhiteMainLineMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
+import {localWhiteMainLineMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
+import {chooseWhiteQueenReleaseResponse} from "../dist/white-queen-release-response.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
 const same=(a,b)=>a?.join()===b?.join();
-// The first eight plies of the retained INC-top release-8 counterexample.
-// The erroneous ninth and tenth plies are replayed explicitly below.
+// Current programmed responses to the INC-top bishop entering (149,20).
 const prefix=[[[136,40],[136,25]],[[144,25],[140,21]],[[136,25],[150,25]],[[140,21],[141,22]],
-  [[150,25],[147,22]],[[141,22],[144,25]],[[147,22],[148,22]],[[144,25],[149,20]]];
+  [[150,25],[147,22]],[[141,22],[144,25]],[[147,22],[150,25]],[[144,25],[149,20]]];
+const pinnedCapture={from:[150,19],to:[149,20],piece:"pawnsW",captured:"bishopsB"};
 
 function fixture(){
   const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),origin=[136,40];
@@ -29,7 +32,7 @@ function fixture(){
   let node={board:initial,history:[],queen:origin,continuation:null};
   for(const [index,[from,to]]of prefix.entries()){
     const side=index%2?"B":"W";
-    const move=side==="W"?chooseWhiteQueenRelease(node.board,{...options(node),guardianCapture:node.history.length?capture(node):null}):
+    const move=side==="W"?chooseWhiteQueenReleaseResponse(node.board,{...options(node),guardianCapture:node.history.length?capture(node):null}).reply:
       {from,to,piece:node.board.get(from.join())};
     assert.deepEqual(move.from,from);assert.deepEqual(move.to,to);
     assert.ok(finiteMoves(from,move.piece,node.board,bounds,true).has(to.join()),"Every retained prefix move is legal.");
@@ -41,9 +44,13 @@ function fixture(){
   return {node,options,capture,bounds};
 }
 
-test("the full INC witness retains the unsafe guardian and the Black reply that frees its original bishop",()=>{
-  const f=fixture(),n=f.node,guardian=f.capture(n);
-  assert.equal(guardian.ok,true);assert.deepEqual(guardian.from,[150,19]);assert.deepEqual(guardian.to,[149,20]);
+test("the INC guardian stays in front of the pawn whose push would release the original bishop",()=>{
+  const f=fixture(),n=f.node,guardian=pinnedCapture;
+  assert.equal(f.capture(n).ok,false);
+  const violation=whiteCaptureViolation(n.board,guardian,f.options(n).policy,f.options(n));
+  assert.equal(violation.kind,"unsafe-guardian-capture-reply");
+  assert.deepEqual([violation.from,violation.blackReply.from,violation.blackReply.to],[[150,19],[150,20],[150,19]]);
+  assert.deepEqual([violation.violations[0].origin,violation.violations[0].to],[[151,21],[150,20]]);
   assert.equal(n.board.has("148,19"),false,"An alternative pawn guardian must not be invented.");
   assert.equal(checkReleaseMove(n.board,guardian,f.options(n)).ok,true,"The immediate invariant alone misses the trap.");
   const after=boardMove(n.board,guardian.from,guardian.to),history=[...n.history,{...after.move,side:"W"}];
@@ -56,14 +63,13 @@ test("the full INC witness retains the unsafe guardian and the Black reply that 
   assert.equal(failures.length,1,"All full-component Black replies are considered, not just the retained witness.");
   assert.deepEqual(failures[0].reply.from,[150,20]);assert.deepEqual(failures[0].reply.to,[150,19]);
   assert.ok(failures[0].violations.some(v=>v.kind==="initially-immobile-black-piece-mobile"&&same(v.origin,[151,21])&&same(v.to,[150,20])));
-  assert.equal(history.length+1,10,"The original ten-ply failure remains detectable.");
 });
 
-test("release declines the latent guardian trap and every immediate Black reply preserves original immobility",()=>{
+test("release declines the latent guardian trap and every immediate Black reply preserves original immobility",async()=>{
   const f=fixture(),n=f.node,guardian=f.capture(n);
-  for(const live of [false,true]){
-    const {baseline,actorLocations,...uncompiled}=f.options(n),options=live?uncompiled:f.options(n);
-    const reply=chooseWhiteQueenRelease(n.board,{...options,guardianCapture:guardian});
+  for(const precompiled of [false,true]){
+    const {baseline,actorLocations,...uncompiled}=f.options(n),options=precompiled?f.options(n):uncompiled;
+    const reply=chooseWhiteQueenReleaseResponse(n.board,{...options,guardianCapture:guardian}).reply;
     assert.equal(reply.ok,true,reply.reason);assert.deepEqual(reply.from,[147,21]);assert.deepEqual(reply.to,[147,22]);
     assert.equal(reply.piece,"pawnsW");assert.equal(reply.captured,null);
     const after=boardMove(n.board,reply.from,reply.to),history=[...n.history,{...after.move,side:"W"}];
@@ -76,16 +82,28 @@ test("release declines the latent guardian trap and every immediate Black reply 
     assert.equal(after.board.get("149,20"),"bishopsB","The invading bishop remains available to the auditor.");
     assert.equal(after.board.get("150,19"),"pawnsW","Its original pawn blocker has not been removed.");
   }
+  const {template,stateQueenOrigin}=f.options(n);
+  const manifest={bounds:f.bounds,chunkSize:512,chunks:{"0,0":{file:"memory"}},maxComponentWidth:template.width,
+    maxComponentHeight:template.height,lines:[],states:[],kings:{white:[],black:[]},markers:{whiteQueenStart:stateQueenOrigin}};
+  const store=new PositionStore(manifest,[template],"",{"0,0":[[0,0,0,0]]}),game=new SparseGame(store);
+  const strategy=new WhiteStrategy(store);game.dynamic.set(stateQueenOrigin.join(),"queensW");
+  for(const [from,to] of prefix){
+    if(game.turn==="W"&&game.history.length){
+      const reply=await strategy.propose(game);
+      assert.deepEqual([reply.from,reply.to],[from,to]);assert.ok((await strategy.play(game,reply)).ok);
+    }else assert.ok((await game.move(from,to)).ok);
+  }
+  const rules=await strategy.worldInvariants(),veto=await rules.captureViolation(game,pinnedCapture,game.history);
+  assert.deepEqual([veto.blackReply.from,veto.blackReply.to,veto.violations[0].origin],[[150,20],[150,19],[151,21]]);
+  const live=await strategy.propose(game);assert.deepEqual([live.piece,live.from,live.to],["pawnsW",[147,21],[147,22]]);
 });
 
-test("an exhausted alternative plan preserves the guardian veto and its hypothetical Black witness",()=>{
+test("a one-move alternative still skips an explicitly offered pinned INC guardian",()=>{
   const f=fixture(),n=f.node;
-  const reply=chooseWhiteQueenRelease(n.board,{...f.options(n),guardianCapture:f.capture(n),limits:{maxNodes:1,maxWhiteMoves:1},
-    continuation:{...n.continuation,sequence:[],cursor:0,endpoint:null}});
-  assert.equal(reply.ok,false);assert.equal(reply.status,"unsafe-guardian-capture");assert.equal(reply.invariantFailure,false);
-  assert.equal(reply.guardianCaptureRejected,true);
-  assert.deepEqual(reply.analysis.guardianRejection.rejectedCandidate.from,[150,19]);
-  assert.deepEqual(reply.analysis.guardianRejection.blackReply.from,[150,20]);
-  assert.ok(reply.analysis.guardianRejection.violations.some(v=>v.kind==="initially-immobile-black-piece-mobile"));
+  const options={...f.options(n),limits:{maxNodes:1,maxWhiteMoves:1},continuation:{...n.continuation,sequence:[],cursor:0,endpoint:null}};
+  const normal=chooseWhiteQueenReleaseResponse(n.board,options).reply;
+  const reply=chooseWhiteQueenReleaseResponse(n.board,{...options,guardianCapture:{ok:true,...pinnedCapture}}).reply;
+  assert.deepEqual(reply,normal);
+  assert.equal(reply.ok,true);assert.deepEqual([reply.piece,reply.from,reply.to,reply.captured],["queensW",[150,25],[154,21],null]);
   assert.equal(n.board.get("150,19"),"pawnsW","The rejected capture remains hypothetical.");
 });

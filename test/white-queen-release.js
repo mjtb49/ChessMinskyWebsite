@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {chooseWhiteQueenRelease,chooseNewlyFreedWhiteQueen,listWhiteReleaseCandidates,localWhiteMainLineMove,localWhiteMainLineChoices,localWhiteExitContext,legalWhiteReleaseMove,whiteReleaseSafety} from "../dist/white-queen-release.js";
 import {boardMove,finiteMoves,finiteBlackReplies} from "../dist/finite-review-board.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups} from "../dist/white-strategy.js";
+import {compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WhiteStrategy} from "../dist/white-strategy.js";
+import {PositionStore} from "../dist/position-store.js";
+import {SparseGame} from "../dist/game.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove,releaseInvariantActorLocations} from "../dist/release-invariants.js";
 import {whiteReleaseInteriorTargets} from "../dist/release-interior-targets.js";
 import {gateGuardObligations} from "../dist/black-deviation-obligations.js";
@@ -40,8 +42,6 @@ test("JZ takes the direct file to the author's blockade pawn and clears it befor
 });
 
 test("a second JZ bishop or pawn obstructing a bishop-capture return still leads to the original wall queen",()=>{
-  const source="state_blocks/jz.txt",template=templates.find(t=>t.source===source);
-  const arrangements=whiteQueenReleaseArrangements(templates).get(source);
   for(const [phase,replies,whiteDestinations] of [
     ["release-3",[[[40,55],[49,46]],[[49,46],[50,45]],[[62,55],[55,48]]],
       [[48,55],[54,49],[50,45],[53,48],[53,49],[55,49],[55,48],[55,43],[56,44],[55,43],[55,42],[54,41]]],
@@ -60,26 +60,97 @@ test("a second JZ bishop or pawn obstructing a bishop-capture return still leads
       [[48,55],[40,55],[48,55],[39,55],[39,54],[37,52],[36,52],[37,52],[36,51],[35,50],[36,51],[35,50],[35,49],[35,48]]],
     ["release-3",[[[39,56],[39,55]],[[63,56],[63,55]],[[39,55],[39,54]],[[63,55],[63,54]]],
       [[48,55],[40,55],[62,55],[40,55],[39,54],[37,52],[36,52],[37,52],[36,51],[35,50],[36,51],[35,50],[35,49],[35,48]]],
-  ]){
-    const arrangement=arrangements.find(a=>a.id===phase),initial=localAuditSetup(template.pieces,arrangement.setup);
-    const policy=compileComponentWhitePolicy(template,initial.board,null,arrangement),history=[];
-    const baseline=compileReleaseInvariants(template,{initialBoard:initial.originalBoard,gateBishopGroups:authoredGateBishopGroups(source)});
-    const actorLocations=releaseInvariantActorLocations(initial.board,{baseline});
-    const checkInteriorTargets=whiteReleaseInteriorTargets({template,baseline,actorLocations},initial.board);
-    let board=initial.board,queen=arrangement.stateQueenOrigin,continuation=null;
-    for(const [i,to] of whiteDestinations.entries()){
-      const reply=programmed(board,{template,policy,history,continuation,baseline,actorLocations,checkInteriorTargets,stateQueen:queen,stateQueenOrigin:arrangement.stateQueenOrigin,
-        mainLineMove:localWhiteMainLineMove(template,queen,board)});
-      assert.deepEqual(reply.to,to,`${phase} White turn ${i+1}: ${reply.reason}`);
-      if(i===whiteDestinations.length-1){assert.equal(reply.piece,"queensW");assert.notDeepEqual(reply.from,queen);}
-      const next=boardMove(board,reply.from,to);board=next.board;history.push({...next.move,side:"W"});
-      if(same(reply.from,queen))queen=to;
-      continuation=reply.release??continuation;
-      if(replies[i]){const black=boardMove(board,...replies[i]);board=black.board;history.push({...black.move,side:"B"});}
-      else history.push({side:"B",pass:true});
-    }
+  ])checkReleaseLine("state_blocks/jz.txt",phase,replies,whiteDestinations);
+});
+
+test("an interposed pawn after a gate-bishop capture and an attacked sidestep keep the original release file",()=>{
+  checkReleaseLine("misc/inc_state_middle.txt","release-1",[
+    [[145,18],[145,17]],[[150,13],[146,17]],[[145,17],[145,16]],
+  ],[[140,17],[143,14],[146,17],[145,16],[142,13],[141,12],[142,13],[141,12],[141,11],[141,10]]);
+  checkReleaseLine("state_blocks/jz.txt","release-2",[[[62,66],[58,70]]],
+    [[53,65],[48,70],[53,65],[53,64],[53,63],[52,62]]);
+  checkReleaseLine("state_caps/inc_state_top.txt","release-10",[
+    [[145,26],[145,25]],[[140,21],[144,25]],[[145,25],[145,24]],
+  ],[[150,25],[147,22],[144,25],[147,22],[147,21],[147,20],[147,19],[147,18],[146,17]]);
+  checkReleaseLine("state_blocks/black_input_gate.txt","release-16",[
+    [[18,49],[18,48]],[[15,46],[17,48]],[[18,48],[18,47]],
+  ],[[27,48],[22,43],[17,48],[22,43],[22,42],[22,41]]);
+});
+
+test("the BLACK input state queen captures a pawn obstructing the traversal to the final gate",()=>{
+  checkReleaseLine("state_blocks/black_input_gate.txt","release-18",[
+    [[22,34],[22,33]],[[23,33],[27,29]],
+  ],[[31,44],[31,33],[22,33],[13,33],[18,28],[16,30],[18,28],[18,27],[18,26],[18,25]]);
+  checkReleaseLine("state_blocks/black_input_gate.txt","release-16",[
+    [[15,46],[17,48]],[[23,33],[27,29]],[[18,18],[18,17]],[[27,29],[23,33]],[[17,17],[15,15]],
+  ],[[27,48],[31,44],[31,33],[13,33],[13,17],[18,17],[23,17],[20,14],[21,14],
+    [20,14],[21,13],[22,12],[21,13],[22,12],[22,11],[22,10]]);
+});
+
+test("after taking the BLACK Input bishop on (27,33), White takes the intervening pawn and clears file 18",async()=>{
+  const source="state_blocks/black_input_gate.txt",origin=[13,63];
+  const replies=[[[17,48],[15,46]],[[15,46],[17,48]],[[23,33],[25,31]],
+    [[25,31],[26,32]],[[26,32],[27,33]],[[22,34],[22,33]]];
+  const destinations=[[13,48],[27,48],[31,44],[31,33],[13,33],[27,33],[22,33],[13,33],
+    [18,28],[16,30],[18,28],[18,27],[18,26],[18,25]];
+  checkReleaseLine(source,"release-14",replies,destinations,{guardians:true});
+
+  const template=templates.find(t=>t.source===source);
+  const manifest={bounds:{minX:0,minY:0,maxX:template.width-1,maxY:template.height-1},chunkSize:512,
+    chunks:{"0,0":{file:"memory"}},maxComponentWidth:template.width,maxComponentHeight:template.height,
+    lines:[],states:[],kings:{white:[],black:[]},markers:{whiteQueenStart:origin}};
+  const store=new PositionStore(manifest,[template],"",{"0,0":[[0,0,0,0]]}),game=new SparseGame(store);
+  const strategy=new WhiteStrategy(store);
+  game.dynamic.set(origin.join(),"queensW");game.dynamic.set("1000,1000","knightsB");
+  assert.ok((await game.move(origin,destinations[0])).ok);
+  let knight=[1000,1000];
+  for(let i=1;i<destinations.length;i++){
+    const to=knight[0]===1000?[1002,1001]:[1000,1000];
+    const black=replies[i-1]??[knight,to];
+    if(!replies[i-1])knight=to;
+    assert.ok((await game.move(...black)).ok);
+    const reply=await strategy.propose(game);
+    assert.deepEqual(reply.to,destinations[i],reply.reason);
+    if(i===5){assert.equal(reply.piece,"queensW");assert.equal(reply.captured,"bishopsB");}
+    if(i===6){assert.deepEqual(reply.from,[27,33]);assert.equal(reply.captured,"pawnsB");}
+    if(i===destinations.length-1){assert.deepEqual(reply.from,[19,24]);assert.equal(reply.endpoint,true);}
+    assert.ok((await strategy.play(game,reply)).ok);
   }
 });
+
+test("a wall pawn that already recaptured a gate bishop lets the next pawn advance into its vacated square",()=>{
+  checkReleaseLine("state_caps/inc_state_top.txt","release-11",[
+    [[140,21],[144,25]],[[144,25],[148,21]],[[145,26],[145,25]],[[145,25],[145,24]],
+  ],[[147,22],[150,25],[148,21],[147,22],[147,20],[147,19],[147,18],[146,17]],{guardians:true});
+});
+
+function checkReleaseLine(source,phase,replies,whiteDestinations,{guardians=false}={}){
+  const template=templates.find(t=>t.source===source);
+  const arrangement=whiteQueenReleaseArrangements(templates).get(source).find(a=>a.id===phase);
+  const initial=localAuditSetup(template.pieces,arrangement.setup);
+  const policy=compileComponentWhitePolicy(template,initial.board,null,arrangement),history=[];
+  const baseline=compileReleaseInvariants(template,{initialBoard:initial.originalBoard,gateBishopGroups:authoredGateBishopGroups(source)});
+  const actorLocations=releaseInvariantActorLocations(initial.board,{baseline});
+  const checkInteriorTargets=whiteReleaseInteriorTargets({template,baseline,actorLocations},initial.board);
+  let board=initial.board,queen=arrangement.stateQueenOrigin,continuation=null;
+  for(const [i,to] of whiteDestinations.entries()){
+    const guardianCapture=guardians?chooseWhiteCapture(board,history.at(-1)??{pass:true},policy,
+      {history,baseline,actorLocations,excludedOrigins:[arrangement.stateQueenOrigin]}):null;
+    const reply=programmed(board,{template,policy,history,continuation,baseline,actorLocations,checkInteriorTargets,stateQueen:queen,stateQueenOrigin:arrangement.stateQueenOrigin,
+      guardianCapture,mainLineMove:localWhiteMainLineMove(template,queen,board)});
+    assert.deepEqual(reply.to,to,`${source} ${phase} White turn ${i+1}: ${reply.reason}`);
+    if(i===whiteDestinations.length-1){assert.equal(reply.piece,"queensW");assert.notDeepEqual(reply.from,queen);}
+    const next=boardMove(board,reply.from,to);board=next.board;history.push({...next.move,side:"W"});
+    if(same(reply.from,queen))queen=to;
+    continuation=reply.release??continuation;
+    if(replies[i]){
+      const [from,destination]=replies[i];
+      const bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
+      assert.ok(finiteMoves(from,board.get(from.join()),board,bounds).has(destination.join()),`Illegal Black move ${from} to ${destination}`);
+      const black=boardMove(board,from,destination);board=black.board;history.push({...black.move,side:"B"});
+    }else history.push({side:"B",pass:true});
+  }
+}
 
 test("JZ captures its advancing target immediately with the original wall rook and frees the queen behind it",()=>{
   const template=templates.find(t=>t.source==="state_blocks/jz.txt");

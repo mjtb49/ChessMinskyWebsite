@@ -37,9 +37,9 @@ test("current report separates probes, setup failures, representatives and one c
   assert.match(markdown,/black-deviations\.md#regions-and-square-labels/);
   assert.match(markdown,/status=failure&case=edge-arrival/);
   assert.match(markdown,/No larger JZ collection is recorded here/);
-  const historical=blackDeviationMarkdown(report,assembled,null,null,{whitePolicyVersion:13});
-  assert.match(historical,/larger JZ confinement searches.*used White policy 13/);
-  assert.doesNotMatch(historical,/current local-only JZ followup/);
+  const mismatched=blackDeviationMarkdown(report,assembled,null,null,{invariants:rules(),whitePolicyVersion:report.whitePolicyVersion-1});
+  assert.match(mismatched,/central JZ confinement results need regeneration under the current White policy and interior partition/);
+  assert.doesNotMatch(mismatched,/tested each of the .* arrangements once/);
 });
 
 test("all-probe accounting checks component totals and the global total",()=>{
@@ -69,16 +69,19 @@ test("current JZ result wording counts pending setups from saved projections and
   assert.doesNotMatch(blackDeviationMarkdown(report),/all in central Interior 5/);
 });
 
-test("a matching larger JZ followup is separate from baseline totals and its unsplit history",()=>{
-  const {report}=fixture(),followup={whitePolicyVersion:report.whitePolicyVersion,invariants:rules(),summary:{completedAttempts:16,closedVariants:1,remainingVariants:15,
-    blackMoves:3484150,abstractBlackPasses:286534,failures:0,remainingInventoryPendingPositions:44488}};
+test("a matching central JZ collection reports each result once alongside the independent ordinary counts",()=>{
+  const {report:raw}=fixture();raw.provenance={runtimeFingerprint:"a".repeat(64)};
+  const report=prepareAuditPublication(raw),followup={whitePolicyVersion:raw.whitePolicyVersion,invariants:rules(),summary:{completedAttempts:16,closedVariants:12,failedVariants:1,remainingVariants:3,
+    blackMoves:4800,abstractBlackPasses:320,failures:1,remainingInventoryPendingPositions:48}};
+  followup.runtimeFingerprint=raw.provenance.runtimeFingerprint;followup.baseline={fullReportSha256:report.publication.originalReportHash};
   const markdown=blackDeviationMarkdown(report,null,null,null,followup);
-  assert.match(markdown,/16 larger central-pocket attempts.*1 closed variant, 15 still inconclusive, 3,484,150 tested Black turns/);
-  assert.match(markdown,/286,534 abstract passes and 0 local failures.*44,488 pending positions/);
-  assert.match(markdown,/not counts added to this ordinary baseline.*Collection fingerprints and actual search limits remain recorded/);
+  assert.match(markdown,/tested each of the 16 arrangements once.*12 closed, 1 failed and 3 remain inconclusive/);
+  assert.match(markdown,/4,800 Black turns, including 320 abstract passes, with 48 pending positions/);
   assert.match(markdown,/Black-turn probes \(piece moves and abstract passes\) \| 1,234/);
+  const staleGraph={...followup,runtimeFingerprint:"c".repeat(64)};
+  assert.match(blackDeviationMarkdown(report,null,null,null,staleGraph),/need regeneration/);
   followup.invariants.interiors.partitionVersion=2;
-  assert.doesNotMatch(blackDeviationMarkdown(report,null,null,null,followup),/current local-only JZ followup/);
+  assert.doesNotMatch(blackDeviationMarkdown(report,null,null,null,followup),/tested each of the 16 arrangements once/);
 });
 
 test("compact report rendering restores shared fields and distinguishes original evidence hashes from sampled rows",()=>{

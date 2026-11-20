@@ -1,15 +1,14 @@
-import {currentBlackComponentCriteriaMetadata,hasLocalAuditAttackerModel} from "../dist/black-component-criteria.js";
+import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../dist/black-component-criteria.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../dist/audit-report-view.js";
+import {decodeAuditReport} from "../dist/audit-report-view.js";
 import {localAuditSetup} from "../dist/interior-analysis.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,authoredGateBishopGroups,WHITE_CAPTURE_POLICY_VERSION} from "../dist/white-strategy.js";
 import {registerQueenBudget} from "../dist/black-deviation-regions.js";
-import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants} from "../dist/release-invariants.js";
-import {checkRecordedReleaseMove} from "../tools/replay-audit-capture.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove} from "../dist/release-invariants.js";
 import {compileBlackComponentConfinement,checkBlackComponentConfinement} from "../dist/black-component-confinement.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
@@ -161,29 +160,20 @@ function assertRecordedInvariant(check,witness,stage,label){
 for(const artifact of ["black-deviation-audit.json","black-deviation-deep-audit.json"])
 test(`every saved deviation witness in ${artifact} replays legally and current standard evidence preserves its strict invariants`,async t=>{
   const report=decodeAuditReport(JSON.parse(await readFile(new URL(`../dist/data/${artifact}`,import.meta.url))));
-  // The archive is historical evidence. Never impose the later capture policy
-  // on it or run a search to replace it. Old standard files remain replayable
-  // while a new collector is running; the explicit marker enables strict replay.
-  const reviewedPolicy=report.whitePolicyVersion>=6&&report.whitePolicyVersion<=14;
-  const strict=artifact==="black-deviation-audit.json"&&reviewedPolicy&&[6,7,8,9,10].includes(report.invariants?.version),baselines=new Map(),localOnly=report.invariants?.version>=8;
-  assert.ok(report.whitePolicyVersion<=WHITE_CAPTURE_POLICY_VERSION,"Future policy evidence needs an explicitly updated replay checker");
-  assert.ok((report.invariants?.version??0)<=10,"Future confinement evidence needs an explicitly updated replay checker");
-  if(localOnly)assert.ok(hasLocalAuditAttackerModel(report.attackerModel),"Current local evidence declares the absence of register queens");
-  if(strict){assert.ok([6,7,8,9,10].includes(report.invariants?.version),"Strict evidence must include a reviewed confinement marker");
+  // Recheck the current publication after every actual ply. The retained
+  // pipe archive has its own physical-legality replay under its saved rules.
+  const strict=artifact==="black-deviation-audit.json",baselines=new Map();
+  if(strict){
+    assert.equal(report.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);
+    assert.ok(hasLocalAuditAttackerModel(report.attackerModel));
+    assert.ok(hasCurrentBlackComponentCriteria(report.invariants));
     for(const field of ["originalBlackImmobility","defendedGateBishopCaptureForbidden","checkedAfterEveryPly"])assert.equal(report.invariants[field],true);
-    const current=currentBlackComponentCriteriaMetadata();
-    if(report.invariants.version===6)assert.deepEqual(report.invariants.interiors,{partitionVersion:1,
-      criterion:"any-legal-target-in-another-original-interior-forbidden",ownership:"original-actor",registerQueens:"exempt"});
-    const historicalPartition=report.invariants.version===7&&report.invariants.interiors?.partitionVersion===1;
-    if(historicalPartition)assert.deepEqual(report.invariants.interiors,{...current.interiors,partitionVersion:1},
-      "Historical v7 partition-1 evidence keeps its recorded geometry and turn-aware targets");
-    assert.ok(hasRecordedBlackComponentCriteria(report.invariants),
-      "Strict confinement metadata must declare the identity/source exemptions and pawn top/bottom rule");}
+  }
   let replayed=0,strictPlies=0,strictFailures=0,rejectedCandidates=0;
   for(const component of report.templates)for(const witness of component.cases) {
     const context=witness.contextId?component.contexts?.find(context=>context.id===witness.contextId):null;
     if(witness.contextId)assert.ok(context,`${component.source}: missing joined boundary context ${witness.contextId}`);
-    const original=localOnly?localAuditSetup(context?.pieces??component.pieces).originalBoard:new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece])),base=new Map(original);
+    const original=strict?localAuditSetup(context?.pieces??component.pieces).originalBoard:new Map((context?.pieces??component.pieces).map(([x,y,piece])=>[`${x},${y}`,piece])),base=new Map(original);
     for(const [key,piece] of witness.setup??[])if(piece===null)base.delete(key);else base.set(key,piece);
     for(const [x,y,piece] of witness.attackers??[])base.set(`${x},${y}`,piece);
     const residentQueens=[...base.values()].filter(piece=>piece==="queensB").length;
@@ -195,7 +185,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     const strictBoard=strict?new Map(base):null,strictHistory=[];let invariantOptions=null,confinementBaseline=null,foundInvariantFailure=false;
     const fullCheck=({afterWhite=false,setup=false}={})=>{
       const original=checkReleaseInvariants(strictBoard,{...invariantOptions,history:strictHistory,allowPendingKingCapture:!afterWhite});
-      const confined=checkBlackComponentConfinement(strictBoard,{baseline:confinementBaseline,history:strictHistory,allowPendingPawnCapture:!afterWhite,blackToMove:report.invariants.version===6||afterWhite});
+      const confined=checkBlackComponentConfinement(strictBoard,{baseline:confinementBaseline,history:strictHistory,allowPendingPawnCapture:!afterWhite,blackToMove:afterWhite});
       const violations=[...original.violations,...confined.violations.filter(v=>!setup||!v.requiresAdjoiningGeometry)];
       return {ok:violations.length===0,violations};
     };
@@ -244,7 +234,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       }
       assert.equal(await game.pieceAt(...move.from),move.piece,label);
       assert.equal(await game.pieceAt(...move.to),move.captured??null,label);
-      if(strict&&move.side==="W")assert.equal(checkRecordedReleaseMove(strictBoard,move,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt},report.whitePolicyVersion).ok,true,
+      if(strict&&move.side==="W")assert.equal(checkReleaseMove(strictBoard,move,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt}).ok,true,
         `${label}: an unsafe White candidate must be recorded as rejected, never included among played plies`);
       const stateQueenMoved=stateQueenAt?.join()===move.from.join();
       const result=await game.move(move.from,move.to);
@@ -273,7 +263,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
       assert.ok(proposed);assert.equal(proposed.piece?.endsWith("W"),true);assert.equal(witness.witness.at(-1)?.side,"B");
       assert.equal(await game.pieceAt(...proposed.from),proposed.piece,label);assert.equal(await game.pieceAt(...proposed.to),proposed.captured??null,label);
       assert.equal(await game.validatePattern(proposed.piece,proposed.from,proposed.to,proposed.captured??null),true,label);
-      const before=new Map(strictBoard),rejected=checkRecordedReleaseMove(strictBoard,proposed,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt},report.whitePolicyVersion);
+      const before=new Map(strictBoard),rejected=checkReleaseMove(strictBoard,proposed,{...invariantOptions,history:strictHistory,stateQueen:stateQueenAt});
       const stage=rejected.violations.some(v=>v.kind==="defended-gate-bishop-capture")?"white-capture-invariants":"white-response-invariants";
       assertRecordedInvariant(rejected,witness,stage,label);assert.deepEqual(strictBoard,before,"Checking a rejected move must leave the replay position unchanged");
       foundInvariantFailure=true;strictFailures++;rejectedCandidates++;
@@ -292,7 +282,7 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
     replayed++;
   }
   assert.ok(replayed>0,"The report must contain actual inspectable witness sequences");
-  t.diagnostic(strict?`Strict replay under recorded criteria v${report.invariants.version} (${localOnly?"current local attacker model":"historical queen-inclusive model"}): ${strictPlies} actual plies, ${strictFailures} matched invariant/confinement stops, ${rejectedCandidates} unplayed rejected candidates; White waits also settle mandatory captures.`:
+  t.diagnostic(strict?`Strict local replay checked ${strictPlies} actual plies, ${strictFailures} invariant or confinement stops and ${rejectedCandidates} rejected candidates.`:
     `Historical legality replay only; artifact capture policy ${report.whitePolicyVersion} predates current policy ${WHITE_CAPTURE_POLICY_VERSION}.`);
   if(artifact.includes("deep")){
     assert.equal(report.templates.length,4);
@@ -308,21 +298,30 @@ test(`every saved deviation witness in ${artifact} replays legally and current s
 test("the larger JZ publication accounts for each ordinary central arrangement exactly once",async()=>{
   const load=async name=>decodeAuditReport(JSON.parse(await readFile(new URL("../dist/data/"+name+".json",import.meta.url))));
   const [base,followup]=await Promise.all([load("black-deviation-audit"),load("black-deviation-local-followup")]);
-  assert.equal(followup.whitePolicyVersion,13,"The archived deeper roots used policy 13");
-  assert.equal(followup.baseline.fullReportSha256,"d931bd8d5d29aeda0c3c4ec74b70b2c22fa3588660f8746b18740ddb4efc3426");
   assert.equal(base.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);
+  assert.equal(followup.whitePolicyVersion,base.whitePolicyVersion);
+  assert.equal(followup.baseline.fullReportSha256,base.publication.originalReportHash);
+  assert.equal(followup.runtimeFingerprint,base.provenance.runtimeFingerprint);
   const central=base.templates.find(row=>row.source==="state_blocks/jz.txt").coverage.arrangementCoverage
     .filter(row=>row.interiorAreaId==="state_blocks/jz.txt@0,0/interior-5");
   const ids=rows=>rows.map(row=>row.id).sort();
   assert.equal(central.length,16);
   assert.deepEqual(ids(followup.inventory),ids(central));
   assert.deepEqual(ids(followup.attempts),ids(central));
+  const collectionRuntime=followup.collectionRuntimeFingerprint??followup.runtimeFingerprint;
+  if(collectionRuntime!==followup.runtimeFingerprint){
+    const review=followup.runtimeValidation;
+    assert.equal(review.verifiedRuntimeFingerprint,followup.runtimeFingerprint);
+    assert.equal(review.collectionRuntimeFingerprint,collectionRuntime);
+    assert.deepEqual([...review.reusedArrangements].sort(),ids(central));
+    assert.equal(review.previousBaselineSha256,base.evidenceRefresh.previousReportHash);
+  }
   let closed=0,failures=0,blackTurns=0,pending=0;
   for(const attempt of followup.attempts){
     const c=attempt.row.coverage,inventory=followup.inventory.find(row=>row.id===attempt.id);
     assert.equal(inventory.testedBlackTurns,c.blackMoves);
     assert.equal(inventory.pendingPositions,c.frontierRemaining);
-    assert.match(attempt.collectionRuntimeFingerprint,/^[0-9a-f]{64}$/);
+    assert.equal(attempt.collectionRuntimeFingerprint,collectionRuntime);
     assert.deepEqual(inventory.actualLimits,attempt.requestedOptions);
     if(c.searchComplete&&!c.failures){
       assert.equal(c.frontierRemaining+c.frontierDropped,0);

@@ -67,6 +67,11 @@ manuscript's strategy.
 | HALT, Figure 26 | Take m17 and threaten mate from n16. The viewer implements the authored approach followed by a physical king capture. The optional selfmate on m19 belongs to the manuscript's separate selfmate construction. |
 | Fifty-move gate, Figure 27, p. 59 | **2** forks r23 and x27. Black's upper and right bishops determine which target can be taken. The ordinary fifty-move main line includes the outside pawn advance before **2** so the move counter resets. The START setup supplies the initial bishop positions. |
 
+The author's square assignments put the upper fork's right arm in Interior 3
+in both fifty-move-rule components. The diagram defines the fork. The review
+uses the [authored interior boundary](black-deviations.md#regions-and-square-labels)
+to determine where the right bishop can move during the release.
+
 INC, WHITE, the ordinary gates embedded in JZDEC and BLACK, and the tempo-losing
 turns reuse the gate geometry. A final turn may threaten a critical crossing
 in another component. The horizontal connector, diagonal pipe, ordinary
@@ -99,9 +104,18 @@ Figure 22 identifies the critical pawn on ah43. The author's continuation in
 both WHITE-input entrances begins after the state queen captures it on
 `(38,41)`. Play Q`(36,41)`, Qx`(27,32)`, Q`(36,41)`, P`(27,32)`,
 R`(27,31)`, Q`(27,30)`. The rook's move frees the queen on `(27,29)`.
-Take a permitted local gate bishop first and check the next move on the
-actual board. The [named routes](white-guardian-exceptions.md#named-release-routes)
-give the corridor's interfering bishop line and its effect on confinement.
+Take a permitted local gate bishop first. If the state queen captures it from
+`(36,41)`, she can go straight from its square to the pawn on `(27,32)` when
+the capture is safe. Otherwise she returns through `(36,41)`. The two hands
+use the same rule. [Figure 22 interruptions](white-guardian-exceptions.md#named-release-routes)
+
+Figure 17 omits the ordinary one-way gates at the bottom of the BLACK input
+block. The appendix shows the complete block. When a bishop capture leaves
+the state queen partway across either of the last two horizontal gates, a
+Black pawn can step into her return path. The responder takes the pawn and
+returns to the same gate stop before clearing its queen wall. The exact
+interruption on rank 33 and its tested release are described in
+[Black replies during queen release](black-deviations.md#black-replies-during-white-queen-release).
 
 ## Current rules and evidence
 
@@ -117,24 +131,30 @@ arrivals (top/bottom only for pawns). The distinct-interior condition assigns
 each original local Black actor a fixed area, checks actual cross-area arrivals
 after every ply, and rejects every legal cross-area target whenever Black moves
 next, including Black-to-move setups, before move filtering. Register
-queens are absent from ordinary automated projected analyses. Exposed-square
+queens are absent from the local-piece and queen-release audits. For queen
+release, the author directs that once the state queen first takes a Black pawn,
+Black can pass or play an original actor from that pawn's original interior.
+This applies even when the endangered wall lies elsewhere. For example,
+Q`(68,55)`×`(65,52)` in JZ selects Interior 5. The audit checks the whole
+board for violations throughout the line. [Release scope](black-deviations.md#black-replies-during-white-queen-release)
+
+Exposed-square
 classification uses south-edge access only for top state caps; see
 [exposed squares](exposed-squares.md).
 
-Since White policy 10, any legal physical capture of a Black king has
+Any legal physical capture of a Black king has
 absolute priority and ends the game immediately. This includes stationary
 actors and the tracked state queen after a local release endpoint; ordinary
 guardian eligibility and immobility/blocker safety cannot veto the win.
 Audits retain failures already observed after Black's preceding actual ply.
-This author rule does not retroactively refresh evidence collected under an
-earlier capture policy.
 
 For other occupants, the fixed capture map marks original blockade squares and
-the diagonal recapture squares of Black pawns that can open them. Policy 12
+the diagonal recapture squares of Black pawns that can open them. The rule
 follows a vacancy through successive pawn pushes to the original blockade.
 INC State Top and BLACK Input illustrate this rule. The author exempts HALT
-from this extension. The state queen must also
-leave a pawn defended by an original mobile gate bishop alone. See the
+from this extension. The state queen must also leave a pawn defended by an
+original mobile gate bishop alone, except on the author's JZ capture square
+`(52,43)`. See the
 [template coordinates and rules](white-guardian-roles.md#capture-restriction-diagnostics).
 
 Five safe successive same-target defenders in the original geometry designate a green **defended**

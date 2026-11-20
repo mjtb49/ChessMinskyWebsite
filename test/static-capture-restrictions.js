@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readdir, readFile} from "node:fs/promises";
 import {finiteMoves} from "../dist/finite-review-board.js";
 import {horizontalDeviationContexts} from "../dist/black-deviation-audit.js";
-import {staticCaptureRestrictions, staticCaptureRestrictionReason} from "../dist/static-capture-restrictions.js";
+import {staticCaptureRestrictions, staticCaptureRestrictionReason, pawnPushGuards} from "../dist/static-capture-restrictions.js";
 
 const {templates} = JSON.parse(await readFile(new URL("../dist/data/templates.json", import.meta.url)));
 const find = source => templates.find(t => t.source === source);
@@ -102,6 +102,26 @@ test("every marked source square has an original blockade witness on the physica
     const pieces = Object.entries(startingPosition).map(([id, p]) => [...id.split(",").map(Number), p]);
     const board = new Map(Object.entries(startingPosition));
     const marks = staticCaptureRestrictions({source, pieces});
+    // Remove each possible blocker beside each trapped original. The ordinary
+    // chess move generator independently identifies every vacancy that frees it.
+    const expectedGuards = [];
+    for (const [x, y, piece] of pieces) {
+      if (!piece.endsWith("B") || piece === "pawnsB") continue;
+      if (source === "state_caps/halt_state_top.txt" && piece === "rooksB" && x === 25 && y === 20) continue;
+      const bounds = {minX: x - 3, maxX: x + 3, minY: y - 3, maxY: y + 3};
+      if (finiteMoves([x, y], piece, board, bounds).size) continue;
+      for (let file = x - 2; file <= x + 2; file++) for (let rank = y - 2; rank <= y + 2; rank++) {
+        if (file === x && rank === y) continue;
+        const at = [file, rank].join(), blocker = board.get(at);
+        if (!blocker?.endsWith("B")) continue;
+        board.delete(at);
+        if (finiteMoves([x, y], piece, board, bounds).has(at)) expectedGuards.push([file, rank - 1, x, y, piece].join());
+        board.set(at, blocker);
+      }
+    }
+    const indexedGuards = Object.entries(pawnPushGuards({source, pieces}))
+      .flatMap(([origin, actors]) => actors.map(actor => [origin, ...actor].join()));
+    assert.deepEqual(indexedGuards.sort(), expectedGuards.sort(), source);
     const entries = Object.entries(marks);
     if (entries.length) markedComponents++;
     if (find(source)) assert.deepEqual(marks, staticCaptureRestrictions(find(source)), source);

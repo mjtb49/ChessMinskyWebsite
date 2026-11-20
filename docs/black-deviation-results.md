@@ -2,9 +2,13 @@
 
 Recorded local-piece standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
-Recorded metadata: criteria version 10, White policy 14, interior partition version 3.
+Recorded metadata: criteria version 10, White policy 15, interior partition version 3.
 
-The [larger JZ confinement searches](black-deviation-local-followup.md) used White policy 13. Their counts belong to that earlier collection.
+The larger [central JZ confinement searches](black-deviation-local-followup.md) tested each of the 16 arrangements once under the same White policy and interior partition. 16 closed, 0 failed and 0 remain inconclusive. They checked 7,412,686 Black turns, including 654,618 abstract passes, with 0 pending positions in the inconclusive arrangements. The ordinary-budget counts below cover their own searches.
+
+Both WHITE-input transition entrances reproduced all 5,041 Black turns per hand at the published limits. The other 50 components retain their original measurements, verified request and result hashes, and per-component collection runtimes.
+
+Earlier source refreshes and separately checked runtime equivalences are retained in the JSON's chronological `priorRefreshes` history; their original collection and report hashes have not been replaced.
 
 This compact publication preserves exact recorded totals and a selection of replayable representative examples. Original report and source hashes identify the unsampled full evidence retained in local archives, not the shortened published rows. Publication metadata records the selected examples separately. Omitted examples and candidate previews remain archived; compaction runs no new probes.
 
@@ -32,7 +36,7 @@ The declared checks cover original immobility and identities, authored capture/H
 
 Component statuses: bounded-no-counterexample: 38; context-required: 13; inconclusive: 1. Single-piece exclusions are not tested components. Invalid setups have no played move and do not enter the probe outcome table. Retained records are a storage sample, not the total tests.
 
-At the ordinary limits the JZ baseline recorded 16 unresolved projected configurations from 16 original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. Cross-band interleavings remain outside this search.
+At the ordinary limits the JZ baseline recorded 16 unresolved projected configurations from 16 original setups, all in central Interior 5 (x=37..65), which contains both dual-gate bishops. The new left and right bands are Interiors 7 (x<=36) and 8 (x>=66); neither has a pending frontier in this baseline. The larger followup closed every central arrangement. Cross-band interleavings remain outside this search.
 
 Each interior projection prevents Black actors assigned to other interiors from initiating moves; White may still capture or alter those pieces on the full board. Register queens and their deployments are absent; original trapped construction queens and unassigned local actors keep their obligations. The results do not certify arbitrary interleavings of White wall changes between interiors.
 

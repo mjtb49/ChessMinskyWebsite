@@ -53,7 +53,8 @@ test("both clock placements reserve the whole middle bishop chamber and its capt
     assert.ok(coordinates({runs:middle.gateQuietRuns}).includes("24,24"));
     assert.equal(interiorAreaAt(regions,[24,24]),"interior-3","The right bishop\'s previously omitted chamber is part of Interior 3");
     for(const target of [[22,24],[21,25],[20,26],[22,22]])assert.equal(interiorAreaAt(regions,target),middle.id);
-    assert.notEqual(interiorAreaAt(regions,[20,22]),middle.id,"The adjacent upper gate retains its separate domain");
+    assert.equal(interiorAreaAt(regions,[20,22]),middle.id,"The authored file-18 boundary includes this square");
+    assert.equal(interiorAreaAt(regions,[17,23]),"interior-2","The upper gate still owns the square immediately below (17,24)");
     assert.deepEqual(serializeDeviationRegions(regions).interiorAreas.find(area=>area.id===middle.id).gateQuietRuns,middle.gateQuietRuns);
 
     let board=boardOf(template);const baseline=compileBlackComponentConfinement(template,{board,regions});

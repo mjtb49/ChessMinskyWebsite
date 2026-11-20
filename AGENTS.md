@@ -29,6 +29,13 @@ Use the overview's commands for checks relevant to the change. Keep the overview
 and affected documents current, including remaining limitations. Distinguish
 passing implementation tests and bounded search results from a complete proof.
 
+Keep only the latest supported rules, tests, commands and results in the active
+repository and review GUIs. When a change supersedes a policy, replace its
+documentation, publication and policy-specific assertions together. Keep
+regressions that exercise a requirement that still applies. Preserve full
+evidence in ignored local storage before replacing a publication. Honor any
+archive explicitly designated for retention below.
+
 ### Playback and sandbox interfaces
 
 Use one position-scoped programmed action for the main viewer's yellow preview,
@@ -54,7 +61,13 @@ through N while preserving stable ownership IDs, colors and saved evidence.
 The local-interior Black-deviation and queen-release searches exclude register queens,
 their deployments, attacks and occupancy. Preserve originally trapped Black
 construction pieces. Keep abstract Black passes and all local-actor confinement
-checks. Register queens remain playable in the Black sandbox and machine viewer.
+checks. For queen release, search each authored setup once. Until the tracked
+state queen first physically captures a Black pawn, admit every local Black
+actor. That pawn's original interior fixes the reply scope for the rest of the
+line. Admit passes and actors originally owned by that interior, even if the
+state queen started or a wall queen is released elsewhere. Record the capture
+and interior with the line. Keep the full board for White and check confinement
+for all original actors. Register queens remain playable in the Black sandbox and machine viewer.
 In queen-release tests an original non-state White queen gaining a legal move
 after being blockaded settles a branch, as does its actual move. Record the
 possible destination separately from played plies. Apply actual-ply safety and
@@ -71,9 +84,17 @@ advancing once the piece behind it can use the vacancy.
 After the state queen takes `(38,41)` in either WHITE-input transition entrance,
 play Q(36,41), Q×(27,32), Q(36,41), P(27,32), R(27,31), Q(27,30).
 Take an available permitted gate bishop first. Recheck the wall after any
-interruption. The rook already liberates the queen on (27,29).
+interruption. If the state queen takes a bishop from `(36,41)` before taking
+the wall pawn, go directly from the detour to `Q×(27,32)` when safe. Return
+via `(36,41)` if the direct capture is blocked or unsafe. The first visit to
+`(36,41)` is required. The rook already liberates the queen on `(27,29)`.
 Square `(39,42)` belongs to Interior 2 of both WHITE-input transition
 entrances. Their horizontal blue corridor begins on `(40,42)`.
+In both fifty-move-rule components, Interior 3 owns the interior squares
+at `x ≥ 18` except for `(18,20)`, which belongs to Interior 2. Interior 3
+also owns `(15,26)`, `(16,26)`, `(17,26)`, `(16,25)`, `(17,25)` and `(17,24)`.
+Apply the partition to original actors, capture scope, confinement targets
+and review overlays.
 In JZ, (52,43) permits any legal White capture, including a defended bishop.
 After the JZ state queen captures the critical pawn on `(54,49)`, use
 `(55,49) → (58,46) → (55,43) → (56,44)`. Take the direct file from
@@ -104,6 +125,11 @@ safe actual capturer. Use the original designated defender squares in order
 with their current White occupants, including replacements; skip absent,
 illegal or unsafe candidates, then try other safe capturers. This does not
 transfer ordinary guardian identities or geometric exemptions to replacements.
+
+For every nonterminal capture, keep a White capturer in place if vacating its
+square lets a Black pawn push there and free a surviving, originally blockaded
+Black non-pawn. Try the next eligible capturer on the same target. Apply the
+component's existing HALT immobility exemptions.
 
 Keep the three original-position categories distinct: defended means five safe successive
 same-target defenders; vulnerable means fewer geometric defenders with a safe
@@ -224,9 +250,9 @@ do not add a later deletion that leaves its large blobs in the pushed history.
 
 Tracked reports must contain exact aggregate and per-component/pocket counts,
 limits, runtime provenance, unresolved inventories, and small representative
-replay examples across components, pockets and outcome types. Keep failure
-witnesses and distinguish historical policies, bounded searches, sampled
-examples and incomplete refreshes. The GUIs must work from this compact data
+replay examples across components, pockets and outcome types. Keep current
+failure witnesses and identify search bounds, sampled examples and any
+incomplete coverage. The GUIs must work from this compact data
 in a fresh upstream checkout, without the ignored local files.
 
 Never remove construction templates, capture approvals, deviation policies,

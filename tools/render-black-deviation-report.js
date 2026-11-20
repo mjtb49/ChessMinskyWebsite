@@ -125,7 +125,9 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
   const pendingJz=(rows.find(row=>row.source==="state_blocks/jz.txt")?.coverage.arrangementCoverage??[])
     .filter(item=>(item.frontierRemaining??0)>0||(item.frontierDropped??0)>0);
   const pendingJzOriginals=new Set(pendingJz.map(item=>item.originalArrangementId??item.id)).size;
-  const currentFollowup=followup&&hasCurrentBlackComponentCriteria(followup.invariants)&&followup.whitePolicyVersion===report.whitePolicyVersion;
+  const currentFollowup=followup&&hasCurrentBlackComponentCriteria(followup.invariants)&&followup.whitePolicyVersion===report.whitePolicyVersion&&
+    followup.runtimeFingerprint&&followup.runtimeFingerprint===report.provenance?.runtimeFingerprint&&
+    followup.baseline?.fullReportSha256&&followup.baseline.fullReportSha256===report.publication?.originalReportHash;
   const metric=(label,value)=>`| ${label} | ${value} |`;
   const lines=[
     "# Black deviation review results","",
@@ -134,8 +136,8 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     `Recorded metadata: criteria version ${number(report.invariants.version)}, White policy ${number(report.whitePolicyVersion)}, interior partition version ${number(report.invariants.interiors?.partitionVersion)}.`,"",
     ...(report.whitePolicyVersion<WHITE_CAPTURE_POLICY_VERSION?[`White capture policy ${WHITE_CAPTURE_POLICY_VERSION} gives king capture first priority and forbids other captures on static blockade squares. Outside HALT these include recaptures that can free a trapped piece through successive pawn pushes. The counts below were collected under policy ${report.whitePolicyVersion}. See [validation](validation.md) for current implementation checks.`,""]:[]),
     ...(historical?["This saved collection predates the automated model without register queens. Its original counts and witnesses remain historical; it has not been rerun. Manual register queens remain available in the sandbox.",""]:[]),
-    currentFollowup?`The [current local-only JZ followup](black-deviation-local-followup.md) records ${number(followup.summary.completedAttempts)} larger central-pocket attempts under the same policy and partition: ${number(followup.summary.closedVariants)} closed variant${followup.summary.closedVariants===1?"":"s"}, ${number(followup.summary.remainingVariants)} still inconclusive, ${number(followup.summary.blackMoves)} tested Black turns, ${number(followup.summary.abstractBlackPasses)} abstract passes and ${number(followup.summary.failures)} local failures. It retains ${number(followup.summary.remainingInventoryPendingPositions)} pending positions. These are separate strongest completed attempts, not counts added to this ordinary baseline. Collection fingerprints and actual search limits remain recorded.`:
-      followup?`The [larger JZ confinement searches](black-deviation-local-followup.md) used White policy ${followup.whitePolicyVersion}. Their counts belong to that earlier collection.`:"No larger JZ collection is recorded here.","",
+    currentFollowup?`The larger [central JZ confinement searches](black-deviation-local-followup.md) tested each of the ${number(followup.summary.completedAttempts)} arrangements once under the same White policy and interior partition. ${number(followup.summary.closedVariants)} closed, ${number(followup.summary.failedVariants)} failed and ${number(followup.summary.remainingVariants)} remain inconclusive. They checked ${number(followup.summary.blackMoves)} Black turns, including ${number(followup.summary.abstractBlackPasses)} abstract passes, with ${number(followup.summary.remainingInventoryPendingPositions)} pending positions in the inconclusive arrangements. The ordinary-budget counts below cover their own searches.`:
+      followup?"The central JZ confinement results need regeneration under the current White policy and interior partition.":"No larger JZ collection is recorded here.","",
     ...evidenceRefreshMarkdown(report),
     ...(report.publication?.metadataUpdate?[report.publication.metadataUpdate.description,
       `Prior full evidence SHA-256: \`${report.publication.metadataUpdate.previousReportSha256}\`. The local searches were not rerun for this metadata update.`,""]:[]),

@@ -190,6 +190,11 @@ on file 29 has advanced, the bishop on `(28,8)` can enter `(29,9)` and
 free the queen on `(27,7)`. The actual exit or sidestep of the state queen
 must keep the Black pieces confined.
 
+After Q×s12 and Q×u12 in the ordinary entrances, take the next pawn on
+`(27,10)` and sidestep to `(26,10)`. The bishop can attack `(24,9)` from
+`(20,13)`. On file 27, P`(27,9)`–`(27,10)` and B`(26,8)`–`(27,9)`
+liberate the queen on `(26,7)`. Both hands play through to Q`(26,8)`.
+
 At **4** in either WHITE-input entrance, take the unguarded pawn on ah43
 `(38,41)`. The author specifies the same continuation in both directions.
 
@@ -208,6 +213,13 @@ taken by the pawn on `(12,23)`, freeing the queen on `(11,22)`. A bishop
 capture on `(147,43)` in the joined exit receives its guardian recapture.
 After an interruption, the wall pawn and rook each advance once their
 destination is clear.
+
+If the queen takes a bishop from `(36,41)` before taking the wall pawn, check
+whether she can capture `(27,32)` from the bishop's square. Against a pass,
+Q`(36,41)`×B`(37,42)` is followed by Q`(37,42)`×P`(27,32)`. White then
+returns to `(36,41)` to clear the file for the pawn and rook. A blocked or
+unsafe direct capture requires White to return through the bridge. A bishop
+capture before the first bridge visit leaves that visit due.
 
 If the gate bishop answers the ah43 capture with `(31,32) → (38,39)`,
 answers White's bridge move by returning to `(39,40)`, and occupies

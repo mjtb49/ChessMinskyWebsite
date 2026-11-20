@@ -138,9 +138,10 @@ its identity or which White piece could capture it.
 A guardian can take either of two original mobile gate bishops that already
 guard each other. Their mutual protection excludes the state queen. Only one
 partner's defense can be waived. Other Black defenders, including a third
-gate bishop, still prevent that capture except on the
-authored transition-entrance target `(13,24)`. The tracked state queen also leaves a
-Black pawn alone when a local mobile gate bishop would recapture her.
+gate bishop, still prevent that capture except on the authored
+transition-entrance target `(13,24)` and JZ `(52,43)`. Outside the JZ
+exception the tracked state queen also leaves a Black pawn alone when a local
+mobile gate bishop would recapture her.
 Other guardians can still take that pawn if eligible. Original unsafe
 exposure, guardian identity and capturer-origin safety continue to apply.
 See the [square derivation and worked example](white-guardian-roles.md#capture-restriction-diagnostics).
@@ -294,7 +295,7 @@ The search rim and camera viewport do not redefine that rectangle.
 
 | Display | Meaning |
 | --- | --- |
-| Distinct colored fills: **Interiors** | Disjoint areas covering the declared component chambers, including the clock's separate right bishop chamber; used for setup enumeration and original local-actor confinement. Area labels and swatches are shown in the review tools. |
+| Distinct colored fills: **Interiors** | Disjoint areas used to enumerate setups, assign original actors and check confinement. The review tools show the same square ownership and area labels as the audits. |
 | Green outline: **Defended exposed** | White-controlled, externally accessible square with five safe ordered successive defenders. |
 | Red outline: **Vulnerable exposed** | Fewer than five geometric defenders are available, and all can participate in a safe successive same-target capture sequence. Capture an arriving Black queen immediately. |
 | Purple outline: **Unsafe exposed** | Original Black immobility checks shorten the available geometric sequence, with no full safe five-defender alternative. White must never capture a Black queen here; an original unsafe designation survives later changes. |
@@ -343,16 +344,23 @@ an interior. The default partition reserves complete diagonal bishop domains
 and their immediate interior targets after one original White capture before
 allocating remaining squares. The authored cuts and all default assignments
 are checked dynamically under the same confinement criterion.
-For both fifty-move clock placements, the lower-left gate is Interior 1,
-the upper-left gate is Interior 2, and the right bishop's `(30,18)` / `(24,12)`
-chamber is Interior 3. Its complete quiet domain and adjacent empty cells in
-finite orthogonally connected chambers are included in the colored interior.
-Fixed pieces and blue corridors bound those cells; an edge-connected flood
-cannot add exterior space. The 44 chamber cells are serialized separately as
-`blackChamberRuns`. This additional Black chamber is not asserted reachable
-by the state queen, and normal and START retain the same chamber ownership.
-The resulting areas are disjoint and cover the declared interior exactly;
-this geometric covering is separate from the dynamic confinement checks.
+Both fifty-move-rule components use the same ownership boundary. The lower-left
+gate belongs to Interior 1 and the upper-left gate to Interior 2. Interior 3
+contains the right bishop's chamber around `(30,18)` and `(24,12)`. It owns
+every interior square at `x ≥ 18` except `(18,20)`, which belongs to Interior 2.
+It also owns `(15,26)`, `(16,26)`, `(17,26)`, `(16,25)`, `(17,25)` and `(17,24)`.
+The right bishop on `(22,26)` can reach `(20,24)`, `(19,23)` and `(18,22)`
+within Interior 3. The upper-left bishop on `(12,26)` can reach `(18,20)`
+within Interior 2 when the state queen moves off `(17,21)`.
+The 44 cells derived from the right bishop's enclosed chamber are stored in
+`blackChamberRuns`. The full Interior 3 also includes its share of the gate
+squares reachable by the state queen. Fixed walls and blue corridors bound
+the region; the colored areas together cover the declared interior exactly.
+
+| Fifty-move-rule layout | Interior 1 squares | Interior 2 squares | Interior 3 squares |
+| --- | ---: | ---: | ---: |
+| Regular | 88 | 86 | 133 |
+| START | 88 | 86 | 131 |
 
 Every original non-register Black actor receives an immutable area owner.
 Authored gate-bishop identities use their original gate even after a setup
@@ -367,19 +375,67 @@ area as their original square. Arbitrary unrecorded pawn relocations are not
 validated prior move histories. The explicit original-origin mapping for
 authored bishop and HALT setup relocations is retained separately.
 
-With `isolateInteriors` enabled, each arrangement is expanded into one analysis
+In the ordinary confinement audit, each arrangement is expanded into one analysis
 per area. Local actors from that area and unassigned non-register actors
 remain movable; other areas retain their supplied placement. The full board
 remains present for legality, White responses and safety checks. In particular,
 the strong crossing check below examines all original actors, including actors
 excluded from that projection's reply list. Each result records its area and
-original arrangement so independent counters are not confused with joint play.
+original arrangement.
 
-These are **separate projected variants**, not a proof that all interleavings
-between interiors can be discarded. Guardian captures can open walls or release
-additional Black pawns. Successful area projections alone do not establish that
-those White changes remain compatible under arbitrary joint play. Joint audit
-mode remains available to check the stronger condition on combined histories.
+### Black replies during White queen release
+
+The release audit searches each authored setup once. Every local Black actor
+can move before the tracked White state queen first captures a Black pawn.
+That capture commits the branch to the pawn's original interior. On every
+subsequent turn Black can pass or move a piece originally owned by that
+interior. A later capture, a change of occupant, White's departure from the
+pocket or a queen gaining a move in another pocket leaves the commitment in
+force. In JZ, after Q`(68,55)`×`(65,52)`, Black plays from **Interior 5**.
+The queen's approach from the right-hand band gives Black no extra actors.
+
+In BLACK Input, the state queen can take a bishop on `(27,33)` before
+capturing any pawn. Black can still use every local actor to answer. After
+the pawn from `(22,34)` advances to `(22,33)`, White takes it from
+`(27,33)`. That capture selects Interior 2. In this position Black then
+has only passes. White returns to `(13,33)`, takes `(18,28)`, steps to
+`(16,30)` and pushes three successive pawns on file 18. The last push
+gives the original queen on `(19,24)` a legal move to `(18,25)`.
+
+The full board remains in play for White, including blockers and defenders in
+other pockets. Confinement checks still examine every original local Black
+actor. This models the author's local-response assumption. A run with joint
+interiors permits moves from multiple interiors throughout the same line.
+
+An authored main-line exit before the first pawn capture transfers play to
+another component. No critical interior has been selected. A successor
+template alone does not specify the physical crossing. For example, the
+BLACK Input Middle queen goes from `(96,17)` to BLACK Input Bottom's
+`(96,50)` in both the small BLACK-input machine and Collatz. The moves span
+534 and 3,649 squares respectively.
+
+Ten representative exit positions were replayed with their adjoining
+geometry. In six WHITE repeat positions across both hands, the queen moved
+from `(39,42)` across the two supplied connectors to `(145,42)`. The exit
+bishop defended, White crossed to `(154,42)`, and Black restored the bishop.
+In four BLACK Input Top positions, the queen went from `(110,17)` to
+`(23,105)` in the adjoining BLACK Input block and crossed the defended
+gate. Neither line captured a Black pawn or gave an original wall queen a
+move. These ten replays establish the next traversal for those positions.
+A normal transfer cannot count as a queen-release endpoint. Beyond the
+supplied board, the audit retains a context stop.
+
+The ten clock exits all reach Figure 27's square **5** `(4,14)` before any
+critical capture. Four starts in each clock layout end with Q`(18,14)` to
+`(4,14)` and B`(14,10)` to `(10,14)`. The fifth starts in that exit
+position. Figure 27 sends the queen down the pipe into the attached state.
+After the first defending reply, replays on five shipped machines matched
+the White-to-move setups INC Top release-6, JZDEC Top release-1, BLACK Input
+Top release-1 or HALT Top release-1. On Simple INC, one Black deviation then
+lets the state queen take `(141,35)` in INC Interior 5 and free the queen on
+`(142,31)` to move to `(141,32)`. The four-state machine's HALT exit instead
+led to a Black-king capture. Each continuation depends on the attached state
+and Black's replies. The clock template alone specifies neither.
 
 An external vertical pipe produces a semi-infinite blue ray. Its inward endpoint
 is normally the first White piece, including that square; a pipe with no White
@@ -473,19 +529,19 @@ crossings. If White instead waits and a cross-area move remains available when
 Black moves next, the condition fails before the move is selected.
 
 Current local criteria use interior partition 3, including JZ's left, central
-and right bands. White policy 14 gives every legal physical Black-king
+and right bands. White policy 15 gives every legal physical Black-king
 capture absolute terminal priority, without guardian or immobility-safety
 vetoes. For nonterminal responses it keeps original exposed classifications
 fixed, treats remaining defenders as information, checks each actual capture's
 safety, and tries current White occupants of the original designated defender
-squares. If two original mobile gate bishops guard each other, an eligible
+squares. A White capturer must stay in front of a Black pawn when its departure
+would let that pawn push and free another originally blockaded Black piece. White
+tries another eligible capturer. If two original mobile gate bishops guard each other, an eligible
 guardian may recapture on an unrestricted square when every independent
 defender permits it. The state queen still respects their mutual defense.
 JZ (52,43) permits a legal White capture even under a gate bishop's defense.
 The release audit plays an available recapture of a pawn-taking bishop
-before counting a queen liberation on the same line. The policy-9,
-policy-12 and policy-13 collections retain their own counts, witnesses and
-runtime identifiers.
+before counting a queen liberation on the same line.
 Both BLACK-input pawn targets retain their mandatory capture rules. The separate
 register model applies relevant-attack filtering, radius 15 and a 26-half-move
 horizon to the same White capture policy. The pipe archive keeps its recorded
@@ -535,7 +591,7 @@ programmed recaptures to inspect positions.
 | Standard inventory | All eligible arrangements or area projections; initial local Black moves, followed by bounded local replies including abstract Black passes. Register queens are absent. White uses guardian captures and the authored HALT continuation; an absent immediate reply is an explicit abstract wait. This does not certify queen liberation. |
 | Exposed-square classification | Outside access, physical White control, safe ordered defenders and unsafe-capture bans used by the live policy and inspector. |
 | Register-queen combinations | Up to three outside queens and all activated original immobile pawns, with actual occupancy, physical reserve accounting and both sides' explicit waits. Expand relevant component-contact attacks, checking immediate queen entry, original non-pawn liberation and pawn bottom arrival after every actual ply. Accept contact and radius-15 exclusions only after those checks, retaining affected capturer origins and blockers. A checked branch is safe at 26 half-moves under the author's rule. Pawns and passes remain eligible regardless of distance. Original mobile local actors stay frozen. |
-| Queen-release inventory | Authored state-queen phases and conditional variants, including area projections. Programmed White play faces every scoped Black reply and abstract pass at expanded states until a non-state White queen is liberated or moves, or White captures the Black king. Each phase assumes a preceding noninterfering Black tempo. |
+| White queen release | One search per authored setup, including conditional variants. After the tracked state queen first takes a Black pawn, its original interior determines Black's replies. A pass is available at every Black turn. The branch succeeds on queen liberation, an actual non-state queen move or capture of the Black king. Each setup assumes a preceding noninterfering Black tempo. |
 | Interior setup inventory | Every empty geometric interior square paired with the supplied Black arrangement, also each enabled legal single earlier gate-guard push. Counts initial attacks, original invariants and confinement; does not expand every continuation. |
 | Sandbox page probes | Bounded release tests for the explicitly selected configurations, with recorded Quick/Standard limits. |
 | Assembled pawn checks | Initially legal isolated unrecaptured pawn moves at representative placements in bundled small machines, with actual neighboring geometry. No extra queens or arbitrary later arrangements. |
@@ -593,9 +649,15 @@ and applies the usual White response policy. These checks are scoped to each
 arrangement independently.
 
 Exact transpositions preserve occupancy, original identities, pawn ownership
-and the remaining release obligation. In both WHITE-input entrances they also
-preserve whether the tracked state queen captured the pawn on `(38,41)`.
-That capture enables the Figure 22 continuation from any approach.
+and the remaining release obligation. They retain whether the state queen
+interrupted the route to capture a bishop and which White pawns already
+captured from their prescribed wall squares. The transition entrances also
+record the individual blocker moves played there. JZ records each guard-pawn
+push from `(39,56)` and `(63,56)`, even if the pawn is later captured.
+Both WHITE-input entrances track the queen that captured the pawn on
+`(38,41)` and whether she subsequently left `(36,41)` to capture a bishop.
+That distinction matters even when the board looks identical. Only the queen
+that already made the bridge detour can proceed directly to `(27,32)`.
 Register resources are not present in
 the ordinary local-interior model; the separate outside-attack model tracks its
 three physical register resources explicitly. Concrete regression witnesses retain their
@@ -620,9 +682,9 @@ Short finishing searches still enumerate Black replies and consume the same
 edge budget. Forced pawn scheduling retains every real push and White response.
 Validated setups permit reusing unchanged original actors; touched actors still
 follow complete history. These accelerations remove repeated work, not rules or
-legal branches. The current audit applies the same fixed White routes and
-capture rules as physical play. Earlier reports record planning retries at
-256, 1,024 and 4,096 nodes. Black's branching search still has explicit limits.
+legal branches. The release audit applies the same fixed White routes and
+capture rules as physical play. Only an explicitly supplied diagnostic planner
+uses the planning-retry budgets. Black's branching search has explicit limits.
 
 Default standard limits per arrangement are 1,024 continuation states, 20,000
 continuation edges, 256 plies and a 25,000-position frontier. The initial candidate
@@ -640,8 +702,9 @@ zero pending after retirement does not mean `searchComplete`.
 The standard audit still tests all initial candidates in a valid arrangement or projection
 before retiring continuations.
 
-Independent components can run with `--workers 1` through `--workers 16`;
-budgets and deterministic report ordering remain the same. Release
+Both collectors accept `--workers 1` through `--workers 16`. The release
+collector distributes individual starts across those workers and combines
+the results in the authored order. Release
 `--phase-checkpoints` reuse completed phase calculations only with identical
 runtime, geometry and options, including their unresolved outcomes. They do not
 resume an arbitrary frontier with new limits. Collectors reject publication if
@@ -740,13 +803,15 @@ npm run audit:assembled
 npm run audit:boundaries
 ```
 
-The full release publication records policy 13. A full `audit:release:check`
-compares every result with that historical inventory. To reproduce a current
-WHITE-input entrance or JZ retest independently, use its component source and
-exact pocket ID. The following command checks the right-hand repeat gate.
+The reviewer has one **White queen release** inventory. A full
+`audit:release:check` recomputes the unsampled evidence at its recorded
+limits. To recompute one setup at its published bounds and check its counters
+and published replays, specify the component and phase. When the full local
+archive is present, this also verifies its SHA-256 and compares every retained
+line for that start, including the examples omitted from the website.
 
 ```powershell
-node tools/publish-release-retest.js --check-projection transitions/transition_entrance_r_with_white_input.txt "release-8@transitions/transition_entrance_r_with_white_input.txt@0,0/interior-2"
+node tools/compile-white-queen-release-audit.js --check-start transitions/transition_entrance_r_with_white_input.txt release-8
 ```
 
 The independent outside-queen inventory uses `npm run audit:register`; its
@@ -760,8 +825,10 @@ phases is sufficient. Unfiltered refresh/check commands retain saved options
 unless overridden. Source-filtered diagnostics do not replace the full report.
 Invoke Node directly when supplying flags in PowerShell; an `npm.ps1` wrapper
 can consume arguments before they reach the collector.
-Both production collectors enable interior isolation and Black passes by
-default. `--joint-interiors` retains all local actors in one search, and
+Production defaults use fixed area projections for confinement and the
+[first captured pawn](#black-replies-during-white-queen-release) for release.
+Both include abstract Black passes. `--joint-interiors` keeps all local actors
+eligible throughout a search, and
 `--no-black-pass` excludes passes for a controlled comparison. Low-level
 `auditBlackDeviation` and `auditWhiteQueenRelease` callers opt into isolation
 and passes with `isolateInteriors:true` and `allowBlackPass:true`. Each saved

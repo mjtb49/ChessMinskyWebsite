@@ -8,6 +8,7 @@ import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {chooseWhiteCapture,compileWhiteCapturePolicy,WhiteStrategy} from "../dist/white-strategy.js";
 import {chooseWhiteQueenRelease,whiteReleaseSafety} from "../dist/white-queen-release.js";
+import {checkBlackInteriorPartition} from "../dist/black-interior-partition.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
 const bySource=new Map(templates.map(t=>[t.source,t]));
@@ -61,7 +62,7 @@ async function missedDefense(source,queen,target,{approach,defense,blackReply,la
     assert.equal(actual.piece,move.piece);assert.equal(actual.captured,move.captured);
     const played=await strategy.play(game,actual);assert.ok(played.ok,played.message);
     if(completeSequence){
-      if(i === expectedReplies.length - 1) return;
+      if(i === expectedReplies.length - 1) return session;
       continue;
     }
     if(!followRelease||blocked.some(([x,y,p])=>session.board.get([x,y].join())===p
@@ -72,6 +73,15 @@ async function missedDefense(source,queen,target,{approach,defense,blackReply,la
 
 for(const side of ["l","r"]){
   const source=`transitions/transition_entrance_${side}_with_white_input.txt`;
+  test(`Figure 22's ordinary ${side} entrance opens file 27 with the bishop on (20,13)`,async()=>{
+    const route=[
+      [[22,11],[23,10]], [[23,10],[25,10]], [[25,10],[27,10]], [[27,10],[26,10]],
+      [[27,9],[27,10]], [[26,8],[27,9]], [[26,7],[26,8]],
+    ];
+    await missedDefense(`transitions/transition_entrance_${side}.txt`,[22,11],[23,10],{
+      laterReplies:{2:[[22,15],[20,13]]},expectedReplies:route,followRelease:true,completeSequence:true,
+    });
+  });
   test(`Figure 22's ${side} WHITE corridor takes s12 and either entrance route threatens h27`,async()=>{
     await missedDefense(source,[22,11],[23,10]);
     for(const queen of [[22,25],[22,35]])
@@ -104,6 +114,38 @@ for(const side of ["l","r"]){
     await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
       laterReplies:{1:[[31,32],[38,39]],2:[[38,39],[39,40]],3:[[39,40],[38,41]]},
       expectedReplies:route,followRelease:true,completeSequence:true});
+  });
+
+  test(`the ${side} WHITE repeat queen takes the wall pawn directly after the bishop detour from the bridge`,async()=>{
+    const route=[[[39,42],[38,41]],[[38,41],[36,41]],[[36,41],[37,42]],[[37,42],[27,32]],
+      [[27,32],[36,41]],[[27,31],[27,32]],[[27,30],[27,31]],[[27,29],[27,30]]];
+    await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
+      laterReplies:{1:[[31,32],[39,40]],2:[[39,40],[37,42]]},
+      expectedReplies:route,followRelease:true,completeSequence:true});
+  });
+
+  test(`the ${side} WHITE repeat queen still visits the bridge before a detour and uses it when a direct capture is unsafe`,async()=>{
+    const route=[[[39,42],[38,41]],[[38,41],[36,41]],[[36,41],[37,42]]];
+    const session=await missedDefense(source,[39,42],[38,41],{approach:[39,25],defense:[[39,40],[31,32]],
+      laterReplies:{1:[[31,32],[39,40]],2:[[39,40],[37,42]]},expectedReplies:route,followRelease:true,completeSequence:true});
+    const {board:entries,options}=session.queenReleaseRequest(null,null,{pass:true});
+    const board=new Map(entries);
+    const capture=chooseWhiteQueenRelease(board,{...options,fixedRoutes:true});
+    assert.deepEqual(capture.to,[27,32]);
+    const history=options.history.filter(move=>move.piece!=="queensW"||move.to.join()!=="36,41")
+      .map(move=>move.piece==="queensW"&&move.to.join()==="37,42"?{...move,from:[38,41]}:move);
+    const beforeBridge=chooseWhiteQueenRelease(board,{...options,history,fixedRoutes:true});
+    assert.deepEqual(beforeBridge.to,[36,41]);
+    const guarded=new Map(board);
+    guarded.set("25,33","knightsB");
+    assert(legalSandboxMove(guarded,[37,42],[27,32]));
+    assert(legalSandboxMove(boardMove(guarded,[37,42],[27,32]).board,[25,33],[27,32]));
+    const defended=chooseWhiteQueenRelease(guarded,{...options,fixedRoutes:true});
+    assert.deepEqual(defended.to,[36,41]);
+    // The queen can travel to the pawn, but taking it now exposes a cross-interior target.
+    const blocked=chooseWhiteQueenRelease(board,{...options,fixedRoutes:true,checkInteriorTargets:position=>
+      position.get("27,32")==="queensW"?[{kind:"black-piece-can-reach-other-interior"}]:[]});
+    assert.deepEqual(blocked.to,[36,41]);
   });
 
   test(`Figure 22's ${side} repeat gate releases the wall queen when Black continues from ah43 to internal square 4`,async()=>{
@@ -191,6 +233,51 @@ test("both arms of the Figure 27 fork physically release an original queen after
     {...common,blackReply:[[8,22],[12,26]]});
   await missedDefense("transitions/fifty_move_rule_gate.txt",[22,26],[17,21],
     {...common,blackReply:[[24,12],[30,18]]});
+});
+
+test("Figure 27's right bishop on (22,26) permits the immediate file-27 queen liberation",async()=>{
+  const source="transitions/fifty_move_rule_gate.txt";
+  const session=await missedDefense(source,[22,26],[23,25],{
+    approach:[4,26],defense:[[12,26],[8,22]],blackReply:[[8,22],[12,26]],
+    laterReplies:{1:[[24,12],[28,16]],2:[[28,16],[24,12]],3:[[24,12],[30,18]],4:[[30,18],[22,26]]},
+    expectedReplies:[[[22,26],[23,25]],[[23,25],[27,29]],[[27,29],[24,26]],[[27,28],[27,29]],[[27,27],[27,28]]],
+    followRelease:true,completeSequence:true,
+  });
+  const {board,regions}=session;
+  assert.equal(board.get("28,26"),"queensW");
+  assert.ok(finiteMoves([28,26],"queensW",board,regions.bounds).has("27,27"));
+  assert.deepEqual(session.checkPosition(board,session.history,{allowPendingPawnCapture:false}).violations,[]);
+  // Continue manually after the endpoint. If White ignores B×(15,27), an
+  // actual crossing on (14,26) must still be detected before White replies.
+  let manual=board;
+  const history=[...session.history];
+  for(const [from,to] of [[[22,26],[19,23]],[[28,26],[27,27]],[[19,23],[15,27]],
+    [[27,27],[28,26]],[[15,27],[14,26]]]){
+    const piece=manual.get(from.join());
+    assert.ok(finiteMoves(from,piece,manual,regions.bounds).has(to.join()));
+    const next=boardMove(manual,from,to);manual=next.board;
+    history.push({...next.move,side:piece.at(-1)});
+  }
+  const {violations}=checkBlackInteriorPartition(manual,{baseline:session.interiorBaseline,
+    boundary:session.boundaryBaseline,history,blackToMove:false});
+  assert.ok(violations.some(v=>v.kind==="black-piece-crossed-interior"&&v.to.join()==="14,26"
+    &&v.fromArea.endsWith("/interior-3")&&v.toArea.endsWith("/interior-2")));
+});
+
+test("Figure 27's upper bishop can reach (18,20) while White opens the file-17 wall",async()=>{
+  const source="transitions/fifty_move_rule_gate.txt";
+  const session=await missedDefense(source,[22,26],[17,21],{
+    approach:[4,26],defense:[[12,26],[8,22]],blackReply:[[24,12],[30,18]],
+    laterReplies:{1:[[8,22],[12,26]],2:[[12,26],[18,20]]},
+    expectedReplies:[[[22,26],[17,21]],[[17,21],[19,23]],[[17,20],[17,21]],[[17,19],[17,20]],[[17,18],[17,19]]],
+    followRelease:true,completeSequence:true,
+  });
+  assert.equal(session.board.get("18,20"),"bishopsB");
+  assert.equal(session.board.get("16,17"),"queensW");
+  assert.ok(finiteMoves([16,17],"queensW",session.board,session.bounds).has("17,18"));
+  assert.deepEqual(session.checkPosition(session.board,session.history,{allowPendingPawnCapture:false}).violations,[]);
+  const moved=session.pass().turn.white;
+  assert.deepEqual([moved.from,moved.to],[[16,17],[17,18]]);
 });
 
 test("all seven Figure 24 rook incursions have the manuscript's physical recapture",()=>{

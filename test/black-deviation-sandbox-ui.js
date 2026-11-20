@@ -454,6 +454,18 @@ test("configuration witnesses retain abstract Black passes and White waits in th
   assert.deepEqual(f.ui.session.board,before);
 });
 
+test("the sandbox explains a relocated critical pawn’s original interior for the tested configuration",async t=>{
+  const pawn={origin:[2,4],square:[2,3],areaId:source+"@0,0/interior-2",ply:2};
+  const f=fixture({loadConfigurationPage:async()=>({page:{offset:0,total:1,configurations:[{id:"selected",label:"Queen setup"}]},
+    results:[{status:"inconclusive",cases:[{status:"inconclusive",reason:"Search limit reached.",criticalPawn:pawn,
+      witness:[{side:"B",piece:"pawnsB",from:[2,4],to:[2,3]},{side:"W",piece:"queensW",from:[1,2],to:[2,3],captured:"pawnsB"}]}]}]})});
+  t.after(()=>f.ui.destroy());await f.ui.ready;const board=new Map(f.ui.session.board);
+  await f.element("sandbox-config-audit").onclick();
+  const texts=f.element("sandbox-config-results").children[0].children.map(node=>node.textContent);
+  assert.ok(texts.some(text=>text.includes("captured the critical pawn on (2,3). The pawn began on (2,4).")&&text.includes("originally in Interior 2")));
+  assert.deepEqual(f.ui.session.board,board);assert.equal(f.element("sandbox-pass").disabled,false);
+});
+
 test("configuration pages explain provided setup counts without turning them into tested continuation results",async t=>{
   const configuration={id:"interior",label:"Queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
   const f=fixture({loadConfigurationPage:async request=>{calls.push(request);return {

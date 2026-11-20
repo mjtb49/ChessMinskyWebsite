@@ -5,16 +5,19 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A November 19 cold visit to the default Small INC machine took **122,755 bytes (0.123 MB)
+A cold visit to the default Small INC machine takes **122,755 bytes (0.123 MB)
 with HTTP gzip**, or **488,569 bytes (0.489 MB)** on an uncompressed static
 host. This includes drawing the board and preparing the yellow first-move
-preview. Clicking **Move** played that move and displayed Black’s reply with
-zero additional requests.
+preview. These are response-body bytes across the 31 requests. HTTP headers
+and connection overhead depend on the host. Clicking **Move** played the
+move and displayed Black’s reply with zero additional requests.
 
-Chrome 157.0.8103.79 made 31 requests at 1280 × 800 with the cache disabled.
+On November 20, 2026, Chrome 157.0.8103.79 made 31 requests at 1280 × 800
+with the cache disabled. The run also opened the strategy overlay and loaded
+a second preset without reporting a browser error.
 The White response rules and route catalogue load on demand when play reaches
-a deviation. The catalogue of 298 physical routes takes 6,406 gzip bytes
-(75,750 uncompressed) when requested. It contributes zero bytes to the
+a deviation. The catalogue of 298 physical routes takes 6,431 gzip bytes
+(75,822 uncompressed) when requested. It contributes zero bytes to the
 default machine's first move.
 
 | Cold load at 1280 × 800 | HTTP requests | Uncompressed bytes | Gzip bytes |
@@ -112,22 +115,29 @@ current turn. The worker reuses the original component geometry and receives
 current blockers on every request. A failed worker settles its pending requests.
 A release worker that stops responding is terminated after 12 seconds.
 
-The following Node wall times compare commit `fd76826` with the final
-`0ed11986` release runtime on the same machine after the JZ searches finished.
-Each revision ran in a fresh process. Subsequent times
-are medians of eight decisions. For the INC gate they represent eight different
-positions after the opening response. Both runs played the same nine White
-moves. HTTP transfer, browser rendering and worker startup are outside this
-measurement. CPU load and first-use initialization affect the timing.
+The November 20 run used Node 22.14.0 with White policy 15 on the final
+BLACK Input responder while release-audit work was starting on the same machine.
+Each position had one first-use measurement and eight subsequent decisions.
+The assembled INC line played nine White moves. The other two fixtures
+queried the same board nine times. The timer runs inside Node around each
+call to select a White response.
 
-| Position | First response before / after | Subsequent before / after |
+| Position | First response | Median subsequent response |
 | --- | ---: | ---: |
-| Regular transition entrance, queen at (22,11) | 177 / 29 ms | 10.4 / 2.3 ms |
-| Isolated file with no programmed response | 52 / 7 ms | 1.20 / 0.036 ms |
-| Assembled INC gate after a remote Black move | 186 / 121 ms | 33.9 / 8.6 ms |
+| Regular transition entrance, queen at (22,11) | 80 ms | 6.54 ms |
+| Isolated file with no programmed response | 15 ms | 0.12 ms |
+| Assembled INC gate after a remote Black move | 294 ms | 19.9 ms |
 
 Run `node tools/benchmark-white-response.js` from the checkout. To compare
 another revision, pass the path to that checkout as the final argument.
+
+In Chrome 157, the main viewer's worker played eight White moves in each
+joined WHITE-input entrance. With the long audits finished, the first
+response took 1,000 ms on the left. The right-hand run in the same tab
+started in 136 ms. Those first decisions include worker and geometry setup.
+The fourteen subsequent responses took 5–13 ms. The direct capture from
+`(37,42)` onto `(27,32)` took 8 ms on the left and 13 ms on the right.
+All sixteen decisions matched the sandbox. [Entrance validation](validation.md#queen-release-scope-and-checks)
 
 ## Validation and limits
 

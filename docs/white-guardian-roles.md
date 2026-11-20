@@ -17,6 +17,14 @@ preceding actual ply; a later king capture does not erase that evidence.
 
 For every other capture, first rule out a [static blockade square](#capture-restriction-diagnostics).
 Then apply the rules for the participating pieces and the actual position.
+A White piece directly below a Black pawn must keep blocking its push if
+that push would free a surviving, originally blockaded Black non-pawn.
+Choose the next eligible capturer. In central JZ, after the White rook on
+`(49,42)` recaptures a bishop, Black can push a different pawn to
+`(53,42)`. White takes it with the rook on `(53,41)`, keeping the Black
+pawn on `(49,43)` in front of the bishop on `(48,44)`. This condition
+depends on the capturer's occupied square. The orange overlay continues
+to mark fixed capture destinations.
 In live play the release responder can play the first move of an original
 White queen other than the tracked state queen. The queen-release audit also
 recognizes the preceding ply if it gives a blockaded queen a legal destination.
@@ -260,7 +268,7 @@ After the immediate captures above, the general release chooser uses this order.
 | 2 | Move an original non-state queen onto an empty square vacated by an original non-queen White guardian. This is the endpoint. |
 | 3 | Play the supplied ordinary non-queen guardian capture during an active release, if it passes the release checks and no immediate local Black reply can free an originally immobile Black non-pawn. |
 | 4 | If the active suffix has more than two White moves remaining and the configured White-move budget allows at least two, try a checked two-move shortcut: move an original pawn, rook, bishop or knight into a square vacated earlier in the current line, then move the queen it releases. Kings and stationary actors are excluded. |
-| 5 | Resume the next saved move if the piece, destination, capture and defense of the cleared squares fit the current board. Following a bishop capture, the state queen can rejoin the next waypoint directly when safe. |
+| 5 | Resume the next saved move if the piece, destination, capture and defense of the cleared squares fit the current board. Following a bishop capture, the state queen can rejoin the next waypoint directly when safe. If a wall pawn already left its square to make a capture, skip its prescribed push when the next wall piece can enter the vacancy and the remaining moves safely free the original queen. |
 | 6 | If Black captured the state queen, check the actual vacancy for a liberated original queen or a two-move guardian clearance. |
 | 7 | Match a named opening or a recorded clearance in component coordinates. Prefer a complete short route among interchangeable blockade captures. Check the next move against the actual position. |
 | 8 | Try the safe authored main line. At an exit the next move can need adjoining geometry. |
@@ -268,6 +276,8 @@ After the immediate captures above, the general release chooser uses this order.
 | 10 | For an authored offer of the state queen, verify the required guardian recapture and release continuation against each immediate local attacker. |
 | 11 | Request an explicit authored WHITE-input choice when applicable. Retain the actual missing context, invariant or guardian-safety diagnosis. |
 | 12 | Before the central JZ capture on `(54,49)`, a bishop detour can leave the queen on rank 55 after both Black guard pawns advance. Take the advanced guard pawn and use the diagonal it opens toward the side-gate pawn on `(37,52)` or `(65,52)` when the recorded clearance fits. |
+| 13 | In an ordinary gate, a Black pawn can interpose on the state queen's return after a bishop capture. Start the remaining pawn clearance immediately if it safely opens the original wall. Otherwise, take the interposed pawn and continue to the next named pawn or wall move. If a bishop attacks the state queen on the critical square and prevents the ordinary sidestep, she may vacate it via her approach square. |
+| 14 | A Black pawn can obstruct either final BLACK-input gate, including after the state queen takes a bishop partway across. On the crossing from `(31,33)`, take the intervening pawn on `(22,33)`, continue to `(13,33)` and open the wall on file 18. On the crossing from `(13,17)`, take the pawn on `(18,17)`, continue to `(23,17)` and begin the next clearance with Q×`(20,14)`. |
 
 Every saved move is checked again after Black's actual reply. In INC State
 Middle, after `Q(154,17)×P(151,14)` and `B(146,17)–(149,14)`, White takes

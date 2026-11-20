@@ -76,6 +76,13 @@ export function interiorActorLocations(scope,history=[]){
 
 export function scopedBlackReplies(board,bounds,{scope=null,history=[],allowBlackPass=true,registerQueens=true,protectedQueenOrigins=[]}={}){
   const owners=interiorActorLocations(scope,history);
+  if(scope?.strictOriginalActors){
+    const origins=[];
+    for(const [at,areaId] of owners)if(areaId===scope.areaId)origins.push(at);
+    const moves=finiteBlackReplies(board,bounds,origins);
+    if(allowBlackPass)moves.push({...ABSTRACT_BLACK_PASS});
+    return moves;
+  }
   const protectedQueens=new Set(protectedQueenOrigins);
   const moves=finiteBlackReplies(board,bounds).filter(move=>(registerQueens||move.piece!=="queensB"||protectedQueens.has(squareKey(move.from)))&&(move.piece==="queensB"||!scope
     ||owners.get(squareKey(move.from))==null||owners.get(squareKey(move.from))===scope.areaId));

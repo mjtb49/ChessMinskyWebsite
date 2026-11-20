@@ -6,6 +6,7 @@ import {chooseWhiteKingCaptureInGame,committedJzPlacement,compileWhiteCapturePol
 import {WhiteWorldInvariants} from "./white-world-invariants.js";
 import {deviationRegions,isDeviationComponent} from "./black-deviation-regions.js";
 import {mandatoryJzGuardian} from "./jz-guardian-priority.js";
+import {isWhiteRepeatGateEntrance,repeatGateProgress} from "./repeat-gate-clearance.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const inside=(p,b)=>p&&p[0]>=b.minX&&p[0]<=b.maxX&&p[1]>=b.minY&&p[1]<=b.maxY;
@@ -136,8 +137,9 @@ export class WhiteContinuation {
   // Identify actual placements before expanding the ordinary entrance crop.
   async repeatGateGeometry(game,anchor,queen){
     const template=this.store.templates[anchor[1]],x=anchor[2],y=anchor[3];
-    if(!/^transitions\/transition_entrance_[rl]_with_white_input\.txt$/.test(template.source)
-      ||![[39,42],[38,41],[36,41],[27,32]].some(([dx,dy])=>same(queen,[x+dx,y+dy])))return null;
+    if(!isWhiteRepeatGateEntrance(template.source))return null;
+    const onRoute=[[39,42],[38,41],[36,41],[27,32]].some(([dx,dy])=>same(queen,[x+dx,y+dy]));
+    if(!onRoute&&!repeatGateProgress(game.history,queen,x,y))return null;
     const connector="transitions/horizontal_white_input_connector.txt",exit="transitions/transition_exit_r_with_white_input.txt";
     const candidates=await this.store.componentsFor({minX:x,maxX:x+132,minY:y,maxY:y+30}),placements=[anchor];
     for(const [source,dx,dy] of [[connector,44,30],[connector,88,30],[exit,132,28]]){

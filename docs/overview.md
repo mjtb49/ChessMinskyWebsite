@@ -113,7 +113,7 @@ npm run verify
 | Exposed capture safety | `test/exposed-squares.js`; exposed-capture policy regressions | Original category definitions, designated capturers, current occupants and immobility-safe replies. |
 | Separate register-queen attacks | `npm run audit:register`; `npm run audit:register:check` | Multiple outside queens and newly enabled local pawns, with ordinary interior actors frozen; strict entry, immobility and bottom-edge checks within the declared finite model. |
 | Standard finite audit | `npm run audit:black`; `npm run audit:black:check` | Standard-budget local-piece probes and their bounded continuations, without register queens. |
-| Queen-release audits | `node tools/publish-release-retest.js --check-projection <source> <projection-id>`; `npm run audit:release` | Reproduce one current retest at its saved bounds, or collect the full release inventory. The currently published full inventory used policy 13. |
+| White queen release | `npm run audit:release`; `npm run audit:release:check` | Collect the single inventory of authored setups or recompute the saved full-evidence digest at its recorded bounds. |
 | Assembled fixtures | `npm run audit:assembled`; `npm run audit:boundaries`; `npm run audit:boundaries:check` | Explicit joins, ports and tested machine-boundary fixtures. |
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
 | Unified viewer and Black sandbox | `test/programmed-play.js`, `test/main-viewer-controls.js`, `test/ui-interactions.js`, `test/black-deviation-session.js`, `test/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
@@ -238,7 +238,7 @@ the next prescribed move is blocked, the viewer reports the blocked route.
 When the two mobile gate bishops guard one another, an eligible wall
 guardian can still recapture on an unrestricted square. At `(59,48)` the
 bishop from `(60,47)` does so immediately, opening two original White queens.
-The [manuscript checks](validation.md#november-19-manuscript-checks-and-earlier-collections) give the
+The [manuscript checks](validation.md#manuscript-release-routes) give the
 actual moves that open the first non-state queen's square.
 The finite Black-deviation tools additionally enforce their
 documented blue-entry and original-edge criteria; these are not general chess
@@ -270,10 +270,13 @@ bishops occupy the center; the component has eight interiors.
 BLACK Input's lower gate pocket at `y <= 67` is Interior 4; its upper chamber
 at `y >= 68` is Interior 7. The full
 two-gate Transition Exit variants split at the central blue `x=22` entrance.
-Review overlays distinguish these areas. Both clock placements also color the
-right bishop's complete enclosed chamber as Interior 3, including squares beyond
-the state-queen route mask; this is a Black confinement domain, not a claim of
-White reachability. The criterion checks every actual cross-area arrival after
+Review overlays distinguish these areas. In both fifty-move gates the right
+bishop's enclosed chamber belongs to Interior 3. All interior squares at
+`x ≥ 18` lie in Interior 3 except `(18,20)`, where the upper-left bishop
+remains in Interior 2. Six squares on files 15–17 also belong to Interior 3.
+The [complete boundary](black-deviations.md#regions-and-square-labels) includes
+Black confinement squares beyond the state queen's route.
+The criterion checks every actual cross-area arrival after
 each ply and every legal cross-area target whenever Black moves next, including
 Black-to-move setups. It runs on the full board, including actors omitted from
 an individual projected reply inventory.
@@ -305,18 +308,15 @@ positions, exterior stops and actual limits separately. A retained exclusion
 example ends at the checked Black/White prefix; it invents no later moves.
 Structural criterion certificates remain distinct from an exhausted search.
 
-Production audit entry points enable separate interior projections and abstract
-Black passes; low-level audit functions retain opt-in options for controlled
-comparisons. Each automated projection excludes register queens and retains unassigned local actors.
-Black actors assigned to other interiors cannot initiate moves in that
-projection; White still acts on the full board and may capture or alter those
-pieces. Such projections do not establish
-that arbitrary interleavings of guardian-induced wall changes commute. Saved
-reports identify their criteria and search options; earlier reports retain
-historical labels until refreshed under the current rules.
-The release dropdown includes a rerun of both WHITE-input entrances, all
-previously planning- or budget-limited projections and two JZ controls. The full
-policy 13 inventory is available separately. [Release results](white-queen-release-results.md)
+The Black reviewer has one **White queen release** inventory. Each authored
+setup starts once with all local Black actors eligible. The first Black pawn
+captured by the tracked White state queen fixes the original interior whose
+Black pieces can move for the rest of that line. For example, JZ
+Q`(68,55)`×`(65,52)` selects Interior 5. Black can also pass. White uses the
+whole board, and confinement is checked for all original Black actors. The
+ordinary confinement inventory still projects each original interior and
+continues checking after liberation. [Release results](white-queen-release-results.md)
+
 Exposed-square categories describe the original position and guide captures.
 In the two WHITE-input transition entrances, (39,42) belongs to Interior 2.
 The four horizontal entrance squares run from (40,42) through (43,42).
@@ -338,8 +338,9 @@ squares where a pawn recapture could start a series of pushes. For HALT
 blockades the outlines cover direct captures and immediate pawn recaptures. Every nonterminal
 White capture skips those destinations. On other squares, the responder still
 checks original guardian eligibility, defended gate bishops and the safety of
-vacating the capturer's origin. The state queen cannot take a Black pawn
-defended by a local mobile gate bishop. The green/red/purple exposure overlay
+vacating the capturer's origin. The state queen leaves a Black pawn defended
+by a local mobile gate bishop in place, except on JZ `(52,43)`, where White
+may capture any Black occupant. The green/red/purple exposure overlay
 describes the separate register-queen rule. See the [examples and square derivation](white-guardian-roles.md#capture-restriction-diagnostics).
 
 The current reproducible JZ diagnostics are

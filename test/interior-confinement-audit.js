@@ -6,16 +6,16 @@ import {deviationReplay} from "../dist/black-deviation-review.js";
 
 function endpointFixture(){
   const template={id:"interior-tail",source:"synthetic/interior-tail.txt",width:12,height:12,
-    pieces:[[1,1,"queensW"],[4,3,"queensW"],[3,3,"pawnsW"],[4,6,"rooksB"],[9,8,"pawnsB"]]};
+    pieces:[[1,1,"queensW"],[1,2,"pawnsB"],[4,3,"queensW"],[3,3,"pawnsW"],[4,6,"rooksB"],[9,8,"pawnsB"]]};
   const regions={source:template.source,bounds:{minX:0,minY:0,maxX:11,maxY:11},corridors:new Set(),entryRays:[],
     interiorAreas:[
-      {id:"active",index:0,label:"Active interior",gateBishopGroups:[],runs:[[1,4,4],[8,9,9]]},
+      {id:"active",index:0,label:"Active interior",gateBishopGroups:[],runs:[[1,4,4],[2,1,1],[8,9,9]]},
       {id:"remote",index:1,label:"Remote interior",gateBishopGroups:[],runs:[[3,4,4],[6,4,4]]},
     ]};
   const phase={id:"start",stateQueenOrigin:[1,1],setup:[],interiorAreaId:`${template.source}@0,0/active`};
   const endpoint={from:[4,3],to:[3,3],piece:"queensW",captured:null};
   const chooseResponse=(board,{history})=>!history.length
-    ?{ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:null}
+    ?{ok:true,from:[1,1],to:[1,2],piece:"queensW",captured:"pawnsB"}
     :board.get("3,3")==="pawnsW"
       ?{ok:true,from:[3,3],to:[3,4],piece:"pawnsW",captured:null,release:{endpoint,sequence:[endpoint],cursor:0}}
       :{ok:true,...endpoint};

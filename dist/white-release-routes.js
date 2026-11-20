@@ -293,7 +293,7 @@ export const WHITE_RELEASE_ROUTES = {
   ],
   "transitions/transition_entrance_l.txt": [
     [[22,11,22,35,"queensW",null],[22,35,12,25,"queensW","pawnsB"],[12,25,10,25,"queensW","pawnsB"],[12,24,12,25,"pawnsW",null],[12,23,12,24,"pawnsW",null],[11,22,12,23,"queensW",null]],
-    [[22,11,23,10,"queensW","pawnsB"],[23,10,25,10,"queensW","pawnsB"],[25,10,24,9,"queensW",null],[25,9,25,10,"pawnsW",null],[25,8,25,9,"pawnsW",null],[26,7,25,8,"queensW",null]],
+    [[22,11,23,10,"queensW","pawnsB"],[23,10,25,10,"queensW","pawnsB"],[25,10,27,10,"queensW","pawnsB"],[27,10,26,10,"queensW",null],[27,9,27,10,"pawnsW",null],[26,8,27,9,"bishopsW",null],[26,7,26,8,"queensW",null]],
     [[22,35,12,25,"queensW","pawnsB"],[12,25,10,25,"queensW","pawnsB"],[12,24,12,25,"pawnsW",null],[12,23,12,24,"pawnsW",null],[11,22,12,23,"queensW",null]]
   ],
   "transitions/transition_entrance_r_with_white_input.txt": [
@@ -305,7 +305,7 @@ export const WHITE_RELEASE_ROUTES = {
   ],
   "transitions/transition_entrance_r.txt": [
     [[22,11,22,35,"queensW",null],[22,35,12,25,"queensW","pawnsB"],[12,25,10,25,"queensW","pawnsB"],[12,24,12,25,"pawnsW",null],[12,23,12,24,"pawnsW",null],[11,22,12,23,"queensW",null]],
-    [[22,11,23,10,"queensW","pawnsB"],[23,10,25,10,"queensW","pawnsB"],[25,10,24,9,"queensW",null],[25,9,25,10,"pawnsW",null],[25,8,25,9,"pawnsW",null],[26,7,25,8,"queensW",null]],
+    [[22,11,23,10,"queensW","pawnsB"],[23,10,25,10,"queensW","pawnsB"],[25,10,27,10,"queensW","pawnsB"],[27,10,26,10,"queensW",null],[27,9,27,10,"pawnsW",null],[26,8,27,9,"bishopsW",null],[26,7,26,8,"queensW",null]],
     [[22,35,12,25,"queensW","pawnsB"],[12,25,10,25,"queensW","pawnsB"],[12,24,12,25,"pawnsW",null],[12,23,12,24,"pawnsW",null],[11,22,12,23,"queensW",null]]
   ],
   "transitions/transition_exit_l_with_white_input.txt": [

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
-import {compileWhiteCapturePolicy} from "../dist/white-strategy.js";
+import {BlackDeviationSession} from "../dist/black-deviation-session.js";
+import {chooseWhiteCapture,compileWhiteCapturePolicy,whiteCaptureViolation} from "../dist/white-strategy.js";
 import {WhiteWorldInvariants} from "../dist/white-world-invariants.js";
 import {pieceMobilityOffsets} from "../dist/release-invariants.js";
 import {readFile} from "node:fs/promises";
@@ -168,17 +169,53 @@ test("independent defenders, replacement bishops and White capture restrictions 
   assert.equal((await restricted.rules.captureViolation(restricted.game,move,[])).kind,"static-capture-restriction");
 });
 
-test("the viewer tries another guardian if a bishop recapture would free a protected piece on a Black pawn reply",async()=>{
-  const {game,rules,store}=fixture([[8,8,"bishopsB"],[6,6,"pawnsW"],[5,5,"pawnsW"],[6,2,"rooksW"],
+for(const [victim,arrival,extra] of [["bishopsB",[8,8],[[6,6,"pawnsW"]]],["pawnsB",[6,7],[]]]){
+test(`White tries another guardian for the ${victim} when the first would unpin a Black pawn`,async()=>{
+  const {game,rules,store,template}=fixture([[...arrival,victim],...extra,[5,5,"pawnsW"],[6,2,"rooksW"],
+    ...[[3,5],[3,7],[5,7]].map(at=>[...at,"pawnsW"]),
     [4,7,"bishopsB"],...[[3,6],[3,8],[5,6],[5,8]].map(at=>[...at,"pawnsB"])]);
-  game.turn="B";assert.ok((await game.move([8,8],[6,6])).ok);
-  const unsafe={from:[5,5],to:[6,6],piece:"pawnsW",captured:"bishopsB"};
+  game.turn="B";assert.ok((await game.move(arrival,[6,6])).ok);
+  const unsafe={from:[5,5],to:[6,6],piece:"pawnsW",captured:victim};
+  const board=new Map(template.pieces.map(([x,y,p])=>[[x,y].join(),p]));
+  board.delete(arrival.join());board.set("6,6",victim);
+  const policy=compileWhiteCapturePolicy(template),options={history:game.history};
+  assert.equal(policy.staticCaptureSquares["6,6"],undefined);
+  assert.deepEqual(whiteCaptureViolation(board,unsafe,policy,options).blackReply.from,[5,6]);
+  assert.deepEqual(chooseWhiteCapture(board,game.history.at(-1),policy,options).from,[6,2]);
+  const sandbox=new BlackDeviationSession({template,policy,queenBudget:0});
+  const turn=sandbox.play(arrival,[6,6]);
+  assert.ok(turn.ok,turn.message);assert.deepEqual(turn.turn.white.from,[6,2]);
+  const replacementHistory=[{from:[1,1],to:[4,7],piece:"queensW",captured:"bishopsB"},
+    {from:[1,4],to:[4,7],piece:"bishopsB",captured:"queensW"},...game.history];
+  assert.equal(whiteCaptureViolation(board,unsafe,policy,{history:replacementHistory}),null);
+  board.set("6,6","kingsB");
+  assert.equal(whiteCaptureViolation(board,{...unsafe,captured:"kingsB"},policy,options),null);
   const denied=await rules.inspect(game,{move:unsafe});assert.equal(denied.status,"unsafe-guardian-capture");
   assert.equal(denied.invariantFailure,false);assert.equal(denied.analysis.diagnosticMovesPlayed,false);
   assert.deepEqual(denied.analysis.blackReply.from,[5,6]);assert.deepEqual(denied.analysis.blackReply.to,[5,5]);
   assert.deepEqual(denied.analysis.violations[0].origin,[4,7]);assert.equal(game.history.length,1);
   const strategy=new WhiteStrategy(store),reply=await strategy.propose(game);assert.ok(reply.ok,reply.reason);
   assert.deepEqual(reply.from,[6,2]);assert.deepEqual(reply.to,[6,6]);assert.ok((await strategy.play(game,reply)).ok);
+});
+}
+
+test("central JZ keeps the rook on (49,42) in front of the pawn that blockades the original bishop",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url)));
+  const template=templates.find(t=>t.source==="state_blocks/jz.txt");
+  const sandbox=new BlackDeviationSession({template,queenBudget:0});
+  const moves=[
+    [39,56,39,55],[39,55,39,54],[63,56,63,55],[63,55,63,54],[40,55,41,54],[62,55,63,56],
+    [63,56,64,55],[41,54,46,49],[46,49,47,50],[64,55,63,56],[63,56,57,50],[57,50,58,49],
+    [47,50,48,51],[58,49,52,43],[51,44,52,43],[48,51,46,49],[46,49,51,44],[51,44,49,42],
+  ];
+  for(const [x,y,u,v] of moves){
+    const played=sandbox.play([x,y],[u,v]);assert.ok(played.ok,played.message);
+  }
+  assert.equal(sandbox.board.get("49,42"),"rooksW");
+  const last=sandbox.play([53,43],[53,42]);assert.ok(last.ok,last.message);
+  assert.deepEqual([last.turn.white.from,last.turn.white.to],[[53,41],[53,42]]);
+  assert.equal(sandbox.board.get("49,42"),"rooksW");
+  assert.equal(sandbox.play([49,43],[49,42]).ok,false);
 });
 
 test("the entrance exception still bars the tracked state queen from capturing a member of a mutually guarding mobile gate pair",async()=>{
