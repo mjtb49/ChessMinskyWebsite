@@ -1,9 +1,24 @@
-import { keyOf } from "./position-store.js";
+import { keyOf, piecesInBounds } from "./position-store.js";
 
 const colorOf = (piece) => piece?.endsWith("W") ? "W" : piece?.endsWith("B") ? "B" : null;
 const kindOf = (piece) => piece?.replace(/[WB]$/, "").replace(/s$/, "");
 const other = (color) => color === "W" ? "B" : "W";
 const isSquare = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isSafeInteger);
+
+// Two exact board coordinates can be more than MAX_SAFE_INTEGER squares apart.
+// Clip that ray exactly, then count ordinary offsets inside the visible window.
+function distantRayWindow(x, y, dx, dy, bounds) {
+  let first=1n,last=null;
+  for(const [origin,step,min,max] of [[x,dx,bounds.minX,bounds.maxX],[y,dy,bounds.minY,bounds.maxY]]) {
+    if(!step)continue;
+    const a=BigInt(origin),low=BigInt(Math.ceil(min)),high=BigInt(Math.floor(max));
+    const near=step>0 ? low-a : a-high, far=step>0 ? high-a : a-low;
+    if(near>first)first=near;
+    if(last===null||far<last)last=far;
+  }
+  if(first>last)return null;
+  return [Number(BigInt(x)+BigInt(dx)*first),Number(BigInt(y)+BigInt(dy)*first),Number(last-first)];
+}
 
 export class SparseGame {
   constructor(store) {
@@ -173,6 +188,7 @@ export class SparseGame {
     if (this.dynamic.has(toKey)) this.dynamic.delete(toKey);
     else if (captured) this.removed.add(toKey);
     this.dynamic.set(toKey, piece);
+    this.invalidateRays(from, to);
   }
 
   invalidateRays(from,to) {
@@ -191,18 +207,22 @@ export class SparseGame {
   }
 
   async legalMovesInBounds(from, bounds, { analysis = false } = {}) {
+    if(bounds.minX<Number.MIN_SAFE_INTEGER || bounds.minY<Number.MIN_SAFE_INTEGER
+      || bounds.maxX>Number.MAX_SAFE_INTEGER || bounds.maxY>Number.MAX_SAFE_INTEGER) {
+      bounds={minX:Math.max(Number.MIN_SAFE_INTEGER,bounds.minX),minY:Math.max(Number.MIN_SAFE_INTEGER,bounds.minY),
+        maxX:Math.min(Number.MAX_SAFE_INTEGER,bounds.maxX),maxY:Math.min(Number.MAX_SAFE_INTEGER,bounds.maxY)};
+      if(bounds.minX>bounds.maxX || bounds.minY>bounds.maxY)return [];
+    }
     const piece = await this.pieceAt(...from);
     const movingColor = colorOf(piece);
     if (!piece || (!analysis && (this.outcome || movingColor !== this.turn))) return [];
-    if (this.store.ensureBounds) await this.store.ensureBounds(bounds);
-
     const occupancy = new Map();
     let hasVisibleIndex = Boolean(this.store.visiblePieces);
     if (hasVisibleIndex) {
-      const visible = this.store.visiblePieces(bounds, this.removed, this.dynamic);
+      const visible = await piecesInBounds(this.store, bounds, this.removed, this.dynamic);
       for (const [x, y, occupant] of visible.pieces) occupancy.set(keyOf(x, y), occupant);
       hasVisibleIndex=!visible.truncated;
-    }
+    } else await this.store.ensureBounds?.(bounds);
     const inside = (x, y) => x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
     const occupantAt = async (x, y) => hasVisibleIndex
       ? (occupancy.get(keyOf(x, y)) ?? null) : this.pieceAt(x, y);
@@ -234,10 +254,18 @@ export class SparseGame {
           }
         }
         if(first>last)continue;
-        if(first>1&&!await this.validatePattern(piece,from,[x+dx*first,y+dy*first],null))continue;
+        const hasUnseenPrefix=first>1;
+        let startX=x,startY=y;
+        if(last>Number.MAX_SAFE_INTEGER){
+          const window=distantRayWindow(x,y,dx,dy,bounds);
+          if(!window)continue;
+          [startX,startY,last]=window;
+          first=0;
+        }
+        if(hasUnseenPrefix&&!await this.validatePattern(piece,from,[startX+dx*first,startY+dy*first],null))continue;
         for (let distance = first; distance<=last; distance += 1) {
-          const nx = x + dx * distance;
-          const ny = y + dy * distance;
+          const nx = startX + dx * distance;
+          const ny = startY + dy * distance;
           if (!await add(nx, ny)) break;
         }
       }
@@ -314,7 +342,6 @@ export class SparseGame {
     } else if (this.store.manifest.fiftyMoveRule === true && this.halfmoves >= 100) {
       this.outcome = { result: "draw", reason: "fifty-move" };
     }
-    this.invalidateRays(from,to);
     if (this.outcome?.reason === "king-capture") {
       return { ok: true, win: true, winner: movingColor, gameOver: true,
         message: `${movingColor === "W" ? "White" : "Black"} wins by king capture.` };

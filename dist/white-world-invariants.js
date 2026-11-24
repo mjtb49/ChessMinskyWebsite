@@ -96,7 +96,7 @@ export class WhiteWorldInvariants {
     let files=[x-1,x+1],requiredTop=y+4;
     for(let bottom=y-5;bottom<=requiredTop;bottom+=11){
       const top=bottom+10,bounds={minX:x-5,minY:bottom,maxX:x+5,maxY:top};
-      const components=await this.store.componentsFor(bounds),band=this.store.visiblePieces(bounds).pieces;
+      const components=await this.store.componentsFor(bounds),band=this.store.visiblePieces(bounds,undefined,undefined,undefined,components).pieces;
       pieces.push(...band);
       for(const part of components){
         // Only a footprint touching a scanned band can own one of its
@@ -205,9 +205,9 @@ export class WhiteWorldInvariants {
       const initial=exposure.defenses.get(key(local));
       if(initial?.classification==="unsafe"){result.push({part,template,local,defense:{...initial,unsafeInOriginalPosition:true},originallyExposed:true});continue;}
       const worldBounds={minX:part[2]-2,maxX:part[2]+template.width+1,minY:part[3]-2,maxY:part[3]+template.height+1};
-      await this.store.ensureBounds(worldBounds);
+      const components=await this.store.componentsFor(worldBounds);
       if(!current())break;
-      const visible=this.store.visiblePieces(worldBounds,game.removed,game.dynamic,30000);
+      const visible=this.store.visiblePieces(worldBounds,game.removed,game.dynamic,30000,components);
       if(visible.truncated){result.push({part,template,local,incomplete:true});continue;}
       const shifted=at=>at?.map((n,i)=>n-part[i+2]);
       const board=new Map(visible.pieces.map(([a,b,piece])=>[key([a-part[2],b-part[3]]),piece]));

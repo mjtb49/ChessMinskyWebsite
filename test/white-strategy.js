@@ -131,12 +131,11 @@ test("the state queen cannot take a pawn a gate bishop would defend after captur
   assert.equal(propose(offered,[shifted,removed,replacement]),offered);
 });
 
-test("White roles derive from every current template without a policy download artifact",async()=>{
+test("White roles account for every White actor in each template",async()=>{
   const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
   const summary=createWhiteGuardianSummary(templates);
   assert.equal(summary.components.length,templates.length);
   assert.equal(summary.actorCount,templates.reduce((n,t)=>n+t.pieces.filter(p=>p[2].endsWith("W")).length,0));
-  await assert.rejects(readFile(new URL("../dist/data/white-capture-policies.json",import.meta.url)),{code:"ENOENT"});
 });
 
 test("guardian roles preserve deterministic priority and include rays beyond six vacated blockers",()=>{

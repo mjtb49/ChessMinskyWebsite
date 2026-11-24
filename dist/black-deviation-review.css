@@ -58,10 +58,11 @@
 #deviation-history button[aria-current="step"] { color: #ffd48b; border-color: #a8874c; }
 .deviation-error { color: #ffc1b5 !important; }
 @media (max-width: 950px) { .deviation-page { grid-template-columns: 19rem minmax(0, 1fr); } }
-@media (max-width: 650px) {
-  .deviation-page { grid-template-columns: 1fr; grid-template-rows: 58dvh 42dvh; }
-  .deviation-main { grid-row: 1; }
-  .deviation-sidebar { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
+@media (max-width: 700px), (max-width: 1000px) and (max-height: 480px) {
+  .deviation-page { display: flex; flex-direction: column; overflow-y: auto; }
+  .deviation-main { order: -1; display: block; flex: none; }
+  .deviation-board-wrap { height: clamp(18rem, 52dvh, 32rem); }
+  .deviation-sidebar { flex: none; overflow: visible; border-right: 0; border-top: 1px solid var(--line); }
   .deviation-controls { padding: .4rem; gap: .25rem; }
   .deviation-controls button, .deviation-controls select { min-height: 2rem; font-size: .7rem; }
   .deviation-witness { max-height: 7rem; }

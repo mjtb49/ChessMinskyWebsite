@@ -255,8 +255,9 @@ async function start() {
     el("activation").textContent=record.activationPly===null?"No non-state queen moved":`Ply ${record.activationPly}`;
     el("peak").textContent=record.activationPly===null?"—":`${Math.max(...record.moves.slice(record.activationPly-record.prefix-1).map(m=>m.halfmoveClock))} halfmoves`;
     try {
-      if(!stores.has(id)) stores.set(id,buildCustomMachine(definition,"victory-march-probe").then(({manifest,templates,chunks})=>
-        new PositionStore(manifest,templates,"",chunks)));
+      if(!stores.has(id)) stores.set(id,buildCustomMachine(definition,"victory-march-probe")
+        .then(({manifest,templates,chunks})=>new PositionStore(manifest,templates,"",chunks))
+        .catch(error=>{stores.delete(id);throw error;}));
       const loaded=await stores.get(id);
       if(version!==selection)return;
       store=loaded;

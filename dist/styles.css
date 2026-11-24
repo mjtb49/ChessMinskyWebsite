@@ -262,7 +262,8 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
 .reviewed-strategy p { color: var(--muted); margin: 0; line-height: 1.4; }
 .strategy-preview { margin: auto; width: min(850px, calc(100% - 2rem)); max-height: 94dvh; overflow: auto; color: var(--text); background: var(--panel-solid); border: 1px solid var(--line); border-radius: .8rem; padding: 1rem; }
 .strategy-preview::backdrop { background: #000b; }
-.strategy-preview canvas { display: block; width: 100%; height: auto; max-height: 60dvh; object-fit: contain; margin: .6rem 0; }
+.strategy-preview canvas { display: block; width: min(100%,80dvh); height: auto; margin: .6rem auto; touch-action: none; cursor: grab; }
+.strategy-preview canvas:active { cursor: grabbing; }
 .strategy-preview select { width: 100%; color: var(--text); background: var(--ink); padding: .5rem; }
 .strategy-preview p { font-size: .9rem; line-height: 1.4; }
 .pairing-description { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.55 system-ui, sans-serif; }

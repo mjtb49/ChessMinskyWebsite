@@ -92,8 +92,8 @@ export async function createInstructionDemo(sourceStore, stateIndex = null, valu
   const signature = (part) => `${part[0]}:${part[1]}:${part[2]},${part[3]}`;
   for (const point of oldPositions) {
     const bounds = { minX: point[0], maxX: point[0], minY: point[1], maxY: point[1] };
-    await sourceStore.ensureBounds(bounds);
-    const part = sourceStore.loadedComponents(bounds).find((item) => sourceStore.templates[item[1]].pieceMap.has(`${point[0] - item[2]},${point[1] - item[3]}`));
+    const parts = await sourceStore.componentsFor(bounds);
+    const part = parts.find((item) => sourceStore.templates[item[1]].pieceMap.has(`${point[0] - item[2]},${point[1] - item[3]}`));
     if (!part) throw new Error("The demo cannot locate an original landmark queen.");
     const key = signature(part);
     let index = replacements.get(key);

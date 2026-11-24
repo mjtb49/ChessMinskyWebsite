@@ -198,14 +198,14 @@ test("trusted radius exclusions stay distinct from genuine budget and exterior s
   assert.match(f.element("deviation-reason").textContent,/requires|needs additional geometry/);
 });
 
-test("one current register inventory replaces the archived full and locality controls",async t=>{
+test("the register inventory opens all its components and validates report versions",async t=>{
   const report=registerReportFixture(),urls=[];
   const f=uiFixture(report,{search:"?report=register",fetchReport:async url=>{urls.push(url);return report;}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.deepEqual(urls,["./data/register-queen-audit.json"]);assert.equal(f.element("deviation-template-filter").children.length,3);
   assert.equal(f.element("deviation-explorer").hidden,true);
   const html=await readFile(new URL('../dist/black-deviation-review.html',import.meta.url),'utf8');
-  assert.match(html,/<option value="register">/);assert.doesNotMatch(html,/register-locality|locality experiment/i);
+  assert.equal((html.match(/<option value="register">/g)??[]).length,1);
   for(const version of [1,2,3,4,5])assert.throws(()=>deviationEntries({...report,version}),/not a supported Black deviation review report/);
 });
 
@@ -530,6 +530,8 @@ test("probe arrangements show their normalized title before unchanged full count
   const report=reportFixture(),row=report.templates[0];row.coverage={blackMoves:1024,arrangementCoverage:[{id:"open",blackMoves:1020},{id:"closed",blackMoves:4}]};
   row.arrangements=[{id:"open",label:"Open gate; Lower interior (y ≤ 21)",interiorAreaId:"gate@0,0/interior-1"},
     {id:"closed",label:"Closed gate; Upper interior (y ≥ 22)",interiorAreaId:"gate@0,0/interior-2"}];
+  row.arrangements.push({id:"unmeasured",label:"No retained measurements"});
+  row.cases=row.cases.filter(record=>record.arrangementId==="open"); // The compact report samples only one phase.
   const before=structuredClone(report),f=uiFixture(report);t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.deepEqual(f.element("deviation-probe-arrangement").children.map(option=>[option.value,option.textContent]),[
     ["all",`All arrangements (${(1024).toLocaleString()} tested Black moves)`],
@@ -620,6 +622,19 @@ function uiFixture(report=reportFixture(),overrides={}) {
   const ui=setupBlackDeviationReview({document:doc,fetchReport:async()=>report,loadImages:false,...options});
   return {ui,element,report,ctx};
 }
+
+test("resizing the witness board preserves a manually panned center",async t=>{
+  let resize;
+  const f=uiFixture(reportFixture(),{animationWindow:{addEventListener(name,fn){if(name==="resize")resize=fn;}}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  const canvas=f.element("deviation-board"),event=(x,y)=>({clientX:x,clientY:y,pointerId:1});
+  const center=()=>{canvas.listeners.pointermove(event(400,250));return f.element("deviation-coordinate").textContent;};
+  const original=center();
+  canvas.listeners.pointerdown(event(400,250));canvas.listeners.pointermove(event(600,300));canvas.listeners.pointerup(event(600,300));
+  const panned=center();assert.notEqual(panned,original);
+  canvas.getBoundingClientRect=()=>({width:600,height:300,top:0,left:0});resize();
+  canvas.listeners.pointermove(event(300,150));assert.equal(f.element("deviation-coordinate").textContent,panned);
+});
 
 test("review retains static blockade squares through witness replay without changing saved evidence",async t=>{
   const report=registerReportFixture(),before=structuredClone(report),f=uiFixture(report,{search:"?report=register"});
@@ -763,7 +778,29 @@ test("an inconclusive release record links to a successful witness from the same
   const f=uiFixture(report,{search:"?report=release&status=inconclusive"});t.after(()=>f.ui.destroy());await f.ui.ready;
   assert.equal(f.element("deviation-phase-endpoint").hidden,false);assert.match(f.element("deviation-phase-result").textContent,/1 first non-state queen move/);
   f.element("deviation-phase-endpoint").onclick();assert.equal(f.ui.current.item.status,"endpoint");
-  assert.equal(f.element("deviation-phase-endpoint").hidden,true);assert.equal(f.ui.replay.step,0);
+  assert.equal(f.element("deviation-phase-endpoint").hidden,true);assert.equal(f.ui.replay.step,template.cases[0].witness.length);
+});
+
+test("changing the inspected release phase links to its own final position",async t=>{
+  const report=reportFixture(),template=report.templates[0];report.auditKind="white-queen-release";
+  template.cases[0].status="endpoint";
+  template.coverage.arrangementCoverage=["closed","open"].map(id=>({id,endpoints:Number(id==="open"),byReleaseInterior:{}}));
+  const f=uiFixture(report,{search:"?report=release&status=inconclusive"});t.after(()=>f.ui.destroy());await f.ui.ready;
+  const picker=f.element("deviation-release-phase"),jump=f.element("deviation-phase-endpoint");
+  assert.equal(picker.value,"closed");assert.equal(jump.hidden,true);
+  picker.value="open";picker.onchange();assert.equal(jump.hidden,false);
+  jump.onclick();assert.equal(f.ui.current.item.arrangementId,"open");
+  assert.equal(f.ui.replay.step,template.cases[0].witness.length);
+});
+
+test("the retained extended pipe collection never generates live probe pages",async t=>{
+  const report=reportFixture();let requests=0;
+  const f=uiFixture(report,{search:"?report=extended",pageClient:{cancel(){},request(){requests++;}}});
+  t.after(()=>f.ui.destroy());await f.ui.ready;
+  for(const id of ["deviation-probe-load","deviation-probe-next","deviation-probe-back"]){
+    const button=f.element(id);assert.equal(button.disabled,true);await button.onclick();
+  }
+  assert.equal(requests,0);
 });
 
 test("release totals count unresolved stops separately from representative records",async t=>{

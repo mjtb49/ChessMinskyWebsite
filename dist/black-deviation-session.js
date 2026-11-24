@@ -370,7 +370,7 @@ export class BlackDeviationSession {
       // Conservative planner diagnostics can reject a candidate for targeting
       // blue. That conservative planning stop is not an actual entry failure.
       const preventiveStop=!reply.ok&&reply.status==="unsafe-guardian-capture"&&reply.analysis?.violations?.length
-        &&reply.analysis.violations.every(v=>["black-piece-can-reach-entrance","gate-bishop-can-reach-entrance"].includes(v.kind));
+        &&reply.analysis.violations.every(v=>v.kind==="black-piece-can-reach-entrance");
       if(preventiveStop)reply={...reply,status:"bounded-no-local-plan",invariantFailure:false,release:undefined,
         reason:"White's conservative planner rejected a candidate that targets blue. No supported continuation was selected; no actual blue entry has occurred.",
         analysis:{...reply.analysis,hypotheticalPreventiveCheck:true}};

@@ -178,6 +178,24 @@ test("explicit setup still validates exterior placement and restarts the experim
   f.element("sandbox-reset").onclick();assert.equal(f.ui.session.board.get("-10,10"),"queensB");
 });
 
+test("the setup locator, coordinate form and board drag all relocate the selected exterior queen",async t=>{
+  const f=fixture();t.after(()=>f.ui.destroy());await f.ui.ready;
+  const toggle=f.element("sandbox-setup"),queens=f.element("sandbox-queens");
+  toggle.checked=true;toggle.onchange();queens.children[1].onclick();
+  assert.equal(f.element("sandbox-setup-queen").value,"Q2");
+  const first=[...f.ui.session.queenPosition("Q1")];
+  f.element("sandbox-setup-x").value="-25";f.element("sandbox-setup-y").value="-30";
+  f.element("sandbox-setup-form").onsubmit(submit);
+  assert.deepEqual(f.ui.session.queenPosition("Q2"),[-25,-30]);
+  queens.children[1].onclick();
+  const canvas=f.element("sandbox-board"),event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){}});
+  canvas.listeners.pointerdown(event(400,250));
+  canvas.listeners.pointermove(event(448,274));canvas.listeners.pointerup(event(448,274));
+  assert.deepEqual(f.ui.session.queenPosition("Q2"),[-23,-31]);
+  assert.deepEqual(f.ui.session.queenPosition("Q1"),first);
+  assert.equal(f.ui.session.cursor,0);
+});
+
 test("changing arrangements resets history and transition scope disables external queen setup",async t=>{
   const f=fixture();t.after(()=>f.ui.destroy());await f.ui.ready;
   const from=f.ui.session.queenPosition("Q1");f.ui.play(from,[from[0]-1,from[1]]);
@@ -418,10 +436,10 @@ test("a late release calculation cannot write into a newly selected arrangement"
 });
 
 test("all-interior configuration pages expose bounded evidence and load their exact setup",async t=>{
-  const configuration={id:"inside-1",label:"Initial · queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
+  const configuration={id:"inside-1",originalBlackArrangementId:"b",label:"Initial · queen (3,3)",setup:[["3,3","queensW"]],stateQueenOrigin:[3,3]},calls=[];
   const f=fixture({loadConfigurationPage:async payload=>{calls.push(payload);return {page:{offset:0,total:1,nextOffset:1,complete:true,configurations:[configuration]},
     results:payload.audit?[{status:"inconclusive",coverage:{endpoints:1,failures:0,inconclusive:1,unresolved:2,blackMoves:32},cases:[{status:"inconclusive",reason:"Unexpanded Black replies remain."}]}]:null};},
-    loadConfiguration:async()=>{const data=component();return {...data,arrangement:configuration,stateQueen:[3,3],queenStops:[[3,3]],
+    loadConfiguration:async()=>{const data=component();return {...data,arrangement:configuration,stateQueen:[3,3],queenStops:[[2,2],[3,3]],
       policy:compileWhiteCapturePolicy({...data.template,width:10,height:10,pieces:[...data.template.pieces,[3,3,"queensW"]],stateQueenOrigins:[[3,3]]})};}});
   t.after(()=>f.ui.destroy());await f.ui.ready;
   await f.element("sandbox-config-browse").onclick();assert.match(f.element("sandbox-config-status").textContent,/1–1 of 1/);
@@ -432,6 +450,8 @@ test("all-interior configuration pages expose bounded evidence and load their ex
   await f.element("sandbox-config-browse").onclick();await f.element("sandbox-config-audit").onclick();
   assert.equal(calls.at(-1).budget,"standard");assert.match(f.element("sandbox-config-limits").textContent,/Standard budget/);
   await f.element("sandbox-config-load").onclick();assert.deepEqual(f.ui.session.stateQueenPosition,[3,3]);
+  assert.equal(f.element("sandbox-arrangement").value,"b");
+  assert.equal(f.element("sandbox-state-queen-x").value,"3");assert.equal(f.element("sandbox-state-queen-y").value,"3");
   assert.equal(f.element("sandbox-state-queen").checked,true);assert.equal(f.ui.session.arrangement.id,"inside-1");
 });
 

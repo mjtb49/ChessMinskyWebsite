@@ -13,7 +13,7 @@ import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,captureOverlayRows,compactCaptu
 export async function compileCaptureOverlay(templates,raw,onProgress=()=>{},previous=null) {
   const strategy=new MachineStrategy({templates},raw),entries={},seen=new Set();
   for(const entry of strategy.entries) {
-    const cat=await strategy.catalogue(entry);if(cat.pendingRedesign)continue;
+    const cat=await strategy.catalogue(entry);
     const review=strategy.reviews.get(await reviewFingerprint(cat));if(!review)continue;
     const t=templates.find(t=>t.source===cat.componentSource),offset=cat.route?.sourceOffset??[0,0],repeat=cat.route?.repeat;
     const core=cat.sequenceBounds??cat.contextBoundary??{minX:Math.min(0,32*(repeat?.[0]??0))-offset[0],minY:-offset[1],

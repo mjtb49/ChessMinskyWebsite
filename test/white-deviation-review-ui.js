@@ -7,9 +7,11 @@ import {createThroughRouteCatalogue,throughRouteBindings} from "../dist/through-
 
 const read=path=>readFile(new URL(`../${path}`,import.meta.url),"utf8");
 
-test("the old component review page and document are removed after the rename",async()=>{
-  await assert.rejects(read("dist/component-review.html"),{code:"ENOENT"});
-  await assert.rejects(read("docs/component-review.md"),{code:"ENOENT"});
+test("the White deviation review has distinct overall and local example progress controls",async()=>{
+  const html=await read("dist/white-deviation-review.html");
+  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(ids.length,new Set(ids).size);
+  assert.ok(ids.includes("review-progress") && ids.includes("review-example-progress"));
 });
 
 test("White deviations is the canonical reviewer and live navigation distinguishes both review directions",async()=>{
@@ -20,20 +22,16 @@ test("White deviations is the canonical reviewer and live navigation distinguish
   assert.match(html,/src="\.\/component-review-ui\.js"/);
   assert.match(html,/href="\.\/component-review\.css"/);
   assert.match(index,/href="\.\/white-deviation-review\.html"[^>]*>Review White deviations/);
-  assert.doesNotMatch(index,/href="\.\/component-review\.html"/);
   assert.match(black,/href="\.\/white-deviation-review\.html"/);
   assert.match(html,/href="\.\/black-deviation-review\.html"/);
 });
 
-test("documentation links directly to the renamed White deviations page and document",async()=>{
+test("documentation links directly to the White deviations page and document",async()=>{
   const [readme,overview,canonical]=await Promise.all([read("README.md"),read("docs/overview.md"),read("docs/white-deviations.md")]);
   assert.match(readme,/127\.0\.0\.1:4173\/white-deviation-review\.html/);
   assert.match(overview,/\]\(white-deviations\.md\)/);
-  assert.doesNotMatch(overview,/\]\(component-review\.md\)/);
   assert.match(canonical,/^# White deviations\s/);
   assert.match(canonical,/127\.0\.0\.1:4173\/white-deviation-review\.html/);
-  assert.doesNotMatch(readme,/component-review\.html/);
-  assert.doesNotMatch(canonical,/component-review\.html/);
 });
 
 test("White deviation interiors use board coordinates rather than the storage offset",async()=>{

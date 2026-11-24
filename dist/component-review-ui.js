@@ -8,7 +8,6 @@ import { CaptureReview, blackThreats, geometryFingerprint, captureObligations, c
 import { RefutationAuthor, pack } from "./refutation-author.js";
 import { componentLineBindings } from "./component-lines.js";
 import { createPhaseCatalogue } from "./strategy-review.js";
-import { legacyGateFingerprint, gateAnnotationDefaults } from "./legacy-gate-review.js";
 import { throughRouteBindings, createThroughRouteCatalogue } from "./through-route-review.js";
 import { configurationKey, reviewFingerprint } from "./review-configurations.js";
 import { pawnChainOptions, captureReviewOptions, supportsPawnChainReview } from "./pawn-chain-ports.js";
@@ -35,7 +34,7 @@ let captureClasses = new Map();
 let analyzing = false;
 let preview = null;
 let author = null, originalSession = null, authorTarget = null, authorMoves = [], authoredSquares = new Set();
-let reviewTemplates, reviewStorage, sharedGateDefaults;
+let reviewTemplates, reviewStorage;
 const visitedReviews=new Map();
 const sharedReviews=new Map();
 const catalogueCache=new Map();
@@ -115,9 +114,9 @@ async function strategyCoverage() {
   for(const item of required) if(captureReview.phaseReviews[configurationKey(item)]===await phaseSignature(item)) reviewed++;
   $("strategy-coverage").textContent = catalogue.transit
     ? `${reviewed}/${required.length} bishop configurations reviewed · through-route and optional stops share approval. External joins and arbitrary pipe lengths remain separate.`
-    : `${reviewed}/${required.length} ${catalogue.inventory ? "local arrangements" : catalogue.configurations ? "bishop configurations" : "phase snapshots"} reviewed for these markings.${catalogue.pendingRedesign ? " Transition entrance: pending redesign." : ""}`;
+    : `${reviewed}/${required.length} ${catalogue.inventory ? "local arrangements" : catalogue.configurations ? "bishop configurations" : "phase snapshots"} reviewed for these markings.`;
   $("strategy-phase").textContent = catalogue.inventory ? "Approve this arrangement" : catalogue.configurations ? "Approve this bishop configuration" : "Mark this phase reviewed";
-  $("strategy-phase").disabled = busy || analyzing || Boolean(author) || Boolean(catalogue.pendingRedesign) || session.cursor===null || session.cursor!==session.item.prefix.length;
+  $("strategy-phase").disabled = busy || analyzing || Boolean(author) || session.cursor===null || session.cursor!==session.item.prefix.length;
   $("strategy-component").disabled = busy || Boolean(author);
   $("strategy-next").disabled = busy || Boolean(author);
   $("strategy-approve-next").disabled = $("strategy-phase").disabled;
@@ -191,7 +190,6 @@ $("preview-back").onclick=()=>stepPreview(true);
 $("preview-next").onclick=()=>stepPreview();
 $("preview-close").onclick=closePreview;
 $("author-capturer").onchange=()=>{ if (!author) openPreview(); };
-$("capture-tool").onchange=closePreview;
 
 function authorProjects() {
   const value = $("author-project").value;
@@ -304,7 +302,7 @@ function captureStatus(message = "") {
   if (!captureReview) return;
   const unsafe = [...currentMarks().values()].filter(v => v === "unsafe").length;
   $("capture-status").textContent = message || captureReview.warning || `${unsafe} unsafe squares · ${captureReview.ignoredPawns.size} ignorable White pawns · ${captureReview.ignoredBlackPawns.size} expendable Black pawns · ${threats.size} currently threatened · ${captureReview.seen.size} encountered (not exhaustive)`;
-  $("capture-lines").textContent = `${captureReview.authors.length} editable capture trees · ${captureReview.lines.length} legacy examples. Purple outlines mark squares with saved trees for this exact position, not proof of full coverage.`;
+  $("capture-lines").textContent = `${captureReview.authors.length} editable capture trees · ${captureReview.lines.length} saved example lines. Purple outlines mark squares with saved trees for this position.`;
 }
 async function inspectCapture() {
   const active = session, version = active.game.positionVersion;
@@ -520,7 +518,7 @@ async function refresh(message = null) {
   $("review-conditions").textContent = session.item.conditions;
   $("review-exceptions").textContent = session.item.exceptions;
   const approved = catalogue.cases.filter(item => decisions.decision(item).status === "approved").length;
-  $("review-progress").textContent = `${approved} of ${catalogue.cases.length} examples approved · not full component coverage`;
+  $("review-example-progress").textContent = `${approved} of ${catalogue.cases.length} examples approved`;
   $("review-checks").replaceChildren(...checks.rows.map(row => {
     const li = document.createElement("li"); li.textContent = `${row.pass ? "✓" : "○"} ${row.name}`; li.dataset.pass = row.pass; return li;
   }));
@@ -767,19 +765,12 @@ try {
   let storage = null; try { storage = localStorage; } catch { /* Export remains available. */ }
   reviewStorage = storage;
   decisions = new ReviewDecisions(catalogue);
-  let sharedDefaults = null;
-  try {
-    const shared = await fetch("./data/reviews/downward-gate-capture-review.json", { cache: "no-cache" });
-    if (shared.ok) sharedDefaults = await shared.text();
-  } catch { /* Existing browser-local work remains usable offline. */ }
-  sharedGateDefaults = sharedDefaults;
   try {
     const shared = await fetch("./data/reviews/component-redesign-reviews.json",{cache:"no-cache"});
     if (shared.ok) for (const review of parseReviewBundle(await shared.text())) sharedReviews.set(review.fingerprint,review.export());
   } catch { /* Browser-local work remains authoritative if defaults are unavailable. */ }
-  const legacyRaw=storage?.getItem(`minsky-capture-review.v1.${legacyGateFingerprint}`) ?? sharedDefaults;
   const fingerprint = await reviewFingerprint(catalogue);
-  captureReview = new CaptureReview(fingerprint, storage, sharedReviews.get(fingerprint) ?? await gateAnnotationDefaults(legacyRaw,catalogue));
+  captureReview = new CaptureReview(fingerprint, storage, sharedReviews.get(fingerprint));
   captureReview.beginCampaign(REVIEW_CAMPAIGN);
   visitedReviews.set(captureReview.fingerprint,captureReview);
   await shareComponentPawnMarks();
@@ -791,7 +782,7 @@ try {
 
 $("capture-overlay").onchange = schedule;
 $("review-interiors").onchange = schedule;
-$("capture-tool").onchange = () => { selected = null; schedule(); };
+$("capture-tool").onchange = () => { selected = null; closePreview(); };
 $("capture-undo").onclick = async () => { if (!captureReview?.undo()) return; captureStatus(); schedule(); await strategyCoverage(); };
 $("capture-export").onclick = () => {
   if (!captureReview) return;
@@ -801,9 +792,12 @@ $("capture-export").onclick = () => {
 };
 $("capture-import").onchange = async event => {
   const file = event.target.files[0]; if (!file || !captureReview || busy) return;
+  const previous = captureReview, originalPosition = session;
   try {
     if (file.size > 25000000) throw new Error("Capture file is too large.");
     const raw=await file.text();
+    if (busy || captureReview !== previous || session !== originalPosition)
+      throw new Error("The selected review changed while reading the file. Select the file again to import it here.");
     if(JSON.parse(raw).format==="minsky-component-review-bundle/v1") {
       const imported=parseReviewBundle(raw); // Validate everything before changing any review.
       for(const review of imported) review.beginCampaign(REVIEW_CAMPAIGN);
@@ -815,6 +809,14 @@ $("capture-import").onchange = async event => {
       const imported=new CaptureReview(captureReview.fingerprint);
       imported.import(raw);imported.beginCampaign(REVIEW_CAMPAIGN);
       imported.storage=reviewStorage;imported.persist();captureReview=imported;visitedReviews.set(imported.fingerprint,imported);
+    }
+    if (captureReview !== previous) {
+      deletedTree = null;
+      if (originalSession) {
+        session = originalSession; originalSession = null; author = null;
+        $("capture-tool").value = "inspect";
+        $("author-status").textContent = "Capture review imported. Select an imported tree to edit it.";
+      }
     }
     await shareComponentPawnMarks();
     threatSession=null; await refresh();await refreshProgress();
@@ -869,7 +871,7 @@ $("author-load").onclick = () => authorAction(async () => {
   const tree = captureReview.authors.find(t => t.id === $("author-project").value);
   if (!tree) throw new Error("No saved tree selected.");
   if(tree.fixtureFingerprint && tree.fixtureFingerprint!==await geometryFingerprint(catalogue.geometry)) throw new Error("Open this tree in its original route fixture; markings are shared, but exact move trees retain their setup.");
-  if(catalogue.annotationFingerprint && !tree.fixtureFingerprint) throw new Error("This legacy tree has no fixture identity; use its original review fixture.");
+  if(catalogue.annotationFingerprint && !tree.fixtureFingerprint) throw new Error("Open this tree in its original review fixture. The saved tree has no fixture identity.");
   const candidate = authorWithCurrentPawnPolicy(tree);
   await candidate.goTo(tree.nodes.length > 1 ? 1 : 0);
   author = candidate; authorSession();
@@ -965,7 +967,7 @@ async function switchReview(id,caseId=null) {
     $("strategy-component").value=id;
     decisions=new ReviewDecisions(catalogue);
     const fingerprint=await reviewFingerprint(catalogue), oldFingerprint=await geometryFingerprint(catalogue.geometry);
-    let defaults=sharedReviews.get(fingerprint) ?? await gateAnnotationDefaults(reviewStorage?.getItem(`minsky-capture-review.v1.${legacyGateFingerprint}`) ?? sharedGateDefaults,catalogue);
+    let defaults=sharedReviews.get(fingerprint);
     if(fingerprint!==oldFingerprint && !reviewStorage?.getItem(`minsky-capture-review.v1.${fingerprint}`)) {
       const raw=reviewStorage?.getItem(`minsky-capture-review.v1.${oldFingerprint}`);
       if(raw) {
@@ -1003,7 +1005,7 @@ $("strategy-guard").onchange=async()=>{
   await refresh("Recapture assumption saved for this arrangement. Reapprove after inspecting the updated squares.");
 };
 async function approveCurrent() {
-  if(busy || analyzing || author || catalogue.pendingRedesign || session.cursor!==session.item.prefix.length) return;
+  if(busy || analyzing || author || session.cursor!==session.item.prefix.length) return;
   busy=true;
   try {
   const active=session, review=captureReview;

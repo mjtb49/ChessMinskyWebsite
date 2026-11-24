@@ -5,31 +5,25 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine takes **117,428 bytes (0.117 MB)
-with HTTP gzip**, or **464,092 bytes (0.464 MB)** on an uncompressed static
-host. This includes drawing the board and preparing the yellow first-move
-preview. These are response-body bytes across the 30 requests. HTTP headers
-and connection overhead depend on the host. Clicking **Move** played the
-move and displayed Black’s reply with zero additional requests.
+A cold visit to the default Small INC machine took **118,783 gzip bytes
+(0.119 MB)** across 30 requests, including the board and its first playable
+yellow preview. Chrome 157.0.8103.79 loaded the viewer on November 24, 2026,
+in a 1280 × 800 window with the network cache disabled. The figures below
+are additional HTTP response-body bytes for each action.
 
-On November 24, 2026, Chrome 157.0.8103.79 loaded the viewer at 1280 × 800
-with the cache disabled. With caching enabled, a repeat visit to the local
-server revalidated all 30 resources with HTTP 304 and transferred zero body
-bytes. The editor, green overlay and a second preset were also exercised in Chrome.
+| Action | Requests | Uncompressed bytes | Gzip bytes |
+| --- | ---: | ---: | ---: |
+| Open Small INC and wait for the first preview | 30 | 467,925 | 118,783 |
+| Play the first move and display Black’s reply | 0 | 0 | 0 |
+| Enable reviewed capture squares after that move | 23 | 2,619,360 | 288,658 |
+
+With caching enabled, a repeat visit to the local server revalidated all
+30 resources with HTTP 304 and transferred zero body bytes. The editor,
+green overlay and a second preset were also exercised in Chrome.
 The White response rules and route catalogue load on demand when play reaches
 a deviation. The catalogue of 298 physical routes takes 6,431 gzip bytes
 (75,822 uncompressed) when requested. It contributes zero bytes to the
 default machine's first move.
-
-| Cold load at 1280 × 800 | HTTP requests | Uncompressed bytes | Gzip bytes |
-| --- | ---: | ---: | ---: |
-| Earlier viewer (`d5f691a`) | 57 | 1,951,273 | 365,424 |
-| Before this pass (`602ad24`) | 32 | 492,466 | 124,107 |
-| Current viewer | 30 | 464,092 | 117,428 |
-
-With 40 ms of simulated latency and a 10 Mbit/s connection, the median
-time from navigation to the first playable preview fell from 734 to 621 ms.
-Chrome alternated six cold navigations to each version on the same machine.
 
 The main viewer loads a 58,390-byte catalogue of all 56 component templates
 (8,363 gzip bytes). It encodes repeated ranks once and expands templates and
@@ -42,10 +36,7 @@ play needs them, including White’s terminal-capture search whenever a Black
 king could be present. The green strategy overlay shares Black’s approval
 download with the programmed responder.
 
-After the first move, turning on the green capture-square overlay downloaded
-an additional 289,978 gzip bytes (2,623,556 uncompressed). Before this pass it
-needed 353,891 gzip bytes (4,542,214 uncompressed). Repeated capture rows now
-share one copy, and the tab can reuse the decoded catalogue on another machine. Other
+Repeated capture rows share one copy, and the tab can reuse the decoded catalogue on another machine. Other
 machines, panning into new chunks, and opening debugging tools have their own
 request sets.
 
@@ -113,7 +104,10 @@ Long slider queries use component bounds and algebraic line intersections to
 find blockers without walking every distant empty square. The viewer marks an
 unqueried ray continuation as unresolved until the required geometry has loaded.
 Sparse removed-square and moved-piece overlays represent actual play over the
-immutable construction.
+immutable construction. Point queries, move rays and rendering include
+components that can mask a pipe anchor across a chunk boundary. Analysis uses
+the chunks returned for its own bounds so a concurrent pan or lookup cannot
+evict its blockers mid-query.
 
 The store caches up to 8,192 immutable square lookups per machine, including
 empty squares. Long rays clip each dense template to the intersecting file,
@@ -127,22 +121,24 @@ reuses viewport dimensions, scaled piece images and position-dependent
 landmarks while the camera moves. Move history appends new rows and removes
 the changed suffix after Undo or switching positions.
 
-Chrome 157 drew alternating samples from the previous and current viewers on
-the Small INC state top, on a 1264 × 705 canvas. Each scale had
-four warm-up frames and 36 measured frames per viewer. Times cover the
-JavaScript render call. The browser's presentation and GPU time are additional.
+Chrome 157 rendered the Small INC state top on a 1264 × 705 canvas with the
+viewport's chunks already loaded. At each scale it panned in quarter-square
+increments, with four warm-up frames and 24 measured frames. Render timings
+cover the JavaScript drawing call. The browser's presentation and GPU time are
+additional.
 
-| Camera scale | Previous median / 95th percentile | Current median / 95th percentile |
-| --- | ---: | ---: |
-| 3 px/square, 10,921 pieces | 23.3 / 46.0 ms | 4.4 / 7.9 ms |
-| 8 px/square | 8.5 / 14.3 ms | 1.6 / 3.0 ms |
-| 18 px/square, 1,756 sprites | 17.9 / 29.8 ms | 6.0 / 11.5 ms |
-| 36 px/square | 4.0 / 6.3 ms | 0.9 / 1.5 ms |
+| Camera scale (CSS px/square) | Visible pieces | Median render | 95th percentile render |
+| ---: | ---: | ---: | ---: |
+| 3 | 10,921 | 3.4 ms | 4.9 ms |
+| 8 | 4,244 | 1.6 ms | 2.6 ms |
+| 18 | 1,756 | 2.0 ms | 2.2 ms |
+| 36 | 230 | 0.3 ms | 0.5 ms |
 
-The warm camera frames performed zero per-piece canvas layout reads and zero
-playback-status DOM updates. A long generated pipe now skips the intervals
+Committing a warm camera change took at most 0.2 ms at the 95th percentile
+across the measured scales. The warm frames performed zero per-piece canvas
+layout reads and zero playback-status DOM updates. A long generated pipe skips the intervals
 covered by fixed components in one pass. On a 1,081 × 1,081-square Small
-JZDEC view, median piece enumeration fell from 140.0 to 11.7 ms in 26 paired
+JZDEC view, median piece enumeration took 11.7 ms in 26
 Node samples. All 72 comparisons across three machines, three view widths,
 two occupancy states and four draw limits returned the same pieces in order
 and the same truncation result. New chunk downloads and heavier boards can
@@ -150,15 +146,12 @@ still take longer than a warm camera frame.
 
 ## Programmed White response time
 
-In the 20-state Collatz game `collatz-20-jz-entry`, the proposed upper-wall
-move at ply 157 used to recheck 156 already inspected plies when trying a
-one-move continuation. A trial board now inherits independently copied sparse
-state only for a verified prefix of the same move objects. Changes to that
-board, editor overrides and new plies still receive the safety checks. That
-decision went from 5,845 to 295 underlying square reads and from 160 to 4
-neighborhood safety checks. In separate Node runs it took 12.78 s before
-this pass and 234 ms after it. The longest observed gap in an 8 ms timer
-during that decision fell from 2,110 to 79 ms. Timings vary with host load.
+A trial board copies the sparse state for a verified prefix of the same
+move objects. The responder checks subsequent plies and editor overrides
+against that board. In the 20-state Collatz game `collatz-20-jz-entry`, the
+upper-wall decision at ply 157 took 295 underlying square reads and four
+neighborhood safety checks. In a Node measurement it took 234 ms, with a
+maximum gap of 79 ms in an 8 ms timer. Timings vary with host load.
 
 The live viewer yields to browser input during target selection, vacancy
 search and escorted travel, and cancels a decision after the position changes.
@@ -173,13 +166,11 @@ a pending request or replacing the position releases the worker. If the worker
 fails or misses its 30-second deadline, a still-current position falls back
 to the same synchronous classifier. That fallback can briefly block input.
 
-In a headless Chrome 157 comparison at ply 161 of `critical-crossing`, White
-chose the same exit from (162, −1166) to (164, −1168) in both runs. With
-cooperative scheduling enabled in both, the longest gap in an 8 ms page timer
-fell from 1,076 to 133 ms. The page received 155 ticks during the calculation,
-up from 10. Creating the worker and transferring the result increased the
-total wait for this first decision from 1,165 to 1,404 ms. Later decisions
-reuse that template's classification.
+At ply 161 of `critical-crossing`, headless Chrome 157 selected the exit
+from (162, -1166) to (164, -1168). Including worker startup and the transfer
+of the first result, the decision took 1,404 ms. An 8 ms page timer fired
+155 times during the calculation, with a maximum gap of 133 ms. Later
+decisions reuse that template's classification.
 
 The main viewer loads White's release rules after a Black deviation needs
 them. The viewer, sandbox and release audit check the same physical moves.
@@ -189,8 +180,7 @@ current turn. The worker reuses the original component geometry and receives
 current blockers on every request. A failed worker settles its pending requests.
 A release worker that stops responding is terminated after 12 seconds.
 
-The November 20 run used Node 22.14.0 with White policy 15 on the final
-BLACK Input responder while release-audit work was starting on the same machine.
+The November 24 run used Node 22.14.0.
 Each position had one first-use measurement and eight subsequent decisions.
 The assembled INC line played nine White moves. The other two fixtures
 queried the same board nine times. The timer runs inside Node around each
@@ -198,9 +188,9 @@ call to select a White response.
 
 | Position | First response | Median subsequent response |
 | --- | ---: | ---: |
-| Regular transition entrance, queen at (22,11) | 80 ms | 6.54 ms |
-| Isolated file with no programmed response | 15 ms | 0.12 ms |
-| Assembled INC gate after a remote Black move | 294 ms | 19.9 ms |
+| Regular transition entrance, queen at (22,11) | 24 ms | 2.13 ms |
+| Isolated file with no programmed response | 6 ms | 0.037 ms |
+| Assembled INC gate after a remote Black move | 97 ms | 8.26 ms |
 
 Run `node tools/benchmark-white-response.js` from the checkout. To compare
 another revision, pass the path to that checkout as the final argument.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { SparseGame } from "../dist/game.js";
+import { PositionStore } from "../dist/position-store.js";
 
 function gameWith(entries, { fiftyMoveRule = false } = {}) {
   const pieces = new Map(entries);
@@ -100,6 +101,39 @@ test("a sliding piece cannot pass through an occupied square", async () => {
   assert.equal(capture.ok, true);
   assert.equal(capture.message, "Piece captured.");
   assert.equal(await game.pieceAt(0, 2), "rooksW");
+});
+
+test("applying a hypothetical blocker move invalidates its previously open ray",async()=>{
+  const template={width:5,height:2,pieces:[[0,0,"rooksW"],[4,1,"kingsB"]]};
+  const manifest={bounds:{minX:0,minY:0,maxX:4,maxY:1},chunkSize:16,
+    maxComponentWidth:5,maxComponentHeight:2,chunks:{"0,0":{}},lines:[]};
+  const game=new SparseGame(new PositionStore(manifest,[template],"",{"0,0":[[0,0,0,0]]}));
+  const east=async()=>(await game.slidingRayLimits([0,0],"rooksW")).find(ray=>ray.dx===1&&ray.dy===0);
+  assert.equal((await east()).infinite,true);
+  game.applySparseMove([4,1],[4,0],"kingsB",null);
+  assert.equal(await game.validatePattern("rooksW",[0,0],[5,0],null),false);
+  assert.equal((await east()).distance,4);
+  assert.equal(game.history.length,0);
+});
+
+test("distant slider highlights enumerate exact visible squares across both integer limits",async()=>{
+  const max=Number.MAX_SAFE_INTEGER;
+  for(const sign of [1,-1]) {
+    const from=[sign*(max-10),sign*(max-5)];
+    const points=Array.from({length:5},(_,i)=>[sign*(-max+i),sign*(-max+5+i)]);
+    const bounds={minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),
+      minY:Math.min(...points.map(p=>p[1])),maxY:Math.max(...points.map(p=>p[1]))};
+    if(sign>0)bounds.minX-=32;else bounds.maxX+=32;
+    let reads=0;
+    const game=new SparseGame({manifest:{bounds},staticPieceAt:async(x,y)=>{
+      assert.ok(++reads<=8,"A finite viewport must finish scanning the ray");
+      return x===from[0]&&y===from[1] ? "bishopsW" : null;
+    },firstOccupiedOnSegment:async(_from,to)=>{
+      assert.deepEqual(to,points.at(-1),"Check the unseen prefix up to the nearest visible square");return null;
+    }});
+    const moves=await game.legalMovesInBounds(from,bounds);
+    assert.deepEqual(moves,points.reverse().map(([x,y])=>({x,y,capture:false})));
+  }
 });
 
 test("offscreen sliding pieces retain visible destinations and respect unseen blockers",async()=>{

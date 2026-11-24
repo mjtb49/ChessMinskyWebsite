@@ -18,9 +18,9 @@ right edge.
 
 The finite display includes a one-square halo around the component so that
 adjacent exposed squares remain inspectable. For example, BLACK Input has width
-45 and `(45,55)` is just outside its template rectangle. The author removed
-BLACK-input `(35,49)` and `(35,50)` from the blue entrance designation; their
-exposure categories are computed independently.
+45 and `(45,55)` is just outside its template rectangle. On BLACK Input's
+file 35, the blue entrance spans ranks 51 through 79. The exposure
+calculation also covers squares outside that entrance.
 
 This is a finite original-position designation inventory, not a classification
 of every square in the infinite plane. Live capture checks gather component
@@ -111,7 +111,7 @@ The author's four BLACK-input inspection examples are:
 | --- | --- |
 | `(39,42)` | Unsafe: White must never capture a Black queen here. |
 | `(38,41)` | Defended: five safe successive defenders. |
-| `(35,49)` | Vulnerable: fewer than five geometric defenders, with a safe available sequence. It is no longer a designated blue entrance. |
+| `(35,49)` | Vulnerable. All geometric defenders can capture safely in succession, and fewer than five exist. |
 | `(31,43)` | Not exposed: the White-control and permitted outside-access requirements are not both met. |
 
 BLACK-input `(45,55)` has the chain:

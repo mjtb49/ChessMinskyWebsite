@@ -230,8 +230,9 @@ other non-ignorable White piece new moves. Unsupported strategic waits require
 authoring. **Connect this leaf** requires identical entry occupancy and side
 to move; it does not synthesize translated geometry or remote resources.
 Changing an approved leaf reopens it. Export captures and component reviews to
-retain browser work; deleting a referenced tree is refused until its links are
-removed.
+retain browser work. Importing a replacement review returns an open tree editor
+to its original board position. Select a tree from the imported review to
+continue editing. Remove incoming links before deleting a referenced tree.
 
 ## Validation and limits
 
@@ -255,7 +256,8 @@ Relevant implementation tests include `test/machine-strategy.js`,
 `test/gate-wait-priority.js`, `test/redesign-register-defense.js`,
 `test/pawn-chain-review.js`, `test/pipe-policy-ownership.js`,
 `test/white-deviation-review-ui.js` and `test/review-pawn-marks.js`.
-Run them with `node --test` or use the [overview test matrix](overview.md#validation-and-evidence).
+Run `npm test` for the implementation suite. The [overview test matrix](overview.md#validation-and-evidence)
+also lists individual test files.
 They cover supported dispatch and containment behavior, not every White move
 on the infinite machine. Unavailable guards/waits, unapproved geometry,
 unhandled non-pawn releases and unsupported receiving continuations remain

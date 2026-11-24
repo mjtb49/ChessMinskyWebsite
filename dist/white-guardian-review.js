@@ -18,13 +18,21 @@ export function guardianWorkerClient(WorkerClass=globalThis.Worker) {
     const task=pending.get(data.id);if(!task)return;pending.delete(data.id);
     if(data.ok)task.resolve(data);else task.reject(new Error(data.message??"Guardian compilation failed."));
   };
-  worker.onerror=event=>{closed=true;for(const task of pending.values())task.reject(new Error(event.message??"Guardian worker failed."));pending.clear();worker.terminate();};
+  function close(message){
+    if(closed)return;
+    closed=true;worker.terminate();
+    for(const task of pending.values())task.reject(new Error(message));
+    pending.clear();
+  }
+  worker.onerror=event=>close(event.message??"Guardian worker failed.");
+  worker.onmessageerror=()=>close("Could not read the guardian worker response.");
   return {
     request(payload){return new Promise((resolve,reject)=>{
       if(closed){reject(new Error("Guardian worker is closed."));return;}
-      const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({id,...payload});
+      const id=++sequence;pending.set(id,{resolve,reject});
+      try{worker.postMessage({id,...payload});}catch(error){pending.delete(id);reject(error);}
     });},
-    destroy(){closed=true;worker.terminate();for(const task of pending.values())task.reject(new Error("Guardian inspector closed."));pending.clear();}
+    destroy(){close("Guardian inspector closed.");}
   };
 }
 

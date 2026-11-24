@@ -741,6 +741,27 @@ test("an entrance-pipe wait leaves the clock gate open, closes the actual next l
   assert.equal(await game.pieceAt(...wait.from),"kingsB");assert.equal((await opponent.play(game,wait)).ok,true);
 });
 
+test("a signed INC wall pawn advancing into a vacancy gives Black time to close the next lock",async()=>{
+  const {game,playback,strategy,opponent}=await fixture("Simple INC",true,true);
+  const [index,ox,oy]=game.store.manifest.overview.components.find(([i])=>game.store.templates[i].source==="state_caps/inc_state_top.txt");
+  const from=[ox+108,oy+35],to=[from[0],from[1]+1];
+  assert.equal(game.store.templates[index].pieceMap.get("108,35"),"pawnsW");
+  assert.equal(await game.pieceAt(...to),"pawnsB");
+  // Start with the square ahead of this original, signed pawn already empty.
+  const setup=game.snapshot();
+  setup.removed.add(to.join());
+  game.restore(setup);
+  assert.equal((await game.move(from,to)).ok,true);
+  assert.equal(await strategy.isIgnorablePawn(game,to),true);
+  const before=game.snapshot(),reply=await opponent.propose(game,playback);
+  assert.deepEqual(game.snapshot(),before);
+  assert.equal(reply.ok,true,reply.reason);
+  assert.match(reply.reason,/Close the next bishop lock/);
+  assert.equal((await opponent.play(game,reply)).ok,true);
+  assert.equal(await game.pieceAt(...reply.to),"bishopsB");
+  assert.equal(await game.pieceAt(...to),"pawnsW");
+});
+
 for(const [name,value] of [["Simple INC",0],["Simple JZDEC",0],["Simple JZDEC",1],["Simple BLACK_IO",0],["Simple WHITE_IO",0]])
 test(`${name} value ${value}: a deviation below the clock gate closes the next transition entrance`,async()=>{
   const {game,playback,opponent}=await fixture(name,true,true,value),gate=playback.active.instance;

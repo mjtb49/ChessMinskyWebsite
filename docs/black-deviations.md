@@ -147,20 +147,29 @@ Other guardians can still take that pawn if eligible. Original unsafe
 exposure, guardian identity and capturer-origin safety continue to apply.
 See the [square derivation and worked example](white-guardian-roles.md#capture-restriction-diagnostics).
 
-**Browse tested scenarios** recomputes a page using the report's saved settings
-in a cancellable worker. It is new computation, unlike replaying a retained
-witness. **Browse configurations** enumerates setups; **Test this page** runs
-their bounded continuations. A preview of untested Black replies is not counted
-as tested work. Reports with incompatible rule metadata are labelled and cannot
-silently supply current-policy evidence.
+**Browse tested scenarios** computes a page in a cancellable worker using
+the standard report's saved settings. The arrangement menu includes all 564
+measured arrangements, including the 506 with counts but no sampled witness.
+The extended pipe collection offers saved playback only. In a release report,
+**Show a successful endpoint from this phase** opens the final recorded ply
+of an available witness for the selected phase.
 
-The sandbox records every actual move, White response, setup relocation and
-abstract wait. **Pass & White response** leaves the local board unchanged and still
-requests White's response, including mandatory captures. Undo/Redo restores
-the whole turn and continuation. Passes and White waits
-are local experiment conventions, not legal chess passes. King capture ends a
-branch; the sandbox has no fifty-move draw. The main viewer retains its own
-fifty-move rule.
+**Browse configurations** enumerates setups. **Test this page** runs their
+bounded continuations. The reviewer labels untested Black replies separately.
+Each report displays the policy and criteria under which it was collected.
+
+In exterior setup mode, the queen locator, dropdown and board selection choose
+the same register queen. Dragging her or submitting new coordinates sets her
+starting square. Loading an interior configuration restores its Black
+arrangement and its state-queen coordinates.
+
+Setup placements define turn zero. Once play starts, the sandbox records
+physical moves, Black passes and White responses, including abstract waits.
+**Pass & White response** keeps the local position in place for Black's
+turn and then asks White for a response, including any mandatory capture.
+Undo and Redo restore the whole turn and continuation. Passes and waits
+represent play elsewhere in this local experiment. King capture ends a
+branch. The fifty-move draw applies in the main viewer.
 
 Production audits additionally enumerate an **abstract Black pass** at every
 Black turn. It represents a move in another component or interior that leaves
@@ -282,9 +291,9 @@ A policy with no supported continuation is reported explicitly.
 
 Authored WHITE input requires a player choice. Both post-choice phases are
 tested separately; the audit does not choose a branch on the player's behalf.
-An exit needing another component still requires context. A missing local Black
-move no longer forces a context stop when abstract Black passes are enabled:
-the audit explicitly supplies the requested irrelevant external tempo.
+An exit needing another component still requires context. When the model
+allows abstract Black passes, the audit can supply the spent tempo even
+if Black has no local move.
 
 ## Regions and square labels
 
@@ -452,7 +461,7 @@ with their offsets; absent neighboring geometry is not presumed known.
 | Transition entrances: `(13,24)` | Mandatory available White capture of a Black bishop or pawn, even defended; includes White pawn `(12,23)`. This target exception does not redefine the blue region. |
 | Transition entrances: White pawn `(23,12)` | Stationary pawn; distinct from the mandatory capture target above. |
 | JZ: `(28,49)`, `(74,49)` | Finite blue entrance thresholds. JA `(26,51)`, JB `(76,51)` and approaches `(27,50)`, `(75,50)` lie on the exterior side. The classification is unchanged when JA/JB are absent. |
-| Black input: `(31,44)`, and `x=35, 51<=y<=79` | Finite blue thresholds. `(35,49)` and `(35,50)` are no longer entrances. The outward side is exterior; reachable inward squares on the left remain interior. |
+| Black input: `(31,44)`, and `x=35, 51<=y<=79` | Finite blue thresholds. The outward side is exterior. Reachable inward squares on the left belong to the interior. |
 
 ## Failure criteria
 
@@ -488,7 +497,7 @@ Keep such a diagnostic target separate from the actual witness.
 | --- | --- |
 | Original Black immobility | Each surviving Black non-pawn that had zero legal moves in the original construction must retain zero legal moves. One newly available move already fails. Setup changes cannot redefine this baseline; actor identity is retained. The original HALT rook has the exception above. |
 | Available cross-interior move | An original local Black actor owned by area X must have no legal destination in another area Y whenever Black moves next, including Black-to-move setups and after a White wait, before reply filtering. A possible target during White's turn may be removed by the prescribed immediate White response. Register queens are exempt from this local-actor criterion. The separate actual-crossing check always applies. |
-| Defended gate-bishop capture | An eligible guardian may take either of two original mobile gate bishops that already guard each other. Their mutual defense excludes the state queen. Any other defender after the capture, including a discovered one, still prevents the capture. The transition-entrance `(13,24)` exception applies. Rejected proposed moves are labelled unplayed. |
+| Defended gate-bishop capture | An eligible guardian may take either of two original mobile gate bishops that already guard each other. Their mutual defense excludes the state queen. Any additional defender, including one revealed by the proposed capture, prevents that capture. The authored transition-entrance square `(13,24)` and JZ square `(52,43)` permit defended captures. The review labels rejected proposals as unplayed. |
 | Unsafe register-queen capture | Every White capture path respects the permanent original-unsafe prohibition. At other targets, each actual proposed capture must preserve original immobility immediately and after the relevant local blocker reply; a pawn vacating a bishop's or rook's blocking square is enough to reject that candidate. Try another safe actual capture if one exists. A hypothetical later-chain problem or reduced defender count alone does not forbid it. The hypothetical capture and reply are unplayed. |
 
 ### Separate register-queen combination requirements
@@ -501,8 +510,7 @@ terminal king capture, it checks these conditions after every actual ply,
 before a later recapture:
 
 1. A register queen must never actually enter an original interior, even as a
-   sacrifice. The four pipe crossings have no interiors in this model; their
-   legacy local-review masks do not create an intrusion failure.
+   sacrifice. The four pipe crossings have no interiors in this model.
 2. No original immobile Black non-pawn may gain a legal move. There is no HALT
    rook exemption in this separate criterion. The gained move is diagnostic
    and need not be played.
@@ -781,9 +789,7 @@ The audit obligations are broader than those regression examples:
    current merely because implementation tests pass. Refresh affected evidence
    or document a verified source-level reuse; keep historical evidence labelled.
 
-Run the complete implementation suite with `npm test`. On machines where many
-parallel test processes compete with collectors, `node --test --test-concurrency=2`
-runs the same discovered suite with fewer workers. A passing suite and successful
+Run the complete implementation suite with `npm test`. A passing suite and successful
 saved-evidence replay establish implementation checks, not closure of all audit
 frontiers. Audit collectors and `:check` commands below execute bounded searches;
 rendering saved reports does not. None of these general validation requirements

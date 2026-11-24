@@ -79,6 +79,13 @@ export class PositionStore {
     this.pinnedChunkKeys = new Set();
     this.generatedPieceLoci = null;
     this.availableChunkKeys = Object.keys(this.manifest.chunks);
+    // A pipe piece can lie across a chunk edge from its generating anchor.
+    // Include every component that could mask that anchor.
+    this.lineReach = 0;
+    for (const line of manifest.lines ?? []) {
+      const {width, height} = templates[line[0]];
+      this.lineReach = Math.max(this.lineReach, line[6], line[7], width - 1 - line[6], height - 1 - line[7]);
+    }
     for (const template of this.templates) {
       // Only the shared, immutable viewer catalog opts into retaining indexes across stores.
       if (reuseTemplateIndexes && Object.hasOwn(template, "pieceMap")) continue;
@@ -101,12 +108,13 @@ export class PositionStore {
     const estimatedCrossings = Math.ceil(distance / this.manifest.chunkSize);
     if (estimatedCrossings > this.availableChunkKeys.length * 4) {
       const size = this.manifest.chunkSize;
+      const pad = this.lineReach;
       return this.availableChunkKeys.filter((key) => {
         const [cx, cy] = key.split(",").map(Number);
         return rayBoxRange(from, direction, 1, distance - 1,
-          cx * size, cy * size,
-          (cx + 1) * size - 1 + this.manifest.maxComponentWidth,
-          (cy + 1) * size - 1 + this.manifest.maxComponentHeight);
+          cx * size - pad, cy * size - pad,
+          (cx + 1) * size - 1 + this.manifest.maxComponentWidth + pad,
+          (cy + 1) * size - 1 + this.manifest.maxComponentHeight + pad);
       });
     }
     const result = [];
@@ -117,16 +125,19 @@ export class PositionStore {
       const y = from[1] + travelled * direction[1];
       const cx = floorDiv(x, this.manifest.chunkSize);
       const cy = floorDiv(y, this.manifest.chunkSize);
-      for (const originX of [cx - 1, cx]) for (const originY of [cy - 1, cy]) {
-        const key = `${originX},${originY}`;
-        if (this.manifest.chunks[key] && !seen.has(key)) { seen.add(key); result.push(key); }
-      }
       const toXBoundary = direction[0] > 0 ? (cx + 1) * this.manifest.chunkSize - x
         : direction[0] < 0 ? x - cx * this.manifest.chunkSize + 1 : Infinity;
       const toYBoundary = direction[1] > 0 ? (cy + 1) * this.manifest.chunkSize - y
         : direction[1] < 0 ? y - cy * this.manifest.chunkSize + 1 : Infinity;
       const jump = Math.min(toXBoundary, toYBoundary);
       if (!Number.isFinite(jump) || jump <= 0) break;
+      const last = Math.min(jump - 1, distance - travelled);
+      const endX = x + last * direction[0], endY = y + last * direction[1];
+      for (const key of this.originChunkKeys({
+        minX: Math.min(x, endX), maxX: Math.max(x, endX), minY: Math.min(y, endY), maxY: Math.max(y, endY),
+      })) {
+        if (!seen.has(key)) { seen.add(key); result.push(key); }
+      }
       travelled += jump;
     }
     return result;
@@ -292,15 +303,22 @@ export class PositionStore {
   }
 
   originChunkKeys(bounds) {
-    const expanded = {
-      minX: bounds.minX - this.manifest.maxComponentWidth,
-      maxX: bounds.maxX,
-      minY: bounds.minY - this.manifest.maxComponentHeight,
-      maxY: bounds.maxY,
-    };
+    const size = this.manifest.chunkSize;
+    const minX = floorDiv(Math.max(Number.MIN_SAFE_INTEGER, bounds.minX - this.manifest.maxComponentWidth - this.lineReach), size);
+    const maxX = floorDiv(Math.min(Number.MAX_SAFE_INTEGER, bounds.maxX + this.lineReach), size);
+    const minY = floorDiv(Math.max(Number.MIN_SAFE_INTEGER, bounds.minY - this.manifest.maxComponentHeight - this.lineReach), size);
+    const maxY = floorDiv(Math.min(Number.MAX_SAFE_INTEGER, bounds.maxY + this.lineReach), size);
+    // Very wide or tall selections may contain far more empty chunks than
+    // the full manifest has entries. Keep the same x/y draw order.
+    if ((maxX - minX + 1) * (maxY - minY + 1) > Math.max(64, this.availableChunkKeys.length * 4)) {
+      this.sortedChunkOrigins ??= this.availableChunkKeys.map(key => [...key.split(",").map(Number), key])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      return this.sortedChunkOrigins.filter(([x,y]) => x >= minX && x <= maxX && y >= minY && y <= maxY)
+        .map(([, , key]) => key);
+    }
     const keys = [];
-    for (let cx = floorDiv(expanded.minX, this.manifest.chunkSize); cx <= floorDiv(expanded.maxX, this.manifest.chunkSize); cx += 1) {
-      for (let cy = floorDiv(expanded.minY, this.manifest.chunkSize); cy <= floorDiv(expanded.maxY, this.manifest.chunkSize); cy += 1) {
+    for (let cx = minX; cx <= maxX; cx += 1) {
+      for (let cy = minY; cy <= maxY; cy += 1) {
         const key = `${cx},${cy}`;
         if (this.manifest.chunks[key]) keys.push(key);
       }
@@ -380,10 +398,10 @@ export class PositionStore {
     const cacheKey = `${floorDiv(bounds.minX, this.manifest.chunkSize)},${floorDiv(bounds.minY, this.manifest.chunkSize)}`;
     if (this.lineIndex.has(cacheKey)) return this.lineIndex.get(cacheKey);
     const chunkBounds = {
-      minX: floorDiv(bounds.minX, this.manifest.chunkSize) * this.manifest.chunkSize - 8,
-      maxX: (floorDiv(bounds.minX, this.manifest.chunkSize) + 1) * this.manifest.chunkSize + 8,
-      minY: floorDiv(bounds.minY, this.manifest.chunkSize) * this.manifest.chunkSize - 8,
-      maxY: (floorDiv(bounds.minY, this.manifest.chunkSize) + 1) * this.manifest.chunkSize + 8,
+      minX: floorDiv(bounds.minX, this.manifest.chunkSize) * this.manifest.chunkSize - this.lineReach,
+      maxX: (floorDiv(bounds.minX, this.manifest.chunkSize) + 1) * this.manifest.chunkSize - 1 + this.lineReach,
+      minY: floorDiv(bounds.minY, this.manifest.chunkSize) * this.manifest.chunkSize - this.lineReach,
+      maxY: (floorDiv(bounds.minY, this.manifest.chunkSize) + 1) * this.manifest.chunkSize - 1 + this.lineReach,
     };
     const indices = [];
     for (let index = 0; index < this.manifest.lines.length; index += 1) {
@@ -406,7 +424,7 @@ export class PositionStore {
   }
 
   async readStaticPiece(x, y) {
-    const bounds = { minX: x - 4, maxX: x + 4, minY: y - 4, maxY: y + 4 };
+    const bounds = { minX: x, maxX: x, minY: y, maxY: y };
     const components = await this.componentsFor(bounds);
     for (const component of components) {
       const template = this.templates[component[1]];
@@ -415,14 +433,7 @@ export class PositionStore {
       const piece = template.pieceMap.get(keyOf(localX, localY));
       if (piece) return piece;
     }
-    const lineIndices = new Set();
-    const chunkSize = this.manifest.chunkSize;
-    for (let cx = floorDiv(bounds.minX, chunkSize); cx <= floorDiv(bounds.maxX, chunkSize); cx += 1) {
-      for (let cy = floorDiv(bounds.minY, chunkSize); cy <= floorDiv(bounds.maxY, chunkSize); cy += 1) {
-        for (const index of this.linesForBounds({ minX: cx * chunkSize, minY: cy * chunkSize })) lineIndices.add(index);
-      }
-    }
-    for (const lineIndex of lineIndices) {
+    for (const lineIndex of this.linesForBounds(bounds)) {
       const line = this.manifest.lines[lineIndex];
       const template = this.templates[line[0]];
       for (const [pieceX, pieceY, piece] of template.pieces) {
@@ -435,7 +446,7 @@ export class PositionStore {
     return null;
   }
 
-  visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000) {
+  visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000, components = this.loadedComponents(bounds)) {
     const result = [];
     const hasOverrides = removed.size > 0 || dynamic.size > 0;
     const overridden = (x, y) => {
@@ -451,7 +462,6 @@ export class PositionStore {
       if(x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY)result.push([x,y,piece]);
       if(result.length>=limit)return {pieces:result,truncated:true};
     }
-    const components = this.loadedComponents(bounds);
     for (const component of components) {
       const template = this.templates[component[1]];
       if (component[2] > bounds.maxX || component[2] + template.width < bounds.minX
@@ -523,6 +533,13 @@ export class PositionStore {
     }
     return { pieces: result, truncated: false };
   }
+}
+
+// Analysis must use the chunks it requested even if another asynchronous
+// viewport or strategy query evicts them. Rendering can use the pinned view.
+export async function piecesInBounds(store, bounds, removed, dynamic, limit) {
+  const groups = await store.ensureBounds?.(bounds);
+  return store.visiblePieces(bounds, removed, dynamic, limit, groups?.flat());
 }
 
 export { keyOf, rayRange };

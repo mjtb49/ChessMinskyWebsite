@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createReviewCatalogue, ReviewSession } from "../dist/component-review.js";
+import { createReviewCatalogue, GateReviewSession as ReviewSession } from "./helpers/gate-review-fixture.js";
 import { CaptureReview } from "../dist/capture-review.js";
 import { RefutationAuthor, pack } from "../dist/refutation-author.js";
 const catalogue = await createReviewCatalogue(JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url))).templates);

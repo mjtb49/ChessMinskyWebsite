@@ -18,12 +18,12 @@ test("default menu has one crossing and one entry per pipe arrangement, not per 
     assert.doesNotMatch(entry.label,/^33|33 quanta.*all approaches/);
   }
 });
-const fake=(id,configs,pending=false)=>({annotationFingerprint:id,componentSource:"misc/test.txt",pendingRedesign:pending,
+const fake=(id,configs)=>({annotationFingerprint:id,componentSource:"misc/test.txt",
   configurations:configs.map(c=>({id:c,representative:c})),cases:configs.map(c=>({id:c,configurationId:c,configurationFingerprint:c}))});
-test("next unapproved skips signed/duplicate/pending cases, wraps, and notices edited assumptions",async()=>{
-  const cats={a:fake("A",["a1","a2"]),b:fake("B",["b1"]),duplicate:fake("A",["a1","a2"]),pending:fake("P",["p"],true)};
+test("next unapproved skips signed and duplicate cases, wraps, and notices edited assumptions",async()=>{
+  const cats={a:fake("A",["a1","a2"]),b:fake("B",["b1"]),duplicate:fake("A",["a1","a2"])};
   const entries=Object.keys(cats).map(id=>({id}));
-  const reviews=new Map(["A","B","P"].map(id=>[id,new CaptureReview(id)]));
+  const reviews=new Map(["A","B"].map(id=>[id,new CaptureReview(id)]));
   const getCat=id=>cats[id],getReview=c=>reviews.get(c.annotationFingerprint);
   const current={fingerprint:"A",configuration:"a1"};
   assert.equal((await nextUnreviewed(entries,getCat,getReview,current)).item.id,"a2");
@@ -51,11 +51,11 @@ test("all crossing approaches produce identical capture policies, including wait
 });
 
 test("broken components remain visible as blockers without preventing review of other arrangements",async()=>{
-  const entries=[{id:"broken",label:"Broken fixture"},{id:"ready"},{id:"pending"}],review=new CaptureReview("R");
-  const getCat=id=>{if(id==="broken")throw new Error("Invalid boundary");return fake("R",["r1"],id==="pending");};
+  const entries=[{id:"broken",label:"Broken fixture"},{id:"ready"},{id:"empty"}],review=new CaptureReview("R");
+  const getCat=id=>{if(id==="broken")throw new Error("Invalid boundary");return fake("R",id==="empty"?[]:["r1"]);};
   const report=await reviewInventory(entries,getCat,()=>review);
   assert.equal(report.total,1);assert.equal(report.approved,0);assert.equal(report.pending,1);
-  assert.deepEqual(report.blocked.map(b=>b.entryId),["broken","pending"]);
+  assert.deepEqual(report.blocked.map(b=>b.entryId),["broken","empty"]);
   assert.match(report.blocked[0].reason,/Invalid boundary/);
   let observed;
   const next=await nextUnreviewed(entries,getCat,()=>review,{fingerprint:"none",configuration:"none"},{onProgress:p=>{observed=p;}});

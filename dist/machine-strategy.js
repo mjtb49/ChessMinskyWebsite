@@ -9,6 +9,7 @@ import {configurationGuardContext,externalGuard,registerGuardRays} from "./exter
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "./capture-preview.js";
 import {SparseGame} from "./game.js";
+import {piecesInBounds} from "./position-store.js";
 import {machineSnapshot} from "./abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "./machine-line.js";
 import {finiteMoves,boardMove} from "./finite-review-board.js";
@@ -385,7 +386,7 @@ export class MachineStrategy {
     for(const entry of this.entriesFor(source)) {
       if(!isCurrent()) return null;
       const cat=await this.catalogue(entry);
-      if(cat.pendingRedesign || (cat.route?.repeat?.join()??"")!==(placement.repeat?.join()??"")) continue;
+      if((cat.route?.repeat?.join()??"")!==(placement.repeat?.join()??"")) continue;
       const review=this.reviews.get(await reviewFingerprint(cat));if(!review) continue;
       const offset=cat.route?.sourceOffset??[0,0],worldOrigin=shift(origin,offset);
       const local=p=>[p[0]-worldOrigin[0],p[1]-worldOrigin[1]],world=p=>shift(p,worldOrigin);
@@ -393,8 +394,7 @@ export class MachineStrategy {
       const core=cat.sequenceBounds??cat.contextBoundary??{minX:Math.min(0,32*(placement.repeat?.[0]??0))-offset[0],minY:-offset[1],
         maxX:template.width-1+Math.max(0,32*(placement.repeat?.[0]??0))-offset[0],maxY:template.height-1+(placement.repeat?32:0)-offset[1]};
       const bounds=boundsAt(core,worldOrigin);
-      await this.store.ensureBounds(bounds);
-      const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);
+      const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
       if(visible.truncated) return null;
       // Include the whole finite preview, even beyond the visible core. A pipe
       // review cannot own component pawns or carry its annotations onto them.
@@ -571,8 +571,7 @@ export class MachineStrategy {
         if(await game.pieceAt(...from)!=="queensB" || !await probe.validatePattern("queensB",from,to,"queensW"))continue;
         const cat=await this.catalogue(this.entriesFor(placement.source)[0]);
         const bounds=boundsAt(cat.manifest.bounds,placement.origin);
-        await this.store.ensureBounds(bounds);
-        const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);
+        const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
         if(visible.truncated || !isCurrent())return new Map();
         const queen=cat.manifest.markers.whiteQueenStart;
         const pieces=visible.pieces.filter(p=>!same(p,snapshot.positions[0]) && !same(p,world(queen)))
@@ -1106,8 +1105,7 @@ export class ReviewedBlackOpponent {
       }
       for(const placement of receivers) {
         const base=await this.strategy.context(reference,placement,isCurrent,{capturePolicy:true});if(!base?.options)continue;
-        await game.store.ensureBounds(base.bounds);
-        const visible=game.store.visiblePieces(base.bounds,game.removed,game.dynamic,30000);if(visible.truncated)continue;
+        const visible=await piecesInBounds(game.store,base.bounds,game.removed,game.dynamic,30000);if(visible.truncated)continue;
         const pieces=visible.pieces.map(([x,y,p])=>[...base.local([x,y]),p]);
         const before=new Map(base.pieces.filter(p=>!same(p,base.probe)).map(p=>[key(p),p[2]]));
         // The arriving pawn can still be just outside the receiving component.
@@ -1154,8 +1152,7 @@ export class ReviewedBlackOpponent {
     // A fixed neighbourhood checks newly enabled captures and pushes. Never
     // apply the straight-pipe rule to a nearby second active pawn or non-pawn.
     const frontierBounds={minX:Math.min(from[0],attacker[0])-2,maxX:Math.max(from[0],attacker[0])+2,minY:from[1]-2,maxY:attacker[1]+2};
-    await game.store.ensureBounds(frontierBounds);
-    const local=game.store.visiblePieces(frontierBounds,probe.removed,probe.dynamic,1000);
+    const local=await piecesInBounds(game.store,frontierBounds,probe.removed,probe.dynamic,1000);
     if(local.truncated)return stop("The pipe frontier is not a simple local pipe.");
     for(const p of local.pieces.filter(p=>p[2].endsWith("W"))) {
       if(p[2]!=="pawnsW")return stop("The pipe frontier touches a non-pawn component piece.");

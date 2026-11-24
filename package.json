@@ -24,7 +24,8 @@
     "web:data": "node --max-old-space-size=4096 tools/export-web-positions.js",
     "verify": "node test/verify.js",
     "verify:full": "node test/verify.js --full",
-    "test": "node --test",
+    "test": "node tools/run-tests.js",
+    "check:browser": "node tools/check-browser-guis.js",
     "check:size": "node tools/check-repository-size.js --staged",
     "check:size:worktree": "node tools/check-repository-size.js --worktree",
     "hooks:install": "node tools/install-git-hooks.js"

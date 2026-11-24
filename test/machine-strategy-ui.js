@@ -3,34 +3,33 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {componentLabel} from "../dist/component-names.js";
+import {boardCameraShortcut,zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
 
 const code=(await readFile(new URL("../dist/machine-strategy-ui.js",import.meta.url),"utf8"))
   .replace(/^import .*\r?\n/gm,"").replace("export function setupMachineStrategyUI","function setupMachineStrategyUI");
 const flush=async()=>{for(let i=0;i<6;i++)await new Promise(resolve=>setImmediate(resolve));};
-function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onPropose=null,onPlay=null,onFetch=()=>{}}={}) {
-  const elements=new Map(),stats={proposals:0,plays:0,analyses:0,inspections:0,requests:[]};
+function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onInspect=()=>null,preview,context={}}={}) {
+  const elements=new Map(),stats={analyses:0,inspections:0,requests:[]};
   const element=id=>{
     if(!elements.has(id))elements.set(id,{checked:false,hidden:true,textContent:"",open:false,
-      classList:{toggle(){}},getContext:()=>({}),addEventListener(){},close(){this.open=false;}});
+      classList:{toggle(){}},getContext:()=>context,replaceChildren(){},focus(){},setPointerCapture(){},
+      addEventListener(type,handler){this["on"+type]=handler;},showModal(){this.open=true;},close(){this.open=false;}});
     return elements.get(id);
   };
   let game={store:{},turn:"B",positionVersion:1,history:[{piece:"queensW"}]};
-  let result={ok:true,reason:"Test reply"},playing=false,busy=false;
-  const scope={componentLabel,document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
-    fetch:async url=>{stats.requests.push(url);await onFetch();return {ok:true,text:async()=>"{}",json:async()=>({})};},
+  const scope={componentLabel,boardCameraShortcut,zoomBoardCamera,Option:class {},document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
+    fetch:async url=>{stats.requests.push(url);return {ok:true,text:async()=>"{}",json:async()=>({})};},
     MachineStrategy:class {
       useOverlay(){}
       async placements(){return placements;}
       async analyze(game,placement,options){stats.analyses++;assert.equal(options.overlay,true);await onAnalyze(placement);return {green:new Map([[placement.origin.join(),{summaryOnly:true}]])};}
-      async at(){stats.inspections++;return null;}
-    },ReviewedBlackOpponent:class {async propose(){stats.proposals++;return onPropose ? onPropose() : result;}}};
+      async at(){stats.inspections++;return onInspect();}
+      preview(){return preview;}
+    }};
   scope.loadReviewedStrategy=async()=>({MachineStrategy:scope.MachineStrategy,approvals:await (await scope.fetch("./data/reviews/component-redesign-reviews.json")).text()});
   vm.createContext(scope);vm.runInContext(code,scope);
-  const ui=scope.setupMachineStrategyUI({getGame:()=>game,getPlayback:()=>({paused:null}),isBusy:()=>busy,
-    isPlaying:()=>playing,render(){},pause(){},pieceImages:()=>new Map(),
-    async playResponse(activeGame,opponent,proposal,options){stats.plays++;if(onPlay)return onPlay(game,options);game.history.push({piece:"bishopsB"});game.turn="W";game.positionVersion++;return {ok:true,message:"Black replied"};}});
-  return {ui,game,stats,element,replaceGame:()=>{game={...game,store:{}};},
-    setResult:value=>{result=value;},setPlaying:value=>{playing=value;},setBusy:value=>{busy=value;}};
+  const ui=scope.setupMachineStrategyUI({getGame:()=>game,isBusy:()=>false,render(){},pause(){},pieceImages:()=>new Map()});
+  return {ui,game,stats,element,replaceGame:()=>{game={...game,store:{}};}};
 }
 
 test("opening the overlay on a different machine reuses its signed table and rechecks the new position",async()=>{
@@ -43,6 +42,54 @@ test("opening the overlay on a different machine reuses its signed table and rec
     assert.equal(f.stats.analyses,pass+1);
   }
   assert.equal(f.stats.requests.filter(url=>url.endsWith("capture-redesign-overlay.json")).length,1);
+});
+
+test("turning off capture squares exits inspection and restores ordinary board clicks",()=>{
+  const {ui,element}=fixture();
+  const inspect=element("strategy-inspect"),overlay=element("strategy-overlay");
+  inspect.checked=true;inspect.onchange();
+  assert.equal(overlay.checked,true);
+  assert.equal(ui.inspect([0,0]),true);
+  overlay.checked=false;overlay.onchange();
+  assert.equal(inspect.checked,false);
+  assert.equal(ui.inspect([0,0]),false);
+});
+
+test("clicking an empty square supersedes a pending capture inspection",async()=>{
+  let finish;
+  const f=fixture({onInspect:()=>new Promise(resolve=>{finish=resolve;})});
+  const frame=()=>f.ui.frame({minX:-1,maxX:1,minY:-1,maxY:1},10,{fillRect(){}},()=>[0,0]);
+  f.element("strategy-overlay").checked=true;
+  f.element("strategy-inspect").checked=true;
+  frame();await flush();frame();
+  for(let i=0;i<100&&!f.element("strategy-status").textContent.includes("matched arrangements");i++)
+    await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(f.ui.inspect([0,0]),true);
+  assert.equal(f.ui.inspect([1,0]),true);
+  finish(null);await flush();
+  assert.match(f.element("strategy-status").textContent,/No current approved capture/);
+});
+
+test("a held pointer anchors keyboard and wheel zoom in the capture preview",async()=>{
+  let mark;
+  const context={fillRect(x,y,w){if(this.fillStyle==="#fff")mark={x:x+w/2,y:y+w/2,scale:w/.6};}};
+  const preview={bounds:{minX:-40,maxX:40,minY:-40,maxY:40},current:{text:"Capture"},node:0,
+    board:new Map([["0,0","queensW"]]),externalGuards:[],choices:[]};
+  const f=fixture({context,preview,onInspect:()=>({context:{cat:{componentSource:"test"}},captures:[{worldFrom:[1,1]}],target:[0,0]})});
+  const canvas=f.element("strategy-preview-board"),dialog=f.element("strategy-preview");
+  Object.assign(canvas,{width:800,height:600,tagName:"CANVAS",getBoundingClientRect:()=>({left:60,top:10,width:400,height:300})});
+  f.element("strategy-overlay").checked=true;f.element("strategy-inspect").checked=true;
+  const frame=()=>f.ui.frame({minX:-1,maxX:1,minY:-1,maxY:1},10,{fillRect(){}},()=>[0,0]);
+  frame();await flush();frame();
+  for(let i=0;i<100&&!f.element("strategy-status").textContent.includes("matched arrangements");i++)
+    await new Promise(resolve=>setTimeout(resolve,5));
+  f.ui.inspect([0,0]);await flush();assert.ok(dialog.open);
+  const pointer={button:0,pointerId:1,clientX:325,clientY:145},key=k=>dialog.onkeydown({key:k,target:canvas,preventDefault(){}});
+  const anchored=()=>[(530-mark.x)/mark.scale,(270-mark.y)/mark.scale];
+  canvas.onpointerdown(pointer);const before=anchored(),initial=mark.scale;
+  key("q");assert.ok(mark.scale>initial);canvas.onwheel({...pointer,deltaY:-1,preventDefault(){}});
+  for(let i=0;i<2;i++)assert.ok(Math.abs(anchored()[i]-before[i])<1e-10);
+  canvas.onpointerup(pointer);key("f");assert.equal(mark.x,400);assert.equal(mark.y,300);
 });
 
 test("panning retains green squares and reuses completed arrangements; moves invalidate them and inspection is lazy",async()=>{

@@ -53,7 +53,6 @@ export async function reviewInventory(entries,getCatalogue,getReview) {
   for (const entry of entries) {
     try {
     const catalogue=await getCatalogue(entry.id);
-    if (catalogue.pendingRedesign) {blocked.push({entryId:entry.id,label:entry.label??entry.id,reason:"Component still marked pending redesign."});continue;}
     const fingerprint=await reviewFingerprint(catalogue);
     if(!reviews.has(fingerprint))reviews.set(fingerprint,await getReview(catalogue));
     const review=reviews.get(fingerprint);

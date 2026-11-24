@@ -1,5 +1,6 @@
 import {loadReviewedStrategy} from "./reviewed-strategy-loader.js";
 import {componentLabel} from "./component-names.js";
+import {boardCameraShortcut,zoomBoardCamera} from "./board-camera-shortcuts.js";
 
 // Optional, read-only background overlay. It never delays a player move, reads
 // browser-local drafts, or treats an unapproved/red square as certified.
@@ -8,6 +9,7 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
   const toggle=$("strategy-overlay"),inspect=$("strategy-inspect"),status=$("strategy-status");
   let source=null,engine=null,load=null,generation=0,timer=null,viewKey="",green=new Map(),stamp=-1;
   let preview=null,previewContext=null,previewCaptures=[],previewSquare=null,localPreview=true;
+  let camera=null,drag=null,previewPieces=[];
   let inspection=0,overlayVersion=-1,overlayLoad=null;const overlayResults=new Map();
   const dialog=$("strategy-preview"),board=$("strategy-preview-board"),ctx=board.getContext("2d");
   async function initialize(game) {
@@ -31,55 +33,94 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
   function cancel() {
     generation++;inspection++;clearTimeout(timer);timer=null;green.clear();overlayResults.clear();overlayVersion=-1;stamp=-1;viewKey="";render();
   }
-  toggle.onchange=()=>{cancel();status.textContent=toggle.checked ? "Pan or zoom to inspect nearby reviewed components." : "Capture overlay off.";};
+  toggle.onchange=()=>{
+    if(!toggle.checked)inspect.checked=false;
+    cancel();
+    status.textContent=toggle.checked ? "Pan or zoom to inspect nearby reviewed components." : "Capture overlay off.";
+  };
   inspect.onchange=()=>{if(inspect.checked){toggle.checked=true;cancel();}pause();};
   function drawPreview() {
     if(!preview)return;
     const focus=preview.current.move?.to??previewSquare.target;
-    const b=localPreview ? {minX:focus[0]-16,maxX:focus[0]+16,minY:focus[1]-16,maxY:focus[1]+16} : preview.bounds,w=board.width,h=board.height;
-    const scale=Math.min(w/(b.maxX-b.minX+3),h/(b.maxY-b.minY+3));
-    const cx=(b.minX+b.maxX+1)/2,cy=(b.minY+b.maxY+1)/2;
+    const w=board.width,h=board.height;
+    if(!camera){
+      const fit=localPreview ? {minX:focus[0]-16,maxX:focus[0]+16,minY:focus[1]-16,maxY:focus[1]+16} : preview.bounds;
+      camera={x:(fit.minX+fit.maxX+1)/2,y:(fit.minY+fit.maxY+1)/2,
+        scale:Math.min(w/(fit.maxX-fit.minX+3),h/(fit.maxY-fit.minY+3))};
+    }
+    const {x:cx,y:cy,scale}=camera;
+    const b={minX:Math.max(preview.bounds.minX,Math.floor(cx-w/(2*scale))),maxX:Math.min(preview.bounds.maxX,Math.ceil(cx+w/(2*scale))),
+      minY:Math.max(preview.bounds.minY,Math.floor(cy-h/(2*scale))),maxY:Math.min(preview.bounds.maxY,Math.ceil(cy+h/(2*scale)))};
     const at=([x,y])=>[w/2+(x-cx)*scale,h/2-(y+1-cy)*scale];
     ctx.fillStyle="#262421";ctx.fillRect(0,0,w,h);
     for(let x=b.minX;x<=b.maxX;x++)for(let y=b.minY;y<=b.maxY;y++) {
       const [px,py]=at([x,y]);ctx.fillStyle=(x+y)%2 ? "#b58863" : "#f0d9b5";ctx.fillRect(px,py,scale+.3,scale+.3);
     }
-    ctx.save();ctx.beginPath();
-    ctx.rect(...at([b.minX,b.maxY]),(b.maxX-b.minX+1)*scale,(b.maxY-b.minY+1)*scale);ctx.clip();
-    for(const [k,p] of preview.board) {
-      if(preview.externalGuards.some(g=>g.from.join()===k))continue;
-      const [px,py]=at(k.split(",").map(Number)),img=pieceImages().get(p);
+    const images=pieceImages();
+    for(const [x,y,p] of previewPieces) {
+      if(x<b.minX||x>b.maxX||y<b.minY||y>b.maxY)continue;
+      const [px,py]=at([x,y]),img=images.get(p);
       if(img?.complete)ctx.drawImage(img,px,py,scale,scale);
       else {ctx.fillStyle=p.endsWith("W")?"#fff":"#111";ctx.fillRect(px+scale*.2,py+scale*.2,scale*.6,scale*.6);}
     }
     const move=preview.current.move;
     if(move?.from && move?.to){ctx.strokeStyle="#e39c00";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...at(move.from).map(v=>v+scale/2));ctx.lineTo(...at(move.to).map(v=>v+scale/2));ctx.stroke();}
-    ctx.restore();
+  }
+  function showPosition(){
+    const outside=new Set(preview.externalGuards.map(guard=>guard.from.join()));
+    previewPieces=[];
+    for(const [square,piece] of preview.board)if(!outside.has(square))previewPieces.push([...square.split(",").map(Number),piece]);
+    camera=null;drawPreview();
     $("strategy-preview-text").textContent=preview.current.text+(preview.current.endpoint ? ` ${preview.current.endpoint}` : "");
     $("strategy-preview-branch").replaceChildren(...preview.choices.map(n=>new Option(n.text,String(n.id))));
     $("strategy-preview-next").disabled=!preview.choices.length;
     $("strategy-preview-back").disabled=preview.node===0;
   }
-  function chooseCapture(index) {preview=engine.preview(previewSquare,previewCaptures[index]);drawPreview();}
+  function chooseCapture(index) {preview=engine.preview(previewSquare,previewCaptures[index]);showPosition();}
   $("strategy-preview-capturer").onchange=()=>chooseCapture(Number($("strategy-preview-capturer").value));
-  $("strategy-preview-back").onclick=()=>{preview.back();drawPreview();};
-  $("strategy-preview-next").onclick=()=>{preview.next(Number($("strategy-preview-branch").value));drawPreview();};
+  $("strategy-preview-back").onclick=()=>{preview.back();showPosition();};
+  $("strategy-preview-next").onclick=()=>{preview.next(Number($("strategy-preview-branch").value));showPosition();};
   $("strategy-preview-close").onclick=()=>dialog.close();
-  $("strategy-preview-detail").onclick=()=>{localPreview=true;drawPreview();};
-  $("strategy-preview-whole").onclick=()=>{localPreview=false;drawPreview();};
+  function fit(detail){localPreview=detail;camera=null;drawPreview();}
+  $("strategy-preview-detail").onclick=()=>fit(true);
+  $("strategy-preview-whole").onclick=()=>fit(false);
+  function boardPoint(event){
+    const r=board.getBoundingClientRect();
+    return {x:(event.clientX-r.left)*board.width/r.width,y:(event.clientY-r.top)*board.height/r.height};
+  }
+  function zoom(factor,point=drag){
+    const scale=Math.max(1,Math.min(128,camera.scale*factor));
+    camera=zoomBoardCamera(camera,scale,point?point.x-board.width/2:0,point?point.y-board.height/2:0);
+    drawPreview();
+  }
+  board.onpointerdown=event=>{
+    if(drag||event.button!==0)return;
+    drag={id:event.pointerId,...boardPoint(event)};board.focus();board.setPointerCapture(event.pointerId);
+  };
+  board.onpointermove=event=>{
+    if(!drag||drag.id!==event.pointerId)return;
+    const point=boardPoint(event);
+    camera.x-=(point.x-drag.x)/camera.scale;camera.y+=(point.y-drag.y)/camera.scale;
+    Object.assign(drag,point);drawPreview();
+  };
+  board.onpointerup=board.onpointercancel=board.onlostpointercapture=event=>{if(event.pointerId===drag?.id)drag=null;};
+  board.addEventListener("wheel",event=>{event.preventDefault();zoom(event.deltaY<0?1.25:0.8,boardPoint(event));},{passive:false});
+  dialog.addEventListener("close",()=>{drag=null;});
   dialog.addEventListener("keydown",event=>{
-    if(event.target.tagName==="SELECT")return;
-    if(event.key==="ArrowLeft"){event.preventDefault();preview.back();drawPreview();}
-    if(event.key==="ArrowRight" && preview.choices.length){event.preventDefault();preview.next(Number($("strategy-preview-branch").value));drawPreview();}
+    if(event.target.tagName==="SELECT"||!preview)return;
+    if(boardCameraShortcut(event,{pan:(x,y)=>{camera.x+=x*board.width/(6*camera.scale);camera.y+=y*board.height/(6*camera.scale);drawPreview();},zoom,fit:()=>fit(false)}))return;
+    if(event.key==="ArrowLeft" && preview.node){event.preventDefault();preview.back();showPosition();}
+    if(event.key==="ArrowRight" && preview.choices.length){event.preventDefault();preview.next(Number($("strategy-preview-branch").value));showPosition();}
   });
   return {
     get previewOpen(){return dialog.open;},
     cancel,
     inspect(point) {
-      if(!inspect.checked)return false;
-      pause();const square=stamp===getGame()?.positionVersion ? green.get(point.join()) : null;
+      if(!toggle.checked||!inspect.checked)return false;
+      pause();const ticket=++inspection;
+      const square=stamp===getGame()?.positionVersion ? green.get(point.join()) : null;
       if(!square){status.textContent="No current approved capture at this square. Absence of green is not a proof that White is safe.";return true;}
-      const game=getGame(),version=game.positionVersion,ticket=++inspection;
+      const game=getGame(),version=game.positionVersion;
       const current=()=>getGame()===game && game.positionVersion===version && inspection===ticket && inspect.checked;
       const show=full=>{
         if(!current())return;

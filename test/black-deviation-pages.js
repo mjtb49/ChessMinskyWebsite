@@ -37,3 +37,14 @@ test("probe worker errors settle the request and allow a retry",async()=>{
   await assert.rejects(bad,/Broken template/);
   const retry=client.request({source:"A"});client.cancel();assert.deepEqual(await retry,{cancelled:true});
 });
+
+test("unreadable replies and unsendable probe requests release their workers",async()=>{
+  let terminated=0,worker;
+  const client=createDeviationPageClient({createWorker:()=>worker={
+    postMessage(value){if(!value.source)throw new Error("Missing source");},terminate(){terminated++;}
+  }});
+  const first=client.request({source:"A"});worker.onmessageerror();
+  await assert.rejects(first,/Could not read/);
+  await assert.rejects(client.request({}),/Missing source/);
+  assert.equal(terminated,2);
+});

@@ -76,11 +76,21 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     node.replaceChildren(...items.map(([label,id])=>{const item=make("option",label);item.value=id;return item;}));node.value=value??items[0]?.[1]??"";
   }
   function selectedFields(at) {
-    if(!at)return;$("sandbox-from-x").value=String(at[0]);$("sandbox-from-y").value=String(at[1]);
+    $("sandbox-from-x").value=at?String(at[0]):"";$("sandbox-from-y").value=at?String(at[1]):"";
+  }
+  function clearSelection() {
+    drag=null;selected=null;selectedFields(null);
+    $("sandbox-to-x").value="";$("sandbox-to-y").value="";
   }
   function setupFields() {
     const queen=session?.queens.find(item=>item.id===$("sandbox-setup-queen").value);
     if(queen){$("sandbox-setup-x").value=String(queen.initial[0]);$("sandbox-setup-y").value=String(queen.initial[1]);}
+  }
+  function selectQueen(queen, at, locate) {
+    stopReplay();activeQueen=queen.id;selected=at;selectedFields(at);
+    if(!queen.resident){$("sandbox-setup-queen").value=queen.id;setupFields();}
+    if(locate)focus(at);
+    refresh();
   }
   function stateQueenFields() {
     const value=$("sandbox-state-queen-stop").value;
@@ -88,7 +98,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   }
   function placeStateQueen(to) {
     if(busy||!session)return;stopReplay();
-    const result=session.configureStateQueen(to,{restart:true});selected=null;say(result.message,!result.ok||session.releaseStopped);
+    const result=session.configureStateQueen(to,{restart:true});clearSelection();say(result.message,!result.ok||session.releaseStopped);
     if(result.ok&&to)focus(to);refresh();return result;
   }
   function cancelConfigurationPage(clear=false) {
@@ -196,7 +206,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
         }
       }
     }
-    if(drag?.kind==="piece"&&drag.moved&&drag.to)cell(drag.to,"#5eafd699");
+    if(drag?.to&&drag.moved&&drag.kind!=="pan")cell(drag.to,"#5eafd699");
     boardPieces??=[...session.board].map(([at,piece])=>[at,point(at),piece]);
     for(const [at,coords,piece] of boardPieces) {
       const [x,y]=screen(coords);if(x+scale<0 || y+scale<0 || x>width || y>height)continue;
@@ -262,7 +272,8 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     $("sandbox-queens").replaceChildren(...session.queens.map(queen=>{
       const at=session.queenPosition(queen.id),button=make("button",queen.id);button.type="button";
       button.setAttribute("aria-pressed",String(activeQueen===queen.id));button.append(make("span",at?`${queen.resident?"Resident · ":""}(${at})`:"Captured"));
-      button.onclick=()=>{stopReplay();activeQueen=queen.id;if(at){selected=at;selectedFields(at);focus(at);}refresh();};return button;
+      button.disabled=!ready||!at||($("sandbox-setup").checked&&queen.resident);
+      button.onclick=()=>selectQueen(queen,at,true);return button;
     }));
     $("sandbox-history-count").textContent=`${session.cursor} / ${session.turns.length} turns`;
     $("sandbox-history").replaceChildren(...(session.turns.length?session.turns.map((turn,index)=>{
@@ -273,7 +284,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
       button.setAttribute("aria-current",session.cursor===index+1?"step":"false");button.onclick=()=>seek(index+1);li.append(button);return li;
     }):[make("li","No moves yet. Select a Black piece to begin.")]));draw();
   }
-  function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);selected=null;refresh();local();say(session.releaseStopped?"White is stopped at this position. Undo or Reset to explore another branch.":cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
+  function seek(cursor) {stopReplay();if(!session || busy)return;session.seek(cursor);clearSelection();refresh();local();say(session.releaseStopped?"White is stopped at this position. Undo or Reset to explore another branch.":cursor?`Showing the position after turn ${cursor}. Playing a new move here starts a new branch.`:"Starting setup restored. Redo or play a new move.");}
   function play(from,to,{pass=false}={}) {
     stopReplay();if(busy || !session || $("sandbox-setup").checked)return {ok:false};
     const context=session.queenReleaseRequest(from,to,{pass});
@@ -291,7 +302,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     function finish(releaseReply) {
     try {
       const result=session.play(from,to,{releaseReply,pass});say(result.message,!result.ok||session.releaseStopped);
-      if(result.ok)selected=null;refresh();return result;
+      if(result.ok)clearSelection();refresh();return result;
     } catch(error){say(error.message,true);refresh();return {ok:false,message:error.message};}
     }
   }
@@ -303,7 +314,11 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   function click(at) {
     if(busy || !session)return;stopReplay();
     restrictions.inspect(at);
-    if($("sandbox-setup").checked){place(at);return;}
+    if($("sandbox-setup").checked){
+      const queen=session.queens.find(q=>!q.resident&&key(q.initial)===key(at));
+      if(queen)selectQueen(queen,at,false);else place(at);
+      return;
+    }
     const piece=session.board.get(key(at));
     if(piece?.endsWith("B")) {
       selected=selected && key(selected)===key(at)?null:at;selectedFields(selected);refresh();
@@ -315,17 +330,20 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   async function chooseComponent(configuration=null) {
     releaseClient?.destroy();releaseClient=null;
     if(!configuration?.stateQueenOrigin){configuration=null;cancelConfigurationPage(true);}
-    const ticket=++request;stopReplay();busy=true;session=null;metadata=null;selected=null;$("sandbox-setup").checked=false;$("sandbox-state-queen").checked=false;refresh();say("Preparing this arrangement and its local White capture policy…");
+    const ticket=++request;stopReplay();busy=true;session=null;metadata=null;clearSelection();$("sandbox-setup").checked=false;$("sandbox-state-queen").checked=false;refresh();say("Preparing this arrangement and its local White capture policy…");
     try {
       const data=configuration?await loadConfiguration($("sandbox-component").value,configuration):await loadComponent($("sandbox-component").value,$("sandbox-arrangement").value);
       if(ticket!==request || disposed)return;
       session=new BlackDeviationSession(data);metadata=data;busy=false;activeQueen=session.queens[0]?.id??null;
+      if(configuration?.originalBlackArrangementId)$("sandbox-arrangement").value=configuration.originalBlackArrangementId;
       $("sandbox-state-queen").checked=Boolean(session.stateQueenOrigin);
       const exterior=session.queens.filter(queen=>!queen.resident),residents=session.queens.length-exterior.length;
       options($("sandbox-setup-queen"),exterior.map(queen=>[queen.id,queen.id]));setupFields();
       const stops=session.queenStops.filter(at=>!session.board.has(key(at))||(session.basePolicy.stateQueenOrigins??[]).some(origin=>key(origin)===key(at)));
-      options($("sandbox-state-queen-stop"),[["Custom interior square",""],...stops.map(at=>[`(${at})`,key(at)])],stops.length?key(stops[0]):"");
-      $("sandbox-state-queen-x").value="";$("sandbox-state-queen-y").value="";stateQueenFields();
+      const queen=session.stateQueenPosition;
+      const selectedStop=queen?stops.find(at=>key(at)===key(queen)):stops[0];
+      options($("sandbox-state-queen-stop"),[["Custom interior square",""],...stops.map(at=>[`(${at})`,key(at)])],selectedStop?key(selectedStop):"");
+      $("sandbox-state-queen-x").value=queen?String(queen[0]):"";$("sandbox-state-queen-y").value=queen?String(queen[1]):"";stateQueenFields();
       $("sandbox-queen-count").textContent=session.queens.length?`${session.queens.length} total: ${exterior.length} supplied outside${residents?`, ${residents} resident in the component`:""}. Select a queen to locate it.`:
         "Transition area: no register queens are supplied. Move its local Black pieces.";
       $("sandbox-scope").textContent=`${data.template.pieces.length.toLocaleString()} component pieces${data.arrangement.context?`, ${session.componentBoard.size.toLocaleString()} in the joined fixture`:""} · ${data.arrangement.label}`;
@@ -341,9 +359,12 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     options($("sandbox-arrangement"),(entry?.arrangements??[]).map(item=>[interiorArrangementLabel(item),item.id]));return chooseComponent();
   }
   $("sandbox-component").onchange=componentChanged;$("sandbox-arrangement").onchange=chooseComponent;
-  $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;selected=null;if($("sandbox-setup").checked){session.reset();setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");
+  $("sandbox-setup").onchange=()=>{stopReplay();if(!session)return;clearSelection();if($("sandbox-setup").checked){session.reset();activeQueen=$("sandbox-setup-queen").value;setupFields();say("New experiment: place an exterior queen, then turn setup off to play. No chess move is recorded.");}else say("Setup complete. Black may make a legal move.");
     if(session.setupFailure)say(`Invalid setup: ${session.setupFailure.reason} Select another setup to play.`,true);refresh();};
-  $("sandbox-setup-queen").onchange=()=>{activeQueen=$("sandbox-setup-queen").value;setupFields();focus(session?.queenPosition(activeQueen));refresh();};
+  $("sandbox-setup-queen").onchange=()=>{
+    const queen=session?.queens.find(q=>q.id===$("sandbox-setup-queen").value);
+    if(queen)selectQueen(queen,session.queenPosition(queen.id),true);
+  };
   const numbers=ids=>ids.map(id=>$(id).value.trim()===""?NaN:Number($(id).value));
   $("sandbox-state-queen").onchange=()=>{
     if(busy||!session)return;
@@ -369,11 +390,11 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   $("sandbox-pass").onclick=()=>play(null,null,{pass:true});
   $("sandbox-undo").onclick=()=>{if(session?.canUndo)seek(session.cursor-1);};$("sandbox-redo").onclick=()=>{if(session?.canRedo)seek(session.cursor+1);};
   $("sandbox-start").onclick=()=>seek(0);
-  $("sandbox-reset").onclick=()=>{stopReplay();if(!session)return;session.reset();selected=null;refresh();say(session.setupFailure?
+  $("sandbox-reset").onclick=()=>{stopReplay();if(!session)return;session.reset();clearSelection();refresh();say(session.setupFailure?
     `Invalid setup: ${session.setupFailure.reason} Select another setup to play.`:"Experiment reset to this arrangement and its chosen exterior setup.",Boolean(session.setupFailure));};
   $("sandbox-replay").onclick=()=>{
     if(replaying){stopReplay();return;}if(!session?.turns.length || busy)return;
-    session.seek(0);selected=null;replaying=true;$("sandbox-replay").textContent="Pause replay";
+    session.seek(0);clearSelection();replaying=true;$("sandbox-replay").textContent="Pause replay";
     const advance=()=>{if(!replaying || !session)return;session.redo();refresh();local();say(`Replaying turn ${session.cursor} of ${session.turns.length}.`);
       if(session.canRedo)timer=setTimeout(advance,800);else stopReplay();};advance();
   };
@@ -398,8 +419,10 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     if(drag)return;
     stopReplay();viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
     const at=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
-    const piece=!busy&&!$("sandbox-setup").checked&&session?.board.get(key(at))?.endsWith("B");
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false,kind:piece?"piece":"pan",from:at};
+    const setup=$("sandbox-setup").checked,queen=!busy&&setup&&session?.queens.find(q=>!q.resident&&key(q.initial)===key(at));
+    const piece=!busy&&!setup&&session?.board.get(key(at))?.endsWith("B");
+    if(queen)selectQueen(queen,at,false);
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false,kind:queen?"setup":piece?"piece":"pan",from:at};
     canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove",event=>{
@@ -407,7 +430,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     if(drag && drag.id===event.pointerId) {
       drag.moved ||= Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4;
       if(drag.moved) {
-        if(drag.kind==="piece"){selected=drag.from;selectedFields(selected);drag.to=at;}
+        if(drag.kind!=="pan"){selected=drag.from;selectedFields(selected);drag.to=at;}
         else {camera.x-=(event.clientX-drag.x)/camera.scale;camera.y+=(event.clientY-drag.y)/camera.scale;}
       }
       drag.x=event.clientX;drag.y=event.clientY;
@@ -419,12 +442,13 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     const completed=drag;drag=null;
     viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
     const to=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
-    if(completed.kind==="piece"&&completed.moved)play(completed.from,to);
+    if(completed.kind==="setup"&&completed.moved)place(to);
+    else if(completed.kind==="piece"&&completed.moved)play(completed.from,to);
     else if(!completed.moved&&!completed.zoomed)click(to);
   });
   const cancelPointer=event=>{if(drag?.id===event.pointerId)drag=null;};
   canvas.addEventListener("pointercancel",cancelPointer);canvas.addEventListener("lostpointercapture",cancelPointer);
-  canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){selected=null;refresh();}});
+  canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){clearSelection();refresh();}});
   win.addEventListener?.("resize",draw);
   win.addEventListener?.("scroll",draw,{passive:true});
   if(loadImages && win.Image)for(const [piece,src] of Object.entries(pieceSources)){const image=new win.Image();image.onload=draw;images.set(piece,image);image.src=src;}

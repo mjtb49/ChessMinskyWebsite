@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { CaptureReview, geometryFingerprint, parseReviewBundle } from "../dist/capture-review.js";
-import { createReviewCatalogue } from "../dist/component-review.js";
+import { createReviewCatalogue } from "./helpers/gate-review-fixture.js";
 import {reviewEntries,reviewPolicySignature} from "../dist/review-navigation.js";
 import {reviewFingerprint,configurationKey} from "../dist/review-configurations.js";
 import {componentLineBindings} from "../dist/component-lines.js";
@@ -11,6 +11,17 @@ import {createPhaseCatalogue} from "../dist/strategy-review.js";
 import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue} from "../dist/additional-review.js";
 const raw = await readFile(new URL("../dist/data/reviews/downward-gate-capture-review.json",import.meta.url),"utf8");
 const templates = JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8")).templates;
+test("local capture annotations are restored for their own component geometry",() => {
+  const first=new CaptureReview("a".repeat(64)),second=new CaptureReview("b".repeat(64));
+  const stored=new Map(),storage={getItem:key=>stored.get(key)??null};
+  first.marks.set("132,29","safe");
+  stored.set(first.storageKey,first.export());
+  assert.equal(new CaptureReview(first.fingerprint,storage).marks.get("132,29"),"safe");
+  const fresh=new CaptureReview(second.fingerprint,storage);
+  assert.equal(fresh.marks.size,0);
+  assert.equal(fresh.ignoredPawns.size,0);
+  assert.deepEqual(fresh.phaseReviews,{});
+});
 test("historical gate evidence is preserved but cannot transfer pawn identities to the redesigned gate",async () => {
   const catalogue = await createReviewCatalogue(templates), fingerprint = await geometryFingerprint(catalogue.geometry);
   const historicalFingerprint=JSON.parse(raw).fingerprint;
@@ -48,7 +59,6 @@ test("the old shared baseline remains evidence but approves no redesigned-campai
     for(const config of cat.configurations??cat.cases.map(c=>({representative:c.id}))) {
       const item=cat.cases.find(c=>c.id===config.representative),key=configurationKey(item),unique=`${fingerprint}/${key}`;
       if(seen.has(unique)) continue;seen.add(unique);
-      assert.equal(Boolean(cat.pendingRedesign),false,"Redesigned entrances are ready to review");
       const label=`${entry.label}: ${config.label??item.title}`;
       const current=review??new CaptureReview(fingerprint);
       if(!review)changed++;

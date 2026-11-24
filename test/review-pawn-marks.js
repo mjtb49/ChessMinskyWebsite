@@ -154,7 +154,6 @@ test("the actual Approve & next handler retains both colors in the first moved-b
     visitedReviews:new Map([[fingerprint,review]]),REVIEW_CAMPAIGN,ReviewSession,ReviewDecisions,reviewFingerprint,geometryFingerprint,
     CaptureReview:class {constructor(){assert.fail("Do not reload or replace the live marked component during navigation");}},
     hasUnsavedNotes:()=>false,saveDraft(){},getReviewCatalogue:async()=>catalogue,
-    gateAnnotationDefaults:async()=>null,legacyGateFingerprint:"old",sharedGateDefaults:null,
     $,shareComponentPawnMarks:async()=>{},populateReviewCases(){},
     strategyCoverage:async()=>{},focus(){},refresh:async()=>{},refreshProgress:async()=>{},drafts:new Map()};
   Object.assign(scope,{analyzing:false,captureClasses:new Map(),configurationKey,nextUnreviewed,

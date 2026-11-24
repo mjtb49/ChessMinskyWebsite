@@ -274,8 +274,8 @@ function scheduleRender() {
 }
 
 const normalizeCamera = (next) => ({
-  x: next.x,
-  y: next.y,
+  x: Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, next.x)),
+  y: Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, next.y)),
   scale: Math.min(84, Math.max(MIN_SCALE, next.scale)),
 });
 
@@ -335,6 +335,9 @@ async function requestCamera(next) {
     scheduleRender();
     scheduleLegalRefresh();
   } catch (error) {
+    if (request !== viewRequest) return;
+    desiredCamera = { ...camera };
+    store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null);
     console.error(error);
     setStatus("Could not load this region");
   }
@@ -347,7 +350,10 @@ function drawBackground(bounds) {
   context.fillStyle = "#262421";
   context.fillRect(0, 0, width, height);
   if (chessboardVisible) {
-    const [originX, originY] = boardToScreen(0, 1);
+    // Use a nearby even file and odd rank so distant register coordinates
+    // retain the same tile alignment as the grid.
+    const file = Math.floor(camera.x), rank = Math.floor(camera.y);
+    const [originX, originY] = boardToScreen(file - file % 2, rank % 2 ? rank : rank + 1);
     const patternPeriod = camera.scale * 2;
     const offsetX = ((originX % patternPeriod) + patternPeriod) % patternPeriod;
     const offsetY = ((originY % patternPeriod) + patternPeriod) % patternPeriod;
@@ -377,12 +383,13 @@ function drawBackground(bounds) {
     context.strokeStyle = "rgba(55,42,31,.12)";
     context.lineWidth = 1;
     context.beginPath();
-    for (let x = bounds.minX; x <= bounds.maxX + 1; x += 1) {
+    // Stop at the exact integer boundary. Beyond it x + 1 may equal x.
+    for (let x = Math.max(Number.MIN_SAFE_INTEGER, bounds.minX); x <= Math.min(Number.MAX_SAFE_INTEGER, bounds.maxX + 1); x += 1) {
       const [sx] = boardToScreen(x, 0);
       context.moveTo(Math.round(sx) + 0.5, 0);
       context.lineTo(Math.round(sx) + 0.5, height);
     }
-    for (let y = bounds.minY; y <= bounds.maxY + 1; y += 1) {
+    for (let y = Math.max(Number.MIN_SAFE_INTEGER, bounds.minY); y <= Math.min(Number.MAX_SAFE_INTEGER, bounds.maxY + 1); y += 1) {
       const [, sy] = boardToScreen(0, y);
       context.moveTo(0, Math.round(sy) + 0.5);
       context.lineTo(width, Math.round(sy) + 0.5);
@@ -426,7 +433,7 @@ function rayContainsPoint(ray, x, y) {
 
 function visibleRayRange(ray, bounds = viewBounds(camera, 0.02)) {
   let low = 0;
-  let high = ray[4] < 0 ? Infinity : ray[4];
+  let high = ray[4] < 0 ? Number.MAX_SAFE_INTEGER : ray[4];
   for (const [start, direction, min, max] of [
     [ray[0], ray[2], bounds.minX, bounds.maxX],
     [ray[1], ray[3], bounds.minY, bounds.maxY],
@@ -2866,7 +2873,11 @@ async function stepNextMove() {
     }
     let result;
     if(playback?.needsInput&&!playback.paused){
-      result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value});
+      try {
+        result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value});
+      } catch(error) {
+        result={ok:false,input:true,message:error.message};
+      }
       programmedPlay.invalidate();
     } else result=await programmedPlay.move();
     if(!current())return {ok:false,cancelled:true,message:"The position changed."};
@@ -3066,8 +3077,9 @@ copyButton.onclick = () => copyToClipboard();
 copyGameButton.onclick = () => copyToClipboard(true);
 valueJumpForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const value = Number(valueInput.value.replace(/[,_\s]/g, ""));
-  if (!Number.isSafeInteger(value) || value < 0) {
+  const digits = valueInput.value.replace(/[,_\s]/g, "");
+  const value = Number(digits);
+  if (!/^\d+$/.test(digits) || !Number.isSafeInteger(value)) {
     setStatus("Enter a nonnegative whole-number register value");
     return;
   }
@@ -3193,7 +3205,7 @@ async function openPositionEditor(options) {
   if (openingEditor) return;
   openingEditor = true;
   positionActions.open = false;
-  playbackControls.pause();
+  pauseAutomatic();
   finishMoveAnimation();
   try {
     if (!positionEditor) {
@@ -3236,7 +3248,7 @@ deletePositionButton.onclick = () => {
   const custom = customMachines.find(({ id }) => id === store?.manifest.id);
   if (!custom || deletePositionButton.disabled) return;
   positionActions.open = false;
-  playbackControls.pause();
+  pauseAutomatic();
   pendingDeleteId = custom.id;
   deleteError.hidden = true;
   document.querySelector("#delete-position-description").textContent =

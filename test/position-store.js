@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PositionStore } from "../dist/position-store.js";
+import { PositionStore, piecesInBounds } from "../dist/position-store.js";
 
 function storeWith({ components = [], lines = [] } = {}) {
   const templates = [{ width: 1, height: 1, pieces: [[0, 0, "pawnsB"]] }];
@@ -22,6 +22,17 @@ test("sparse segment queries find fixed component blockers", async () => {
   const store = storeWith({ components: [[0, 0, 5, 0]] });
   assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
+});
+
+test("sparse bounds at both integer extremes retain chunk order and handle pipe offsets",()=>{
+  const limit=Number.MAX_SAFE_INTEGER,templates=[{width:3,height:1,pieces:[[0,0,"pawnsW"]]}];
+  const chunks={[limit+",0"]: {}, ["0,0"]: {}, [-limit+",0"]: {}};
+  const store=new PositionStore({chunks,chunkSize:1,maxComponentWidth:3,maxComponentHeight:1,
+    lines:[[0,0,0,1,0,1,1,0]]},templates,"");
+  const keys=(minX,maxX)=>store.originChunkKeys({minX,maxX,minY:0,maxY:0});
+  assert.deepEqual(keys(limit,limit),[limit+",0"]);
+  assert.deepEqual(keys(-limit,-limit),[-limit+",0"]);
+  assert.deepEqual(keys(-limit,limit),[-limit+",0","0,0",limit+",0"]);
 });
 
 test("cancelled visual ray searches stop scanning generated geometry",async()=>{
@@ -155,6 +166,38 @@ test("overlapping fixed footprints mask diagonal pipe anchors while preserving v
   assert.deepEqual(store.visiblePieces({ ...bounds, minY: 4, maxY: 8 }).pieces, pieces.slice(2));
   const moved = store.visiblePieces(bounds, new Set(["9,1"]), new Map([["5,5", "queensW"]]), 3);
   assert.deepEqual(moved, { pieces: [[5, 5, "queensW"], pieces[0], pieces[2]], truncated: true });
+});
+
+test("rays and cropped drawings see a pipe mask across a chunk edge from its offset pawn", async () => {
+  const templates = [
+    { width: 3, height: 1, pieces: [[0,0,"pawnsB"]] },
+    { width: 1, height: 1, pieces: [] },
+  ];
+  for (const originX of [-16,16]) {
+    const chunk = `${originX / 16},0`;
+    const manifest = {chunkSize:16,maxComponentWidth:1,maxComponentHeight:1,chunks:{[chunk]:{}},
+      lines:[[0,originX,10,0,1,1,1,0]]};
+    const store = new PositionStore(manifest,templates,"",{[chunk]:[[0,1,originX,10]]});
+    const file = originX-1;
+    const expected = {x:file,y:11,piece:"pawnsB",distance:11};
+    assert.equal(await store.pieceAt(file,10),null);
+    for(const end of [14,1000])
+      assert.deepEqual(await store.firstOccupiedOnSegment([file,0],[file,end]),expected);
+    const crop = {minX:file,maxX:file,minY:10,maxY:11};
+    assert.deepEqual((await piecesInBounds(store,crop)).pieces,[[file,11,"pawnsB"]]);
+  }
+});
+
+test("simultaneous legal highlight queries retain blockers when unrelated chunks are evicted", async () => {
+  const {SparseGame} = await import("../dist/game.js");
+  const templates=[{width:2,height:1,pieces:[[0,0,"rooksW"],[1,0,"pawnsB"]]}];
+  const chunks={"0,0":[[0,0,5,5]],"10,0":[[1,0,165,5]]};
+  const store=new PositionStore({chunkSize:16,maxComponentWidth:2,maxComponentHeight:1,
+    chunks:{"0,0":{},"10,0":{}},lines:[]},templates,"",chunks);
+  store.maxCachedChunks=1;
+  const game=new SparseGame(store);
+  const moves=await Promise.all([5,165].map(x=>game.legalMovesInBounds([x,5],{minX:x,maxX:x+3,minY:5,maxY:5})));
+  assert.deepEqual(moves,[[{x:6,y:5,capture:true}],[{x:166,y:5,capture:true}]]);
 });
 
 test("shared seam pawns render once across chunks and respect moves, removals, and the draw limit", async () => {

@@ -101,8 +101,9 @@ Run checks relevant to the changed behavior, then the full implementation suite
 when the change spans shared policy or board logic:
 
 ```powershell
-node --test --test-concurrency=2 (Get-ChildItem test -File -Filter *.js).FullName
+npm test
 npm run verify
+npm run check:browser
 ```
 
 | Test family | Command or representative test | What it establishes |
@@ -123,7 +124,9 @@ npm run verify
 | Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
 | Unified viewer and Black sandbox | `test/programmed-play.js`, `test/main-viewer-controls.js`, `test/ui-interactions.js`, `test/black-deviation-session.js`, `test/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
 
-For an individual implementation file, use `node --test test/name.js`.
+For example, `node --test test/game.js` runs the piece movement and Undo tests.
+`npm test` enumerates the active test files. `npm run check:browser`
+exercises the six served pages in desktop Chromium.
 The register collector uses the author's trusted **Chebyshev radius 15** model
 for all components. After the first physical queen turn establishes the focus,
 every later queen turn is checked through its actual Black and White plies
@@ -308,6 +311,12 @@ The criterion checks every actual cross-area arrival after
 each ply and every legal cross-area target whenever Black moves next, including
 Black-to-move setups. It runs on the full board, including actors omitted from
 an individual projected reply inventory.
+
+On phones, the Black deviation reviewer, Black sandbox and White guardian
+inspector put the board above the sidebar in one scrolling page. The board
+has its own height so that wrapped controls and longer status messages leave
+room to inspect the position and pan the board. Scroll outside the canvas to reach the
+component controls and reports below it.
 
 Review canvases reuse a world-aligned checkerboard tile, draw only visible
 compressed pocket rows, and retain legend nodes while panning. The Black review,

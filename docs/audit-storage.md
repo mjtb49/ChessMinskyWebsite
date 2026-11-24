@@ -16,16 +16,16 @@ The November 24 collection has 28 sampled games in 931,936 bytes, SHA-256
 `2bd21dd0855f78b5baf2f46e47a1be49257d808cf99b60488b87dad386921bca`.
 Node 22.14.0 collected them with source and geometry digest
 `b4d19f0caa99335662b4c1c7c5b3db066ca0cd036a38288b7f172a8ed08fd737`.
-Twenty-seven games retained their physical plies. The JZDEC pair-exchange
-game changed on ply 119 when a replacement queen took the surviving
-interceptor after Black moved its king.
-The preceding 28-game collection, before White checked every register ahead
-of a quiet march move, is archived at
-`audit-results/victory-march/692c6740ffa9485b076e15e2e45673af7f21dcb69fcd6a8eb389b338e3493d9a.json`.
-The 26-game collection before the two-HALT examples is archived at
-`audit-results/victory-march/58510009fb09cb055d642bd2323dea43e6c8dbf500bd04f10774292bb82d8269.json`.
-The earlier 19-game collection is archived at
-`audit-results/victory-march/ea17b868567f6b8e6534a50b07e962c82e2a0e2acb0c1b898dfa3c4c91e4c1fa.json`.
+In the JZDEC pair-exchange game a replacement White queen takes the
+surviving interceptor on ply 119 after Black moves its king.
+Archived collections are available locally as `audit-results/victory-march/<sha256>.json`.
+
+| Games | SHA-256 |
+| ---: | --- |
+| 28 | `692c6740ffa9485b076e15e2e45673af7f21dcb69fcd6a8eb389b338e3493d9a` |
+| 26 | `58510009fb09cb055d642bd2323dea43e6c8dbf500bd04f10774292bb82d8269` |
+| 19 | `ea17b868567f6b8e6534a50b07e962c82e2a0e2acb0c1b898dfa3c4c91e4c1fa` |
+
 Use `node tools/probe-victory-march.js --large` to regenerate just the seven
 larger-board games in `.tmp/victory-march-large.json`. In each scripted
 interposition the record includes the real Black waiting move used on the

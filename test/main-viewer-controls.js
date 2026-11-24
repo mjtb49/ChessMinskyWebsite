@@ -192,6 +192,23 @@ test("actual viewer gives symmetric missing-response warnings, suppressing input
   }
 });
 
+test("rejected BLACK input stays at the prompt and exposes the validation message",async()=>{
+  const f=fixture();
+  f.game.turn="B";
+  f.playback.needsInput=true;
+  f.playback.next=async()=>{throw new Error("Black input must be a nonnegative exact integer.");};
+  f.node("#line-input").value="-1";
+  f.node("#strategy-alert").hidden=true;
+  vm.runInContext("updateGameUi=()=>updatePlaybackUi();",f.scope);
+  const rejected=await f.api.stepNextMove();
+  assert.equal(rejected.ok,false);
+  assert.equal(rejected.input,true);
+  assert.equal(f.api.busy,false);
+  assert.equal(f.game.history.length,0);
+  assert.equal(f.node("#strategy-alert").hidden,true);
+  assert.match(f.node("#main-line-status em").textContent,/Black input must be a nonnegative exact integer/);
+});
+
 test("switching positions invalidates pending decisions before disposing the old White worker",()=>{
   const f=fixture(),generation=f.api.programmedPlay.generation,calls=[];
   f.api.whiteOpponents.set(f.game.store,{cancel(){assert.ok(f.api.programmedPlay.generation>generation);calls.push("cancel");},dispose(){calls.push("dispose");}});

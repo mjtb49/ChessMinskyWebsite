@@ -396,6 +396,16 @@ test("worker client correlates replies and rejects requests on shutdown",async()
   await assert.rejects(client.request({kind:"inventory"}),/closed/);
 });
 
+test("an unreadable guardian worker reply settles every pending inspection",async()=>{
+  let worker;
+  class Worker {constructor(){worker=this;}postMessage(){}terminate(){this.terminated=true;}}
+  const client=guardianWorkerClient(Worker),first=client.request({kind:"inventory"}),second=client.request({kind:"component"});
+  worker.onmessageerror();
+  await Promise.all([assert.rejects(first,/read the guardian/),assert.rejects(second,/read the guardian/)]);
+  await assert.rejects(client.request({kind:"inventory"}),/closed/);
+  assert.equal(worker.terminated,true);
+});
+
 test("joined inspector arrangements retain neighboring pieces and translated stationary-pawn exclusions and fit the full fixture",async t=>{
   const {templates}=JSON.parse(readFileSync(new URL("../dist/data/templates.json",import.meta.url)));
   const primary=templates.find(item=>item.source==="transitions/horizontal_white_input_connector.txt");

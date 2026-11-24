@@ -37,6 +37,33 @@ function loadFunctions(scope,names) {
   return scope;
 }
 const noop=()=>{};
+test("grid and construction ray iteration terminate at both safe integer boundaries",()=>{
+  let lines=0;
+  const context=new Proxy({moveTo(){assert.ok(++lines<100,"Grid iteration must advance at the integer boundary");}},
+    {get:(ctx,prop)=>ctx[prop]??noop});
+  const ui=loadFunctions({camera:{x:Number.MAX_SAFE_INTEGER-4,y:Number.MIN_SAFE_INTEGER+4,scale:20},
+    viewportSize:()=>({width:600,height:400}),context,boardHint:{classList:{toggle:noop}},
+    DOMMatrix:class {},boardPattern:{setTransform:noop}},["boardToScreen","viewBounds","drawBackground","visibleRayRange"]);
+  ui.drawBackground(ui.viewBounds());
+  assert.ok(lines>0);
+  const bounds={minX:Number.MAX_SAFE_INTEGER-5,maxX:Number.MAX_SAFE_INTEGER+40,minY:0,maxY:0};
+  assert.equal(ui.visibleRayRange([0,0,1,0,-1],bounds)[1],Number.MAX_SAFE_INTEGER);
+  assert.equal(ui.visibleRayRange([-100,0,1,0,-1],bounds),null);
+});
+
+test("a failed region load resets the camera target only if it is still current",async()=>{
+  let reject;
+  const messages=[],pins=[];
+  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,desiredCamera:null,queuedCamera:null,
+    DETAIL_SCALE:1.6,normalizeCamera:next=>next,viewBounds:v=>v.x,scheduleRender:noop,scheduleLegalRefresh:noop,
+    setStatus:msg=>messages.push(msg),console:{error:noop},store:{pinBounds:(...a)=>pins.push(a),originChunkKeys:x=>[x],
+      chunkCache:new Map([[2,true]]),evict:noop,ensureBounds:()=>new Promise((_,fail)=>{reject=fail;})}},["requestCamera"]);
+  const jump=x=>ui.requestCamera({x,y:0,scale:20});
+  const first=jump(1);await jump(2);reject(Error("old load"));await first;
+  assert.equal(ui.desiredCamera.x,2);assert.ok(!messages.includes("Could not load this region"));
+  const latest=jump(3);reject(Error("current load"));await latest;
+  assert.equal(ui.desiredCamera.x,2);assert.deepEqual(pins.at(-1),[2]);assert.equal(messages.at(-1),"Could not load this region");
+});
 test("move history appends just the new row and retains the shared prefix on Undo and branching",()=>{
   const rows=[],history=[];
   let created=0;

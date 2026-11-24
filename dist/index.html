@@ -334,8 +334,8 @@
             playback legality</label
           >
           <p id="validation-note" class="playback-note" hidden>
-            Off: trust recorded moves for faster playback. Manual moves stay
-            checked; deviations still stop playback.
+            Turning this off speeds up recorded playback. Manual moves and
+            programmed deviation responses still use legality checks.
           </p>
           <p class="playback-note">
             ←/→ step moves · ↑/↓ step state entries · Space plays/pauses.
@@ -547,7 +547,7 @@
       <p>Read-only hypothetical sacrifice. Coordinates in the steps are component-local. External waits and pipe handoffs are obligations, not imaginary moves in your game.</p>
       <select id="strategy-preview-capturer" aria-label="Reviewed Black capturer"></select>
       <div class="playback-actions"><button id="strategy-preview-detail" type="button">Local detail</button><button id="strategy-preview-whole" type="button">Whole component</button></div>
-      <canvas id="strategy-preview-board" width="800" height="600" aria-label="Read-only local refutation board"></canvas>
+      <canvas id="strategy-preview-board" width="800" height="600" tabindex="0" aria-label="Read-only local refutation board. Drag or use WASD to pan, Q and E to zoom, and F to fit."></canvas>
       <p id="strategy-preview-text" role="status"></p>
       <select id="strategy-preview-branch" aria-label="Refutation continuation"></select>
       <div class="playback-actions"><button id="strategy-preview-back" type="button">Previous</button><button id="strategy-preview-next" type="button">Next</button></div>

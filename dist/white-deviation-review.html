@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>White deviation review · Minsky chess</title>
@@ -12,7 +13,7 @@
       <header><a href="./">← Machine viewer</a><small>Developer inspection · isolated sandbox</small><h1>White deviation review</h1></header>
       <p id="review-context">Review White deviations and Black's responses. Choose a component and local arrangement, then click a square to inspect its automatic refutation. Use Next unapproved scenario to resume your review.</p>
       <p class="review-note"><a href="./black-deviation-review.html">Black deviation review: White responses →</a></p>
-      <p class="review-note">The completed redesign approvals are included. Existing browser-local reviews take precedence; editing assumptions or changing geometry can require reapproval. Earlier reviews remain archived, not erased. Export all reviews to preserve your current work and the old evidence.</p>
+      <p class="review-note">Shared approvals are included. Saved reviews in this browser take precedence. Changes to assumptions or geometry can require reapproval. Export all component reviews to back up or share your work.</p>
       <p id="review-progress" role="status">Counting unique arrangements…</p>
       <pre id="review-blocked" class="pairing-description" role="status" hidden></pre>
       <label for="strategy-component">Component / main-line route</label><select id="strategy-component"></select>
@@ -67,7 +68,7 @@
         <button id="capture-export-all">Export all component reviews</button>
         <label class="review-import">Import capture work <input id="capture-import" type="file" accept="application/json,.json" /></label>
         <p id="capture-status" role="status"></p>
-        <details><summary>Legacy line recorder</summary>
+        <details><summary>Record a played refutation</summary>
         <p class="review-note">After a Black capture of the white queen, newly opened White moves are listed below. Play the continuation manually, including king waits. A saved line is one checked example, not approval of every White branch.</p>
         <p id="capture-obligations">No queen capture in this experiment.</p>
         <label for="capture-endpoint">Proposed endpoint</label>
@@ -81,7 +82,7 @@
         </details>
       </details>
       <details><summary>Main-line probes and review notes</summary>
-      <p id="review-progress"></p>
+      <p id="review-example-progress"></p>
       <div class="review-title"><h2 id="review-title">Loading geometry…</h2><strong id="review-decision">Pending</strong></div>
       <h3>When the proposal applies</h3><p id="review-conditions"></p>
       <h3>Exceptions and review obligations</h3><p id="review-exceptions"></p>

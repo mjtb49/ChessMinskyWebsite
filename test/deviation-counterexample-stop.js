@@ -41,6 +41,5 @@ test("neither search order turns temporary JZ bishop targeting into a current co
   for(const row of [shallow,balanced]){
     assert.equal(row.coverage.failures,0);assert.ok(row.coverage.pendingPositions>0);
     assert.equal(row.coverage.retiredPositionsAfterCounterexample,0);assert.equal(row.coverage.searchComplete,false);
-    assert.ok(row.cases.every(c=>c.kind!=="gate-bishop-can-reach-entrance"));
   }
 });

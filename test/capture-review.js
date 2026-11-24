@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { blackThreats, CaptureReview, captureObligations, geometryFingerprint, classifyQueenCaptures, captureSquareStatus, trackWhitePawns, ignoredPawnSquares } from "../dist/capture-review.js";
-import { createReviewCatalogue, ReviewSession } from "../dist/component-review.js";
+import { createReviewCatalogue, GateReviewSession as ReviewSession } from "./helpers/gate-review-fixture.js";
 import { SparseGame } from "../dist/game.js";
 
 const bounds = { minX: -10, maxX: 10, minY: -10, maxY: 10 };

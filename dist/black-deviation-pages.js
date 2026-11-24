@@ -22,7 +22,9 @@ export function createDeviationPageClient({createWorker=()=>new Worker(new URL("
           else if(data.type==="error")finish(null,new Error(data.message));
         };
         worker.onerror=event=>finish(null,new Error(event.message??"Scenario worker failed."));
-        worker.postMessage({...parameters,id:job.id});
+        worker.onmessageerror=()=>finish(null,new Error("Could not read the scenario worker response."));
+        try {worker.postMessage({...parameters,id:job.id});}
+        catch(error){finish(null,error);}
       });
     },
   };

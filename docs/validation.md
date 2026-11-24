@@ -31,20 +31,27 @@ Separate tests start on the receiving side of a visiting pair's breach,
 both at systematically chosen files and at positions reconstructed from
 complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
 
-On November 24, 2026, a fresh performance-validation run reproduced all 28
-published games, including the same 4,354 physical plies after deviation,
-component activations and move clocks. White captured a Black king in 26
-games and reached the first bishop-lock capture on both kingless machines.
-The independent replay check compared the full game records and starting
-positions. The main implementation run passed 2,055 tests. Six additional
-worker regressions passed, including Undo, disposal during history replay and
-classification parity. The final focused rerun passed all 112 worker, capture
-and continuation tests. [GUI and strategy measurements](lazy-generation.md)
+On November 24, 2026, all 28 published games reproduced their starting
+positions and complete records, including 4,354 physical plies after deviation,
+component activations and move clocks. White captured a Black king in 26 games
+and reached the first bishop-lock pawn capture on both kingless machines.
 
-Chrome exercised the main viewer at 390 × 844, 667 × 375 and 1280 × 800.
-The program panel, camera controls, move status, Move and Undo remained
-accessible on the narrow layouts and after resizing. The cold-start and
-camera timings were measured on desktop Chrome.
+The full Node suite passed all 2,067 tests. An independent comparison with
+materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered
+regions on four presets. Across those presets and ten synthetic boards, it
+also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343
+Undos, covering all six piece types in both colors.
+
+Chrome 157 exercised all six GUIs on desktop and at emulated portrait and
+landscape phone sizes. The checks covered all ten main presets, manual moves
+and Undo, automatic play, input choices, the editor, capture inspection and
+camera controls. The five debug pages covered saved witness playback,
+standard-budget probe paging, sandbox queen setup and history, guardian
+inspection, White review authoring and file import/export, and all 28 march
+replays. On the JZ gate, the release-phase button opened the seventh and
+final ply of the selected witness. The extended pipe collection was opened
+for saved playback. The tests sampled arrangements on each interface.
+[GUI and strategy measurements](lazy-generation.md)
 
 Machine-viewer tests covered manual matching and Undo at both king capture
 and the kingless lock milestone. Generator verification and the repository
@@ -182,8 +189,7 @@ unsampled replay at its published limits.
 
 In Chrome 157, the Black deviation reviewer and sandbox both displayed
 `(18,20)` and `(17,23)` as Interior 2 and `(18,22)` and `(17,24)` as
-Interior 3 in both clock components. A square-by-square comparison with
-the preceding map found that the final correction moved only `(18,20)`.
+Interior 3 in both clock components.
 
 In a separate Chrome playback check, opening a second tab left the Small
 INC viewer hidden at ply 1. The viewer reached ply 3 while still hidden.
@@ -213,10 +219,19 @@ components. Each safety result retains its original collection and input
 hashes. [Audit storage](audit-storage.md)
 
 ```powershell
-node --test --test-concurrency=2 (Get-ChildItem test -File -Filter *.js).FullName
+npm test
+npm run check:browser
 npm run verify
 npm run check:size:worktree
 ```
+
+The Node suite discovers tests from the shipped `test/` directory. The optional
+`check:browser` command uses Node 22 or newer and a local Chrome, Chromium or
+Edge executable. Set `CHROME_PATH` if the browser is outside the standard install
+locations. It serves `dist/` locally, opens all six GUIs with a temporary
+profile, clicks a pair of controls on each, and checks their effects, duplicate
+element IDs, page exceptions and missing HTTP resources. It also checks canvas
+size and horizontal overflow at portrait and landscape phone dimensions.
 
 The [overview](overview.md#validation-and-evidence) lists the individual test
 families. The [audit storage guide](audit-storage.md) describes the full

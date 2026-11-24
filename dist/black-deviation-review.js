@@ -376,9 +376,9 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   let camera={x:0,y:0,scale:18},viewWidth=800,viewHeight=600,drag=null,tween=null,renderFrame=null,disposed=false,hover=null;
   let viewLeft=0,viewTop=0;
   let drawnBoard=null,boardPieces=[];
-  let exposureView=null,exposureBoard=null;
+  let exposureView=null,exposureBoard=null,autoFrame=true;
   const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"deviation",onChange:draw,onLocate:at=>{
-    camera={x:at[0]+.5,y:at[1]+.5,scale:Math.max(18,camera.scale)};draw();
+    autoFrame=false;camera={x:at[0]+.5,y:at[1]+.5,scale:Math.max(18,camera.scale)};draw();
   }});
   function prepareExposure(){
     if(!replay||!selected)return;
@@ -450,6 +450,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     return Number.isFinite(bounds.minX)?bounds:{minX:-10,maxX:10,minY:-10,maxY:10};
   }
   function focus() {
+    autoFrame=true;
     const rect=canvas.getBoundingClientRect?.();
     if(rect){viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);}
     const bounds=fixtureBounds();
@@ -634,6 +635,8 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     $("deviation-record-page-back").disabled=recordPageStart===0;
     $("deviation-record-page-next").disabled=recordPageStart+recordPageSize>=visible.length;
     if(!selected) {
+      exposureView=null;exposureBoard=null;$("deviation-exposed-note").textContent="";
+      $("deviation-step").classList.remove("deviation-error");
       $("deviation-title").textContent="No matching record";$("deviation-source").textContent="";
       $("deviation-result").textContent="";$("deviation-reason").textContent="Try another filter or search.";
       $("deviation-regions-note").textContent="";$("deviation-region-legend").hidden=true;
@@ -697,12 +700,18 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     const phaseExplanation=releasePhaseExplanation(selected);
     $("deviation-phase-result").textContent=phaseExplanation;$("deviation-phase-result").hidden=!phaseExplanation;
     const successful=record=>record.status==="endpoint"||record.kind==="black-king-captured";
-    const endpoint=entries.find(entry=>entry.template===template && entry.item.arrangementId===item.arrangementId && successful(entry.item));
-    $("deviation-phase-endpoint").hidden=!phaseExplanation || !endpoint || successful(item);
-    $("deviation-phase-endpoint").onclick=()=>{
-      if(!endpoint)return;
-      $("deviation-status-filter").value="all";$("deviation-search").value="";filter();select(endpoint.key);
-    };
+    function endpointForPhase(phaseId) {
+      const button=$("deviation-phase-endpoint");
+      const endpoint=entries.find(entry=>entry.template===template && entry.item.arrangementId===phaseId && successful(entry.item));
+      button.hidden=!endpoint || (phaseId===item.arrangementId && successful(item));
+      button.onclick=()=>{
+        if(!endpoint)return;
+        $("deviation-status-filter").value="all";$("deviation-search").value="";
+        filter();select(endpoint.key);showStep(endpoint.item.witness?.length??0);
+      };
+    }
+    if(phaseExplanation)endpointForPhase(item.arrangementId);
+    else $("deviation-phase-endpoint").hidden=true;
     let pendingMoves=[],pendingError=null;
     try {pendingMoves=deviationPendingReplies(selected);}catch(error){pendingError=error.message;}
     $("deviation-pending-replies").hidden=!pendingMoves.length&&!pendingError;
@@ -759,6 +768,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       picker.disabled=phases.length===1;
       const inspectPhase=()=>{
         const phase=phases.find(row=>row.id===picker.value);
+        endpointForPhase(phase.id);
         const reuse=report.collectionRuntime?.verifiedReuse;
         const limits=phase.effectiveOptions;
         const limitNote=[limits?.maxEdges,limits?.maxNodes,limits?.maxPlies].every(Number.isFinite)
@@ -819,12 +829,15 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         " Dropdown totals cover the selected components and contexts before the text search; options without examples are omitted.";
     select(id);
   }
+  function canGenerateProbes() {
+    return report && $("deviation-audit").value!=="extended" && report.auditKind!=="white-queen-release" && !isRegisterQueenAudit(report) && !historicalPolicy(report);
+  }
   function pageControls() {
-    const noPaging=report?.auditKind==="white-queen-release"||isRegisterQueenAudit(report)||historicalPolicy(report);
+    const noPaging=!canGenerateProbes();
     $("deviation-explorer").hidden=Boolean(noPaging);
     $("deviation-probe-load").disabled=!report || pageBusy || noPaging;$("deviation-probe-cancel").disabled=!pageBusy;
-    $("deviation-probe-back").disabled=!report || pageBusy || Number($("deviation-probe-offset").value)<=1;
-    $("deviation-probe-next").disabled=!report || pageBusy || !pageHasNext;
+    $("deviation-probe-back").disabled=noPaging || pageBusy || Number($("deviation-probe-offset").value)<=1;
+    $("deviation-probe-next").disabled=noPaging || pageBusy || !pageHasNext;
     $("deviation-retained").disabled=!report;
     for(const id of ["deviation-probe-component","deviation-probe-arrangement","deviation-probe-offset"])$(id).disabled=!report;
   }
@@ -832,9 +845,11 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   function arrangementOptions() {
     cancelPage();pageHasNext=false;$("deviation-probe-offset").value="1";
     const template=report?.templates.find(item=>item.source===$("deviation-probe-component").value);
-    const arrangements=(template?.arrangements??[]).filter(item=>template.cases?.some(record=>record.arrangementId===item.id));
+    const coverageById=new Map((template?.coverage?.arrangementCoverage??template?.arrangementCoverage??[]).map(row=>[row.id??row.arrangementId,row]));
+    const sampledIds=new Set(template?.cases?.map(record=>record.arrangementId));
+    const arrangements=(template?.arrangements??[]).filter(item=>coverageById.has(item.id)||sampledIds.has(item.id));
     options($("deviation-probe-arrangement"),[[reviewOptionLabel("All arrangements",Number.isFinite(template?.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves`:null),"all"],...arrangements.map(item=>{
-      const coverage=template.coverage?.arrangementCoverage?.find(row=>(row.id??row.arrangementId)===item.id);
+      const coverage=coverageById.get(item.id);
       const count=coverage?.blackMoves??(coverage&&["initialCandidatesTested","initialLocalMovesTested","continuationEdges"].every(key=>Number.isFinite(coverage[key]))
         ?coverage.initialCandidatesTested+coverage.initialLocalMovesTested+coverage.continuationEdges:null);
       return [reviewOptionLabel(interiorArrangementLabel(item,template.regions),count!==null&&count!==undefined?`${count.toLocaleString()} tested Black moves`:null),item.id];
@@ -842,7 +857,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     pageControls();
   }
   async function loadPage(offset=Number($("deviation-probe-offset").value)-1) {
-    if(!report||report.auditKind==="white-queen-release"||isRegisterQueenAudit(report)||historicalPolicy(report))return;
+    if(!canGenerateProbes())return;
     if(!Number.isSafeInteger(offset) || offset<0) {$("deviation-probe-status").textContent="Enter a positive whole probe number.";return;}
     cancelPage();const ticket=pageTicket;pageBusy=true;pageControls();
     const source=$("deviation-probe-component").value,arrangement=$("deviation-probe-arrangement").value;
@@ -946,7 +961,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
         ...evidenceRefreshNotes(report),...(Array.isArray(report.scope)?report.scope:Object.entries(report.scope??{}).map(([name,value])=>`${words(name)}: ${description(value)}`))]);
       const menus=deviationFilterOptions(report,entries);
       for(const [name,items] of Object.entries(menus))options($("deviation-"+name+"-filter"),items);
-      const probeTemplates=report.templates.filter(template=>template.cases?.length);
+      const probeTemplates=report.templates.filter(template=>template.cases?.length || template.coverage?.blackMoves>0);
       options($("deviation-probe-component"),probeTemplates.map(template=>[
         reviewOptionLabel(componentLabel(template.source),Number.isFinite(template.coverage?.blackMoves)?`${template.coverage.blackMoves.toLocaleString()} tested Black moves`:null),template.source]),probeTemplates[0]?.source??"");
       arrangementOptions();
@@ -1003,12 +1018,12 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     const scale=Math.max(.4,Math.min(90,camera.scale*factor));
     if(scale===camera.scale)return;
     const dx=pointer?pointer.x-viewLeft-viewWidth/2:0,dy=pointer?pointer.y-viewTop-viewHeight/2:0;
-    Object.assign(camera,zoomBoardCamera(camera,scale,dx,dy));
+    autoFrame=false;Object.assign(camera,zoomBoardCamera(camera,scale,dx,dy));
     if(drag)drag.zoomed=true;
     draw();
   };
   const cameraKeys=event=>boardCameraShortcut(event,{pan:(dx,dy)=>{
-    camera.x+=dx*80/camera.scale;camera.y+=dy*80/camera.scale;draw();
+    autoFrame=false;camera.x+=dx*80/camera.scale;camera.y+=dy*80/camera.scale;draw();
   },zoom,fit:()=>{$("deviation-view").value="whole";focus();draw();}});
   doc.addEventListener?.("keydown",cameraKeys);
   $("deviation-exposed").onchange=()=>{if($("deviation-exposed").checked)prepareExposure();$("deviation-exposed-note").hidden=!$("deviation-exposed").checked;draw();};
@@ -1023,7 +1038,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   canvas.addEventListener("pointermove",event=>{
     if(drag && drag.id===event.pointerId) {
       if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4)drag.moved=true;
-      camera.x-=(event.clientX-drag.x)/camera.scale;camera.y+=(event.clientY-drag.y)/camera.scale;
+      autoFrame=false;camera.x-=(event.clientX-drag.x)/camera.scale;camera.y+=(event.clientY-drag.y)/camera.scale;
       drag.x=event.clientX;drag.y=event.clientY;
     }
     hover={x:event.clientX,y:event.clientY};draw();
@@ -1036,7 +1051,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
     else if(event.key==="ArrowLeft"){event.preventDefault();previous();}
     else if(event.key===" "){event.preventDefault();play();}
   });
-  const resize=()=>{draw();focus();draw();};window.addEventListener?.("resize",resize);
+  const resize=()=>{if(autoFrame)focus();draw();};window.addEventListener?.("resize",resize);
   if(loadImages && window.Image)for(const [piece,src] of Object.entries(pieceSources)) {
     const image=new window.Image();image.onload=draw;images.set(piece,image);image.src=src;
   }

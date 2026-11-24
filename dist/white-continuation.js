@@ -1,5 +1,6 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {SparseGame} from "./game.js";
+import {piecesInBounds} from "./position-store.js";
 import {unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
 import {leakSquares} from "./main-line-defense.js";
 import {chooseWhiteKingCaptureInGame,committedJzPlacement,compileWhiteCapturePolicy,rejectedWhiteCapture} from "./white-strategy.js";
@@ -167,7 +168,7 @@ export class WhiteContinuation {
     }
     const {setup,area}=this.geometry.get(signature);
     if(!setup?.parts||setup.parts.length===1)return setup;
-    const current=this.store.visiblePieces(area,game.removed,game.dynamic,30000);
+    const current=await piecesInBounds(this.store,area,game.removed,game.dynamic,30000);
     if(current.truncated)return {incomplete:true};
     return {...setup,additionalOccupancy:current.pieces.filter(([x,y])=>!inside([x,y],bounds))
       .map(([x,y,piece])=>[x-anchor[2],y-anchor[3],piece])};
@@ -191,8 +192,7 @@ export class WhiteContinuation {
       area.minY=Math.min(area.minY,part[3]);area.maxY=Math.max(area.maxY,part[3]+t.height-1);
     }
     if(parts.reduce((n,part)=>n+part.regions.interiorAreas.length,0)<2)return {setup:null};
-    await this.store.ensureBounds(area);
-    const original=this.store.visiblePieces(area,undefined,undefined,30000);
+    const original=await piecesInBounds(this.store,area,undefined,undefined,30000);
     if(original.truncated)return {setup:{incomplete:true}};
     const local=([x,y,piece])=>[x-anchor[2],y-anchor[3],piece];
     if(parts.length===1)return {area,setup:{parts,pieces:original.pieces.map(local)}};
@@ -288,8 +288,7 @@ export class WhiteContinuation {
       if(guardianCapture&&(!committed&&!continuing||!inside(guardianCapture.from,crop)||!inside(guardianCapture.to,crop)))return guardianCapture;
       if(!committed&&!continuing&&!inside(queen,crop)&&!reachable.has(signature))continue;
       const repeat=await this.repeatGateGeometry(game,part,queen),bounds=repeat?.bounds??crop;
-      await this.store.ensureBounds(bounds);
-      const visible=this.store.visiblePieces(bounds,game.removed,game.dynamic,30000);
+      const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
       if(visible.truncated){diagnostic="The local release fixture exceeds its piece budget.";continue;}
       const local=p=>p?p.map((n,i)=>n-part[i+2]):null;
       const world=p=>p.map((n,i)=>n+part[i+2]);
