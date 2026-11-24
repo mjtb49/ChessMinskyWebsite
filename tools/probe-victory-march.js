@@ -51,10 +51,11 @@ const scenarios = [
 const args = process.argv.slice(2);
 const only = args.find(a=>a.startsWith("--only="))?.slice(7);
 const large=args.includes("--large");
+const timings=args.includes("--timings");
 const maxPlies = Number(args.find(a=>a.startsWith("--max-plies="))?.slice(12) ?? 500);
 if (!Number.isSafeInteger(maxPlies) || maxPlies < 1 || only && !scenarios.some(s=>s.id===only)
-    || only&&large || args.some(a=>!a.startsWith("--only=")&&!a.startsWith("--max-plies=")&&a!=="--publish"&&a!=="--large"))
-  throw new Error("Use [--only=case-id | --large] [--max-plies=N] [--publish].");
+    || only&&large || args.some(a=>!a.startsWith("--only=")&&!a.startsWith("--max-plies=")&&a!=="--publish"&&a!=="--large"&&a!=="--timings"))
+  throw new Error("Use [--only=case-id | --large] [--max-plies=N] [--publish] [--timings].");
 if (args.includes("--publish") && (only || large || maxPlies!==500)) throw new Error("Publish the entire standard probe inventory.");
 const root = new URL("../",import.meta.url);
 const pieces = JSON.parse(await readFile(new URL("dist/data/builder-pieces.json",root)));
@@ -162,6 +163,7 @@ async function run(scenario,fixture) {
   const game = new SparseGame(store);
   const playback = await MachinePlayback.attach(game);
   const strategy = new WhiteStrategy(store);
+  const decisions = [];
   const row = {id:scenario.id,title:scenario.title,position:fixture.id,prefix:scenario.prefix,moves:[],activationPly:null};
   for(let i=0;i<scenario.prefix;i++) {
     const step = await playback.next();
@@ -182,7 +184,9 @@ async function run(scenario,fixture) {
       row.moves.push({...record(game,n===0?"Black deviation":reply.role,reply.reason),
         ...(reply.interference?{interference:reply.interference}:{})});
     } else {
+      const start = timings ? performance.now() : 0;
       const reply = await strategy.propose(game,{playback});
+      if(timings) decisions.push({ply:game.history.length+1,ms:performance.now()-start});
       if(!reply.ok) {row.outcome="White response unavailable";row.detail=reply.reason;break;}
       const moved = await strategy.play(game,reply);
       if(!moved.ok) {row.outcome="White move rejected";row.detail=moved.message;break;}
@@ -204,6 +208,15 @@ async function run(scenario,fixture) {
     ply:ply+1,component:componentName(store.templates[part[1]].source),source:store.templates[part[1]].source,componentOrigin:[part[2],part[3]],queenOrigin:origin,
   }));
   row.activationPly=row.activations[0]?.ply??null;
+  if(timings && row.activationPly!==null) {
+    const march=decisions.filter(sample=>sample.ply>row.activationPly).sort((a,b)=>a.ms-b.ms);
+    if(march.length) {
+      const median=(march[Math.floor((march.length-1)/2)].ms+march[Math.floor(march.length/2)].ms)/2;
+      const p95=march[Math.ceil(.95*march.length)-1];
+      const slowest=march.at(-1);
+      console.log(`${scenario.id} after activation (${march.length} White decisions): median ${median.toFixed(1)} ms, p95 ${p95.ms.toFixed(1)} ms, max ${slowest.ms.toFixed(1)} ms at ply ${slowest.ply}.`);
+    }
+  }
   if(game.outcome) {
     row.outcome=game.outcome.reason==="king-capture" ? (game.outcome.winner==="W"?"White captured the king":"Black captured the king") : "Fifty-move draw";
     row.detail=game.outcome.reason==="king-capture" ? "The last physical ply captured the opposing king." : "The clock reached 100 halfmoves.";

@@ -13,7 +13,7 @@ import {machineSnapshot} from "./abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "./machine-line.js";
 import {finiteMoves,boardMove} from "./finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
-import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,compactCaptureClasses} from "./capture-overlay-cache.js";
+import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "./capture-overlay-cache.js";
 import {mainLineDefenseRules,applicableDefenseRules,bishopThreatRules,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "./connector-review-context.js";
@@ -285,7 +285,7 @@ export class MachineStrategy {
     this.overlayCache=new Map();
     this.detailCache=new Map();
   }
-  useOverlay(overlay) {this.overlay=overlay?.format===CAPTURE_OVERLAY_FORMAT ? overlay.entries : {};}
+  useOverlay(overlay) {this.overlay=overlay;}
   async catalogue(entry) {
     if(!this.catalogues.has(entry.id)) this.catalogues.set(entry.id,(async()=>{
       if(entry.id.startsWith("inventory:")) {
@@ -504,7 +504,7 @@ export class MachineStrategy {
     const {cat,review}=context,{pieces,probe,ignored,options}=context.policy??context;
     const cacheKey=await captureOverlayKey({...context,pieces,probe,ignored,options});
     const detailKey=JSON.stringify([cacheKey,target?context.local(target):null]);
-    const saved=overlay ? (this.overlayCache.get(cacheKey)??this.overlay?.[cacheKey]) : this.detailCache.get(detailKey);
+    const saved=overlay ? (this.overlayCache.get(cacheKey)??captureOverlayRows(this.overlay,cacheKey)) : this.detailCache.get(detailKey);
     let classes;
     if(saved)classes=new Map(saved);
     else {

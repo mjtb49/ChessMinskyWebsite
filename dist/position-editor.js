@@ -1,6 +1,6 @@
 import { buildCustomMachine, INSTRUCTIONS, MAX_STATES, validateMachine } from "./custom-machines.js";
 
-export function setupPositionEditor({ onOpen, onSave }) {
+export function setupPositionEditor({ onSave }) {
   const dialog = document.querySelector("#position-editor");
   const form = document.querySelector("#position-editor-form");
   const fields = document.querySelector("#editor-fields");
@@ -127,7 +127,7 @@ export function setupPositionEditor({ onOpen, onSave }) {
       : copy ? "Make an independent copy of the initial position. The original stays unchanged. Saved only in this browser."
         : "Saved only in this browser. Clearing browser data removes your positions.";
     build.textContent = id ? "Save & rebuild position" : copy ? "Build copied position" : "Build chess position";
-    onOpen(); dialog.showModal(); dialog.scrollTop = 0;
+    dialog.showModal(); dialog.scrollTop = 0;
     document.querySelector("#editor-name").focus();
   }
   function close() { if (opening) return; controller?.abort(); dialog.close(); }
@@ -135,7 +135,6 @@ export function setupPositionEditor({ onOpen, onSave }) {
   closeButton.addEventListener("click", close);
   cancelButton.addEventListener("click", close);
   dialog.addEventListener("cancel", (event) => { if (opening) event.preventDefault(); else controller?.abort(); });
-  document.querySelector("#create-position").addEventListener("click", () => show());
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (controller) return;
@@ -167,6 +166,5 @@ export function setupPositionEditor({ onOpen, onSave }) {
       opening = false; closeButton.disabled = false; cancelButton.disabled = false;
     }
   });
-  reset();
   return { get open() { return dialog.open; }, show };
 }

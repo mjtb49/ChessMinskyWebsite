@@ -210,11 +210,14 @@ Enumerating every approach took 66 and 36 respectively. A side breach above
 the join leads to the middle wall and one below it leads to the bottom.
 [Side-wall regressions](../test/victory-march-active-transit.js)
 
-In the critical-crossing replay, the 105 White decisions following activation
-took a median of 120 ms, a 95th percentile of 675 ms, and a maximum of 1,959 ms
-on the development machine with Node 22.14.0. These wall-clock measurements
-include register-capture priorities and escort checks. The implementation
-suite, release fixtures and replay collection were running concurrently.
+In paired Node 22.14.0 runs of `critical-crossing`, the median across the 105
+White decisions after activation fell from 99 to 22 ms and the 95th percentile
+from 417 to 215 ms. The first exit at ply 161 took 1.27 s, compared with 1.12 s
+before optimization. This is the first original exposed-square classification
+for that wall. Repeat the timing with
+`node tools/probe-victory-march.js --only=critical-crossing --timings`.
+The timer covers White's choice, including register-capture priorities and
+escort checks. The recorded decisions are unchanged. [GUI measurements](lazy-generation.md#programmed-white-response-time)
 
 ## Safety and move limits
 

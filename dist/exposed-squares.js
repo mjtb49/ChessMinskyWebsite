@@ -310,9 +310,13 @@ function captureInclusiveAccess(template,board,bounds){
     approachClosure:{removedWhite:full.captured,pinnedClosures,rounds:full.rounds.length}};
 }
 
+export function excludesExposure(template){
+  return (template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
+}
+
 export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},defenderCount=EXPOSED_DEFENDER_COUNT,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
   const currentBoardSupplied=board!==null;board??=boardOf(template);
-  const excluded=(template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
+  const excluded=excludesExposure(template);
   const emptyAccess={exposed:new Set(),safeReachable:new Set(),attacked:new Set(),safeCaptureCandidates:new Set(),accessEdges:[]};
   // Exposure belongs to the component's original geometry. The live board
   // controls which defenders remain, but an arriving Black piece must not
@@ -346,9 +350,10 @@ export function orderedExposedCapturers(capturers,originalDefenders=[]){
 // Five defenders classify ORIGINAL geometry only. Runtime captures depend on
 // their actual safety now; a later hypothetical shortage cannot prohibit a safe
 // first capture. A resource-limited chain is separate, informational evidence.
-export function exposedDefenseAt(template,target,{board=null,bounds=null,history=[],baseline=null,actorLocations=null,context=null,remainingQueenBudget=null}={}){
+export function exposedDefenseAt(template,target,{board=null,bounds=null,history=[],baseline=null,actorLocations=null,context=null,remainingQueenBudget=null,original=null}={}){
   if(remainingQueenBudget!==null&&(!Number.isSafeInteger(remainingQueenBudget)||remainingQueenBudget<0))throw new Error("Invalid remaining physical register-queen budget");
-  const original=cachedExposedSquares(template),square=key(target),initial=original.defenses.get(square),originalClassification=initial?.classification??null;
+  original??=cachedExposedSquares(template);
+  const square=key(target),initial=original.defenses.get(square),originalClassification=initial?.classification??null;
   const common={square:[...target],originallyExposed:Boolean(initial),originalClassification,classification:originalClassification,
     originalDefenders:initial?.defenders??[],requiredOriginalDefenders:EXPOSED_DEFENDER_COUNT,unsafeInOriginalPosition:originalClassification==="unsafe",
     remainingQueenBudget,currentCaptureUnsafe:null,safeCapturers:[],captureChecks:[],practicalChain:null,practicalDefendersSufficient:null};

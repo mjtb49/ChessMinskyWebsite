@@ -14,10 +14,10 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
       classList:{toggle(){}},getContext:()=>({}),addEventListener(){},close(){this.open=false;}});
     return elements.get(id);
   };
-  const game={store:{},turn:"B",positionVersion:1,history:[{piece:"queensW"}]};
+  let game={store:{},turn:"B",positionVersion:1,history:[{piece:"queensW"}]};
   let result={ok:true,reason:"Test reply"},playing=false,busy=false;
   const scope={componentLabel,document:{getElementById:element},setTimeout,clearTimeout,queueMicrotask,
-    fetch:async url=>{stats.requests.push(url);await onFetch();return {ok:true,text:async()=>"{}"};},
+    fetch:async url=>{stats.requests.push(url);await onFetch();return {ok:true,text:async()=>"{}",json:async()=>({})};},
     MachineStrategy:class {
       useOverlay(){}
       async placements(){return placements;}
@@ -29,8 +29,21 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onP
   const ui=scope.setupMachineStrategyUI({getGame:()=>game,getPlayback:()=>({paused:null}),isBusy:()=>busy,
     isPlaying:()=>playing,render(){},pause(){},pieceImages:()=>new Map(),
     async playResponse(activeGame,opponent,proposal,options){stats.plays++;if(onPlay)return onPlay(game,options);game.history.push({piece:"bishopsB"});game.turn="W";game.positionVersion++;return {ok:true,message:"Black replied"};}});
-  return {ui,game,stats,element,setResult:value=>{result=value;},setPlaying:value=>{playing=value;},setBusy:value=>{busy=value;}};
+  return {ui,game,stats,element,replaceGame:()=>{game={...game,store:{}};},
+    setResult:value=>{result=value;},setPlaying:value=>{playing=value;},setBusy:value=>{busy=value;}};
 }
+
+test("opening the overlay on a different machine reuses its signed table and rechecks the new position",async()=>{
+  const f=fixture(),frame=()=>f.ui.frame({minX:-10,maxX:10,minY:-10,maxY:10},10,{fillRect(){}},()=>[0,0]);
+  f.element("strategy-overlay").checked=true;
+  for(let pass=0;pass<2;pass++){
+    if(pass)f.replaceGame();
+    frame();await flush();frame();
+    await new Promise(resolve=>setTimeout(resolve,45));await flush();
+    assert.equal(f.stats.analyses,pass+1);
+  }
+  assert.equal(f.stats.requests.filter(url=>url.endsWith("capture-redesign-overlay.json")).length,1);
+});
 
 test("panning retains green squares and reuses completed arrangements; moves invalidate them and inspection is lazy",async()=>{
   const f=fixture(),bounds={minX:-10,maxX:10,minY:-10,maxY:10};let fills=0;

@@ -31,7 +31,21 @@ Separate tests start on the receiving side of a visiting pair's breach,
 both at systematically chosen files and at positions reconstructed from
 complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
 
-On November 24, 2026, the full implementation suite passed all 2,042 tests.
+On November 24, 2026, a fresh performance-validation run reproduced all 28
+published games, including the same 4,354 physical plies after deviation,
+component activations and move clocks. White captured a Black king in 26
+games and reached the first bishop-lock capture on both kingless machines.
+The independent replay check compared the full game records and starting
+positions. The main implementation run passed 2,055 tests. Six additional
+worker regressions passed, including Undo, disposal during history replay and
+classification parity. The final focused rerun passed all 112 worker, capture
+and continuation tests. [GUI and strategy measurements](lazy-generation.md)
+
+Chrome exercised the main viewer at 390 × 844, 667 × 375 and 1280 × 800.
+The program panel, camera controls, move status, Move and Undo remained
+accessible on the narrow layouts and after resizing. The cold-start and
+camera timings were measured on desktop Chrome.
+
 Machine-viewer tests covered manual matching and Undo at both king capture
 and the kingless lock milestone. Generator verification and the repository
 size check passed. Chrome 157 replayed the four JZDEC and BLACK input
@@ -188,7 +202,7 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-All 1,580 implementation tests passed on Node 22.14.0. The full generator
+The implementation runs in this record used Node 22.14.0. The full generator
 verification matched its reference positions and large piece counts.
 An independent ordinary confinement rerun reproduced every source row.
 Both finite safety collectors reproduced their BLACK Input results after

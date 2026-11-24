@@ -353,7 +353,7 @@ test("compiled overlay equals full classification, survives quiet queen moves, a
   const placement=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
   const full=await strategy.analyze(game,placement),key=await captureOverlayKey(full);
   const classes=new Map([...full.green.values()].map(square=>[square.target.join(),square]));
-  const cache={format:CAPTURE_OVERLAY_FORMAT,entries:{[key]:compactCaptureClasses(classes,new Map())}};
+  const cache={format:"minsky-capture-overlay/v1",entries:{[key]:compactCaptureClasses(classes,new Map())}};
   const cached=new MachineStrategy(game.store,raw,cache),Worker=globalThis.Worker;
   globalThis.Worker=class {constructor(){assert.fail("The green overlay must not rerun pawn-chain search");}};
   try {

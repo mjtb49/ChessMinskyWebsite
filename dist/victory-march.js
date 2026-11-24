@@ -205,7 +205,7 @@ async function protectedTravellers(game,move,march,invariants,isCurrent,travelli
         const owner=await newTransitOwner(replyBoard,defender,march);
         if(owner && pipeCrossing(owner) || await usesForbiddenMarchPipe(replyBoard,defender,at) ||
             registers.length>1 && await opensTransitionRoof(replyBoard,reply))continue;
-        if(await invariants.captureViolation(replyBoard,reply,history))continue;
+        if(await invariants.captureViolation(replyBoard,reply,history,{isCurrent}))continue;
         const post=afterMove(replyBoard,reply);
         if(registers.length>1) {
           let supported=true;
@@ -434,13 +434,18 @@ async function transitionMarch(game,march,accept,isCurrent,queens) {
   return null;
 }
 
-export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true}={}) {
+export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint}={}) {
   if(!march?.part)return stop("The released queen has no recorded construction component.");
   const destination=marchDestination(game.store);
   if(!destination.halts.length && !destination.locks.length)return stop("This machine has no transition bishop lock for the march to reach.");
   const milestone=firstMarchLockCapture(game,march);
   if(milestone)return {ok:false,marchMilestone:milestone,reason:lockCaptureReason(milestone)};
-  const acceptOn=(board,move,context={})=>marchMoveAllowed(board,move,march,{...context,invariants,isCurrent});
+  const acceptOn=async(board,move,context={})=>{
+    if(checkpoint)await checkpoint();
+    if(!isCurrent())return false;
+    if(board!==game)invariants.inheritCheckedHistory(game,board);
+    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent});
+  };
   const accept=(move,context)=>acceptOn(game,move,context);
   const exchange=await marchExchangeState(game,march);
   for(const [key,index] of [...exchange.pending].reverse()) {
@@ -464,10 +469,10 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
   }
   const active=transitionQueens(game,march);
   const assault=committed=>choosePipeAssault(game,march,{...active,isCurrent,
-    check:(board,move)=>marchMoveAllowed(board,move,march,{invariants,isCurrent,travelling:true})},committed);
+    check:(board,move)=>acceptOn(board,move,{travelling:true})},committed);
   const ongoing=await assault(true);
   const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active.actors);
-  let result=endgame??(isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange}):null);
+  let result=endgame??(isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint}):null);
   if(!result?.ok && isCurrent() && active.actors.length && game.store.templates[march.part[1]].source.startsWith("transitions/")){
     const {leaveTransitionGate}=await import("./victory-march-gate-exit.js");
     result=await leaveTransitionGate(game,march,active,{accept,isCurrent})??result;

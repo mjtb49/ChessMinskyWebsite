@@ -55,18 +55,17 @@ function lineIntersection(firstStart, firstDirection, secondStart, secondDirecti
     ? [firstDistance, secondDistance] : null;
 }
 
-function rayIntersectsBox(from, direction, distance, minX, minY, maxX, maxY) {
-  let low = 1; let high = distance - 1;
+function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
   for (const [start, step, min, max] of [[from[0], direction[0], minX, maxX], [from[1], direction[1], minY, maxY]]) {
-    if (step === 0) { if (start < min || start > max) return false; }
+    if (step === 0) { if (start < min || start > max) return null; }
     else if (step > 0) { low = Math.max(low, min - start); high = Math.min(high, max - start); }
     else { low = Math.max(low, start - max); high = Math.min(high, start - min); }
   }
-  return low <= high;
+  return low <= high ? [low, high] : null;
 }
 
 export class PositionStore {
-  constructor(manifest, templates, baseUrl, chunks = null) {
+  constructor(manifest, templates, baseUrl, chunks = null, { reuseTemplateIndexes = false } = {}) {
     this.manifest = manifest;
     this.templates = templates;
     this.baseUrl = baseUrl;
@@ -74,13 +73,27 @@ export class PositionStore {
     this.chunkCache = new Map();
     this.chunkPromises = new Map();
     this.lineIndex = new Map();
+    this.staticSquares = new Map();
     this.maxCachedChunks = 18;
     this.clock = 0;
     this.pinnedChunkKeys = new Set();
     this.generatedPieceLoci = null;
     this.availableChunkKeys = Object.keys(this.manifest.chunks);
     for (const template of this.templates) {
-      template.pieceMap = new Map(template.pieces.map(([x, y, piece]) => [keyOf(x, y), piece]));
+      // Only the shared, immutable viewer catalog opts into retaining indexes across stores.
+      if (reuseTemplateIndexes && Object.hasOwn(template, "pieceMap")) continue;
+      // Most machine loads query a fraction of the catalog. Build the
+      // occupancy index on first use, including for compact viewer templates.
+      Object.defineProperty(template, "pieceMap", {
+        configurable: true,
+        enumerable: true,
+        get() {
+          const map = new Map();
+          for (const [x, y, piece] of template.pieces) map.set(keyOf(x, y), piece);
+          Object.defineProperty(template, "pieceMap", {value: map, writable: true, enumerable: true, configurable: true});
+          return map;
+        },
+      });
     }
   }
 
@@ -90,7 +103,7 @@ export class PositionStore {
       const size = this.manifest.chunkSize;
       return this.availableChunkKeys.filter((key) => {
         const [cx, cy] = key.split(",").map(Number);
-        return rayIntersectsBox(from, direction, distance,
+        return rayBoxRange(from, direction, 1, distance - 1,
           cx * size, cy * size,
           (cx + 1) * size - 1 + this.manifest.maxComponentWidth,
           (cy + 1) * size - 1 + this.manifest.maxComponentHeight);
@@ -154,6 +167,7 @@ export class PositionStore {
         if (piece) return { x, y, piece, distance: step };
       }
     }
+    if (quickDistance === distance - 1) return null;
 
     let nearest = null;
     const consider = (x, y, piece) => {
@@ -180,11 +194,26 @@ export class PositionStore {
       const template = this.templates[component[1]];
       // Once a blocker is known, pieces behind it cannot change the answer.
       // Keep the original traversal/tie order, but do not expand distant walls.
-      if (!rayIntersectsBox(from, direction, Math.min(distance,nearest?.distance??distance), component[2], component[3],
-        component[2] + template.width - 1, component[3] + template.height - 1)) continue;
-      for (const [pieceX, pieceY, piece] of template.pieces) {
-        if(checkpoint && scanned++%128===0)await checkpoint();
-        consider(component[2] + pieceX, component[3] + pieceY, piece);
+      const range = rayBoxRange(from, direction, quickDistance + 1, Math.min(distance, nearest?.distance ?? distance) - 1,
+        component[2], component[3], component[2] + template.width - 1, component[3] + template.height - 1);
+      if (!range) continue;
+      // A dense wall only needs one file, rank or diagonal. For a sparse
+      // template spanning a long distance its occupied squares are cheaper.
+      if (range[1] - range[0] + 1 > template.pieces.length) {
+        for (const [x, y, piece] of template.pieces) {
+          if(checkpoint && scanned++%128===0)await checkpoint();
+          consider(component[2] + x, component[3] + y, piece);
+        }
+      } else {
+        for (let step = range[0]; step <= range[1]; step++) {
+          if(checkpoint && scanned++%128===0)await checkpoint();
+          const x = from[0] + step * direction[0], y = from[1] + step * direction[1];
+          const piece = template.pieceMap.get(keyOf(x - component[2], y - component[3]));
+          if (piece) {
+            consider(x, y, piece);
+            if (nearest?.distance === step) break;
+          }
+        }
       }
     }
 
@@ -217,7 +246,9 @@ export class PositionStore {
         if (lineDistance !== null) {
           const anchorX = locus.line[1] + lineDistance * locus.direction[0];
           const anchorY = locus.line[2] + lineDistance * locus.direction[1];
-          if (!this.componentContainsPoint(components, anchorX, anchorY)) { consider(x, y, locus.piece); break; }
+          if (!this.componentContainsPoint(components, anchorX, anchorY) && !removed.has(keyOf(x,y))) {
+            consider(x, y, locus.piece); break;
+          }
         }
         start += 1;
       }
@@ -250,8 +281,10 @@ export class PositionStore {
   }
 
   async componentsFor(bounds) {
-    await this.ensureBounds(bounds);
-    return this.loadedComponents(bounds);
+    // Other simultaneous ray queries may evict these chunks before we
+    // resume. Use the arrays returned for this request.
+    const groups = await this.ensureBounds(bounds);
+    return groups.flat();
   }
 
   async pieceAt(x, y) {
@@ -309,8 +342,9 @@ export class PositionStore {
 
   async ensureBounds(bounds) {
     const keys = this.originChunkKeys(bounds);
-    await Promise.all(keys.map((key) => this.loadChunk(key)));
+    const groups = await Promise.all(keys.map((key) => this.loadChunk(key)));
     this.evict(new Set(keys));
+    return groups;
   }
 
   evict(protectedKeys = new Set()) {
@@ -360,12 +394,25 @@ export class PositionStore {
   }
 
   async staticPieceAt(x, y) {
+    // Sparse moves and Undo are applied by the game before consulting the
+    // immutable construction. Empty original squares are just as reusable.
+    const key = keyOf(x, y);
+    const cached = this.staticSquares.get(key);
+    if (cached !== undefined) return cached;
+    const piece = await this.readStaticPiece(x, y);
+    if (this.staticSquares.size >= 8192) this.staticSquares.clear();
+    this.staticSquares.set(key, piece);
+    return piece;
+  }
+
+  async readStaticPiece(x, y) {
     const bounds = { minX: x - 4, maxX: x + 4, minY: y - 4, maxY: y + 4 };
-    await this.ensureBounds(bounds);
-    const components = this.loadedComponents(bounds);
+    const components = await this.componentsFor(bounds);
     for (const component of components) {
       const template = this.templates[component[1]];
-      const piece = template.pieceMap.get(keyOf(x - component[2], y - component[3]));
+      const localX = x - component[2], localY = y - component[3];
+      if (localX < 0 || localY < 0 || localX >= template.width || localY >= template.height) continue;
+      const piece = template.pieceMap.get(keyOf(localX, localY));
       if (piece) return piece;
     }
     const lineIndices = new Set();
@@ -390,6 +437,11 @@ export class PositionStore {
 
   visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000) {
     const result = [];
+    const hasOverrides = removed.size > 0 || dynamic.size > 0;
+    const overridden = (x, y) => {
+      const key = keyOf(x, y);
+      return removed.has(key) || dynamic.has(key);
+    };
     // Joined transition components share boundary pawns. Remember only those
     // visible boundary squares, leaving lazy pipe expansion and draw limits intact.
     const boundaryPawns = new Set();
@@ -407,11 +459,11 @@ export class PositionStore {
       for (const [pieceX, pieceY, piece] of template.pieces) {
         const x = component[2] + pieceX;
         const y = component[3] + pieceY;
-        const key = keyOf(x, y);
         if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
-          && !removed.has(key) && !dynamic.has(key)) {
+          && !(hasOverrides && overridden(x, y))) {
           if ((piece === "pawnsW" || piece === "pawnsB")
             && (pieceX === 0 || pieceX === template.width - 1 || pieceY === 0 || pieceY === template.height - 1)) {
+            const key = keyOf(x, y);
             if (boundaryPawns.has(key)) continue;
             boundaryPawns.add(key);
           }
@@ -439,16 +491,32 @@ export class PositionStore {
       };
       const range = rayRange(line, expanded);
       if (!range) continue;
+      // A fixed component masks every pipe anchor inside its footprint. Find
+      // those runs once per visible line instead of testing every anchor.
+      const maskedRuns = [];
+      for (const [, id, x, y] of components) {
+        const fixed = this.templates[id];
+        const run = rayRange(line, {
+          minX: x, maxX: x + fixed.width - 1, minY: y, maxY: y + fixed.height - 1,
+        });
+        if (run && run[0] <= range[1] && run[1] >= range[0]) maskedRuns.push(run);
+      }
+      maskedRuns.sort((a, b) => a[0] - b[0]);
+      let nextRun = 0;
       for (let distance = range[0]; distance <= range[1]; distance += 1) {
+        while (nextRun < maskedRuns.length && maskedRuns[nextRun][1] < distance) nextRun += 1;
+        if (nextRun < maskedRuns.length && maskedRuns[nextRun][0] <= distance) {
+          distance = maskedRuns[nextRun][1];
+          nextRun += 1;
+          continue;
+        }
         const anchorX = line[1] + distance * line[3];
         const anchorY = line[2] + distance * line[4];
-        if (this.componentContainsPoint(components, anchorX, anchorY)) continue;
         for (const [pieceX, pieceY, piece] of template.pieces) {
           const x = anchorX + pieceX - line[6];
           const y = anchorY + pieceY - line[7];
-          const key = keyOf(x, y);
           if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
-            && !removed.has(key) && !dynamic.has(key)) result.push([x, y, piece]);
+            && !(hasOverrides && overridden(x, y))) result.push([x, y, piece]);
           if (result.length >= limit) return { pieces: result, truncated: true };
         }
       }

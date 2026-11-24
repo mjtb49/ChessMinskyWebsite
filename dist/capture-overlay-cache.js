@@ -1,6 +1,19 @@
 import {geometryFingerprint} from "./capture-review.js";
 
-export const CAPTURE_OVERLAY_FORMAT="minsky-capture-overlay/v1";
+export const CAPTURE_OVERLAY_FORMAT="minsky-capture-overlay/v2";
+
+export function captureOverlayRows(overlay,key) {
+  const entry=overlay?.entries?.[key];
+  if(!Array.isArray(entry))return undefined;
+  if(overlay.format==="minsky-capture-overlay/v1")return entry;
+  if(overlay.format!==CAPTURE_OVERLAY_FORMAT||!Array.isArray(overlay.rows))return undefined;
+  const rows=[];
+  for(const id of entry){
+    if(!Number.isInteger(id)||!Array.isArray(overlay.rows[id]))return undefined;
+    rows.push(overlay.rows[id]);
+  }
+  return rows;
+}
 
 // Queen position and remote queen distance are not local-policy inputs. The
 // adapter separately verifies the actual guard's unobstructed approach. Pawn

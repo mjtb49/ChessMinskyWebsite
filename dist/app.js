@@ -32,7 +32,6 @@ import {
   machineDefinitionFromManifest,
   positionOptionLabel,
 } from "./custom-machines.js";
-import { setupPositionEditor } from "./position-editor.js";
 import {
   canCopyPosition,
   positionClipboardBlob,
@@ -58,7 +57,6 @@ import {
   playbackInputPrompt,
 } from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
-import { setupMachineStrategyUI } from "./machine-strategy-ui.js";
 import { loadReviewedStrategy } from "./reviewed-strategy-loader.js";
 import { ProgrammedPlay, conciseProgrammedReason } from "./programmed-play.js";
 
@@ -178,7 +176,6 @@ let desiredCamera = { ...camera };
 let drag = null;
 let viewRequest = 0;
 let renderPending = false;
-let cameraFrame = null;
 let queuedCamera = null;
 let coordinateFrame = null;
 let queuedCoordinate = null;
@@ -225,8 +222,10 @@ function setStatus(message, ready = false, opponent = false) {
   status.classList.toggle("opponent", opponent);
 }
 
+let viewport = null;
+let boardPixelRatio = 1;
 function viewportSize() {
-  return {
+  return viewport ??= {
     width: canvas.clientWidth || innerWidth,
     height: canvas.clientHeight || innerHeight,
   };
@@ -264,6 +263,11 @@ function scheduleRender() {
   if (renderPending) return;
   renderPending = true;
   requestAnimationFrame(() => {
+    if (queuedCamera) {
+      const target = queuedCamera;
+      queuedCamera = null;
+      requestCamera(target).catch(error => console.error("Could not update the camera", error));
+    }
     renderPending = false;
     render();
   });
@@ -277,16 +281,8 @@ const normalizeCamera = (next) => ({
 
 function queueCamera(next) {
   desiredCamera = normalizeCamera(next);
-  queuedCamera = { ...desiredCamera };
-  if (cameraFrame !== null) return;
-  cameraFrame = requestAnimationFrame(() => {
-    cameraFrame = null;
-    const target = queuedCamera;
-    queuedCamera = null;
-    requestCamera(target).catch((error) =>
-      console.error("Could not update the camera", error),
-    );
-  });
+  queuedCamera = desiredCamera;
+  scheduleRender();
 }
 
 function queueCoordinateReadout(board) {
@@ -301,12 +297,12 @@ function queueCoordinateReadout(board) {
 
 async function requestCamera(next) {
   const target = normalizeCamera(next);
+  queuedCamera = null;
   desiredCamera = { ...target };
   const request = ++viewRequest;
   if (!store || target.scale < DETAIL_SCALE) {
     store?.pinBounds();
     camera = { ...target };
-    updatePlaybackUi();
     scheduleRender();
     return;
   }
@@ -321,7 +317,6 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
-    updatePlaybackUi();
     scheduleRender();
     scheduleLegalRefresh();
     return;
@@ -336,7 +331,6 @@ async function requestCamera(next) {
     camera = { ...target };
     store.pinBounds(needed);
     store.evict();
-    updatePlaybackUi();
     setStatus("Local field ready", true);
     scheduleRender();
     scheduleLegalRefresh();
@@ -450,10 +444,18 @@ function visibleRayRange(ray, bounds = viewBounds(camera, 0.02)) {
   return low <= high ? [Math.max(0, low), high] : null;
 }
 
+let decodedGame, decodedVersion, decodedPosition;
+function currentMachineSnapshot() {
+  if (game !== decodedGame || game.positionVersion !== decodedVersion) {
+    decodedPosition = machineSnapshot(store.manifest, game.history);
+    decodedGame = game;
+    decodedVersion = game.positionVersion;
+  }
+  return decodedPosition;
+}
+
 function currentStateIndex() {
-  return store && game
-    ? machineSnapshot(store.manifest, game.history).stateIndex
-    : null;
+  return store && game ? currentMachineSnapshot().stateIndex : null;
 }
 
 function overviewLabelLines(
@@ -913,10 +915,35 @@ function drawSelectedGuide(labels) {
   context.restore();
 }
 
+// Rasterize each piece only once at the current on-screen resolution. A
+// dense wall can repeat a single SVG thousands of times in one frame.
+let spriteSize = 0;
+const sprites = new Map();
+function pieceSprite(piece, image) {
+  const size = Math.ceil(camera.scale * boardPixelRatio);
+  if (size !== spriteSize) {
+    spriteSize = size;
+    sprites.clear();
+  }
+  let sprite = sprites.get(piece);
+  if (!sprite) {
+    sprite = document.createElement("canvas");
+    sprite.width = sprite.height = size;
+    sprite.getContext("2d").drawImage(image, 0, 0, size, size);
+    sprites.set(piece, sprite);
+  }
+  return sprite;
+}
+
 function drawPiece(x, y, piece) {
   const [sx, top] = boardToScreen(x, y + 1);
+  const image = camera.scale >= PIECE_RENDER_SCALE && pieceImages.get(piece);
+  if (image) {
+    context.drawImage(pieceSprite(piece, image), sx, top, camera.scale, camera.scale);
+    return;
+  }
   const white = colorOf(piece) === "W";
-  if (camera.scale < 9) {
+  if (camera.scale < PIECE_RENDER_SCALE) {
     context.fillStyle = white ? "#f4f4f4" : "#2c2927";
     const inset = Math.max(0.2, camera.scale * 0.12);
     context.fillRect(
@@ -927,25 +954,15 @@ function drawPiece(x, y, piece) {
     );
     return;
   }
-  const image = pieceImages.get(piece);
-  if (image) context.drawImage(image, sx, top, camera.scale, camera.scale);
-  else {
-    context.fillStyle = white ? "#f4f4f4" : "#2c2927";
-    context.beginPath();
-    context.arc(
-      sx + camera.scale / 2,
-      top + camera.scale / 2,
-      camera.scale * 0.34,
-      0,
-      Math.PI * 2,
-    );
-    context.fill();
-  }
+  context.fillStyle = white ? "#f4f4f4" : "#2c2927";
+  context.beginPath();
+  context.arc(sx + camera.scale / 2, top + camera.scale / 2, camera.scale * 0.34, 0, Math.PI * 2);
+  context.fill();
 }
 
 function landmarkTargets() {
   if (!store || !game) return [];
-  const { positions, capturedPositions } = machineSnapshot(store.manifest, game.history);
+  const { positions, capturedPositions } = currentMachineSnapshot();
   return positions.map((position, index) => {
     const target = position ?? capturedPositions[index];
     return target && {
@@ -1606,7 +1623,7 @@ function render() {
   // Board guides and move rays sit beneath the pieces; selection and actor
   // labels remain on top so they stay readable.
   drawGuides(labels);
-  strategyUi.frame(bounds,camera.scale,context,boardToScreen);
+  strategyUi?.frame(bounds,camera.scale,context,boardToScreen);
   const squareNumbers=drawConstructionSquares();
   drawConstructionNumbers(squareNumbers);
   drawLandmarkAttacks();
@@ -1680,7 +1697,7 @@ async function showMoveAnimation(move, follow = false, cameraEdge = move.edge) {
     if (follow) await focusComponentLine(false, cameraEdge);
     if (!animation || moveAnimation !== animation || animation.game !== game)
       return;
-    const white = machineSnapshot(store.manifest, game.history).positions[0];
+    const white = currentMachineSnapshot().positions[0];
     const home =
       componentPlayback && !componentPlayback.paused
         ? componentFrame(
@@ -2148,7 +2165,7 @@ function fitPosition() {
 function updateMachineUi() {
   if (!store || !game) return;
   const manifest = store.manifest;
-  const snapshot = machineSnapshot(manifest, game.history);
+  const snapshot = currentMachineSnapshot();
   componentPlayback?.sync();
   const offLine = Boolean(componentPlayback?.paused) || !componentPlayback;
   const shownChapter = componentPlayback?.machine
@@ -2248,6 +2265,30 @@ function updateMachineUi() {
   }
 }
 
+const displayedMoves = [];
+function updateMoveList(history) {
+  let shared = Math.min(history.length, displayedMoves.length);
+  // Undo retains the original move objects up to the branch point.
+  while (shared && displayedMoves[shared - 1] !== history[shared - 1]) shared--;
+  if (shared === displayedMoves.length && shared === history.length) return;
+  if (!shared) moveList.replaceChildren();
+  else for (let i = displayedMoves.length; i > shared; i--) moveList.lastElementChild.remove();
+  displayedMoves.length = shared;
+  for (let i = shared; i < history.length; i++) {
+    const move = history[i], item = document.createElement("li");
+    item.textContent = `${move.from.join(",")} → ${move.to.join(",")}${move.captured ? " ×" : ""}`;
+    moveList.append(item);
+    displayedMoves.push(move);
+  }
+  if (!history.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "Select a piece to begin.";
+    moveList.append(empty);
+  }
+  moveList.scrollTop = moveList.scrollHeight;
+}
+
 function updateGameUi(message = null) {
   const white = game.turn === "W";
   const drawn = game.outcome?.reason === "fifty-move";
@@ -2268,15 +2309,7 @@ function updateGameUi(message = null) {
   moveCount.textContent = game.history.length;
   undoButton.disabled = game.history.length === 0;
   resetButton.disabled = game.history.length === 0;
-  moveList.innerHTML = !game.history.length
-    ? '<li class="empty">Select a piece to begin.</li>'
-    : game.history
-        .map(
-          (move) =>
-            `<li>${move.from[0]},${move.from[1]} → ${move.to[0]},${move.to[1]}${move.captured ? " ×" : ""}</li>`,
-        )
-        .join("");
-  moveList.scrollTop = moveList.scrollHeight;
+  updateMoveList(game.history);
   updateMachineUi();
   updatePlaybackUi();
   queueMicrotask(()=>refreshProgrammedAction());
@@ -2378,7 +2411,7 @@ async function handleCanvasClick(px, py) {
   const request = ++boardClickRequest;
   const activeGame = game;
   const [x, y] = screenToBoard(px, py, camera).map(Math.floor);
-  if (strategyUi.inspect([x,y])) return;
+  if (strategyUi ? strategyUi.inspect([x,y]) : strategyInspect.checked) return;
   if (camera.scale >= PIECE_RENDER_SCALE) {
     const piece = await activeGame.pieceAt(x, y);
     if (game !== activeGame || positionLoading || request !== boardClickRequest) return;
@@ -2439,7 +2472,7 @@ async function handleSquare(x, y, piece) {
   const from = [...selected];
   const request = lineRequest;
   const current = () => game === activeGame && request === lineRequest && !positionLoading;
-  strategyUi.cancel();
+  strategyUi?.cancel();
   deselectPiece();
   renderHold = true;
   updatePlaybackUi();
@@ -2523,6 +2556,7 @@ async function loadPosition(id, builtPosition = null) {
         builtPosition.templates,
         custom ? "./" : `./data/positions/${id}`,
         builtPosition.chunks ?? null,
+        { reuseTemplateIndexes: builtPosition.templates === builtinTemplates },
       );
     } else if (custom) {
       setStatus("Building saved position…");
@@ -2546,6 +2580,8 @@ async function loadPosition(id, builtPosition = null) {
         await response.json(),
         builtinTemplates,
         `./data/positions/${id}`,
+        null,
+        { reuseTemplateIndexes: true },
       );
     }
     if (controller.signal.aborted) return;
@@ -2611,11 +2647,12 @@ async function loadPosition(id, builtPosition = null) {
 }
 
 function resize() {
-  const ratio = Math.min(devicePixelRatio || 1, 2);
+  viewport = null;
+  boardPixelRatio = Math.min(devicePixelRatio || 1, 2);
   const { width, height } = viewportSize();
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  canvas.width = Math.round(width * boardPixelRatio);
+  canvas.height = Math.round(height * boardPixelRatio);
+  context.setTransform(boardPixelRatio, 0, 0, boardPixelRatio, 0, 0);
   if (store) render();
   requestCamera(desiredCamera);
 }
@@ -2748,7 +2785,7 @@ undoButton.onclick = () => {pauseAutomatic();return playbackControls.run(undoMov
 async function undoMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !game) return;
   if (!game.undo()) return;
-  strategyUi.cancel();
+  strategyUi?.cancel();
   programmedPlay.invalidate();
   lineUiBusy = true;
   try {
@@ -2925,7 +2962,7 @@ previousStateButton.onclick = () => {
     try {
       while (game.history.length > target)
         if (!componentPlayback.previous()) break;
-      strategyUi.cancel();
+      strategyUi?.cancel();
       programmedPlay.invalidate();
       clearPieceSelection();
       updateGameUi("Returned to state entry");
@@ -2948,7 +2985,7 @@ async function stepPreviousMove() {
     renderHold = false;
     return;
   }
-  strategyUi.cancel();
+  strategyUi?.cancel();
   programmedPlay.invalidate();
   const edge = componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge;
   followedBlock = null;
@@ -3137,31 +3174,45 @@ function populateMachinePicker() {
   );
 }
 
-const positionEditor = setupPositionEditor({
-  onOpen: () => {
-    positionActions.open = false;
-    playbackControls.pause();
-    finishMoveAnimation();
-  },
-  onSave: async (record, position, { editing }) => {
-    try {
-      if (editing) updateCustomMachine(localStorage, record);
-      else saveCustomMachine(localStorage, record);
-      customMachines = readCustomMachines(localStorage);
-    } catch (error) {
-      throw new Error(
-        `Could not save in this browser: ${error.message}. Your design is still in the editor.`,
-      );
+async function saveEditedPosition(record, position, { editing }) {
+  try {
+    if (editing) updateCustomMachine(localStorage, record);
+    else saveCustomMachine(localStorage, record);
+    customMachines = readCustomMachines(localStorage);
+  } catch (error) {
+    throw new Error(
+      `Could not save in this browser: ${error.message}. Your design is still in the editor.`,
+    );
+  }
+  populateMachinePicker();
+  await loadPosition(record.id, position);
+}
+
+let positionEditor, openingEditor = false;
+async function openPositionEditor(options) {
+  if (openingEditor) return;
+  openingEditor = true;
+  positionActions.open = false;
+  playbackControls.pause();
+  finishMoveAnimation();
+  try {
+    if (!positionEditor) {
+      const {setupPositionEditor} = await import("./position-editor.js");
+      positionEditor = setupPositionEditor({onSave: saveEditedPosition});
     }
-    populateMachinePicker();
-    await loadPosition(record.id, position);
-  },
-});
+    positionEditor.show(options);
+  } catch (error) {
+    setStatus(`Could not open the position editor: ${error.message}`);
+  } finally {
+    openingEditor = false;
+  }
+}
+createPositionButton.onclick = () => openPositionEditor();
 
 duplicatePositionButton.onclick = () => {
   if (duplicatePositionButton.disabled) return;
   const custom = customMachines.find(({ id }) => id === store.manifest.id);
-  positionEditor.show({
+  openPositionEditor({
     definition:
       custom?.definition ?? machineDefinitionFromManifest(store.manifest),
     copy: true,
@@ -3170,7 +3221,7 @@ duplicatePositionButton.onclick = () => {
 editPositionButton.onclick = () => {
   const custom = customMachines.find(({ id }) => id === store?.manifest.id);
   if (!custom || editPositionButton.disabled) return;
-  positionEditor.show({ definition: custom.definition, id: custom.id });
+  openPositionEditor({ definition: custom.definition, id: custom.id });
 };
 document.addEventListener("click", (event) => {
   if (!positionActions.contains(event.target)) positionActions.open = false;
@@ -3238,15 +3289,20 @@ async function start() {
     machinePanelToggle.setAttribute("aria-expanded", "false");
     machinePanelToggle.setAttribute("aria-label", "Expand abstract machine");
   }
-  const [templateResponse, catalogResponse] = await Promise.all([
-    fetch("./data/viewer-templates.json"),
-    fetch("./data/positions.json"),
+  async function readData(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Could not load ${url}`);
+    return response.json();
+  }
+  const catalogRequest = readData("./data/positions.json").then(data => data.positions);
+  const [packed, positions, firstManifest] = await Promise.all([
+    readData("./data/viewer-templates.json"),
+    catalogRequest,
+    catalogRequest.then(([first]) => readData(`./data/positions/${first.id}/manifest.json`)),
     loadPieceImages(),
   ]);
-  if (!templateResponse.ok || !catalogResponse.ok)
-    throw new Error("Position data is unavailable");
-  templates = (await templateResponse.json()).map(expandViewerTemplate);
-  catalog = (await catalogResponse.json()).positions;
+  templates = packed.map(expandViewerTemplate);
+  catalog = positions;
   builtinTemplates = templates;
   let storageError = null;
   try {
@@ -3257,7 +3313,7 @@ async function start() {
   populateMachinePicker();
   machineSelect.disabled = false;
   resize();
-  await loadPosition(catalog[0].id);
+  await loadPosition(catalog[0].id, {manifest: firstManifest, templates});
   if (storageError)
     setStatus(`Saved positions unavailable: ${storageError.message}`);
 }
@@ -3277,7 +3333,9 @@ const programmedPlay=new ProgrammedPlay({
   },
   whiteFor:async activeGame=>{
     const {WhiteStrategy} = await import("./white-strategy.js");
-    if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store));
+    if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store,null,{
+      yieldControl:()=>globalThis.scheduler?.yield?.() ?? new Promise(resolve=>setTimeout(resolve,0)),useExposureWorker:true
+    }));
     return whiteOpponents.get(activeGame.store);
   },
   onChange:()=>{updatePlaybackUi();scheduleRender();},
@@ -3318,12 +3376,39 @@ for(const side of ["B","W"])automaticControls[side].onchange=()=>{
   const checked=automaticControls[side].checked;
   playbackControls.pause();programmedPlay.setAutomatic(side,checked);refreshProgrammedAction();
 };
-const strategyUi=setupMachineStrategyUI({
-  getGame:()=>game,
-  isBusy:()=>positionLoading||lineUiBusy||Boolean(moveAnimation)||renderHold||Boolean(document.querySelector("dialog[open]")),
-  isPlaying:()=>playbackControls.running||playbackControls.busy,
-  render:scheduleRender,pause:()=>{playbackControls.pause();programmedPlay.setBoth(false);},pieceImages:()=>pieceImages,
-});
+const strategyToggle = document.getElementById("strategy-overlay");
+const strategyInspect = document.getElementById("strategy-inspect");
+let strategyUi, loadingStrategyUi = false;
+
+function pauseForInspection() {
+  playbackControls.pause();
+  programmedPlay.setBoth(false);
+}
+
+async function enableStrategyUi(event) {
+  if (event.currentTarget === strategyInspect) {
+    if (strategyInspect.checked) strategyToggle.checked = true;
+    pauseForInspection();
+  }
+  if (loadingStrategyUi || !strategyToggle.checked) return;
+  loadingStrategyUi = true;
+  try {
+    const {setupMachineStrategyUI} = await import("./machine-strategy-ui.js");
+    strategyUi = setupMachineStrategyUI({
+      getGame: () => game,
+      isBusy: () => positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || Boolean(document.querySelector("dialog[open]")),
+      isPlaying: () => playbackControls.running || playbackControls.busy,
+      render: scheduleRender, pause: pauseForInspection, pieceImages: () => pieceImages,
+    });
+    strategyToggle.onchange();
+  } catch (error) {
+    strategyInspect.checked = strategyToggle.checked = false;
+    document.getElementById("strategy-status").textContent = `Could not open capture analysis: ${error.message}`;
+  } finally {
+    loadingStrategyUi = false;
+  }
+}
+strategyToggle.onchange = strategyInspect.onchange = enableStrategyUi;
 
 start().catch((error) => {
   console.error(error);

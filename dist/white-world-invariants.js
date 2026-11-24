@@ -2,7 +2,8 @@ import {SparseGame} from "./game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "./release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
-import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
+import {cachedExposedSquares,excludesExposure,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
+import {WhiteExposureCache} from "./white-exposure-cache.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
@@ -44,9 +45,10 @@ function failed(violation,extra={}){
 // A first gain of mobility can occur only next to a changed square. Checking
 // those actors after every actual ply therefore avoids a whole-board scan.
 export class WhiteWorldInvariants {
-  constructor(store,{policyFor}){
+  constructor(store,{policyFor,useExposureWorker=false}){
     this.store=store;this.policyFor=policyFor;this.initial=new SparseGame(store);
     this.baseline=new Map();this.histories=new WeakMap();this.gates=new Map();this.haltRules=new Map();this.staticTargets=new Map();
+    this.exposureCache=useExposureWorker&&typeof Worker!=="undefined"?new WhiteExposureCache():null;
   }
   async mobility(game,from,piece){
     const destinations=offsets(piece).map(([dx,dy])=>[from[0]+dx,from[1]+dy]);
@@ -97,8 +99,12 @@ export class WhiteWorldInvariants {
       const components=await this.store.componentsFor(bounds),band=this.store.visiblePieces(bounds).pieces;
       pieces.push(...band);
       for(const part of components){
-        const {source,width,height,pieceMap}=this.store.templates[part[1]];
-        parts.set(part[0],{source,width,height,pieceMap,offset:part.slice(2,4)});
+        // Only a footprint touching a scanned band can own one of its
+        // original blockade actors or the target itself. Chunk neighbors
+        // outside these bands are irrelevant to this pristine-geometry check.
+        const tile=this.store.templates[part[1]];
+        if(part[2]>bounds.maxX||part[3]>bounds.maxY||part[2]+tile.width<=bounds.minX||part[3]+tile.height<=bounds.minY)continue;
+        parts.set(part[0],{source:tile.source,width:tile.width,height:tile.height,pieceMap:tile.pieceMap,offset:part.slice(2,4)});
       }
       const pawns=new Set(band.filter(p=>p[2]==="pawnsB").map(([a,b])=>`${a},${b}`));
       for(let rank=Math.max(bottom,y+1);files.length&&rank<=top;rank++){
@@ -113,7 +119,7 @@ export class WhiteWorldInvariants {
     if(this.staticTargets.size>512)this.staticTargets.delete(this.staticTargets.keys().next().value);
     return target;
   }
-  async captureViolation(game,move,history,{candidate=true}={}){
+  async captureViolation(game,move,history,{candidate=true,isCurrent=()=>true}={}){
     if(!move.piece?.endsWith("W")||!move.captured?.endsWith("B")||move.captured==="kingsB")return null;
     const {restriction,unrestricted}=await this.captureTarget(move.to);
     if(restriction)return {kind:"static-capture-restriction",from:move.from,to:move.to,piece:move.piece,
@@ -125,17 +131,18 @@ export class WhiteWorldInvariants {
       const bishopRecapture=!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to);
       const pawn=[move.from[0],move.from[1]+1];
       if(bishopRecapture||!same(move.to,pawn)&&await game.pieceAt(...pawn)==="pawnsB"){
-        const reply=await this.newlyEnabledPawnViolation(game,move,{history,onlyPush:!bishopRecapture});if(reply)return reply;
+        const reply=await this.newlyEnabledPawnViolation(game,move,{history,onlyPush:!bishopRecapture,isCurrent});if(reply)return reply;
       }
     }
-    if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history}):null;
+    if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history,isCurrent}):null;
     if(stateQueen&&move.captured==="pawnsB"){
       for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history))
         return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,
           reason:"The state queen cannot capture a Black pawn defended by an original mobile gate bishop."};
     }
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
-      const contexts=await this.queenTargetDefenses(game,move.to,{history});
+      const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false});
+      if(!isCurrent())return null;
       const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition||context.defense?.currentCaptureUnsafe),incomplete=contexts.find(context=>context.incomplete);
       if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
         component:[...unsafe.part],localSquare:[...unsafe.local],classification:"unsafe",unsafeInOriginalPosition:unsafe.defense.unsafeInOriginalPosition===true};
@@ -143,7 +150,7 @@ export class WhiteWorldInvariants {
       // The target can be arbitrarily far outside the drawn exposure halo.
       // Its capturer still must not vacate a pawn-blocking origin and thereby
       // free an original Black piece on the next turn.
-      const reply=await this.newlyEnabledPawnViolation(game,move,{history});if(reply)return reply;
+      const reply=await this.newlyEnabledPawnViolation(game,move,{history,isCurrent});if(reply)return reply;
     }
     if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
     const entranceException=Boolean(await this.captureException(move));
@@ -177,22 +184,29 @@ export class WhiteWorldInvariants {
     }
     return count;
   }
-  async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true}={}){
+  async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true,includeDefenderChain=true}={}){
+    const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version;
     if(await game.pieceAt(...to)!=="queensB")return [];
     const origin=originalOrigin(to,"queensB",history);
     if(origin&&await this.initiallyImmobile(origin,"queensB"))return [];
     const marked=origin&&this.store.manifest?.markers?.registerQueens?.some(at=>same(at,origin));
-    const remainingQueenBudget=marked?await this.remainingRegisterQueens(game,history):null;
+    // Policy needs the safe capturers for this ply. Only the inspector
+    // needs the diagnostic sequence for later captures on the same square.
+    const remainingQueenBudget=marked&&includeDefenderChain?await this.remainingRegisterQueens(game,history):null;
     const [x,y]=to,parts=await this.store.componentsFor({minX:x-1,maxX:x+1,minY:y-1,maxY:y+1}),result=[];
     for(const part of parts){
-      if(!isCurrent())break;
+      if(!current())break;
       const template=this.store.templates[part[1]],local=[x-part[2],y-part[3]];
       if(!template||local[0]<-1||local[0]>template.width||local[1]<-1||local[1]>template.height)continue;
-      const exposure=cachedExposedSquares(template);if(exposure.excluded)continue;
+      if(excludesExposure(template))continue;
+      const exposure=!includeDefenderChain&&this.exposureCache?await this.exposureCache.get(template,current):cachedExposedSquares(template);
+      if(!current())break;
+      if(!exposure)throw new DOMException("Exposure request cancelled.","AbortError");
       const initial=exposure.defenses.get(key(local));
       if(initial?.classification==="unsafe"){result.push({part,template,local,defense:{...initial,unsafeInOriginalPosition:true},originallyExposed:true});continue;}
       const worldBounds={minX:part[2]-2,maxX:part[2]+template.width+1,minY:part[3]-2,maxY:part[3]+template.height+1};
       await this.store.ensureBounds(worldBounds);
+      if(!current())break;
       const visible=this.store.visiblePieces(worldBounds,game.removed,game.dynamic,30000);
       if(visible.truncated){result.push({part,template,local,incomplete:true});continue;}
       const shifted=at=>at?.map((n,i)=>n-part[i+2]);
@@ -200,7 +214,7 @@ export class WhiteWorldInvariants {
       const localHistory=history.map(move=>({...move,from:shifted(move.from),to:shifted(move.to)}));
       const context=createDefenderSafetyContext(template,{board,history:localHistory});
       const bounds={minX:-2,minY:-2,maxX:template.width+1,maxY:template.height+1};
-      const defense=exposedDefenseAt(template,local,{board,bounds,history:localHistory,context,remainingQueenBudget});
+      const defense=exposedDefenseAt(template,local,{board,bounds,history:localHistory,context,remainingQueenBudget,original:exposure});
       result.push({part,template,local,defense,originallyExposed:Boolean(initial),board,history:localHistory,context});
     }
     return result;
@@ -291,6 +305,16 @@ export class WhiteWorldInvariants {
     }
     return null;
   }
+  // A lookahead appends moves to the actual history. Copy the checked
+  // prefix's board so advancing either history cannot affect the other.
+  inheritCheckedHistory(game,branch){
+    const checked=this.histories.get(game);
+    if(this.histories.has(branch)||branch.store!==this.store||!checked||checked.failure||
+      checked.refs.length!==game.history.length||!checked.refs.every((entry,i)=>entry===game.history[i]&&entry===branch.history[i]))return;
+    const probe=new SparseGame(this.store);
+    probe.restore(checked.probe);
+    this.histories.set(branch,{refs:[...checked.refs],probe,failure:null});
+  }
   async inspect(game,{move=null,isCurrent=()=>true,allowPendingKingCapture=true}={}){
     if(!isCurrent())return cancelled();
     let state=this.histories.get(game);
@@ -311,7 +335,7 @@ export class WhiteWorldInvariants {
       const movedActor=await this.actorMoveViolation(played,prior);
       if(!isCurrent())return cancelled();
       if(movedActor){state.refs.push(played);return state.failure=failed(movedActor,{recordedPly:index+1});}
-      const forbidden=await this.captureViolation(state.probe,played,prior,{candidate:false});
+      const forbidden=await this.captureViolation(state.probe,played,prior,{candidate:false,isCurrent});
       if(!isCurrent())return cancelled();
       if(forbidden){state.refs.push(played);return state.failure=failed(forbidden,{recordedPly:index+1});}
       if(played.from&&played.to)state.probe.applySparseMove(played.from,played.to,played.piece,played.captured??null);
@@ -334,7 +358,7 @@ export class WhiteWorldInvariants {
           if(violation)return failed(violation);}}
       return {ok:true};
     }
-    const forbidden=await this.captureViolation(game,move,game.history);
+    const forbidden=await this.captureViolation(game,move,game.history,{isCurrent});
     if(!isCurrent())return cancelled();if(forbidden)return failed(forbidden,{rejectedCandidate:move});
     const movedActor=await this.actorMoveViolation(move,game.history);
     if(!isCurrent())return cancelled();if(movedActor)return failed(movedActor,{rejectedCandidate:move});

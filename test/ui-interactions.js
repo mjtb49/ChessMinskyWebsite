@@ -37,6 +37,68 @@ function loadFunctions(scope,names) {
   return scope;
 }
 const noop=()=>{};
+test("move history appends just the new row and retains the shared prefix on Undo and branching",()=>{
+  const rows=[],history=[];
+  let created=0;
+  const moveList={replaceChildren(){rows.length=0;},append(item){rows.push(item);},
+    get lastElementChild(){return {remove(){rows.pop();}};}};
+  const ui=loadFunctions({displayedMoves:[],moveList,document:{createElement(){created++;return {};}}},["updateMoveList"]);
+  for(let n=1;n<=1000;n++){
+    history.push({from:[n,0],to:[n,1]});
+    ui.updateMoveList(history);
+  }
+  assert.equal(created,1000);
+  const retained=rows[998];
+  history.pop();
+  ui.updateMoveList(history);
+  history.push({from:[20,34],to:[19,33],captured:"pawnsB"});
+  ui.updateMoveList(history);
+  ui.updateMoveList(history);
+  assert.equal(created,1001);
+  assert.equal(rows[998],retained);
+  assert.equal(rows[999].textContent,"20,34 → 19,33 ×");
+  ui.updateMoveList([{from:[1,2],to:[2,2]}]);
+  assert.deepEqual(rows.map(row=>row.textContent),["1,2 → 2,2"]);
+  ui.updateMoveList([]);
+  assert.equal(rows[0].className,"empty");
+});
+test("camera bursts paint the latest view on the first frame without refreshing playback",async()=>{
+  const frames=[],painted=[],keys=new Map([["loaded",true]]);
+  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,queuedCamera:null,renderPending:false,
+    desiredCamera:null,DETAIL_SCALE:1.6,normalizeCamera:a=>({...a}),requestAnimationFrame:fn=>frames.push(fn),
+    render:()=>painted.push(ui.camera.x),viewBounds:()=>({}),scheduleLegalRefresh:noop,
+    store:{pinBounds:noop,originChunkKeys:()=>["loaded"],chunkCache:keys,evict:noop}},
+    ["queueCamera","scheduleRender","requestCamera"]);
+  for(let x=1;x<=20;x++)ui.queueCamera({x,y:0,scale:20});
+  assert.equal(frames.length,1);
+  frames.shift()();
+  assert.deepEqual(painted,[20]);
+  assert.equal(frames.length,0);
+  ui.queueCamera({x:21,y:0,scale:20});
+  await ui.requestCamera({x:30,y:0,scale:20});
+  frames.shift()();
+  assert.deepEqual(painted,[20,30],"A later direct camera jump supersedes an older pointer event");
+});
+
+test("resizing refreshes the board projection and piece sprite resolution",()=>{
+  const canvas={clientWidth:400,clientHeight:300},rasters=[];
+  const ui=loadFunctions({canvas,viewport:null,devicePixelRatio:1,boardPixelRatio:1,
+    camera:{x:0,y:0,scale:18},desiredCamera:{},context:{setTransform:noop},store:null,
+    requestCamera:noop,spriteSize:0,sprites:new Map(),document:{createElement:()=>({
+      getContext:()=>({drawImage:(...args)=>rasters.push(args)})})}},
+    ["viewportSize","boardToScreen","resize","pieceSprite"]);
+  const image={};
+  ui.resize();
+  const first=ui.pieceSprite("queensW",image);
+  assert.equal(ui.pieceSprite("queensW",image),first);
+  assert.deepEqual(Array.from(ui.boardToScreen(0,0)),[200,150]);
+  canvas.clientWidth=600;ui.devicePixelRatio=2;ui.resize();
+  assert.deepEqual(Array.from(ui.boardToScreen(0,0)),[300,150]);
+  assert.notEqual(ui.pieceSprite("queensW",image),first);
+  assert.deepEqual(rasters,[[image,0,0,18,18],[image,0,0,36,36]]);
+  assert.equal(ui.sprites.size,1);
+});
+
 function board() {
   const pieces=new Map([["0,0","pawnsW"],["0,2","pawnsB"],["1,1","pawnsB"],["3,0","rooksW"]]);
   const game=new SparseGame({manifest:{bounds:{minX:-5,maxX:5,minY:-5,maxY:5},kings:{white:[],black:[]}},
@@ -508,13 +570,15 @@ test("Key queens keep their capture squares and identities, then track restored 
       bounds:{minX:-10,maxX:110,minY:-10,maxY:110}},staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`)??null};
     const game=new SparseGame(store);game.turn=victimColor;
     const cameras=[],messages=[],buttons=starts.map((_,index)=>({dataset:{landmark:String(index)}}));
-    const ui=loadFunctions({store,game,machineSnapshot,landmarkButtons:buttons,selected:null,selectedGuide:null,
+    let decodes=0;
+    const ui=loadFunctions({store,game,machineSnapshot:(...args)=>{decodes++;return machineSnapshot(...args);},
+      decodedGame:null,decodedPosition:null,decodedVersion:-1,landmarkButtons:buttons,selected:null,selectedGuide:null,
       clearPieceSelection:noop,desiredCamera:{scale:10},queueCamera:camera=>cameras.push(camera),
       setStatus:(text)=>messages.push(text),landmarkAttackRequest:0,landmarkAttackTask:null,landmarkAttackRays:[],scheduleRender:noop,
       landmarkAttackController:null,landmarkAttackGame:null,landmarkAttackVersion:-1,
       AbortController,setTimeout,clearTimeout,moveAnimation:null,renderHold:false,lineUiBusy:false,
       kindOf:piece=>piece?.replace(/[WB]$/,"").replace(/s$/,"")},
-      ["landmarkTargets","landmarkPositions","isSelectedLandmark","refreshLandmarkAttackRays"]);
+      ["currentMachineSnapshot","landmarkTargets","landmarkPositions","isSelectedLandmark","refreshLandmarkAttackRays"]);
     const handlerStart=app.indexOf("\nlandmarkButtons.forEach((button) => {");
     assert.notEqual(handlerStart,-1);
     vm.runInContext(app.slice(handlerStart,app.indexOf("\njumpClockPawnButton.onclick",handlerStart)),ui);
@@ -529,6 +593,9 @@ test("Key queens keep their capture squares and identities, then track restored 
     focus(capturedIndex,capture);
     assert.match(messages.at(-1),/capture square located/);
     assert.equal(ui.landmarkPositions().length,3);
+    const recordedDecodes=decodes;
+    ui.landmarkPositions();
+    assert.equal(decodes,recordedDecodes,"Additional camera frames reuse the decoded position");
     ui.selected=capture;
     assert.equal(ui.isSelectedLandmark(),false,"The capturing queen must not inherit the captured queen's identity");
     game.slidingRayLimits=async()=>[{dx:1,dy:0,distance:1}];

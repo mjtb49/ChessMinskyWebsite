@@ -11,7 +11,7 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
   let inspection=0,overlayVersion=-1,overlayLoad=null;const overlayResults=new Map();
   const dialog=$("strategy-preview"),board=$("strategy-preview-board"),ctx=board.getContext("2d");
   async function initialize(game) {
-    if(source!==game) {source=game;engine=null;load=null;overlayLoad=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
+    if(source!==game) {source=game;engine=null;load=null;green.clear();overlayResults.clear();overlayVersion=-1;viewKey="";stamp=-1;generation++;inspection++;if(dialog.open)dialog.close();}
     load??=loadReviewedStrategy().then(({MachineStrategy,approvals})=>{
       const result=new MachineStrategy(game.store,approvals);
       if(source===game){engine=result;}return result;
@@ -20,10 +20,13 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
   }
   async function initializeOverlay(game) {
     const analyzer=await initialize(game);
-    // The optional display table must never hold up an opponent reply.
+    // The signed display table is shared across machines. Each analyzer
+    // still matches it against its own position and current approvals.
     overlayLoad??=fetch("./data/reviews/capture-redesign-overlay.json",{cache:"no-cache"})
-      .then(r=>r.ok?r.text():"null").then(JSON.parse).then(data=>analyzer.useOverlay(data)).catch(()=>{});
-    await overlayLoad;return analyzer;
+      .then(r=>{if(!r.ok)throw new Error("Capture overlay unavailable.");return r.json();})
+      .catch(()=>{overlayLoad=null;return null;});
+    analyzer.useOverlay(await overlayLoad);
+    return analyzer;
   }
   function cancel() {
     generation++;inspection++;clearTimeout(timer);timer=null;green.clear();overlayResults.clear();overlayVersion=-1;stamp=-1;viewKey="";render();

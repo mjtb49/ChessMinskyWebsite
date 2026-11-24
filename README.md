@@ -9,8 +9,8 @@ Run `npm run web` from the project root to serve the existing `dist/` website at
 no package installation is needed. This command serves the website without
 rebuilding its data. Press **Ctrl+C** to stop the server.
 
-Opening the default machine through its first move downloads **0.124 MB with
-gzip**, or **0.492 MB** from an uncompressed host. The review tools load on
+Opening the default machine through its first move downloads **0.117 MB with
+gzip**, or **0.464 MB** from an uncompressed host. The review tools load on
 demand. [Download measurements](docs/lazy-generation.md#main-viewer-download)
 
 | Web GUI | Purpose |

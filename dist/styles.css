@@ -227,17 +227,29 @@ button:disabled, button[aria-disabled="true"], select:disabled { opacity: .45; c
   .position-actions { position: static; }
   .position-actions-menu { top: calc(100% + .25rem); right: .8rem; }
   .stats { font-size: .75rem; }
-  .side-panel { top: auto; right: 1rem; bottom: 10.5rem; width: min(16rem, calc(100% - 9rem)); max-height: calc(100% - 19rem); }
+  .side-panel { z-index: 2; top: auto; right: 1rem; bottom: 10.5rem; width: min(16rem, calc(100% - 9rem)); max-height: calc(100% - 24rem); }
   .machine-panel { top: 8.9rem; left: .75rem; width: calc(100% - 1.5rem); max-height: calc(100% - 19rem); }
   .machine-panel.collapsed { width: 12.5rem; }
   .program-list { max-height: 12rem; }
   .landmark-actions { margin-bottom: .55rem; }
   .turn-row { margin-bottom: .35rem; }
-  .viewport-tools { flex-direction: column; bottom: 10.5rem; }
+  .viewport-tools { z-index: 2; flex-direction: column; bottom: 10.5rem; }
   .divider { width: 1.5rem; height: 1px; }
   .board-hint { display: none; }
   .status-windows { left: .75rem; right: .75rem; bottom: .5rem; }
   .main-line-status { max-height: 6.5rem; }
+}
+
+@media (max-width: 760px) and (max-height: 31rem) and (orientation: landscape) {
+  .app-shell { min-height: 100%; }
+  .topbar { top: .5rem; flex-wrap: nowrap; }
+  .brand-mark { display: none; }
+  .position-controls { order: 0; flex: 1; padding-top: 0; border-top: 0; }
+  .machine-panel, .side-panel { top: 4.9rem; max-height: calc(100% - 5.5rem); }
+  .machine-panel { width: calc(100% - 18rem); }
+  .side-panel { bottom: .5rem; }
+  .viewport-tools { bottom: .5rem; flex-direction: row; }
+  .status-windows { right: 18rem; bottom: 3.6rem; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -8,11 +8,10 @@ import {reviewPolicySignature} from "../dist/review-navigation.js";
 import {configurationGuardContext} from "../dist/external-review-guards.js";
 import {captureReviewOptions} from "../dist/pawn-chain-ports.js";
 import {blackThreats,classifyQueenCaptures} from "../dist/capture-review.js";
-import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,compactCaptureClasses} from "../dist/capture-overlay-cache.js";
+import {CAPTURE_OVERLAY_FORMAT,captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../dist/capture-overlay-cache.js";
 
 export async function compileCaptureOverlay(templates,raw,onProgress=()=>{},previous=null) {
   const strategy=new MachineStrategy({templates},raw),entries={},seen=new Set();
-  const reusable=previous?.format===CAPTURE_OVERLAY_FORMAT ? previous.entries??{} : {};
   for(const entry of strategy.entries) {
     const cat=await strategy.catalogue(entry);if(cat.pendingRedesign)continue;
     const review=strategy.reviews.get(await reviewFingerprint(cat));if(!review)continue;
@@ -41,8 +40,9 @@ export async function compileCaptureOverlay(templates,raw,onProgress=()=>{},prev
         // Explicit opt-in for approval-only updates with the same classifier.
         // The key includes board geometry, options, pawn annotations and the
         // signed policy. Obsolete keys are omitted from the new output.
-        if(Object.hasOwn(reusable,key)) {
-          entries[key]=reusable[key];onProgress(cat.componentSource,id,Object.keys(entries).length,true);continue;
+        const reused=captureOverlayRows(previous,key);
+        if(reused) {
+          entries[key]=reused;onProgress(cat.componentSource,id,Object.keys(entries).length,true);continue;
         }
         const threats=blackThreats(pieces.filter(p=>p[0]!==probe[0] || p[1]!==probe[1]),cat.manifest.bounds,review.ignoredBlackPawns);
         const classes=classifyQueenCaptures(pieces,cat.manifest.bounds,probe,threats,review.ignoredPawns,options);
@@ -51,7 +51,20 @@ export async function compileCaptureOverlay(templates,raw,onProgress=()=>{},prev
       }
     }
   }
-  return {format:CAPTURE_OVERLAY_FORMAT,entries};
+  // Sign-offs often name identical square/capturer lists in several
+  // arrangements. Preserve each signed key and its exact row order.
+  const rows=[],rowIndex=new Map();
+  for(const key of Object.keys(entries)){
+    entries[key]=entries[key].map(row=>{
+      const serialized=JSON.stringify(row);
+      if(!rowIndex.has(serialized)){
+        rowIndex.set(serialized,rows.length);
+        rows.push(row);
+      }
+      return rowIndex.get(serialized);
+    });
+  }
+  return {format:CAPTURE_OVERLAY_FORMAT,rows,entries};
 }
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

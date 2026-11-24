@@ -63,6 +63,15 @@ without the ignored full records.
 
 ## Current publications
 
+The main viewer's optional green capture overlay compiles the shared signed
+reviews with `npm run web:reviews`. Format 2 shares identical capture rows
+across signatures. All 29,974 rows under the 143 signatures were compared
+with the preceding publication, including their order and move details.
+The packed file contains 4,818 distinct rows and has SHA-256
+`f3039927d1b35ae0ad2788250a50da7e2ee42b3853847c7506aecd1f978813d1`.
+The preceding expanded publication is archived locally at
+`audit-results/capture-overlay/fbdfab5a0e76c410e3c0d922d6e38019a0cdb28065f285450f1e2ef0bb7a7f20.json`.
+
 | Audit | Scope and evidence |
 | --- | --- |
 | [Ordinary confinement](black-deviation-results.md) | Local Black actors and passes. The standard run covers 52 components. |

@@ -5,16 +5,17 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine takes **124,107 bytes (0.124 MB)
-with HTTP gzip**, or **492,466 bytes (0.492 MB)** on an uncompressed static
+A cold visit to the default Small INC machine takes **117,428 bytes (0.117 MB)
+with HTTP gzip**, or **464,092 bytes (0.464 MB)** on an uncompressed static
 host. This includes drawing the board and preparing the yellow first-move
-preview. These are response-body bytes across the 32 requests. HTTP headers
+preview. These are response-body bytes across the 30 requests. HTTP headers
 and connection overhead depend on the host. Clicking **Move** played the
 move and displayed Black’s reply with zero additional requests.
 
-On November 24, 2026, Chrome 157.0.8103.79 made 32 requests at 1280 × 800
-with the cache disabled. The run also opened the strategy overlay and loaded
-a second preset without reporting a browser error.
+On November 24, 2026, Chrome 157.0.8103.79 loaded the viewer at 1280 × 800
+with the cache disabled. With caching enabled, a repeat visit to the local
+server revalidated all 30 resources with HTTP 304 and transferred zero body
+bytes. The editor, green overlay and a second preset were also exercised in Chrome.
 The White response rules and route catalogue load on demand when play reaches
 a deviation. The catalogue of 298 physical routes takes 6,431 gzip bytes
 (75,822 uncompressed) when requested. It contributes zero bytes to the
@@ -22,20 +23,29 @@ default machine's first move.
 
 | Cold load at 1280 × 800 | HTTP requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Before optimization (`d5f691a`) | 57 | 1,951,273 | 365,424 |
-| Current viewer | 32 | 492,466 | 124,107 |
+| Earlier viewer (`d5f691a`) | 57 | 1,951,273 | 365,424 |
+| Before this pass (`602ad24`) | 32 | 492,466 | 124,107 |
+| Current viewer | 30 | 464,092 | 117,428 |
 
-The main viewer loads a 75,251-byte run-length encoding of all 56 component
-templates. It expands these to the original 66,260 piece records, preserving
-their coordinates and order. The exporter also generates the 1,183,436-byte
+With 40 ms of simulated latency and a 10 Mbit/s connection, the median
+time from navigation to the first playable preview fell from 734 to 621 ms.
+Chrome alternated six cold navigations to each version on the same machine.
+
+The main viewer loads a 58,390-byte catalogue of all 56 component templates
+(8,363 gzip bytes). It encodes repeated ranks once and expands templates and
+their occupancy indexes on demand. Switching presets reuses the indexes for
+that shared catalogue. All 66,260 piece records round-trip in
+their original order. The exporter also generates the 1,183,436-byte
 expanded catalog used by the development interfaces. Clipboard serialization
 loads in its worker when requested. The viewer loads deviation strategies when
 play needs them, including White’s terminal-capture search whenever a Black
 king could be present. The green strategy overlay shares Black’s approval
 download with the programmed responder.
 
-After the first move, explicitly turning on the green capture-square overlay
-downloaded an additional 353,891 gzip bytes (4,542,214 uncompressed). Other
+After the first move, turning on the green capture-square overlay downloaded
+an additional 289,978 gzip bytes (2,623,556 uncompressed). Before this pass it
+needed 353,891 gzip bytes (4,542,214 uncompressed). Repeated capture rows now
+share one copy, and the tab can reuse the decoded catalogue on another machine. Other
 machines, panning into new chunks, and opening debugging tools have their own
 request sets.
 
@@ -105,7 +115,71 @@ unqueried ray continuation as unresolved until the required geometry has loaded.
 Sparse removed-square and moved-piece overlays represent actual play over the
 immutable construction.
 
+The store caches up to 8,192 immutable square lookups per machine, including
+empty squares. Long rays clip each dense template to the intersecting file,
+rank or diagonal. Sparse templates can be cheaper to scan by piece. Actual
+moves and Undo still consult the current board overrides first.
+
+### Panning and zooming
+
+The main viewer coalesces camera input into the next animation frame. It
+reuses viewport dimensions, scaled piece images and position-dependent
+landmarks while the camera moves. Move history appends new rows and removes
+the changed suffix after Undo or switching positions.
+
+Chrome 157 drew alternating samples from the previous and current viewers on
+the Small INC state top, on a 1264 × 705 canvas. Each scale had
+four warm-up frames and 36 measured frames per viewer. Times cover the
+JavaScript render call. The browser's presentation and GPU time are additional.
+
+| Camera scale | Previous median / 95th percentile | Current median / 95th percentile |
+| --- | ---: | ---: |
+| 3 px/square, 10,921 pieces | 23.3 / 46.0 ms | 4.4 / 7.9 ms |
+| 8 px/square | 8.5 / 14.3 ms | 1.6 / 3.0 ms |
+| 18 px/square, 1,756 sprites | 17.9 / 29.8 ms | 6.0 / 11.5 ms |
+| 36 px/square | 4.0 / 6.3 ms | 0.9 / 1.5 ms |
+
+The warm camera frames performed zero per-piece canvas layout reads and zero
+playback-status DOM updates. A long generated pipe now skips the intervals
+covered by fixed components in one pass. On a 1,081 × 1,081-square Small
+JZDEC view, median piece enumeration fell from 140.0 to 11.7 ms in 26 paired
+Node samples. All 72 comparisons across three machines, three view widths,
+two occupancy states and four draw limits returned the same pieces in order
+and the same truncation result. New chunk downloads and heavier boards can
+still take longer than a warm camera frame.
+
 ## Programmed White response time
+
+In the 20-state Collatz game `collatz-20-jz-entry`, the proposed upper-wall
+move at ply 157 used to recheck 156 already inspected plies when trying a
+one-move continuation. A trial board now inherits independently copied sparse
+state only for a verified prefix of the same move objects. Changes to that
+board, editor overrides and new plies still receive the safety checks. That
+decision went from 5,845 to 295 underlying square reads and from 160 to 4
+neighborhood safety checks. In separate Node runs it took 12.78 s before
+this pass and 234 ms after it. The longest observed gap in an 8 ms timer
+during that decision fell from 2,110 to 79 ms. Timings vary with host load.
+
+The live viewer yields to browser input during target selection, vacancy
+search and escorted travel, and cancels a decision after the position changes.
+The 12 ms interval between opportunities to yield is a scheduling target.
+An individual geometry or safety check can take longer.
+
+The first register-queen encounter that needs a template's original exposure
+classifications starts a module worker. The viewer keeps just the resulting
+classifications and ordered defender squares for future turns. It checks the
+actual occupants, captures and blocker replies on the live board. Cancelling
+a pending request or replacing the position releases the worker. If the worker
+fails or misses its 30-second deadline, a still-current position falls back
+to the same synchronous classifier. That fallback can briefly block input.
+
+In a headless Chrome 157 comparison at ply 161 of `critical-crossing`, White
+chose the same exit from (162, −1166) to (164, −1168) in both runs. With
+cooperative scheduling enabled in both, the longest gap in an 8 ms page timer
+fell from 1,076 to 133 ms. The page received 155 ticks during the calculation,
+up from 10. Creating the worker and transferring the result increased the
+total wait for this first decision from 1,165 to 1,404 ms. Later decisions
+reuse that template's classification.
 
 The main viewer loads White's release rules after a Black deviation needs
 them. The viewer, sandbox and release audit check the same physical moves.

@@ -41,7 +41,7 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
     &&local.piece===actual.piece&&(local.captured??null)===(actual.captured??null);
   const origin=game.store.manifest.markers?.whiteQueenStart;
   if(!origin||move.piece!=="queensW"||!same(tracked(origin,game.history),move.from)||!equalMove(certificate.move,move))return false;
-  if(await worldRules.captureViolation(game,move,game.history))return false;
+  if(await worldRules.captureViolation(game,move,game.history,{isCurrent}))return false;
   const attackers=await whiteQueenAttackersAfter(game,move);
   if(!isCurrent())return false;
   const originalActor=(actorOrigin,piece,history,from)=>{
@@ -57,7 +57,7 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
       if(!isCurrent()||await probe.pieceAt(...actual.from)!==actual.piece
         ||(await probe.pieceAt(...actual.to))!==(actual.captured??null)
         ||!await probe.validatePattern(actual.piece,actual.from,actual.to,actual.captured??null)
-        ||await worldRules.captureViolation(probe,actual,history))return false;
+        ||await worldRules.captureViolation(probe,actual,history,{isCurrent}))return false;
       probe.applySparseMove(actual.from,actual.to,actual.piece,actual.captured??null);history.push(actual);return true;
     };
     if(!await apply(move)||!await apply(attack))return false;
@@ -216,7 +216,7 @@ export class WhiteContinuation {
   async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
     if(guardianCapture?.ok){
-      const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history);
+      const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history,{isCurrent});
       if(violation){
         const alternative=await this.propose(game,{playback,isCurrent,committed});
         if(alternative.ok)return alternative;
@@ -321,7 +321,7 @@ export class WhiteContinuation {
         || !await game.validatePattern(result.piece,from,to,captured)) {
         diagnostic="The proposed local release is obstructed by the assembled position.";continue;
       }
-      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history);
+      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history,{isCurrent});
       if(violation){diagnostic=violation.reason??"The assembled capture violates the White capture policy.";continue;}
       const unrestricted=captured&&unrestrictedWhiteCaptureSquares(source.source,interiorSetup?.parts).some(at=>same(at,result.to));
       if(!unrestricted&&result.piece==="queensW"&&same(from,queen)&&(await whiteQueenAttackersAfter(game,{...result,from,to})).length) {
@@ -337,7 +337,7 @@ export class WhiteContinuation {
     if(committed)return {...stop(diagnostic),jzDualGateCommitted:true,component:[...committed]};
     if(previous)return stop(`${diagnostic} The active release cannot safely continue with a recorded move.`);
     const fallback=await whiteMainLineContinuation(game,playback,{isCurrent});
-    if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history);
+    if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history,{isCurrent});
       if(violation)return rejectedWhiteCapture(violation,fallback);}
     return fallback.ok?fallback:stop(`${diagnostic} ${fallback.reason}`);
   }

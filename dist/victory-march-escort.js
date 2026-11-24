@@ -29,7 +29,7 @@ export function loneTravellerOptions(game,options) {
 // landing square. Search joint positions only at the caller's finite
 // waypoints. Guard rays are physical rays; a travel restriction applies to
 // the moving queen. Treat the stationary partner as an intervening blocker.
-export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false}) {
+export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint}) {
   const solo=pair.length===1;
   if (solo && !allRegistersGone(game) || !solo && pair.length!==2) return null;
   if(solo && !loneChecked)accept=loneTravellerOptions(game,{accept}).accept;
@@ -38,6 +38,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   const unique=new Map([...pair,target,...sites].map(p=>[key(p),p]));
   const squares=[];
   for (const [square,p] of unique) {
+    if(checkpoint){await checkpoint();if(!isCurrent())return null;}
     const piece=await game.pieceAt(...p);
     if (!piece || square===key(target) && piece.endsWith("B") || pair.some(at=>key(at)===square)) squares.push(p);
   }
@@ -62,7 +63,10 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   async function visible(a,b) {
     if (a===b || !aligned(squares[a],squares[b])) return false;
     const id=index(a,b);
-    if (!rays.has(id)) rays.set(id,!await game.store.firstOccupiedOnSegment(squares[a],squares[b],removed,dynamic));
+    if (!rays.has(id)) {
+      if(checkpoint){await checkpoint();if(!isCurrent())return false;}
+      rays.set(id,!await game.store.firstOccupiedOnSegment(squares[a],squares[b],removed,dynamic));
+    }
     return rays.get(id);
   }
   const rejected=new Set();
@@ -73,6 +77,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
     const seen=new Set([solo?start[0]:index(...start)]);
     let candidate=null;
     for (let head=0; head<queue.length && !candidate; head++) {
+      if(checkpoint)await checkpoint();
       if (!isCurrent()) return null;
       const state=queue[head];
       for (let actor=0;actor<state.pair.length;actor++) {
@@ -105,7 +110,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   // register is gone either may continue independently on safe waypoints.
   if(!solo&&isCurrent()&&allRegistersGone(game)){
     for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
-      const move=await findEscortedMove(game,[at],unique.values(),target,{accept,isCurrent,allowedSegment,loneChecked});
+      const move=await findEscortedMove(game,[at],unique.values(),target,{accept,isCurrent,allowedSegment,loneChecked,checkpoint});
       if(move)return move;
     }
   }

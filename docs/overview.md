@@ -64,8 +64,9 @@ Compact positions store translated component instances, repeated pipe rays,
 register rays, bounds and semantic markers. The browser inspects local geometry
 and applies sparse history overrides; it does not expand every pipe quantum or
 register value. Construction still materializes some collision/intersection
-geometry. See [lazy generation](lazy-generation.md) before making scalability
-claims.
+geometry. The main viewer expands each template on first use. The position
+editor and the green capture overlay load when opened. See the measured
+[download sizes and response times](lazy-generation.md).
 
 ## Build and maintain data
 
@@ -78,6 +79,7 @@ claims.
 | `npm run web:data` | Rebuild browser manifests and chunks from the construction. |
 | `npm run web:reviews` | Compile the shared approved White-deviation capture overlay. Browser-local drafts are excluded. |
 | `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
+| `npm run probe:march -- --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
 | `npm run audit:black:report` | Render saved audit JSON; does not run probes. |
 
 Source templates and `dist/data/templates.json` must agree before collecting

@@ -148,7 +148,7 @@ function currentLocal(game,part,board,at) {
 // Reverse the direction of every adjacent legal queen shuffle: its source is
 // the next vacancy. Multi-source BFS gives the shortest vacancy path in the
 // current wall; open cells on the same queen ray cost no additional move.
-async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHole=null) {
+async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHole,options) {
   const {part}=march;
   const vacant = new Map(), goals = new Map(), queue = [];
   const template = game.store.templates[part[1]];
@@ -163,6 +163,7 @@ async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHo
   }
   for (const at of holes) goals.set(key([at[0],at[1]+1]),at);
   for (let i=0;i<queue.length;i++) {
+    if(options.checkpoint){await options.checkpoint();if(!options.isCurrent())return null;}
     const {at,depth,first} = queue[i], hole = goals.get(key(at));
     if (hole) {
       const step = first ?? [hole,at];
@@ -421,7 +422,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
     const rejected=new Set();
     for(;;) {
       const p=await shortestVacancy(game,march,faces,goals,rejected,allowance,async ([x,y])=>
-        (await upperLaunchDirections(game,part,faces,x,y+4)).length>0);
+        (await upperLaunchDirections(game,part,faces,x,y+4)).length>0,options);
       if(!p||!options.isCurrent())return null;
       const [x,y]=p.hole;
       const [from,to]=p.depth?p.step:[[x,y+2],[x,y+1]];
@@ -657,10 +658,10 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
   return stop("No protected route to an isolated pawn on a lower wall is available from this opening.");
 }
 
-export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent=()=>true,exchange}={}) {
+export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent=()=>true,exchange,checkpoint}={}) {
   if (!march?.part || !Number.isInteger(march.ply) || !accept) return stop("The activated queen wall has no recorded owner or move policy.");
   const {part,ply}=march, template=game.store.templates[part[1]], faces=wallFaces(template);
-  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange};
+  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange,checkpoint};
   if(template.source==="misc/wall_vertical.txt") {
     const {marchFromSideWall}=await import("./victory-march-side.js");
     return marchFromSideWall(game,march,options);
@@ -751,7 +752,7 @@ async function chooseHole(game,march,holes,faces,allowance,options,viableHole=nu
   for (;;) {
     if (!options.isCurrent()) return stop("Position changed.");
     const path=await shortestVacancy(game,march,faces,holes,refused,allowance,async hole=>
-      (await wallDepartures(game,hole)).length>0 && (!viableHole || await viableHole(hole)));
+      (await wallDepartures(game,hole)).length>0 && (!viableHole || await viableHole(hole)),options);
     if(!path) return stop(`No safe wall-vacancy route fits the remaining ${Math.max(0,allowance)} of 40 White moves from activation.`);
     const [from,to]=path.step, pushing=equal(from,path.hole);
     const stage=pushing?"open-wall":"shift-vacancy";

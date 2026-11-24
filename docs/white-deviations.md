@@ -169,7 +169,9 @@ deliberately empty records, take precedence over shared defaults.
 
 Use **Export all component reviews** for a backup. Shared approved policies
 reside in `dist/data/reviews/component-redesign-reviews.json`; the live overlay
-uses `capture-redesign-overlay.json`. Run `npm run web:reviews` after changing
+uses `capture-redesign-overlay.json`. The viewer fetches that file on first
+use and shares it across machines in the tab. Each signed scenario indexes
+its ordered capture rows in a common table. Run `npm run web:reviews` after changing
 shared approvals, geometry or analysis. Unexported browser drafts do not become
 live shared policies automatically. Approval is a human assertion, never an
 automatic proof of all reachable histories.

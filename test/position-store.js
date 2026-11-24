@@ -64,6 +64,29 @@ test("sparse segment queries intersect generated pipe loci algebraically", async
     { x: 3, y: 0, piece: "pawnsB", distance: 3 });
 });
 
+test("an emptied square on a collinear generated line reveals the next blocker", async () => {
+  const store = storeWith({ lines: [[0, 10, 0, 1, 0, 100, 0, 0]] });
+  const removed = new Set(["10,0", "11,0"]);
+  assert.equal(await store.staticPieceAt(10, 0), "pawnsB");
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0], [25,0], removed),
+    {x:12, y:0, piece:"pawnsB", distance:12});
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0], [25,0], removed, new Map([["11,0","queensW"]])),
+    {x:11, y:0, piece:"queensW", distance:11});
+});
+
+test("simultaneous point reads retain the requested geometry through chunk eviction", async () => {
+  const template={width:1,height:1,pieces:[[0,0,"kingsB"]]};
+  const chunks={"0,0":[[0,0,8,8]],"10,0":[[1,0,168,8]]};
+  const manifest={chunkSize:16,maxComponentWidth:1,maxComponentHeight:1,
+    chunks:{"0,0":{},"10,0":{}},lines:[]};
+  const store=new PositionStore(manifest,[template],"",chunks);
+  store.maxCachedChunks=1;
+  const lookup=()=>Promise.all([store.staticPieceAt(8,8),store.staticPieceAt(168,8)]);
+  assert.deepEqual(await lookup(),["kingsB","kingsB"]);
+  assert.deepEqual(await lookup(),["kingsB","kingsB"]);
+  assert.equal(store.chunkCache.size,1);
+});
+
 test("a known blocker skips distant piece expansion without losing closer pipe blockers",async()=>{
   const templates=[{width:1,height:1,pieces:[[0,0,"pawnsB"]]},
     {width:1,height:1,pieces:[[0,0,"rooksB"]]}];
@@ -112,6 +135,26 @@ test("moved and restored pieces remain visible when static drawing reaches its l
   const visible = store.visiblePieces(bounds, new Set(), dynamic, 1);
   assert.deepEqual(visible.pieces, [[9, 0, "bishopsB"]]);
   assert.equal(visible.truncated, true);
+});
+
+test("overlapping fixed footprints mask diagonal pipe anchors while preserving visible gaps and draw order", async () => {
+  const templates = [
+    { width: 1, height: 1, pieces: [[0, 0, "pawnsB"]] },
+    { width: 4, height: 4, pieces: [] },
+  ];
+  const components = [[0, 1, 0, 9], [1, 1, 3, 3], [2, 1, 5, 1]];
+  const bounds = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
+  const manifest = {
+    bounds, chunkSize: 16, maxComponentWidth: 4, maxComponentHeight: 4,
+    chunks: { "0,0": {} }, lines: [[0, 10, 0, -1, 1, 10, 0, 0]],
+  };
+  const store = new PositionStore(manifest, templates, "", { "0,0": components });
+  await store.ensureBounds(bounds);
+  const pieces = [[10, 0, "pawnsB"], [9, 1, "pawnsB"], [3, 7, "pawnsB"], [2, 8, "pawnsB"]];
+  assert.deepEqual(store.visiblePieces(bounds), { pieces, truncated: false });
+  assert.deepEqual(store.visiblePieces({ ...bounds, minY: 4, maxY: 8 }).pieces, pieces.slice(2));
+  const moved = store.visiblePieces(bounds, new Set(["9,1"]), new Map([["5,5", "queensW"]]), 3);
+  assert.deepEqual(moved, { pieces: [[5, 5, "queensW"], pieces[0], pieces[2]], truncated: true });
 });
 
 test("shared seam pawns render once across chunks and respect moves, removals, and the draw limit", async () => {

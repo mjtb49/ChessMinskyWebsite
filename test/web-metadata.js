@@ -5,10 +5,48 @@ import { loadPieceLibrary } from "../src/build-chess-machines.js";
 import { templateCatalog } from "../src/web-position.js";
 import { expandViewerTemplate } from "../dist/template-rows.js";
 import { packViewerTemplate } from "../tools/pack-viewer-templates.js";
+import { PositionStore } from "../dist/position-store.js";
 
 const root = new URL("../dist/data/", import.meta.url);
 const templates = JSON.parse(await readFile(new URL("templates.json", root))).templates;
 const catalog = JSON.parse(await readFile(new URL("positions.json", root))).positions;
+
+test("compact ranks preserve signed files, rank gaps and authored order, including older catalogs", () => {
+  const template = {source: "example", pieces: [[-2, 3, "queensW"], [2, 3, "pawnsB"], [-2, 2, "queensW"],
+    [2, 2, "pawnsB"], [3, -1, "kingsB"], [0, -1, "rooksW"]]};
+  const packed = packViewerTemplate(template);
+  assert.deepEqual(packed.bands, [[3, "Q3.p/"], [-1, "5.k"], [-1, "2.R"]]);
+  assert.deepEqual(expandViewerTemplate(packed), template);
+  const legacy = {source: "example", rows: [[-2, 3, "Q3.p"], [-2, 2, "Q3.p"], [3, -1, "k"], [0, -1, "R"]]};
+  assert.deepEqual(expandViewerTemplate(legacy), template);
+});
+
+test("constructing a viewer store leaves unqueried templates packed", () => {
+  const make = source => expandViewerTemplate({source, bands: [[4, "Q2.p"]]});
+  const used = make("active"), unused = make("outside");
+  new PositionStore({chunks: {}}, [used, unused], ".");
+  assert.equal(typeof Object.getOwnPropertyDescriptor(used, "pieces").get, "function");
+  assert.equal(used.pieceMap.get("3,4"), "pawnsB");
+  assert.equal(used.pieceMap, used.pieceMap);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(unused, "pieces").get, "function");
+});
+
+test("switching presets reuses shared template indexes and mutable callers rebuild them", () => {
+  const manifest = {chunks: {}};
+  const shared = expandViewerTemplate({source: "shared", bands: [[4, "Q2.p"]]});
+  const options = {reuseTemplateIndexes: true};
+  new PositionStore(manifest, [shared], ".", null, options);
+  const sharedIndex = shared.pieceMap;
+  new PositionStore(manifest, [shared], ".", null, options);
+  assert.equal(shared.pieceMap, sharedIndex);
+
+  const mutable = {source: "editable", pieces: [[0, 0, "queensW"]]};
+  new PositionStore(manifest, [mutable], ".");
+  assert.equal(mutable.pieceMap.get("0,0"), "queensW");
+  mutable.pieces[0][2] = "pawnsW";
+  new PositionStore(manifest, [mutable], ".");
+  assert.equal(mutable.pieceMap.get("0,0"), "pawnsW");
+});
 
 test("bundled templates and browser construction pieces match the source components", async () => {
   assert.deepEqual(templates, templateCatalog(await loadPieceLibrary()).data,

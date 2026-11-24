@@ -32,6 +32,33 @@ test("every initially immobile Black nonpawn is rejected on its first available 
   }
 });
 
+test("a lookahead reuses only its checked prefix and still catches a new blockade violation",async()=>{
+  const {game,store,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,2,"pawnsW"],[12,5,"pawnsB"]]);
+  assert.ok((await game.move([10,2],[10,3])).ok);
+  assert.ok((await rules.inspect(game)).ok);
+  const checked=[],examine=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=(...args)=>{checked.push(args[2].length);return examine(...args);};
+  const branch=new SparseGame(store);
+  branch.restore(game.snapshot());branch.history=[...game.history];
+  assert.ok((await branch.move([4,5],[4,4])).ok);
+  rules.inheritCheckedHistory(game,branch);
+  const failure=await rules.inspect(branch);
+  assert.equal(failure.analysis.recordedPly,2);
+  assert.deepEqual(checked,[2]);
+  assert.ok((await game.move([12,5],[12,4])).ok);
+  assert.ok((await rules.inspect(game)).ok);
+  assert.deepEqual(checked,[2,2]);
+
+  const other=new SparseGame(store);
+  other.restore(game.snapshot());other.history=game.history.map(entry=>({...entry}));
+  rules.inheritCheckedHistory(game,other);
+  other.removed.add("6,5");
+  const edit=await rules.inspect(other);
+  assert.equal(edit.analysis.setup,true);
+  assert.deepEqual(checked.slice(2),[1,2,2]);
+});
+
 test("an adjoining template completes a blockade and restricts the pawn's empty recapture square",async()=>{
   const left={source:"test/left",width:5,height:8,pieces:[[4,4,"rooksB"],[3,4,"pawnsB"],[4,3,"pawnsB"],[4,5,"pawnsB"]]};
   const right={source:"test/right",width:5,height:8,pieces:[[0,4,"pawnsB"],[1,1,"rooksW"]]};

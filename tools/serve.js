@@ -20,8 +20,8 @@ const CONTENT_TYPES = new Map([
   [".ico", "image/x-icon"],
 ]);
 
-function isInsideRoot(filename) {
-  const relative = path.relative(ROOT, filename);
+function isInsideRoot(root, filename) {
+  const relative = path.relative(root, filename);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
@@ -38,7 +38,14 @@ function acceptsGzip(header = "") {
   return (encodings.get("gzip") ?? encodings.get("*") ?? 0) > 0;
 }
 
-const server = createServer(async (request, response) => {
+function matchesValidator(header, tag) {
+  return header?.split(",").some(value => {
+    const candidate = value.trim();
+    return candidate === "*" || candidate.replace(/^W\//, "") === tag;
+  });
+}
+
+async function serve(request, response, root) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.setHeader("Allow", "GET, HEAD");
     reply(response, 405, "Method not allowed");
@@ -59,24 +66,25 @@ const server = createServer(async (request, response) => {
   }
 
   try {
-    let filename = path.resolve(ROOT, `.${pathname}`);
-    if (!isInsideRoot(filename)) {
+    let filename = path.resolve(root, `.${pathname}`);
+    if (!isInsideRoot(root, filename)) {
       reply(response, 403, "Forbidden");
       return;
     }
     filename = await realpath(filename);
-    if (!isInsideRoot(filename)) {
+    if (!isInsideRoot(root, filename)) {
       reply(response, 403, "Forbidden");
       return;
     }
-    if ((await stat(filename)).isDirectory()) {
+    let info = await stat(filename, {bigint: true});
+    if (info.isDirectory()) {
       filename = await realpath(path.join(filename, "index.html"));
-      if (!isInsideRoot(filename)) {
+      if (!isInsideRoot(root, filename)) {
         reply(response, 403, "Forbidden");
         return;
       }
+      info = await stat(filename, {bigint: true});
     }
-    const info = await stat(filename);
     if (!info.isFile()) {
       reply(response, 404, "Not found");
       return;
@@ -84,11 +92,23 @@ const server = createServer(async (request, response) => {
     const type = CONTENT_TYPES.get(path.extname(filename).toLowerCase()) ?? "application/octet-stream";
     const compressible = /^(text\/|application\/(?:json|x-ndjson)|image\/svg)/.test(type);
     const gzip = compressible && acceptsGzip(request.headers["accept-encoding"]);
-    response.writeHead(200, {
-      "Content-Type": type,
+    // These filenames stay stable across edits. Let the browser retain the
+    // bytes but check the current file and representation before every reuse.
+    const tag = `"${info.ino}-${info.size}-${info.mtimeNs}-${info.ctimeNs}-${gzip ? "gzip" : "identity"}"`;
+    const validators = {
+      "ETag": `W/${tag}`,
+      "Cache-Control": "no-cache",
       ...(compressible ? { "Vary": "Accept-Encoding" } : {}),
-      ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": info.size }),
-      "Cache-Control": "no-store",
+    };
+    if (matchesValidator(request.headers["if-none-match"], tag)) {
+      response.writeHead(304, validators);
+      response.end();
+      return;
+    }
+    response.writeHead(200, {
+      ...validators,
+      "Content-Type": type,
+      ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": info.size.toString() }),
       "X-Content-Type-Options": "nosniff",
     });
     if (request.method === "HEAD") response.end();
@@ -103,16 +123,22 @@ const server = createServer(async (request, response) => {
       : ["EACCES", "EPERM"].includes(error.code) ? 403 : 500;
     reply(response, status, status === 404 ? "Not found" : status === 403 ? "Forbidden" : "Internal server error");
   }
-});
+}
 
-server.on("error", (error) => {
-  console.error(error.code === "EADDRINUSE"
-    ? `Port ${PORT} is already in use. Stop the other server and try again.`
-    : `Preview server failed: ${error.message}`);
-  process.exitCode = 1;
-});
+export function createPreviewServer(root = ROOT) {
+  return createServer((request, response) => serve(request, response, root));
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Viewer: http://${HOST}:${PORT}/`);
-  console.log("Press Ctrl+C to stop.");
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = createPreviewServer();
+  server.on("error", (error) => {
+    console.error(error.code === "EADDRINUSE"
+      ? `Port ${PORT} is already in use. Stop the other server and try again.`
+      : `Preview server failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`Viewer: http://${HOST}:${PORT}/`);
+    console.log("Press Ctrl+C to stop.");
+  });
+}

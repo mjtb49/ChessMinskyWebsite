@@ -30,6 +30,15 @@ function fixture(pieces,extras=[],origin=[0,0],markers={}) {
   return {game,store,local,world,strategy:new WhiteStrategy(store,templates.map(compileWhiteCapturePolicy))};
 }
 
+test("Undo while the viewer yields discards the outstanding White response",async()=>{
+  const {store,game}=fixture([[2,5,"pawnsB"],[3,3,"pawnsW"]]);
+  game.turn="B";assert.ok((await game.move([2,5],[2,4])).ok);
+  const strategy=new WhiteStrategy(store,null,{yieldControl:async()=>{assert.ok(game.undo());}});
+  const result=await strategy.propose(game);
+  assert.equal(result.ok,false);assert.match(result.reason,/position changed/i);
+  assert.equal(game.history.length,0);
+});
+
 test("White capture policy is deterministic, covers the rim, and fingerprints exact geometry",()=>{
   const t=template([[1,1,"queensW"],[3,3,"pawnsB"],[2,1,"pawnsW"]]);
   const policy=compileWhiteCapturePolicy(t);

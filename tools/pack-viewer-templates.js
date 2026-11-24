@@ -16,8 +16,22 @@ export function packViewerTemplate({pieces, ...template}) {
     row[2].push(code);
     previousX = x;
   }
-  return {...template, rows: rows.map(([x, y, codes]) => {
-    const runs = codes.join("").replace(/([A-Za-z])\1+/g, run => `${run.length}${run[0]}`);
-    return [x, y, runs];
-  })};
+  // Ranks normally descend consecutively. Preserve a discontinuity or a
+  // second authored segment on the same rank by starting another band.
+  const firstFile = pieces.reduce((min, [x]) => Math.min(x, min), 0);
+  const bands = [];
+  let previousY, previousRank;
+  for (const [x, y, codes] of rows) {
+    if (y !== previousY - 1) {
+      bands.push([y, []]);
+      previousRank = null;
+    }
+    const gap = x - firstFile;
+    const indent = gap === 0 ? "" : gap === 1 ? "." : `${gap}.`;
+    const rank = indent + codes.join("").replace(/([A-Za-z])\1+/g, run => `${run.length}${run[0]}`);
+    bands.at(-1)[1].push(rank === previousRank ? "" : rank);
+    previousRank = rank;
+    previousY = y;
+  }
+  return {...template, ...(firstFile < 0 ? {firstFile} : {}), bands: bands.map(([y, ranks]) => [y, ranks.join("/")])};
 }
