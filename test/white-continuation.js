@@ -106,8 +106,8 @@ test("live White responder follows the manuscript gate motif through its first n
   ]);
   assert.equal(replies.at(-1).endpoint,true);
   assert.equal(game.history.at(-1).whiteResponse.endpoint,true);
-  playback.sync();assert.match(playbackStatus(playback).text,/first non-state queen.*continuation ends here/);
-  const stopped=await strategy.propose(game,{playback});assert.equal(stopped.ok,false);assert.equal(stopped.endpoint,true);
+  playback.sync();assert.match(playbackStatus(playback).text,/first non-state queen.*victory march starts/);
+  assert.match((await strategy.propose(game,{playback})).reason,/White must be to move/);
   game.undo();const again=await strategy.propose(game,{playback});
   assert.match(playbackStatus(playback).text,/local release candidate/);
   assert.equal(again.ok,true,again.reason);assert.equal(again.endpoint,true);
@@ -115,15 +115,15 @@ test("live White responder follows the manuscript gate motif through its first n
   assert.equal((await strategy.play(game,replies.at(-1))).ok,false,"Undo invalidates the old stamped proposal");
 });
 
-test("live responder stops after a manually played non-state queen endpoint on the deviated branch",async()=>{
+test("an editor-added queen cannot activate a construction component",async()=>{
   const {game,store,playback}=await createGateDemo(templates);await playback.next();
   game.dynamic.set("1000,1000","knightsB");game.dynamic.set("1100,1100","queensW");
   await game.move([1000,1000],[1002,1001]);await game.move([1100,1100],[1100,1101]);
   await game.move([1002,1001],[1000,1000]);
   const reply=await new WhiteStrategy(store).propose(game,{playback});
-  assert.equal(reply.ok,false);assert.equal(reply.endpoint,true);
+  assert.equal(reply.ok,false);assert.match(reply.reason,/no original component/);
   const detached=await new WhiteStrategy(store).propose(game);
-  assert.equal(detached.ok,false);assert.equal(detached.endpoint,true);
+  assert.equal(detached.ok,false);assert.match(detached.reason,/no original component/);
 });
 
 test("live responder captures a gate bishop after its guard pawn moves, then returns to the release route",async()=>{

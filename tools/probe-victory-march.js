@@ -1,0 +1,236 @@
+import {createHash} from "node:crypto";
+import {mkdir, readFile, writeFile} from "node:fs/promises";
+import {machineSnapshot} from "../dist/abstract-machine.js";
+import {createCustomPosition} from "../dist/custom-position.js";
+import {SparseGame} from "../dist/game.js";
+import {MachinePlayback} from "../dist/machine-line.js";
+import {PositionStore} from "../dist/position-store.js";
+import {WhiteStrategy} from "../dist/white-strategy.js";
+import {victoryMarchState} from "../dist/victory-march-state.js";
+import {componentName} from "../dist/component-names.js";
+import {isLargeMarchMachine,largeMarchDefinition,marchMachineSources,twoHaltDefinition} from "./march-probe-machines.js";
+import {chooseMarchInterference} from "./march-interference.js";
+
+// The two-state construction is small enough to replay in the browser and has
+// an actual HALT chamber, all three registers and the ordinary clock pawn.
+const definition = {
+  name: "INC to HALT",
+  states: [{name:"H",instruction:["halt"]},{name:"I",instruction:["increment","0",["H"]]}],
+  start:"I",registers:[["0",0],["1",0],["2",0]],defaultInputRegister:"0",fiftyMoveRule:true,
+};
+const scenarios = [
+  {id:"critical-crossing",title:"Critical crossing in the logic block",prefix:37,first:"guard"},
+  {id:"transition",title:"Transition entrance with a closed HALT lock",prefix:85,first:"lock"},
+  {id:"halt-exit",title:"Transition exit above HALT",prefix:93,first:"lock"},
+  {id:"open-exit",title:"Transition exit with an open HALT lock",prefix:93,first:"wait",openLock:true},
+  {id:"register-raid",title:"Transition exit under a register-queen raid",prefix:93,first:"lock",raid:true},
+  {id:"repeated-raids",title:"Repeated register raids at the side wall and bottom corner",prefix:93,first:"lock",raid:true,repeatRaid:true},
+  {id:"clock-gate",title:"Missed defense in the HALT clock gate",prefix:103,first:"lock"},
+  {id:"halt-chamber",title:"King-capture control inside HALT",prefix:109,first:"lock"},
+  {id:"halt-counterattack",title:"Register counterattack during the HALT threat",prefix:111,first:"raid"},
+  {id:"unclocked-entrance",title:"Transition entrance without clock gates",prefix:53,first:"lock",unclocked:true},
+  {id:"unclocked-exit",title:"HALT lock closure without clock gates",prefix:61,first:"lock",unclocked:true},
+  {id:"jzdec-bottom",title:"Upper gate of the JZDEC bottom wall",prefix:39,first:"lock",machine:"jzdec"},
+  {id:"pair-exchange",title:"Two register queens attack the exterior escort",prefix:39,first:"lock",machine:"jzdec",pairExchange:true},
+  {id:"jz-bypass",title:"Pass the JZ block on the way to the middle wall",prefix:13,first:"lock",machine:"jzdec"},
+  {id:"black-input-bypass",title:"Pass the BLACK input block on the way to the middle wall",prefix:13,first:"lock",machine:"black"},
+  {id:"jz-pipe-side",title:"Leave the JZDEC top beside a pipe and bypass the JZ block",prefix:9,first:"lock",machine:"jzdec"},
+  {id:"black-pipe-side",title:"Leave the BLACK state top beside a pipe and bypass the input block",prefix:9,first:"lock",machine:"black"},
+  {id:"kingless-entrance",title:"Bishop-lock target in a repeating INC machine",prefix:85,first:"lock",machine:"kingless"},
+  {id:"kingless-crossing",title:"Critical crossing in a repeating INC machine",prefix:37,first:"guard",machine:"kingless"},
+  {id:"nice-5-logic",title:"Five-state Nice machine · logic-block descent",prefix:37,first:"guard",machine:"nice-5",interference:"logic"},
+  {id:"nice-5-roof",title:"Five-state Nice machine · register queen blocks the ascent to the roof",prefix:37,first:"guard",machine:"nice-5",interference:"exterior",roof:true},
+  {id:"number-9-register",title:"Nine-state Number game · register-block descent",prefix:13,first:"lock",machine:"number-9",interference:"register"},
+  {id:"collatz-13-exterior",title:"Thirteen-state Collatz · exterior escort",prefix:13,first:"lock",machine:"collatz-13",interference:"exterior"},
+  {id:"collatz-20-crossing",title:"Twenty-state Collatz · two-register counterattack in the logic block",prefix:37,first:"guard",machine:"collatz-20",interference:"logic",counterattack:true},
+  {id:"collatz-20-jz-entry",title:"Twenty-state Collatz · release in the JZ entry gate",prefix:117,first:"lock",machine:"collatz-20"},
+  {id:"collatz-20-jz-branch",title:"Twenty-state Collatz · release after the missed JZ branch defense",prefix:125,first:"lock",machine:"collatz-20"},
+  {id:"two-halts-left",title:"Two HALT states · capture the left king",prefix:93,machine:"two-halts-left",otherKing:1},
+  {id:"two-halts-right",title:"Two HALT states · capture the right king",prefix:93,machine:"two-halts-right",otherKing:0},
+];
+const args = process.argv.slice(2);
+const only = args.find(a=>a.startsWith("--only="))?.slice(7);
+const large=args.includes("--large");
+const maxPlies = Number(args.find(a=>a.startsWith("--max-plies="))?.slice(12) ?? 500);
+if (!Number.isSafeInteger(maxPlies) || maxPlies < 1 || only && !scenarios.some(s=>s.id===only)
+    || only&&large || args.some(a=>!a.startsWith("--only=")&&!a.startsWith("--max-plies=")&&a!=="--publish"&&a!=="--large"))
+  throw new Error("Use [--only=case-id | --large] [--max-plies=N] [--publish].");
+if (args.includes("--publish") && (only || large || maxPlies!==500)) throw new Error("Publish the entire standard probe inventory.");
+const root = new URL("../",import.meta.url);
+const pieces = JSON.parse(await readFile(new URL("dist/data/builder-pieces.json",root)));
+const pending = [new URL(import.meta.url),new URL("dist/data/builder-pieces.json",root),...marchMachineSources];
+const sources=new Map();
+while(pending.length) {
+  const file=pending.pop(),name=file.href.slice(root.href.length);
+  if(sources.has(name)) continue;
+  const body=await readFile(file,"utf8");sources.set(name,body);
+  if(name.endsWith(".js")) for(const match of body.matchAll(/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\()\s*["'](\.[^"']+)["']/g))
+    pending.push(new URL(match[1],file));
+}
+const signature=createHash("sha256");
+for(const name of [...sources.keys()].sort()) signature.update(name+"\0"+sources.get(name)+"\0");
+const runtime={node:process.versions.node,sha256:signature.digest("hex")};
+async function setup(id) {
+  const fiftyMoveRule=id!=="unclocked";
+  const def=id.startsWith("two-halts-")?twoHaltDefinition(Number(id==="two-halts-right")):
+    await largeMarchDefinition(id)??{...definition,fiftyMoveRule};
+  if(id==="jzdec") {
+    def.name="JZDEC to HALT";def.start="D";
+    def.states=[{name:"H",instruction:["halt"]},{name:"D",instruction:["jump if zero & decrement","0",["H"],["H"]]}];
+  } else if(id==="black") {
+    def.name="BLACK input to HALT";def.start="B";
+    def.states=[{name:"H",instruction:["halt"]},{name:"B",instruction:["readblack",["H"]]}];
+  } else if(id==="kingless") {
+    def.name="Repeating INC";def.states=[{name:"I",instruction:["increment","0",["I"]]}];
+  }
+  const {manifest,templates,chunks} = await createCustomPosition(def,"victory-march-probe",pieces);
+  const store = new PositionStore(manifest,templates,"",chunks);
+  const inc = manifest.overview.components.find(p=>templates[p[0]].source==="state_caps/inc_state_top.txt");
+  const king=manifest.kings.black[0];
+  const lock = manifest.overview.components.filter(p=>templates[p[0]].source==="transitions/bishop_lock.txt")
+    .sort((a,b)=>king ? Math.abs(a[1]+4-king[0])-Math.abs(b[1]+4-king[0]) : a[1]-b[1])[0];
+  const local = (p,x,y) => [p[1]+x,p[2]+y];
+  return {id,definition:def,store,mainline:[],waitingSquares:inc?[local(inc,16,40),local(inc,12,36)]:[king,[king[0],king[1]-1]],
+    guardPush:inc?[local(inc,17,41),local(inc,17,40)]:null,lockClosure:[local(lock,5,9),local(lock,4,8)]};
+}
+const results = [];
+const same = (a,b) => a?.[0]===b?.[0] && a?.[1]===b?.[1];
+const record = (game,role,reason) => {
+  const {from,to,piece,captured} = game.history.at(-1);
+  return {from,to,piece,...(captured?{captured}:{}),halfmoveClock:game.halfmoves,role,...(reason?{reason}:{})};
+};
+
+async function blackReply(game,scenario,first,{waitingSquares,guardPush,lockClosure}) {
+  if(scenario.otherKing!==undefined){
+    const start=game.store.manifest.kings.black[scenario.otherKing], lower=[start[0],start[1]-1];
+    const upper=await game.pieceAt(...start)==="kingsB";
+    return {squares:upper?[start,lower]:[lower,start],role:"HALT king",
+      reason:"Shuffle the king in the other HALT chamber while White attacks this branch."};
+  }
+  const lockName=game.store.manifest.kings.black.length?"the bishop lock above HALT":"the leftmost bishop lock";
+  if(first && ["guard","lock"].includes(scenario.first)) {
+    const guard = scenario.first==="guard";
+    return {squares:guard?guardPush:lockClosure,role:"Black deviation",reason:guard
+      ? "Push the guard pawn in the INC cap while the state queen threatens the crossing."
+      : `Close ${lockName} instead of answering the state queen.`};
+  }
+  // Examine actual lines from the surviving register queens, including
+  // positions outside the finite board drawing. Prefer a queen interception.
+  const registers = machineSnapshot(game.store.manifest,game.history).positions.slice(1);
+  const afterDeviation=game.history.slice(scenario.prefix);
+  // In the JZDEC exchange probe two separate register queens take up stations
+  // on opposite ends of a clear exterior rank before the White pair emerges.
+  const ambushRank=game.store.manifest.states[0][4]-3;
+  const exchange=scenario.pairExchange && afterDeviation.some(m=>m.whiteResponse?.endpoint);
+  if(exchange && !afterDeviation.some(m=>m.piece==="queensB"&&m.captured)) {
+    for(const from of registers.slice(0,2)) {
+      if(!from || from[1]===ambushRank)continue;
+      const to=[from[0],ambushRank];
+      if(!await game.pieceAt(...to) && await game.validatePattern("queensB",from,to,null))
+        return {squares:[from,to],role:"Register deployment",reason:"Move onto the exterior rank to attack the travelling queens from two directions."};
+    }
+  }
+  const attacks = [], raiding = first && scenario.first==="raid" || scenario.raid
+    && afterDeviation.some(m=>m.whiteResponse?.endpoint)
+    && (scenario.repeatRaid || !afterDeviation.some(m=>m.piece==="queensB" && m.captured==="pawnsW"));
+  let pawnTarget;
+  for(const from of registers.filter(Boolean)) {
+    for(const ray of await game.slidingRayLimits(from,"queensB")) {
+      if(!ray.capture || !Number.isFinite(ray.distance)) continue;
+      const to = [from[0]+ray.dx*ray.distance,from[1]+ray.dy*ray.distance];
+      const occupant=await game.pieceAt(...to);
+      if(occupant==="queensW" && (!scenario.pairExchange || to[1]===ambushRank))attacks.push([from,to]);
+      else if(raiding && occupant==="pawnsW" && !pawnTarget) pawnTarget=[from,to];
+    }
+  }
+  if(attacks.length) return {squares:attacks[0],role:"Register interception",reason:"A register queen takes a White queen on an open ray."};
+  if(pawnTarget) return {squares:pawnTarget,role:"Register raid",reason:"A register queen captures a wall pawn reachable from its current square."};
+  if(!scenario.openLock && !game.history.some(m=>same(m.from,lockClosure[0]) && same(m.to,lockClosure[1])))
+    return {squares:lockClosure,role:"Lock closure",reason:`Close ${lockName}.`};
+  for(const [from,to] of [waitingSquares,[...waitingSquares].reverse()]) {
+    const piece=await game.pieceAt(...from);
+    if(["bishopsB","kingsB"].includes(piece) && !await game.pieceAt(...to) && await game.validatePattern(piece,from,to,null)) {
+      const bishop=piece==="bishopsB";
+      return {squares:[from,to],role:bishop?"Gate bishop":"HALT king",reason:bishop?"Use the INC gate bishop for a legal waiting move.":"Shuffle the Black king inside its HALT chamber."};
+    }
+  }
+  return null;
+}
+
+async function run(scenario,fixture) {
+  const {store,mainline}=fixture;
+  const game = new SparseGame(store);
+  const playback = await MachinePlayback.attach(game);
+  const strategy = new WhiteStrategy(store);
+  const row = {id:scenario.id,title:scenario.title,position:fixture.id,prefix:scenario.prefix,moves:[],activationPly:null};
+  for(let i=0;i<scenario.prefix;i++) {
+    const step = await playback.next();
+    if(!step.ok) throw new Error(step.message);
+    mainline[i] ??= record(game,"Main line",step.move.edge.text);
+  }
+  const prescribed = playback.choices;
+  for(let n=0;n<maxPlies&&!game.outcome;n++) {
+    if(game.turn==="B") {
+      const ordinary=await blackReply(game,scenario,n===0,fixture);
+      const challenge=scenario.interference && n>0 ? await chooseMarchInterference(game,scenario,ordinary,strategy,fixture) : null;
+      const reply=challenge??ordinary;
+      if(!reply) {row.outcome="Black probe exhausted";row.detail="The selected register, lock and gate-bishop replies are unavailable.";break;}
+      if(n===0 && prescribed.some(m=>same(m.from,reply.squares[0])&&same(m.to,reply.squares[1])))
+        throw new Error("The selected Black deviation matches the main line.");
+      const moved = await game.move(...reply.squares);
+      if(!moved.ok) throw new Error(`${scenario.id} at ply ${game.history.length+1}: ${moved.message}`);
+      row.moves.push({...record(game,n===0?"Black deviation":reply.role,reply.reason),
+        ...(reply.interference?{interference:reply.interference}:{})});
+    } else {
+      const reply = await strategy.propose(game,{playback});
+      if(!reply.ok) {row.outcome="White response unavailable";row.detail=reply.reason;break;}
+      const moved = await strategy.play(game,reply);
+      if(!moved.ok) {row.outcome="White move rejected";row.detail=moved.message;break;}
+      const challenge=row.moves.at(-1)?.interference;
+      if(challenge)challenge.alternative={from:reply.from,to:reply.to};
+      row.moves.push({...record(game,reply.role??"White response",reply.reason),...(reply.marchStage?{stage:reply.marchStage}:{})});
+      if(moved.marchMilestone) {
+        row.milestone=moved.marchMilestone;
+        row.outcome="Bishop-lock pawn captured";
+        row.detail=`The machine has no HALT state. On ply ${row.milestone.ply}, White captured an original bishop-lock pawn on (${row.milestone.square.join(", ")}). Its starting square was (${row.milestone.pawnOrigin.join(", ")}). The chess position remains live.`;
+        break;
+      }
+    }
+    if(process.env.MARCH_TRACE) console.error(scenario.id,game.history.length,row.moves.at(-1).role,row.moves.at(-1).from,row.moves.at(-1).to);
+  }
+  strategy.dispose();
+  const march=await victoryMarchState(game);
+  row.activations=(march?.activations??[]).map(({part,ply,origin})=>({
+    ply:ply+1,component:componentName(store.templates[part[1]].source),source:store.templates[part[1]].source,componentOrigin:[part[2],part[3]],queenOrigin:origin,
+  }));
+  row.activationPly=row.activations[0]?.ply??null;
+  if(game.outcome) {
+    row.outcome=game.outcome.reason==="king-capture" ? (game.outcome.winner==="W"?"White captured the king":"Black captured the king") : "Fifty-move draw";
+    row.detail=game.outcome.reason==="king-capture" ? "The last physical ply captured the opposing king." : "The clock reached 100 halfmoves.";
+  }
+  row.outcome ??= "Ply budget reached";
+  row.detail ??= `The probe stopped at ${maxPlies} physical plies after the deviation.`;
+  console.log(`${scenario.id}: ${row.outcome} after ${row.moves.length} deviation plies, first activation ${row.activationPly??"none"}. ${row.detail}`);
+  return row;
+}
+const fixtures={},positions={};
+for(const scenario of scenarios.filter(s=>(!only||s.id===only)&&(!large||isLargeMarchMachine(s.machine)))){
+  const id=scenario.machine??(scenario.unclocked?"unclocked":"clocked");
+  const fixture=fixtures[id]??=await setup(id);
+  results.push(await run(scenario,fixture));
+  positions[id]={definition:fixture.definition,mainline:fixture.mainline};
+}
+const data = {version:2,runtime,maxPlies,positions,games:results};
+const file = args.includes("--publish") ? "dist/data/victory-march-games.json" : `.tmp/victory-march-${only??(large?"large":"games")}.json`;
+await mkdir(new URL(".tmp/",root),{recursive:true});
+const path = new URL(file,root);
+if(args.includes("--publish")) {
+  const previous = await readFile(path).catch(error=>{if(error.code!=="ENOENT")throw error;});
+  if(previous) {
+    const digest=createHash("sha256").update(previous).digest("hex");
+    const dir=new URL("audit-results/victory-march/",root);
+    await mkdir(dir,{recursive:true});await writeFile(new URL(`${digest}.json`,dir),previous);
+  }
+}
+await writeFile(path,JSON.stringify(data)+"\n");
+console.log(file);

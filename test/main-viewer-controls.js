@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readFile} from "node:fs/promises";
 import {ProgrammedPlay,conciseProgrammedReason} from "../dist/programmed-play.js";
-import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt} from "../dist/playback-controls.js";
+import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction} from "../dist/playback-controls.js";
+import {boardCameraShortcut,zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
 
 const source=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8"))
   .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"");
@@ -15,7 +16,7 @@ function fixture(){
     getBoundingClientRect:()=>({width:1000,height:700}),replaceChildren(){},append(){},querySelector:selector=>node(`${id} ${selector}`),scrollIntoView(){},close(){},contains(){return false;}});return nodes.get(id);};
   node("#playback-speed").value="1";
   node("#animate-moves").checked=false;
-  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,console,performance,setTimeout,clearTimeout,
+  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,console,performance,setTimeout,clearTimeout,
     queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
     document:{hidden:false,querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener:(name,handler)=>listeners.set(name,handler)},
     Option:class {constructor(text,value){this.text=text;this.value=value;}},
@@ -30,8 +31,43 @@ function fixture(){
     async next(){game.history.push({piece:"queensW",from:[2,3],to:[4,5]});game.turn="B";game.positionVersion++;this.paused="Black deviation";return {ok:true};}};
   scope.api.setPosition(game,playback);
   const setHidden=hidden=>{scope.document.hidden=hidden;listeners.get("visibilitychange")();};
-  return {node,scope,api:scope.api,game,playback,queued,draw,setHidden};
+  return {node,scope,api:scope.api,game,playback,queued,draw,setHidden,keydown:listeners.get("keydown")};
 }
+
+test("camera keys share the main viewer camera, leave playback keys available, and respect dialogs and editors",async()=>{
+  const f=fixture();
+  const action=await f.api.programmedPlay.refresh();
+  f.api.programmedPlay.refresh=()=>assert.fail("Camera navigation must retain the selected move");
+  f.game.store.manifest.bounds={minX:0,maxX:100,minY:0,maxY:100};
+  vm.runInContext("desiredCamera={x:50,y:80,scale:10};",f.scope);
+  function press(key,properties={}) {
+    const event={key,preventDefault(){this.defaultPrevented=true;},...properties};
+    f.keydown(event);
+    return Boolean(event.defaultPrevented);
+  }
+  const camera=()=>JSON.parse(vm.runInContext("JSON.stringify(desiredCamera)",f.scope));
+  assert.ok(press("w"));assert.equal(camera().y,94);
+  assert.ok(press("d"));assert.equal(camera().x,70);
+  assert.ok(press("s"));assert.ok(press("a"));assert.deepEqual(camera(),{x:50,y:80,scale:10});
+  assert.ok(press("q"));assert.equal(camera().scale,12.5);
+  assert.ok(press("e"));assert.equal(camera().scale,10);
+  assert.ok(press("f"));assert.equal(camera().x,50);assert.equal(camera().y,50);
+  assert.ok(Math.abs(camera().scale-5.31)<1e-10);
+  const fitted=camera();
+  assert.equal(press("w",{target:{tagName:"INPUT",closest:()=>true}}),false);
+  assert.equal(press("f",{ctrlKey:true}),false);
+  const lookup=f.scope.document.querySelector;
+  f.scope.document.querySelector=selector=>selector==="dialog[open]"?{}:lookup(selector);
+  assert.equal(press("q"),false);
+  f.scope.document.querySelector=lookup;
+  f.node("#position-actions").open=true;
+  assert.equal(press("w"),false);press("Escape");
+  assert.equal(f.node("#position-actions").open,false);
+  let next=0;vm.runInContext("nextLineButton",f.scope).click=()=>next++;
+  assert.ok(press("ArrowRight"));assert.equal(next,1);
+  assert.deepEqual(camera(),fitted);
+  assert.equal(f.api.programmedPlay.action,action);
+});
 
 test("switching tabs preserves single-side and two-side playback, including the next scheduled move",async()=>{
   for(const sides of [["W"],["B"],["W","B"]]){
@@ -79,6 +115,20 @@ test("actual viewer preview and bottom next-move text use the same cached respon
   assert.equal(f.node("#main-line-status em").textContent,f.api.programmedPlay.evaluate().reason,"Off-main-line status retains its concise evaluation");
   assert.equal(f.draw.filter(x=>x[0]==="from").length,1);assert.equal(f.draw.filter(x=>x[0]==="to").length,1);
   assert.equal(f.api.programmedPlay.action,action,"Drawing and status never call a strategy");
+});
+
+test("the viewer identifies the deviator's preview as a dummy move and explains a manual stop",()=>{
+  const f=fixture();f.playback.paused="Deviation";f.game.turn="B";
+  const departure={piece:"bishopsB",from:[1,1],to:[2,2]};
+  f.game.history.push(departure);f.playback.deviation={index:0,move:departure};
+  f.api.programmedPlay.action={ok:true,kind:"dummy",deviatorTurn:true,from:[25,19],to:[25,18],side:"B",
+    game:f.game,version:0,generation:0,reason:"Shuffle the king to a safe square."};
+  f.api.updatePlaybackUi();
+  const message=f.node("#next-move-message");
+  assert.match(message.textContent,/Black dummy move \(25, 19\) → \(25, 18\)/);assert.equal(message.disabled,false);
+  const reason="No safe dummy move was found. Choose a move for the deviating side.";
+  Object.assign(f.api.programmedPlay.action,{ok:false,reason});f.api.updatePlaybackUi();
+  assert.equal(message.textContent,reason);assert.equal(message.disabled,true);
 });
 
 test("main-line status restores complete selected-move reasoning for both sides without replanning on redraw",async()=>{

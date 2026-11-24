@@ -1,4 +1,5 @@
 import { PositionStore } from "./position-store.js";
+import { boardCameraShortcut, zoomBoardCamera } from "./board-camera-shortcuts.js";
 import { expandViewerTemplate } from "./template-rows.js";
 import { SparseGame, colorOf, kindOf } from "./game.js";
 import { pieceSources } from "./cburnett-pieces.js";
@@ -1992,8 +1993,8 @@ function updatePlaybackUi() {
     mainLineStatus.querySelector("em").textContent = conciseProgrammedReason(prompt?.message ?? prompt?.title ?? (lineNotice || evaluation.reason));
   }
   nextMoveMessage.textContent = action?.ok
-    ? `Next: ${game.turn==="W"?"White":"Black"} (${action.from.join(", ")}) → (${action.to.join(", ")})${action.captured ? " — capture" : ""}.`
-    : action?.input ? "Next: confirm the required input." : action?.deviatorTurn ? "Next: your manual move." : action?.terminal ? "No next move." : action ? "No programmed next move." : "Checking the next programmed move…";
+    ? `Next: ${game.turn==="W"?"White":"Black"}${action.kind==="dummy"?" dummy move":""} (${action.from.join(", ")}) → (${action.to.join(", ")})${action.captured ? " — capture" : ""}.`
+    : action?.input ? "Next: confirm the required input." : action?.deviatorTurn ? action.reason : action?.terminal ? "No next move." : action ? "No programmed next move." : "Checking the next programmed move…";
   nextMoveMessage.disabled = positionLoading || Boolean(game?.outcome) || !action?.ok || !Array.isArray(action.from);
   nextMoveMessage.title = nextMoveMessage.disabled ? "" : "Center the camera on the piece that will move next";
   mainLineStatus.dataset.kind = evaluation.kind;
@@ -2620,31 +2621,33 @@ function resize() {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (drag) return;
   drag = {
-    px: event.clientX,
-    py: event.clientY,
-    x: desiredCamera.x,
-    y: desiredCamera.y,
+    id: event.pointerId, startX: event.clientX, startY: event.clientY,
+    x: event.clientX, y: event.clientY,
     moved: false,
   };
   canvas.setPointerCapture(event.pointerId);
   canvas.classList.add("dragging");
 });
 canvas.addEventListener("pointermove", (event) => {
-  const board = screenToBoard(event.clientX, event.clientY, desiredCamera);
-  queueCoordinateReadout(board);
-  if (!drag) return;
-  const dx = event.clientX - drag.px;
-  const dy = event.clientY - drag.py;
-  drag.moved ||= Math.hypot(dx, dy) > 5;
-  queueCamera({
-    x: drag.x - dx / desiredCamera.scale,
-    y: drag.y + dy / desiredCamera.scale,
-    scale: desiredCamera.scale,
-  });
+  if (drag && drag.id === event.pointerId) {
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag.moved ||= Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (dx || dy) queueCamera({
+      x: desiredCamera.x - dx / desiredCamera.scale,
+      y: desiredCamera.y + dy / desiredCamera.scale,
+      scale: desiredCamera.scale,
+    });
+  }
+  queueCoordinateReadout(screenToBoard(event.clientX, event.clientY, desiredCamera));
 });
 canvas.addEventListener("pointerup", (event) => {
-  const wasClick = drag && !drag.moved;
+  if (!drag || drag.id !== event.pointerId) return;
+  const wasClick = !drag.moved && !drag.zoomed;
   drag = null;
   canvas.classList.remove("dragging");
   if (wasClick) {
@@ -2655,32 +2658,36 @@ canvas.addEventListener("pointerup", (event) => {
     ).catch(console.error);
   }
 });
-canvas.addEventListener("pointercancel", () => {
+const cancelBoardDrag = event => {
+  if (!drag || drag.id !== event.pointerId) return;
   drag = null;
   canvas.classList.remove("dragging");
-});
+};
+canvas.addEventListener("pointercancel", cancelBoardDrag);
+canvas.addEventListener("lostpointercapture", cancelBoardDrag);
+function zoomMainBoard(factor, pointer = drag) {
+  const scale = normalizeCamera({...desiredCamera,scale:desiredCamera.scale*factor}).scale;
+  if(scale===desiredCamera.scale)return;
+  const {width,height}=viewportSize();
+  const rect=pointer?canvas.getBoundingClientRect():null;
+  const dx=pointer?pointer.x-(rect.left??0)-width/2:0;
+  const dy=pointer?pointer.y-(rect.top??0)-height/2:0;
+  if(drag)drag.zoomed=true;
+  queueCamera(zoomBoardCamera(desiredCamera,scale,dx,dy));
+}
 canvas.addEventListener(
   "wheel",
   (event) => {
     event.preventDefault();
-    const next = normalizeCamera({
-      ...desiredCamera,
-      scale: desiredCamera.scale * Math.exp(-event.deltaY * 0.00135),
-    });
-    if (next.scale === desiredCamera.scale) return;
-    const before = screenToBoard(event.clientX, event.clientY, desiredCamera);
-    const after = screenToBoard(event.clientX, event.clientY, next);
-    next.x += before[0] - after[0];
-    next.y += before[1] - after[1];
-    queueCamera(next);
+    zoomMainBoard(Math.exp(-event.deltaY * .00135),{x:event.clientX,y:event.clientY});
   },
   { passive: false },
 );
 
 document.querySelector("#zoom-in").onclick = () =>
-  queueCamera({ ...desiredCamera, scale: desiredCamera.scale * 1.6 });
+  zoomMainBoard(1.6);
 document.querySelector("#zoom-out").onclick = () =>
-  queueCamera({ ...desiredCamera, scale: desiredCamera.scale / 1.6 });
+  zoomMainBoard(1/1.6);
 document.querySelector("#fit").onclick = fitPosition;
 document.querySelector("#guides").onclick = (event) => {
   guidesVisible = !guidesVisible;
@@ -3082,6 +3089,18 @@ document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") positionActions.open = false;
     return;
   }
+  if (game && boardCameraShortcut(event, {
+    pan(dx, dy) {
+      const { width, height } = viewportSize();
+      queueCamera({
+        x: desiredCamera.x + dx * width / (5 * desiredCamera.scale),
+        y: desiredCamera.y + dy * height / (5 * desiredCamera.scale),
+        scale: desiredCamera.scale,
+      });
+    },
+    zoom: zoomMainBoard,
+    fit: fitPosition,
+  })) return;
   const action = keyboardPlaybackAction(event);
   if (!action || !game) return;
   event.preventDefault();

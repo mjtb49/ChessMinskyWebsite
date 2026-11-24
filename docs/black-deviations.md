@@ -118,6 +118,7 @@ Run `npm run web`, then open:
 | [Black deviation review](../dist/black-deviation-review.html) | Select the standard, queen-release or register-queen inventory; inspect coverage, region overlays and retained alternating witnesses. |
 | [Black deviation sandbox](../dist/black-deviation-sandbox.html) | Play legal Black moves or pass against automatic White responses, or test explicit conditional setups. |
 | [White guardian inspector](../dist/white-guardian-review.html) | Inspect direct and reserve guardians, exclusions, blockers and capture priorities. |
+| [Victory march replays](../dist/victory-march-review.html) | Follow the assembled machine from a Black deviation through wall activation to the recorded outcome. |
 
 Dropdowns show the scenario title first and its counts afterward. Counts
 describe all recorded tests of that type; retained example

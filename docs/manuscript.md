@@ -34,6 +34,7 @@ must be implemented explicitly.
 | --- | --- |
 | Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, both deviation guides |
 | White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js` |
+| Victory march, vulnerability, assembly and the bishop-lock lemma | [Implemented routes and assembled examples](victory-march.md). A pair may move sideways or diagonally to reach an open file to the next horizontal wall, bypassing crossings and the JZ and BLACK input blocks pictured in Figures C8–C9. The route excludes travel through logic-block and register-block vertical pipes. The author's kingless variant ends the march on a physical capture of an original lock pawn. |
 | Gates, queen walls and pipes: `sec:main_components` | Templates in `data/components/`, `dist/component-lines.js`, `dist/black-deviation-regions.js` |
 | Gate-local confinement and component locality: `def:local-requirements`, `fig:App_Bot_To_Top_Wall_Gate`, transition-entrance discussion | `dist/black-interior-partition.js`, `dist/interior-analysis.js`; sub-interior independence is checked separately from the manuscript's component-locality claim. |
 | INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`, corresponding templates |
@@ -213,7 +214,7 @@ winning continuation. In the local queen-release test, an original non-state
 White queen gaining its first legal destination suffices. An actual move by
 such a queen or capture of the Black king also settles a branch. The stronger
 confinement and register-attack checks continue after liberation. The subsequent
-queen-army strategy lies beyond the release test.
+queen-army strategy has its own [assembled responder and replay games](victory-march.md).
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The

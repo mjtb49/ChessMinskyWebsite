@@ -13,6 +13,7 @@
     "audit:register": "node tools/compile-register-queen-audit.js",
     "audit:register:check": "node tools/compile-register-queen-audit.js --check",
     "audit:assembled": "node tools/verify-assembled-deviations.js",
+    "probe:march": "node tools/probe-victory-march.js",
     "audit:boundaries": "node tools/verify-assembled-boundaries.js",
     "audit:boundaries:check": "node tools/verify-assembled-boundaries.js --check",
     "audit:black:report": "node tools/render-black-deviation-report.js",

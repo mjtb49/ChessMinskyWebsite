@@ -341,7 +341,7 @@ export class BlackDeviationSession {
   pass(options={}) {return this.play(null,null,{...options,pass:true});}
   play(from,to,{releaseReply,pass=false}={}) {
     if(this.outcome)return {ok:false,message:"This experiment ended with a king capture. Undo or reset to continue."};
-    if(this.releaseComplete)return {ok:false,message:"The first non-state White queen has moved. This is the requested endpoint; Undo or Reset to explore another branch."};
+    if(this.releaseComplete)return {ok:false,message:"The first non-state White queen has moved. This completes the local release test. Undo or Reset to explore another branch."};
     if(this.releaseStopped)return {ok:false,message:`Play is stopped. ${this.releaseStatus?.reason??"White's prescribed capture is unsafe."} Undo, Reset or select another setup.`};
     if(!pass&&(!square(from) || color(this.board.get(key(from)))!=="B"))return {ok:false,message:"Select a Black piece to move."};
     if(!pass&&!legalSandboxMove(this.board,from,to)) {
@@ -404,7 +404,7 @@ export class BlackDeviationSession {
     const stateQueen=this.stateQueenPosition,releaseComplete=Boolean(this.stateQueenOrigin&&white?.kind!=="stopped"&&white?.piece==="queensW"&&white.from&&(!stateQueen||key(white.from)!==key(stateQueen)));
     const release=white?.release??responseStatus??(releaseComplete?{status:"endpoint",reason:"The first non-state White queen has moved."}:null);
     const turn={black,white,outcome,...(this.stateQueenOrigin||responseStatus?{releaseComplete,release}:{})};this.turns.splice(this.cursor);this.turns.push(turn);this.cursor++;this.board=board;this.outcome=outcome;
-    return {ok:true,turn,message:outcome?.reason??(releaseComplete?"The first non-state White queen has moved. Endpoint reached; further play is deferred.":white.kind==="stopped"?
+    return {ok:true,turn,message:outcome?.reason??(releaseComplete?"The first non-state White queen has moved. Local release endpoint reached.":white.kind==="stopped"?
       `White's release continuation is stopped. ${white.reason} Undo or Reset to explore another branch.`:white.kind==="pass"?
       `White passes under the sandbox convention. ${white.release||responseStatus?`${white.reason} `:""}Black may move again.`:white.release||responseStatus?`${white.reason} Black may move again.`:white.role==="halt-continuation"?"White played the prescribed HALT continuation. Black may move again.":"White played the prescribed local capture. Black may move again.")};
   }

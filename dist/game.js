@@ -116,7 +116,16 @@ export class SparseGame {
     const directions = kind === "bishop" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
       : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
         : kind === "queen" ? [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] : [];
-    const bounds = this.store.manifest.bounds;
+    // Register incursions and marching queens can both leave the original
+    // drawing. A globally cached empty ray must include those sparse pieces.
+    const bounds = {...this.store.manifest.bounds};
+    for (const square of this.dynamic.keys()) {
+      const [x,y] = square.split(",").map(Number);
+      bounds.minX = Math.min(bounds.minX,x);
+      bounds.maxX = Math.max(bounds.maxX,x);
+      bounds.minY = Math.min(bounds.minY,y);
+      bounds.maxY = Math.max(bounds.maxY,y);
+    }
     return Promise.all(directions.map(async ([dx, dy]) => {
       const axisDistances = [];
       if (dx > 0) axisDistances.push(bounds.maxX - from[0]);

@@ -17,6 +17,7 @@
         <p><a href="./white-deviation-review.html">Review White deviations and Black's responses →</a></p>
         <p><a href="./black-deviation-sandbox.html">Play Black deviations by hand →</a></p>
         <p><a href="./white-guardian-review.html">Inspect White guardian roles →</a></p>
+        <p><a href="./victory-march-review.html">Replay the assembled victory march →</a></p>
       </header>
       <label for="deviation-audit">Review report</label>
       <select id="deviation-audit">
@@ -162,9 +163,10 @@
         <button id="deviation-zoom-out" type="button" aria-label="Zoom out">−</button>
         <button id="deviation-zoom-in" type="button" aria-label="Zoom in">+</button>
         <button id="deviation-center" type="button">Recenter</button>
+        <small id="deviation-camera-keys">WASD pan · Q zooms in · E zooms out · F fits the fixture</small>
       </div>
       <div class="deviation-board-wrap">
-        <canvas id="deviation-board" width="1000" height="700" tabindex="0" aria-label="Local review board. Use arrow keys to step, space to play, and the mouse wheel to zoom."></canvas>
+        <canvas id="deviation-board" width="1000" height="700" tabindex="0" aria-describedby="deviation-camera-keys" aria-label="Local review board. Use arrow keys to step, space to play, and the mouse wheel to zoom."></canvas>
         <div id="deviation-region-legend" class="deviation-legend" aria-label="Tested region legend">
           <span><i class="deviation-interior"></i> Interior criterion</span>
           <span><i class="deviation-corridor"></i> Entrance rays / squares</span>

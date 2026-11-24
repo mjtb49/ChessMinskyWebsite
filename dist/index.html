@@ -88,6 +88,7 @@
             <a href="./black-deviation-review.html" target="_blank" rel="noopener">Review Black deviations</a>
             <a href="./black-deviation-sandbox.html" target="_blank" rel="noopener">Play Black deviations by hand</a>
             <a href="./white-guardian-review.html" target="_blank" rel="noopener">Inspect White guardian roles</a>
+            <a href="./victory-march-review.html" target="_blank" rel="noopener">Replay White's victory march</a>
           </div>
         </details>
         <div class="stats" aria-live="polite">
@@ -379,9 +380,9 @@
       </aside>
 
       <section class="viewport-tools panel" aria-label="Viewport controls">
-        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-        <button id="fit" type="button">Fit</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out" aria-keyshortcuts="E" title="Zoom out (E)">−</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in" aria-keyshortcuts="Q" title="Zoom in (Q)">+</button>
+        <button id="fit" type="button" aria-keyshortcuts="F" title="Fit the machine (F)">Fit</button>
         <span class="divider"></span>
         <button id="guides" class="active" type="button">Guides</button>
       </section>
@@ -408,8 +409,8 @@
         </div>
       </div>
       <div id="board-hint" class="board-hint">
-        Drag to pan · Scroll to zoom · Click guides at any scale · Pieces select
-        only when their symbols are visible
+        Drag or WASD to pan · Scroll or Q/E to zoom in/out · F to fit · Click
+        guides at any scale or select a visible piece
       </div>
     </main>
     <script type="module" src="./app.js"></script>

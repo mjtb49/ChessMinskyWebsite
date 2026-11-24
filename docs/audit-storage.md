@@ -5,6 +5,47 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+The [victory march replay collection](victory-march.md) contains selected
+physical self-play games. Run `npm run probe:march` to write a fresh collection
+to `.tmp/victory-march-games.json`. Running
+`node tools/probe-victory-march.js --publish` replaces the
+served examples and saves the preceding publication under
+`audit-results/victory-march/<sha256>.json`. The served JSON identifies the
+machine definitions, runtime digest and per-game bound.
+The November 24 collection has 28 sampled games in 931,936 bytes, SHA-256
+`2bd21dd0855f78b5baf2f46e47a1be49257d808cf99b60488b87dad386921bca`.
+Node 22.14.0 collected them with source and geometry digest
+`b4d19f0caa99335662b4c1c7c5b3db066ca0cd036a38288b7f172a8ed08fd737`.
+Twenty-seven games retained their physical plies. The JZDEC pair-exchange
+game changed on ply 119 when a replacement queen took the surviving
+interceptor after Black moved its king.
+The preceding 28-game collection, before White checked every register ahead
+of a quiet march move, is archived at
+`audit-results/victory-march/692c6740ffa9485b076e15e2e45673af7f21dcb69fcd6a8eb389b338e3493d9a.json`.
+The 26-game collection before the two-HALT examples is archived at
+`audit-results/victory-march/58510009fb09cb055d642bd2323dea43e6c8dbf500bd04f10774292bb82d8269.json`.
+The earlier 19-game collection is archived at
+`audit-results/victory-march/ea17b868567f6b8e6534a50b07e962c82e2a0e2acb0c1b898dfa3c4c91e4c1fa.json`.
+Use `node tools/probe-victory-march.js --large` to regenerate just the seven
+larger-board games in `.tmp/victory-march-large.json`. In each scripted
+interposition the record includes the real Black waiting move used on the
+comparison board, the proposed White ray, and White’s reply to the actual
+Black move. Interceptions in those scripts identify the traveller’s origin.
+
+The [first-departure inventory](march-component-escapes.md) gives the source
+release witnesses, reproduction commands and the location of the full
+activation-to-exit results in ignored local storage.
+
+The independent crossing geometry inventory can be reproduced with
+`node tools/probe-march-crossing-geometry.js`. The full result is saved in
+`.tmp/march-approach-inventory.json`, SHA-256
+`beb96596964b106f06e3ef0c2ddfd7b0ee80862893e3ade996fcb7c44cf08d1f`
+(8,975,170 bytes, Node 22.14.0). The previous three-machine inventory is
+preserved at `audit-results/victory-march/84374bd4233fd8f3bea97d8da37d499f84888578f103d430f46a70963c1dcca6.json`.
+The [march notes](victory-march.md) give the results for all 3,997 crossings
+and 15,988 sectors across nine machines. A positional argument such as
+`collatz-20` runs one board and saves a separate file in `.tmp/`.
+
 ## Evidence available in a fresh checkout
 
 Publications retain exact aggregate, component and pocket counts; complete

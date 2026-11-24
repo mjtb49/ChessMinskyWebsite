@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>White victory march · Minsky chess</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./victory-march-review.css">
+</head>
+<body>
+  <header><a href="./">← Machine viewer</a><h1>White victory march</h1></header>
+  <main>
+    <aside>
+      <label for="game">Test game</label><select id="game" disabled></select>
+      <p id="scope">Loading checked test games…</p>
+      <section aria-labelledby="result-title"><h2 id="result-title">Probe outcome</h2>
+        <strong id="outcome"></strong><p id="detail"></p>
+        <dl><dt>First activation</dt><dd id="activation">—</dd><dt>Active component</dt><dd id="owner">—</dd><dt>Wall opening</dt><dd id="opening">—</dd><dt>Clock at this ply</dt><dd id="clock">—</dd><dt>Peak march clock</dt><dd id="peak">—</dd></dl>
+      </section>
+      <section aria-labelledby="move-title"><h2 id="move-title">Move inspection</h2>
+        <label for="moves">Played ply</label><select id="moves" disabled></select>
+        <h3 id="role"></h3><p id="reason" aria-live="polite"></p><p id="challenge-detail" hidden></p>
+      </section>
+    </aside>
+    <article aria-label="Game replay">
+      <div class="board-tools"><label for="focus">Center on</label><select id="focus">
+        <option value="to">Move destination</option><option value="from">Move origin</option>
+        <option value="white">Latest White move</option><option value="halt">Captured king</option>
+      </select><button id="smaller" aria-label="Zoom out" aria-keyshortcuts="E" title="Zoom out (E)">−</button><button id="larger" aria-label="Zoom in" aria-keyshortcuts="Q" title="Zoom in (Q)">+</button><button id="fit" aria-keyshortcuts="F" title="Fit the machine (F)">Fit</button></div>
+      <canvas id="board" width="800" height="520" tabindex="0" aria-label="Game board" aria-describedby="camera-keys"></canvas>
+      <small id="camera-keys">Drag or use WASD to pan. Q zooms in, E zooms out, and F fits the machine.</small>
+      <p id="location">Board coordinates</p>
+      <div class="navigation">
+        <button id="previous" disabled>← Previous</button><button id="play" disabled>Play</button><button id="next" disabled>Next →</button>
+        <button id="deviation" disabled>Black deviation</button><button id="release" disabled>First activation</button><button id="next-activation" disabled>Next activation</button><button id="next-challenge" hidden disabled>Next Black challenge</button><button id="end" disabled>Final position</button>
+      </div>
+      <div class="timeline"><label for="slider">Ply</label><input id="slider" aria-label="Replay ply" type="range" value="0" min="0" max="0" disabled><output id="progress" for="slider">0 / 0</output></div>
+      <p id="status" role="status"></p>
+    </article>
+  </main>
+  <script type="module" src="./victory-march-review.js"></script>
+</body>
+</html>

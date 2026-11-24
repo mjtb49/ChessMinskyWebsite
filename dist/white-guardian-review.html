@@ -66,7 +66,7 @@
         <p>Current coverage follows this arrangement’s blockers and includes the first occupied square on each ray. A friendly piece on that square is defended; White cannot capture it.</p>
         <p>Wall support also shows the deeper layers of a queen wall. Blue reserve coverage passes through friendly pieces and stops at the first Black piece. Each intervening friendly piece must leave or be captured before that guardian can respond. Click a piece to see these blockers and all its direct and reserve guardians.</p>
         <p>Potential coverage follows the same capture geometry after intervening blockers vacate. It does not assert that a sequence of legal moves can clear those blockers.</p>
-        <p>Roles are derived from the local capture policy, not a complete annotation of the manuscript. An orange corner marks any actor excluded from ordinary guardian captures, including the mobile state queen, which follows its separate authored route. Stationary pawns also have a rose mark; they do not make ordinary guardian captures. Exposed-square defense is a separate physical capture rule and can assign these pieces a response. Further queen-army winning continuations remain incomplete.</p>
+        <p>An orange corner marks an actor excluded from ordinary guardian captures, including the mobile state queen. Stationary pawns also have a rose mark. Exposed-square defense can assign these pieces a physical capture. After an original wall queen moves in the assembled machine, follow White's play in the <a href="./victory-march-review.html">victory march replays</a>.</p>
         <p>The view is read-only. The guard overlay and coordinate list are drawn within the component or joined corridor and its one-square rim. Sliding capture rules extend beyond that drawing: inspect any target coordinate to query its guardians.</p>
       </details>
     </aside>
@@ -82,11 +82,11 @@
       <p id="guardian-exposed-note" class="guardian-exposed-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Select an exposed square for its definition and permitted defenders.</p>
       <div class="guardian-board-wrap">
         <div id="guardian-interior-legend" class="guardian-interior-legend" aria-label="Component interior areas" hidden></div>
-        <canvas id="guardian-board" width="1000" height="700" tabindex="0" aria-label="White guardian chessboard. Drag to pan and scroll to zoom. Arrow keys pan, plus and minus zoom, F fits, N and P select the next and previous White pieces. Use the labelled controls to inspect exact coordinates."></canvas>
+        <canvas id="guardian-board" width="1000" height="700" tabindex="0" aria-describedby="guardian-board-hint" aria-label="White guardian chessboard. Drag to pan and scroll to zoom. Arrow keys pan, plus and minus zoom, F fits, N and P select the next and previous White pieces. Use the labelled controls to inspect exact coordinates."></canvas>
         <div class="guardian-board-controls" aria-label="Board click action"><button id="guardian-pick-piece" aria-pressed="true">Select White piece</button><button id="guardian-pick-target" aria-pressed="false">Inspect target</button></div>
         <div class="guardian-legend" aria-hidden="true"><span><i class="guardian-legend-origin"></i>Selected piece</span><span><i class="guardian-legend-coverage"></i>Direct defense</span><span><i class="guardian-legend-reserve"></i>Reserve support</span><span><i class="guardian-legend-target"></i>Target</span><span><i class="guardian-legend-excluded"></i>Ordinary capture exclusion · orange corner</span><span><i class="guardian-legend-stationary"></i>Stationary pawn · ordinary captures excluded, except safe exposed defense</span></div>
         <output id="guardian-coordinate">Local component coordinates</output>
-        <p id="guardian-board-hint">Drag to pan · Scroll to zoom</p>
+        <p id="guardian-board-hint">Drag or WASD to pan · Scroll or Q/E to zoom in/out · F to fit</p>
       </div>
     </main>
     <script type="module" src="./white-guardian-review.js"></script>

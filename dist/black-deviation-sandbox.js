@@ -1,4 +1,5 @@
 import {BlackDeviationSession,visibleSandboxMoves} from "./black-deviation-session.js";
+import {boardCameraShortcut,zoomBoardCamera} from "./board-camera-shortcuts.js";
 import {pieceSources} from "./cburnett-pieces.js";
 import {createCaptureRestrictionInspector} from "./capture-restriction-view.js";
 import {chooseWhiteQueenReleaseResponse} from "./white-queen-release-response.js";
@@ -243,7 +244,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     if(!session){exposureView=null;exposurePosition=null;draw();return;}
     if($("sandbox-exposed").checked)prepareExposure();
     const release=session.releaseStatus;
-    $("sandbox-release-status").textContent=session.releaseComplete?"Endpoint reached: the first non-state White queen has moved. Undo to inspect another Black response; further play is deferred.":
+    $("sandbox-release-status").textContent=session.releaseComplete?"Local release complete. The first non-state White queen has moved. The victory march uses the assembled machine. Undo to inspect another Black response.":
       session.releaseStopped?`${session.setupFailure?"Invalid setup":"Stopped"}: ${release?.reason??"The prescribed White capture is unsafe."} Undo, Reset or select another setup. No win or loss is inferred.`:
       session.stateQueenOrigin?release?`${release.status??"Bounded local result"}: ${release.reason??session.turns[session.cursor-1]?.white?.reason??"Inspect the White response in the history."}`:
         "State queen probing is active. White immediately gives an eligible wall guardian the recapture when a gate bishop takes a White pawn, including when two original mobile gate bishops guard each other. The state queen can take an undefended gate bishop. Queen captures and captures of Black’s king keep priority.":
@@ -378,36 +379,51 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
   };
   $("sandbox-fit").onclick=fit;$("sandbox-local").onclick=local;$("sandbox-regions").onchange=refresh;
   $("sandbox-exposed").onchange=()=>{if($("sandbox-exposed").checked)prepareExposure();$("sandbox-exposed-note").hidden=!$("sandbox-exposed").checked;draw();};
-  const zoom=(factor,px=width/2,py=height/2)=>{
-    const world=[camera.x+(px-width/2)/camera.scale,camera.y-(py-height/2)/camera.scale];
-    camera.scale=Math.min(90,Math.max(.05,camera.scale*factor));camera.x=world[0]-(px-width/2)/camera.scale;camera.y=world[1]+(py-height/2)/camera.scale;draw();
+  const zoom=(factor,pointer=drag)=>{
+    const scale=Math.min(90,Math.max(.05,camera.scale*factor));
+    if(scale===camera.scale)return;
+    const dx=Number.isFinite(pointer?.x)?pointer.x-(viewport.left??0)-width/2:0;
+    const dy=Number.isFinite(pointer?.y)?pointer.y-(viewport.top??0)-height/2:0;
+    Object.assign(camera,zoomBoardCamera(camera,scale,dx,dy));
+    if(drag)drag.zoomed=true;
+    draw();
   };
   $("sandbox-zoom-in").onclick=()=>zoom(1.3);$("sandbox-zoom-out").onclick=()=>zoom(1/1.3);
-  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001),event.clientX-viewport.left,event.clientY-viewport.top);},{passive:false});
+  const cameraKeys=event=>boardCameraShortcut(event,{pan:(dx,dy)=>{
+    camera.x+=dx*80/camera.scale;camera.y+=dy*80/camera.scale;draw();
+  },zoom,fit});
+  doc.addEventListener?.("keydown",cameraKeys);
+  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001),{x:event.clientX,y:event.clientY});},{passive:false});
   canvas.addEventListener("pointerdown",event=>{
+    if(drag)return;
     stopReplay();viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
     const at=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
     const piece=!busy&&!$("sandbox-setup").checked&&session?.board.get(key(at))?.endsWith("B");
-    drag={x:event.clientX,y:event.clientY,camera:{...camera},moved:false,kind:piece?"piece":"pan",from:at};
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false,kind:piece?"piece":"pan",from:at};
     canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove",event=>{
     const at=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
-    if(drag && (drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4)) {
-      drag.moved=true;
-      if(drag.kind==="piece"){selected=drag.from;selectedFields(selected);drag.to=at;}
-      else {camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
+    if(drag && drag.id===event.pointerId) {
+      drag.moved ||= Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4;
+      if(drag.moved) {
+        if(drag.kind==="piece"){selected=drag.from;selectedFields(selected);drag.to=at;}
+        else {camera.x-=(event.clientX-drag.x)/camera.scale;camera.y+=(event.clientY-drag.y)/camera.scale;}
+      }
+      drag.x=event.clientX;drag.y=event.clientY;
     }
     hover={x:event.clientX,y:event.clientY};draw();
   });
   canvas.addEventListener("pointerup",event=>{
-    const completed=drag;drag=null;if(!completed)return;
+    if(!drag||drag.id!==event.pointerId)return;
+    const completed=drag;drag=null;
     viewport=canvas.getBoundingClientRect();width=Math.max(1,viewport.width||800);height=Math.max(1,viewport.height||600);
     const to=coordinate(event.clientX-viewport.left,event.clientY-viewport.top);
     if(completed.kind==="piece"&&completed.moved)play(completed.from,to);
-    else if(!completed.moved)click(to);
+    else if(!completed.moved&&!completed.zoomed)click(to);
   });
-  canvas.addEventListener("pointercancel",()=>{drag=null;});
+  const cancelPointer=event=>{if(drag?.id===event.pointerId)drag=null;};
+  canvas.addEventListener("pointercancel",cancelPointer);canvas.addEventListener("lostpointercapture",cancelPointer);
   canvas.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();$("sandbox-undo").onclick();}else if(event.key==="ArrowRight"){event.preventDefault();$("sandbox-redo").onclick();}else if(event.key==="Escape"){selected=null;refresh();}});
   win.addEventListener?.("resize",draw);
   win.addEventListener?.("scroll",draw,{passive:true});
@@ -416,7 +432,7 @@ export function setupBlackDeviationSandbox({document:doc=globalThis.document,loa
     catch(error){if(!disposed){busy=false;say(`Sandbox unavailable: ${error.message}`,true);refresh();}}})();
   draw();
   return {ready,play,pass:()=>play(null,null,{pass:true}),click,seek,fit,get session(){return session;},get busy(){return busy;},
-    destroy(){disposed=true;restrictions.destroy();request++;pageRequest++;stopReplay();if(renderFrame!==null)win.cancelAnimationFrame?.(renderFrame);renderFrame=null;client?.destroy();pageClient?.destroy();releaseClient?.destroy();win.removeEventListener?.("resize",draw);win.removeEventListener?.("scroll",draw);}};
+    destroy(){disposed=true;doc.removeEventListener?.("keydown",cameraKeys);restrictions.destroy();request++;pageRequest++;stopReplay();if(renderFrame!==null)win.cancelAnimationFrame?.(renderFrame);renderFrame=null;client?.destroy();pageClient?.destroy();releaseClient?.destroy();win.removeEventListener?.("resize",draw);win.removeEventListener?.("scroll",draw);}};
 }
 
 if(typeof document!=="undefined" && document.getElementById("sandbox-board"))setupBlackDeviationSandbox();

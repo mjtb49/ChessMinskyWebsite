@@ -69,10 +69,10 @@ test("Black first deviation gives White the same supported and unsupported seman
   assert.equal(c.evaluate().kind,"unknown");assert.match(c.action.reason,/No approved policy/);
 });
 
-test("deviator manual turns do not request or invent a response, defender replies resume",async()=>{
+test("when no dummy move is available, manual deviator play keeps the responder armed",async()=>{
   const f=fixture(),c=f.controller;c.setBoth(true);
   await c.move([0,0],[7,0]);await c.refresh();await c.move();await c.refresh();
-  const count=f.proposals;assert.equal(c.action.deviatorTurn,true);assert.equal(f.proposals,count);
+  const count=f.proposals;assert.equal(c.action.deviatorTurn,true);assert.equal(c.action.ok,false);assert.equal(f.proposals,count);
   assert.equal(c.automaticEnabled,true);
   await c.move([3,2],[9,2]);await c.refresh();
   assert.equal(c.action.ok,true);assert.equal(f.proposals,count+1);assert.equal(c.evaluate().kind,"strategy");

@@ -89,5 +89,5 @@ test("the assembled INC U-turn exit reaches its critical crossing and first rele
     if(reply.endpoint){endpoint=true;break;}
   }
   assert.equal(endpoint,true);assert.equal(whiteMoves,7,"the manuscript crossing route ends at its first non-state queen move");
-  assert.equal((await strategy.propose(game,{playback})).endpoint,true);
+  assert.match((await strategy.propose(game,{playback})).reason,/White must be to move/);
 });

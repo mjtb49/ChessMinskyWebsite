@@ -42,12 +42,20 @@ Use one position-scoped programmed action for the main viewer's yellow preview,
 Move button, exact manual response matching and per-side automatic play.
 Discard stale asynchronous decisions after a move, Undo, input change or
 position replacement. Panning and zooming must not rerun strategy selection or
-audit analysis. Play enables both automatic sides; Pause disables both.
+audit analysis. Keep the square under the cursor fixed for Q/E and wheel zoom
+while the mouse is held on any board, including between drag movements.
+Play enables both automatic sides; Pause disables both.
 Switching browser tabs must keep playback running and preserve both selections.
 Finish an in-flight visual animation when hidden so the next move can proceed.
 
 Track the first deviator and whether the opponent followed the programmed
-responses. Unsupported or departed responder play is unknown and requires
+responses. Offer that first deviator a labelled physical dummy move. Try a
+quiet king shuttle first. Every safe noncapturing king step takes priority
+over a wait by another piece, including when it creates a new attack. A king
+must land on an unattacked square and keep other friendly kings safe from
+discovered captures. Choosing a different legal move
+on the deviator's turn still leaves the opponent's policy available.
+Unsupported or departed responder play is unknown and requires
 manual play for both sides; do not display the construction's strategy claim
 as a solved chess evaluation. The isolated Black sandbox permits
 explicit human passes. Virtual outside actions must be labelled and must not
@@ -55,6 +63,44 @@ invent a physical move on the local board.
 
 Show dropdown titles before counts. Label each component's pockets Interior 1
 through N while preserving stable ownership IDs, colors and saved evidence.
+
+### White victory march
+
+Start the assembled march on the White turn after the first physical move of
+an original non-state queen. Track activation by original ownership, including
+separate wall bands reached by opening a lower tier from above. Continue the
+existing capture priorities. Use the latest activation for march moves.
+
+**Never send a marching queen through a vertical pipe in the logic or register
+blocks. Only the transition area permits vertical pipe travel.** Descend via
+wall openings, leave through the lower wall and approach the transition roof
+from outside. Aim the pair at the next horizontal divider or bottom wall.
+Choose a clear file across the receiving wall's width, using a horizontal or
+diagonal move to the side when needed. Bypass intervening JZ and BLACK input
+blocks and pipe crossings. After activating a crossing, do not activate
+another crossing. A JZ or BLACK input block may itself be the first release.
+Preserve required captures and their authored defender order. Among otherwise
+equivalent replies prefer a queen that leaves an untouched block closed.
+If the first release is in a JZ band with no accessible floor, use a
+reachable upper-face rook vacancy and an isolated roof pawn to send the
+pair around the block to the next horizontal wall. Keep the same 40-move
+budget and escort safeguards.
+Outside the sealed transition
+area, keep travelling non-state queens protected while a register queen survives.
+A queen recapturing an intercepting register may stand unprotected on the
+recapture square. If Black captures her too, resume with a fresh pair from
+the latest activated component. If she moves on, apply normal escort rules.
+Keep the roof closed to Black, preserve blockades and fixed capture
+restrictions, and capture a physically reachable Black king immediately.
+Multiple HALT states can each contain a king. White wins at the first physical
+capture of any Black king, including one in a different chamber from the
+current march destination.
+Without a Black king or HALT destination, march until White physically captures
+the first original Black pawn of a transition bishop lock. Track the pawn if it
+has moved. Record the milestone and leave the chess game open for manual play.
+Allow at most 40 White moves from activation to a usable vacancy. Reset the
+clock with a pawn move or capture before 100 quiet halfmoves. See the
+[march routes, limits and replay games](docs/victory-march.md).
 
 ### Register queens and exposed squares
 
@@ -114,6 +160,10 @@ observed after the preceding actual Black ply; the win does not erase them.
 Among nonterminal responses, register queens have capture priority on a defended or vulnerable
 exposed square. White must never capture a Black queen on an unsafe exposed
 square, including through ordinary guardians, state-queen or HALT fallbacks.
+During the assembled victory march, check every live register queen before
+playing a quiet progression, including registers that guard one another or
+stayed put on Black's last turn. Preserve actual capture restrictions,
+original Black non-pawn immobility and the marching pair's protection.
 An original unsafe designation remains binding after later board changes.
 Later defender depletion or a hypothetical later-chain problem is information,
 not a new failure or a ban on the first safe actual capture.

@@ -1273,7 +1273,7 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
     history.map(compactMove),
     regionId(normalized.regions),options.policy?capturePolicyIds.get(options.policy):0]):null;
   const remember=answer=>{if(cacheKey&&answer.release){cache.set(cacheKey,JSON.stringify(answer));if(cache.size>32)cache.delete(cache.keys().next().value);}return answer;};
-  if(active&&continuation.endpoint&&continuation.cursor>=continuation.sequence.length)return fail("The first non-state queen has already moved; subsequent queen-army play is deferred.",{endpointReached:true});
+  if(active&&continuation.endpoint&&continuation.cursor>=continuation.sequence.length)return fail("The first non-state queen has already moved. This completes the local release.",{endpointReached:true});
   const guardian=options.guardianCapture,offeredGuardian=guardian?.ok&&white(guardian.piece)&&guardian.piece!=="queensW"&&black(guardian.captured)
     &&guardian.captured!=="kingsB"&&board.get(key(guardian.to))===guardian.captured&&legalWhiteReleaseMove(board,guardian);
   const validGuardian=active&&offeredGuardian;

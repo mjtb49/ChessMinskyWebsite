@@ -58,10 +58,17 @@ export class ProgrammedPlay {
             :{ok:false,input:choices.length>1,reason:playback.explanation??"No recorded continuation is available."};
         } else {
           const evaluation=this.evaluate({ignoreAction:true});
-          if(evaluation.bothDeviated||evaluation.unverifiedReply)action={ok:false,manual:true,
+          if(evaluation.marchMilestone)action={ok:false,manual:true,marchMilestone:evaluation.marchMilestone,reason:evaluation.reason};
+          else if(evaluation.bothDeviated||evaluation.unverifiedReply)action={ok:false,manual:true,
             reason:`${evaluation.reason} Continue manually or Undo the responding side's move.`};
-          else if(evaluation.firstDeviator===game.turn)action={ok:false,manual:true,deviatorTurn:true,
-            reason:`Waiting for ${game.turn==="W"?"White":"Black"}'s manual move. The other side will use its programmed response.`};
+          else if(evaluation.firstDeviator===game.turn) {
+            const {proposeDeviatorWait}=await import("./deviator-wait.js");
+            if(!current())return null;
+            const wait=await proposeDeviatorWait(game,current);
+            if(!current())return null;
+            action={...wait,kind:"dummy",deviatorTurn:true,
+              execute:({isCurrent=current}={})=>game.move(wait.from,wait.to,{isCurrent})};
+          }
           else {
             const opponent=await (game.turn==="B"?this.blackFor(game):this.whiteFor(game));
             if(!current())return null;
@@ -112,8 +119,9 @@ export class ProgrammedPlay {
   evaluate({ignoreAction=false}={}) {
     const game=this.getGame(),playback=this.getPlayback();
     if(game?.outcome)return {kind:"outcome",title:game.outcome.reason==="king-capture"?`${game.outcome.winner==="W"?"White":"Black"} wins`:"Draw",reason:game.outcome.reason==="king-capture"?"The opponent's king was captured.":game.outcome.reason==="fifty-move"?"The 50-move rule reached 100 half-moves without a pawn move or capture.":"The game has ended."};
-    let first=null,bothDeviated=false,unverifiedReply=false;
+    let first=null,bothDeviated=false,unverifiedReply=false,marchMilestone=null;
     for(const [index,move] of (game?.history??[]).entries()) {
+      marchMilestone??=move.whiteResponse?.marchMilestone;
       const record=this.records.get(move),originalDeviation=playback?.deviation?.index===index;
       if(!first&&(record?.matches===false||originalDeviation))first={side:record?.side??move.piece?.at(-1),index};
       else if(first&&move.piece?.at(-1)!==first.side&&record?.matches!==true) {
@@ -121,6 +129,9 @@ export class ProgrammedPlay {
         else unverifiedReply=true;
       }
     }
+    marchMilestone??=!ignoreAction && this.current() && !this.action.ok && this.action.marchMilestone;
+    if(marchMilestone)return {kind:"march-complete",title:"White reached the first bishop lock",marchMilestone,
+      reason:`White captured an original Black lock pawn on (${marchMilestone.square.join(", ")}) at ply ${marchMilestone.ply}. The programmed march is complete. You can continue manually or Undo.`};
     if(!first)return {kind:"mainline",title:"Following the main line",reason:"Both sides follow the recorded main line."};
     const unsupported=!ignoreAction&&this.current()&&!this.action.ok&&!this.action.input&&!this.action.terminal&&!this.action.deviatorTurn;
     if(bothDeviated||unverifiedReply||unsupported)return {kind:"unknown",title:"Unknown — manual play",bothDeviated,unverifiedReply,firstDeviator:first.side,
@@ -129,7 +140,8 @@ export class ProgrammedPlay {
     if(!ignoreAction&&game.turn!==first.side&&(!this.current()||!this.action.ok))
       return {kind:"checking",title:"Checking the programmed response",firstDeviator:first.side,
         reason:"The position has changed; no strategy evaluation is claimed until the response is checked."};
-    return {kind:"strategy",title:first.side==="B"?"White winning":"Black can force a draw",firstDeviator:first.side,
+    const kingless=game.store?.manifest?.kings?.black?.length===0;
+    return {kind:"strategy",title:first.side==="B"?(kingless?"White pursuing the first bishop lock":"White winning"):"Black can force a draw",firstDeviator:first.side,
       reason:`${first.side==="B"?"Black":"White"} deviated at half-move ${first.index+1}; ${first.side==="B"?"White":"Black"} follows the supported response policy.`};
   }
 }

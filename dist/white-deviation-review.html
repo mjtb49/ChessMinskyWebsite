@@ -105,7 +105,7 @@
       <details><summary>Audit coverage</summary><p>This pass includes every loaded construction component, its complete piece arrangement, the redesigned transition entrances, and through-routes. Individual one-piece generator atoms are reviewed in their assembled components and pipes, not as artificial isolated puzzles. JZDEC and Black input support conditional named off-screen guards. The horizontal connector includes finite neighboring context; its cut outer boundary is not a containment proof. Full-machine neighboring threats, arbitrary pipe lengths and joins, and White's queen-release strategies remain separate obligations.</p><p>Approvals are attached to component geometry, local arrangement, guarding context and markings. Black-input queen occupancy and HALT's king/pawn changes are distinguished as well as bishops. Pawn markings are shared across a component's arrangements. Reviews are browser-local; export all component reviews to share with your coauthor. No new arrangement is approved automatically.</p></details>
     </aside>
     <main class="review-board">
-      <canvas id="review-board" aria-label="Interactive White deviations review chessboard"></canvas>
+      <canvas id="review-board" tabindex="0" aria-label="Interactive White deviations review chessboard" aria-describedby="review-coordinate"></canvas>
       <div class="review-toolbar panel" role="toolbar" aria-label="Review camera">
         <button data-focus="gate">Component</button><button data-focus="all">All</button>
         <button id="review-zoom-out" aria-label="Zoom out">−</button><button id="review-zoom-in" aria-label="Zoom in">+</button>
@@ -113,7 +113,7 @@
         <label class="review-interior-toggle" title="Interior area colors appear beneath capture annotations. Hide the capture overlay for a clearer area map."><input id="review-interiors" type="checkbox" /> Interior areas</label>
       </div>
       <div id="review-interior-legend" class="review-interior-legend panel" aria-label="Component interior areas" hidden></div>
-      <div id="review-coordinate" class="review-coordinate panel">Drag to pan · Scroll to zoom · Amber: important pawns · Cyan: next authored move</div>
+      <div id="review-coordinate" class="review-coordinate panel">Drag or WASD to pan · Scroll or Q/E to zoom in/out · F to fit · Amber: important pawns · Cyan: next authored move</div>
     </main>
     <script type="module" src="./component-review-ui.js"></script>
   </body>

@@ -73,11 +73,26 @@ function fixture({windowOverrides={},...overrides}={}) {
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,fn){this.listeners[name]=fn;},
     getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:500,left:0,top:0}),setPointerCapture(){}});
   const element=id=>{if(!elements.has(id))elements.set(id,make(id==="guardian-board"?"canvas":"div"));return elements.get(id);};
-  const document={getElementById:element,createElement:make,defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...windowOverrides}};
+  const document=Object.assign(new EventTarget(),{getElementById:element,createElement:make,
+    defaultView:{devicePixelRatio:1,addEventListener(){},removeEventListener(){},...windowOverrides}});
   const inventory=[{source:template.source,whitePieces:7,arrangements:[{id:"initial",label:"Initial template"},{id:"second",label:"Second arrangement"}]}];
   const ui=setupWhiteGuardianReview({document,loadImages:false,loadInventory:async()=>inventory,loadComponent:async()=>payload(),...overrides});
-  return {ui,$:suffix=>element(`guardian-${suffix}`),ctx};
+  return {ui,$:suffix=>element(`guardian-${suffix}`),ctx,document};
 }
+
+test("page camera keys pan, zoom and fit independently of guardian selection",async()=>{
+  const {ui,document}=fixture();await ui.ready;
+  const key=key=>document.dispatchEvent(Object.assign(new Event("keydown",{cancelable:true}),{key}));
+  const fitted=ui.camera,actor=ui.model.actor;
+  assert.equal(key("w"),false);assert.ok(ui.camera.y>fitted.y);
+  assert.equal(key("d"),false);assert.ok(ui.camera.x>fitted.x);
+  key("q");assert.ok(ui.camera.scale>fitted.scale);
+  key("e");assert.equal(ui.camera.scale,fitted.scale);
+  key("f");assert.deepEqual(ui.camera,fitted);
+  assert.equal(ui.model.actor,actor);
+  ui.destroy();
+  assert.equal(key("a"),true);assert.deepEqual(ui.camera,fitted);
+});
 
 test("inspector controls expose role, target priority, mode and keyboard access",async()=>{
   const {ui,$,ctx}=fixture();await ui.ready;
@@ -237,6 +252,24 @@ test("guardian pan and zoom share one frame without per-motion layout reads and 
   assert.match(f.$("coordinate").textContent,/\(.*\)/);
   f.ui.model.setMode("potential");f.ui.draw();flush();assert.ok(coverageReads>0,"A different coverage mode invalidates the cache");
   f.ui.draw();assert.equal(pending.size,1);f.ui.destroy();assert.equal(pending.size,0,"Destroy cancels an outstanding redraw");
+});
+
+test("held keyboard and wheel zoom retain the grabbed world point through the next drag, then keyboard zoom returns to center",async t=>{
+  const f=fixture();await f.ui.ready;t.after(()=>f.ui.destroy());
+  const board=f.$("board"),id=2;
+  board.getBoundingClientRect=()=>({left:41,top:20,width:800,height:500});
+  const mouse=(x,y)=>({clientX:x+41,clientY:y+20,button:0,pointerId:id});
+  const world=(x,y)=>{const c=f.ui.camera;return [c.x+(x-400)/c.scale,c.y-(y-250)/c.scale];};
+  const close=(a,b)=>a.every((n,i)=>Math.abs(n-b[i])<1e-8);
+  const key=key=>f.document.dispatchEvent(Object.assign(new Event("keydown",{cancelable:true}),{key}));
+  board.listeners.pointerdown(mouse(600,100));const anchor=world(600,100);
+  key("q");assert.ok(close(world(600,100),anchor));
+  board.listeners.pointermove(mouse(635,120));assert.ok(close(world(635,120),anchor));
+  board.listeners.wheel({...mouse(635,120),deltaY:-30,preventDefault(){}});key("e");
+  assert.ok(close(world(635,120),anchor));
+  board.listeners.pointermove(mouse(648,133));assert.ok(close(world(648,133),anchor));
+  board.listeners.pointerup(mouse(648,133));const c=f.ui.camera;key("q");
+  assert.equal(f.ui.camera.x,c.x);assert.equal(f.ui.camera.y,c.y);
 });
 
 test("guardian clicks use resized canvas dimensions even before its pending frame",async t=>{

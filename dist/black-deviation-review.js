@@ -1,4 +1,5 @@
 import {pieceSources} from "./cburnett-pieces.js";
+import {boardCameraShortcut,zoomBoardCamera} from "./board-camera-shortcuts.js";
 import {createDeviationPageClient} from "./black-deviation-pages.js";
 import {classifyDeviationSquare,deviationRegions} from "./black-deviation-regions.js";
 import {whiteGuardianExceptions} from "./white-guardian-exceptions.js";
@@ -373,6 +374,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   let savedEntries=[],pageMode=false,pageTicket=0,pageBusy=false,pageHasNext=false;
   const recordPageSize=100;let recordPageStart=0;
   let camera={x:0,y:0,scale:18},viewWidth=800,viewHeight=600,drag=null,tween=null,renderFrame=null,disposed=false,hover=null;
+  let viewLeft=0,viewTop=0;
   let drawnBoard=null,boardPieces=[];
   let exposureView=null,exposureBoard=null;
   const restrictions=createCaptureRestrictionInspector({document:doc,prefix:"deviation",onChange:draw,onLocate:at=>{
@@ -474,6 +476,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   function paint() {
     const rect=canvas.getBoundingClientRect?.()??{width:canvas.width,height:canvas.height};
     viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);
+    viewLeft=rect.left??0;viewTop=rect.top??0;
     const ratio=Math.min(window.devicePixelRatio??1,2);
     if(canvas.width!==Math.round(viewWidth*ratio) || canvas.height!==Math.round(viewHeight*ratio)) {
       canvas.width=Math.round(viewWidth*ratio);canvas.height=Math.round(viewHeight*ratio);
@@ -996,18 +999,38 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   $("deviation-regions").onchange=()=>{
     $("deviation-region-legend").hidden=!$("deviation-regions").checked || !selected?.template.regions;draw();
   };
-  const zoom=factor=>{camera.scale=Math.max(.4,Math.min(90,camera.scale*factor));draw();};
+  const zoom=(factor,pointer=drag)=>{
+    const scale=Math.max(.4,Math.min(90,camera.scale*factor));
+    if(scale===camera.scale)return;
+    const dx=pointer?pointer.x-viewLeft-viewWidth/2:0,dy=pointer?pointer.y-viewTop-viewHeight/2:0;
+    Object.assign(camera,zoomBoardCamera(camera,scale,dx,dy));
+    if(drag)drag.zoomed=true;
+    draw();
+  };
+  const cameraKeys=event=>boardCameraShortcut(event,{pan:(dx,dy)=>{
+    camera.x+=dx*80/camera.scale;camera.y+=dy*80/camera.scale;draw();
+  },zoom,fit:()=>{$("deviation-view").value="whole";focus();draw();}});
+  doc.addEventListener?.("keydown",cameraKeys);
   $("deviation-exposed").onchange=()=>{if($("deviation-exposed").checked)prepareExposure();$("deviation-exposed-note").hidden=!$("deviation-exposed").checked;draw();};
   $("deviation-zoom-in").onclick=()=>zoom(1.3);$("deviation-zoom-out").onclick=()=>zoom(1/1.3);
-  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001));},{passive:false});
+  canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-event.deltaY*.001),drag&&Number.isFinite(event.clientX)?{x:event.clientX,y:event.clientY}:drag);},{passive:false});
   canvas.addEventListener("pointerdown",event=>{
-    stop();drag={x:event.clientX,y:event.clientY,camera:{...camera},moved:false};canvas.setPointerCapture?.(event.pointerId);
+    if(drag)return;
+    const rect=canvas.getBoundingClientRect();viewLeft=rect.left??0;viewTop=rect.top??0;
+    viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);
+    stop();drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false};canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove",event=>{
-    if(drag) {if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4)drag.moved=true;camera.x=drag.camera.x-(event.clientX-drag.x)/camera.scale;camera.y=drag.camera.y+(event.clientY-drag.y)/camera.scale;}
+    if(drag && drag.id===event.pointerId) {
+      if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4)drag.moved=true;
+      camera.x-=(event.clientX-drag.x)/camera.scale;camera.y+=(event.clientY-drag.y)/camera.scale;
+      drag.x=event.clientX;drag.y=event.clientY;
+    }
     hover={x:event.clientX,y:event.clientY};draw();
   });
-  canvas.addEventListener("pointerup",event=>{const completed=drag;drag=null;if(completed&&!completed.moved){const rect=canvas.getBoundingClientRect();viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);restrictions.inspect(coordinate(event.clientX-(rect.left??0),event.clientY-(rect.top??0)));}});canvas.addEventListener("pointercancel",()=>{drag=null;});
+  canvas.addEventListener("pointerup",event=>{if(!drag||drag.id!==event.pointerId)return;const completed=drag;drag=null;if(!completed.moved&&!completed.zoomed){const rect=canvas.getBoundingClientRect();viewWidth=Math.max(1,rect.width||800);viewHeight=Math.max(1,rect.height||600);restrictions.inspect(coordinate(event.clientX-(rect.left??0),event.clientY-(rect.top??0)));}});
+  const cancelPointer=event=>{if(drag?.id===event.pointerId)drag=null;};
+  canvas.addEventListener("pointercancel",cancelPointer);canvas.addEventListener("lostpointercapture",cancelPointer);
   canvas.addEventListener("keydown",event=>{
     if(event.key==="ArrowRight"){event.preventDefault();next();}
     else if(event.key==="ArrowLeft"){event.preventDefault();previous();}
@@ -1020,7 +1043,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   draw();
   return {ready:load(),next,previous,select,stop,reload:load,
     get current(){return selected;},get step(){return step;},get replay(){return replay;},
-    destroy(){disposed=true;restrictions.destroy();loadId++;reportRequest?.abort();followupRequest?.abort();cancelPage();stop();clearAnimation();if(renderFrame!==null)window.cancelAnimationFrame?.(renderFrame);renderFrame=null;window.removeEventListener?.("resize",resize);}};
+    destroy(){disposed=true;doc.removeEventListener?.("keydown",cameraKeys);restrictions.destroy();loadId++;reportRequest?.abort();followupRequest?.abort();cancelPage();stop();clearAnimation();if(renderFrame!==null)window.cancelAnimationFrame?.(renderFrame);renderFrame=null;window.removeEventListener?.("resize",resize);}};
 }
 
 if(typeof document!=="undefined" && document.getElementById("deviation-board"))setupBlackDeviationReview();

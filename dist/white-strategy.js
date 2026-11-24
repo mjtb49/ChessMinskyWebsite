@@ -8,6 +8,8 @@ import {legacyComponentReferences} from "./builder/component-sources.js";
 import {SparseGame} from "./game.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
+import {victoryMarchState} from "./victory-march-state.js";
+import {firstMarchLockCapture,marchLockCapture,lockCaptureReason} from "./victory-march-destination.js";
 export const WHITE_CAPTURE_POLICY_VERSION = 15;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
 const exposedMap=cachedExposedSquares;
@@ -271,19 +273,6 @@ export async function committedJzPlacement(game) {
       cached={store:game.store,part:part??null};jzPawnCapturePlacements.set(move,cached);
     }
     if(cached.part)return cached.part;
-  }
-  return null;
-}
-
-function firstReleasedQueenMove(game) {
-  let queen=game.store.manifest.markers?.whiteQueenStart;
-  const tracked=Boolean(queen);
-  for(const move of game.history) {
-    // No recorded construction line moves a non-state queen. Keep the endpoint
-    // even if the user detaches playback or makes that final move manually.
-    if(move.whiteResponse?.endpoint || (tracked&&move.piece==="queensW"&&!same(move.from,queen)))return move;
-    if(same(move.from,queen))queen=move.piece==="queensW"?move.to:null;
-    else if(same(move.to,queen)&&move.captured)queen=null;
   }
   return null;
 }
@@ -569,7 +558,7 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
   }
   if(haltContinuation)return haltContinuation;
   if(restrictedTarget)return stop(staticCaptureRestrictionReason(restrictedTarget));
-  return stop("No surviving prescribed White guardian can capture; further winning continuations are unsupported.");
+  return stop("No surviving prescribed White guardian has an available capture.");
 }
 
 export class WhiteStrategy {
@@ -623,16 +612,21 @@ export class WhiteStrategy {
       this.worldRules=new WhiteWorldInvariants(this.store,{policyFor:template=>this.policyFor(template)});}
     return this.worldRules;
   }
-  async exposedQueenCapture(game,isCurrent) {
-    const last=game.history.at(-1),invariants=await this.worldInvariants();
-    const targets=(this.store.manifest.markers?.registerQueens??[]).map(origin=>originalActorAt(origin,"queensB",game.history)).filter(Boolean)
-      .sort((a,b)=>Number(same(b,last?.to))-Number(same(a,last?.to))||a[1]-b[1]||a[0]-b[0]);
+  async exposedQueenCapture(game,targets,isCurrent,accept,activatesBlock,marchRegisters) {
+    const invariants=await this.worldInvariants();
     for(const target of targets) {
       if(!isCurrent())return stop("Position changed.");
       if(await game.pieceAt(...target)!=="queensB"||await invariants.staticCaptureRestriction(target))continue;
       const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent});
       if(contexts.some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
-      if(contexts.some(item=>item.incomplete))return {...stop("The exposed-defender safety fixture exceeds its finite piece budget."),exposedQueenPriority:true};
+      if(contexts.some(item=>item.incomplete)){
+        if(marchRegisters)continue;
+        return {...stop("The exposed-defender safety fixture exceeds its finite piece budget."),exposedQueenPriority:true};
+      }
+      if(!contexts.some(item=>item.originallyExposed)){
+        marchRegisters?.add(key(target));
+        continue;
+      }
       for(const {part,local,defense,originallyExposed,board:localBoard,context:localSafety}of contexts){
       if(!originallyExposed)continue;
       const [x,y]=target,shifted=at=>at?.map((n,i)=>n-part[i+2]);
@@ -646,8 +640,11 @@ export class WhiteStrategy {
       for(const [dx,dy] of steps)nearby.add(key([x+dx,y+dy]));
       const fallback=[];
       for(const at of nearby){const from=at.split(",").map(Number),piece=await game.pieceAt(...from);
-        if(white(piece))fallback.push({from,piece,origin:originalOriginAt(from,piece,game.history)});}
-      fallback.sort((a,b)=>Math.abs(a.from[0]-x)+Math.abs(a.from[1]-y)-Math.abs(b.from[0]-x)-Math.abs(b.from[1]-y)
+        if(white(piece))fallback.push({from,piece,origin:originalOriginAt(from,piece,game.history),
+          newBlock:Boolean(activatesBlock && piece==="queensW" && await activatesBlock(from))});}
+      // Preserve the designated sequence ahead of any physical fallback.
+      fallback.sort((a,b)=>Number(a.newBlock)-Number(b.newBlock)
+        ||Math.abs(a.from[0]-x)+Math.abs(a.from[1]-y)-Math.abs(b.from[0]-x)-Math.abs(b.from[1]-y)
         ||a.from[1]-b.from[1]||a.from[0]-b.from[0]);candidates.push(...fallback);
       let unsafe=null;
       for(const actor of candidates)if(actor.from&&await game.pieceAt(...actor.from)===actor.piece
@@ -660,7 +657,7 @@ export class WhiteStrategy {
         if(!finiteSafety.ok){unsafe??={ok:false,status:"unsafe-exposed-defender",guardianCaptureRejected:true,
           reason:"This exposed-square capture would free a protected original Black piece, directly or after a local reply.",analysis:finiteSafety};continue;}
         const checked=await invariants.exposedCaptureSafety(game,candidate,{isCurrent});
-        if(checked.ok)return candidate;
+        if(checked.ok){if(!accept||await accept(candidate))return candidate;continue;}
         if(checked.cancelled)return checked;
         unsafe??=checked;
       }
@@ -674,22 +671,31 @@ export class WhiteStrategy {
   async propose(game,{isCurrent=()=>true,playback=null}={}) {
     const version=game.positionVersion;
     const current=()=>isCurrent()&&game.positionVersion===version&&game.store===this.store;
+    if(game.turn!=="W"||game.outcome)return stop("White must be to move in an unfinished game.");
     const terminal=await this.proposeKingCapture(game,{isCurrent:current});if(terminal)return terminal;
     let invariants;try{invariants=await this.worldInvariants();}catch(error){return stop(error.message);}
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return existing;
-    const capture=await this.proposeCapture(game,{isCurrent:current});
+    const march=await victoryMarchState(game,current);
+    const previousLock=firstMarchLockCapture(game,march);
+    if(previousLock)return {ok:false,marchMilestone:previousLock,reason:lockCaptureReason(previousLock)};
+    const strategy=march?.part?await import("./victory-march.js"):null;
+    const options={invariants,isCurrent:current};
+    const accept=strategy?(move=>strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true})):null;
+    const activatesBlock=strategy?(from=>strategy.activatesMarchBlock(game,from,march)):null;
+    const capture=await this.proposeCapture(game,{isCurrent:current,accept,activatesBlock,marching:Boolean(strategy)});
     if(!current())return stop("Position changed.");
-    if(firstReleasedQueenMove(game)&&!capture.exposedQueenPriority)
-      return {ok:false,endpoint:true,reason:"The first non-state White queen has moved. This continuation ends here; further play is deferred."};
     if(capture.exposedQueenPriority&&!capture.ok)return capture;
     if(capture.invariantFailure&&!capture.analysis?.rejectedCandidate)return capture;
     let result=capture;
-    const activeRelease=game.history.some(move=>move.whiteResponse?.release);
+    const activeRelease=!march&&game.history.some(move=>move.whiteResponse?.release);
     const checkEndpoint=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
     const routeStart=this.store.manifest.markers?.whiteQueenStart;
     const optionalCapture=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.captured!=="kingsB";
-    const committed=optionalCapture?await committedJzPlacement(game):undefined;
-    if((!capture.ok||checkEndpoint||committed) && routeStart && game.turn==="W"&&!game.outcome&&game.history.at(-1)?.piece?.endsWith("B")) {
+    const committed=!march&&optionalCapture?await committedJzPlacement(game):undefined;
+    if(march&&!capture.ok) {
+      result=strategy?await strategy.proposeVictoryMarch(game,march,options)
+        :stop("The moved White queen has no original component in this position.");
+    } else if(!march&&(!capture.ok||checkEndpoint||committed) && routeStart && game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store,invariants);
       result=await this.continuation.propose(game,{isCurrent:current,playback,committed,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
@@ -702,8 +708,9 @@ export class WhiteStrategy {
     const checked=await invariants.inspect(game,{move:result,isCurrent:current});if(!checked.ok)return checked;
     const stateStart=this.store.manifest.markers?.whiteQueenStart;
     const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
-    const endpoint=result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
-    const proposal={...result,version,endpoint};
+    const endpoint=!march&&result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
+    const milestone=(march?.part || endpoint) && marchLockCapture(game,result);
+    const proposal={...result,version,endpoint,...(milestone?{marchMilestone:milestone}:{})};
     for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
     Object.freeze(proposal);this.proposals.add(proposal);return proposal;
   }
@@ -714,7 +721,7 @@ export class WhiteStrategy {
     for(const name of ["from","to","actorOrigin"])if(proposal[name])Object.freeze(proposal[name]);
     Object.freeze(proposal);this.proposals.add(proposal);return proposal;
   }
-  async proposeCapture(game,{isCurrent=()=>true}={}) {
+  async proposeCapture(game,{isCurrent=()=>true,accept=null,activatesBlock=null,marching=false}={}) {
     const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version && game.store===this.store;
     const stamped=result=>{
       const proposal={...result,version};
@@ -731,7 +738,10 @@ export class WhiteStrategy {
     const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return stamped(existing);
     const last=game.history.at(-1);
     if(!last || !black(last.piece))return stamped(stop("A recorded Black move is required."));
-    const exposed=await this.exposedQueenCapture(game,current);
+    const registers=(this.store.manifest.markers?.registerQueens??[]).map(origin=>originalActorAt(origin,"queensB",game.history)).filter(Boolean)
+      .sort((a,b)=>Number(same(b,last.to))-Number(same(a,last.to))||a[1]-b[1]||a[0]-b[0]);
+    const marchRegisters=marching?new Set():null;
+    const exposed=await this.exposedQueenCapture(game,registers,current,accept,activatesBlock,marchRegisters);
     if(exposed)return stamped(exposed);
     const kingTargets=[];
     for(const start of game.store.manifest.kings?.black??[]) {
@@ -780,17 +790,30 @@ export class WhiteStrategy {
     if(!current())return stamped(stop("Position changed."));
     const targets=[...mandatoryTargets,...haltThreats.filter(at=>!mandatoryKeys.has(key(at)))];
     if(allowedTargets.has(last.piece) && await game.pieceAt(...last.to)===last.piece && !targets.some(p=>same(p,last.to)))targets.push(last.to);
+    // An earlier register move can remain capturable while Black plays elsewhere.
+    // Keep required captures first, then try every surviving register before marching.
+    if(marching)for(const at of registers)if(marchRegisters.has(key(at))&&!targets.some(to=>same(to,at)))targets.push(at);
     const excluded=[stateStart,game.store.manifest.markers?.clockPawnStart].filter(Boolean);
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(!current())return stamped(stop("Position changed."));
+      const register=marchRegisters?.has(key(to));
+      // The exposed phase already exhausted all capturers there in defender
+      // order. Never retry a restricted or exposed register as an ordinary target.
+      if(marching&&!register&&registers.some(at=>same(at,to)))continue;
       const {restriction,unrestricted}=await invariants.captureTarget(to);
       if(restriction){rejectedCapture??=stop(staticCaptureRestrictionReason(restriction));continue;}
-      if(!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
-      if(!mandatoryKeys.has(key(to))) {
+      if(!register&&!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
+      if(!mandatoryKeys.has(key(to))&&!register) {
         if(!current())return stamped(stop("Position changed."));
-        if(haltContinuation&&!haltThreatKeys.has(key(to)))return stamped(haltContinuation);
-        if(deferredObligation)return stamped(deferredObligation);
+        if(haltContinuation&&!haltThreatKeys.has(key(to))&&(!accept||await accept(haltContinuation))){
+          if(marchRegisters?.size)continue;
+          return stamped(haltContinuation);
+        }
+        if(deferredObligation){
+          if(marchRegisters?.size)continue;
+          return stamped(deferredObligation);
+        }
       }
       const nearby=new Set();
       for(const ray of await game.slidingRayLimits(to,"queensB"))if(ray.capture && Number.isFinite(ray.distance))
@@ -831,7 +854,11 @@ export class WhiteStrategy {
           candidates.push({from,origin,actorIndex,actor,policy,part});
         }
       }
-      candidates.sort((a,b)=>priorities.indexOf(a.actor.piece)-priorities.indexOf(b.actor.piece)||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
+      if(activatesBlock)for(const candidate of candidates) {
+        candidate.newBlock=candidate.actor.piece==="queensW" && await activatesBlock(candidate.from);
+      }
+      candidates.sort((a,b)=>priorities.indexOf(a.actor.piece)-priorities.indexOf(b.actor.piece)
+        ||Number(Boolean(a.newBlock))-Number(Boolean(b.newBlock))||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
       const captured=await game.pieceAt(...to);
       for(const {from,origin,actorIndex,actor,policy,part} of candidates) {
         if(!allowedTargets.has(captured) || !await game.validatePattern(actor.piece,from,to,captured))continue;
@@ -839,21 +866,33 @@ export class WhiteStrategy {
         const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
           geometryFingerprint:policy.geometryFingerprint,component:[...part],
           reason:"Capture Black's moved piece with its prescribed local White guardian."};
-        if(!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&(await worldHaltApproachQueens(game,haltContinuation,candidate)).length)continue;
+        if(register){
+          candidate.role="march-register-capture";
+          candidate.reason="Capture the available Black register queen before continuing the victory march.";
+        }
+        if(!register&&!mandatoryKeys.has(key(to))&&haltThreatKeys.has(key(to))&&(await worldHaltApproachQueens(game,haltContinuation,candidate)).length)continue;
         const exception=await invariants.captureException(candidate);if(exception)candidate.authoredCaptureException=exception.id;
         const checked=await invariants.inspect(game,{move:candidate,isCurrent:current});
         if(!checked.ok){if(checked.cancelled)return stamped(checked);
           if(checked.analysis?.violations?.every(violation=>["unsafe-exposed-queen-capture","unsafe-register-queen-capture-reply"].includes(violation.kind)))continue;
           rejectedCapture??=checked;continue;}
-        return stamped(candidate);
+        if(!accept||await accept(candidate))return stamped(candidate);
+      }
+      // The state queen has no ordinary wall-guardian identity. She may still
+      // take an available register during the march under the same safeguards.
+      if(register&&stateQueen&&nearby.has(key(stateQueen))&&await game.pieceAt(...stateQueen)==="queensW"
+        &&await game.validatePattern("queensW",stateQueen,to,"queensB")){
+        const candidate={ok:true,from:[...stateQueen],to:[...to],piece:"queensW",captured:"queensB",actorOrigin:[...stateStart],
+          role:"march-register-capture",reason:"Take the Black register queen with the state queen before continuing the victory march."};
+        if((await invariants.inspect(game,{move:candidate,isCurrent:current})).ok&&(!accept||await accept(candidate)))return stamped(candidate);
       }
     }
     if(!current())return stamped(stop("Position changed."));
-    if(haltContinuation)return stamped(haltContinuation);
+    if(haltContinuation&&(!accept||await accept(haltContinuation)))return stamped(haltContinuation);
     if(deferredObligation)return stamped(deferredObligation);
     if(rejectedCapture)return stamped(rejectedCapture);
     return stamped(stop(missingPolicy?"This component geometry has no precomputed White capture policy."
-      :"No surviving prescribed White guardian can capture; further winning continuations are unsupported."));
+      :"No surviving prescribed White guardian has an available capture."));
   }
   async play(game,proposal,{isCurrent=()=>true}={}) {
     if(!proposal?.ok || !this.proposals.has(proposal) || !isCurrent() || game.store!==this.store
@@ -870,9 +909,14 @@ export class WhiteStrategy {
     const result=await game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
     if(result.ok) {
       game.history.at(-1).whiteResponse={role:proposal.role??"guardian-capture",endpoint:proposal.endpoint===true,
+        ...(proposal.marchMilestone?{marchMilestone:structuredClone(proposal.marchMilestone)}:{}),
+        ...(proposal.marchStage?{marchStage:proposal.marchStage,marchTravel:proposal.marchTravel===true}:{}),
         ...(proposal.release?{release:structuredClone(proposal.release)}:{}),
         ...(proposal.component?{component:[...proposal.component]}:{})};
-      if(proposal.endpoint)result.message="White moved the first non-state queen. Continuation endpoint reached; further play is deferred.";
+      if(proposal.marchMilestone) {
+        result.marchMilestone=structuredClone(proposal.marchMilestone);
+        result.message=lockCaptureReason(proposal.marchMilestone);
+      } else if(proposal.endpoint)result.message="White moved the first non-state queen. The victory march starts after Black's reply.";
       else if(proposal.role)result.message=proposal.reason;
     }
     return result;

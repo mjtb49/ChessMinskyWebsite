@@ -16,7 +16,9 @@ export function deviationText(playback) {
   const response=player==="Black"?playback.game?.history.slice(index+1).findLast(move=>move.whiteResponse)?.whiteResponse:null;
   if(response) {
     const start=`Black deviated from the main line at half-move ${index+1}.`;
-    if(response.endpoint)return `${start} White has moved the first non-state queen. The requested continuation ends here; Undo to explore another reply.`;
+    if(response.marchMilestone)return `${start} White captured a pawn belonging to the first transition bishop lock. The programmed march is complete.`;
+    if(response.endpoint)return `${start} White moved the first non-state queen. The victory march starts after Black's reply.`;
+    if(response.marchStage)return `${start} White is continuing the victory march. ${response.marchStage}`;
     if(response.release?.pendingContinuation)return `${start} White is capturing the unguarded gate bishop first. The subsequent queen-release route is unresolved and will be rechecked after Black's reply.`;
     const progress=response.release?` White's local release candidate has played ${response.release.cursor} of ${response.release.sequence.length} planned White moves; Black's next reply is checked on the actual board.`
       :response.role==="main-line-continuation"?" White continued with a legal recorded move.":" White played a local response.";

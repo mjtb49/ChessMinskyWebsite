@@ -28,6 +28,8 @@ to mark fixed capture destinations.
 In live play the release responder can play the first move of an original
 White queen other than the tracked state queen. The queen-release audit also
 recognizes the preceding ply if it gives a blockaded queen a legal destination.
+From the next White turn after an actual non-state queen move, the assembled
+responder checks the priorities below before choosing a [victory march move](victory-march.md).
 
 The capture dispatcher uses this order. It skips an unavailable capture and
 tries the next eligible guardian or target.
@@ -47,6 +49,14 @@ register-queen audit continues the uncaptured queen's subsequent attacks.
 | 2 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
 | 3 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
 | 4 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops and pawns. A moved Black knight has no generic target rule here; a king is handled by the terminal rule above. |
+
+During the assembled victory march, White also checks every surviving register
+queen before playing a quiet HALT approach or advancing a wall or escort.
+An eligible original guardian or the tracked state queen can take a register
+that stayed on its square while Black played elsewhere. A second register
+guarding that square does not prevent the capture. The actual move must still
+preserve the blockade and the travelling queens' protection and obey the
+original capture restrictions. [Victory march](victory-march.md#safety-and-move-limits)
 
 Target priority is separate from guardian priority: an available king capture
 beats every nonterminal response. Authored captures on `(13,24)`

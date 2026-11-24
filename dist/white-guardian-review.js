@@ -1,4 +1,5 @@
 import {pieceSources} from "./cburnett-pieces.js";
+import {boardCameraShortcut,zoomBoardCamera} from "./board-camera-shortcuts.js";
 import {WhiteGuardianModel,guardianPieceName,guardianRoleName,guardianRuleName} from "./white-guardian-model.js";
 import {deviationRegions} from "./black-deviation-regions.js";
 import {reviewOptionLabel} from "./review-labels.js";
@@ -141,10 +142,13 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
   }
   function focus(at) {if(!at)return;camera.x=at[0]+.5;camera.y=at[1]+.5;camera.scale=Math.max(18,Math.min(42,camera.scale));draw();}
   function zoom(factor,px,py) {
-    const {width,height}=size();px??=width/2;py??=height/2;
-    const at=[camera.x+(px-width/2)/camera.scale,camera.y-(py-height/2)/camera.scale];
-    camera.scale=Math.max(.05,Math.min(100,camera.scale*factor));
-    camera.x=at[0]-(px-width/2)/camera.scale;camera.y=at[1]+(py-height/2)/camera.scale;draw();
+    const {width,height}=size(),rect=viewport();
+    const scale=Math.max(.05,Math.min(100,camera.scale*factor));
+    if(scale===camera.scale)return;
+    px??=drag?drag.x-rect.left:width/2;py??=drag?drag.y-rect.top:height/2;
+    Object.assign(camera,zoomBoardCamera(camera,scale,px-width/2,py-height/2));
+    if(drag)drag.zoomed=true;
+    draw();
   }
   function targetDetails() {
     if(model?.target)restrictions.inspect(model.target);
@@ -283,19 +287,23 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     draw();
   });
   canvas.addEventListener("pointerup",event=>{
-    if(!drag||drag.id!==event.pointerId)return;const moved=drag.moved;drag=null;
+    if(!drag||drag.id!==event.pointerId)return;const moved=drag.moved||drag.zoomed;drag=null;
     const point=relative(event,true);
     if(!moved&&model){const at=cell(...point);model.inspect(at);render();message(model.pick==="piece"&&model.actorAt.has(key(at))?`Selected ${pieceLabel(model.actor)}.`:`Inspecting target ${coordinate(at)}.`);}
     draw();
   });
-  canvas.addEventListener("pointercancel",()=>{drag=null;});canvas.addEventListener("pointerleave",()=>{if(!drag){hover=null;draw();}});
+  const cancelPointer=event=>{if(drag?.id===event.pointerId)drag=null;};
+  canvas.addEventListener("pointercancel",cancelPointer);canvas.addEventListener("lostpointercapture",cancelPointer);
+  canvas.addEventListener("pointerleave",()=>{if(!drag){hover=null;draw();}});
   canvas.addEventListener("wheel",event=>{event.preventDefault();zoom(Math.exp(-Math.max(-100,Math.min(100,event.deltaY))*.003),...relative(event));},{passive:false});
+  const pan=(dx,dy)=>{camera.x+=dx*80/camera.scale;camera.y+=dy*80/camera.scale;draw();};
+  const cameraKeys=event=>boardCameraShortcut(event,{pan,zoom,fit});
+  doc.addEventListener?.("keydown",cameraKeys);
   canvas.addEventListener("keydown",event=>{
-    const pan={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[event.key];
-    if(pan){event.preventDefault();camera.x+=pan[0]*80/camera.scale;camera.y+=pan[1]*80/camera.scale;draw();}
+    const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[event.key];
+    if(direction){event.preventDefault();pan(...direction);}
     else if(["+","="].includes(event.key)){event.preventDefault();zoom(1.35);}
     else if(event.key==="-"){event.preventDefault();zoom(1/1.35);}
-    else if(event.key.toLowerCase()==="f"){event.preventDefault();fit();}
     else if(["n","p"].includes(event.key.toLowerCase())){event.preventDefault();cycle(event.key.toLowerCase()==="n"?1:-1);}
   });
   const viewportChanged=()=>{viewportRect=null;draw();};
@@ -311,7 +319,7 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     }catch(error){if(!destroyed)message(error.message);}
   })();
   return {ready,get model(){return model;},get camera(){return {...camera};},chooseComponent,draw,
-    destroy(){destroyed=true;restrictions.destroy();generation++;if(frame!==null)win.cancelAnimationFrame?.(frame);frame=null;client?.destroy();win.removeEventListener?.("resize",viewportChanged);win.removeEventListener?.("scroll",viewportChanged,true);}};
+    destroy(){destroyed=true;doc.removeEventListener?.("keydown",cameraKeys);restrictions.destroy();generation++;if(frame!==null)win.cancelAnimationFrame?.(frame);frame=null;client?.destroy();win.removeEventListener?.("resize",viewportChanged);win.removeEventListener?.("scroll",viewportChanged,true);}};
 }
 
 if(typeof document!=="undefined"&&document.getElementById("guardian-board"))setupWhiteGuardianReview();

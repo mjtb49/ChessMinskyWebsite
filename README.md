@@ -9,8 +9,8 @@ Run `npm run web` from the project root to serve the existing `dist/` website at
 no package installation is needed. This command serves the website without
 rebuilding its data. Press **Ctrl+C** to stop the server.
 
-Opening the default machine through its first move downloads **0.123 MB with
-gzip**, or **0.489 MB** from an uncompressed host. The review tools load on
+Opening the default machine through its first move downloads **0.124 MB with
+gzip**, or **0.492 MB** from an uncompressed host. The review tools load on
 demand. [Download measurements](docs/lazy-generation.md#main-viewer-download)
 
 | Web GUI | Purpose |
@@ -20,6 +20,7 @@ demand. [Download measurements](docs/lazy-generation.md#main-viewer-download)
 | [Black deviation review](http://127.0.0.1:4173/black-deviation-review.html) | Inspect capture and queen-release results, replay retained witnesses, inspect White capture restrictions, and read the archived pipe-crossing evidence. |
 | [Black deviation sandbox](http://127.0.0.1:4173/black-deviation-sandbox.html) | Experiment with Black moves or passes and White's local responses, with exterior queen placement, Undo/Redo, region overlays and White capture restrictions. |
 | [White guardian inspector](http://127.0.0.1:4173/white-guardian-review.html) | Inspect White roles, direct and reserve support, capture priority, restrictions, and the guardians of any piece. |
+| [Victory march replays](http://127.0.0.1:4173/victory-march-review.html) | Inspect the first king capture on either branch of a two-HALT machine, or jump to Black’s blocks and interceptions in games with up to 20 states. |
 
 Start with the [project overview](docs/overview.md) for architecture, commands and
 the test matrix. The current policy references are [White deviations and Black

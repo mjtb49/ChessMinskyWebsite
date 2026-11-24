@@ -10,6 +10,64 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+The [assembled victory march probes](victory-march.md) play to physical king
+capture on a HALT machine or the first original lock-pawn capture on a kingless
+machine. The reviewer checks each played move, its clock and the reported endpoint.
+The critical-crossing and state-top games go directly to a horizontal wall.
+The JZDEC and BLACK input replays record which cap, divider and bottom bands
+released their own queens. Tests starting at the critical threats inside JZ
+and BLACK input also exercise departures when one of those blocks is itself
+the first activation. The two-register exchange game follows the loss of the
+first pair and the launch of its replacements. On the larger boards the
+tests replay Black’s interposition, check the blocked ray, and ask the live
+responder for both its move after a legal Black wait and its reply after the
+actual block. Captures identify the travelling queen by her original square.
+The [geometry inventory](victory-march.md) checks all crossing sectors of
+the six selected larger machines separately from those physical games.
+
+The [first-departure matrix](march-component-escapes.md) exercises saved
+release positions independently of the inter-component journey and HALT.
+Separate tests start on the receiving side of a visiting pair's breach,
+both at systematically chosen files and at positions reconstructed from
+complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
+
+On November 24, 2026, the full implementation suite passed all 2,042 tests.
+Machine-viewer tests covered manual matching and Undo at both king capture
+and the kingless lock milestone. Generator verification and the repository
+size check passed. Chrome 157 replayed the four JZDEC and BLACK input
+bypasses from the first activation to the middle wall and then to king
+capture. On all six boards it exercised held-mouse keyboard zoom, wheel
+zoom, dragging again and releasing the button. The same board square stayed
+under the pointer and the replay stayed on its selected ply.
+
+In Chrome 157 all seven larger games opened at their individual replay links
+and reached the recorded king capture. In the five games with planned
+interpositions, **Next Black challenge** selected the blocking ply and
+displayed both the intended White move and the reply White actually played.
+
+In the main viewer, Chrome 157 also exercised a White clock-pawn deviation,
+Black's programmed lock closure and White's subsequent dummy king move.
+Automatic play then alternated physical waits and responses until paused.
+In a separate live critical-crossing game, the controller supplied all of
+Black's moves after the deviation and White captured the king on ply 251.
+The controller chose 105 king waits. At the one register-queen wait, six
+neighboring squares contained Black pawns and White's queen attacked both
+empty squares. Separate positions with a safe king step and a quiet
+non-king alternative tested the priority for both colors.
+[Dummy-move tests](../test/deviator-wait.js)
+
+The live march tests also play the full exchange between two mutually
+defending registers and a guarded White pair. Separate tests put a register
+on a fixed restriction or give White an exposed capture that would leave
+her traveller unguarded. In each case White takes the other available
+register. [March capture tests](../test/victory-march-safety.js)
+
+Four two-HALT branch tests check that the game stays live after a lock pawn
+is captured and ends on the first king capture, with the other king still
+present. Chrome 157 replayed both clocked branches through ply 165 and showed
+the final queen capture on (25,19) and (113,19), respectively.
+[Multiple HALT tests](../test/victory-march-multiple-halts.js)
+
 ## Queen-release scope and checks
 
 Each authored phase has one root in the release inventory. The first Black

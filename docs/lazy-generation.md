@@ -5,14 +5,14 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine takes **122,755 bytes (0.123 MB)
-with HTTP gzip**, or **488,569 bytes (0.489 MB)** on an uncompressed static
+A cold visit to the default Small INC machine takes **124,107 bytes (0.124 MB)
+with HTTP gzip**, or **492,466 bytes (0.492 MB)** on an uncompressed static
 host. This includes drawing the board and preparing the yellow first-move
-preview. These are response-body bytes across the 31 requests. HTTP headers
+preview. These are response-body bytes across the 32 requests. HTTP headers
 and connection overhead depend on the host. Clicking **Move** played the
 move and displayed Black’s reply with zero additional requests.
 
-On November 20, 2026, Chrome 157.0.8103.79 made 31 requests at 1280 × 800
+On November 24, 2026, Chrome 157.0.8103.79 made 32 requests at 1280 × 800
 with the cache disabled. The run also opened the strategy overlay and loaded
 a second preset without reporting a browser error.
 The White response rules and route catalogue load on demand when play reaches
@@ -23,7 +23,7 @@ default machine's first move.
 | Cold load at 1280 × 800 | HTTP requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
 | Before optimization (`d5f691a`) | 57 | 1,951,273 | 365,424 |
-| Current viewer | 31 | 488,569 | 122,755 |
+| Current viewer | 32 | 492,466 | 124,107 |
 
 The main viewer loads a 75,251-byte run-length encoding of all 56 component
 templates. It expands these to the original 66,260 piece records, preserving

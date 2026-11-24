@@ -3,6 +3,7 @@ import { pieceSources } from "./cburnett-pieces.js";
 import { colorOf } from "./game.js";
 import { motionPoint } from "./move-visuals.js";
 import { keyboardPlaybackAction } from "./playback-controls.js";
+import { boardCameraShortcut, zoomBoardCamera } from "./board-camera-shortcuts.js";
 import { CaptureReview, blackThreats, geometryFingerprint, captureObligations, classifyQueenCaptures, classifyQueenCapturesCooperatively, captureSquareStatus, trackWhitePawns, trackBlackPawns, ignoredPawnSquares, parseReviewBundle } from "./capture-review.js";
 import { RefutationAuthor, pack } from "./refutation-author.js";
 import { componentLineBindings } from "./component-lines.js";
@@ -635,10 +636,13 @@ $("review-import").onchange = async event => {
   finally { busy = false; event.target.value = ""; await refresh(message); }
 };
 for (const button of document.querySelectorAll("[data-focus]")) button.onclick = () => focus(button.dataset.focus);
-function zoom(factor, x = width / 2, y = height / 2) {
-  const world = [camera.x + (x - width / 2) / camera.scale, camera.y - (y - height / 2) / camera.scale];
-  camera.scale = Math.max(2, Math.min(90, camera.scale * factor));
-  camera.x = world[0] - (x - width / 2) / camera.scale; camera.y = world[1] + (y - height / 2) / camera.scale; schedule();
+function zoom(factor,pointer=drag??paint) {
+  const scale=Math.max(2,Math.min(90,camera.scale*factor));
+  if(scale===camera.scale)return;
+  const rect=pointer?canvas.getBoundingClientRect():null;
+  Object.assign(camera,zoomBoardCamera(camera,scale,pointer?pointer.x-rect.left-width/2:0,pointer?pointer.y-rect.top-height/2:0));
+  if(drag)drag.zoomed=true;
+  schedule();
 }
 $("review-zoom-in").onclick = () => zoom(1.35); $("review-zoom-out").onclick = () => zoom(1 / 1.35);
 $("review-coordinates").onclick = () => {
@@ -646,39 +650,45 @@ $("review-coordinates").onclick = () => {
   $("review-coordinates").setAttribute("aria-pressed",String(showCoordinates));
   schedule();
 };
-canvas.onwheel = event => { event.preventDefault(); const rect = canvas.getBoundingClientRect(); zoom(Math.exp(-event.deltaY * .0015), event.clientX - rect.left, event.clientY - rect.top); };
+canvas.onwheel = event => { event.preventDefault(); zoom(Math.exp(-event.deltaY * .0015), {x:event.clientX,y:event.clientY}); };
 canvas.onpointerdown = event => {
-  if (event.button !== 0 || busy) return;
+  if (event.button !== 0 || busy || drag || paint) return;
   canvas.setPointerCapture(event.pointerId);
   if (session && captureReview && ["unsafe","safe","default"].includes($("capture-tool").value) && !event.shiftKey) {
     const rect = canvas.getBoundingClientRect(), from = square(event.clientX - rect.left, event.clientY - rect.top);
-    paint = { from, to: from, status: $("capture-tool").value }; selected = null; schedule(); return;
+    paint = { id:event.pointerId,x:event.clientX,y:event.clientY,from, to: from, status: $("capture-tool").value }; selected = null; schedule(); return;
   }
-  drag = { x: event.clientX, y: event.clientY, camera: { ...camera }, moved: false };
+  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false};
 };
 canvas.onpointermove = event => {
   const rect = canvas.getBoundingClientRect(), local = [event.clientX - rect.left, event.clientY - rect.top];
-  $("review-coordinate").textContent = `${square(...local).join(", ")} · Drag to pan · Scroll to zoom · Amber: important pawns · Cyan: next move`;
+  if (drag && drag.id===event.pointerId) {
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>4) drag.moved=true;
+    if (drag.moved) {camera.x-=dx/camera.scale;camera.y+=dy/camera.scale;schedule();}
+    drag.x=event.clientX;drag.y=event.clientY;
+  }
+  $("review-coordinate").textContent = `${square(...local).join(", ")} · Drag or WASD to pan · Scroll or Q/E to zoom in/out · F to fit · Amber: important pawns · Cyan: next move`;
   const at = square(...local).join(","), classification = captureClasses.get(at);
   if (classification) {
     const status = captureSquareStatus(currentMarks().get(at), classification);
     const blockers = classification.captures.filter(c => c.released).map(c => `capture from (${c.from}) frees ${c.released.piece} at (${c.released.from}) → (${c.released.to})`);
     $("review-coordinate").textContent = `${at} · ${status} · Supported capturers: ${classification.captures.filter(c => c.safe).map(c => `(${c.from})${c.chain ? `: ${chainSummary(c.chain)}` : ""}`).join("; ") || "none"}${status === "refutation" ? ` · ${blockers.join("; ")}` : ""}`;
   }
-  if (paint) { paint.to = square(...local); schedule(); return; }
-  if (!drag) return;
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 4) drag.moved = true;
-  if (drag.moved) { camera.x = drag.camera.x - dx / camera.scale; camera.y = drag.camera.y + dy / camera.scale; schedule(); }
+  if (paint && paint.id===event.pointerId) {paint.x=event.clientX;paint.y=event.clientY;paint.to=square(...local);schedule();}
 };
-canvas.onpointercancel = () => { drag = null; paint = null; schedule(); };
+canvas.onlostpointercapture=canvas.onpointercancel = event => {
+  if((drag??paint)?.id!==event.pointerId)return;
+  drag=null;paint=null;schedule();
+};
 canvas.onpointerup = async event => {
+  if((drag??paint)?.id!==event.pointerId)return;
   if (paint) {
     try { captureReview.markRectangle(paint.from, paint.to, paint.status,activeConfiguration ?? configurationKey(session.item)); captureStatus(); }
     catch (error) { captureStatus(error.message); }
     paint = null; schedule(); await strategyCoverage(); return;
   }
-  const click = drag && !drag.moved; drag = null;
+  const click = drag && !drag.moved && !drag.zoomed; drag = null;
   if (!click || busy || !session || camera.scale < 9) return;
   const active = session, rect = canvas.getBoundingClientRect(), destination = square(event.clientX - rect.left, event.clientY - rect.top);
   if ($("capture-tool").value === "ignore-pawn") {
@@ -727,6 +737,9 @@ canvas.onpointerup = async event => {
   finally { busy = false; await refresh(message); }
 };
 document.addEventListener("keydown", event => {
+  if (boardCameraShortcut(event, {pan:(dx,dy)=>{
+    camera.x+=dx*80/camera.scale; camera.y+=dy*80/camera.scale; schedule();
+  },zoom,fit:()=>focus("all")})) return;
   const action = keyboardPlaybackAction(event);
   if (preview && ["next","back"].includes(action)) { event.preventDefault(); stepPreview(action==="back"); return; }
   if (["next", "back"].includes(action)) { event.preventDefault(); act(action === "next" ? "next" : "previous"); }

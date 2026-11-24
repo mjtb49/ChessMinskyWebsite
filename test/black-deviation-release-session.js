@@ -117,7 +117,7 @@ test("the first guardian queen capture stops a configured experiment and Undo re
   assert.equal(game.queenReleaseRequest([1,3],[1,2]),null,"The local capture has priority over release search");
   const result=game.play([1,3],[1,2]);
   assert.deepEqual(result.turn.white.from,[1,0]);assert.equal(game.releaseComplete,true);
-  assert.match(game.play([1,2],[1,3]).message,/requested endpoint/);
+  assert.match(game.play([1,2],[1,3]).message,/completes the local release test/);
   game.undo();assert.equal(game.releaseComplete,false);assert.equal(game.board.get("1,3"),"pawnsB");
   game.redo();assert.equal(game.releaseComplete,true);game.reset();assert.equal(game.releaseComplete,false);
 });

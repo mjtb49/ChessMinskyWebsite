@@ -14,6 +14,7 @@ import {instructionLines} from "../dist/instruction-lines.js";
 import {componentFrame,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
 import {ProgrammedPlay} from "../dist/programmed-play.js";
 import {canCopyPosition} from "../dist/position-export.js";
+import {zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
 // surface; the chess rules and machine playback still run their production code.
@@ -180,10 +181,10 @@ async function machineUi(t,id) {
 test("wheel zoom stays still at both limits and preserves the cursor anchor when reaching a limit",()=>{
   let wheel;
   const queued=[];
-  const ui=loadFunctions({MIN_SCALE:1e-9,desiredCamera:{x:123,y:-456,scale:84},
+  const ui=loadFunctions({MIN_SCALE:1e-9,desiredCamera:{x:123,y:-456,scale:84},drag:null,zoomBoardCamera,
     viewportSize:()=>({width:1200,height:800}),
-    canvas:{addEventListener:(type,handler)=>{assert.equal(type,"wheel");wheel=handler;}},
-    queueCamera:next=>queued.push(next)},["screenToBoard"]);
+    canvas:{getBoundingClientRect:()=>({left:0,top:0}),addEventListener:(type,handler)=>{assert.equal(type,"wheel");wheel=handler;}},
+    queueCamera:next=>queued.push(next)},["screenToBoard","zoomMainBoard"]);
   const normalizeStart=app.indexOf("const normalizeCamera =");
   vm.runInContext(app.slice(normalizeStart,app.indexOf("\nfunction queueCamera",normalizeStart)),ui);
   const wheelStart=app.indexOf('canvas.addEventListener(\n  "wheel",');
@@ -207,6 +208,42 @@ test("wheel zoom stays still at both limits and preserves the cursor anchor when
     for(let axis=0;axis<2;axis++) assert.ok(Math.abs(before[axis]-after[axis])<=Math.abs(before[axis])*1e-14);
   }
   assert.equal(prevented,6);
+});
+
+test("main board keeps the held square under successive zooms and drags and only clicks after a fresh press",()=>{
+  const handlers=new Map(),clicks=[];
+  const canvas={classList:{add:noop,remove:noop},setPointerCapture:noop,
+    addEventListener:(name,fn)=>handlers.set(name,fn),getBoundingClientRect:()=>({left:0,top:0})};
+  const ui=loadFunctions({canvas,drag:null,zoomBoardCamera,desiredCamera:{x:14,y:-15,scale:8},
+    viewportSize:()=>({width:900,height:600}),normalizeCamera:camera=>camera,
+    queueCoordinateReadout:square=>{ui.readout=Array.from(square);},queueCamera:camera=>{ui.desiredCamera=camera;},
+    handleCanvasClick:async(x,y)=>{clicks.push([x,y]);}},["screenToBoard"]);
+  const start=app.indexOf('canvas.addEventListener("pointerdown",');
+  const end=app.indexOf('\ndocument.querySelector("#zoom-in")',start);
+  vm.runInContext(app.slice(start,end),ui);
+  const fire=(type,x,y,extra={})=>handlers.get(type)({clientX:x,clientY:y,pointerId:5,...extra});
+  const square=(x,y)=>Array.from(ui.screenToBoard(x,y,ui.desiredCamera));
+  const anchor=square(610,236);
+  fire("pointerdown",610,236);
+  ui.zoomMainBoard(2);
+  assert.deepEqual(square(610,236),anchor);
+  fire("pointermove",634,244);
+  assert.deepEqual(ui.readout,anchor);
+  fire("wheel",634,244,{deltaY:-100,preventDefault:noop});
+  ui.zoomMainBoard(0.5);
+  fire("pointermove",646,254);
+  for(const axis of [0,1])assert.ok(Math.abs(ui.readout[axis]-anchor[axis])<1e-12);
+  fire("pointerup",646,254);
+  fire("pointerdown",610,236);
+  ui.zoomMainBoard(2);
+  fire("pointerup",610,236);
+  assert.deepEqual(clicks,[]);
+  const {x,y}=ui.desiredCamera;
+  ui.zoomMainBoard(0.5);
+  assert.deepEqual([ui.desiredCamera.x,ui.desiredCamera.y],[x,y]);
+  fire("pointerdown",610,236);
+  fire("pointerup",610,236);
+  assert.deepEqual(clicks,[[610,236]]);
 });
 
 test("forward playback replaces undone status only when it actually plays a move",async t=>{

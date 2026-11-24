@@ -89,7 +89,7 @@ test("the live BLACK-input authored queen threat survives capture and reaches th
     assert.equal((await strategy.play(game,reply)).ok,true);
   }
   assert.equal(game.history.at(-1).whiteResponse.endpoint,true);
-  assert.equal((await strategy.propose(game)).endpoint,true);
+  assert.match((await strategy.propose(game)).reason,/White must be to move/);
 });
 
 test("live exits refuse the defended gate bishop and continue the queen release without freeing fixed Black pieces",async()=>{
@@ -141,7 +141,7 @@ test("live exits refuse the defended gate bishop and continue the queen release 
       assert.equal((await strategy.play(game,reply)).ok,true);
     }
     assert.equal(game.history.at(-1).whiteResponse.endpoint,true);
-    assert.equal((await strategy.propose(game)).endpoint,true);
+    assert.match((await strategy.propose(game)).reason,/White must be to move/);
   }
 });
 

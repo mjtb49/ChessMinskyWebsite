@@ -16,7 +16,7 @@ npm run web
 
 Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 `dist/` files without rebuilding them. Stop the server with **Ctrl+C**. The
-[README](../README.md) links all five browser tools.
+[README](../README.md) links the browser tools.
 
 | Reference | Contents |
 | --- | --- |
@@ -27,6 +27,8 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
 | [Current JZ followup](black-deviation-local-followup.md) | Results and remaining positions for the sixteen central JZ confinement arrangements. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
+| [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, and replayable register blocks and escort captures on machines up to 20 states. |
+| [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
 | [Register-queen combinations](register-queen-audit.md) | Separate outside attacks, newly enabled pawn continuations and strict intrusion/liberation failures. |
@@ -51,6 +53,7 @@ hypothetical review placements.
 | `dist/programmed-play.js`, `dist/playback-controls.js` | One cached upcoming move for manual stepping, automatic play and yellow preview; per-side automatic settings, deviation evaluation and Undo-safe response tracking. |
 | `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
 | `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
+| `dist/victory-march*.js`, `tools/probe-victory-march.js` | The assembled White responder after the first wall queen moves, finite self-play probes and their replay viewer. |
 | `dist/release-interior-targets.js` | Checks a proposed release against the original Black actors' available destinations in adjoining interiors, using the same ownership geometry in the viewer, sandbox and audit. |
 | `dist/static-capture-restrictions.js` | Original blockade squares and their geometric reasons, shared by White's capture policy and the three review tools. |
 | `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
@@ -157,6 +160,12 @@ audits are permitted. See [the archive policy](black-deviations.md#extended-pipe
 
 ## Using the machine viewer
 
+Use **W/A/S/D** to pan up, left, down and right. **Q** zooms in, **E** zooms
+out and **F** fits the position to the board. On all six boards, hold the mouse
+button to zoom about the square under the pointer with **Q/E** or the wheel.
+You can keep dragging from that square. With the button released, keyboard
+zoom uses the center. When a form field has focus, it receives the keystrokes.
+
 **Create New Position** builds INC, JZDEC, WHITE, BLACK and HALT programs with
 three initial registers and an optional 50-move clock. Custom definitions remain
 in that browser; copying, editing or rebuilding starts an independent initial
@@ -173,14 +182,22 @@ White's automatic play includes state-queen travel between components.
 Playback speed ranges from **0.1×** to **8×**, including **0.25×** and **0.5×**
 for slower inspection; it scales both move animations and the pauses between moves.
 With only one side enabled, Play enables the other side too. Automatic settings
-remain armed while waiting for human input or the deviating player's move.
+remain armed while waiting for human input or a manual move when the deviator
+has no supported waiting move.
 Switching browser tabs keeps playback running with the same sides selected.
 Hidden tabs skip move animations. The browser may slow background timers.
 
 **Move →** plays the upcoming recorded move or supported deviation response.
-That same move is highlighted in yellow. After a deviation, the deviating
-side supplies its own moves; the opponent can still follow its programmed
-responses automatically or one move at a time. Manually playing the exact
+That same move is highlighted in yellow. After a deviation, the viewer offers
+the first deviator a **dummy move**. It first tries a quiet king shuttle, then
+other quiet steps by any friendly king. If the only safe king step creates
+a new attack, that step still takes priority over moving another piece. A
+king must land on an empty, unattacked square and keep other friendly kings
+covered against newly opened lines. When no king can do that, the viewer
+looks for another quiet move, including a register-queen move.
+The viewer labels the wait and uses it for **Move** and
+automatic play. The deviator can also play another legal move. The opponent
+continues to use its programmed responses. Manually playing the exact
 programmed response also follows the policy. Undo restores history, inputs,
 captures, clock and response state. Checked playback validates chess moves;
 trusted playback skips repeated geometry checks only for authored moves.
@@ -209,8 +226,13 @@ The text is keyboard accessible and inactive when no physical next move is avail
 
 Outside the main line, the bottom status explains the position's strategy
 evaluation and the next available programmed move. A first Black deviation
-with White following its supported responses is labelled **White winning**;
-a first White deviation with Black following its supported responses is
+with White following its supported responses is labelled **White winning** on
+a machine with a Black king. With several HALT states White can head for any
+of their chambers. Capturing the first Black king ends the game even while
+other kings remain on the board. A kingless machine shows **White pursuing the
+first bishop lock** until the first physical capture of an original lock pawn.
+The viewer then records the milestone and allows manual play or Undo. A
+first White deviation with Black following its supported responses is
 labelled **Black can force a draw**. If the responding side departs from its
 programmed response, or that response is unsupported, the position becomes
 **Unknown** and requires manual play by both sides. Undo can restore the
@@ -227,7 +249,11 @@ square and identifies the available move. The viewer can still play the queen's
 move. If a Black bishop takes a White pawn and an eligible original guardian
 can safely recapture, that White move is checked before counting a newly
 mobile queen. The separate confinement and register-attack audits continue their
-safety checks after liberation. Subsequent queen-army play is not implemented.
+safety checks after liberation. On the assembled board the first physical move
+of an original non-state queen starts the [victory march](victory-march.md).
+Throughout the march the responder checks every surviving register queen
+before advancing. Mutual defense between Black queens permits an exchange
+when White's capture satisfies the blockade, target and escort rules.
 In the central JZ gate, after the state queen takes the critical pawn on
 `(54,49)`, she goes to `(55,49)` and then directly to `(55,43)` whenever
 the file is available. The prescribed detour goes through `(58,46)`. From
