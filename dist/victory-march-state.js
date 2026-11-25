@@ -34,12 +34,19 @@ export async function victoryMarchState(game, isCurrent = () => true) {
       if (!isCurrent()) return null;
       if (!part) unowned = true;
       else {
-        const {marchWallSector,marchReentryTarget}=await import("./victory-march-route.js");
+        const {marchWallSector,marchReentryTarget,returnedClockGate}=await import("./victory-march-route.js");
         const template=game.store.templates[part[1]], placement=part.slice(1,4).join();
         const sector=marchWallSector(template,[move.from[0]-part[2],move.from[1]-part[3]]);
         const id=`${placement}/${sector}`, latest=activations.at(-1);
-        const reentry=activated.has(id) && latest?.part.slice(1,4).join()===placement
-          && marchReentryTarget(template,part,move,game.history,latest.ply+1,ply);
+        let reentry=false;
+        if(activated.has(id)){
+          if(latest?.part.slice(1,4).join()===placement)reentry=marchReentryTarget(template,part,move,game.history,latest.ply+1,ply);
+          else if(template.source.startsWith("transitions/fifty_move_rule_gate") && !move.captured &&
+              marchWallSector(template,[move.to[0]-part[2],move.to[1]-part[3]])===sector){
+            const earlier=activations.findLast(a=>a.sector===sector&&a.part.slice(1,4).join()===placement);
+            reentry=returnedClockGate(game.store,latest,earlier,game.history,ply)!==null;
+          }
+        }
         if (!activated.has(id) || reentry) {
           activated.add(id);
           activations.push({part, ply, origin:move.from, sector});

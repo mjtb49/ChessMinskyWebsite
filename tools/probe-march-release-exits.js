@@ -9,7 +9,8 @@ async function runCases(cases){
     const {source,item}=entry;
     const row={source,id:item.id,kind:item.kind,releaseScope:item.releaseArea};
     try{
-      row.exit=await checkReleaseEscape(entry);
+      const result=await checkReleaseEscape(entry);
+      if(result.terminal)row.terminal=result;else row.exit=result;
     }catch(error){
       row.failure=error.message;
     }
@@ -71,6 +72,7 @@ if(!isMainThread){
   await mkdir(directory,{recursive:true});
   await writeFile(new URL(`${hash}.json`,directory),body);
   const success=rows.filter(row=>row.exit).length;
-  console.log(`${success}/${rows.length} first departures. audit-results/march-first-exits/${hash}.json`);
-  if(success!==rows.length)process.exitCode=1;
+  const kings=rows.filter(r=>r.terminal).length;
+  console.log(`${success}/${rows.length} first departures, ${kings} earlier physical king captures. audit-results/march-first-exits/${hash}.json`);
+  if(success+kings!==rows.length)process.exitCode=1;
 }

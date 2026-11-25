@@ -73,6 +73,14 @@ in both fifty-move-rule components. The diagram defines the fork. The review
 uses the [authored interior boundary](black-deviations.md#regions-and-square-labels)
 to determine where the right bishop can move during the release.
 
+In the assembled march, a queen first released in a clock component leaves
+through its bottom or side to reach the lock from outside. The author's final
+HALT approach uses the marked route in Figure 27. After a queen breaks the
+lock above HALT, she enters its clock from above, follows the five numbered
+squares and leaves through the bottom file.
+A missed critical-pawn defense can supply a local queen to overcome a bishop
+still holding a gate. [Assembled clock routes](victory-march.md#from-a-vacancy-to-halt)
+
 INC, WHITE, the ordinary gates embedded in JZDEC and BLACK, and the tempo-losing
 turns reuse the gate geometry. A final turn may threaten a critical crossing
 in another component. The horizontal connector, diagonal pipe, ordinary
@@ -215,6 +223,16 @@ White queen gaining its first legal destination suffices. An actual move by
 such a queen or capture of the Black king also settles a branch. The stronger
 confinement and register-attack checks continue after liberation. The subsequent
 queen-army strategy has its own [assembled responder and replay games](victory-march.md).
+
+The assembled march prefers a file that crosses a single exterior wall.
+An isolated band between two pipes may instead send its pair through a
+local gate and take a pawn beside the next entrance. On the stock Small
+JZDEC board this is (51, −1356). Interception by a pawn or bishop is a
+physical Black turn. The checks include the position before White's
+recapture. In the sealed transition area the bishop-lock exchange can
+offer a queen on the central file when a second White piece can capture
+the original lock pawn immediately. Queens may use a vertical pipe only
+in the transition area. [Defended gate replay](http://127.0.0.1:4173/victory-march-review.html?collection=gate)
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The

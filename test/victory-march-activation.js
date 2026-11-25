@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {expandMarchGames} from "../dist/march-game-library.js";
 import {readFile} from "node:fs/promises";
 import {createCustomPosition} from "../dist/custom-position.js";
 import {MachinePlayback} from "../dist/machine-line.js";
@@ -70,7 +71,7 @@ test("vacating the last blocker across a diagonal seam would open the transition
 
 test("the viewer's shared White proposal follows a physical deviation through activation, Undo and king capture",async()=>{
   const load=async name=>JSON.parse(await readFile(new URL(`../dist/data/${name}.json`,import.meta.url)));
-  const [data,pieces]=await Promise.all([load("victory-march-games"),load("builder-pieces")]);
+  const [data,pieces]=await Promise.all([load("victory-march-games").then(expandMarchGames),load("builder-pieces")]);
   const sample=data.games.find(g=>g.id==="unclocked-exit");
   const {manifest,templates,chunks}=await createCustomPosition(data.positions[sample.position].definition,"viewer-march",pieces);
   const store=new PositionStore(manifest,templates,"",chunks),game=new SparseGame(store);
@@ -104,7 +105,7 @@ test("the viewer's shared White proposal follows a physical deviation through ac
 
 test("the machine viewer ends a kingless march on its physical lock capture and Undo restores the proposed move",async()=>{
   const load=async name=>JSON.parse(await readFile(new URL(`../dist/data/${name}.json`,import.meta.url)));
-  const [data,pieces]=await Promise.all([load("victory-march-games"),load("builder-pieces")]);
+  const [data,pieces]=await Promise.all([load("victory-march-games").then(expandMarchGames),load("builder-pieces")]);
   const sample=data.games.find(g=>g.id==="kingless-entrance");
   const {manifest,templates,chunks}=await createCustomPosition(data.positions[sample.position].definition,"lock-milestone",pieces);
   const store=new PositionStore(manifest,templates,"",chunks),game=new SparseGame(store);

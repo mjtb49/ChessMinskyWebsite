@@ -32,7 +32,7 @@ export class SparseGame {
     this.rayCache = new Map();
     this.positionVersion=0;
     this.rayPending=new Map();
-    this.visualRayController=new AbortController();
+    this.visualRayController=null;
   }
 
   async pieceAt(x, y) {
@@ -55,6 +55,13 @@ export class SparseGame {
   restore(snapshot) {
     this.cancelVisualRays();
     this.positionVersion++;
+    // A restored board can differ from the recorded position at this ply.
+    // Keep its boundary for incremental safety checks after later moves.
+    const last=this.history.at(-1);
+    if(last){
+      (this.restoredPlies??=new WeakSet()).add(last);
+      this.historyRestoreVersion=this.positionVersion;
+    }
     this.rayCache.clear();
     // Snapshots may be reused by Undo and component reviews. A restored game
     // must own its sparse maps rather than mutate the caller's saved position.
@@ -100,14 +107,14 @@ export class SparseGame {
   }
 
   cancelVisualRays() {
-    this.visualRayController.abort();
-    this.visualRayController=new AbortController();
+    this.visualRayController?.abort();
+    this.visualRayController=null;
   }
 
-  async slidingRayLimits(from, piece = null, {background=false,signal=null,maxDistance=Infinity} = {}) {
+  async slidingRayLimits(from, piece = null, {background=false,signal=null,maxDistance=Infinity,captureType=null} = {}) {
     const version=this.positionVersion;
-    const visualSignal=this.visualRayController.signal;
-    let lastYield=performance.now();
+    const visualSignal=background?(this.visualRayController??=new AbortController()).signal:null;
+    let lastYield=background?performance.now():0;
     const check=()=>{
       signal?.throwIfAborted();
       if(background) {
@@ -133,22 +140,25 @@ export class SparseGame {
         : kind === "queen" ? [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] : [];
     // Register incursions and marching queens can both leave the original
     // drawing. A globally cached empty ray must include those sparse pieces.
-    const bounds = {...this.store.manifest.bounds};
-    for (const square of this.dynamic.keys()) {
-      const [x,y] = square.split(",").map(Number);
-      bounds.minX = Math.min(bounds.minX,x);
-      bounds.maxX = Math.max(bounds.maxX,x);
-      bounds.minY = Math.min(bounds.minY,y);
-      bounds.maxY = Math.max(bounds.maxY,y);
-    }
-    return Promise.all(directions.map(async ([dx, dy]) => {
+    let bounds;
+    const rayEnd=(dx,dy)=>{
+      if(!bounds){
+        bounds={...this.store.manifest.bounds};
+        for(const square of this.dynamic.keys()){
+          const [x,y]=square.split(",").map(Number);
+          bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);
+          bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);
+        }
+      }
       const axisDistances = [];
       if (dx > 0) axisDistances.push(bounds.maxX - from[0]);
       if (dx < 0) axisDistances.push(from[0] - bounds.minX);
       if (dy > 0) axisDistances.push(bounds.maxY - from[1]);
       if (dy < 0) axisDistances.push(from[1] - bounds.minY);
       const extent = Math.min(Math.max(1, Math.min(...axisDistances) + 2),maxDistance+1);
-      const to = [from[0] + dx * extent, from[1] + dy * extent];
+      return [from[0] + dx * extent, from[1] + dy * extent];
+    };
+    return Promise.all(directions.map(async ([dx, dy]) => {
       const cacheKey = `${from[0]},${from[1]}:${dx},${dy}`;
       const cached = this.rayCache.get(cacheKey);
       const pendingKey=`${version}:${cacheKey}`;
@@ -157,7 +167,7 @@ export class SparseGame {
       else if(background || Number.isFinite(maxDistance)) {
         const query=Number.isFinite(maxDistance) ? this.store.firstOccupiedOnSegment
           : this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
-        blocker=await query.call(this.store,from,to,this.removed,this.dynamic,{checkpoint});
+        blocker=await query.call(this.store,from,rayEnd(dx,dy),this.removed,this.dynamic,{checkpoint});
         check();
         // A found nearest blocker is globally valid. An empty short segment
         // is NOT proof that the entire ray is empty (including for legality).
@@ -167,7 +177,7 @@ export class SparseGame {
       else {
         if(!this.rayPending.has(pendingKey)) {
           const query=this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
-          this.rayPending.set(pendingKey,Promise.resolve(query.call(this.store,from,to,this.removed,this.dynamic)));
+          this.rayPending.set(pendingKey,Promise.resolve(query.call(this.store,from,rayEnd(dx,dy),this.removed,this.dynamic)));
         }
         try {blocker=await this.rayPending.get(pendingKey);}
         finally {this.rayPending.delete(pendingKey);}
@@ -175,7 +185,7 @@ export class SparseGame {
       }
       const friendly = blocker && colorOf(blocker.piece) === colorOf(movingPiece);
       return { dx, dy, distance: Math.min(maxDistance,blocker ? blocker.distance - (friendly ? 1 : 0) : Infinity),
-        capture: Boolean(blocker && !friendly && blocker.distance<=maxDistance),
+        capture: Boolean(blocker && !friendly && blocker.distance<=maxDistance && (!captureType||blocker.piece===captureType)),
         infinite: !blocker && !Number.isFinite(maxDistance) };
     }));
   }
@@ -365,6 +375,8 @@ export class SparseGame {
     this.removed.clear();
     this.dynamic.clear();
     this.history = [];
+    this.restoredPlies=undefined;
+    this.historyRestoreVersion=undefined;
     this.turn = "W";
     this.halfmoves = 0;
     this.outcome = null;

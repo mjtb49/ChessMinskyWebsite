@@ -45,10 +45,18 @@ register-queen audit continues the uncaptured queen's subsequent attacks.
 | Order | Response |
 | --- | --- |
 | 0 | Capture a Black king with any actual White piece that can legally reach it. This terminal physical capture precedes every policy restriction and does not require guardian eligibility or immobility safety. |
-| 1 | Immediately capture a Black register queen on a defended or vulnerable exposed square when a safe actual capture is available. Visit the original designated squares in order, using their current White occupants; skip empty, illegal and unsafe candidates, then try another actual safe White capturer. This precedes authored targets, HALT moves and queen-release endpoints. Original unsafe targets are forbidden, including in all later fallback paths. |
+| 1 | Immediately capture a Black register queen on a defended or vulnerable exposed square when a safe actual capture is available. Use the current White occupants of the designated squares in order, then the safe physical alternatives. During a march recapture for a fallen non-state queen, try the queens in that order before other pieces. Keep the original unsafe-square exclusions throughout. |
 | 2 | Apply authored capture targets: a Black bishop or pawn on local `(13,24)` in any transition entrance, even if defended; or any Black pawn on either BLACK-input `(35,79)` or `(35,78)`. Check both pawn targets even when Black's latest move was elsewhere. |
 | 3 | In HALT, protect the available `(24,16)` to `(25,15)` approach with an existing guardian capture when the narrow threat rule below applies; otherwise play that authored quiet approach. |
 | 4 | Capture Black's last moved piece with its prescribed guardian. Supported ordinary targets are Black queens, rooks, bishops and pawns. A moved Black knight has no generic target rule here; a king is handled by the terminal rule above. |
+
+During the march the state queen retains her permitted gate-bishop capture.
+White checks for it after the higher-priority captures on every turn, including
+when Black moves elsewhere. The first occupied square on each of the state
+queen's eight rays covers every bishop she can physically take.
+On a threatened escape White can test the moved actor's square directly.
+The usual original-identity, defended-bishop and blockade checks apply.
+[Four-state entrance replay](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 During the assembled victory march, White also checks every surviving register
 queen before playing a quiet HALT approach or advancing a wall or escort.
@@ -133,6 +141,11 @@ candidate. If all actual captures are unsafe, leave the queen uncaptured.
 A static exposure label never invents a defender removed by earlier attacks.
 The ordered exposed response uses the current White occupant of each original
 designated square, including replacements, before trying other safe capturers.
+During the march, when an original register takes a non-state White queen,
+safe queen recaptures have priority for as long as that register remains on
+the capture square. White retains the designated square order
+within the queen and other-piece groups. A pawn can take when every queen
+is blocked or unsafe. [March exchanges](victory-march.md#black-blocks-or-captures-an-escort)
 This square-based rule is separate from ordinary guardian identities below.
 If no physical capturer remains,
 White tries another required capture; the finite register-queen audit otherwise
@@ -197,6 +210,16 @@ their own rules permit it. On JZ `(52,43)` White may capture any Black occupant.
 This includes a state-queen capture of a gate bishop defended by a pawn, another
 gate bishop, or both. The exception permits an eligible capture when the position
 offers it. It creates no standing capture obligation after a pass.
+
+At the end of an assembled march, the clock gate directly below the breached
+HALT lock permits a two-queen exchange. After a critical-pawn capture has
+released a native helper, she may take the original gate bishop on either
+square of the marked rank defended by its original guard pawn. The upper
+pawn on `(13,27)` guards `(12,26)` and `(14,26)`. The lower pawn on
+`(9,15)` guards `(10,14)` and `(8,14)`. The responder
+checks the position after the sacrifice, the actual pawn recapture, and the
+other free queen's safe capture of that pawn. Fixed capture restrictions and
+Black confinement apply throughout. [Final HALT route](victory-march.md#from-a-vacancy-to-halt)
 
 Black defense does not prohibit captures in general. The post-capture defender
 test above belongs specifically to original gate bishops. For other targets,
@@ -410,7 +433,7 @@ the audit.
 | Static blockade destination for a nonterminal capture | Enforced. | Enforced for programmed White moves. |
 | State queen capturing a pawn defended by an original mobile gate bishop | Allowed on JZ `(52,43)` only. | Same. |
 | Original Black non-pawn immobility and identity | Enforced for nonterminal responses; cannot veto a legal king capture. | Enforced at setup and on actual nonterminal play; an already observed Black-ply failure survives a later king capture. |
-| Defended original gate-bishop capture restriction | Enforced with the transition entrance `(13,24)` and JZ `(52,43)` exceptions above. | Same. |
+| Defended original gate-bishop capture restriction | Enforced with the transition entrance `(13,24)` and JZ `(52,43)` exceptions above. During the final assembled HALT-clock traversal, the locally released queen may take its closed bishop with a physically verified pawn exchange. | The local audits apply the transition-entrance and JZ exceptions. The assembled HALT-clock regressions also reconstruct the exchange on manual physical plies. |
 | HALT king pair and original rook pair | Enforced; exact pairs below. | Enforced; exact pairs below. |
 | Actual local Black arrival on blue entrance squares | Not a general live-viewer restriction. | Non-pawns fail immediately except the original Crossing rook and Bishop Lock bishop. Pawns of all four pipe variants and BLACK-input pawns on `(35,78)` are blue-exempt; original BLACK-input pawn `(35,80)` is additionally exempt on `(35,79)`. Other pawn arrivals require immediate White capture. |
 | Actual local Black move onto/beyond its original component edge | Not a general live-viewer restriction. | Non-pawns fail at any edge; pawns fail only at top/bottom, with lateral arrivals allowed. Untouched original edge occupants are allowed. |
@@ -485,5 +508,6 @@ Focused regressions cover [guardian order and identity](../test/white-strategy.j
 [original invariants](../test/release-invariants.js),
 [live invariants](../test/white-world-invariants.js), and
 [actual blue/edge audit behavior](../test/black-confinement-audits.js).
-Passing these implementation tests and bounded audits does not prove the full
-assembled machine's winning strategy or the later queen-army route.
+The [assembled march tests](victory-march.md) continue after liberation.
+The implementation tests and bounded audits establish the recorded cases.
+A proof for arbitrary Black play remains open.

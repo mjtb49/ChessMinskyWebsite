@@ -188,6 +188,27 @@ test("rays and cropped drawings see a pipe mask across a chunk edge from its off
   }
 });
 
+test("dense chunk ray filters retain offset anchor masks and overlapping placement order",async()=>{
+  const templates=[
+    {width:3,height:1,pieces:[[0,0,"pawnsB"]]},
+    {width:1,height:1,pieces:[]},
+    {width:1,height:1,pieces:[[0,0,"queensW"]]},
+    {width:1,height:1,pieces:[[0,0,"rooksB"]]},
+  ];
+  const components=Array.from({length:96},(_,i)=>[i,1,40+(i%8),1+(i>>3)]);
+  components[16]=[16,1,16,18];
+  components[32]=[32,2,15,22];
+  components[80]=[80,3,15,22];
+  const store=new PositionStore({chunkSize:64,maxComponentWidth:3,maxComponentHeight:1,
+    lines:[[0,16,18,0,1,1,1,0]],chunks:{"0,0":{}}},templates,"",{"0,0":components});
+  assert.equal(await store.pieceAt(15,18),null);
+  assert.equal(await store.pieceAt(15,19),"pawnsB");
+  assert.equal(await store.pieceAt(15,22),"queensW");
+  for(const [removed,target,piece] of [[[] ,19,"pawnsB"],[["15,19"],22,"queensW"]]){
+    assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,32],new Set(removed)),{x:15,y:target,piece,distance:target});
+  }
+});
+
 test("simultaneous legal highlight queries retain blockers when unrelated chunks are evicted", async () => {
   const {SparseGame} = await import("../dist/game.js");
   const templates=[{width:2,height:1,pieces:[[0,0,"rooksW"],[1,0,"pawnsB"]]}];

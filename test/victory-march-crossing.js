@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {expandMarchGames} from "../dist/march-game-library.js";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {createCustomPosition} from "../dist/custom-position.js";
@@ -11,7 +12,7 @@ import {WhiteStrategy} from "../dist/white-strategy.js";
 
 test("an activated leaking crossing descends past the next closed crossing to the horizontal wall",async()=>{
   const data=name=>readFile(new URL("../dist/data/"+name,import.meta.url),"utf8").then(JSON.parse);
-  const [games,builder]=await Promise.all([data("victory-march-games.json"),data("builder-pieces.json")]);
+  const [games,builder]=await Promise.all([data("victory-march-games.json").then(expandMarchGames),data("builder-pieces.json")]);
   const witness=games.games.find(g=>g.id==="critical-crossing"),setup=games.positions[witness.position];
   const {manifest,templates,chunks}=await createCustomPosition(setup.definition,"crossing-descent",builder);
   const store=new PositionStore(manifest,templates,"",chunks),game=new SparseGame(store);

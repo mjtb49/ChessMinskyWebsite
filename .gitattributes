@@ -1,1 +1,6 @@
 .githooks/* text eol=lf
+# The replay collectors verify the published JSON by its exact SHA-256.
+dist/data/*march*.json text eol=lf
+dist/data/*-capture-tests.json text eol=lf
+# The generator checks this module byte for byte on Windows and Unix.
+dist/march-setup-witnesses.js text eol=lf

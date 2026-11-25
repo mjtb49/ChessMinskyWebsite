@@ -3,7 +3,8 @@ import path from "node:path";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 
-export const isAuditArtifact=name=>/^audit-results\//i.test(name)||/\.log$/i.test(name)||/^dist\/data\/[^/]*(?:audit|followup|deviation|release|assembled)[^/]*\.json$/i.test(name);
+const reviewReport=/^dist\/data\/[^/]*(?:audit|followup|deviation|release|assembled|march|capture-tests)[^/]*\.json$/i;
+export const isAuditArtifact=name=>/^audit-results\//i.test(name)||/\.log$/i.test(name)||reviewReport.test(name);
 const policyPath="tools/repository-size-policy.json";
 const mib=bytes=>`${(bytes/1048576).toFixed(2)} MiB`;
 const git=(cwd,args,options={})=>execFileSync("git",args,{cwd,encoding:"utf8",maxBuffer:16*1024*1024,...options});

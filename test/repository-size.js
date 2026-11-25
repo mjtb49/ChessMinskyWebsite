@@ -16,6 +16,8 @@ test("audit and log ceilings include unchanged files and cannot be bypassed with
   assert.equal(isAuditArtifact("reports/run.log"),true);
   assert.equal(isAuditArtifact("audit-results/raw.json"),true);
   assert.equal(isAuditArtifact("dist/data/assembled-boundary-verification.json"),true);
+  for(const name of ["victory-march-games","march-first-exit-seeds","march-four-interiors","gate-capture-tests","four-state-guarded-capture-tests"])
+    assert.equal(isAuditArtifact("dist/data/"+name+".json"),true,name);
   assert.equal(isAuditArtifact("dist/data/reviews/capture-overlay.json"),false);
   assert.throws(()=>checkSizeEntries([],{...policy,essentialAssets:[{path:"dist/data/standard-audit.json",maxBytes:100,reason:"Too large"}]}),/Invalid essential/);
 });

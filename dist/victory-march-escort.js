@@ -1,4 +1,5 @@
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
+import {marchGateAt} from "./victory-march-interiors.js";
 
 const key = p => p.join();
 const aligned = (a,b) => a[0]===b[0] || a[1]===b[1] || Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
@@ -6,22 +7,54 @@ const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 
 // Require the actual capture of each marked register identity, even when a
 // different queen has subsequently occupied its former square.
-export function allRegistersGone(game) {
+export function liveMarchRegisters(game) {
   const markers=game.store.manifest.markers?.registerQueens;
-  if(!Array.isArray(markers))return false;
+  if(!Array.isArray(markers))return null;
   const remaining=new Set(markers.map(key));
   for(const move of game.history) {
     if(move.captured==="queensB"&&move.to)remaining.delete(key(move.to));
     if(move.piece==="queensB"&&move.from&&remaining.delete(key(move.from)))remaining.add(key(move.to));
   }
-  return !remaining.size;
+  return remaining;
+}
+
+export function allRegistersGone(game) {
+  return liveMarchRegisters(game)?.size===0;
+}
+
+// An ordinary departing queen needs a partner. A queen who physically
+// recaptured an interceptor may complete this sortie alone, even when one
+// of the remaining registers could take her on the next turn.
+export function mayMarchSolo(game,square,exchange) {
+  return Boolean(square && exchange?.survivors?.has(key(square))) || allRegistersGone(game);
+}
+
+export async function safeSoloLanding(game,move,exchange,localGate=null) {
+  if(move.captured==="kingsB")return true;
+  const attackers=await whitePieceAttackersAfter(game,move);
+  if(!attackers.length)return true;
+  if(!exchange?.survivors?.has(key(move.from)))return false;
+  const registers=liveMarchRegisters(game);
+  // A register exchange can leave just one visitor facing the prescribed
+  // gate pawn. Permit the physical challenge by its own pocket's defenders.
+  // The actual move still passes the independent local-reply confinement
+  // check, and losing this queen releases the next sortie from the same wall.
+  // An intercepting register can itself be standing on the gate pawn's
+  // square after taking the first two visitors. The same local defender
+  // may take the last survivor there, subject to the actual reply checks.
+  const occupiedBreach=localGate && move.captured==="queensB" && registers?.has(key(move.to)) &&
+    game.history.some(m=>m.piece==="queensW" && m.captured==="pawnsB" && key(m.to)===key(move.to));
+  const gate=localGate?.[4]!=null && (move.captured==="pawnsB" || occupiedBreach)?game.store.templates[localGate[1]]:null;
+  const inside=p=>gate && marchGateAt(gate,localGate,p[0]-localGate[2],p[1]-localGate[3])?.[4]===localGate[4];
+  return attackers.every(a=>a.piece==="queensB" && registers?.has(key(a.from)) ||
+    inside(move.to) && ["pawnsB","bishopsB"].includes(a.piece) && inside(a.from));
 }
 
 export function loneTravellerOptions(game,options) {
   if(options.loneChecked)return options;
   return {...options,loneChecked:true,accept:async(move,context)=>{
     if(!await options.accept(move,context))return false;
-    return !context?.travelling || move.captured==="kingsB" || !(await whitePieceAttackersAfter(game,move)).length;
+    return !context?.travelling || await safeSoloLanding(game,move,options.exchange,context.localGate??options.localGate);
   }};
 }
 
@@ -29,10 +62,10 @@ export function loneTravellerOptions(game,options) {
 // landing square. Search joint positions only at the caller's finite
 // waypoints. Guard rays are physical rays; a travel restriction applies to
 // the moving queen. Treat the stationary partner as an intervening blocker.
-export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint}) {
+export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint,exchange,localGate}) {
   const solo=pair.length===1;
-  if (solo && !allRegistersGone(game) || !solo && pair.length!==2) return null;
-  if(solo && !loneChecked)accept=loneTravellerOptions(game,{accept}).accept;
+  if (solo && !mayMarchSolo(game,pair[0],exchange) || !solo && pair.length!==2) return null;
+  if(solo && !loneChecked)accept=loneTravellerOptions(game,{accept,exchange,localGate}).accept;
   const removed=new Set(game.removed), dynamic=new Map(game.dynamic);
   for (const p of pair) {removed.add(key(p));dynamic.delete(key(p));}
   const unique=new Map([...pair,target,...sites].map(p=>[key(p),p]));
@@ -55,7 +88,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   async function safeLanding(id) {
     if(!soloLandings.has(id)) {
       const move={from:pair[0],to:squares[id],piece:"queensW",captured:await game.pieceAt(...squares[id])};
-      soloLandings.set(id,move.captured==="kingsB" || !(await whitePieceAttackersAfter(game,move)).length);
+      soloLandings.set(id,await safeSoloLanding(game,move,exchange,localGate));
     }
     return soloLandings.get(id);
   }
@@ -110,7 +143,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   // register is gone either may continue independently on safe waypoints.
   if(!solo&&isCurrent()&&allRegistersGone(game)){
     for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
-      const move=await findEscortedMove(game,[at],unique.values(),target,{accept,isCurrent,allowedSegment,loneChecked,checkpoint});
+      const move=await findEscortedMove(game,[at],unique.values(),target,{accept,isCurrent,allowedSegment,loneChecked,checkpoint,exchange});
       if(move)return move;
     }
   }

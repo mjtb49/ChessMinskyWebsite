@@ -27,7 +27,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Standard audit results](black-deviation-results.md) | Saved standard evidence, full outcome counts, retained failures and current limits. |
 | [Current JZ followup](black-deviation-local-followup.md) | Results and remaining positions for the sixteen central JZ confinement arrangements. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
-| [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, and replayable register blocks and escort captures on machines up to 20 states. |
+| [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, register sacrifices on machines up to 20 states, and playable local defenses by the transition rook and HALT clock pieces. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
@@ -79,7 +79,11 @@ editor and the green capture overlay load when opened. See the measured
 | `npm run web:data` | Rebuild browser manifests and chunks from the construction. |
 | `npm run web:reviews` | Compile the shared approved White-deviation capture overlay. Browser-local drafts are excluded. |
 | `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
-| `npm run probe:march -- --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
+| `node tools/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
+| `node tools/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
+| `node tools/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
+| `node tools/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
+| `node tools/probe-march-gate-witness.js` | Play the defended handoff at (51, −1356) on the stock Small JZDEC board from the visiting pair's prepared arrival. |
 | `npm run audit:black:report` | Render saved audit JSON; does not run probes. |
 
 Source templates and `dist/data/templates.json` must agree before collecting
@@ -259,6 +263,14 @@ of an original non-state queen starts the [victory march](victory-march.md).
 Throughout the march the responder checks every surviving register queen
 before advancing. Mutual defense between Black queens permits an exchange
 when White's capture satisfies the blockade, target and escort rules.
+The pair prefers an exterior descent to the next horizontal wall. A boxed-in
+wall band may use a local gate. Vertical pipes in the logic and register
+blocks remain closed to the march. White checks Black's original actors on
+both sides of every exchange, including the position immediately after a
+Black capture. A sealed bishop lock admits its designated entrance-pawn
+exchange when White can immediately recapture. The reviewer includes
+physical games, every four-state interior and simulated register captures.
+[March evidence and controls](victory-march.md)
 In the central JZ gate, after the state queen takes the critical pawn on
 `(54,49)`, she goes to `(55,49)` and then directly to `(55,43)` whenever
 the file is available. The prescribed detour goes through `(58,46)`. From

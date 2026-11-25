@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {expandMarchGames} from "../dist/march-game-library.js";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {machineSnapshot} from "../dist/abstract-machine.js";
@@ -9,10 +10,10 @@ import {PositionStore} from "../dist/position-store.js";
 import {usesForbiddenMarchPipe} from "../dist/victory-march-route.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
-import {canContinue,crossedOpening,hasQueenGuard} from "../tools/march-first-exit.js";
+import {canContinue,crossedOpening,hasQueenGuard} from "../dist/march-exit-checks.js";
 
 const load=async name=>JSON.parse(await readFile(new URL("../dist/data/"+name+".json",import.meta.url)));
-const [data,pieces]=await Promise.all([load("victory-march-games"),load("builder-pieces")]);
+const [data,pieces]=await Promise.all([load("victory-march-games").then(expandMarchGames),load("builder-pieces")]);
 const checkpoints=[
   ["critical-crossing","INC State Middle"],["critical-crossing","INC State Bottom"],
   ["register-raid","Wall Bottom Right Corner"],["nice-5-roof","Wall horizontal"],
@@ -50,9 +51,17 @@ for(const [id,component,visit=1] of checkpoints)test(`${id}, ${component} visit 
   const store=await replayStore(record.position),game=new SparseGame(store),strategy=new WhiteStrategy(store);
   const template=store.templates.find(t=>t.source===activation.source),source=store.templates.find(t=>t.source===previous.source);
   const moves=data.positions[record.position].mainline.slice(0,record.prefix).concat(record.moves);
-  const queens=new Map(),breach=ply-9;
-  const openingSequence=["breach-wall","clear-pawn-file","push-wall-pawn","clear-guardian","activate-wall"];
-  assert.deepEqual(openingSequence.map((_,i)=>moves[breach+i*2].stage),openingSequence);
+  const queens=new Map(),lastBreachPly=ply-9;
+  const intercepted=moves[lastBreachPly-1].role==="Gate interception";
+  const breach=lastBreachPly-(intercepted?2:0);
+  assert.equal(moves[breach].stage,"breach-wall");
+  if(intercepted){
+    const defender=moves[breach+1],escort=moves[breach+2];
+    assert.equal(defender.captured,"queensW");
+    assert.deepEqual([escort.piece,escort.to,escort.captured],["queensW",moves[breach].to,defender.piece]);
+  }
+  const openingSequence=["clear-pawn-file","push-wall-pawn","clear-guardian","activate-wall"];
+  assert.deepEqual(openingSequence.map((_,i)=>moves[lastBreachPly+2+i*2].stage),openingSequence);
   assert.equal(moves[breach].captured,"pawnsB");
   const target=moves[breach].to,rook=moves[ply-3];
   assert.deepEqual(rook.from,[target[0],target[1]-2]);
@@ -99,14 +108,14 @@ for(const [id,component,visit=1] of checkpoints)test(`${id}, ${component} visit 
       assert.ok(proposal.ok,proposal.reason);
       const origin=queens.get(key(proposal.from))??proposal.from;
       const exit=proposal.piece==="queensW"&&!earlierQueens.has(key(origin))
-        &&native(template,activation,origin)&&openings.some(h=>crossedOpening(proposal,h));
+        &&native(template,activation,origin)&&openings.some(h=>crossedOpening(proposal,h,[...game.history,proposal]));
       const result=await strategy.play(game,proposal);
       assert.ok(result.ok,result.message);assert.equal(game.outcome,null);assert.ok(game.halfmoves<100);
       trackQueens(queens,game.history.at(-1));
       if(exit){
         assert.equal(await game.pieceAt(...proposal.to),"queensW");
         assert.equal(await usesForbiddenMarchPipe(game,proposal.from,proposal.to),false);
-        assert.ok(await canContinue(game,proposal),"The native queen has a legal onward square");
+        assert.ok(await canContinue(game,proposal,proposal.marchGate),"The native queen has a legal onward square");
         if(component!=="Wall horizontal"&&machineSnapshot(store.manifest,game.history).positions.slice(1).some(Boolean))
           assert.ok(await hasQueenGuard(game,proposal.to),"The departing queen has a guard while the registers remain");
         return;

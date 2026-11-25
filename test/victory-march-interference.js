@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {expandMarchGames} from "../dist/march-game-library.js";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {largeMarchDefinition} from "../tools/march-probe-machines.js";
@@ -10,10 +11,10 @@ import {readMarchReplay} from "../dist/victory-march-review.js";
 import {marchMoveAllowed} from "../dist/victory-march.js";
 import {marchTravellingSquares} from "../dist/victory-march-route.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
-import {hasQueenGuard} from "../tools/march-first-exit.js";
+import {hasQueenGuard} from "../dist/march-exit-checks.js";
 
 const load=async name=>JSON.parse(await readFile(new URL(`../dist/data/${name}.json`,import.meta.url)));
-const [collection,pieces]=await Promise.all([load("victory-march-games"),load("builder-pieces")]);
+const [collection,pieces]=await Promise.all([load("victory-march-games").then(expandMarchGames),load("builder-pieces")]);
 const travelStages=new Set(["leave-wall","leave-upper-wall","clear-upper-exit","escort-wall","breach-wall","clear-pawn-file","exterior"]);
 for(const [id,count,region] of [
   ["nice-5-logic",5,"logic"],["nice-5-roof",5,"exterior"],["number-9-register",9,"register"],
@@ -41,8 +42,10 @@ for(const [id,count,region] of [
     }
     if(id==="collatz-13-exterior") {
       assert.notDeepEqual(moves[blocked+1].to,block.to);
-      const nextFromSquare=moves.slice(blocked+1).find(m=>m.from.join()===block.to.join());
-      assert.equal(nextFromSquare?.interference?.kind,"capture","The surviving blocker later takes a traveller");
+      const interception=moves.slice(blocked+1).find(m=>m.interference?.kind==="capture");
+      assert.equal(interception?.captured,"queensW");
+      assert.notDeepEqual(interception.from,block.to,"The other original register intercepts while the blocker holds its square");
+      assert.ok(!moves.slice(blocked+1,moves.indexOf(interception)).some(m=>m.from.join()===block.to.join()||m.to.join()===block.to.join()));
     }
     if(id==="collatz-20-crossing") {
       const [first,second,partner]=moves.slice(blocked+1,blocked+4);
@@ -54,7 +57,7 @@ for(const [id,count,region] of [
       for(const [index,move] of moves.entries()){
         if(move.piece==="queensW" && travelStages.has(move.stage)){
           assert.ok(await marchMoveAllowed(game,move,await victoryMarchState(game),
-            {travelling:true,invariants:await strategy.worldInvariants()}),`Unsafe travelling queen on ply ${index+1}`);
+            {travelling:true,localGate:move.marchGate,invariants:await strategy.worldInvariants()}),`Unsafe travelling queen on ply ${index+1}`);
         }
         const event=move.interference;
         if(event){

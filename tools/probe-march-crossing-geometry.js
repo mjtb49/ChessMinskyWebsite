@@ -3,6 +3,8 @@ import {pathToFileURL} from "node:url";
 import {PositionStore} from "../dist/position-store.js";
 import {createCustomPosition} from "../dist/custom-position.js";
 import {marchRoofPawns, marchWallSector, pipeCrossing, usesForbiddenMarchPipe} from "../dist/victory-march-route.js";
+import {crossesMarchInterior,roofOverInterior} from "../dist/victory-march-interiors.js";
+import {marchSideFaces} from "../dist/victory-march-edge.js";
 import {largeMarchDefinition} from "./march-probe-machines.js";
 
 // Static geometry for assembled machines. No games, tree
@@ -65,7 +67,7 @@ async function surveyBoard(manifest, templates, parts, regions) {
       const key = [...from,...to].join();
       if (!pipes.has(key)) {
         if (pipes.size>=8192) pipes.clear();
-        pipes.set(key, await usesForbiddenMarchPipe({store}, from, to));
+        pipes.set(key,crossesMarchInterior(store,from,to) || await usesForbiddenMarchPipe({store}, from, to));
       }
       return pipes.get(key);
     }
@@ -93,7 +95,11 @@ function crossingFloors(template) {
 
 function roofTargets(world, templates, sections) {
   const files = [];
-  for (const [, i, ox, oy] of sections) for (const [u,v] of marchRoofPawns(templates[i])) {
+  for (const [, i, ox, oy] of sections) {
+    const tile=templates[i];
+    const roofs=marchRoofPawns(tile).filter(([u,v])=>!roofOverInterior(tile,u,v));
+    for(const {x,y} of marchSideFaces(tile).values())roofs.push([x,y]);
+    for (const [u,v] of roofs) {
     const x=ox+u, y=oy+v;
     if (!world.blackPawn(x,y)) continue;
     // All approaches along this file stop at the same first blocker above
@@ -101,6 +107,7 @@ function roofTargets(world, templates, sections) {
     let ceiling=y+1;
     while (ceiling<=world.maxY && !world.occupied(x,ceiling)) ceiling++;
     files.push({x,y,ceiling,order:files.length});
+    }
   }
   files.sort((a,b)=>a.x-b.x);
   return files;

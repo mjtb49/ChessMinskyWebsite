@@ -1,4 +1,7 @@
+import {besideMarchEntrance,crossesMarchInterior,floorFacesInterior,marchGateAt,marchGateBelow,roofOverInterior} from "./victory-march-interiors.js";
+import {BLACK_INPUT_VERTICAL_ENTRANCE} from "./black-deviation-regions.js";
 import {SparseGame} from "./game.js";
+import {marchSideFaces,activateMarchSide} from "./victory-march-edge.js";
 import {bottomWall,horizontalWallDescent} from "./victory-march-descent.js";
 export {horizontalWallDescent} from "./victory-march-descent.js";
 import {allRegistersGone,findEscortedMove,loneTravellerOptions} from "./victory-march-escort.js";
@@ -31,25 +34,27 @@ function wallFaces(template) {
     }
   }
   const roofKeys = new Set(roofs.map(key));
-  const exteriorFloors = floors.filter(([x,y]) => [-1,0,1].some(dx => {
+  const exteriorFloors = floors.filter(([x,y]) => !floorFacesInterior(template,x,y) && [-1,0,1].some(dx => {
     for (let row=y-1; row>=0; row--) if (at(x+dx,row))
       return y-row>5 && (roofKeys.has([x+dx,row].join()) || [-1,1].some(s=>roofKeys.has([x+dx+s,row+2].join())));
     return true;
   }));
-  const internalFloors=floors.filter(([x,y])=>!exteriorFloors.some(q=>q[0]===x&&q[1]===y)
+  const internalFloors=floors.filter(([x,y])=>!floorFacesInterior(template,x,y) && !exteriorFloors.some(q=>q[0]===x&&q[1]===y)
     && gateTargets.some(([u,v])=>Math.abs(u-x)<=4&&v<y-1&&v>=y-20));
-  const result = {board,floors:exteriorFloors,internalFloors,gateTargets,roofs};
+  const gateFloors=floors.filter(([x,y])=>floorFacesInterior(template,x,y));
+  const result = {template,board,floors:exteriorFloors,internalFloors,gateFloors,gateTargets,roofs};
   geometry.set(template,result);
   return result;
 }
+export function marchExteriorFloors(template) {return wallFaces(template).floors;}
 export function marchRoofPawns(template) {return wallFaces(template).roofs;}
 
 // When a gate bishop takes a pawn on the floor and a native queen takes it
 // back there, that queen is already standing on a physical opening.
-function releaseFloor(part,faces,move,attack) {
+function releaseFloor(part,faces,move,attack,localGate=null) {
   if(move?.piece!=="queensW" || !move.captured || attack?.captured!=="pawnsW" || !equal(attack.to,move.to))return null;
   const [x,y]=local(part,move.to), at=(u,v)=>faces.board.get(key([u,v]));
-  return at(x,y)==="pawnsW" && at(x,y+1)==="queensW" && (at(x-1,y)==="pawnsW" || at(x+1,y)==="pawnsW")
+  return (localGate || !floorFacesInterior(faces.template,x,y)) && at(x,y)==="pawnsW" && at(x,y+1)==="queensW" && (at(x-1,y)==="pawnsW" || at(x+1,y)==="pawnsW")
     && !at(x,y-1) ? move.to : null;
 }
 
@@ -77,6 +82,48 @@ export function marchWallSector(template,localOrigin) {
 // A stepped JZDEC wall can be connected around a long detour. A visitor can
 // instead open a lower roof from above. The actual pawn/rook/queen history
 // distinguishes this fresh activation from merely moving another wall queen.
+// A mandatory capture can activate the roof while the HALT clock gate is
+// already open. Its original foot pawn cannot be taken twice. Recognise an
+// actual return through its upper port before another native queen can move.
+export function returnedClockGate(store,latest,earlier,history,end=history.length){
+  if(!latest || !earlier || equal(latest.part.slice(2,4),earlier.part.slice(2,4)))return null;
+  const [,id,x,y]=earlier.part;
+  if(!store.templates[id].source.startsWith("transitions/fifty_move_rule_gate") ||
+      !store.manifest.overview.components.some(([i,ox])=>store.templates[i].source==="state_caps/halt_state_top.txt"&&ox+22===x+4))return null;
+  const port=[x+4,y+26];
+  function lastTouch(at,start){
+    for(let i=end-1;i>=start;i--)if(equal(history[i].to,at)||equal(history[i].from,at))return i;
+    return -1;
+  }
+  let arrival=-1,visitor=null;
+  for(let i=latest.ply+1;i<end;i++){
+    const m=history[i];
+    if(m.piece==="queensW" && equal(m.to,port) && m.from[0]===port[0] && m.from[1]>port[1]){arrival=i;visitor=m.to;}
+    else if(visitor&&equal(m.from,visitor)&&m.piece==="queensW")visitor=m.to;
+    else if(visitor&&equal(m.to,visitor))visitor=null;
+  }
+  if(!visitor || visitor[0]<x+4||visitor[0]>x+22||visitor[1]<y+14||visitor[1]>y+26)return null;
+  const landing=history[arrival];
+  const opened=[0,-1,1].some(dx=>{
+    const foot=[history[earlier.ply].to[0]+dx,y+21],pushed=history[lastTouch(foot,0)];
+    return store.templates[id].pieceMap.get(local(earlier.part,foot).join())==="pawnsB" &&
+      pushed?.piece==="pawnsW"&&equal(pushed.to,foot)&&equal(pushed.from,[foot[0],foot[1]-1]);
+  });
+  if(!opened)return null;
+  let original=landing.from;
+  for(let i=arrival-1;i>=0;i--){
+    const m=history[i];
+    if(equal(m.to,original)){
+      if(m.piece!=="queensW"||!m.from||m.deploy)return null;
+      original=m.from;
+    }else if(equal(m.from,original))return null;
+  }
+  const [,other,ox,oy]=latest.part;
+  const native=[original[0]-ox,original[1]-oy];
+  return !equal(original,store.manifest.markers?.whiteQueenStart) && store.templates[other].pieceMap.get(native.join())==="queensW" &&
+    marchWallSector(store.templates[other],native)===latest.sector?arrival:null;
+}
+
 export function marchReentryTarget(template,part,move,history,start,end) {
   const [x,y]=move.to,target=[x,y+2];
   const faces=wallFaces(template);
@@ -94,14 +141,29 @@ export function marchReentryTarget(template,part,move,history,start,end) {
 // A generated pipe can extend through a physical component in the compact
 // manifest. Only the unsuppressed sections and the actual pipe-crossing
 // channels are forbidden. Queen shuffles elsewhere in a crossing stay legal.
+const pipeMasks=new WeakMap();
 export async function usesForbiddenMarchPipe(game,from,to) {
   const {store} = game, manifest = store.manifest;
-  const top = manifest.overview?.components?.find(([i])=>store.templates[i].source.match(/_state_top\.txt$/));
-  for (const line of manifest.lines ?? []) {
-    if (line[8] !== "pipe" || line[3] !== 0) continue;
-    const end = line[2]+line[4]*line[5], lo = Math.min(line[2],end), hi = Math.max(line[2],end);
-    if (top && lo >= top[2] && hi > top[2]) continue;
-    const x = line[1];
+  let mask=pipeMasks.get(store);
+  if(!mask || mask.source!==manifest.lines){
+    const top=manifest.overview?.components?.find(([i])=>/_state_top\.txt$/.test(store.templates[i].source));
+    const lines=[];
+    for(const line of manifest.lines??[]){
+      if(line[8]!=="pipe" || line[3]!==0)continue;
+      const end=line[2]+line[4]*line[5],lo=Math.min(line[2],end),hi=Math.max(line[2],end);
+      if(!top || lo<top[2] || hi<=top[2])lines.push([line[1],lo,hi]);
+    }
+    const {file,lower,upper}=BLACK_INPUT_VERTICAL_ENTRANCE;
+    const finite=(manifest.overview?.components??[]).filter(([id])=>store.templates[id]?.source==="state_blocks/black_input_gate.txt")
+      .map(([,x,y])=>[x+file,y+lower,y+upper]);
+    mask={source:manifest.lines,lines,finite,tiles:new Map()};pipeMasks.set(store,mask);
+  }
+  // This finite blue channel is wholly inside the BLACK input template.
+  // A lateral challenge at its mouth does not travel along its file.
+  if(from[0]===to[0])for(const [x,lo,hi] of mask.finite){
+    if(x===from[0]&&Math.max(lo,Math.min(from[1],to[1]))<Math.min(hi,Math.max(from[1],to[1])))return true;
+  }
+  for (const [x,lo,hi] of mask.lines) {
     if (Math.min(from[0],to[0]) > x || Math.max(from[0],to[0]) < x) continue;
     let low,high;
     if (from[0] === to[0]) {
@@ -115,16 +177,40 @@ export async function usesForbiddenMarchPipe(game,from,to) {
     // Jump across genuine component rectangles. The first unowned point is
     // already conclusive, even for a pipe a billion squares long.
     for (let y=low;y<=high;) {
-      const parts = await store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
-      let coveredUntil = y-1;
-      for (const part of parts) {
-        const t = store.templates[part[1]];
-        if (x < part[2] || x >= part[2]+t.width || y < part[3] || y >= part[3]+t.height) continue;
-        if (/misc\/pipe_[lr]_/.test(t.source) && x-part[2] === (t.source.endsWith("/pipe_r_leak.txt")?19:11)) return true;
-        if (!t.source.startsWith("single_pieces/")) coveredUntil = Math.max(coveredUntil,part[3]+t.height-1);
+      const size=manifest.chunkSize??128,base=Math.floor(y/size)*size,k=[x,base].join();
+      let spans=mask.tiles.get(k);
+      if(!spans){
+        const parts=await store.componentsFor({minX:x,maxX:x,minY:base,maxY:base+size-1});
+        spans=[];
+        for(const [,id,px,py] of parts){
+          const t=store.templates[id];
+          if(x<px || x>=px+t.width || py>=base+size || py+t.height<=base || t.source.startsWith("single_pieces/"))continue;
+          const channel=/misc\/pipe_[lr]_/.test(t.source) && x-px===(t.source.endsWith("/pipe_r_leak.txt")?19:11);
+          spans.push([py,py+t.height-1,channel]);
+        }
+        if(mask.tiles.size>=4096)mask.tiles.clear();
+        mask.tiles.set(k,spans);
+      }
+      let coveredUntil=y-1;
+      const tileEnd=Math.min(high,base+size-1);
+      for(const [first,last,channel] of spans){
+        if(channel && first<=tileEnd && last>=y)return true;
+        if(first<=y && y<=last)coveredUntil=Math.max(coveredUntil,last);
       }
       if (coveredUntil < y) return true;
-      y = coveredUntil+1;
+      // Exceptionally tall custom placements can cover many empty chunks.
+      // Check possible overlapping crossing channels once over the whole span.
+      if(Math.min(coveredUntil,high)-y>size*8){
+        const end=Math.min(coveredUntil,high);
+        const parts=await store.componentsFor({minX:x,maxX:x,minY:y,maxY:end});
+        for(const [,id,px,py] of parts){
+          const t=store.templates[id];
+          if(/misc\/pipe_[lr]_/.test(t.source) && py<=end && py+t.height>y &&
+              x-px===(t.source.endsWith("/pipe_r_leak.txt")?19:11))return true;
+        }
+        y=end+1;continue;
+      }
+      y=Math.min(tileEnd,coveredUntil)+1;
     }
   }
   return false;
@@ -135,9 +221,23 @@ async function offer(game,from,to,options,stage,reason,travelling=false) {
   const piece = await game.pieceAt(...from), captured = await game.pieceAt(...to) ?? null;
   if (!piece?.endsWith("W") || captured?.endsWith("W") || !await game.validatePattern(piece,from,to,captured)) return null;
   const move = {from,to,piece,captured};
-  const context = {travelling,inTransition:options.inTransition === true,stage};
+  const context = {travelling,inTransition:options.inTransition === true,stage,...(options.localGate?{localGate:options.localGate}:{})};
   if (!await options.accept(move,context) || !options.isCurrent()) return null;
   return {ok:true,move,reason,...context};
+}
+
+function gateOptions(options,gate) {
+  return {...options,localGate:gate,
+    accept:(move,context)=>options.accept(move,{...context,localGate:gate}),
+    ...(options.acceptOn?{acceptOn:(game,move,context)=>options.acceptOn(game,move,{...context,localGate:gate})}:{})};
+}
+
+function gateBelowFloor(t,part,x,y) {
+  for(const dx of [0,-1,1]){
+    const gate=marchGateAt(t,part,x+dx,y-1);
+    if(gate)return gate;
+  }
+  return null;
 }
 
 function currentLocal(game,part,board,at) {
@@ -153,17 +253,21 @@ async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHo
   const vacant = new Map(), goals = new Map(), queue = [];
   const template = game.store.templates[part[1]];
   const sector=march.origin && marchWallSector(template,local(part,march.origin));
-  for (const move of game.history.slice(march.ply)) {
-    if (move.piece!=="queensW" || !move.from) continue;
+  for (const move of game.history) {
+    if (!move.from || !["queensW","rooksW","bishopsW","pawnsW"].includes(move.piece)) continue;
     const at=move.from, origin=local(part,at);
-    if (faces.board.get(key(origin))!=="queensW" || sector && marchWallSector(template,origin)!==sector) continue;
+    const original=faces.board.get(key(origin));
+    if(original!==move.piece || !original.endsWith("W"))continue;
+    if(original==="queensW" ? sector && marchWallSector(template,origin)!==sector :
+       !adjacent.some(([dx,dy])=>marchWallSector(template,[origin[0]+dx,origin[1]+dy])===sector))continue;
     if (!vacant.has(key(at))&&!currentLocal(game,part,faces.board,at)) {
       vacant.set(key(at),0); queue.push({at,depth:0,first:null});
     }
   }
   for (const at of holes) goals.set(key([at[0],at[1]+1]),at);
   for (let i=0;i<queue.length;i++) {
-    if(options.checkpoint){await options.checkpoint();if(!options.isCurrent())return null;}
+    if(options.checkpoint)await options.checkpoint();
+    if(!options.isCurrent())return null;
     const {at,depth,first} = queue[i], hole = goals.get(key(at));
     if (hole) {
       const step = first ?? [hole,at];
@@ -177,7 +281,7 @@ async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHo
         q = [q[0]+dx,q[1]+dy];
       if (faces.board.get(key(local(part,q))) !== "queensW" || currentLocal(game,part,faces.board,q) !== "queensW" || vacant.has(key(q))) continue;
       const step = first ?? [q,at];
-      if (refused.has(step.map(key).join("/"))) continue;
+      if (!first && sector && marchWallSector(template,local(part,q))!==sector || refused.has(step.map(key).join("/"))) continue;
       vacant.set(key(q),depth+1);
       queue.push({at:q,depth:depth+1,first:step});
     }
@@ -195,24 +299,10 @@ export function trackMarchVisitors(history,exits,exchange,initial=[]) {
     const prior=seen.delete(from),victim=seen.delete(to);
     intercepted.delete(from);
     const recaptured=intercepted.delete(to)&&exchange?.recaptures.has(move);
-    if(victim&&move.piece==="queensB"&&move.captured==="queensW")intercepted.add(to);
+    if(victim&&["queensB","pawnsB","bishopsB"].includes(move.piece)&&move.captured==="queensW")intercepted.add(to);
     if(move.piece==="queensW" && (prior || recaptured || exits(move)))seen.set(to,move.to);
   }
   return [...seen.values()];
-}
-
-// Leave a stranded recapturer where she is while fresh wall queens leave
-// through the opening. If a travelling partner already guards her, they
-// can travel together. The move policy still checks every actual landing.
-export async function availableMarchVisitors(game,visitors,exchange) {
-  if(!exchange?.waiting?.size || allRegistersGone(game))return visitors;
-  const active=visitors.filter(p=>!exchange.waiting.has(key(p)));
-  for(const waiting of visitors.filter(p=>exchange.waiting.has(key(p)))){
-    for(const partner of visitors)if(!equal(waiting,partner)&&await game.validatePattern("queensW",waiting,partner,"queensB")){
-      active.push(waiting);break;
-    }
-  }
-  return active;
 }
 
 const knownTravellers = new WeakMap();
@@ -228,6 +318,7 @@ export function marchTravellingSquares(game,march) {
   const activations=march.activations??[march], holes=[], upperGates=[], trackers=new Map();
   const registers=new Set((game.store.manifest.markers?.registerQueens??[]).map(key)),intercepted=new Set();
   let index=0, floorKeys=new Set(), roofKeys=new Set();
+  const sideGates=[];
   for(let i=0;i<game.history.length;i++) {
     const m=game.history[i];
     if(!m.from||!m.to)continue;
@@ -239,8 +330,10 @@ export function marchTravellingSquares(game,march) {
     const activation=i===activations[index]?.ply;
     if(activation) {
       const {part}=activations[index++];
-      const faces=wallFaces(game.store.templates[part[1]]);
-      floorKeys=new Set([...faces.floors,...faces.internalFloors].map(([x,y])=>key(world(part,x,y))));
+      const template=game.store.templates[part[1]],faces=wallFaces(template);
+      const edge=sideActivation(game,part,m,i);
+      if(edge)sideGates.push(edge);
+      floorKeys=new Set([...faces.floors,...faces.internalFloors,...faces.gateFloors].map(([x,y])=>key(world(part,x,y))));
       roofKeys=new Set(faces.roofs.map(([x,y])=>key(world(part,x,y-2))));
       const released=releaseFloor(part,faces,m,game.history[i-1]);
       if(released)holes.push(released);
@@ -250,21 +343,21 @@ export function marchTravellingSquares(game,march) {
     if(m.piece==="rooksW"&&roofKeys.has(key(m.from))&&equal(m.to,[m.from[0],m.from[1]-1]))upperGates.push(m.from);
     const prior=trackers.delete(from),victim=trackers.delete(to);
     intercepted.delete(from);
-    const recaptured=intercepted.delete(to)&&m.piece==="queensW"&&m.captured==="queensB";
-    if(register&&victim&&m.captured==="queensW")intercepted.add(to);
+    const recaptured=intercepted.delete(to)&&m.piece==="queensW"&&["queensB","pawnsB","bishopsB"].includes(m.captured);
+    if((register||m.piece==="pawnsB"||m.piece==="bishopsB")&&victim&&m.captured==="queensW")intercepted.add(to);
     if(m.piece!=="queensW")continue;
     const [x,y]=m.from,dx=m.to[0]-x,dy=m.to[1]-y;
     const exiting=!activation && dy<0 && holes.some(([hx,hy])=>y>=hy && m.to[1]<=hy && x+(y-hy)*Math.sign(dx)===hx);
     const ascending=dy>0 && Math.abs(dx)===dy && upperGates.some(([gx,gy])=>
       y<=gy && m.to[1]>=gy+2 && x+(gy-y)*Math.sign(dx)===gx);
-    if(prior||exiting||ascending||recaptured)trackers.set(to,m.to);
+    if(prior||exiting||ascending||recaptured||sideGates.some(edge=>sidePassage(m,edge)))trackers.set(to,m.to);
   }
   const squares=[...trackers.values()];
   knownTravellers.set(last,{store:game.store,ply:march.ply,squares});
   return squares;
 }
 
-async function roofTargets(game,part,hole,travellers,localShelf=false) {
+async function roofTargets(game,part,hole,travellers,localShelf=false,localGate=null) {
   const {store} = game, [hx,hy] = hole;
   const placements = [[part[1],part[2],part[3]],...(store.manifest.overview?.components ?? [])];
   // Compact overviews deliberately omit ordinary pipe crossings. The first
@@ -293,19 +386,30 @@ async function roofTargets(game,part,hole,travellers,localShelf=false) {
     // advancing the pawn/rook below, as in the original release. It is a
     // choice only from inside that gate's own wall. Every candidate must
     // pass the same actual capture restrictions and immobility tests.
-    const openings=own?[...faces.roofs,...faces.gateTargets]:faces.roofs;
+    const sides=marchSideFaces(t);
+    const openings=[...faces.roofs,...(own?faces.gateTargets:[]),...[...sides.values()].map(f=>[f.x,f.y])];
     for (const [px,py] of openings) {
+      if(localGate){
+        const area=marchGateAt(t,part,px,py);
+        if(!own || area?.[4]!==localGate[4])continue;
+      }else if(!sides.has(key([px,py])) && roofOverInterior(t,px,py))continue;
       const to = [x+px,y+py];
-      if (Math.abs(to[0]-hx) <= 4 && to[1] < hy-1)
-        candidates.set(key(to),{to,part:[null,id,x,y]});
+      if ((localGate || Math.abs(to[0]-hx)<=4) && to[1]<hy-1)
+        candidates.set(key(to),{to,part:[null,id,x,y],entrance:besideMarchEntrance(t,px,py)});
     }
   }
-  return [...candidates.values()].sort((a,b)=>b.to[1]-a.to[1] || Math.abs(a.to[0]-hx)-Math.abs(b.to[0]-hx) || a.to[0]-b.to[0]);
+  return [...candidates.values()].sort((a,b)=>Number(b.entrance)-Number(a.entrance) || b.to[1]-a.to[1] || Math.abs(a.to[0]-hx)-Math.abs(b.to[0]-hx) || a.to[0]-b.to[0]);
 }
 
 export async function activateMarchWall(game,part,target,travellers,options) {
   options = {isCurrent:()=>true,...options};
   const [x,y] = target, pawn = [x,y-1], guardian = [x,y-2], queen = [x,y-3];
+  const template=game.store.templates[part[1]],relative=local(part,target);
+  const side=marchSideFaces(template).get(key(relative));
+  if(side)return activateMarchSide(game,part,side,travellers,options,offer);
+  const scope=options.localGate;
+  if(roofOverInterior(template,...relative) && (!scope || !part.slice(1,4).every((v,i)=>scope[i+1]===v) ||
+      ![marchGateAt(template,part,...relative),marchGateBelow(template,part,...relative)].some(g=>g?.[4]===scope[4])))return null;
   const at = p => game.pieceAt(...p);
   const propose = (from,to,stage,reason,travel=false) => offer(game,from,to,options,stage,reason,travel);
   if (await at(guardian) !== "rooksW") {
@@ -325,7 +429,8 @@ export async function activateMarchWall(game,part,target,travellers,options) {
     const result = await propose(pawn,target,"push-wall-pawn","Advance the unblocked wall pawn to clear its guardian.");
     if (result) return result;
   }
-  if (occupant === "queensW" && travellers.some(at=>equal(at,target))) {
+  if (occupant === "queensW" && (travellers.some(at=>equal(at,target)) ||
+      options.march && marchTravellingSquares(game,options.march).some(at=>equal(at,target)))) {
     for (const [dx,dy] of [[0,1],[-1,1],[1,1],[-1,0],[1,0],[0,2],[-2,2],[2,2],[-2,0],[2,0]]) {
       const result = await propose(target,[x+dx,y+dy],"clear-pawn-file","Move the visiting queen aside so the wall pawn can advance.",true);
       if (result) return result;
@@ -346,6 +451,7 @@ async function navigatePair(game,travellers,hole,target,options,above=false,appr
   const pair = travellers.slice(0,2), sites = new Map();
   const add = p => sites.set(key(p),p);
   add(target); pair.forEach(add);
+  for(const square of approach?.previousStops??[])add(square);
   for (const x of new Set([hole[0],target[0],...pair.map(p=>p[0]),target[0]-1,target[0]+1])) {
     for (const dy of [1,2,3,4]) {add([x,hole[1]+(above?dy:-dy)]); add([x,target[1]+dy]);}
   }
@@ -355,15 +461,23 @@ async function navigatePair(game,travellers,hole,target,options,above=false,appr
     // which to guard the lead queen's first move down the clear file.
     for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)add([center[0]+dx,center[1]+dy]);
   }
-  const allowedSegment=async (from,to)=>!await usesForbiddenMarchPipe(game,from,to);
+  const allowedSegment=async (from,to)=>!crossesMarchInterior(game.store,from,to,options.localGate) && !await usesForbiddenMarchPipe(game,from,to);
   const move=await findEscortedMove(game,pair,sites.values(),target,{...options,allowedSegment});
   if (!move) return null;
-  return {ok:true,move,stage:"escort-wall",travelling:true,inTransition:false,
-    reason:pair.length===1?"After the last register queen's capture, approach the next wall on a safe square."
+  return {ok:true,move,stage:"escort-wall",travelling:true,inTransition:false,localGate:options.localGate,
+    reason:pair.length===1?"Continue with the surviving queen toward the next wall."
       :equal(move.to,target)?"Take the wall pawn with a protected queen.":"Lead the protected pair toward the pawn on the next wall."};
 }
 
-function preparedRoof(game,march,faces) {
+function roofGate(t,part,x,y) {
+  return marchGateAt(t,part,x,y)??marchGateAt(t,part,x,y+1)??marchGateBelow(t,part,x,y);
+}
+
+function permittedRoof(t,part,x,y,gate) {
+  return gate ? roofGate(t,part,x,y)?.[4]===gate[4] : !roofOverInterior(t,x,y);
+}
+
+function preparedRoof(game,march,faces,gateScope=null) {
   const {part,ply}=march;
   for(let i=ply;i<game.history.length;i++) {
     const m=game.history[i];
@@ -372,41 +486,58 @@ function preparedRoof(game,march,faces) {
     const drop=m.piece==="rooksW" && equal(m.to,[m.from[0],m.from[1]-1]);
     if(!startup&&!drop)continue;
     const gate=startup?m.to:m.from, target=[gate[0],gate[1]+2];
-    if(faces.roofs.some(([x,y])=>equal(world(part,x,y),target)))return {target,index:i};
+    if(faces.roofs.some(([x,y])=>equal(world(part,x,y),target) && permittedRoof(faces.template,part,x,y,gateScope)))return {target,index:i};
   }
   return null;
 }
 
-function upperTravellers(history,target,exchange) {
+function exitsUpperFace(m,target) {
   const [x,y]=target;
-  return trackMarchVisitors(history,m=>{
-    const dy=m.to[1]-m.from[1],dx=m.to[0]-m.from[0];
-    return dy>0 && m.from[1]<=y-2 && m.to[1]>=y && Math.abs(dx)===dy
-      && m.from[0]+(y-2-m.from[1])*Math.sign(dx)===x;
-  },exchange);
+  const dy=m.to[1]-m.from[1],dx=m.to[0]-m.from[0];
+  return dy>0 && m.from[1]<=y-2 && m.to[1]>=y && Math.abs(dx)===dy
+    && m.from[0]+(y-2-m.from[1])*Math.sign(dx)===x;
 }
 
-async function upperStaging(game,x,y,d) {
+function upperTravellers(history,target,exchange) {
+  return trackMarchVisitors(history,m=>exitsUpperFace(m,target),exchange);
+}
+
+async function upperStaging(game,x,y,d,replacement=false) {
   const landing=[x+2*d,y];
-  for(const n of [2,1]){
-    const square=[landing[0]+n*d,y+n];
+  const sites=[[landing[0]+2*d,y+2],[landing[0]+d,y+1]];
+  if(replacement)sites.push([landing[0],y+2],[landing[0],y+1]);
+  for(const square of sites){
     if(!await game.pieceAt(...square) && await game.validatePattern("queensW",landing,square,null)
         && !await usesForbiddenMarchPipe(game,landing,square))return square;
   }
   return null;
 }
 
-async function upperLaunchDirections(game,part,faces,x,y) {
+async function upperLaunchDirections(game,part,faces,x,y,scope=null) {
   const directions=[];
   for(const d of [-1,1]) {
     const landing=[x+2*d,y];
-    if(faces.board.get(key(local(part,landing)))!=="pawnsB" || await game.pieceAt(...landing)!=="pawnsB"
+    if(crossesMarchInterior(game.store,[x,y-2],landing,scope) || faces.board.get(key(local(part,landing)))!=="pawnsB" || await game.pieceAt(...landing)!=="pawnsB"
       || await game.pieceAt(x+d,y-1) || !await upperStaging(game,x,y,d))continue;
     let isolated=true;
     for(const [dx,dy] of adjacent)if(await game.pieceAt(landing[0]+dx,landing[1]+dy)==="pawnsB"){isolated=false;break;}
     if(isolated)directions.push(d);
   }
   return directions;
+}
+
+async function refillWallDiagonal(game,march,square,d,options,upper){
+  const template=game.store.templates[march.part[1]];
+  for(const [dx,dy] of adjacent){
+    const from=[square[0]+dx,square[1]+dy];
+    if(dx===d*dy||marchWallSector(template,local(march.part,from))!==march.sector||
+        await game.pieceAt(...from)!=="queensW")continue;
+    const refill=await offer(game,from,square,options,upper?"refill-upper-diagonal":"refill-floor-diagonal",
+      upper?"Bring a guarded wall queen onto the diagonal serving the upper exit.":
+        "Move a guarded native queen onto the open diagonal so she can escort the waiting traveller.",true);
+    if(refill)return refill;
+  }
+  return null;
 }
 
 // A stepped wall can have a short route to its exposed *upper* face while
@@ -416,13 +547,13 @@ async function upperLaunchDirections(game,part,faces,x,y) {
 // The neighbouring isolated roof pawn can then be taken through the gap.
 async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false) {
   const {part}=march;
-  const entry=preparedRoof(game,march,faces);
+  const entry=preparedRoof(game,march,faces,options.localGate);
   if(!entry) {
-    const goals=faces.roofs.map(([x,y])=>world(part,x,y-4));
+    const goals=faces.roofs.filter(([x,y])=>permittedRoof(faces.template,part,x,y,options.localGate)).map(([x,y])=>world(part,x,y-4));
     const rejected=new Set();
     for(;;) {
       const p=await shortestVacancy(game,march,faces,goals,rejected,allowance,async ([x,y])=>
-        (await upperLaunchDirections(game,part,faces,x,y+4)).length>0,options);
+        (await upperLaunchDirections(game,part,faces,x,y+4,options.localGate)).length>0,options);
       if(!p||!options.isCurrent())return null;
       const [x,y]=p.hole;
       const [from,to]=p.depth?p.step:[[x,y+2],[x,y+1]];
@@ -448,7 +579,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
     }
   }
   const {target:[x,y],index}=entry;
-  const history=game.history.slice(index+1), travellers=await availableMarchVisitors(game,upperTravellers(history,[x,y],options.exchange),options.exchange);
+  const history=game.history.slice(index+1), travellers=upperTravellers(history,[x,y],options.exchange);
   // An upper exit inside a local gate can face another pawn on the same
   // stepped wall. Once the pair starts opening that file, finish the
   // handoff even if the first visitor has since cleared the opening.
@@ -459,25 +590,89 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
     const continuation=await activateMarchWall(game,part,capturedRoof.to,travellers,options);
     if(continuation)return continuation;
   }
-  if(travellers.length<2) {
+  const blackUpper=toDivider&&faces.template.source==="state_blocks/black_input_gate.txt"&&equal(local(part,[x,y]),[32,72]);
+  const survivor=travellers.length===1&&options.exchange?.survivors.has(key(travellers[0]));
+  const replace=history.some(m=>m.captured==="queensW");
+  // The diagonal from the rook vacancy through the isolated roof pawn
+  // also serves its escort. A forced capture can block the staging square
+  // before either queen leaves. Clear the actual lane before dispatching
+  // another queen into it, on either side of any prepared upper face.
+  if(travellers.length<2 && options.acceptOn && !options.checkingClearance &&
+      history.some(m=>m.captured && ["pawnsW","rooksW","bishopsW","knightsW"].includes(m.piece))){
+    const rays=[-1,1].filter(d=>faces.board.get(key(local(part,[x+2*d,y])))==="pawnsB" &&
+        !crossesMarchInterior(game.store,[x,y-2],[x+2*d,y],options.localGate))
+      .map(d=>[[x,y-2],[x+4*d,y+2]]);
+    if(rays.length){
+      const {clearMarchCaptureObstruction}=await import("./victory-march-clearance.js");
+      const nextOn=board=>upperFaceRoute(board,march,faces,allowance,{...options,checkingClearance:true,
+        accept:(move,context)=>options.acceptOn(board,move,context)},toDivider);
+      const clear=await clearMarchCaptureObstruction(game,march,{...options,nextOn},rays);
+      if(clear)return clear;
+    }
+  }
+  if(survivor&&blackUpper){
+    const scope=options.localGate??roofGate(faces.template,part,32,72);
+    if(scope){
+      const {blackInputUpperHandoff}=await import("./victory-march-black-input.js");
+      const scoped=gateOptions(options,scope);
+      const join=await blackInputUpperHandoff(game,march,[x,y],travellers,loneTravellerOptions(game,scoped));
+      if(join)return {...join,localGate:scope};
+    }
+  }
+  if(survivor&&!blackUpper)options=loneTravellerOptions(game,options);
+  else if(travellers.length<2) {
     const soloAvailable=allRegistersGone(game);
-    const departing=soloAvailable?loneTravellerOptions(game,options):options;
+    const departing=soloAvailable||survivor?loneTravellerOptions(game,options):options;
     if(travellers.length===1 && travellers[0][1]===y) {
       const first=travellers[0],d=Math.sign(first[0]-x);
-      const staging=await upperStaging(game,x,y,d);
+      const staging=await upperStaging(game,x,y,d,replace);
       const result=staging && await offer(game,first,staging,departing,"clear-upper-exit",
         "Extend the protected diagonal so the escort can follow the first queen outside.",true);
       if(result)return result;
     }
-    const directions=travellers.length?[Math.sign(travellers[0][0]-x)]:await upperLaunchDirections(game,part,faces,x,y);
+    const directions=travellers.length?[Math.sign(travellers[0][0]-x)]:await upperLaunchDirections(game,part,faces,x,y,options.localGate);
+    if(!travellers.length && replace){
+      // An earlier pair took this roof pawn before being intercepted. Its
+      // opening is still usable by the next native queens on the diagonal.
+      for(const m of history){
+        if(m.piece!=="queensW" || m.captured!=="pawnsB" || m.to[1]!==y || Math.abs(m.to[0]-x)!==2 || !exitsUpperFace(m,entry.target))continue;
+        const d=Math.sign(m.to[0]-x);
+        if(!directions.includes(d) && !await game.pieceAt(...m.to) && await upperStaging(game,x,y,d,true))directions.push(d);
+      }
+    }
     for(const d of directions) {
-      const landing=travellers.length?[travellers[0][0]-d,travellers[0][1]-1]:[x+2*d,y];
-      for(let n=0;n<=4;n++) {
+      const breach=[x+2*d,y],landings=travellers.length?[[travellers[0][0]-d,travellers[0][1]-1]]:[breach];
+      if(replace&&travellers.length&&!equal(landings[0],breach)&&!equal(travellers[0],breach))landings.push(breach);
+      for(const landing of landings)for(let n=0;n<=4;n++) {
         const from=[x-n*d,y-2-n];
         if(await game.pieceAt(...from)!=="queensW")continue;
         const result=await offer(game,from,landing,travellers.length?options:departing,"leave-upper-wall",
-          travellers.length?"Follow through the upper opening while maintaining mutual protection.":"Take the isolated pawn on the adjoining file pair to open the upper face.",true);
+          travellers.length?"Follow through the upper opening while maintaining mutual protection.":
+            await game.pieceAt(...landing)?"Take the isolated pawn on the adjoining file pair to open the upper face.":"Send the next wall queen through the vacated upper opening.",true);
         if(result)return result;
+      }
+    }
+    const awaitingEscort=travellers.length===1&&travellers[0][1]>y&&travellers[0][1]<=y+2;
+    if((!travellers.length||awaitingEscort)&&replace){
+      for(const d of [-1,1]){
+        if(awaitingEscort&&Math.sign(travellers[0][0]-x)!==d)continue;
+        const target=[x+d*2,y];
+        const occupant=await game.pieceAt(...target);
+        const originalBreach=history.some(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&equal(m.to,target)&&exitsUpperFace(m,entry.target));
+        if(!originalBreach||occupant&&!(occupant==="queensB"&&options.exchange.pending.has(key(target))))continue;
+        // After an exchange, an empty diagonal may need another escort.
+        // A remaining register can also occupy the original breach. Add
+        // a native queen from a different ray so the departure gains a
+        // real guard, or can answer a further capture on the same line.
+        for(let n=0;n<=4;n++){
+          const square=[x-n*d,y-2-n],cell=local(part,square);
+          if(faces.board.get(key(cell))!=="queensW"||await game.pieceAt(...square))continue;
+          const obstruction=await game.store.firstOccupiedOnSegment(square,target,game.removed,game.dynamic);
+          if(obstruction&&(obstruction.piece!=="queensW"||obstruction.y>=y-1||
+              !await game.validatePattern("queensW",[obstruction.x,obstruction.y],target,occupant)))continue;
+          const refill=await refillWallDiagonal(game,march,square,d,options,true);
+          if(refill)return refill;
+        }
       }
     }
     if(travellers.length!==1 || !soloAvailable)return null;
@@ -486,13 +681,30 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
   // The high queen bands of a JZ block can lack a connected exterior floor.
   // From their opened roof the pair can pass around the block to the divider.
   if(toDivider){
-    if(game.store.templates[part[1]].source==="state_blocks/black_input_gate.txt" && equal(local(part,[x,y]),[32,72])){
-      const {blackInputUpperHandoff}=await import("./victory-march-black-input.js");
-      const handoff=await blackInputUpperHandoff(game,march,[x,y],travellers,options);
-      if(handoff)return handoff;
+    if(blackUpper){
+      const staged=travellers.some(p=>equal(local(part,p),[35,80]));
+      const scope=options.localGate??(staged&&roofGate(faces.template,part,32,72));
+      if(scope){
+        const {blackInputUpperHandoff}=await import("./victory-march-black-input.js");
+        const scoped=options.localGate?options:gateOptions(options,scope);
+        const join=await blackInputUpperHandoff(game,march,[x,y],travellers,scoped);
+        if(join)return {...join,localGate:scope};
+      }
     }
     const descent=await approachLowerWall(game,march,[x,y],travellers,history,options);
     if(descent?.ok || !options.isCurrent())return descent;
+    // A recapture on the first roof pawn can leave the survivor level with
+    // the wall. Follow the original outward diagonal before turning toward
+    // the divider, just as the lead queen did while she had her escort.
+    if(travellers.length===1 && options.exchange?.survivors.has(key(travellers[0]))){
+      const [at]=travellers,d=Math.sign(at[0]-x);
+      if(at[1]===y && Math.abs(at[0]-x)===2){
+        const staging=await upperStaging(game,x,y,d);
+        const outside=staging&&await offer(game,at,staging,options,"clear-upper-exit",
+          "Clear the upper wall with the surviving visitor before turning toward the divider.",true);
+        if(outside)return outside;
+      }
+    }
     // The pair already took an isolated pawn on the adjoining file. In an
     // enclosed gate that file can give a fresh native queen a much shorter
     // route to the exterior floor, counted from the new physical activation.
@@ -521,6 +733,39 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
   return null;
 }
 
+function sidePassage(m,{x,y,d}) {
+  if(m.piece!=="queensW" || (m.from[0]-x)*d>0 || (m.to[0]-x)*d<0)return false;
+  const horizontal=(x-m.from[0])*d;
+  return horizontal>=0 && m.from[1]+horizontal*Math.sign(m.to[1]-m.from[1])===y;
+}
+
+function sideActivation(game,part,move,ply) {
+  if(!move?.from)return null;
+  const t=game.store.templates[part[1]];
+  for(const f of marchSideFaces(t).values()){
+    const edge={x:part[2]+f.x,y:part[3]+f.row,d:f.d};
+    if(sidePassage(move,edge) && game.history.slice(0,ply).some(m=>m.piece==="pawnsW" &&
+        equal(m.from,[edge.x,edge.y]) && equal(m.to,[edge.x,edge.y+1])))return edge;
+  }
+  return null;
+}
+
+async function followSideActivation(game,march,edge,options) {
+  const {x,y,d}=edge,hole=[x,y],history=game.history.slice(march.ply);
+  const travellers=trackMarchVisitors(history,m=>sidePassage(m,edge),options.exchange);
+  const solo=travellers.length===1 && (allRegistersGone(game)||options.exchange?.survivors.has(key(travellers[0])));
+  if(travellers.length<2 && !solo){
+    for(const distance of [1,2,3])for(const dy of [0,1,-1]){
+      const from=[x-d*distance,y+dy*distance],to=travellers.length?hole:[x+d,y-dy];
+      if(await game.pieceAt(...from)!=="queensW")continue;
+      const next=await offer(game,from,to,options,"leave-side-wall","Bring a protected queen through the exterior side opening.",true);
+      if(next)return next;
+    }
+    return stop("The exterior side is open, but a protected queen cannot currently follow.");
+  }
+  return approachLowerWall(game,march,hole,travellers,history,solo?loneTravellerOptions(game,options):options);
+}
+
 function goesOutsideBottom(game,march,hole) {
   const t = game.store.templates[march.part[1]];
   return bottomWall(t.source) && hole[1]-march.part[3]===1;
@@ -537,7 +782,7 @@ function insideTransition(game,march) {
 // the opposite diagonal can actually reach it through the hole. In
 // particular, at the side of a pipe one diagonal may end at a pipe pawn
 // and the other may approach from inside that pipe's solid wall.
-async function wallDepartures(game,[x,y],ontoHole=false) {
+async function wallDepartures(game,[x,y],ontoHole=false,localGate=null) {
   const candidates=[];
   for(const d of [-1,1]) {
     const to=ontoHole?[x,y]:[x-d,y-1];
@@ -545,20 +790,52 @@ async function wallDepartures(game,[x,y],ontoHole=false) {
     for(let n=1;n<=4;n++) {
       const from=[x+n*d,y+n],piece=await game.pieceAt(...from);
       if(!piece)continue;
-      if(piece==="queensW" && !await usesForbiddenMarchPipe(game,from,to))candidates.push({from,to});
+      if(piece==="queensW" && !crossesMarchInterior(game.store,from,to,localGate) && !await usesForbiddenMarchPipe(game,from,to))candidates.push({from,to});
       break;
     }
   }
   return candidates;
 }
 
+function throughFloor(m,[x,y],release=false){
+  return m.to[1]<m.from[1]&&(m.from[1]>y||release&&m.from[0]===x&&m.from[1]===y)&&m.to[1]<=y&&
+    m.from[0]+(m.from[1]-y)*Math.sign(m.to[0]-m.from[0])===x;
+}
+
+// A floor pawn that recaptures on the old exit leaves its first traveller
+// outside. Recover only a queen that actually passed through that opening
+// from the latest active band and still guards the new neighbouring file.
+function waitingAtNextOpening(game,march,[x,y],pushIndex,exchange){
+  let blocked=null;
+  for(let i=pushIndex-1;i>march.ply;i--){
+    const m=game.history[i];
+    if(m.piece!=="pawnsW")continue;
+    if(!blocked){
+      if(m.captured==="queensB"&&m.to[1]===y&&Math.abs(m.to[0]-x)===1)blocked=m.to;
+    }else if(equal(m.from,blocked)&&m.to[0]===blocked[0]&&m.to[1]===y+1){
+      const visitors=trackMarchVisitors(game.history.slice(i+1,pushIndex),q=>throughFloor(q,blocked),exchange);
+      return visitors.filter(at=>at[1]===y-1&&Math.abs(at[0]-x)<=1).slice(0,1);
+    }
+  }
+  return [];
+}
+
 async function leaveHole(game,march,hole,pushIndex,options,release=false) {
   const [x,y]=hole,history=game.history.slice(pushIndex+1);
-  const visitors=trackMarchVisitors(history,m=>m.to[1]<m.from[1] && (m.from[1]>y || release && equal(m.from,hole)) && m.to[1]<=y
-    && m.from[0]+(m.from[1]-y)*Math.sign(m.to[0]-m.from[0])===x,options.exchange);
-  const travellers=await availableMarchVisitors(game,visitors,options.exchange);
+  const waiting=waitingAtNextOpening(game,march,hole,pushIndex,options.exchange);
+  const travellers=trackMarchVisitors(history,m=>throughFloor(m,hole,release),options.exchange,waiting);
+  // A register can take both visitors after the pawn was removed. The
+  // vacant file already permits the receiving wall itself to finish.
+  if(!travellers.length && options.exchange?.lost.size){
+    const breached=horizontalWallDescent(game,march)?.breachedReceiver?.(history);
+    if(breached){
+      const next=await activateMarchWall(game,breached.part,breached.to,travellers,options);
+      if(next)return next;
+    }
+  }
   const limit = options.inTransition?1:2;
-  if (travellers.length < limit) {
+  if(travellers.length===1 && options.exchange?.survivors.has(key(travellers[0])))options=loneTravellerOptions(game,options);
+  else if (travellers.length < limit) {
     const soloAvailable=!options.inTransition&&allRegistersGone(game);
     const departing=soloAvailable?loneTravellerOptions(game,options):options;
     if(release && !travellers.length && await game.pieceAt(...hole)==="queensW"){
@@ -568,12 +845,24 @@ async function leaveHole(game,march,hole,pushIndex,options,release=false) {
         if(result)return result;
       }
     }
-    for (const {from,to} of await wallDepartures(game,hole,travellers.length>0)) {
+    for (const {from,to} of await wallDepartures(game,hole,travellers.length>0,options.localGate)) {
       // The first queen clears the hole. The following one keeps a physical
       // line through it, allowing the leader to turn onto the open file.
       const result=await offer(game,from,to,travellers.length?options:departing,"leave-wall",
         soloAvailable?"Bring a wall queen safely through the pawn opening.":"Bring a wall queen through the pawn opening with a queen guarding the route.",true);
       if (result) return result;
+    }
+    // Once an earlier pair was lost, its replacement can exhaust the short
+    // diagonal behind the floor. A neighbouring native queen can refill its
+    // first square while the lead waits just outside the open hole.
+    if(travellers.length===1&&travellers[0][1]===y-1&&options.exchange?.lost.size&&!await game.pieceAt(x,y)){
+      const template=game.store.templates[march.part[1]];
+      for(const d of [-1,1]){
+        const square=[x+d,y+1];
+        if(marchWallSector(template,local(march.part,square))!==march.sector||await game.pieceAt(...square))continue;
+        const refill=await refillWallDiagonal(game,march,square,d,options,false);
+        if(refill)return refill;
+      }
     }
     // A Black reply or a manually opened edge can leave the first queen
     // unable to clear the hole. Moving onto it may free the pawn beside it
@@ -592,6 +881,17 @@ async function leaveHole(game,march,hole,pushIndex,options,release=false) {
     // Once the alternate exit has been prepared, let the usual vacancy
     // search choose the new hole, retaining the original activation clock.
     if(!soloAvailable && travellers.length===1 && equal(travellers[0],hole))return null;
+    // Exchanges can exhaust both diagonals feeding a particular opening.
+    // A pawn or rook that recaptures the third attacker does not become an
+    // escort. Use the remaining vacancies in this same wall to open a new
+    // exit, retaining the original activation and its 40-move allowance.
+    if(!travellers.length && history.some(m=>m.piece?.endsWith("B") && m.captured==="queensW"))return null;
+    // The floor pawn beside a hole can recapture a register that took the
+    // second visitor on the opening itself. Its own file is now open and
+    // the first visitor remains outside. Let the same band find a new
+    // escorted departure instead of waiting for the occupied square.
+    if(travellers.length===1 && await game.pieceAt(...hole)==="pawnsW" &&
+        history.some(m=>m.piece==="pawnsW" && m.captured==="queensB" && equal(m.to,hole)))return null;
     if(travellers.length!==1 || !soloAvailable)return stop("The open wall has no safe queen exit with the required protection.");
     options=departing;
   }
@@ -608,7 +908,7 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
   const template=game.store.templates[march.part[1]];
   const faces=wallFaces(template), localHole=local(march.part,hole);
   const released=releaseFloor(march.part,faces,game.history[march.ply],game.history[march.ply-1]);
-  const localShelf=template.source.startsWith("state_blocks/") &&
+  const localShelf=Boolean(options.localGate) || template.source.startsWith("state_blocks/") &&
     (faces.internalFloors.some(at=>equal(at,localHole)) || equal(hole,released));
   if(localShelf && released && equal(hole,released)){
     // A bishop sacrifice can activate the shelf after the state queen has
@@ -625,10 +925,36 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
     }
   }
   const descent=!localShelf&&horizontalWallDescent(game,march,travellers);
+  // A new visitor may need the diagonal turning squares of the pair that
+  // reached this pawn. Reroute through those actual previous stops only if
+  // the short approach fails. Every step is checked against the live board.
+  async function retakeBreach(target,routing){
+    const direct=await navigatePair(game,travellers,hole,target,routing);
+    if(direct || !routing.isCurrent())return direct;
+    if(travellers.some(at=>at[1]>hole[1])){
+      const above=await navigatePair(game,travellers,hole,target,routing,true);
+      if(above || !routing.isCurrent())return above;
+    }
+    const previousStops=[];
+    for(const m of history){
+      if(m.piece!=="queensW")continue;
+      previousStops.push(m.from,m.to);
+      if(m.captured==="pawnsB" && equal(m.to,target))break;
+    }
+    return navigatePair(game,travellers,hole,target,routing,false,{previousStops});
+  }
   const breached=descent?.breachedReceiver?.(history);
-  if(breached)return await activateMarchWall(game,breached.part,breached.to,travellers,options)
-    ??stop("The visiting queens breached the next wall, but its pawn or guardian cannot safely clear the wall queen.");
-  const targets=descent?descent.approaches(hole,false,options.isCurrent):await roofTargets(game,march.part,hole,travellers,localShelf);
+  if(breached){
+    if(breached.localGate)options=gateOptions(options,breached.localGate);
+    const continuation=await activateMarchWall(game,breached.part,breached.to,travellers,options);
+    if(continuation)return continuation;
+    if(["queensB","pawnsB","bishopsB"].includes(await game.pieceAt(...breached.to))){
+      const recapture=await retakeBreach(breached.to,options);
+      if(recapture)return recapture;
+    }
+    return stop("The visiting queens breached the next wall, but its pawn or guardian cannot safely clear the wall queen.");
+  }
+  const targets=descent?descent.approaches(hole,false,options.isCurrent):await roofTargets(game,march.part,hole,travellers,localShelf,options.localGate);
   // Stick to the first roof already physically breached by one of the
   // visitors. Its pawn may have moved on the intervening Black turn.
   async function tryTargets(candidates){
@@ -636,15 +962,20 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
     let lastTarget=null,canBreach=false;
     for await (const target of committed?[committed]:candidates) {
       if (!options.isCurrent()) return stop("Position changed.");
+      const routing=target.localGate?gateOptions(options,target.localGate):options;
       if(!equal(lastTarget,target.to)){
         lastTarget=target.to;
-        const result=await activateMarchWall(game,target.part,target.to,travellers,options);
+        const result=await activateMarchWall(game,target.part,target.to,travellers,routing);
         if(result)return result;
+        if(committed && ["queensB","pawnsB","bishopsB"].includes(await game.pieceAt(...target.to))){
+          const retake=await retakeBreach(target.to,routing);
+          if(retake)return retake;
+        }
         if(committed)return stop("The visiting queens breached the next wall, but its pawn or guardian cannot safely clear the wall queen.");
         canBreach=await game.pieceAt(...target.to)==="pawnsB";
       }
       if(!canBreach)continue;
-      const route=await navigatePair(game,travellers,hole,target.to,options,false,target.launch?target:null);
+      const route=await navigatePair(game,travellers,hole,target.to,routing,false,target.launch?target:null);
       if(route)return route;
     }
     return null;
@@ -654,14 +985,53 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
   if(descent){
     const staged=await tryTargets(descent.approaches(hole,true,options.isCurrent));
     if(staged)return staged;
+    for(const extra of [false,true]){
+      const gate=await tryTargets(descent.approaches(hole,extra,options.isCurrent,true));
+      if(gate)return gate;
+    }
   }
   return stop("No protected route to an isolated pawn on a lower wall is available from this opening.");
+}
+
+const historyApproaches=new WeakMap();
+
+function clearFileFrom(game,march,descent,isCurrent){
+  const activation=game.history[march.ply]??game;
+  let cache=historyApproaches.get(activation);
+  if(!cache){cache=new Map();historyApproaches.set(activation,cache);}
+  return async (hole,staged,gateTier=false)=>{
+    const signature=[...hole,staged,gateTier].join(),prior=cache.get(signature);
+    // All departure rays for a prospective floor start below its rank.
+    // A vacancy shuffle above the floor leaves its clear files unchanged.
+    if(prior && game.history[prior.length-1]===prior.last &&
+        game.history.slice(prior.length).every(m=>m.from?.[1]>hole[1]&&m.to?.[1]>hole[1]))return prior.open;
+    const open=(await descent(hole,true,staged,isCurrent,gateTier)).length>0;
+    if(isCurrent())cache.set(signature,{open,length:game.history.length,last:game.history.at(-1)});
+    return open;
+  };
+}
+
+async function departureRoom(game,hole){
+  for(const {from,to} of await wallDepartures(game,hole)){
+    const dx=Math.sign(to[0]-hole[0]);
+    // The first queen must be able to turn or advance while her partner
+    // still controls the opening. Do not commit to a one-square cavity.
+    for(const [u,v] of [[dx,0],[0,-1],[dx,-1],[-dx,-1]]){
+      const next=[to[0]+u,to[1]+v];
+      if(await game.pieceAt(...next) || crossesMarchInterior(game.store,to,next) || await usesForbiddenMarchPipe(game,to,next))continue;
+      const second=[from[0]-dx,from[1]+1];
+      if(await game.pieceAt(...second)==="queensW" || (await wallDepartures(game,hole)).some(q=>!equal(q.from,from)))return true;
+    }
+  }
+  return false;
 }
 
 export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent=()=>true,exchange,checkpoint}={}) {
   if (!march?.part || !Number.isInteger(march.ply) || !accept) return stop("The activated queen wall has no recorded owner or move policy.");
   const {part,ply}=march, template=game.store.templates[part[1]], faces=wallFaces(template);
-  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange,checkpoint};
+  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange,checkpoint,march};
+  const edge=sideActivation(game,part,game.history[ply],ply);
+
   if(template.source==="misc/wall_vertical.txt") {
     const {marchFromSideWall}=await import("./victory-march-side.js");
     return marchFromSideWall(game,march,options);
@@ -671,6 +1041,23 @@ export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurr
   if(openedAtRelease && game.history.slice(ply+1).some(m=>m.piece==="queensW" && equal(m.from,openedAtRelease) && m.to[1]<openedAtRelease[1])){
     const route=await leaveHole(game,march,openedAtRelease,ply,options,true);
     if(route)return route;
+  }
+  for(let i=game.history.length-1;i>ply;i--){
+    const m=game.history[i];
+    if(m.piece!=="pawnsW" || !equal(m.to,[m.from[0],m.from[1]+1]))continue;
+    const point=local(part,m.from);
+    if(!faces.gateFloors.some(p=>equal(p,point)))continue;
+    const gate=gateBelowFloor(template,part,...point);
+    if(gate)return leaveHole(game,march,m.from,i,gateOptions(options,gate));
+  }
+  if(edge){
+    const side=await followSideActivation(game,march,edge,options);
+    if(side?.ok||!isCurrent())return side;
+  }
+  const early=releaseFloor(part,faces,game.history[ply],game.history[ply-1],true);
+  if(early && !openedAtRelease && game.history.slice(ply+1).some(m=>m.piece==="queensW" && equal(m.from,early) && m.to[1]<early[1])){
+    const gate=gateBelowFloor(template,part,...local(part,early));
+    if(gate)return leaveHole(game,march,early,ply,gateOptions(options,gate),true);
   }
   const floorKeys=new Set([...floors,...internal].map(key));
   let played=0;
@@ -682,7 +1069,8 @@ export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurr
     }
     if(m.piece?.endsWith("W")) played++;
   }
-  const holes=floors.filter(p=>(!march.origin || p[1]<march.origin[1]) && currentLocal(game,part,faces.board,p)==="pawnsW");
+  const allFloors=floors.filter(p=>currentLocal(game,part,faces.board,p)==="pawnsW");
+  const holes=allFloors.filter(p=>!march.origin || p[1]<march.origin[1]);
   const allowance=40-played;
   const descent=horizontalWallDescent(game,march);
   // Once the first queen has left through a prepared upper face, follow that
@@ -692,22 +1080,50 @@ export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurr
     const upper=preparedRoof(game,march,faces);
     const committed=upper && game.history.slice(upper.index+1).some(m=>m.piece==="queensW"
       && m.from?.[1]<=upper.target[1]-2 && m.to?.[1]>=upper.target[1] && Math.abs(m.to[0]-upper.target[0])===2);
-    if(committed)return await upperFaceRoute(game,march,faces,allowance,options,block)??stop("The upper-face escort has no safe onward route.");
+    if(committed){
+      const outward=await upperFaceRoute(game,march,faces,allowance,options,Boolean(descent));
+      if(outward?.ok)return outward;
+      // The lead can stand outside the room while the following queen's
+      // longer diagonal still crosses it. Keep the original opening's gate.
+      const gate=roofGate(template,part,...local(part,upper.target));
+      if(gate){
+        const escort=await upperFaceRoute(game,march,faces,allowance,gateOptions(options,gate),Boolean(descent));
+        if(escort?.ok)return escort;
+      }
+      return outward??stop("The upper-face escort has no safe onward route.");
+    }
   }
   if(descent){
-    const direct=await chooseHole(game,march,holes,faces,allowance,options,async p=>(await descent(p,true)).length>0);
+    const clear=clearFileFrom(game,march,descent,isCurrent);
+    const direct=await chooseHole(game,march,holes,faces,allowance,options,p=>clear(p,false));
     if(direct.ok||!isCurrent())return direct;
-    const staged=await chooseHole(game,march,holes,faces,allowance,options,async p=>(await descent(p,true,true)).length>0);
-    if(staged.ok||!isCurrent()||!block)return staged;
-    const upper=await upperFaceRoute(game,march,faces,allowance,options,true);
+    const staged=await chooseHole(game,march,holes,faces,allowance,options,p=>clear(p,true));
+    if(staged.ok||!isCurrent())return staged;
+    // The connected spine of a stepped cap can have an exterior floor
+    // above the first queen's rank, on the far side of a gate.
+    const higher=floors.filter(p=>march.origin && p[1]>=march.origin[1] && currentLocal(game,part,faces.board,p)==="pawnsW");
+    if(higher.length)for(const extra of [false,true]){
+      const route=await chooseHole(game,march,higher,faces,allowance,options,p=>clear(p,extra));
+      if(route.ok||!isCurrent())return route;
+    }
+    const upper=block && await upperFaceRoute(game,march,faces,allowance,options,true);
     if(upper?.ok)return upper;
-    const shelf=await localShelfOpening(game,march,faces,internal,allowance,options);
+    const shelf=block && await localShelfOpening(game,march,faces,internal,allowance,options);
     if(shelf?.ok)return shelf;
     if(openedAtRelease){
       const exit=await leaveHole(game,march,openedAtRelease,ply,options,true);
-      if(exit)return exit;
+      if(exit?.ok || !isCurrent())return exit;
     }
-    return staged;
+    // A closed gate or register interception can rule out the tested long
+    // files from the initial board. Free a native queen through an actual
+    // exterior floor; then re-evaluate from her physical landing square.
+    for(const extra of [false,true]){
+      const towardGate=await chooseHole(game,march,allFloors,faces,allowance,options,p=>clear(p,extra,true));
+      if(towardGate.ok||!isCurrent())return towardGate;
+    }
+    const exterior=await chooseHole(game,march,allFloors,faces,allowance,options,p=>departureRoom(game,p));
+    if(exterior.ok)return exterior;
+    return await confinedShelf(game,march,faces,allowance,options)??staged;
   }
   const lower=await chooseHole(game,march,holes,faces,allowance,options);
   if(lower.ok)return lower;
@@ -715,7 +1131,74 @@ export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurr
     const gate=await localShelfOpening(game,march,faces,internal,allowance,options);
     if(gate?.ok)return gate;
   }
-  return await upperFaceRoute(game,march,faces,allowance,options)??lower;
+  const upper=await upperFaceRoute(game,march,faces,allowance,options);
+  if(upper?.ok || !isCurrent())return upper??lower;
+  if(allFloors.length!==holes.length){
+    for(const extra of [false,true]){
+      const towardGate=await chooseHole(game,march,allFloors,faces,allowance,options,p=>clear(p,extra,true));
+      if(towardGate.ok||!isCurrent())return towardGate;
+    }
+    const exterior=await chooseHole(game,march,allFloors,faces,allowance,options,p=>departureRoom(game,p));
+    if(exterior.ok)return exterior;
+  }
+  return await confinedShelf(game,march,faces,allowance,options)??lower;
+}
+
+async function confinedShelf(game,march,faces,allowance,options){
+  const {part}=march,t=faces.template,groups=new Map();
+  for(const [x,y] of faces.gateFloors){
+    if(currentLocal(game,part,faces.board,world(part,x,y))!=="pawnsW" ||
+        marchWallSector(t,[x,y+1])!==march.sector)continue;
+    const gate=gateBelowFloor(t,part,x,y);
+    if(!gate)continue;
+    if(!groups.has(gate[4]))groups.set(gate[4],{gate,holes:[]});
+    groups.get(gate[4]).holes.push(world(part,x,y));
+  }
+  const upperGates=new Map();
+  if(t.source.startsWith("state_blocks/") || bottomWall(t.source)){
+    for(const [x,y] of faces.roofs){
+      if(marchWallSector(t,[x,y-3])!==march.sector)continue;
+      const g=roofGate(t,part,x,y);
+      if(g)upperGates.set(g[4],g);
+    }
+    for(const g of upperGates.values()){
+      const upper=preparedRoof(game,march,faces,g);
+      if(upper && game.history.slice(upper.index+1).some(m=>m.piece==="queensW" &&
+        m.from?.[1]<=upper.target[1]-2 && m.to?.[1]>=upper.target[1] && Math.abs(m.to[0]-upper.target[0])===2))
+        return upperFaceRoute(game,march,faces,allowance,gateOptions(options,g),t.source.startsWith("state_blocks/"));
+    }
+  }
+  const fronts=[...faces.gateTargets,...faces.roofs].filter(([x,y])=>marchWallSector(t,[x,y-3])!==march.sector)
+    .sort((a,b)=>Number(besideMarchEntrance(t,...b))-Number(besideMarchEntrance(t,...a)));
+  const initial=game.history[march.ply],released=releaseFloor(part,faces,initial,game.history[march.ply-1],true);
+  if(released){
+    const [x,y]=local(part,released),gate=gateBelowFloor(t,part,x,y);
+    if(gate){
+      const exit=await leaveHole(game,march,released,march.ply,gateOptions(options,gate),true);
+      if(exit?.ok)return exit;
+    }
+  }
+  for(const near of [true,false])for(const {gate,holes} of groups.values()){
+    if(!options.isCurrent())return null;
+    const targets=fronts.filter(([u,v])=>marchGateAt(t,part,u,v)?.[4]===gate[4] &&
+      (!near || besideMarchEntrance(t,u,v)));
+    if(!targets.length)continue;
+    const inside=gateOptions(options,gate);
+    const route=await chooseHole(game,march,holes,faces,allowance,inside,async h=>{
+      for(const [u,v] of targets){
+        const target=world(part,u,v);
+        if(target[1]>=h[1]-1 || Math.abs(target[0]-h[0])>4 || await game.pieceAt(...target)!=="pawnsB")continue;
+        if(!await game.store.firstOccupiedOnSegment([target[0],h[1]-1],target,game.removed,game.dynamic))return true;
+      }
+      return false;
+    });
+    if(route.ok)return route;
+  }
+  for(const g of upperGates.values()){
+    const route=await upperFaceRoute(game,march,faces,allowance,gateOptions(options,g),t.source.startsWith("state_blocks/"));
+    if(route?.ok)return route;
+  }
+  return null;
 }
 
 async function localShelfOpening(game,march,faces,internal,allowance,options) {
@@ -730,6 +1213,25 @@ async function localShelfOpening(game,march,faces,internal,allowance,options) {
     }
     return false;
   });
+}
+
+// Some interior-facing transition floors have a rook directly above the
+// pawn. Bring the vacancy above that rook before trying to raise the pawn.
+export async function liftMarchFloorRook(game,march,rook,options) {
+  const template=game.store.templates[march.part[1]];
+  const used=game.history.slice(march.ply+1).filter(m=>m.piece?.endsWith("W")).length;
+  if(used>=40||await game.pieceAt(...rook)!=="rooksW")return null;
+  const refused=new Set();
+  while(options.isCurrent()){
+    const path=await shortestVacancy(game,march,wallFaces(template),[rook],refused,39-used,null,options);
+    if(!path)return null;
+    const [from,to]=path.step,isLift=equal(from,rook);
+    const next=await offer(game,from,to,options,isLift?"clear-floor-rook":"shift-vacancy",
+      isLift?"Lift the floor rook into the vacancy to free the pawn below it.":"Move the vacancy above the rook guarding the transition floor.");
+    if(next)return next;
+    refused.add(path.step.map(key).join("/"));
+  }
+  return null;
 }
 
 export async function chooseMarchHole(game,march,hole,options) {
@@ -752,7 +1254,7 @@ async function chooseHole(game,march,holes,faces,allowance,options,viableHole=nu
   for (;;) {
     if (!options.isCurrent()) return stop("Position changed.");
     const path=await shortestVacancy(game,march,faces,holes,refused,allowance,async hole=>
-      (await wallDepartures(game,hole)).length>0 && (!viableHole || await viableHole(hole)),options);
+      (await wallDepartures(game,hole,false,options.localGate)).length>0 && (!viableHole || await viableHole(hole)),options);
     if(!path) return stop(`No safe wall-vacancy route fits the remaining ${Math.max(0,allowance)} of 40 White moves from activation.`);
     const [from,to]=path.step, pushing=equal(from,path.hole);
     const stage=pushing?"open-wall":"shift-vacancy";

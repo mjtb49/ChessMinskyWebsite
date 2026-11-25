@@ -9,330 +9,407 @@ manual play. [Replay the assembled test games](http://127.0.0.1:4173/victory-mar
 
 ## From a vacancy to HALT
 
-The manuscript's vulnerability argument explains why a few travelling queens
-can release fresh pieces at each wall. Its assembly argument supplies an
-order of attack. Choosing a playable next move also requires the position of
-the vacancy, the current Black guards and the shape of the next wall.
-In particular, a pair can turn a corner in open space only if each individual
-move leaves both queens guarded. The queen making an actual recapture may
-stand alone. If Black takes her too, White sends another pair from the
-current wall.
-[Manuscript references](manuscript.md)
+In the unclocked four-state machine the first wall queen moves on ply 83.
+Black's bishop lands on (331,64) on ply 84, attacking the undefended White
+pawn on (332,65) and threatening the entrance on (330,63). White's state
+queen takes it from (334,64) on ply 85. Against the
+programmed Black king shuttle White takes the king on (25,18) on ply 139.
+[Replay the bishop threat](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
+
+The same defense works in both orientations of the transition entrance, with
+and without WHITE input. A scan of the 56 construction templates found original
+gate bishops in 30. The release fixtures include 29 of those types. The bishop
+lock has no such starting fixture. Across 762 distinct release positions,
+nine of 23,124 in-bounds bishop landings inside the permitted region threatened
+an entrance or another chamber on the next Black move. All nine were answered
+by a legal immediate White guardian capture. This scan covers the first
+Black turn at the published activation positions. [Bishop-defense regression](../test/march-bishop-defenses.js)
+
+After a native wall queen moves, White searches the latest activated band for an exterior opening. Black king captures and the existing obligatory captures retain priority. A register interception can leave one White recapturer. She can continue alone on safe squares. If Black captures her too, White finishes the breach with available pieces or sends another pair from the active wall. [Manuscript references](manuscript.md)
 
 | Position | White's plan |
 | --- | --- |
-| An original wall queen has moved | Remember her original placement and wall band. A visitor entering a component leaves ownership with its original queen until a native queen actually moves. A physical breach, pawn push, rook clearance and native queen move can activate a lower tier of the same component. |
-| Vacancy inside the latest wall | Search from vacant queen squares to a usable pawn opening. Breadth-first search counts White queen moves, including a slide across several already empty squares as one move. Recheck the first move against the actual position. Intervening White replies count against the 40-move allowance. |
-| Horizontal pawn line | Push a boundary pawn into the vacancy and use the resulting diagonal opening. A breach on a vertical side wall can already supply an opening after a register-queen capture and recapture. |
-| Stepped or divided wall | Prefer progress downward. If the lower opening cannot be reached in time, use a prepared upper face or pull its rook into the vacancy. A queen can take the neighbouring isolated pawn through that gap. Re-enter the next band from above. |
-| Next horizontal wall | Choose an isolated Black pawn on the divider between the logic and register blocks, or on the bottom wall if the pair is already below the divider. Test clear files across its width. Either queen can move sideways or diagonally while the other guards her. At the wall, capture the pawn, clear the file, push the White pawn, lift the guardian and move a native queen. |
-| Intervening components | Pass around untouched JZ blocks, BLACK input blocks and pipe crossings. Any of these can itself be the first release after Black's deviation. After one crossing activates, the march never activates a second. A higher-priority capture may require an untouched block's guardian. Among otherwise equivalent guardians, use one that leaves the block closed. |
-| Exterior | Go around a side of the machine to an isolated pawn on the roof near HALT. When a roof square is vacated, check the upward connection from the interior along its file and both diagonals for a possible register incursion. |
-| Transition area | Inside the enclosure a queen can fight alone. Approach a bishop lock from the side, take the designated pawns and reach the HALT file. A clock gate below the lock can require a separate wall opening. The final move physically takes the Black king. |
-| Several HALT states | From the active band, aim for the nearest HALT entrance file, choosing the left one in a tie. A HALT cap or its clock gate leads into its own chamber. All HALT chambers count as protected interior. A legal capture of any Black king immediately ends the game. |
-| No Black king or HALT destination | Continue to the first physical capture of an original Black pawn belonging to a transition bishop lock. The viewer records its lock, starting square, capture square and ply. The position stays playable. |
+| First native move | Record the original placement and band. An arriving queen can remove a wall pawn. The new band activates when one of its own queens physically moves. |
+| Vacancy inside the wall | Search for the fewest queen shuffles to a usable opening. Count all intervening White moves against the 40-move vacancy allowance. Check the actual board again after each Black reply. |
+| Exterior floor | Push a boundary pawn into the vacancy. Bring a queen through the hole along a clear, guarded ray, then bring her escort. |
+| Receiving wall | Aim for a clear file to the next horizontal divider or the bottom wall. Prefer a thin band that opens onto exterior space. Prefer an exterior roof. If that route is blocked, use a locally confined gate and target a pawn beside the receiving entrance. Look for a sideways or diagonal approach around obstructions. |
+| Obstructed middle-wall exit | Move an earlier visitor aside where a queen staying near the wall can guard her. This frees both new escorts to descend. In the four-state example, a wall queen covers the visitor on `(306,-1095)` while the pair takes the lower pawn on `(293,-2276)`. [Middle-wall clearance tests](../test/victory-march-middle-clearance.js) |
+| Side of a stepped wall | An isolated Black corner pawn can hold back a vertical column of White pawns. The pair takes the corner pawn, clears the file and lets the column advance. A native queen leaves sideways as soon as the vacancy reaches her rank. |
+| Intervening blocks | Bypass JZ blocks, BLACK input blocks and crossings. Any of them can be the first liberation. A required local capture keeps its own defender order. |
+| Outside the machine | After exiting the bottom, take the pair around a side to an isolated roof pawn near HALT. Check for register entry before proposing each opening. |
+| Transition area | A single queen can approach a bishop lock from the side. A closed pipe can require three aligned queens to challenge a defended pawn with a recapture available. The upper and lower assaults have different landing and support squares. |
+| Several HALT states | Aim for the nearest HALT file, choosing the left one in a tie. Immediately take any physically capturable Black king. |
+| No Black king or HALT destination | Stop the march after the first physical capture of an original Black bishop-lock pawn. Record its starting square, capture square and ply. The board remains available for manual play. |
 
-A closed transition lock also has a conditional pipe attack when three
-mobilized queens from the active wall already line up on its file. White
-challenges a pawn, verifies the available recapture and attacks the flank.
-The upper and lower entries use different squares. Delayed Black captures
-must be answered on the changed board. The local tests exercise immediate
-captures, delayed captures and waiting moves from both directions.
-[Bishop-lock exchanges](../test/victory-march-lock.js)
+**The vertical pipes in the logic and register blocks remain forbidden throughout the march.** Exterior routes take priority. If the exterior route cannot continue, White may open a shelf into one original local gate and cross that gate to activate the wall below. The exception identifies the placement and its original interior. Every move still passes the capture, immobility and confinement checks. In Small JZDEC, the receiving pawn on `(51,-1356)` stands beside the entrance and has a Black pawn defender on `(50,-1355)`. Inside the sealed transition area White can use vertical pipes. [Bishop-lock exchanges](../test/victory-march-lock.js)
 
-**No marching queen may travel through a vertical pipe in the logic or
-register blocks.** The route checks the whole segment against generated pipe
-channels and physical crossings, including a move whose endpoints are outside
-the channel. The transition area permits vertical pipe travel. The earlier
-recorded main line and state-queen release have their own rules.
+When the first release happens **inside a fifty-move-rule component**, White makes a hole in its bottom or side wall. One native queen takes the exterior route to a flank pawn of the lock immediately above that clock. Squares under the stepped shoulder are already outside the component. In the left shelf, for example, White moves the vacancy above file 3 and advances the pawns in that file until `(3,3)` opens. The native queen on `(2,4)` steps onto `(3,3)`, then turns southwest to `(1,1)` and approaches the lock alone. If the original state queen blocks a narrow side opening, she clears it so the released queen can pass. Coordinates here are local to the clock. [Clock release regressions](../test/victory-march-clock-releases.js)
+
+The **final approach to HALT** starts when White breaches the lock directly above that HALT clock. The marked interior route runs through `(4,26)`, `(22,26)`, `(22,14)`, `(18,14)` and `(4,14)`. The leading free queen takes the state queen’s role. If a bishop holds its gate, White can take the undefended critical pawn, release a local helper and use it to capture the bishop. Once a queen reaches the fifth square, the bottom vertical pipe leads into HALT. An available king capture ends the game immediately. [Clock landmarks](../dist/component-lines.js) · [Four-state finish checks](../test/march-halt-clock-records.js)
+
+At the upper gate the critical pawn is on `(7,23)`. The visiting queen covers
+the bishop’s diagonal from `(5,25)` until a White pawn occupies `(7,23)`.
+The lower gate uses `(15,11)` and `(17,13)` in the same way. White can use
+a native queen already freed at that gate on an earlier visit. The upper
+guard pawn on `(13,27)` can defend the original bishop on either `(12,26)`
+or `(14,26)` if the bishop leaves and returns. The lower guard on `(9,15)`
+likewise defends `(10,14)` and `(8,14)`. A released local queen can
+take the closed bishop when a second free queen can legally take the guard
+pawn after it recaptures. White checks all three positions for confinement
+and blockade safety, including the position immediately after Black takes.
+If the helper occupies the first marked square when the bishop recloses,
+she steps forward on the same rank to make room for her escort.
+If a guard pawn advances onto the marked rank, the leading queen can take it
+and resume from that square. [Physical HALT-clock regressions](../test/march-halt-clock-interior.js)
+
+An open gate can leave a bishop aimed at the White pawn on local `(7,23)`
+or `(15,11)`. Taking that pawn can give the bishop access to the entrance
+or another interior. Before advancing, White checks which eligible piece
+could actually recapture on the resulting board. A released queen can take
+over that duty. At the lower gate White can first advance the pawn blocking
+her helper's file. If Black takes the shield, White immediately captures the
+bishop. If Black waits, White keeps the shield covered while another queen
+advances. [Upper and lower gate regressions](../test/march-halt-clock-shield.js)
+
+The transition crossing contains an original Black rook. If it closes one wing,
+the approaching queen can use a cleared wing to reach the opposing rook or
+the pawn at the foot of the crossing. The four-state examples include a
+three-move rook obstruction and a rook capturing the visiting queen before her
+escort recaptures. The regression checks each legal original rook move at 12
+positions per game, plus a physical king wait at each position. This covers
+96 rook moves and 24 waits. In a third game the rook makes five moves between
+the wings and guards the remaining flank. White takes the side pawn on `(24,19)`
+and passes diagonally to `(21,16)`. The rook survives while White reaches the
+king on ply 297. [Unclocked rook obstruction](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-crossing-rook) · [Clocked rook capture](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/diagonal_turn_l.txt@441,294/interior-1&case=four-state-machine-fifty-ply-189-crossing-rook) · [Sustained rook patrol](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-patrol) · [Crossing regressions](../test/march-crossing-rook.js)
+
+In the fourth game the rook captures a queen on `(21,20)` and then takes the
+White pawn on `(19,20)`. The surviving queen captures the rook from `(20,19)`
+on ply 227. Both wings have this defense. When the rook can reach the central
+file and change wings, a queen watches the foot while a second enters the open
+wing. Each move still has to preserve the Black pieces' confinement.
+[Play the side-pawn capture and recapture](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-escape)
+
+Choose **Local replies by the crossing rook** to inspect its legal moves
+at each Black turn of the four games, from the first recorded challenge
+position for as long as the original rook survives. Choosing a move shows
+the board after White’s live reply. Select another legal rook move or a
+physical king shuttle for Black’s next turn. **Run local reply and replay**
+plays through to the result with king shuttles on subsequent turns.
+[Try a different move in the surviving rook's patrol](http://127.0.0.1:4173/victory-march-review.html?collection=rook&game=four-state-machine-ply-153-rook-patrol)
+
+All 454 options shown across those four games were played to a Black king
+capture. The queen-capture column counts choices where the original crossing
+rook immediately takes a White queen. The surviving-rook column counts games
+where it is still on the board when White takes the king.
+
+| Reference | Rook moves | Queen captures by rook | King waits | Rook survives | White wins | Plies played | Longest continuation (plies) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rook guards the central passage | 16 | 0 | 3 | 4 | 19 | 1,646 | 94 |
+| Rook captures the visiting queen, clocked | 9 | 1 | 2 | 1 | 11 | 1,846 | 172 |
+| Rook patrols both wings | 305 | 39 | 44 | 170 | 349 | 15,896 | 94 |
+| Rook tries to escape through the left flank | 66 | 1 | 9 | 25 | 75 | 6,130 | 94 |
+| **All four** | **396** | **41** | **58** | **200** | **454** | **25,518** | **172** |
+
+The 25,518 continuation plies contained at most 15 consecutive quiet
+halfmoves. [Full local reply evidence](audit-storage.md#crossing-rook-replies-in-the-reviewer)
+
+### Play a local defense at the HALT clock
+
+Choose **Local defenses at the HALT clock** to see six full games.
+**Next Black challenge** jumps between the two physical pawn recaptures in
+the exchange game. The local-reply selector lists every legal move by an
+original Black clock piece and a legal remote king shuttle on every Black
+turn from the lock breach. Selecting a move plays it and White’s answer in
+a background worker, then shows the resulting board. **Black’s next move
+after White’s reply** lists the moves available in that position, including
+the king shuttle. Leave it on **Continue with the recorded defense** to use
+the reference policy, or select a second move and Black will shuttle the king
+afterwards. **Run local reply and replay** plays the continuation. The URL
+preserves both choices and the displayed ply. The crossing-rook collection
+has the same controls. Each individual clock reply allows up to 100 White turns. [Replay both pawn
+recaptures](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-recapture)
+· [Replay both bishops holding their gates](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait)
+
+The **Two consecutive bishop moves** group includes 51 lines across the six
+references. Black can reclose a gate by a different diagonal or take the
+pawn shielding an entrance after White has advanced. Both Black moves are
+played on the board. White then continues against king shuttles. Every
+line reached all five marks and a physical king capture.
+[Replay the upper shielding-pawn capture](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-opposite-gates&case=upperShield-17-1&run=1)
+· [Replay the lower shielding-pawn capture](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=lowerShield-34-1&run=1)
+
+After a named pair, the reviewer can show the position after White's
+recapture and let you choose Black's third move. Across the 51 pairs,
+the original defenders had 838 bishop moves and 86 pawn moves. Each
+position also offered a king wait. White reached the king in all 975
+continuations. In the lower-gate example, the bishop takes the shielding
+pawn on ply 598. White recaptures on 599 and Black can advance the pawn
+on `(27,51)` on ply 600.
+[Play the third move](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=lowerShield-34-1&third=27,51_27,50&run=1&ply=600)
+
+In the sixth game the lower bishop captures a wall pawn while the upper
+bishop returns to block the visitor. White takes the lower bishop. The
+upper guard later captures White’s released queen on local (12,26). Her
+escort recaptures, a White pawn takes the third bishop and White captures
+the king on ply 385. Selecting an individual Black alternative in this
+game makes Black wait with the king on subsequent turns. [Replay the three-bishop defense](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-opposite-gates)
+
+Under the first game, **Sustained local defenses** offers 48 variations.
+All 48 reached the king through the five marks in 22–56 plies.
+[Play variation 48](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-recapture&case=seed-48&run=1)
+
+Under the second game, **Sustained local defenses** offers 96
+reproducible variations. Black chooses among the original local actors and
+the remote king shuttle on each turn, with a bias toward taking a queen or
+switching a gate bishop. All 96 games reached the five marked squares, exited
+downward and captured the king within the 125-White-turn budget.
+[Play variation 3](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=seed-3&run=1).
+Three more reference games start with a gate already opened at the first
+release. Each includes 24 sustained variations. All 72 reached the king
+through the five marks. [Play a previously opened clock after a register raid](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-505-register&case=seed-1&run=1)
+
+When the original lock pawns have been removed, the side of approach can
+still matter. In the four-state game with the first deviation at ply 497,
+leaving the flank on (23,76) directly for the entrance would let a Black
+pawn push and threaten the queen there. White returns to the cleared flank
+on (21,76), enters from that side, reaches square 5 and takes the king.
+
+The single-reply sweep covers every move the reviewer offers on each Black
+turn after the lock breach in all six references. The interior columns count
+moves by original defenders from that pocket. Each Black turn also offers one
+king wait. After the selected move, Black follows the reference's policy.
+
+| Reference | King waits | Interior 1 | Interior 2 | Interior 3 | Bishop moves | Pawn moves | King captures | Longest continuation (plies) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both guard pawns recapture | 46 | 322 | 192 | 276 | 727 | 63 | 836 | 92 |
+| Both bishops hold their gates | 44 | 318 | 216 | 264 | 708 | 90 | 842 | 88 |
+| Previously opened, ply 497, king wait | 32 | 222 | 96 | 192 | 444 | 66 | 542 | 64 |
+| Previously opened, ply 497, register raid | 32 | 222 | 96 | 192 | 444 | 66 | 542 | 64 |
+| Previously opened, ply 505, register raid | 34 | 238 | 215 | 204 | 587 | 70 | 691 | 68 |
+| Upper bishop recloses while the lower gate attacks | 31 | 27 | 196 | 222 | 418 | 27 | 476 | 88 |
+| **All six** | **219** | **1,349** | **1,011** | **1,350** | **3,328** | **382** | **3,929** | **92** |
+
+White passed all five marked squares, exited through the bottom pipe and
+physically captured a Black king in all 3,929 games. The complete
+continuations used 136,632 plies from their selected Black turns.
+The two-turn sweep then gave Black every legal local move and a king wait
+again after White's first reply. White answered all 77,705 choices.
+The interior and king-wait columns count both levels. The last two columns
+count the terminal captures and the unfinished leaves at this search depth.
+
+| Reference | First moves | Second moves | Interior 1 | Interior 2 | Interior 3 | King waits | Kings captured | At two-turn limit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both guard pawns recapture | 836 | 16,029 | 5,721 | 4,074 | 6,195 | 875 | 77 | 15,959 |
+| Both bishops hold their gates | 842 | 16,411 | 5,795 | 4,416 | 6,165 | 877 | 93 | 16,327 |
+| Ply 497, king wait | 542 | 9,365 | 3,539 | 1,762 | 4,041 | 565 | 93 | 9,281 |
+| Ply 497, register raid | 542 | 9,365 | 3,539 | 1,762 | 4,041 | 565 | 93 | 9,281 |
+| Ply 505, register raid | 691 | 14,137 | 4,649 | 4,474 | 4,989 | 716 | 93 | 14,053 |
+| Upper bishop recloses while the lower gate attacks | 476 | 8,469 | 556 | 3,587 | 4,296 | 506 | 2 | 8,468 |
+| **All six** | 3,929 | 73,776 | 23,799 | 20,075 | 29,727 | 4,104 | 451 | 73,369 |
+
+Every one of the 73,776 second choices was evaluated on the board after
+White's live reply. A full continuation to king capture is recorded for the
+single-move sweep and the 51 named bishop pairs. The two-turn sweep stops
+after White's second response. Longer arbitrary combinations remain unproved.
+[Search bounds and complete local records](audit-storage.md#local-black-replies-at-the-halt-clock)
+
+The final chamber was also tested with Black free to move every native
+piece there once White reached square 5. In each of the six clock
+references there were 12 king moves, six rook moves and four pawn moves
+across the entire resulting tree. All 14 branches per reference ended in
+physical king capture within eight plies. Each reference offers all 14
+lines in its HALT chamber group. White's replies are computed from the
+selected board. [Replay the defending rook and king](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=chamber-14&run=1)
+· [HALT chamber probe](../tools/probe-halt-chamber.js)
 
 ## Recorded games
 
-The November 24, 2026 collection includes 26 games ending with a physical
-king capture and two ending with the first lock-pawn capture in a repeating
-INC machine. Twenty-four of the king captures use a non-state queen. The two
-HALT controls use the state queen. Each ply counts one player's move from
-the initial board.
+The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
 
-| Black deviation or probe | First activation | Final capture (ply) | Activated walls or bands |
-| --- | ---: | ---: | ---: |
-| Critical crossing in the logic block | 51 | 261 | 5 |
-| Transition entrance, closed HALT lock | 99 | 155 | 2 |
-| Transition exit, closed HALT lock | 111 | 165 | 2 |
-| Transition exit, open HALT lock | 111 | 165 | 2 |
-| Transition exit, register raid | 111 | 241 | 5 |
-| Repeated register raids, through the bottom-left corner | 111 | 209 | 5 |
-| Missed defense in the HALT clock gate | 115 | 165 | 2 |
-| HALT chamber control | — | 115 | 0 |
-| Register counterattack in HALT | 113 | 117 | 1 |
-| Transition entrance without clock gates | 67 | 97 | 1 |
-| Transition exit without clock gates | 79 | 107 | 1 |
-| JZDEC bottom | 57 | 199 | 4 |
-| JZDEC, two registers take the first pair | 57 | 203 | 4 |
-| JZDEC state top, bypass the JZ block | 31 | 287 | 6 |
-| BLACK input state top, bypass the input block | 31 | 295 | 7 |
-| JZDEC state top, departure beside a pipe | 27 | 303 | 7 |
-| BLACK input state top, departure beside a pipe | 27 | 229 | 5 |
-| Repeating INC, transition entrance | 99 | 111 (lock pawn) | 1 |
-| Repeating INC, critical crossing | 51 | 221 (lock pawn) | 4 |
-| Nice machine, block in the logic area | 51 | 257 | 5 |
-| Nice machine, block above the roof | 51 | 249 | 5 |
-| Number game, block in the register area | 31 | 265 | 6 |
-| Collatz true, block at the exterior exit | 31 | 297 | 7 |
-| Twenty-state Collatz, two-register counterattack | 51 | 269 | 5 |
-| Twenty-state Collatz, JZ entry gate | 135 | 391 | 7 |
-| Twenty-state Collatz, missed JZ branch defense | 137 | 391 | 6 |
-| [Two HALTs, left branch](http://127.0.0.1:4173/victory-march-review.html?game=two-halts-left) | 111 | 165 | 2 |
-| [Two HALTs, right branch](http://127.0.0.1:4173/victory-march-review.html?game=two-halts-right) | 111 | 165 | 2 |
+The reviewer reconstructs each generated starting board and verifies every recorded move, capture and halfmove clock. The standard collection includes physical probes on machines with up to 20 states. Each row gives the first native-queen move and the last played ply, counted from the initial board. A stopped game can be inspected on its actual last position.
 
-In the INC crossing, descending along file 159 runs into another crossing's
-Black pawn at (159, −279). White instead opens the floor at (168, −263) and
-approaches the middle wall at (167, −496). A native queen of that wall moves
-at ply 117. The intervening crossing stays closed. A straight line from an
-arbitrary opening can therefore be obstructed. The route checks each candidate
-against the current board. [Crossing regression](../test/victory-march-crossing.js)
+| Physical game | First activation | Last ply | Outcome |
+| --- | ---: | ---: | --- |
+| [Critical crossing in the logic block](http://127.0.0.1:4173/victory-march-review.html?game=critical-crossing) | 51 | 285 | White captured the king |
+| [Transition entrance with a closed HALT lock](http://127.0.0.1:4173/victory-march-review.html?game=transition) | 99 | 203 | White captured the king |
+| [Transition exit above HALT](http://127.0.0.1:4173/victory-march-review.html?game=halt-exit) | 111 | 215 | White captured the king |
+| [Transition exit with an open HALT lock](http://127.0.0.1:4173/victory-march-review.html?game=open-exit) | 111 | 215 | White captured the king |
+| [Transition exit under a register-queen raid](http://127.0.0.1:4173/victory-march-review.html?game=register-raid) | 111 | 273 | White captured the king |
+| [Repeated register raids at the side wall and bottom corner](http://127.0.0.1:4173/victory-march-review.html?game=repeated-raids) | 111 | 261 | White captured the king |
+| [Missed defense in the HALT clock gate](http://127.0.0.1:4173/victory-march-review.html?game=clock-gate) | 115 | 219 | White captured the king |
+| [King-capture control inside HALT](http://127.0.0.1:4173/victory-march-review.html?game=halt-chamber) | — | 115 | White captured the king |
+| [Register counterattack during the HALT threat](http://127.0.0.1:4173/victory-march-review.html?game=halt-counterattack) | 113 | 117 | White captured the king |
+| [Transition entrance without clock gates](http://127.0.0.1:4173/victory-march-review.html?game=unclocked-entrance) | 67 | 95 | White captured the king |
+| [HALT lock closure without clock gates](http://127.0.0.1:4173/victory-march-review.html?game=unclocked-exit) | 79 | 107 | White captured the king |
+| [Upper gate of the JZDEC bottom wall](http://127.0.0.1:4173/victory-march-review.html?game=jzdec-bottom) | 57 | 223 | White captured the king |
+| [Two register queens attack the exterior escort](http://127.0.0.1:4173/victory-march-review.html?game=pair-exchange) | 57 | 255 | White captured the king |
+| [Pass the JZ block on the way to the middle wall](http://127.0.0.1:4173/victory-march-review.html?game=jz-bypass) | 31 | 337 | White captured the king |
+| [Pass the BLACK input block on the way to the middle wall](http://127.0.0.1:4173/victory-march-review.html?game=black-input-bypass) | 31 | 331 | White captured the king |
+| [Leave the JZDEC top beside a pipe and bypass the JZ block](http://127.0.0.1:4173/victory-march-review.html?game=jz-pipe-side) | 27 | 357 | White captured the king |
+| [Leave the BLACK state top beside a pipe and bypass the input block](http://127.0.0.1:4173/victory-march-review.html?game=black-pipe-side) | 27 | 253 | White captured the king |
+| [Bishop-lock target in a repeating INC machine](http://127.0.0.1:4173/victory-march-review.html?game=kingless-entrance) | 99 | 107 | Bishop-lock pawn captured |
+| [Critical crossing in a repeating INC machine](http://127.0.0.1:4173/victory-march-review.html?game=kingless-crossing) | 51 | 195 | Bishop-lock pawn captured |
+| [Five-state Nice machine · logic-block descent](http://127.0.0.1:4173/victory-march-review.html?game=nice-5-logic) | 51 | 291 | White captured the king |
+| [Three registers enter through the logic diagonal](http://127.0.0.1:4173/victory-march-review.html?game=three-register-logic) | 51 | 315 | White captured the king |
+| [Three registers enter through the register diagonals](http://127.0.0.1:4173/victory-march-review.html?game=three-register-lower) | 51 | 309 | White captured the king |
+| [Five-state Nice machine · register queen blocks the ascent to the roof](http://127.0.0.1:4173/victory-march-review.html?game=nice-5-roof) | 51 | 301 | White captured the king |
+| [Nine-state Number game · register-block descent](http://127.0.0.1:4173/victory-march-review.html?game=number-9-register) | 31 | 333 | White captured the king |
+| [Thirteen-state Collatz · exterior escort](http://127.0.0.1:4173/victory-march-review.html?game=collatz-13-exterior) | 31 | 337 | White captured the king |
+| [Twenty-state Collatz · two-register counterattack in the logic block](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-crossing) | 51 | 301 | White captured the king |
+| [Twenty-state Collatz · release in the JZ entry gate](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-jz-entry) | 135 | 451 | White captured the king |
+| [Twenty-state Collatz · release after the missed JZ branch defense](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-jz-branch) | 137 | 455 | White captured the king |
+| [Two HALT states · capture the left king](http://127.0.0.1:4173/victory-march-review.html?game=two-halts-left) | 111 | 215 | White captured the king |
+| [Two HALT states · capture the right king](http://127.0.0.1:4173/victory-march-review.html?game=two-halts-right) | 111 | 215 | White captured the king |
 
-The outer files can lead to a side extension of the middle wall or to a
-bottom corner. In the mirrored Small INC fixture, the register-block crossing
-at (−11, −894) opens at (−6, −881). A travelling queen takes the bottom-left
-corner's pawn at (−7, −1011), a native queen moves, and the pair exits below.
-
-The static geometry probe checks every crossing in nine assembled machines.
-It requires an original White queen on the inner diagonal of an opening,
-then tests a horizontal or downward-diagonal turn below it and a clear
-descent to the divider or bottom wall. The receiving wall and the first
-actual blockers bound the search to either side. On the six larger machines,
-74,970 of 92,960 candidate openings meet these conditions. Every one of
-their 15,596 sectors has at least one such opening.
-
-| Initial position | Placements with an approach | Wall sectors with an approach | Standard critical-release sectors with an approach | Openings with an approach |
-| --- | ---: | ---: | ---: | ---: |
-| Small INC | 32/32 | 128/128 | 12/12 | 648/812 |
-| Small JZDEC | 50/50 | 200/200 | 16/16 | 996/1,244 |
-| Small BLACK I/O | 16/16 | 64/64 | 5/5 | 318/397 |
-| Four-state machine, clocked (4 states) | 104/104 | 416/416 | 33/33 | 2,070/2,585 |
-| Nice machine (5 states) | 140/140 | 560/560 | 45/45 | 2,790/3,485 |
-| Number game (9 states) | 434/434 | 1,736/1,736 | 105/105 | 8,442/10,493 |
-| Collatz true (13 states) | 698/698 | 2,792/2,792 | 157/157 | 13,506/16,769 |
-| Collatz false (16 states, unclocked preset) | 1,031/1,031 | 4,124/4,124 | 201/201 | 19,764/24,491 |
-| Collatz false with four-state prelude (20 states) | 1,492/1,492 | 5,968/5,968 | 257/257 | 28,398/35,137 |
-| **Total** | **3,997/3,997** | **15,988/15,988** | **831/831** | **76,932/95,413** |
-
-The 20-state fixture uses the repository’s 16-state Collatz false program.
-At startup it executes four additional connected states. They increment
-and decrement register 0, then register 1, before entering the original
-start state with both register values restored. The fixture has the fifty-move
-gates. [Larger machine definitions](../tools/march-probe-machines.js)
-
-One 20-state crossing has an opening at (2612, −2711). From the diagonal
-launch square (2611, −2712) the queen has a clear horizontal ray to
-(2561, −2712) and a clear descent of 5,765 ranks to the divider pawn on
-(2561, −8477). This is an original-board geometry witness assuming that
-opening. The played interference games below start from the full initial position.
-
-On Small JZDEC, one pair opened at (192, −274), moved 46 files sideways and
-reached the divider on file 145, 47 files from the opening. Another pair
-left the JZDEC state top near (104, 24). The two queens played
-(103, 23) → (96, 16) and (104, 24) → (97, 17) before descending on file 97.
-On Small BLACK I/O a bishop in the input block obstructed file 118. White
-passed around it on file 133. Four tests start with one declared vacancy and
-play physical moves for both sides through the new activation, with all three
-register queens present. The nine-machine inventory checks initial geometry.
-It does not establish safe escort play against every possible Black reply.
-[Physical detours](../test/victory-march-detours.js) · [Geometry probe](../tools/probe-march-crossing-geometry.js)
-
-In the JZDEC game, the upper band opens at ply 71. A native queen moves in
-the lower band at ply 87 and its floor opens at ply 97. Separate conditional
-template tests enter the wall at local files 179 and 189. They exercise two
-and three successive floors respectively, including the upper-face escape
-when another downward shuffle exceeds the 40-move allowance.
-[Terrace regressions](../test/victory-march-terraces.js)
-
-An open file below a pawn does not by itself give the pair a departure.
-Beside a vertical pipe, White can find the only available diagonal occupied
-by a wall pawn. The vacancy search checks that a native queen can emerge
-before it commits to that opening. In a stepped bottom wall it also matters
-which half of a gate the pair enters. The JZDEC and BLACK input bottom
-examples use a floor from which they can reach the exposed pawn of the
-next band, and then open the exterior floor.
-[Replay the JZ bypass](http://127.0.0.1:4173/victory-march-review.html?game=jz-bypass) · [Replay the BLACK input bypass](http://127.0.0.1:4173/victory-march-review.html?game=black-input-bypass)
+White captured a Black king in 28 games. Both kingless games end on the first capture of an original transition-lock pawn. The bound is 500 physical plies after deviation. These are played examples against the indicated Black policies.
 
 ### Black blocks or captures an escort
 
-In these games a register queen physically occupies an intermediate square
-on a travelling queen’s ray. To identify that ray, the probe plays a legal
-Black waiting move on a copy of the preceding position and asks the live
-White responder for its move. On the actual board, Black interposes instead.
-The replay shows the reference ray as a dashed blue line and gives White’s
-actual reply. **Next Black challenge** jumps between interpositions and attacks.
-[Physical replay and escort checks](../test/victory-march-interference.js)
+When an original register takes a non-state White queen during the march,
+White tries safe queen recaptures first while that register stays on the
+capture square. This also applies after an intervening mandatory reply.
+On the stock Small BLACK I/O board White can capture a second register with
+the pawn on (121, −47), then take the first on (122, −45) with the queen on
+(117, −50) after Black moves elsewhere. If the interceptor leaves and later
+returns quietly, the original exposed defender order applies. A register can
+also offer itself on an empty staging square. [Physical exchange tests](../test/march-stock-black-sacrifices.js)
+If a pawn has to take there, the responder follows that pawn through the actual
+history and checks whether advancing it reopens a legal route. At an upper
+opening it checks the diagonal through the breach before sending the escort.
+At a blocked route it can also test two pawn pushes or move a displaced
+rook, bishop or knight to a nearby safe square. Only the first checked move
+is played. White recomputes the route after Black's reply.
 
-| Game | Black’s move and White’s response |
-| --- | --- |
-| [Nice machine, 5 states](http://127.0.0.1:4173/victory-march-review.html?game=nice-5-logic) | On ply 108 Black blocks file 167 in the logic block at (167, −308). White captures the blocker and continues to the divider. |
-| [Nice machine, roof approach](http://127.0.0.1:4173/victory-march-review.html?game=nice-5-roof) | Black stations a register queen above the roof. On ply 176 she blocks the 3,236-square ascent at (−47, 507). White takes her there on ply 177 and brings the partner up. |
-| [Number game, 9 states](http://127.0.0.1:4173/victory-march-review.html?game=number-9-register) | On ply 82 Black blocks the descent from the middle wall to the bottom wall at (647, −5592). White takes that queen. The two surviving registers intercept White queens outside the bottom wall. |
-| [Collatz true, 13 states](http://127.0.0.1:4173/victory-march-review.html?game=collatz-13-exterior) | On ply 200 Black blocks (3263, −8709) at the exit. White changes file to (3264, −8709). Another register takes a traveller on ply 202 and the original blocker takes a second traveller on ply 206. |
-| [Collatz with prelude, 20 states](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-crossing) | On ply 108 Black blocks the logic descent at (1487, −1628). White captures the blocker, a second register takes that White queen on ply 110, and the partner recaptures on ply 111. White breaches the divider on file 1489. |
+In the two three-register examples, each original register queen physically travels along a construction diagonal into the machine. Under **Next Black challenge**, a dashed line shows the queen move that White would have played after a legal Black wait. Stepping forward shows the live response to the actual interposition or capture. [Logic-block raid](http://127.0.0.1:4173/victory-march-review.html?game=three-register-logic) · [Register-block raid](http://127.0.0.1:4173/victory-march-review.html?game=three-register-lower)
 
-Two further 20-state deviations release a queen inside JZ itself. The two
-active bands have no connection through native queen squares to a downward
-exterior opening. From local (65, 62) White reaches an upper face in ten
-vacancy shuffles. From (28, 59) it takes eight. In each case White draws
-the upper rook into the vacancy, takes an adjacent isolated pawn and sends
-a guarded pair to the middle divider.
-[JZ entry gate](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-jz-entry) · [JZ branch defense](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-jz-branch)
+The nine-state Number game and the 13- and 20-state Collatz fixtures include obstructions at later walls. Seven alternate games send a register to raid a corner. Use **Next Black challenge** to inspect the actual move on the board. [Larger JZDEC example](http://127.0.0.1:4173/victory-march-review.html?game=collatz-20-jz-entry) · [Corner raids](http://127.0.0.1:4173/victory-march-review.html?collection=raids)
 
-In the repeated-raids game, White recaptures on the side wall, opens the
-bottom-left corner and travels from there to the roof. The corner serves as
-the exit to the exterior. [Replay the repeated raids](http://127.0.0.1:4173/victory-march-review.html?game=repeated-raids)
+Nine further physical obstruction tests use the 5-, 9-, 13- and 20-state
+machines. An original register interposes on White's intended ray inside
+the register block in four cases and outside the machine in five. In the
+13-state exterior case, a second original register first moves to
+`(3375,−8711)` and defends the interposition on `(3373,−8709)`. White
+captured the king in all nine cases within 257 plies after the block.
+Black made five subsequent physical captures of White queens. The
+longest quiet run was 71 halfmoves. The test records the source ply and
+target for each choice, with seed `2026-11-25:legal-crossing-obstructions:1`
+and a 360-ply continuation limit. Select **Physical line** under one of the
+five original games. In **Simulated register captures**, the alternate lines follow their
+original game and list the eligible moves after their first different Black
+turn. Earlier moves can be inspected under the original game. The 161
+individual interceptions and five successive-register cases all ended in a
+physical king capture. Four of the nine variations have no eligible move
+after divergence. The checker replayed all 166 histories, including their
+original prefixes, across 65,014 plies. The largest observed vacancy bound
+was 23 White turns.
+[Defended exterior block](http://127.0.0.1:4173/victory-march-review.html?game=collatz-13-exterior&case=collatz-13-exterior-block-217-guarded) · [13-state interception test](http://127.0.0.1:4173/victory-march-review.html?collection=captures&game=collatz-13-exterior-block-87&case=107) · [Reproduce the nine physical blocks](../test/march-varied-physical-blocks.js)
 
-The games contain 109 activations. In 102 activation intervals White opened a
-wall by pushing a pawn. In two more he opened an upper face with a rook.
-Across those 104 intervals the longest time from activation through the
-opening move was 24 White moves. The largest post-activation clock was
-49 halfmoves. White captured 48 register queens across the collection.
-Black register queens intercepted 38 White queens. White immediately
-recaptured 37 times.
-In the JZDEC exchange game the second register took the recapturing queen
-on ply 108. Two fresh queens from the lower JZDEC wall departed on plies
-109 and 111. After a Black king wait, White took the surviving interceptor
-on (271, −1496) on ply 119. After the next king wait, White took the last
-register on (−256, −1495) on ply 121. White captured the king on ply 203.
-[Replay the exchange](http://127.0.0.1:4173/victory-march-review.html?game=pair-exchange)
+### Register sacrifices at an opening
 
-The search indexes divider placements once per machine and tests approach
-files in order of distance. It can stop as soon as it finds a usable guarded
-route. When a bend leaves the second queen without a safe move, it can try
-another bend to the same file. Above and below the Small INC side-wall
-join, the first approach took ten original-board ray queries in each case.
-Enumerating every approach took 66 and 36 respectively. A side breach above
-the join leads to the middle wall and one below it leads to the bottom.
-[Side-wall regressions](../test/victory-march-active-transit.js)
+On the stock Small BLACK I/O machine, Black's first deviation occurs on ply 32. Later a register moves from (122, −70) to (122, −45). On ply 110 it can capture the queen that just left the wall. White's prescribed queen recapture comes from (117, −50). The player can also take with the pawn from (123, −46). If Black offers the register on the same empty square four plies earlier, that pawn is the only legal capturer. Moving it from (122, −45) to (122, −44) reopens the diagonal. The three recorded games reach the first original bishop-lock pawn on (111, 85) on plies 305, 301 and 293 respectively. The reviewer opens each history on the register's arrival. [Preferred queen recapture](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifices&game=small-black-queen-recapture) · [Played pawn recapture](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifices&game=small-black-pawn-recapture) · [Earlier offer](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifices&game=small-black-early-offer)
 
-In paired Node 22.14.0 runs of `critical-crossing`, the median across the 105
-White decisions after activation fell from 99 to 22 ms and the 95th percentile
-from 417 to 215 ms. The first exit at ply 161 took 1.27 s, compared with 1.12 s
-before optimization. This is the first original exposed-square classification
-for that wall. Repeat the timing with
-`node tools/probe-victory-march.js --only=critical-crossing --timings`.
-The timer covers White's choice, including register-capture priorities and
-escort checks. The recorded decisions are unchanged. [GUI measurements](lazy-generation.md#programmed-white-response-time)
+Eight further games compare a register occupying an empty opening with a register capturing a queen there. They cover an INC crossing, the JZDEC middle wall and lateral entrances to JZDEC Bottom and INC Bottom on the nine-state Number machine. At the two lateral entrances, a White pawn takes the register in the empty-square case. When Black captures the newly activated queen there, another White queen recaptures. All eight games reached a physical king capture. [JZDEC entrance before the queen leaves](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifices&game=jz-bypass-exit-offer) · [Number 9 after Black takes the queen](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifices&game=number-9-register-exit-capture) · [Opening-sacrifice interception trials](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifice-captures)
+
+If an earlier pair is captured, its replacements can use up all the native queens on the short diagonal behind a lower opening. A neighbouring queen can move onto the empty diagonal while the lead waits under guard, then join her through the same opening. After the register offer in the INC crossing, two more registers capture the first pair on (167, −496). A replacement queen refills the diagonal from (165, −262) and follows her partner through (167, −263). [Protected refill regression](../test/march-register-opening-offers.js)
+
+### The defended Small JZDEC gate
+
+Between two vertical pipes a pair can be cut off from every permissible exterior opening. The gate route targets the pawn on (51, −1356), beside the entrance on file 52. In the 173-ply stock Small JZDEC replay White takes that pawn from (51, −1352) on ply 95. Black takes the visitor from (50, −1355) on ply 96. White's escort takes the defender from (51, −1351) on ply 97, clears the file, and the receiving wall releases a native queen. White eventually takes the first original bishop-lock pawn. The starting position puts two real middle-wall queens above the receiving wall and preserves the stock machine's other pieces. [Replay the gate capture at ply 96](http://127.0.0.1:4173/victory-march-review.html?collection=gate&ply=96)
+
+The second game starts on the original Small JZDEC board. Black deviates on ply 14. At the corresponding gate on file 139, White captures the entrance-adjacent pawn on ply 187, Black's pawn from (138, −1355) captures the queen on ply 188, and her escort recaptures on ply 189. The first original bishop-lock pawn falls on (287, 65) on ply 267. [Inspect the exchange from the original starting board](http://127.0.0.1:4173/victory-march-review.html?collection=gate&game=stock-jzdec-from-start&ply=188)
+
+The gate capture collection branches independently at each non-state queen move from native activation through the approach to the transition area. There are 72 such moves in the prepared file-51 game and 101 in the file-139 game from the starting board. Each game also has a successive-capture test with three original registers. On file 51, a register can occupy the captured gate pawn's square after taking the first pair. White can challenge it there even when the local pawn defends it. If the register comes out to take another visitor, White recaptures and opens the receiving wall. If it stays, White takes it and can replace the visitor after the pawn recaptures. These moves use the ordinary capture and confinement checks. [Replay the three-register branch on file 51](http://127.0.0.1:4173/victory-march-review.html?collection=gate-captures&game=small-dec-gate-interception&case=95-chain) · [Gate capture regressions](../test/victory-march-gate-captures.js)
+
+### Static crossing approaches
+
+The separate geometry inventory examines every placed crossing in nine original boards. A candidate has an original departing queen, an available diagonal launch, a horizontal or diagonal turn and a clear file to an admissible pawn on the next divider. The physical ray checks exclude gate interiors and forbidden vertical channels. An approach to the first divider can still enter a band whose lower face has no onward route.
+
+| Machine | Placements with an approach | Sectors with an approach | Critical-release sectors with an approach | Openings with an approach |
+| --- | ---: | ---: | ---: | ---: |
+| small-inc | 32/32 | 128/128 | 12/12 | 648/812 |
+| small-dec | 50/50 | 200/200 | 16/16 | 996/1,244 |
+| small-black-io | 16/16 | 64/64 | 5/5 | 318/397 |
+| four-state-machine-fifty | 104/104 | 416/416 | 33/33 | 2,070/2,585 |
+| nice-5 | 140/140 | 560/560 | 45/45 | 2,790/3,485 |
+| number-9 | 434/434 | 1,736/1,736 | 105/105 | 8,442/10,493 |
+| collatz | 698/698 | 2,792/2,792 | 157/157 | 13,506/16,769 |
+| collatz-false | 1,031/1,031 | 4,124/4,124 | 201/201 | 19,764/24,491 |
+| collatz-20 | 1,492/1,492 | 5,968/5,968 | 257/257 | 28,398/35,137 |
+
+The 20-state example adds a connected four-state prelude to the 16-state Collatz program. The two registers modified by the prelude return to their initial values before entering the original start state. In a separate Small JZDEC game a protected pair moves from an opening on file 192 to file 137 of the middle wall. [Physical detour regressions](../test/victory-march-detours.js) · [Static survey](../tools/probe-march-crossing-geometry.js)
 
 ## Safety and move limits
 
-* White takes an available Black king immediately. Before advancing the
-  march, White checks all surviving register queens, including a queen that
-  stayed put while Black moved a different piece. Two registers guarding
-  each other can still be exchanged. The actual White capture must pass the
-  fixed target, blockade and escort checks. Designated exposed-square
-  responses and authored capture obligations retain their usual precedence.
-* The physical move must preserve original Black non-pawn immobility. White
-  tests the newly available Black pawn replies at a vacated blocker or new
-  capture square. March moves also avoid quiet landings on fixed
-  capture-restriction squares.
-* With surviving register queens, every non-state queen travelling between
-  walls needs another White queen on a clear guard ray. If a register queen
-  can intercept immediately, White checks that a partner can physically and
-  safely recapture. That partner may remain unprotected on the capture
-  square. Another Black capture there allows White to launch a new pair.
-  A recapturer who starts travelling again needs ordinary protection.
-  If Black trades the last register queen for an escort and a second White
-  queen cannot join, the remaining traveller may continue alone. Its next
-  landing must be safe from the other Black pieces.
-* The 40-move bound applies to finding an opening from each newly activated
-  wall. The clock spans activations. A pawn move or capture resets it. White
-  seeks a reset near 96 quiet halfmoves and rejects a quiet march move at 98,
-  when Black could reach 100 on its reply. The planner observes this margin
-  even when the machine's automatic draw rule is disabled.
+The history check requires an immediate interception when a local actor
+still in its pocket threatens to
+escape on its next move. An actual forbidden arrival, the release of an
+originally immobile non-pawn or an independent escape by a second actor
+still fails the corresponding check. [Interception and Undo regressions](../test/march-bishop-defense.js)
 
-The local release audit and the isolated Black sandbox retain their local
-endpoints. The march requires an assembled board. The viewer uses the
-construction's king-capture ending and permits moving into check.
-[Capture priorities](white-guardian-roles.md) · [Release evidence](white-queen-release-results.md)
+White checks reachable kings first, then mandatory captures, including allowed captures of mutually defended registers. A departing pair keeps each traveller guarded while a register survives. A queen that recaptures an interceptor can continue alone and risk another register capture. She can also challenge a pawn at the receiving entrance when the only additional defenders are pawns or bishops from the authorized pocket. The proposed capture and possible local recaptures must both preserve confinement. Fixed capture restrictions and blockade rules still apply. If both visitors are lost, White can complete a breach with the receiving pawn and rook, or send replacements through the cleared floor or upper diagonal. An earlier visitor obstructing the current route may move to clear it.
+
+The 40-White-move allowance ends at the usable vacancy. A pawn push or capture resets the quiet clock. The finite planner checks reachable squares of original Black actors and newly enabled pawn moves on the assembled board. It also checks the position immediately after a Black capture, before White can undo an exposure by recapturing. In a sealed bishop lock, the original flank pawn can take a native queen on the central entrance if a verified physical White recapture is available. White must take that pawn on the next ply unless she captures a king. The check follows the lead queen and its guard if Black waits. A general bound for this implemented responder against every defense is open.
+
+### Simulated register captures
+
+The **Simulated register captures** collection starts a separate branch immediately after each eligible move by a non-state queen, from first activation until the first such queen reaches the sealed transition area. A live original register is moved onto that queen regardless of distance or intervening pieces. The position loses the captured White queen and the register keeps its identity. Every subsequent White move uses the machine responder. Black can make further legal interceptions. An additional branch at the first breach (or first eligible move) lets up to three different original registers make successive simulated captures. With no live register there is no capture point.
+
+The selector lists each eligible source ply. Recorded results identify the outcome, distinct simulated registers and continuation length. **Recompute and replay** checks that result in a background worker and opens the board at the simulated capture. A case marked **Run and replay** computes its continuation on demand. Budgets and measured counts are stored with the collection. [Standard capture tests](http://127.0.0.1:4173/victory-march-review.html?collection=captures) · [Four-state capture tests](http://127.0.0.1:4173/victory-march-review.html?collection=four-captures) · [Corner-raid capture tests](http://127.0.0.1:4173/victory-march-review.html?collection=raid-captures) · [Capture runner](../tools/test-march-captures.js)
+
+Across the 30 standard games, all 1,179 single-capture trials and all 18 successive-capture trials reached their objectives. White captured a king in 1,136 trials and a bishop-lock pawn in the other 61. Across the seven corner raids, all 329 single-capture and seven successive-capture trials reached a king. The longest of these continuations took 334 plies. These counts use the physical histories and Black waiting moves saved with the games. [Capture evidence and runtime versions](audit-storage.md)
+
+### Checking the clocks and queen paths
+
+Across both four-state constructions, all 8,711 single-capture and 145 successive-capture trials reached the king. Every successive trial used all three original register queens. The longest continuation took 380 plies against a 500-ply budget. All 4,956 clocked trials continued from before the first HALT-lock contact using the marked clock route. The collection records the responder version on each branch. [Four-state trials and an INC handoff under three interceptions](four-state-march.md#interceptions-during-the-march)
+
+The trace checker recomputes the quiet clock from the physical opening moves, follows it through activation and each simulated interception, and checks every subsequent White queen segment against the vertical-pipe rule. It applies the 100-quiet-ply limit on boards both with and without the fifty-move rule. For each activated band it also looks for an already open face, the move creating an opening, or a native queen physically leaving. The number of earlier White turns gives an upper bound on the time needed to reach a usable vacancy. [Trace checker](../tools/check-march-capture-traces.js)
+
+| Completed capture collection | Traces checked | Highest quiet clock | Largest observed vacancy bound |
+| --- | ---: | ---: | ---: |
+| Standard games | 1,197 | 71 | 26 White moves |
+| Bottom-corner raids | 336 | 71 | 21 White moves |
+| Small JZDEC gates | 175 | 71 | 7 White moves |
+| Four-state games | 8,856 | 81 | 39 White moves |
+| Four-state guarded entrances | 9 | 71 | 31 White moves |
+| Opening sacrifices | 1,057 | 71 | 34 White moves |
+| Additional physical blocks | 166 | 71 | 23 White moves |
+
+The opening-sacrifice histories replayed through 345,777 plies. The two native helper bands in a closed HALT clock open the marked route for the next queen. Their work appears in the separate five-square check. In the standard, corner-raid, guarded-entrance, opening-sacrifice and extra-block trials, these helper intervals ended in a handoff within 18 White turns or a king capture within 12. Two other standard wall activations ended in an immediate handoff. In 56 corner raids, the handoff came within 18 White moves without a directly observed vacancy in the previous band.
+
+Of the 216 physical four-state source games, 214 reached a native activation. Their highest quiet clock was 81 halfmoves and the largest observed vacancy bound was 38 White moves. Another 306 intervals ended in a handoff or a king capture within 36 White moves. Every physical queen path passed the pipe check. [Full trace evidence and reproduction](audit-storage.md#checking-recorded-march-traces)
+
+## Four-state interiors
+
+Both versions of the four-state preset have a separate row for every placed interior. The gallery includes the complete critical-pawn example, the individual Black-turn probes and any comparison with a later register assault. Each pass-through row explains the absence of a critical defense on this main line and links to the physical passage. [Four-state coverage](four-state-march.md) · [Inspect interiors](http://127.0.0.1:4173/victory-march-review.html?collection=four)
 
 ## Tests that stop at the first exit
 
-The release tests replay the recorded local setup and its moves on an
-assembled board. If the audit ended as soon as a queen gained a move, the
-test plays that move to establish the activation. It then calls the live
-White responder and stops when a native queen physically leaves the band.
-[Release cases and coverage](march-component-escapes.md)
+The release tests replay a recorded setup and its moves on an assembled board. If the release audit ended when a queen gained a move, the test plays that move to establish the activation. It then calls the live White responder until a native queen crosses the opening, with a guard and an onward square where required. All 895 retained fixtures reached a first departure. The reviewer reconstructs each original activation seed and plays its continuation on demand. [Release cases and coverage](march-component-escapes.md) · [Replay first departures](http://127.0.0.1:4173/victory-march-review.html?collection=exits)
 
-The outside-entry tests start a pair on an open file above a receiving wall.
-The rest of the position comes from the assembled machine, including its
-three register queens. The visitors physically take the entry pawn and move
-aside. The wall's pawn, rook and first native queen then move. From that
-activation, the real White responder plays against a legal Black king shuttle
-until a native queen crosses the opened face. The test checks her guard and
-an available onward square before ending. It covers 155 distinct entry files
-on INC, JZDEC and BLACK-input machines, including the middle wall, stepped
-bottom walls, side joins and corners. [Outside-entry tests](../test/victory-march-outside-activation.js)
+The outside-entry tests place a protected pair above an exposed receiving wall and retain the construction’s three register queens. Black makes legal king moves. White must capture the entry pawn, move the visitors aside, activate a native queen and physically leave the same band. The 105 tested files include 47 on the INC-to-HALT machine, 42 on JZDEC-to-HALT and 16 on BLACK-input-to-HALT. Additional tests exercise a lateral entrance at JZDEC bottom (117,51), a thin floor at (153,9) and openings above gate rooms that require authorization for that specific interior. [Replay the 105 outside entries](http://127.0.0.1:4173/victory-march-review.html?collection=outside) · [Stepped walls](../test/victory-march-terraces.js)
 
-| Assembled machine | Receiving wall and number of tested files | Total |
-| --- | --- | ---: |
-| INC to HALT | INC middle 15, INC bottom 26, HALT middle 3, HALT bottom 3, left and right middle joins 3 each, bottom corners 3 each | 59 |
-| JZDEC to HALT | JZDEC middle 21, JZDEC bottom 44 | 65 |
-| BLACK input to HALT | BLACK input middle 9, BLACK input bottom 22 | 31 |
-
-Twelve further tests take the actual pair and its receiving wall from seven
-recorded games. They reconstruct the position up to the native activation,
-change Black's next move, and ask the live responder to play through the first
-exit. The checkpoints include a kingless machine, the roof above a five-state
-machine, and the middle and stepped bottom walls of a 20-state machine.
-[Recorded pair checkpoints](../test/victory-march-pair-checkpoints.js)
-
-A BLACK-input release illustrates why it matters which band moves next.
-After leaving the upper opening over local file 32, the pair can clear
-(36,79), capture the pawn on (37,80) and retreat along the opened diagonal.
-The pawn and rook then clear the right-hand band. In two continuations that
-band opened its exterior floor on (40,45) and the pair activated the middle
-divider on White turns 80 and 83 from the original release.
-[Board snapshots of the lead queen and her escort](march-component-escapes.md#a-narrow-exit-in-black-input)
-
-Three continued transition probes reached a first exit and later ran out of
-programmed bishop-lock approaches. In the ordinary clock gate, one queen
-reached the outgoing port at local (4,36). In another release a second band
-activated and its queen reached (26,5). In the right WHITE-input entrance a
-queen reached (44,42). The responder stopped on White turns 8, 14 and 6,
-respectively. These positions remain unresolved beyond the first-exit tests.
+The clock tests follow eight compact release positions in each clock template. They check the physical hole, the identity of the queen travelling outside, every segment of her approach, and the capture of a lock pawn. The examples include a bottom corner, a lower shelf and two side openings. From all 65 retained clock releases (36 ordinary, 29 START), White took an original flank pawn of the lock immediately above that clock in at most 31 White moves against a remote king shuttle. Run `node tools/probe-clock-release-locks.js --full` with the local release archive, or omit `--full` for the compact seeds. [Clock-gate regressions](../test/victory-march-clock-releases.js) · [Source-lock probe](../tools/probe-clock-release-locks.js)
 
 ## Reproduce and inspect
 
-Run `npm run web` and open **Debugging tools → Replay White's victory march**.
-Select a game and jump to the deviation, first activation or final position.
-In the larger resistance games, **Next Black challenge** jumps directly to
-the interposed register or the captured traveller. One step forward shows
-White’s physical response.
-The move list includes Black's choices, the physical squares, the clock and
-White's reason. Change the focus to follow White when Black shuffles a distant
-piece. Use **W/A/S/D** to pan, **Q** to zoom in and **E** to zoom out.
-While holding or dragging the board, **Q/E** and the wheel keep the square
-under the cursor fixed. Releasing the button restores centered keyboard zoom.
-**F** fits the whole machine and any pieces that have moved beyond its walls.
+Run `npm run web` and open **Debugging tools → Replay White's victory march**. Choose a collection, game and test in the inspector. Jump to the deviation, first release, later activations, Black challenges or final ply. **Hide inspector** expands the board to the full window while keeping playback, zoom and the timeline available. Drag or use W/A/S/D to pan, Q/E to zoom and F to fit. Holding the mouse anchors keyboard and wheel zoom at the cursor.
 
 ```powershell
-npm run probe:march
-node tools/probe-victory-march.js --large
-node tools/probe-victory-march.js --only=collatz-20-crossing
+node tools/probe-victory-march.js --only=critical-crossing --timings
+node tools/probe-victory-march.js --workers=4 --publish
 node tools/probe-march-crossing-geometry.js
-node tools/probe-march-crossing-geometry.js collatz-20
-node tools/probe-victory-march.js --only=critical-crossing
-node tools/probe-victory-march.js --publish
+node tools/probe-march-stock-gate.js
+node tools/probe-four-state-interiors.js discover
+node tools/probe-halt-clock-defenses.js --deviation=189 --style=recapture --continue
+node tools/probe-halt-clock-defenses.js --deviation=493 --style=wait --continue
+node tools/probe-halt-clock-defenses.js --deviation=189 --reference=halt-clock-opposite-gates --style=wait --continue
+node tools/probe-halt-clock-defenses.js --deviation=493 --seeds=96
+node tools/probe-halt-clock-pair-witnesses.js --finish
+node tools/probe-halt-clock-defenses.js --publish
+node tools/test-march-captures.js --workers=8 --publish
+node tools/test-march-captures.js --four --workers=8 --publish
+node tools/test-march-captures.js --gates --workers=8 --publish
+node tools/test-march-captures.js --only=critical-crossing --ply=109
 ```
 
-The collector builds the machines from the normal construction data, plays a
-legal main-line prefix, then lets the live White responder answer Black on
-every turn. Each case has a budget of 500 deviation plies. The published
-games are deterministic samples. Other Black choices, different register
-positions and other machines can require routes outside the finite waypoint
-search or a different opening. The implementation reports a blocked route if
-its safety or move budget runs out. A complete forced-win bound against all
-Black replies remains unverified.
-
-The descent to a divider considers the receiving wall's full width and
-checks the actual path past intervening components. Escorts navigate finite
-sets of staging squares. The shortest vacancy route is local to the selected
-wall face. Other sequences of turns or different choices within a stepped
-wall can require more than the planner searches. A construction without
-either a HALT destination or a transition bishop lock has no march endpoint.
+Full continuations remain in ignored local evidence. The main machine viewer loads its own strategy independently of all review collections. [Audit storage](audit-storage.md)

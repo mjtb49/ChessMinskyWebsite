@@ -5,17 +5,18 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine took **118,783 gzip bytes
-(0.119 MB)** across 30 requests, including the board and its first playable
-yellow preview. Chrome 157.0.8103.79 loaded the viewer on November 24, 2026,
+A cold visit to the default Small INC machine took **119,727 gzip bytes
+(0.120 MB)** across 30 requests, including the board and its first playable
+yellow preview. Chrome 158.0.8127.88 loaded the viewer on November 25, 2026,
 in a 1280 × 800 window with the network cache disabled. The figures below
 are additional HTTP response-body bytes for each action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 467,925 | 118,783 |
+| Open Small INC and wait for the first preview | 30 | 470,549 | 119,727 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
 | Enable reviewed capture squares after that move | 23 | 2,619,360 | 288,658 |
+| Switch to the second preset after opening the overlay | 15 | 273,640 | 74,439 |
 
 With caching enabled, a repeat visit to the local server revalidated all
 30 resources with HTTP 304 and transferred zero body bytes. The editor,
@@ -40,6 +41,8 @@ Repeated capture rows share one copy, and the tab can reuse the decoded catalogu
 machines, panning into new chunks, and opening debugging tools have their own
 request sets.
 
+A direct link to a gate game, a four-state interior, or a first-departure fixture loads that review collection independently. The HALT-clock and crossing-rook reviews reuse the four-state histories. Each loads its own game endings on demand. The standard 30-game download supplies its own games and the alternative raids, wall-opening sacrifices and interpositions that share those histories. Background workers play the chosen local defenses, simulate register captures and reconstruct departures.
+
 ### Reproduce the measurement
 
 Serve the checked-in `dist/` with `npm run web`. The preview server negotiates
@@ -61,7 +64,7 @@ console.table({
 });
 ```
 
-The current measurement uses Chrome 157.0.8103.79, a 1280 × 800 browser
+The current measurement uses Chrome 158.0.8127.88, a 1280 × 800 browser
 window and HTTP gzip level 6. The local server recorded the original and
 compressed byte counts of each requested file. The table counts HTTP response bodies
 and uses decimal MB. Headers, TLS framing and browser cache metadata are
@@ -145,6 +148,62 @@ and the same truncation result. New chunk downloads and heavier boards can
 still take longer than a warm camera frame.
 
 ## Programmed White response time
+
+The state queen's gate-bishop search checks the first occupied square on each
+of her eight rays. Its blocker cache is shared with movement and stays valid
+until a move changes the origin or the visible segment. A known escape threat
+has one compulsory capture square. White can check that square directly,
+trying the eligible guardians and the state queen.
+
+The final clock planner loads when the chosen HALT lock is physically
+breached or when a possible pawn-defended clock-bishop exchange needs
+verification. The capture checker uses the target's spatial chunks and
+the sole defender's guard square in the clock template before loading
+the exchange rules.
+
+In the 139-ply four-state entrance replay, Node 22.14.0 took a median of
+0.007 ms over 270 warm checks with no target and 1.98 ms over ten warm checks
+of the permitted interception, including its safety checks. The 28 full White
+decisions during the march had a median of 14.8 ms and a 95th percentile of
+102.5 ms. Those include other captures, confinement and route selection.
+The first decision included board setup and took 337 ms in Node. Three fresh
+Chrome sessions measured the same first interception while local audits were
+running. The decision took 558–591 ms. The viewer posts an ordinary browser
+task between batches of strategy work. Its longest gap in an 8 ms page timer
+was 43–50 ms per run. The maximum round trip for a real pointer input event
+ranged from 42 to 61 ms per run.
+Run `node tools/benchmark-march-bishop.js` to repeat the measurement or add
+`--browser` to time the first interception and an 8 ms timer in headless Chrome.
+[Benchmark](../tools/benchmark-march-bishop.js) · [Replay the position](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
+
+At a breached HALT clock, White may need to check whether a bishop can take
+the shielding pawn and whether a guardian can recapture. Guardians considering
+the same White move share the board after that bishop capture. White’s proposed
+move and the bishop capture each get their own safety check. A fork can reuse
+the preceding checks only if every move in its prefix is the same history
+entry. Undo followed by replaying the same move forces a fresh check.
+[Lower shield at ply 596](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=lowerShield-34-1&run=1&ply=596) · [History and cancellation tests](../test/march-clock-shield-defense.js)
+
+At first activation the march can load an index of possible confinement
+violations in each original template. A SHA-256 check matches the material and
+rule inputs. White checks each relevant line against the placed components
+and sparse board changes. Where placements overlap, their actual chunk
+records determine whether a White piece supplies a capture that was absent
+from the isolated template. This includes repeated wall tiles and pieces
+projecting across a component edge from a generated pipe. The template index
+takes 4,444 gzip bytes. Changed templates and browsers without WebCrypto
+compute the original geometry directly. Generate the index with
+`node tools/build-march-setup-witnesses.js` and check it with `--check`.
+[Index generator](../tools/build-march-setup-witnesses.js)
+
+The first march on each board also reads its placement chunks. The four-state
+setup check took 143 ms for 5,302 placements and four chunks (24,781 gzip
+bytes). Universal took 9.93 s for 1,092,170 placements and 126 chunks
+(5,923,522 gzip bytes), and Game Simulator took 8.21 s for 1,458,648
+placements and 174 chunks (7,939,938 gzip bytes). These one-time local
+measurements include parsing and cooperative yields under concurrent test
+load. Fetching uncached chunks over a network can add time. Subsequent march
+turns reuse the verified geometry and check the squares changed by play.
 
 A trial board copies the sparse state for a verified prefix of the same
 move objects. The responder checks subsequent plies and editor overrides

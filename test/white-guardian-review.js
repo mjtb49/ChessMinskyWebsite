@@ -322,7 +322,8 @@ test("guardian inspection separates original five-defender designation from four
   const f=fixture({loadComponent:async()=>({...payload(original),pieces:original.pieces.slice(1)})});t.after(()=>f.ui.destroy());await f.ui.ready;
   f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="6";f.$("y").value="6";f.$("search").onsubmit({preventDefault(){}});
   assert.match(f.$("target").textContent,/original classification: defended; five safe successive defenders.*Current remaining safe successive defenders: 4/);
-  assert.match(f.$("target-note").textContent,/Moving or using a defender may reduce this count; that alone is not a failure/);
+  assert.match(f.$("target-note").textContent,/original classification stays fixed.*Defender depletion alone records no audit failure/);
+  assert.match(f.$("target-note").textContent,/register that just took a non-state White queen gives safe queen recaptures priority/);
   assert.equal(f.$("target-list").children.filter(row=>row.children.length).length,4);
   assert.equal(f.$("target-list").children[4].textContent,"No further defender available");
   assert.match(f.$("exposed-note").textContent,/Original geometry:/);

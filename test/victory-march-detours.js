@@ -8,14 +8,15 @@ import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
 import {marchMoveAllowed} from "../dist/victory-march.js";
 import {chooseVictoryMarchRoute, horizontalWallDescent} from "../dist/victory-march-route.js";
+import {crossesMarchInterior,roofOverInterior} from "../dist/victory-march-interiors.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 
 const cases = [
-  {name:"the two JZDEC files forty-seven squares apart", id:"small-dec", hole:[192,-274], target:[145,-584],
+  {name:"the two JZDEC files fifty-five squares apart", id:"small-dec", hole:[192,-274], target:[137,-584],
     source:"misc/pipe_l_no_leak.txt", transfer:"long"},
-  {name:"the diagonal departure from the JZDEC state top", id:"small-dec", hole:[104,24], target:[97,-584],
+  {name:"the diagonal departure from the JZDEC state top", id:"small-dec", hole:[104,24], target:[93,-584],
     source:"state_caps/jzdec_state_top.txt", transfer:"diagonal"},
-  {name:"the JZ pawn directly below the opening", id:"small-dec", hole:[149,41], target:[145,-584],
+  {name:"the JZ pawn directly below the opening", id:"small-dec", hole:[149,41], target:[137,-584],
     source:"state_caps/jzdec_state_top.txt", blocker:[149,-374,"pawnsB"], blockedBy:"state_blocks/jz.txt"},
   {name:"the BLACK-input gate directly below the opening", id:"small-black-io", hole:[118,33], target:[133,-347],
     source:"state_caps/black_input_state_top.txt", blocker:[118,-29,"bishopsW"], blockedBy:"state_blocks/black_input_gate.txt"}
@@ -57,6 +58,8 @@ for (const scenario of cases) test("the guarded pair passes " + scenario.name + 
   assert.equal(templates[start.part[1]].source, scenario.source);
   const [approach] = await horizontalWallDescent(game, start)(hole, true);
   assert.deepEqual(approach.to, target);
+  const [,idAt,xAt,yAt]=approach.part;
+  assert.equal(roofOverInterior(store.templates[idAt],target[0]-xAt,target[1]-yAt),false);
 
   const travel = [];
   let current = start;
@@ -64,6 +67,7 @@ for (const scenario of cases) test("the guarded pair passes " + scenario.name + 
     const choice = await chooseVictoryMarchRoute(game, current, {accept:(move, context) =>
       marchMoveAllowed(game, move, current, {...context, invariants})});
     assert.ok(choice.ok, choice.reason);
+    if(choice.move.piece==="queensW")assert.equal(crossesMarchInterior(store,choice.move.from,choice.move.to),false);
     if (choice.stage === "escort-wall") travel.push(choice.move);
     await playTurn(choice.move.from, choice.move.to);
     current = await victoryMarchState(game);

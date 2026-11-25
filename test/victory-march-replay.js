@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {expandMarchGames} from "../dist/march-game-library.js";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {createCustomPosition} from "../dist/custom-position.js";
@@ -8,7 +9,7 @@ import {usesForbiddenMarchPipe} from "../dist/victory-march-route.js";
 
 test("every published march game replays physical plies in the assembled position, including the draw clock",async()=>{
   const load=async file=>JSON.parse(await readFile(new URL(file,import.meta.url)));
-  const data=await load("../dist/data/victory-march-games.json");
+  const data=await load("../dist/data/victory-march-games.json").then(expandMarchGames);
   const pieces=await load("../dist/data/builder-pieces.json"),stores=new Map();
   for(const [id,{definition}] of Object.entries(data.positions)) {
     const {manifest,templates,chunks}=await createCustomPosition(definition,"victory-march-probe",pieces);
@@ -101,7 +102,9 @@ test("every published march game replays physical plies in the assembled positio
       for(const [i,m] of moves.entries()) if(i>=record.activationPly && m.role==="Register interception") {
         interceptions++;
         const reply=moves[i+1];
-        if(record===exchange && i===record.prefix+firstAttack+2)assert.equal(reply.stage,"leave-wall");
+        const retakenEscort=moves[i-1]?.captured==="queensB" && moves[i-1].to.join()===m.to.join() &&
+          moves[i-2]?.role==="Register interception" && moves[i-2].to.join()===m.to.join();
+        if(retakenEscort && !reply.captured)assert.equal(reply.stage,"leave-wall");
         else {
           assert.equal(reply.piece,"queensW");
           assert.equal(reply.captured,"queensB");

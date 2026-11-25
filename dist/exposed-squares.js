@@ -213,13 +213,12 @@ function queenAccess(template,board,bounds){
   const accessBounds=southOnly?{minX:0,minY:bounds.minY,maxX:template.width-1,maxY:template.height-1}:bounds;
   const attacked=whiteAttackedSquares(board,accessBounds),safeReachable=new Set(),exposed=new Set(),safeCaptureCandidates=new Set(),queue=[];
   const parents=new Map(),captureParents=new Map(),exposureParents=new Map();
-  const visit=(square,from)=>{const at=key(square);if(!board.has(at)&&!attacked.has(at)&&!safeReachable.has(at)){safeReachable.add(at);queue.push(square);parents.set(at,from);}};
-  const accept=(to,from)=>{
-    const at=key(to),occupant=board.get(at);
+  const accept=(to,from,at=key(to))=>{
+    const occupant=board.get(at);
     if(occupant&&!white(occupant))return false;
     if(attacked.has(at)){if(inside(to,bounds)){exposed.add(at);if(!exposureParents.has(at))exposureParents.set(at,from);}}
     else if(occupant){safeCaptureCandidates.add(at);if(!captureParents.has(at))captureParents.set(at,from);}
-    else visit(to,from);
+    else if(!board.has(at)&&!safeReachable.has(at)){safeReachable.add(at);queue.push(to);parents.set(at,from);}
     return !occupant;
   };
   // Start sufficiently far outside each admitted boundary ray. Merely using
@@ -244,10 +243,19 @@ function queenAccess(template,board,bounds){
     const external=[start[0]-dx*distance,start[1]-dy*distance];
     for(const to of ray)if(!accept(to,external))break;
   }
+  const scanned=new Map();
   for(let cursor=0;cursor<queue.length;cursor++){
-    const [x,y]=queue[cursor];
-    for(const [dx,dy]of axes)for(let to=[x+dx,y+dy];inside(to,accessBounds);to=[to[0]+dx,to[1]+dy]){
-      if(!accept(to,[x,y]))break;
+    const from=queue[cursor],[x,y]=from;
+    for(const [i,[dx,dy]] of axes.entries()){
+      const bit=1<<i;
+      for(let to=[x+dx,y+dy];inside(to,accessBounds);to=[to[0]+dx,to[1]+dy]){
+        const at=key(to),seen=scanned.get(at)??0;
+        // Occupancy stays fixed within this search. A ray already scanned
+        // in this direction recorded every landing up to its first blocker.
+        if(seen&bit)break;
+        scanned.set(at,seen|bit);
+        if(!accept(to,from,at))break;
+      }
     }
   }
   return {exposed,safeReachable,attacked,safeCaptureCandidates,parents,captureParents,exposureParents,accessEdges:southOnly?["south"]:["south","north","west","east"]};

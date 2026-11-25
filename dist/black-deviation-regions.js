@@ -3,7 +3,9 @@
 // state-queen stops. Metadata is bundled here so browser and CLI agree even when
 // exported templates omit flags. Queen reachability is geometric, not a claim
 // that a queen survives Black's replies or wins after capturing a guarded piece.
-import {buildInteriorAreas} from "./black-interior-partition.js";
+import {interiorAreaSteps} from "./black-interior-partition.js";
+
+export const BLACK_INPUT_VERTICAL_ENTRANCE=Object.freeze({file:35,lower:51,upper:79});
 export {interiorAreaAt} from "./black-interior-partition.js";
 export const BLACK_DEVIATION_REGION_VERSION=5;
 export const authoredDeviationGeometry=Object.fromEntries([
@@ -150,6 +152,42 @@ function clockBishopChamberSquares(template,board,bounds,corridors,areas){
   return chamber;
 }
 
+// Flood in the authored queen-step order. A padded index marks each candidate
+// once, including blocked cells. String keys are needed only on first visits.
+function* fillRegion(width,height,seeds,allowed,region){
+  const stride=width+2,size=stride*(height+2);
+  if(size>1_000_000){
+    // A wide custom fixture need not allocate its entire bounding rectangle.
+    const seen=new Set(),queue=[];
+    const visit=(x,y)=>{
+      if(x<0||x>=width||y<0||y>=height)return;
+      const at=`${x},${y}`;
+      if(seen.has(at))return;seen.add(at);
+      if(allowed(at)){region.add(at);queue.push([x,y]);}
+    };
+    for(const [x,y] of seeds)visit(x,y);
+    for(let i=0;i<queue.length;i++){
+      if(i && i%1024===0)yield;
+      for(const [dx,dy] of steps)visit(queue[i][0]+dx,queue[i][1]+dy);
+    }
+    return;
+  }
+  const visited=new Uint8Array(size),queue=new Uint32Array(size),offsets=steps.map(([dx,dy])=>dx+stride*dy);
+  visited.fill(1,0,stride);visited.fill(1,size-stride);
+  for(let row=1;row<=height;row++){visited[row*stride]=1;visited[(row+1)*stride-1]=1;}
+  let tail=0;
+  const visit=index=>{
+    if(visited[index])return;visited[index]=1;
+    const at=`${index%stride-1},${Math.floor(index/stride)-1}`;
+    if(allowed(at)){region.add(at);queue[tail++]=index;}
+  };
+  for(const [x,y] of seeds)if(x>=0&&x<width&&y>=0&&y<height)visit((y+1)*stride+x+1);
+  for(let i=0;i<tail;i++){
+    if(i && i%1024===0)yield;
+    for(const delta of offsets)visit(queue[i]+delta);
+  }
+}
+
 /**
  * Interior is geometric state-queen reachability without exiting/re-entering
  * through a pipe. Fixed White pieces remain obstacles. Empty and Black squares
@@ -166,6 +204,13 @@ function clockBishopChamberSquares(template,board,bounds,corridors,areas){
  * geometric reach beyond their outward side is explicitly exterior.
  */
 export function deviationRegions(template,queenStops=[]) {
+  const stages=deviationRegionSteps(template,queenStops);
+  let step=stages.next();
+  while(!step.done)step=stages.next();
+  return step.value;
+}
+
+export function* deviationRegionSteps(template,queenStops=[]) {
   if(!Number.isSafeInteger(template?.width)||!Number.isSafeInteger(template?.height)||template.width<1||template.height<1)
     throw new Error("Deviation regions require finite positive component dimensions.");
   const source=template.source??"",bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
@@ -222,7 +267,8 @@ export function deviationRegions(template,queenStops=[]) {
   }
   if(source==="state_blocks/black_input_gate.txt") {
     specialEntrances.push([31,44]);
-    for(let y=51;y<=79;y++)specialEntrances.push([35,y]);
+    const {file,lower,upper}=BLACK_INPUT_VERTICAL_ENTRANCE;
+    for(let y=lower;y<=upper;y++)specialEntrances.push([file,y]);
     // The S-diagonal interface and its trapped Black-piece pocket lie outward
     // of the authored thresholds. The state-queen route is to their left.
     for(let y=0;y<template.height;y++)for(let x=0;x<template.width;x++)
@@ -234,30 +280,23 @@ export function deviationRegions(template,queenStops=[]) {
   // flood from going around outside corners and re-entering another chamber.
   // Black squares may be reached/captured from inside, but do not make exterior
   // space itself part of the component's interior.
-  const exterior=new Set(),outerQueue=[];
+  const exterior=new Set(),outsideSeeds=[];
   for(const p of forcedExterior)if(inBounds(p,bounds)&&!corridors.has(key(p))) {
-    exterior.add(key(p));if(!board.has(key(p)))outerQueue.push(p);
+    exterior.add(key(p));if(!board.has(key(p)))outsideSeeds.push(p);
   }
-  const addOutside=p=>{
-    const k=key(p);if(!inBounds(p,bounds)||corridors.has(k)||board.has(k)||exterior.has(k))return;
-    exterior.add(k);outerQueue.push(p);
-  };
-  for(let x=0;x<template.width;x++){addOutside([x,0]);addOutside([x,template.height-1]);}
-  for(let y=0;y<template.height;y++){addOutside([0,y]);addOutside([template.width-1,y]);}
-  for(let i=0;i<outerQueue.length;i++)for(const [dx,dy]of steps)addOutside([outerQueue[i][0]+dx,outerQueue[i][1]+dy]);
-  const queue=[];
-  const add=p=>{
-    const k=key(p);
-    if(!inBounds(p,bounds)||corridors.has(k)||exterior.has(k)||whiteBlocked(p)||interior.has(k))return;
-    interior.add(k);queue.push(p);
-  };
+  for(let x=0;x<template.width;x++)outsideSeeds.push([x,0],[x,template.height-1]);
+  for(let y=0;y<template.height;y++)outsideSeeds.push([0,y],[template.width-1,y]);
+  yield;
+  yield* fillRegion(template.width,template.height,outsideSeeds,at=>!corridors.has(at)&&!board.has(at),exterior);
+  const insideSeeds=[];
   for(const seed of seeds) {
     if(!inBounds(seed,bounds)||whiteBlocked(seed)){uncertainties.push(`Authored queen stop (${seed}) is unavailable in this geometry.`);continue;}
     if(exterior.has(key(seed))){uncertainties.push(`Authored queen stop (${seed}) overlaps open exterior; this chamber needs explicit review.`);uncertain.add(key(seed));continue;}
-    add(seed);
+    insideSeeds.push(seed);
   }
-  for(const p of corridorSeeds.values())for(const [dx,dy]of steps)add([p[0]+dx,p[1]+dy]);
-  for(let i=0;i<queue.length;i++)for(const [dx,dy]of steps)add([queue[i][0]+dx,queue[i][1]+dy]);
+  for(const p of corridorSeeds.values())for(const [dx,dy]of steps)insideSeeds.push([p[0]+dx,p[1]+dy]);
+  yield* fillRegion(template.width,template.height,insideSeeds,
+    at=>!corridors.has(at)&&!exterior.has(at)&&!board.get(at)?.endsWith("W"),interior);
   // Safe/critical crossings intentionally let register queens use their open
   // diagonals. This is an explicit manuscript exception, not envelope geometry.
   if(/^misc\/pipe_[lr]_(?:no_)?leak\.txt$/.test(source)) {
@@ -270,12 +309,13 @@ export function deviationRegions(template,queenStops=[]) {
     uncertainties.push("No authored state-queen route or pipe ports are available; unoccupied in-bounds squares are unclassified.");
     for(let y=0;y<template.height;y++)for(let x=0;x<template.width;x++)if(!whiteBlocked([x,y]))uncertain.add(`${x},${y}`);
   }
-  let interiorAreas=buildInteriorAreas(template,interior),blackChamberRuns;
+  yield;
+  let interiorAreas=yield* interiorAreaSteps(template,interior),blackChamberRuns;
   if(/^transitions\/fifty_move_rule_gate(?:_start)?\.txt$/.test(source)){
     const chamber=clockBishopChamberSquares(template,board,bounds,corridors,interiorAreas);
     for(const at of chamber){interior.add(at);exterior.delete(at);uncertain.delete(at);}
     blackChamberRuns=regionRuns(chamber);
-    interiorAreas=buildInteriorAreas(template,interior);
+    interiorAreas=yield* interiorAreaSteps(template,interior);
   }
   const context=deviationContext(template);
   if(context.required)uncertainties.push("This assembly primitive has no standalone containment certificate.");

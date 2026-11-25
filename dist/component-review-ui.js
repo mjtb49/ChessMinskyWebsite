@@ -262,7 +262,7 @@ async function updateThreats(request) {
   const active=session, version=session.game.positionVersion;
   const isCurrent=()=>request===refreshId && session===active && session.game.positionVersion===version;
   analyzing=true; captureClasses=new Map(); authorTarget=null;
-  for (const id of ["strategy-phase","strategy-approve-next","review-approve","author-start"]) $(id).disabled=true;
+  for (const id of ["strategy-phase","strategy-approve-next","author-start"]) $(id).disabled=true;
   $("capture-status").textContent="Checking pawn strategies… You can still pan and zoom.";
   schedule();
   let classes;
@@ -507,9 +507,8 @@ async function refresh(message = null) {
   await updateThreats(request);
   if (request !== refreshId || active !== session) return;
   captureStatus();
-  let captureNeedsRefutation = false;
-  try { captureNeedsRefutation = (await inspectCapture()).length > 0; }
-  catch (error) { captureNeedsRefutation = true; $("capture-obligations").textContent = error.message; }
+  try { await inspectCapture(); }
+  catch (error) { $("capture-obligations").textContent = error.message; }
   if (request !== refreshId || active !== session) return;
   const decision = decisions.decision(session.item);
   $("review-title").textContent = session.item.title;
@@ -517,8 +516,8 @@ async function refresh(message = null) {
   $("review-decision").dataset.status = decision.status;
   $("review-conditions").textContent = session.item.conditions;
   $("review-exceptions").textContent = session.item.exceptions;
-  const approved = catalogue.cases.filter(item => decisions.decision(item).status === "approved").length;
-  $("review-example-progress").textContent = `${approved} of ${catalogue.cases.length} examples approved`;
+  const flagged = catalogue.cases.filter(item => decisions.decision(item).status === "rejected").length;
+  $("review-example-progress").textContent = `${flagged} of ${catalogue.cases.length} examples marked for correction`;
   $("review-checks").replaceChildren(...checks.rows.map(row => {
     const li = document.createElement("li"); li.textContent = `${row.pass ? "✓" : "○"} ${row.name}`; li.dataset.pass = row.pass; return li;
   }));
@@ -527,8 +526,7 @@ async function refresh(message = null) {
   $("review-import").disabled = busy; $("review-notes").disabled = busy;
   $("review-previous").disabled = busy || !session.game.history.length;
   $("review-next").disabled = busy || !session.nextMove;
-  $("review-approve").disabled = busy || !checks.canApprove || captureNeedsRefutation;
-  if (author) for (const id of ["review-case","review-reload","review-setup","review-approve","review-reject","review-pending","review-next"]) $(id).disabled = true;
+  if (author) for (const id of ["review-case","review-reload","review-setup","review-reject","review-pending","review-next"]) $(id).disabled = true;
   $("review-next").textContent = session.nextMove?.phase === "response" ? "Test Black response →" : "Move →";
   $("review-setup").textContent = catalogue.inventory ? "Reload snapshot" : "Show setup from start";
   $("review-storage").textContent = decisions.warning || "Decisions stay in this browser. Export to share or back them up.";
@@ -598,11 +596,9 @@ async function decide(status) {
   busy = true; await refresh();
   let message;
   try {
-    if (status === "approved" && (await inspectCapture()).length) throw new Error("This capture opens White moves. Record and review their refutations before approving a capture policy; the scripted capture alone is not sufficient.");
     await decisions.set(session, status, $("review-notes").value);
     drafts.delete(session.item.id);
-    message = status === "approved" ? "Approved this exact example. This does not enable an automatic opponent."
-      : status === "rejected" ? "Marked as needing correction; notes saved." : "Notes saved; example remains pending.";
+    message = status === "rejected" ? "Marked as needing correction; notes saved." : "Notes saved; example remains pending.";
   } catch (error) { message = error.message; }
   finally { busy = false; await refresh(message); }
 }
@@ -611,7 +607,7 @@ $("review-case").onchange = () => openCase($("review-case").value);
 $("review-reload").onclick = () => openCase(session.item.id);
 $("review-setup").onclick = () => openCase(session.item.id, true);
 $("review-next").onclick = () => act("next"); $("review-previous").onclick = () => act("previous");
-$("review-approve").onclick = () => decide("approved"); $("review-reject").onclick = () => decide("rejected");
+$("review-reject").onclick = () => decide("rejected");
 $("review-pending").onclick = () => decide("pending");
 $("review-notes").oninput = () => saveDraft();
 $("review-export").onclick = () => {

@@ -1,5 +1,6 @@
+import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import {createHash} from "node:crypto";
-import {mkdir, readFile, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {createCustomPosition} from "../dist/custom-position.js";
 import {SparseGame} from "../dist/game.js";
@@ -9,7 +10,10 @@ import {WhiteStrategy} from "../dist/white-strategy.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 import {componentName} from "../dist/component-names.js";
 import {isLargeMarchMachine,largeMarchDefinition,marchMachineSources,twoHaltDefinition} from "./march-probe-machines.js";
-import {chooseMarchInterference} from "./march-interference.js";
+import {chooseMarchInterference,pressWithThreeRegisters,resumeMarchInterference} from "./march-interference.js";
+import {clockRouteStart} from "./march-clock-arrival.js";
+import {readMarchGameSource} from "./march-game-source.js";
+import {marchGateAt} from "../dist/victory-march-interiors.js";
 
 // The two-state construction is small enough to replay in the browser and has
 // an actual HALT chamber, all three registers and the ordinary clock pawn.
@@ -39,6 +43,8 @@ const scenarios = [
   {id:"kingless-entrance",title:"Bishop-lock target in a repeating INC machine",prefix:85,first:"lock",machine:"kingless"},
   {id:"kingless-crossing",title:"Critical crossing in a repeating INC machine",prefix:37,first:"guard",machine:"kingless"},
   {id:"nice-5-logic",title:"Five-state Nice machine · logic-block descent",prefix:37,first:"guard",machine:"nice-5",interference:"logic"},
+  {id:"three-register-logic",title:"Three registers enter through the logic diagonal",prefix:37,first:"guard",pressure:"logic"},
+  {id:"three-register-lower",title:"Three registers enter through the register diagonals",prefix:37,first:"guard",pressure:"register"},
   {id:"nice-5-roof",title:"Five-state Nice machine · register queen blocks the ascent to the roof",prefix:37,first:"guard",machine:"nice-5",interference:"exterior",roof:true},
   {id:"number-9-register",title:"Nine-state Number game · register-block descent",prefix:13,first:"lock",machine:"number-9",interference:"register"},
   {id:"collatz-13-exterior",title:"Thirteen-state Collatz · exterior escort",prefix:13,first:"lock",machine:"collatz-13",interference:"exterior"},
@@ -49,15 +55,23 @@ const scenarios = [
   {id:"two-halts-right",title:"Two HALT states · capture the right king",prefix:93,machine:"two-halts-right",otherKing:0},
 ];
 const args = process.argv.slice(2);
+const gateCases=new Set(["jz-bypass","black-input-bypass","jz-pipe-side","number-9-register",
+  "collatz-13-exterior","collatz-20-jz-entry","collatz-20-jz-branch"]);
+const quietGates=args.includes("--quiet-gates");
 const only = args.find(a=>a.startsWith("--only="))?.slice(7);
 const large=args.includes("--large");
 const timings=args.includes("--timings");
+const resume=args.includes("--resume");
+const clockRoute=args.includes("--clock-route");
+const workers=Number(args.find(a=>a.startsWith("--workers="))?.slice(10)??1);
 const maxPlies = Number(args.find(a=>a.startsWith("--max-plies="))?.slice(12) ?? 500);
-if (!Number.isSafeInteger(maxPlies) || maxPlies < 1 || only && !scenarios.some(s=>s.id===only)
-    || only&&large || args.some(a=>!a.startsWith("--only=")&&!a.startsWith("--max-plies=")&&a!=="--publish"&&a!=="--large"&&a!=="--timings"))
-  throw new Error("Use [--only=case-id | --large] [--max-plies=N] [--publish] [--timings].");
-if (args.includes("--publish") && (only || large || maxPlies!==500)) throw new Error("Publish the entire standard probe inventory.");
+if (!Number.isSafeInteger(workers)||workers<1||workers>16||!Number.isSafeInteger(maxPlies) || maxPlies < 1 || only && !scenarios.some(s=>s.id===only)
+    || only&&large || clockRoute&&(!only||quietGates||large) || args.some(a=>!a.startsWith("--only=")&&!a.startsWith("--max-plies=")&&!a.startsWith("--workers=")&&a!=="--publish"&&a!=="--large"&&a!=="--timings"&&a!=="--resume"&&a!=="--quiet-gates"&&a!=="--clock-route"))
+  throw new Error("Use [--only=case-id | --large] [--max-plies=N] [--workers=N] [--publish] [--timings] [--resume] [--quiet-gates] [--clock-route --only=case-id].");
+if (args.includes("--publish") && (only || large || quietGates || maxPlies!==500)) throw new Error("Publish the entire standard probe inventory.");
 const root = new URL("../",import.meta.url);
+const recordedBytes=clockRoute?await readMarchGameSource(new URL("dist/data/victory-march-games.json",root)):null;
+const recorded=recordedBytes&&JSON.parse(recordedBytes),sourceHash=recordedBytes&&createHash("sha256").update(recordedBytes).digest("hex");
 const pieces = JSON.parse(await readFile(new URL("dist/data/builder-pieces.json",root)));
 const pending = [new URL(import.meta.url),new URL("dist/data/builder-pieces.json",root),...marchMachineSources];
 const sources=new Map();
@@ -102,6 +116,29 @@ const record = (game,role,reason) => {
 };
 
 async function blackReply(game,scenario,first,{waitingSquares,guardPush,lockClosure}) {
+  const arrival=game.history.at(-1);
+  if(!first && !quietGates && gateCases.has(scenario.id) && arrival?.piece==="queensW" &&
+      !same(machineSnapshot(game.store.manifest,game.history).positions[0],arrival.to)){
+    const [x,y]=arrival.to,parts=await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
+    const gate=parts.some(p=>{
+      const t=game.store.templates[p[1]],u=x-p[2],v=y-p[3];
+      return u>=0&&v>=0&&u<t.width&&v<t.height&&marchGateAt(t,p,u,v);
+    });
+    if(gate){
+      const attackers=[[x-1,y+1],[x+1,y+1]];
+      for(const ray of await game.slidingRayLimits(arrival.to,"queensW")){
+        if(ray.dx && ray.dy && ray.capture && Number.isFinite(ray.distance)){
+          const from=[x+ray.dx*ray.distance,y+ray.dy*ray.distance];
+          if(await game.pieceAt(...from)==="bishopsB")attackers.push(from);
+        }
+      }
+      for(const from of attackers){
+        const piece=await game.pieceAt(...from);
+        if(["pawnsB","bishopsB"].includes(piece) && await game.validatePattern(piece,from,arrival.to,"queensW"))
+          return {squares:[from,arrival.to],role:"Gate interception",reason:`A local Black ${piece==="pawnsB"?"pawn":"bishop"} captures the visiting queen at the gate.`};
+      }
+    }
+  }
   if(scenario.otherKing!==undefined){
     const start=game.store.manifest.kings.black[scenario.otherKing], lower=[start[0],start[1]-1];
     const upper=await game.pieceAt(...start)==="kingsB";
@@ -171,10 +208,27 @@ async function run(scenario,fixture) {
     mainline[i] ??= record(game,"Main line",step.move.edge.text);
   }
   const prescribed = playback.choices;
-  for(let n=0;n<maxPlies&&!game.outcome;n++) {
+  if(clockRoute){
+    const original=recorded.games.find(g=>g.id===scenario.id),position=recorded.positions[original.position];
+    const contact=clockRouteStart(store,position,original);
+    if(contact===null)throw Error("This game never used a clock route.");
+    const registers=machineSnapshot(store.manifest,game.history).positions.slice(1);
+    for(const m of original.moves.slice(0,contact-original.prefix)){
+      const played=await game.move(m.from,m.to),last=game.history.at(-1);
+      if(!played.ok||last.piece!==m.piece||last.captured!==(m.captured??null)||game.halfmoves!==m.halfmoveClock)
+        throw Error("The recorded position changed before clock contact in "+original.id);
+      if(m.piece.endsWith("W"))last.whiteResponse={role:m.role,endpoint:game.history.length===original.activationPly,marchStage:m.stage};
+      row.moves.push(m);
+    }
+    resumeMarchInterference(game,scenario,row.moves,registers);
+    row.resumedAfter=contact;
+  }
+  for(let n=row.moves.length;n<maxPlies&&!game.outcome;n++) {
     if(game.turn==="B") {
       const ordinary=await blackReply(game,scenario,n===0,fixture);
-      const challenge=scenario.interference && n>0 ? await chooseMarchInterference(game,scenario,ordinary,strategy,fixture) : null;
+      let challenge=null;
+      if(n>0 && scenario.pressure)challenge=await pressWithThreeRegisters(game,scenario,ordinary,strategy,fixture);
+      else if(n>0 && scenario.interference && ordinary?.role!=="Gate interception")challenge=await chooseMarchInterference(game,scenario,ordinary,strategy,fixture);
       const reply=challenge??ordinary;
       if(!reply) {row.outcome="Black probe exhausted";row.detail="The selected register, lock and gate-bishop replies are unavailable.";break;}
       if(n===0 && prescribed.some(m=>same(m.from,reply.squares[0])&&same(m.to,reply.squares[1])))
@@ -187,12 +241,19 @@ async function run(scenario,fixture) {
       const start = timings ? performance.now() : 0;
       const reply = await strategy.propose(game,{playback});
       if(timings) decisions.push({ply:game.history.length+1,ms:performance.now()-start});
-      if(!reply.ok) {row.outcome="White response unavailable";row.detail=reply.reason;break;}
+      if(!reply.ok) {
+        row.outcome=reply.invariantFailure?"Construction invariant violated":"White response unavailable";
+        row.detail=reply.reason;
+        if(reply.invariantFailure)row.invariantFailure=reply.analysis;
+        break;
+      }
       const moved = await strategy.play(game,reply);
       if(!moved.ok) {row.outcome="White move rejected";row.detail=moved.message;break;}
       const challenge=row.moves.at(-1)?.interference;
       if(challenge)challenge.alternative={from:reply.from,to:reply.to};
-      row.moves.push({...record(game,reply.role??"White response",reply.reason),...(reply.marchStage?{stage:reply.marchStage}:{})});
+      row.moves.push({...record(game,reply.role??"White response",reply.reason),...(reply.marchStage?{stage:reply.marchStage}:{}),
+        ...(reply.marchGate?{marchGate:reply.marchGate}:{})});
+      if(reply.priorInvariantFailure)row.invariantFailure=reply.priorInvariantFailure.analysis;
       if(moved.marchMilestone) {
         row.milestone=moved.marchMilestone;
         row.outcome="Bishop-lock pawn captured";
@@ -227,23 +288,70 @@ async function run(scenario,fixture) {
   return row;
 }
 const fixtures={},positions={};
-for(const scenario of scenarios.filter(s=>(!only||s.id===only)&&(!large||isLargeMarchMachine(s.machine)))){
+async function playCase(scenario){
   const id=scenario.machine??(scenario.unclocked?"unclocked":"clocked");
   const fixture=fixtures[id]??=await setup(id);
-  results.push(await run(scenario,fixture));
-  positions[id]={definition:fixture.definition,mainline:fixture.mainline};
+  const game=await run(scenario,fixture);
+  return {game,position:{definition:fixture.definition,mainline:fixture.mainline.slice(0,scenario.prefix)},runtime};
 }
-const data = {version:2,runtime,maxPlies,positions,games:results};
-const file = args.includes("--publish") ? "dist/data/victory-march-games.json" : `.tmp/victory-march-${only??(large?"large":"games")}.json`;
-await mkdir(new URL(".tmp/",root),{recursive:true});
-const path = new URL(file,root);
-if(args.includes("--publish")) {
-  const previous = await readFile(path).catch(error=>{if(error.code!=="ENOENT")throw error;});
-  if(previous) {
-    const digest=createHash("sha256").update(previous).digest("hex");
-    const dir=new URL("audit-results/victory-march/",root);
-    await mkdir(dir,{recursive:true});await writeFile(new URL(`${digest}.json`,dir),previous);
+if(!isMainThread){
+  parentPort.postMessage(await playCase(scenarios.find(s=>s.id===workerData.id)));
+}else{
+const active=scenarios.filter(s=>(!only||s.id===only)&&(!large||isLargeMarchMachine(s.machine))&&(!quietGates||gateCases.has(s.id)));
+const cacheRoot=new URL("audit-results/victory-march/cases/",root);
+let next=0;
+async function collect(){
+  while(next<active.length){
+    const index=next++,scenario=active[index];
+    let entry;
+    const caseFile=hash=>new URL(`${hash}/${maxPlies}-${scenario.id}${quietGates?"-quiet":""}${clockRoute?"-clock-"+sourceHash:""}.json`,cacheRoot);
+    if(resume){
+      try {entry=JSON.parse(await readFile(caseFile(runtime.sha256),"utf8"));}
+      catch(error){if(error.code!=="ENOENT")throw error;}
+      if(entry?.runtime.sha256===runtime.sha256 && entry?.runtime.node===runtime.node && entry?.game?.id===scenario.id){
+        results[index]=entry;console.log(`${scenario.id}: retained ${entry.game.outcome}.`);continue;
+      }
+    }
+    if(workers===1)entry=await playCase(scenario);
+    else entry=await new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL(import.meta.url),{workerData:{id:scenario.id},argv:args});
+      worker.once("message",resolve);worker.once("error",reject);
+      worker.once("exit",code=>{if(code)reject(Error("Game worker exited with code "+code));});
+    });
+    results[index]=entry;
+    const path=caseFile(entry.runtime.sha256);
+    await mkdir(new URL(".",path),{recursive:true});
+    const temp=new URL(path.href+"."+process.pid+".tmp");
+    await writeFile(temp,JSON.stringify(entry));await rename(temp,path);
   }
 }
-await writeFile(path,JSON.stringify(data)+"\n");
+await Promise.all(Array.from({length:workers},collect));
+for(const {game,position} of results){
+  if(!positions[game.position]||positions[game.position].mainline.length<position.mainline.length)positions[game.position]=position;
+}
+const data={version:2,runtime,maxPlies,positions,games:results.map(r=>r.game)};
+const file = args.includes("--publish") ? "dist/data/victory-march-games.json" : `.tmp/victory-march-${only??(large?"large":"games")}${quietGates?"-quiet":""}.json`;
+await mkdir(new URL(".tmp/",root),{recursive:true});
+const path = new URL(file,root);
+let publication=data;
+if(args.includes("--publish")) {
+  if(results.some(entry=>entry.runtime.sha256!==runtime.sha256))throw new Error("The strategy changed during collection. Rerun with --resume to publish matching cases.");
+  const {packMarchGames,marchGameSourceText}=await import("../dist/march-game-library.js");
+  const dir=new URL("audit-results/victory-march/",root);
+  await mkdir(dir,{recursive:true});
+  const archive=async bytes=>{
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    await writeFile(new URL(digest+".json",dir),bytes);
+  };
+  const previous = await readFile(path).catch(error=>{if(error.code!=="ENOENT")throw error;});
+  if(previous) {
+    await archive(previous);
+    const full=marchGameSourceText(JSON.parse(previous));
+    if(full)await archive(full);
+  }
+  await archive(JSON.stringify(data)+"\n");
+  publication=packMarchGames(data,{shareReasonPatterns:true});
+}
+await writeFile(path,JSON.stringify(publication)+"\n");
 console.log(file);
+}

@@ -1,5 +1,11 @@
 const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 export const sameProgrammedMove=(move,action)=>Boolean(action?.ok&&same(move.from,action.from)&&same(move.to,action.to));
+// Post an ordinary task so pointer events, rendering and playback timers can
+// run between batches of a cold strategy decision.
+export function yieldViewerControl(){
+  return globalThis.scheduler?.postTask?.(()=>{})??new Promise(resolve=>setTimeout(resolve,0));
+}
+
 export function conciseProgrammedReason(reason="") {
   const text=String(reason).replace(/\s+/g," ").trim();
   return text.length>220?`${text.slice(0,217).trimEnd()}…`:text;

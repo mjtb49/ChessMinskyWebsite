@@ -1,5 +1,49 @@
 const layouts = new WeakMap();
 const checkedHistories = new WeakMap();
+const flankHistories = new WeakMap();
+const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+
+// A flank pawn can move before the approaching queen arrives. Keep the
+// original identities even if another pawn later occupies the old square.
+// A queen passing below an already open lock can cross the entire port
+// in one move without stopping at its central square.
+export function lockFlankProgress(game,lock,first){
+  let byLock=flankHistories.get(game);
+  if(!byLock){byLock=new Map();flankHistories.set(game,byLock);}
+  const k=[...lock,first].join(),h=game.history,center=lock[0]+4,below=lock[1]+3;
+  let state=byLock.get(k);
+  if(!state||state.length>h.length||state.last!==h[state.length-1]){
+    state={length:0,last:undefined,stateQueen:game.store.manifest.markers?.whiteQueenStart,
+      pawns:[3,5].map(dx=>[lock[0]+dx,lock[1]+4]),capture:-1,contact:-1};
+    byLock.set(k,state);
+  }
+  for(let i=state.length;i<h.length;i++){
+    const m=h[i];if(!m.from||!m.to)continue;
+    const stateMoved=m.piece==="queensW"&&same(state.stateQueen,m.from);
+    const traveller=i>=first&&m.piece==="queensW"&&!stateMoved;
+    for(let p=0;p<state.pawns.length;p++){
+      const at=state.pawns[p];if(!at)continue;
+      if(m.captured==="pawnsB"&&same(m.to,at)){
+        state.pawns[p]=null;
+        if(i>=first&&state.capture<0)state.capture=i;
+        if(traveller&&state.contact<0)state.contact=i;
+      }else if(m.piece==="pawnsB"&&same(m.from,at))state.pawns[p]=m.to;
+    }
+    if(traveller&&state.contact<0&&m.to[0]===center&&m.to[1]<=below&&m.from[1]>below&&
+        (m.to[1]===below||m.from[0]===center))state.contact=i;
+    if(stateMoved)state.stateQueen=m.to;
+    else if(m.captured==="queensW"&&same(m.to,state.stateQueen))state.stateQueen=null;
+  }
+  state.length=h.length;state.last=h.at(-1);
+  return state;
+}
+
+// A release in an unrelated clock does not commit White to the final gate.
+export function finalClockContact(game,march,{clock,halt,clockLock:lock}){
+  if(!clock||!halt||!lock)return null;
+  const first=march.activations?.[0]?.ply??march.ply,index=lockFlankProgress(game,lock,first).contact;
+  return index<0?null:{clock,halt,lock,index,first,file:clock[0]+4};
+}
 
 // These are original placements. A pawn that steps off its lock still belongs to it.
 export function marchDestination(store) {

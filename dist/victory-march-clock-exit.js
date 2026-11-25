@@ -1,0 +1,148 @@
+import {deviationRegions} from "./black-deviation-regions.js";
+import {lockFlankProgress} from "./victory-march-destination.js";
+import {chooseMarchHoles,liftMarchFloorRook,marchWallSector} from "./victory-march-route.js";
+import {checkedTransitionPath} from "./victory-march-transition-path.js";
+import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
+
+const exteriorMaps=new WeakMap();
+const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
+const directions=[[1,0],[-1,0],[0,1],[0,-1]];
+
+// The stepped right shoulder and bottom shelf lie inside the rectangular
+// template coordinates. Treat its authored chambers and pipe as solid when
+// finding which empty cells belong to the outside.
+function exterior(t){
+  if(exteriorMaps.has(t))return exteriorMaps.get(t);
+  const {interior,corridors}=deviationRegions(t),open=new Set(["-1,-1"]),queue=[[-1,-1]];
+  for(const [x,y] of queue)for(const [dx,dy] of directions){
+    const a=x+dx,b=y+dy,k=a+","+b;
+    if(a< -1||b< -1||a>t.width||b>t.height||open.has(k)||t.pieceMap.has(k)||interior.has(k)||corridors.has(k))continue;
+    open.add(k);queue.push([a,b]);
+  }
+  const outside=(x,y)=>x<0||y<0||x>=t.width||y>=t.height||open.has(x+","+y);
+  exteriorMaps.set(t,outside);return outside;
+}
+
+export async function firstClockExit(game,march,active,layout,options){
+  const {store}=game,[,i,x,y]=march.part,t=store.templates[i];
+  const first=march.activations?.[0]??march;
+  if(first.part[1]!==i||first.part[2]!==x||first.part[3]!==y)return null;
+  const lock=layout.locks.find(([u,v])=>u===x&&v>=y+t.height-1&&v<=y+t.height+4);
+  if(!lock)return null;
+  const progress=lockFlankProgress(game,lock,first.ply),flanks=progress.pawns.filter(Boolean),history=game.history.slice(first.ply);
+  if(progress.capture>=0||progress.contact>=0)return null;
+  const place=([a,b])=>[x+a,y+b],external=exterior(t);
+  const outside=([a,b])=>external(a-x,b-y);
+  const {accept,ready,isCurrent,inside,invariants,checkpoint,acceptOn}=options;
+  const offer=async(from,to,piece,stage,reason)=>{
+    if(!isCurrent()||await game.pieceAt(...from)!==piece)return null;
+    const captured=await game.pieceAt(...to),move={from,to,piece,captured};
+    if(captured?.endsWith("W")||!await game.validatePattern(piece,from,to,captured)||
+        piece==="queensW"&&(await whitePieceAttackersAfter(game,move)).length||!await accept(move,{travelling:piece==="queensW"}))return null;
+    return {ok:true,move,stage,reason,travelling:piece==="queensW"};
+  };
+  const search=async(actors,targets,scope)=>{
+    if(!actors.length)return null;
+    const owned=new Set(actors.map(p=>p.join()));
+    return checkedTransitionPath(game,march,{actors,owns:at=>owned.has(at.join())},targets,ready,isCurrent,
+      (s,at)=>inside(s,at)&&scope(at),invariants,checkpoint,acceptOn);
+  };
+  const goals=[];
+  for(const to of flanks)if(await game.pieceAt(...to)==="pawnsB")goals.push({to,stage:"bishop-lock",reason:"Capture the exposed flank pawn of the bishop lock above the clock gate."});
+  const exited=active.actors.filter(outside);
+  if(exited.length){
+    // Required captures can free a second queen. Keep the traveller whose
+    // actual crossing happened first, reconstructing her identity on Undo.
+    function departure(at){
+      let first=Infinity;
+      for(let n=history.length-1;n>=0;n--){
+        const m=history[n];if(m.piece!=="queensW"||!same(m.to,at))continue;
+        if(!outside(m.from)&&outside(m.to))first=n;
+        at=m.from;
+      }
+      return first;
+    }
+    if(exited.length>1)exited.sort((a,b)=>departure(a)-departure(b));
+    const move=await search([exited[0]],goals,outside);
+    return move??{ok:false,clockExitBlocked:true,reason:"The clock-gate queen has left the wall but has no safe exterior route to the flank of its bishop lock."};
+  }
+  if(march.sector===marchWallSector(t,[2,4])||march.sector===marchWallSector(t,[16,17])){
+    const {leftClockOpening}=await import("./victory-march-clock-file.js");
+    const left=await leftClockOpening(game,march,active,{accept,isCurrent,checkpoint});
+    if(left)return left;
+  }
+  if(march.sector===marchWallSector(t,[6,28])){
+    const foot=place([24,27]),rook=place([24,28]),actor=place([23,28]);
+    const pending=history.some(m=>m.piece==="pawnsW"&&same(m.from,foot));
+    if(pending){
+      const native=await offer(actor,foot,"queensW","clock-corner","Step into the side opening beside the upper clock wall.");
+      if(native)return native;
+      for(const at of [[25,27],[26,27]]){
+        const next=await offer(foot,place(at),"queensW","clock-exit","Leave through the side opening on the stepped clock wall.");if(next)return next;
+      }
+    }else{
+      const push=await offer(foot,rook,"pawnsW","open-wall","Advance the side pawn into the rook's vacancy.");if(push)return push;
+      const raised=await liftMarchFloorRook(game,march,rook,{isCurrent,checkpoint,accept,inTransition:true});if(raised)return raised;
+    }
+  }
+  if(march.sector===marchWallSector(t,[24,15])){
+    // The five-queen column has no outward face of its own. Its corner
+    // reaches the upper side passage. The state queen sometimes occupies
+    // the very critical pawn square through which the native queen passes.
+    const step=(a,b,p,stage,reason)=>offer(place(a),place(b),p,stage,reason);
+    const corner=await step([24,14],[24,15],"pawnsW","open-wall","Push the corner pawn into the vacancy below the released queen.");
+    if(corner)return corner;
+    let state=store.manifest.markers?.whiteQueenStart;
+    for(const m of game.history){
+      if(m.piece==="queensW"&&same(m.from,state))state=m.to;
+      else if(m.captured==="queensW"&&same(m.to,state))state=null;
+    }
+    if(same(state,place([23,13]))){
+      const clear=await step([23,13],[25,13],"queensW","clear-clock-passage","Move the state queen off the critical pawn square to clear the released queen's side passage.");
+      if(clear)return clear;
+    }
+    const start=active.actors.some(p=>same(p,place([24,14])))?[24,14]:[25,15];
+    // In the other upper release the state queen already took this side
+    // pawn and stands on (24,26). Use the neighbouring exposed notch.
+    const end=same(state,place([24,26]))?[[25,25],[26,26]]:[[25,27]];
+    const route=[start,[23,13],[22,14],[22,26],[23,25],...end];
+    for(let n=0;n<route.length-1;n++){
+      const from=place(route[n]);if(!active.actors.some(p=>same(p,from)))continue;
+      const next=await step(route[n],route[n+1],"queensW",n===route.length-2?"clock-exit":"clock-side",
+        n===route.length-2?"Leave through the open side of the clock gate.":"Take the released queen around the clock gate's corner to its exposed side pawn.");
+      if(next)return next;
+    }
+  }
+  // A floor push vacates a pawn square for the opposite diagonal. Once one
+  // queen has crossed it, no second native queen joins the journey.
+  const floors=t.pieces.filter(([a,b,p])=>p==="pawnsW"&&marchWallSector(t,[a,b+1])===march.sector&&
+    (external(a-1,b-1)||external(a+1,b-1))&&!t.pieceMap.has([a,b-1].join())).map(([a,b])=>[a,b]);
+  for(const [a,b] of floors){
+    const hole=place([a,b]);
+    if(!history.some(m=>m.piece==="pawnsW"&&same(m.from,hole)&&same(m.to,place([a,b+1]))))continue;
+    for(const d of [-1,1]){
+      const to=place([a-d,b-1]);if(!outside(to))continue;
+      for(let n=1;n<=4;n++){
+        const from=place([a+n*d,b+n]);
+        if(!await game.pieceAt(...from))continue;
+        if(active.owns(from,game.history,march.sector)){
+          const leave=await offer(from,to,"queensW","clock-exit","Leave the clock gate through its newly opened floor.");if(leave)return leave;
+        }
+        break;
+      }
+    }
+  }
+  const opening=await chooseMarchHoles(game,march,floors.map(place),{accept,isCurrent,checkpoint,inTransition:true});
+  if(opening)return opening;
+  // A gate bishop can take an outer pawn before the first activation:
+  // the original queen recaptures on its hole and can leave immediately.
+  // Keep both original vertical ports closed to this exterior route.
+  const occupied=active.actors.filter(at=>t.pieceMap.get([at[0]-x,at[1]-y].join())==="pawnsW"&&
+    game.history.some(m=>m.piece==="pawnsW"&&same(m.from,at)||m.captured==="pawnsW"&&same(m.to,at)));
+  if(occupied.length){
+    const holes=new Set(occupied.map(at=>at.join()));
+    const through=await search(occupied,goals,at=>outside(at)||holes.has(at.join()));
+    if(through)return {...through,stage:through.move.captured?through.stage:"clock-exit"};
+  }
+  return {ok:false,clockExitBlocked:true,reason:"The released clock-gate queen has no checked bottom or side passage to the bishop lock."};
+}

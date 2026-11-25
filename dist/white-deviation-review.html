@@ -91,13 +91,13 @@
         <button id="review-previous" disabled>← Move</button><button id="review-next" disabled>Move →</button>
         <button id="review-reload" disabled>Reload case</button><button id="review-setup" disabled>Show setup from start</button>
       </div>
-      <p class="review-note">←/→ step. Click pieces to experiment; unknown continuations stop the proposal. Every move is legality-checked. No automatic opponent is enabled by approval.</p>
+      <p class="review-note">Use the arrow keys to step through the example or click pieces to play legal moves. The proposal stops if the position leaves its recorded line.</p>
       <h3>Local checks</h3><ul id="review-checks"></ul>
-      <p class="review-note">These checks are not a proof of a drawing strategy or a pawn-containment guarantee. Inspect the stated exceptions and try continuations before approving.</p>
+      <p class="review-note">These checks cover the displayed position. A drawing strategy or a pawn-containment claim also requires checking other continuations.</p>
       <label for="review-notes">Your notes / corrections</label>
       <textarea id="review-notes" rows="4" maxlength="10000" placeholder="Capture exceptions, missing cases, or conditions to refine…"></textarea>
       <div class="review-actions">
-        <button id="review-approve" disabled>Approve this example</button><button id="review-reject" disabled>Needs correction</button>
+        <button id="review-reject" disabled>Needs correction</button>
         <button id="review-pending" disabled>Save notes / pending</button><button id="review-export" disabled>Export decisions</button>
       </div>
       <label class="review-import">Import decisions <input id="review-import" type="file" accept="application/json,.json" /></label>

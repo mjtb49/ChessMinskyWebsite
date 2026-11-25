@@ -22,6 +22,15 @@ function column(at,landing,above) {
   return at[0]===landing[0] && (at[1]-landing[1])*(above?1:-1)>0;
 }
 
+// After the physical pawn captures the opened side can be traversed by
+// an individual queen. Reassembling the column at this side can send its
+// lead back and forth between the entrance and the waiting square.
+export async function marchLockSideClosed(game,[x,y],above){
+  const targets=above?[[5,13],[6,12]]:[[3,4],[5,4]];
+  for(const [dx,dy] of targets)if(await game.pieceAt(x+dx,y+dy)==="pawnsB")return true;
+  return false;
+}
+
 // Verify each gap. Three aligned queens separated by another wall cannot
 // supply three consecutive physical moves from the same pipe.
 async function formation(game,squares,landing,above) {
@@ -79,7 +88,7 @@ export async function choosePipeAssault(game,march,{actors,owns,check,isCurrent}
           else if(began && m.piece==="queensW" && same(m.from,p.edge) && same(m.to,p.exit)){finished=true;break;}
         }
         if(!began||finished)continue;
-      } else if(!await formation(game,actors,p.landing,above))continue;
+      } else if(!await formation(game,actors,p.landing,above)||!await marchLockSideClosed(game,origin,above))continue;
       const queue=actors.filter(at=>column(at,p.landing,above))
         .sort((a,b)=>Math.abs(a[1]-p.landing[1])-Math.abs(b[1]-p.landing[1]));
       async function offer(from,to,permittedPawn,reason) {

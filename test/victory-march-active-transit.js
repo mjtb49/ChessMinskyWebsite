@@ -7,6 +7,7 @@ import {WhiteStrategy} from "../dist/white-strategy.js";
 import {marchMoveAllowed} from "../dist/victory-march.js";
 import {chooseVictoryMarchRoute,horizontalWallDescent} from "../dist/victory-march-route.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
+import {prepareReleaseEscape,releaseEscapeCases} from "../tools/march-release-escape.js";
 
 const scenarios=[
   {id:"small-dec",source:"state_blocks/jz.txt",divider:"misc/jzdec_state_middle.txt",
@@ -25,6 +26,21 @@ const scenarios=[
       [[18,25],[18,26]],[[19,24],[18,25]]],bishop:[[16,32],[12,28]]}
 ];
 const data=async path=>JSON.parse(await readFile(new URL("../dist/data/"+path,import.meta.url),"utf8"));
+
+test("the narrow BLACK-input roof sends its escort through the same local gate as the lead",async()=>{
+  const fixture=(await releaseEscapeCases()).find(c=>c.item.id.startsWith("41:release-13:"));
+  const {game,strategy,march,king}=await prepareReleaseEscape(fixture),[, ,x,y]=march.part;
+  const moves=[];
+  for(let turn=1;turn<=31;turn++){
+    const waiting=[king[0],king[1]-1],out=await game.pieceAt(...king)==="kingsB";
+    assert.ok((await game.move(out?king:waiting,out?waiting:king)).ok);
+    const plan=await strategy.propose(game);assert.ok(plan.ok,plan.reason);
+    assert.ok((await strategy.play(game,plan)).ok);
+    if(turn>=29)moves.push({from:[plan.from[0]-x,plan.from[1]-y],to:[plan.to[0]-x,plan.to[1]-y],gate:plan.marchGate?.[4]});
+  }
+  assert.deepEqual(moves.map(m=>[m.from,m.to]),[[[31,69],[34,72]],[[34,72],[35,73]],[[30,68],[34,72]]]);
+  assert.equal(moves[0].gate,"interior-7");assert.equal(moves[2].gate,moves[0].gate);
+});
 
 for(const {id,source,divider,sequence,bishop,firstReply,upper} of scenarios)test(`native release at ${source} (${sequence.at(-1)[0]}) reaches the horizontal divider`,async()=>{
   const prefix="positions/"+id+"/",manifest=await data(prefix+"manifest.json"),{templates}=await data("templates.json");

@@ -4,6 +4,8 @@ import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
 import {marchExchangeState,marchMoveAllowed,proposeVictoryMarch} from "../dist/victory-march.js";
+import {findEscortedMove} from "../dist/victory-march-escort.js";
+import {clearMarchObstruction} from "../dist/victory-march-clearance.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 
 const remoteLock={source:"transitions/bishop_lock.txt",width:8,height:18,pieces:[[3,4,"pawnsB"],[5,4,"pawnsB"]]};
@@ -57,7 +59,7 @@ test("a safe physical recapture is available even when no third White queen guar
   }
 });
 
-function breachedWall() {
+function breachedWall(registers=[[14,1],[4,-4],[26,24]],moreQueens=[],gateDefenders=[]) {
   // The first pair leaves to the right of x=3. The next two native
   // queens can emerge to its left through the very same pawn opening.
   const upper={source:"test/departure-wall",width:8,height:6,pieces:[
@@ -65,11 +67,11 @@ function breachedWall() {
     ...[[0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[1,4],[5,4],[6,5]].map(at=>[...at,"queensW"])
   ]};
   const lower={source:"test/lower-wall",width:8,height:6,pieces:[
-    [3,5,"pawnsB"],[3,4,"pawnsW"],[3,3,"rooksW"],[3,2,"queensW"]
+    [3,5,"pawnsB"],[3,4,"pawnsW"],[3,3,"rooksW"],[3,2,"queensW"],...moreQueens
   ]};
-  const registers=[[14,1],[4,-4],[26,24]];
   const outside={source:"test/registers",width:32,height:40,
-    pieces:[...registers.map(([x,y])=>[x,y+6,"queensB"]),[24,30,"knightsB"]]};
+    pieces:[...registers.map(([x,y])=>[x,y+6,"queensB"]),[24,30,"knightsB"],
+      ...gateDefenders.map(([x,y,piece])=>[x,y+6,piece])]};
   const part=[0,0,0,0],chunks={"0,0":[part,[3,3,20,10]],"0,-1":[[1,1,0,-12],[2,2,0,-6]]};
   const manifest={bounds:{minX:-3,minY:-14,maxX:31,maxY:32},chunkSize:64,chunks:{"0,0":{file:"a"},"0,-1":{file:"b"}},
     maxComponentWidth:32,maxComponentHeight:40,lines:[],states:[],overview:{components:[[1,0,-12],[3,20,10]],walls:[]},
@@ -77,6 +79,25 @@ function breachedWall() {
   const store=new PositionStore(manifest,[upper,lower,outside,remoteLock],"",chunks);
   return {game:new SparseGame(store),policy:new WhiteStrategy(store),registers};
 }
+
+test("a second register taking a recapturer who has regained an escort can itself be recaptured",async()=>{
+  const {game,policy,registers}=breachedWall();
+  const play=async(from,to)=>{const r=await game.move(from,to);assert.ok(r.ok,r.message);};
+  const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
+  await play([3,3],[3,4]);await wait();
+  await play([3,2],[3,3]);await wait();
+  await play([2,3],[4,1]);await play(registers[0],[4,1]);
+  await play([1,4],[4,1]);await wait();
+  // The original recapturer now has a second actual traveller beside her.
+  await play([4,3],[3,2]);await play(registers[1],[4,1]);
+  const march=await victoryMarchState(game),exchange=await marchExchangeState(game,march);
+  assert.ok(exchange.pending.has("4,1"));
+  const response=await policy.propose(game);
+  assert.ok(response.ok,response.reason);assert.deepEqual(response.to,[4,1]);assert.equal(response.captured,"queensB");
+  assert.ok((await policy.play(game,response)).ok);
+  assert.ok((await marchExchangeState(game,march)).survivors.has("4,1"));
+  policy.dispose();
+});
 
 test("a second register capture of the exposed recapturer restarts the pair at the latest activated wall",async()=>{
   const {game,policy,registers}=breachedWall();
@@ -97,16 +118,16 @@ test("a second register capture of the exposed recapturer restarts the pair at t
   const defender=await follow();
   assert.deepEqual(defender.from,[1,4]);assert.deepEqual(defender.to,first.to);
   const march=await victoryMarchState(game);
-  assert.deepEqual([...(await marchExchangeState(game,march)).waiting],[first.to.join()]);
+  assert.deepEqual([...(await marchExchangeState(game,march)).survivors],[first.to.join()]);
   assert.equal(march.activations.length,1);
-  // If Black declines the second capture, the recapturer may wait
-  // unguarded but cannot travel to another unguarded square.
+  // The register that can take this queen again does not pin her to the
+  // recapture square. Keep the same identity across a matched move and Undo.
   await play([24,24],[22,23]);
   const rules=await policy.worldInvariants();
-  assert.equal(await marchMoveAllowed(game,queenMove(first.to,[8,1]),march,{invariants:rules,travelling:true}),false);
+  assert.equal(await marchMoveAllowed(game,queenMove(first.to,[8,1]),march,{invariants:rules,travelling:true}),true);
   const continuing=await follow();
-  assert.notDeepEqual(continuing.from,first.to);
-  assert.deepEqual([...(await marchExchangeState(game,march)).waiting],[first.to.join()]);
+  assert.deepEqual(continuing.from,first.to);
+  assert.deepEqual([...(await marchExchangeState(game,march)).survivors],[continuing.to.join()]);
   assert.ok(game.undo());assert.ok(game.undo());
   await play(registers[1],defender.to);
   assert.equal((await marchExchangeState(game,march)).lost.has(game.history.length-1),true);
@@ -123,6 +144,99 @@ test("a second register capture of the exposed recapturer restarts the pair at t
   assert.deepEqual(onward.from,replacement.to);
   assert.deepEqual(onward.to,defender.to);
   assert.equal(onward.captured,"queensB");
+});
+
+test("a lone recapturer clears the breached pawn file and activates the receiving wall with two registers still live",async()=>{
+  const {game,policy,registers}=breachedWall([[14,1],[31,23],[29,27]]);
+  const play=async(from,to)=>{const result=await game.move(from,to);assert.ok(result.ok,from+" to "+to+": "+result.message);};
+  const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
+  const follow=async()=>{const reply=await policy.propose(game);assert.ok(reply.ok,reply.reason);await play(reply.from,reply.to);return reply;};
+  await play([3,3],[3,4]);await play(registers[0],[14,-7]);
+  for(const [from,to] of [[[3,2],[3,3]],[[2,3],[4,1]],[[1,4],[3,2]],[[4,1],[3,0]]]){
+    await play(from,to);await wait();
+  }
+  await play([3,0],[3,-7]);await play([14,-7],[3,-7]);
+  const take=await follow();
+  assert.deepEqual([take.from,take.to,take.captured],[[3,2],[3,-7],"queensB"]);
+  for(const stage of ["clear-pawn-file","push-wall-pawn","clear-guardian","activate-wall"]){
+    await wait();const reply=await follow();assert.equal(reply.marchStage,stage,reply.reason);
+    if(stage==="clear-pawn-file")assert.deepEqual(reply.from,take.to);
+  }
+  assert.equal((await victoryMarchState(game)).part[1],1);
+  for(const at of registers.slice(1))assert.equal(await game.pieceAt(...at),"queensB");
+});
+
+for(const [piece,defender] of [["pawnsB",[4,-6]],["bishopsB",[8,-2]]]){
+  test(`the escort retakes a ${piece} that intercepted the receiving-pawn capture, then finishes the handoff`,async()=>{
+    const {game,policy}=breachedWall([[30,20],[27,18],[28,14]],[],[[...defender,piece]]);
+    const play=async(a,b)=>{const r=await game.move(a,b);assert.ok(r.ok,r.message);};
+    const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
+    for(const [from,to] of [[[3,3],[3,4]],[[3,2],[3,3]],[[2,3],[4,1]],[[1,4],[3,2]],[[4,1],[3,0]]]){
+      await play(from,to);await wait();
+    }
+    await play([3,0],[3,-7]);await play(defender,[3,-7]);
+    const march=await victoryMarchState(game);
+    assert.ok((await marchExchangeState(game,march)).pending.has("3,-7"));
+    const reply=await policy.propose(game);
+    assert.ok(reply.ok,reply.reason);assert.deepEqual([reply.to,reply.captured],[[3,-7],piece]);
+    await play(reply.from,reply.to);
+    assert.ok((await marchExchangeState(game,march)).survivors.has("3,-7"));
+    for(let n=0;n<12 && (await victoryMarchState(game)).part[1]===0;n++){
+      await wait();const step=await policy.propose(game);assert.ok(step.ok,step.reason);await play(step.from,step.to);
+    }
+    assert.equal((await victoryMarchState(game)).part[1],1);
+  });
+}
+
+test("a visitor from an earlier wall can clear the next pair's ray and remain guarded",async()=>{
+  const {game,policy}=breachedWall(undefined,[[4,2,"queensW"]]);
+  const play=async(from,to)=>{const result=await game.move(from,to);assert.ok(result.ok,from+" to "+to+": "+result.message);};
+  const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
+  // The first sortie leaves two physical visitors in the open strip. Two
+  // native queens then leave a different wall and encounter them on rank -1.
+  for(const [from,to] of [
+    [[3,3],[3,4]],[[3,2],[3,3]],[[2,3],[4,1]],[[1,4],[3,2]],
+    [[4,1],[-4,1]],[[-4,1],[-4,-1]],[[3,2],[0,-1]],[[0,-1],[-1,-2]],[[-1,-2],[-3,-2]],
+    [[3,-10],[-6,-1]],[[-6,-1],[-8,-1]],[[4,-10],[-5,-10]],[[-5,-10],[-5,-1]],[[-5,-1],[-7,-1]]
+  ]){await play(from,to);await wait();}
+  const march=await victoryMarchState(game),invariants=await policy.worldInvariants(),isCurrent=()=>true;
+  assert.equal(march.activations.length,2);
+  const acceptOn=(board,move)=>marchMoveAllowed(board,move,march,{invariants,travelling:true});
+  const nextOn=async board=>{
+    const move=await findEscortedMove(board,[[-7,-1],[-8,-1]],[],[-1,-1],{accept:m=>acceptOn(board,m),isCurrent});
+    return move&&{ok:true,move};
+  };
+  assert.equal(await nextOn(game),null);
+  const next=await clearMarchObstruction(game,march,await marchExchangeState(game,march),{accept:m=>acceptOn(game,m),nextOn,isCurrent});
+  assert.equal(next?.stage,"clear-travel-path");assert.deepEqual(next.move.from,[-4,-1]);
+  await play(next.move.from,next.move.to);await wait();
+  const forward=await nextOn(game);assert.deepEqual(forward.move.to,[-1,-1]);await play(forward.move.from,forward.move.to);
+  assert.equal((await victoryMarchState(game)).activations.length,2);
+});
+
+test("after both visitors die over the receiving pawn, a replacement sortie finishes that same opening",async()=>{
+  const {game,policy,registers}=breachedWall([[14,1],[9,-1],[31,19]]);
+  const play=async(from,to)=>{
+    const result=await game.move(from,to);assert.ok(result.ok,`${from} to ${to}: ${result.message}`);
+  };
+  const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
+  await play([3,3],[3,4]);await play(registers[0],[14,-7]);
+  for(const [from,to] of [[[3,2],[3,3]],[[2,3],[4,1]],[[1,4],[3,2]],[[4,1],[3,0]]]){
+    await play(from,to);await wait();
+  }
+  await play([3,0],[3,-7]);await play([14,-7],[3,-7]);
+  await play([3,2],[3,-7]);await play(registers[1],[3,-7]);
+  const stages=[];
+  for(let i=0;i<24;i++){
+    const reply=await policy.propose(game);assert.ok(reply.ok,reply.reason);
+    stages.push(reply.marchStage);
+    await play(reply.from,reply.to);
+    if((await victoryMarchState(game)).part[1]===1)break;
+    await wait();
+  }
+  assert.equal((await victoryMarchState(game)).part[1],1);
+  assert.ok(stages.includes("leave-wall") && stages.includes("activate-wall"),stages.join());
+  assert.equal(await game.pieceAt(...registers[2]),"queensB");
 });
 
 test("a register capture of a stationary wall queen or the state queen does not compel an escort recapture",async()=>{
@@ -210,7 +324,15 @@ test("an escort recapture prefers a released queen over waking a BLACK input gua
 });
 
 test("the live guardian priority takes the invader with the released queen and leaves JZ closed",async()=>{
-  const f=position([[0,3,"queensW"]],[],[[2,0,"queensW"],[2,6,"queensB"]]);
+  // Keep this local Black queen confined. The released queen and the
+  // untouched JZ guardian guard the same target from two sides of the room.
+  const boundary=[];
+  for(let x=0;x<=7;x++)for(let y=0;y<=8;y++){
+    if(x!==0&&x!==7&&y!==0&&y!==8)continue;
+    if((x===0&&(y===2||y===3)) || (x===2&&y===0))continue;
+    boundary.push([x,y,"pawnsW"]);
+  }
+  const f=position([[0,3,"queensW"]],[],[[2,0,"queensW"],[2,6,"queensB"],...boundary]);
   f.game.store.templates[1].source="state_blocks/jz.txt";
   assert.ok((await f.game.move([0,3],[0,2])).ok);
   assert.ok((await f.game.move([2,6],[2,2])).ok);

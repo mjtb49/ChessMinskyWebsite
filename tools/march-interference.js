@@ -11,6 +11,28 @@ const length=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const cross=([x,y],[u,v])=>x*v-y*u;
 const travelStages=new Set(["leave-wall","escort-wall","breach-wall","exterior"]);
 
+// Restore the probe's private deployment bookkeeping when reusing an
+// already played prefix. The original register identities follow their
+// physical moves and captures; no piece is placed on the board here.
+export function resumeMarchInterference(game,scenario,moves,registers){
+  if(scenario.pressure){
+    const entered=new Set(),blocks=new Set(),at=registers.map(p=>p&&[...p]);
+    for(const m of moves){
+      if(m.captured==="queensB"){const n=at.findIndex(p=>same(p,m.to));if(n>=0)at[n]=null;}
+      if(m.piece!=="queensB")continue;
+      const n=at.findIndex(p=>same(p,m.from));
+      if(n<0)continue;
+      at[n]=m.to;
+      if(m.role==="Register incursion")entered.add(n);
+      if(m.interference?.kind==="block")blocks.add(m.to.join());
+    }
+    states.set(game,{entered,blocks});
+  }else if(scenario.interference){
+    states.set(game,{stations:moves.filter(m=>m.role==="Register deployment").map(m=>m.to),
+      blocked:moves.some(m=>m.interference?.kind==="block")});
+  }
+}
+
 // Intersect the register's queen rays with the strict interior of the proposed
 // White segment. Sampling an entire long machine file is unnecessary.
 function blockingSquares(register,from,to) {
@@ -162,4 +184,59 @@ export async function chooseMarchInterference(game,scenario,ordinary,strategy,fi
       interference:{kind:"block",phase,intended:{from,to},referenceReply:{from:waitFrom,to:waitTo}}};
   }
   return wait;
+}
+// Send each original register queen through a surveyed machine diagonal. The
+// destination and every intermediate chess move are checked on the live board.
+export async function pressWithThreeRegisters(game,scenario,ordinary,strategy,fixture){
+  let state=states.get(game);
+  if(!state){state={entered:new Set(),blocks:new Set()};states.set(game,state);}
+  const positions=machineSnapshot(game.store.manifest,game.history).positions.slice(1);
+  const box=machineBounds(game.store),phase=scenario.pressure;
+  const rays=game.store.manifest.registerRays;
+  for(let i=0;i<positions.length;i++){
+    const from=positions[i];
+    if(!from || state.entered.has(i))continue;
+    const ray=phase==="logic"?rays.B[0]:rays.R[rays.R.length-1-i];
+    if(!ray)continue;
+    const [ox,oy,dx,dy]=ray;
+    const x=ox+(from[1]-oy)*dx/dy;
+    if(from[0]!==x){
+      const align=[x,from[1]];
+      if(Number.isSafeInteger(x) && !await game.pieceAt(...align) && await game.validatePattern("queensB",from,align,null))
+        return {squares:[from,align],role:"Register deployment",reason:`Register ${i+1} aligns with the ${phase} diagonal.`};
+      continue;
+    }
+    const aim=Math.round(box.left+(box.right-box.left)*(i+1)/4);
+    for(let offset=0;offset<=box.right-box.left;offset++){
+      for(const file of offset?[aim-offset,aim+offset]:[aim]){
+        if(file<=box.left||file>=box.right)continue;
+        const to=[file,oy+(file-ox)*dy/dx];
+        if(physicalPhase(game.store,to)!==phase || await game.pieceAt(...to) || !await game.validatePattern("queensB",from,to,null))continue;
+        state.entered.add(i);
+        return {squares:[from,to],role:"Register incursion",reason:`Register ${i+1} enters the ${phase} block along its diagonal.`};
+      }
+    }
+  }
+  const march=await victoryMarchState(game);
+  if(!march?.part)return ordinary;
+  const travellers=marchTravellingSquares(game,march),registers=positions.filter(Boolean);
+  const capture=await takeTraveller(game,travellers,registers);
+  if(capture)return capture;
+  const wait=await quietReply(game,ordinary,fixture);
+  if(!wait||!travellers.length)return ordinary;
+  const comparison=new SparseGame(game.store);
+  comparison.restore(game.snapshot());comparison.history=[...game.history];
+  if(!(await comparison.move(...wait.squares)).ok)return ordinary;
+  const intended=await strategy.propose(comparison);
+  if(intended.ok && intended.piece==="queensW" && travellers.some(p=>same(p,intended.from))){
+    for(const register of registers)for(const to of blockingSquares(register,intended.from,intended.to)){
+      const location=physicalPhase(game.store,to),id=to.join();
+      if(!location||state.blocks.has(id)||await game.pieceAt(...to)||!await game.validatePattern("queensB",register,to,null))continue;
+      state.blocks.add(id);
+      return {squares:[register,to],role:"Register block",reason:"Interpose on the travelling queen's intended line.",
+        interference:{kind:"block",phase:location,intended:{from:intended.from,to:intended.to},
+          referenceReply:{from:wait.squares[0],to:wait.squares[1]}}};
+    }
+  }
+  return ordinary;
 }

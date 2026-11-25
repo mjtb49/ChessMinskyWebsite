@@ -18,6 +18,22 @@ function fixture(pieces,extra={}){
   return {template,store,game,rules};
 }
 
+test("after a Black wait the state queen checks beyond a defended bishop for another permitted capture",async()=>{
+  const {marchStateQueenBishopCapture}=await import("../dist/victory-march.js");
+  const from=[5,5],first=[8,5],second=[2,5];
+  const {game,rules}=fixture([[...from,"queensW"],[...first,"bishopsB"],[...second,"bishopsB"],
+    [9,6,"pawnsB"],[15,16,"knightsB"]],{gateBishopGroups:[[first],[second]]});
+  game.store.manifest.markers.whiteQueenStart=from;
+  game.turn="B";assert.ok((await game.move([15,16],[16,18])).ok);
+  const checked=[];
+  const reply=await marchStateQueenBishopCapture(game,from,{invariants:rules,isCurrent:()=>true},async move=>{
+    assert.ok(await game.validatePattern(move.piece,move.from,move.to,move.captured));
+    checked.push(move.to);return (await rules.inspect(game,{move})).ok;
+  });
+  assert.deepEqual(checked,[first,second]);
+  assert.deepEqual(reply.to,second);assert.equal(reply.captured,"bishopsB");
+});
+
 test("every initially immobile Black nonpawn is rejected on its first available move, after either side's ply",async()=>{
   for(const piece of ["rooksB","bishopsB","knightsB","queensB","kingsB"]){
     const blockers=pieceMobilityOffsets(piece).map(([dx,dy])=>[5+dx,5+dy,"pawnsB"]);

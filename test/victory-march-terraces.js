@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
+import {roofOverInterior} from "../dist/victory-march-interiors.js";
+import {marchSideFaces} from "../dist/victory-march-edge.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
@@ -30,75 +32,77 @@ async function arrivingPair(file,rank=73,template=bottom,arrivalRank=79) {
     assert.ok(actual.ok,actual.message);
     game.turn="W"; // abstract Black wait, no change to physical occupancy
   }
+  const stages=[];
   let visitors=[stateQueen,escort];
-  for(let i=0;i<5;i++) {
+  for(let i=0;i<15;i++) {
     const choice=await activateMarchWall(game,part,[file,rank],visitors,options);
-    assert.ok(choice?.ok);
+    if(!choice){assert.equal(i,0,"A wall handoff stopped after opening the face");break;}
+    assert.ok(choice.ok);
+    stages.push(choice.stage);
     await play(choice.move);
     visitors=visitors.map(at=>at.join()===choice.move.from.join()?choice.move.to:at);
+    if(choice.stage==="activate-wall")break;
   }
-  assert.deepEqual((await victoryMarchState(game)).origin,[file,rank-3]);
-  return {game,options,play};
+  return {game,options,play,stages};
 }
 
-for(const [source,file,rank,receiver] of [
-  ["jzdec",119,35,139],
-  ["black_input",51,29,59],
-]) {
-  test(`${source} bottom opens the side of the compact gate with an accessible receiving pawn`,async()=>{
-    const template=templates.find(t=>t.source===`state_caps/${source}_state_bottom.txt`);
-    const {game,options,play}=await arrivingPair(file,rank,template,rank+1);
-    const holes=[],breaches=[];
-    for(let i=0;i<60 && holes.at(-1)?.[1]!==1;i++) {
-      const march=await victoryMarchState(game), choice=await chooseVictoryMarchRoute(game,march,options);
-      assert.ok(choice.ok,choice.reason);
-      if(choice.stage==="open-wall") {
-        holes.push(choice.move.from);
-        assert.ok(game.history.length-march.ply-1<=40);
-      }
-      if(choice.move.captured==="pawnsB")breaches.push(choice.move.to);
-      await play(choice.move);
-    }
-    assert.deepEqual(holes.map(p=>p[1]),[17,1]);
-    assert.deepEqual(breaches,[[receiver,11]]);
+for(const [source,x,y] of [["jzdec",119,35],["jzdec",189,73],["black_input",51,29]]){
+  test(`${source} requires a scoped gate route for an arrival directly above the room at ${x},${y}`,async()=>{
+    const t=templates.find(tile=>tile.source===`state_caps/${source}_state_bottom.txt`);
+    const {game,stages}=await arrivingPair(x,y,t,y+3);
+    assert.equal(roofOverInterior(t,x,y),true);
+    assert.deepEqual(stages,[]);
+    assert.equal(await victoryMarchState(game),null);
   });
 }
 
-for(const [file,expectedRanks] of [[179,[49,1]],[189,[65,49,1]]]) {
-  test(`JZDEC bottom reactivates the lower wall after descending from file ${file}`,async()=>{
-    const {game,options,play}=await arrivingPair(file);
-    const openings=[],activations=[];
-    for(let i=0;i<60 && openings.at(-1)!==1;i++) {
-      const march=await victoryMarchState(game);
-      const choice=await chooseVictoryMarchRoute(game,march,options);
-      assert.ok(choice.ok,choice.reason);
-      if(choice.stage==="open-wall"){
-        openings.push(choice.move.from[1]);
-        assert.ok(game.history.length-march.ply-1<=40);
-        activations.push(march.ply);
-      }
-      await play(choice.move);
-    }
-    assert.deepEqual(openings,expectedRanks);
-    assert.equal(new Set(activations).size,openings.length);
-  });
-}
-
-test("at forty intervening White moves the prepared upper face remains usable with a guarded pair",async()=>{
-  const {game,options,play}=await arrivingPair(189);
+test("the JZDEC corner pawn uncovers a sideways native exit beside the gate",async()=>{
+  const {game,stages,options,play}=await arrivingPair(117,51,bottom,56);
+  assert.deepEqual(marchSideFaces(bottom).get("117,51"),{x:117,y:51,row:48,d:1});
+  assert.deepEqual(stages,["breach-wall","clear-pawn-file","open-side-wall","open-side-wall","open-side-wall","activate-wall"]);
   const activation=await victoryMarchState(game);
-  for(let i=0;i<40;i++){
-    const from=i%2?[6,81]:[5,79], to=i%2?[5,79]:[6,81];
-    await play({from,to});
+  assert.deepEqual(activation.origin,[116,48]);
+  assert.deepEqual(game.history.at(-1).to,[118,48]);
+  const escort=await chooseVictoryMarchRoute(game,activation,options);
+  assert.equal(escort.stage,"leave-side-wall");
+  await play(escort.move);
+  assert.equal(marchTravellingSquares(game,activation).length,2);
+});
+
+test("a thin JZDEC receiving wall opens directly onto the machine exterior",async()=>{
+  const {game,options,play,stages}=await arrivingPair(153,9,bottom,14);
+  assert.equal(stages.at(-1),"activate-wall");
+  const activation=await victoryMarchState(game);
+  for(let white=1;white<=41;white++){
+    const next=await chooseVictoryMarchRoute(game,activation,options);
+    assert.ok(next.ok,next.reason);
+    await play(next.move);
+    if(next.stage==="open-wall"){
+      assert.equal(next.move.from[1],1);
+      return;
+    }
   }
-  assert.equal(await chooseMarchHole(game,activation,[189,65],options),null);
-  for(const stage of ["leave-upper-wall","clear-upper-exit","leave-upper-wall"]) {
-    const result=await chooseVictoryMarchRoute(game,activation,options);
-    assert.ok(result.ok,result.reason);
-    assert.equal(result.stage,stage);
-    await play(result.move);
+  assert.fail("No exterior opening within the vacancy budget");
+});
+
+
+test("forty moves may prepare a thin wall vacancy, and a forty-first shuffle is unavailable",async()=>{
+  const {game,options,play}=await arrivingPair(153,9,bottom,14);
+  const march=await victoryMarchState(game),target=[153,1];
+  for(let i=0;i<36;i++)await play({from:i%2?[6,81]:[5,79],to:i%2?[5,79]:[6,81]});
+  for(let i=36;i<40;i++){
+    const shuffle=await chooseMarchHole(game,march,target,options);
+    assert.equal(shuffle?.stage,"shift-vacancy");
+    await play(shuffle.move);
   }
-  const travellers=marchTravellingSquares(game,activation);
-  assert.equal(travellers.length,2);
-  assert.ok(await game.validatePattern("queensW",travellers[0],travellers[1],"queensB"));
+  assert.equal(await chooseMarchHole(game,march,[154,1],options),null);
+  const prepared=await chooseMarchHole(game,march,target,options);
+  assert.equal(prepared?.stage,"open-wall");
+  await play(prepared.move);
+  for(let q=0;q<2;q++){
+    const exit=await chooseVictoryMarchRoute(game,march,options);
+    assert.equal(exit.stage,"leave-wall");
+    await play(exit.move);
+  }
+  assert.equal(marchTravellingSquares(game,march).length,2);
 });

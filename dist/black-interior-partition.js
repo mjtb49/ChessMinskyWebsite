@@ -25,6 +25,13 @@ const wallOwnerMaps=new WeakMap();
 // distance would put them on the other side. It is an ownership definition,
 // not a certificate for later White wall changes: those are checked each ply.
 export function buildInteriorAreas(template,interior){
+  const stages=interiorAreaSteps(template,interior);
+  let step=stages.next();
+  while(!step.done)step=stages.next();
+  return step.value;
+}
+
+export function* interiorAreaSteps(template,interior){
   let groups=template.gateBishopGroups??authoredGateBishopGroups(template.source);
   if(!interior.size&&!groups.length)return [];
   if(!groups.length)return [{id:"interior-1",index:0,label:"Interior 1",gateBishopGroups:[],runs:runsOf(interior)}];
@@ -57,10 +64,12 @@ export function buildInteriorAreas(template,interior){
   const bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
   const owner=new Map();
   for(const [index,area]of areas.entries()){
+    yield;
     area.id=`interior-${index+1}`;area.index=index;area.label=`Interior ${index+1}`;
     const queue=area.gateBishopGroups.flat().map(key),seen=new Set(queue),captures=new Set();
     for(const at of queue)if(wholeQuietChambers||interior.has(at))area.squares.add(at);
     for(let cursor=0;cursor<queue.length;cursor++){
+      if(cursor && cursor%128===0)yield;
       for(const at of finiteMoves(point(queue[cursor]),"bishopsB",board,bounds)){
         if(board.get(at)?.endsWith("W")){captures.add(at);continue;}
         if((wholeQuietChambers||interior.has(at))&&!seen.has(at)){area.squares.add(at);seen.add(at);queue.push(at);}
@@ -78,6 +87,7 @@ export function buildInteriorAreas(template,interior){
   }
   const queue=[...owner.keys()].sort((a,b)=>compare(point(a),point(b)));
   for(let cursor=0;cursor<queue.length;cursor++){
+    if(cursor && cursor%256===0)yield;
     const at=queue[cursor],from=point(at),area=owner.get(at);
     for(const [dx,dy]of around){const next=key([from[0]+dx,from[1]+dy]);
       if(interior.has(next)&&!owner.has(next)){owner.set(next,area);area.squares.add(next);queue.push(next);}}
@@ -144,6 +154,51 @@ export function interiorAreaAt(regions,square){
   return regions?.interiorAreas?.find(area=>has(area,square))?.id??null;
 }
 
+function wallOwnerAt(regions){
+  if(wallOwnerMaps.has(regions))return wallOwnerMaps.get(regions);
+  const groups=new Map(),split=regions.interiorAreas.some(area=>area.parentInteriorId);
+  for(const area of regions.interiorAreas){
+    const id=area.parentInteriorId??area.id;
+    if(!groups.has(id))groups.set(id,[]);
+    for(const run of area.runs)groups.get(id).push(run);
+  }
+  const seeds=[],b=regions.bounds;
+  for(const [id,runs] of groups){
+    // A subdivided parent originally seeded the queue in row/file order.
+    if(split)runs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    for(const [y,left,right] of runs){
+      if(y<b.minY-1||y>b.maxY+1)continue;
+      const x1=Math.max(left,b.minX-1),x2=Math.min(right,b.maxX+1);
+      if(x1<=x2)seeds.push({id,y,x1,x2});
+    }
+  }
+  // With all eight neighbours open, the length of the shortest path to a
+  // seed is its Chebyshev distance. The first seed in queue order wins a
+  // tie. Each horizontal run supplies that distance without flooding empty
+  // positions or allocating a rectangle, even on a very large component.
+  function nearest(x,y){
+    if(groups.size<=1)return seeds[0]?.id??null;
+    let best=Infinity,first=-1,seedX;
+    for(let i=0;i<seeds.length;i++){
+      const s=seeds[i],distance=Math.max(Math.abs(y-s.y),s.x1-x,x-s.x2);
+      if(distance>=best)continue;
+      best=distance;first=i;seedX=Math.max(s.x1,x-distance);
+    }
+    if(first<0)return null;
+    const winner=seeds[first];
+    // Repeated seeds retain their first queue position and last assigned
+    // owner. Authored partitions are disjoint; joined/imported runs can
+    // still present the same square more than once.
+    for(let j=seeds.length-1;j>first;j--){
+      const s=seeds[j];
+      if(s.y===winner.y && seedX>=s.x1 && seedX<=s.x2)return s.id;
+    }
+    return winner.id;
+  }
+  wallOwnerMaps.set(regions,nearest);
+  return nearest;
+}
+
 // IDs include the original placement, so equally named regions in joined
 // components stay distinct. Wall actors inherit the nearest original interior
 // of their component. This is an immutable assignment, not a safety claim:
@@ -154,53 +209,45 @@ export function compileBlackInteriorPartition({boundary,regions,parts=null}={}){
   const components=(parts?.length?parts:[{source:boundary.source,offset:[0,0],regions}]).filter(part=>part.regions?.interiorAreas?.length);
   const areas=components.flatMap(part=>(part.regions.interiorAreas??[]).map(area=>({...area,localId:area.id,
     id:`${part.source??part.regions.source}@${(part.offset??[0,0]).join(",")}/${area.id}`,source:part.source??part.regions.source,offset:part.offset??[0,0]})));
-  const squareAreas=new Map();
-  for(const area of areas)for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++)squareAreas.set(key([x+area.offset[0],y+area.offset[1]]),area.id);
-  const areaAt=at=>squareAreas.get(key(at))??null;
-  const wallOwnership=new Map();
-  for(const part of components){
-    let assigned=wallOwnerMaps.get(part.regions);
-    if(assigned){wallOwnership.set(part,assigned);continue;}
-    const local=part.regions.bounds,queue=[];assigned=new Map();
-    const partAreas=part.regions.interiorAreas??[],parents=new Map();
-    for(const area of partAreas){
-      const id=area.parentInteriorId??area.id,parent=parents.get(id)??{id,index:area.index,squares:new Set()};
-      parent.index=Math.min(parent.index,area.index);
-      for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++)parent.squares.add(`${x},${y}`);
-      parents.set(id,parent);
+  const rows=new Map(),gates=new Map();
+  for(const area of areas){
+    const [ox,oy]=area.offset;
+    for(const [y,x1,x2] of area.runs){
+      const rank=y+oy;
+      if(!rows.has(rank))rows.set(rank,[]);
+      rows.get(rank).push([x1+ox,x2+ox,area.id]);
     }
-    // Preserve the pre-split nearest-gate assignment, including deterministic
-    // ties. Only walls formerly owned by a subdivided parent inherit its band.
-    const ownershipAreas=partAreas.some(area=>area.parentInteriorId)?
-      [...parents.values()].map(area=>({...area,runs:runsOf(area.squares)})):partAreas;
-    for(const area of ownershipAreas)for(const [y,x1,x2]of area.runs)for(let x=x1;x<=x2;x++){
-      const at=`${x},${y}`;assigned.set(at,area.id);queue.push(at);
+    for(const group of area.gateBishopGroups??[])for(const [x,y] of group){
+      const at=`${x+ox},${y+oy}`;
+      if(!gates.has(at))gates.set(at,area.id);
     }
-    for(let cursor=0;cursor<queue.length;cursor++){
-      const at=queue[cursor],from=point(at),area=assigned.get(at);
-      for(const [dx,dy]of around){const to=[from[0]+dx,from[1]+dy],next=key(to);
-        if(to[0]<local.minX||to[0]>local.maxX||to[1]<local.minY||to[1]>local.maxY||assigned.has(next))continue;
-        assigned.set(next,area);queue.push(next);
-      }
-    }
-    wallOwnerMaps.set(part.regions,assigned);
-    wallOwnership.set(part,assigned);
   }
+  const areaAt=([x,y])=>{
+    if(!Number.isInteger(x))return null;
+    const row=rows.get(y);
+    for(let i=(row?.length??0)-1;i>=0;i--){
+      const [left,right,id]=row[i];
+      if(x>=left&&x<=right)return id;
+    }
+    return null;
+  };
   const actorAreas=new Map(boundary.actors.map(actor=>{
-    const gate=areas.find(area=>area.gateBishopGroups.some(group=>group.some(at=>key(at.map((n,i)=>n+area.offset[i]))===key(actor.origin))));
+    const gate=gates.get(key(actor.origin));
     const part=components.find(part=>{
       const o=part.offset??[0,0],b=part.regions.bounds;
       return (part.source??part.regions.source)===actor.owner?.source&&actor.origin[0]>=b.minX+o[0]&&actor.origin[0]<=b.maxX+o[0]
         &&actor.origin[1]>=b.minY+o[1]&&actor.origin[1]<=b.maxY+o[1];
     });
-    const localOrigin=part?actor.origin.map((n,i)=>n-(part.offset??[0,0])[i]):null;
-    let wallLocal=part?wallOwnership.get(part).get(key(localOrigin)):null;
+    const authored=part?.source==="state_blocks/gate_bottom_to_top.txt"?areas.find(area=>area.source===part.source&&key(area.offset)===key(part.offset??[0,0])
+      &&area.localId===(actor.origin[1]-(part.offset??[0,0])[1]<=21?"interior-1":"interior-2"))?.id:null;
+    const direct=authored??gate??areaAt(actor.origin);
+    if(direct || !part)return [actor.id,direct??null];
+    const localOrigin=actor.origin.map((n,i)=>n-(part.offset??[0,0])[i]);
+    let wallLocal=wallOwnerAt(part.regions)(...localOrigin);
     if(wallLocal){const band=part.regions.interiorAreas.find(area=>area.parentInteriorId===wallLocal
       &&localOrigin[0]>=(area.xBand[0]??-Infinity)&&localOrigin[0]<=(area.xBand[1]??Infinity));if(band)wallLocal=band.id;}
     const wall=wallLocal?`${part.source??part.regions.source}@${(part.offset??[0,0]).join(",")}/${wallLocal}`:null;
-    const authored=part?.source==="state_blocks/gate_bottom_to_top.txt"?areas.find(area=>area.source===part.source&&key(area.offset)===key(part.offset??[0,0])
-      &&area.localId===(actor.origin[1]-(part.offset??[0,0])[1]<=21?"interior-1":"interior-2"))?.id:null;
-    return [actor.id,authored??gate?.id??areaAt(actor.origin)??wall??null];
+    return [actor.id,wall];
   }));
   const bounds=boundary.components.reduce((out,c)=>({minX:Math.min(out.minX,c.minX),maxX:Math.max(out.maxX,c.maxX),
     minY:Math.min(out.minY,c.minY),maxY:Math.max(out.maxY,c.maxY)}),{minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity});

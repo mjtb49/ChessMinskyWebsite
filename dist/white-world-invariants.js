@@ -169,6 +169,19 @@ export class WhiteWorldInvariants {
         if(partner)waivedPartner=true;
       }
     }
+    if(!stateQueen&&move.piece==="queensW"&&attackers.length===1&&attackers[0].piece==="pawnsB"&&this.store.manifest.fiftyMoveRule){
+      const [x,y]=move.to,parts=await this.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
+      // Only a single pawn physically defending from an original clock
+      // guard square can qualify. The verifier checks its identity and
+      // the complete three-ply exchange on the actual capture diagonal.
+      const [px,py]=attackers[0].from;
+      const clocks=parts.filter(([,id,u,v])=>((px-u===13&&py-v===27)||(px-u===9&&py-v===15))&&
+        this.store.templates[id].source.startsWith("transitions/fifty_move_rule_gate"));
+      if(clocks.length){
+        const {verifiedHaltClockExchange}=await import("./victory-march-halt-clock.js");
+        if(await verifiedHaltClockExchange(game,move,history,attackers,this,isCurrent,clocks))return null;
+      }
+    }
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
   }
   async remainingRegisterQueens(game,history=game.history){
@@ -315,7 +328,7 @@ export class WhiteWorldInvariants {
     probe.restore(checked.probe);
     this.histories.set(branch,{refs:[...checked.refs],probe,failure:null});
   }
-  async inspect(game,{move=null,isCurrent=()=>true,allowPendingKingCapture=true}={}){
+  async inspect(game,{move=null,isCurrent=()=>true,allowPendingKingCapture=true,afterCandidate}={}){
     if(!isCurrent())return cancelled();
     let state=this.histories.get(game);
     if(!state||state.refs.length>game.history.length||state.refs.some((entry,index)=>entry!==game.history[index])){
@@ -363,10 +376,12 @@ export class WhiteWorldInvariants {
     const movedActor=await this.actorMoveViolation(move,game.history);
     if(!isCurrent())return cancelled();if(movedActor)return failed(movedActor,{rejectedCandidate:move});
     const probe=new SparseGame(this.store);probe.restore(game.snapshot());probe.applySparseMove(move.from,move.to,move.piece,move.captured??null);
-    const violation=await this.changedPositionViolation(probe,[move.from,move.to],[...game.history,move],isCurrent);
+    const changed=[move.from,move.to],history=[...game.history,move];
+    const violation=await this.changedPositionViolation(probe,changed,history,isCurrent)
+      ?? await afterCandidate?.(probe,changed,history,isCurrent);
     if(!isCurrent())return cancelled();return violation?failed(violation,{rejectedCandidate:move}):{ok:true};
   }
-  async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true,onlyPush=false}={}) {
+  async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true,onlyPush=false,afterCandidate}={}) {
     const after=new SparseGame(this.store);after.restore(game.snapshot());
     after.applySparseMove(move.from,move.to,move.piece,move.captured);
     const afterHistory=[...history,move];
@@ -384,7 +399,9 @@ export class WhiteWorldInvariants {
       const actual={...reply,piece:"pawnsB",captured,side:"B"};
       const probe=new SparseGame(this.store);probe.restore(after.snapshot());
       probe.applySparseMove(reply.from,reply.to,"pawnsB",captured);
-      const violation=await this.changedPositionViolation(probe,[reply.from,reply.to],[...afterHistory,actual],isCurrent);
+      const changed=[reply.from,reply.to],replyHistory=[...afterHistory,actual];
+      const violation=await this.changedPositionViolation(probe,changed,replyHistory,isCurrent)
+        ?? await afterCandidate?.(probe,changed,replyHistory,isCurrent);
       if(!isCurrent())return null;
       if(violation)return {kind:move.captured==="queensB"?"unsafe-register-queen-capture-reply":"unsafe-guardian-capture-reply",
         ...(move.captured!=="queensB"?{reason:"This capture enables a Black pawn reply that frees a protected original piece."}:{}),

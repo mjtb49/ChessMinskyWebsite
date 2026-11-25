@@ -58,7 +58,7 @@ import {
 } from "./playback-controls.js";
 import { registerGuidesFor } from "./abstract-machine.js";
 import { loadReviewedStrategy } from "./reviewed-strategy-loader.js";
-import { ProgrammedPlay, conciseProgrammedReason } from "./programmed-play.js";
+import { ProgrammedPlay, conciseProgrammedReason, yieldViewerControl } from "./programmed-play.js";
 
 const canvas = document.querySelector("#board");
 const boardHint = document.getElementById("board-hint");
@@ -3346,7 +3346,7 @@ const programmedPlay=new ProgrammedPlay({
   whiteFor:async activeGame=>{
     const {WhiteStrategy} = await import("./white-strategy.js");
     if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store,null,{
-      yieldControl:()=>globalThis.scheduler?.yield?.() ?? new Promise(resolve=>setTimeout(resolve,0)),useExposureWorker:true
+      yieldControl:yieldViewerControl,useExposureWorker:true
     }));
     return whiteOpponents.get(activeGame.store);
   },

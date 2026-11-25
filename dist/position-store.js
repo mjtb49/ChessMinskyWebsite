@@ -56,11 +56,13 @@ function lineIntersection(firstStart, firstDirection, secondStart, secondDirecti
 }
 
 function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
-  for (const [start, step, min, max] of [[from[0], direction[0], minX, maxX], [from[1], direction[1], minY, maxY]]) {
-    if (step === 0) { if (start < min || start > max) return null; }
-    else if (step > 0) { low = Math.max(low, min - start); high = Math.min(high, max - start); }
-    else { low = Math.max(low, start - max); high = Math.min(high, start - min); }
-  }
+  const [x,y]=from,[dx,dy]=direction;
+  if(dx===0){if(x<minX||x>maxX)return null;}
+  else if(dx>0){low=Math.max(low,minX-x);high=Math.min(high,maxX-x);}
+  else {low=Math.max(low,x-maxX);high=Math.min(high,x-minX);}
+  if(dy===0){if(y<minY||y>maxY)return null;}
+  else if(dy>0){low=Math.max(low,minY-y);high=Math.min(high,maxY-y);}
+  else {low=Math.max(low,y-maxY);high=Math.min(high,y-minY);}
   return low <= high ? [low, high] : null;
 }
 
@@ -72,6 +74,7 @@ export class PositionStore {
     this.chunks = chunks;
     this.chunkCache = new Map();
     this.chunkPromises = new Map();
+    this.componentTrees = new WeakMap();
     this.lineIndex = new Map();
     this.staticSquares = new Map();
     this.maxCachedChunks = 18;
@@ -158,6 +161,44 @@ export class PositionStore {
     return this.generatedPieceLoci;
   }
 
+  // Many small crossings and wall sections share an origin chunk. Prune
+  // contiguous batches, preserving placement order when rectangles overlap.
+  // Include the generating anchors of pipe pieces displaced from their lines.
+  nearbyComponents(groups, from, direction, distance) {
+    const result=[],pad=this.lineReach;
+    for(const group of groups){
+      if(group.length<32){result.push(...group);continue;}
+      let tree=this.componentTrees.get(group);
+      if(!tree){
+        const build=(start,end)=>{
+          let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+          let children=null;
+          if(end-start>12){
+            const mid=(start+end)>>>1;
+            children=[build(start,mid),build(mid,end)];
+            for(const n of children){
+              minX=Math.min(minX,n.minX);minY=Math.min(minY,n.minY);
+              maxX=Math.max(maxX,n.maxX);maxY=Math.max(maxY,n.maxY);
+            }
+          }else for(let i=start;i<end;i++){
+            const [,id,x,y]=group[i],t=this.templates[id];
+            minX=Math.min(minX,x);minY=Math.min(minY,y);
+            maxX=Math.max(maxX,x+t.width-1);maxY=Math.max(maxY,y+t.height-1);
+          }
+          return {start,end,minX,minY,maxX,maxY,children};
+        };
+        tree=build(0,group.length);this.componentTrees.set(group,tree);
+      }
+      const visit=n=>{
+        if(!rayBoxRange(from,direction,0,distance,n.minX-pad,n.minY-pad,n.maxX+pad,n.maxY+pad))return;
+        if(n.children){for(const child of n.children)visit(child);}
+        else for(let i=n.start;i<n.end;i++)result.push(group[i]);
+      };
+      visit(tree);
+    }
+    return result;
+  }
+
   async firstOccupiedOnSegment(from, to, removed = new Set(), dynamic = new Map(), {checkpoint=null} = {}) {
     if(checkpoint)await checkpoint();
     const dx = to[0] - from[0];
@@ -198,7 +239,7 @@ export class PositionStore {
 
     const keys = this.segmentChunkKeys(from, direction, distance);
     const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key)));
-    const components = componentGroups.flat();
+    const components = this.nearbyComponents(componentGroups,from,direction,distance);
     let scanned=0;
     for (const component of components) {
       if(checkpoint && scanned++%64===0)await checkpoint();
@@ -425,7 +466,7 @@ export class PositionStore {
 
   async readStaticPiece(x, y) {
     const bounds = { minX: x, maxX: x, minY: y, maxY: y };
-    const components = await this.componentsFor(bounds);
+    const components = this.nearbyComponents(await this.ensureBounds(bounds),[x,y],[0,0],0);
     for (const component of components) {
       const template = this.templates[component[1]];
       const localX = x - component[2], localY = y - component[3];

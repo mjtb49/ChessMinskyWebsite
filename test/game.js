@@ -405,6 +405,26 @@ test("visual ray work is cancelled by moves without blocking them or changing le
   }
 });
 
+test("a capture-type search sees every first bishop and reuses the same rays for all target types",async()=>{
+  const store=new PositionStore({bounds:{minX:-9,maxX:9,minY:-9,maxY:9},lines:[],chunks:{},chunkSize:32,
+    maxComponentWidth:1,maxComponentHeight:1},[],"",{});
+  const game=new SparseGame(store),from=[0,0];
+  const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  game.dynamic.set("0,0","queensW");
+  for(const [x,y] of directions)game.dynamic.set([7*x,7*y].join(),"bishopsB");
+  game.dynamic.set("2,0","pawnsB");
+  let queries=0;
+  const first=store.firstOccupiedOnRay.bind(store);
+  store.firstOccupiedOnRay=(...args)=>{queries++;return first(...args);};
+  const count=async captureType=>(await game.slidingRayLimits(from,"queensW",{captureType})).filter(r=>r.capture).length;
+  assert.equal(await count("bishopsB"),7);assert.equal(queries,8);
+  assert.equal(await count("pawnsB"),1);assert.equal(await count(null),8);assert.equal(queries,8);
+  const snapshot=game.snapshot();
+  game.applySparseMove([2,0],[2,-1],"pawnsB",null);
+  assert.equal(await count("bishopsB"),8);assert.equal(queries,9);
+  game.restore(snapshot);assert.equal(await count("bishopsB"),7);
+});
+
 test("the 50-move rule draws enabled machines after 100 quiet halfmoves", async () => {
   const game = gameWith([["0,0", "knightsW"], ["10,10", "knightsB"]], { fiftyMoveRule: true });
   const positions = await playKnightClock(game, 100);

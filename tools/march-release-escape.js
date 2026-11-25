@@ -1,13 +1,15 @@
-﻿import assert from "node:assert/strict";
+import {crossesMarchInterior,floorFacesInterior,marchGateAt,marchGateBelow,roofOverInterior} from "../dist/victory-march-interiors.js";
+import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {decodeAuditReport} from "../dist/audit-report-view.js";
+import {deviationRegions} from "../dist/black-deviation-regions.js";
 import {createCustomPosition} from "../dist/custom-position.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 import {marchWallSector,usesForbiddenMarchPipe} from "../dist/victory-march-route.js";
-import {canContinue,crossedOpening,hasQueenGuard} from "./march-first-exit.js";
+import {canContinue,crossedOpening,hasQueenGuard} from "../dist/march-exit-checks.js";
 
 const data=async file=>JSON.parse(await readFile(new URL(file,import.meta.url),"utf8"));
 let loadingCatalog;
@@ -42,6 +44,7 @@ async function catalog() {
       registers:[["0",0],["1",0],["2",0]],defaultInputRegister:"0",fiftyMoveRule:true,
       states:states.map(([name,...instruction])=>({name,instruction}))};
     const fixture=await createCustomPosition(definition,"release-escape",pieces);
+    fixture.definition=definition;
     const halt=fixture.manifest.overview.components.find(([id])=>fixture.templates[id].source==="state_caps/halt_state_top.txt");
     for(const [id,x,y] of fixture.manifest.overview.components){
       const source=fixture.templates[id].source;
@@ -64,7 +67,7 @@ async function fixtureFor(source,origin) {
     const stateQueen=at(offset,origin);
     const relocated={...manifest,markers:{...manifest.markers,whiteQueenStart:stateQueen}};
     const store=new PositionStore(relocated,templates,"",chunks);
-    fixtures.set(key,{store,strategy:new WhiteStrategy(store),offset,originalState:manifest.markers.whiteQueenStart,
+    fixtures.set(key,{definition:fixture.definition,store,strategy:new WhiteStrategy(store),offset,originalState:manifest.markers.whiteQueenStart,
       king:manifest.kings.black[0]});
   }
   return fixtures.get(key);
@@ -77,7 +80,7 @@ async function blackWait(game,king) {
 }
 
 export async function prepareReleaseEscape({source,item}) {
-  const {store,strategy,offset,originalState,king}=await fixtureFor(source,item.stateQueenOrigin??[4,26]);
+  const {definition,store,strategy,offset,originalState,king}=await fixtureFor(source,item.stateQueenOrigin??[4,26]);
   const game=new SparseGame(store),world=p=>at(offset,p),marker=store.manifest.markers.whiteQueenStart;
   if(!same(marker,originalState))game.removed.add(originalState.join());
   const bishopOrigins=[],bishopTargets=[];
@@ -126,19 +129,20 @@ export async function prepareReleaseEscape({source,item}) {
   assert.ok(march?.part,"The audited ending did not activate a native queen");
   assert.equal(store.templates[march.part[1]].source,source);
   assert.equal(march.ply,game.history.length-1,"Stop the fixture at its first physical queen move.");
-  return {game,strategy,march,king};
+  return {definition,game,strategy,march,king};
 }
 
 const exteriors=new WeakMap();
 function originalExterior(template) {
   if(exteriors.has(template))return exteriors.get(template);
   const {width,height,pieceMap}=template, seen=new Set(["-1,-1"]),queue=[[-1,-1]];
+  const clock=template.source.startsWith("transitions/fifty_move_rule_gate")?deviationRegions(template):null;
   for(let i=0;i<queue.length;i++){
     const [x,y]=queue[i];
     for(const [u,v] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){
       if(u< -1||v< -1||u>width||v>height)continue;
       const k=[u,v].join();
-      if(!seen.has(k)&&!pieceMap.has(k)){seen.add(k);queue.push([u,v]);}
+      if(!seen.has(k)&&!pieceMap.has(k)&&!clock?.interior.has(k)&&!clock?.corridors.has(k)){seen.add(k);queue.push([u,v]);}
     }
   }
   const outside=([x,y])=>x<0||y<0||x>=width||y>=height||seen.has([x,y].join());
@@ -155,7 +159,8 @@ function nativeQueen(game,march,move) {
   }
   if(same(origin,game.store.manifest.markers.whiteQueenStart))return false;
   const [,id,x,y]=march.part, template=game.store.templates[id],local=[origin[0]-x,origin[1]-y];
-  return template.pieceMap.get(local.join())==="queensW" && marchWallSector(template,local)===march.sector;
+  return template.pieceMap.get(local.join())==="queensW" &&
+    (template.source.startsWith("transitions/fifty_move_rule_gate")||marchWallSector(template,local)===march.sector);
 }
 
 // A bishop sometimes takes an original perimeter pawn before activation.
@@ -181,21 +186,43 @@ function usedReleaseHole(game,march,move,holes) {
     const d=Math.max(Math.abs(hx-move.from[0]),Math.abs(hy-move.from[1]));
     if(d>=length || move.from[0]+d*u!==hx || move.from[1]+d*v!==hy)return false;
     const file=hx-x,rank=hy-y;
+    // An original Black side pawn can sit two diagonal steps inside the
+    // clock's stepped shoulder. After taking it, the same native queen
+    // passes the empty shoulder and reaches the genuine exterior.
+    if(template.source.startsWith("transitions/fifty_move_rule_gate")&&
+        outside([move.to[0]-x,move.to[1]-y]))return true;
     if(outside([move.to[0]-x,move.to[1]-y]) && outside([file+u,rank+v]))return true;
     // A large component can surround a gate with another wall below.
     // Require an actual pawn line with a native queen on its inside and
     // a move through the vacated pawn onto the open side of that shelf.
     const occupant=(a,b)=>template.pieceMap.get([a,b].join());
-    return v===-1 && occupant(file,rank)==="pawnsW" && occupant(file,rank+1)==="queensW"
-      && marchWallSector(template,[file,rank+1])===march.sector
-      && [-1,1].some(s=>occupant(file+s,rank)==="pawnsW")
-      && !occupant(file+u,rank-1)?.endsWith("W") && !occupant(move.to[0]-x,move.to[1]-y)?.endsWith("W");
+    if(template.source.startsWith("transitions/") && occupant(file,rank)==="pawnsB" &&
+        occupant(file-u,rank-v)?.endsWith("W")){
+      const area=deviationRegions(template).interior;
+      // A mobile perimeter pawn can vacate by a push during the release.
+      // For a diagonal exit, verify the white inner wall behind the hole
+      // and two original gate-interior cells on the outward ray.
+      if(area.has([file+u,rank+v].join()) && area.has([move.to[0]-x,move.to[1]-y].join()))return true;
+    }
+    if(occupant(file,rank)!=="pawnsW" || occupant(file+u,rank+v)?.endsWith("W") ||
+        occupant(move.to[0]-x,move.to[1]-y)?.endsWith("W"))return false;
+    // Clock gates also have vertical faces. A bishop can take their side
+    // pawn and a native queen can recapture on it, then exit diagonally.
+    const faces=template.source.startsWith("transitions/")?[[0,-1],[-1,0],[1,0],[0,1]]:[[0,-1]];
+    return faces.some(([dx,dy])=>u*dx+v*dy>0 && occupant(file-dx,rank-dy)==="queensW"
+      && marchWallSector(template,[file-dx,rank-dy])===march.sector
+      && [-1,1].some(s=>occupant(file+s*dy,rank-s*dx)==="pawnsW"));
   });
 }
 
 export async function checkReleaseEscape(testCase) {
   const {game,strategy,march,king}=await prepareReleaseEscape(testCase);
+  const activation=game.history.at(-1);
+  assert.equal(await usesForbiddenMarchPipe(game,activation.from,activation.to),false,"The activating queen travelled along a forbidden pipe");
+  assert.ok(game.halfmoves<100,"The quiet clock expired at activation");
   const holes=[],priorHoles=releaseBoundaryHoles(game,march);
+  const [,partId,ox,oy]=march.part,template=game.store.templates[partId];
+  const clock=testCase.source.startsWith("transitions/fifty_move_rule_gate");
   for(let white=1;white<=50;white++){
     await blackWait(game,king);
     assert.ok(!game.outcome,"No draws before the first exit");
@@ -204,23 +231,48 @@ export async function checkReleaseEscape(testCase) {
     const result=await strategy.play(game,plan);
     assert.ok(result.ok,result.message);
     const move=game.history.at(-1);
-    assert.ok(!game.outcome,"The game ended before the first native wall departure");
+    assert.ok(game.halfmoves<100,"The quiet clock expired before the first departure");
+    if(move.piece==="queensW")
+      assert.equal(await usesForbiddenMarchPipe(game,move.from,move.to),false,"A queen travelled along a forbidden pipe before the first departure");
+    if(game.outcome){
+      assert.equal(game.outcome.reason,"king-capture","The game ended before the first native wall departure");
+      assert.equal(game.outcome.winner,"W");
+      assert.equal(move.captured,"kingsB");
+      assert.ok(!plan.priorInvariantFailure,plan.priorInvariantFailure?.reason);
+      return {terminal:"king-capture",white,from:move.from,to:move.to};
+    }
     if(move.captured==="pawnsB" || move.captured==="pawnsW"){
       const [,id,x,y]=march.part,template=game.store.templates[id];
       const original=template.pieceMap.get([move.to[0]-x,move.to[1]-y].join());
       if(original===move.captured)priorHoles.set(move.to.join(),{square:move.to,white});
     }
+    if(clock&&move.piece==="pawnsW"&&template.pieceMap.get([move.from[0]-ox,move.from[1]-oy].join())==="pawnsW")
+      priorHoles.set(move.from.join(),{square:move.from,white});
+    if(plan.marchStage && move.piece==="queensW")
+      assert.equal(crossesMarchInterior(game.store,move.from,move.to,plan.marchGate),false,"The march ray left its permitted local passage");
     if(plan.marchStage==="open-wall"||plan.marchStage==="open-upper-wall"){
+      const [,id,ox,oy]=march.part,template=game.store.templates[id];
+      const [x,y]=[move.from[0]-ox,move.from[1]-oy];
+      const inside=plan.marchStage==="open-wall"?floorFacesInterior(template,x,y):roofOverInterior(template,x,y);
+      if(inside){
+        assert.ok(plan.marchGate,"A gate-facing opening needs a specific permitted local passage");
+        assert.deepEqual(plan.marchGate.slice(1,4),march.part.slice(1,4));
+        const near=plan.marchStage==="open-wall"?[0,-1,1].map(d=>marchGateAt(template,march.part,x+d,y-1)):
+          [marchGateBelow(template,march.part,x,y+2),...[-2,0,2].map(d=>marchGateAt(template,march.part,x+d,y+2))];
+        assert.ok(near.some(g=>g?.[4]===plan.marchGate[4]),"The permitted gate adjoins the created opening");
+      }
       assert.ok(white<=41,"More than forty White moves to a usable vacancy");
       holes.push({square:move.from,direction:move.piece==="pawnsW"?-1:1,white});
     }
     const native=nativeQueen(game,march,move);
-    const hole=native&&(holes.find(h=>crossedOpening(move,h))||usedReleaseHole(game,march,move,priorHoles));
+    const hole=native&&(!clock||originalExterior(template)([move.to[0]-ox,move.to[1]-oy]))&&
+      (holes.find(h=>crossedOpening(move,h,game.history))||usedReleaseHole(game,march,move,priorHoles));
     if(hole){
       assert.ok(hole.white<=41,"The departure used an opening reached after the vacancy budget");
-      assert.equal(await usesForbiddenMarchPipe(game,move.from,move.to),false);
-      assert.ok((await victoryMarchState(game)).activations.length===1,"Another component activated before the first departure");
-      assert.ok(await canContinue(game,move),"The departing queen has no onward or sideways open square");
+      const {activations}=await victoryMarchState(game);
+      assert.ok(activations.length===1||clock&&activations.every(a=>a.part.slice(1,4).join()===march.part.slice(1,4).join()),
+        "Another component activated before the first departure");
+      assert.ok(await canContinue(game,move,plan.marchGate),"The departing queen has no onward or sideways open square");
       if(!testCase.source.startsWith("transitions/"))
         assert.ok(await hasQueenGuard(game,move.to),"The departing queen is unguarded while all three register queens survive");
       return {white,opening:hole.white,from:move.from,to:move.to};

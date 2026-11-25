@@ -10,6 +10,10 @@ const key=([x,y])=>`${x},${y}`;
 // the isolated component has another band between that line and its edge.
 export async function leaveTransitionGate(game,march,active,options) {
   const [,id,x0,y0]=march.part,t=game.store.templates[id];
+  if(t.source==="transitions/crossing.txt"){
+    const {leaveCrossingBand}=await import("./victory-march-crossing.js");
+    return leaveCrossingBand(game,march,active,options,t);
+  }
   const clock=t.source.startsWith("transitions/fifty_move_rule_gate");
   if(!clock && !/transition_entrance_[lr]_with_white_input\.txt$/.test(t.source))return null;
   const at=([x,y])=>[x0+x,y0+y];

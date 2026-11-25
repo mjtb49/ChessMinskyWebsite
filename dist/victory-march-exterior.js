@@ -1,4 +1,4 @@
-import {allRegistersGone,findEscortedMove,loneTravellerOptions} from "./victory-march-escort.js";
+import {mayMarchSolo,findEscortedMove,loneTravellerOptions} from "./victory-march-escort.js";
 import {activateMarchWall} from "./victory-march-route.js";
 import {marchDestination,nearestMarchHalt} from "./victory-march-destination.js";
 
@@ -79,7 +79,7 @@ async function escortRoute(game, pair, hole, target, roof, options) {
   return findEscortedMove(game,pair,points.values(),target,{...options,allowedSegment:outside});
 }
 
-export async function continueOutside(game, march, {hole,travellers,accept,isCurrent,sideExit=0,loneChecked=false}) {
+export async function continueOutside(game, march, {hole,travellers,accept,isCurrent,sideExit=0,loneChecked=false,exchange,checkpoint}) {
   const roof=roofGeometry(game.store);
   const {locks}=marchDestination(game.store),halt=nearestMarchHalt(game.store,hole[0]);
   const fail = reason=>({ok:false,reason});
@@ -89,23 +89,37 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
   const lock=halt?null:locks.reduce((near,at)=>Math.abs(at[0]+4-hole[0])<Math.abs(near[0]+4-hole[0])?at:near);
   const fileBesideLock=halt?halt[0]+3:lock[0]+4-19;
   const x=Math.max(roof.x1,Math.min(roof.x2-1,fileBesideLock)),y=roof.top;
-  const parts=await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
-  const part=parts.find(([,i,dx,dy])=>i===roof.template && x>=dx && x<dx+game.store.templates[i].width && dy<y && y<dy+game.store.templates[i].height);
-  if (!part) return fail("The roof section beside the chosen lock cannot be located on this board.");
-  const file=part[2]+2*Math.floor((x-part[2])/2)+1;
-  const target=[file,y];
-  if (!travellers.length || travellers.length===1 && !allRegistersGone(game)) return fail("The exterior rendezvous needs two surviving escorts while a register queen remains.");
-  let options={accept,isCurrent,sideExit,inTransition:false,loneChecked};
+  // A second pair can arrive after a previous incursion emptied a roof file.
+  // Try its unfinished handoff first. An already activated section cannot
+  // become the latest activation again by moving another of its queens.
+  const oldSections=new Set((march.activations??[]).filter(a=>a.part[1]===roof.template).map(a=>a.part[2]));
+  const section=async file=>(await game.store.componentsFor({minX:file,maxX:file,minY:y,maxY:y}))
+    .find(([,i,dx,dy])=>i===roof.template && file>=dx && file<dx+game.store.templates[i].width && dy<y && y<dy+game.store.templates[i].height);
+  const initial=await section(x);
+  if(!initial)return fail("The roof section beside the chosen lock cannot be located on this board.");
+  const preferred=initial[2]+2*Math.floor((x-initial[2])/2)+1;
+  if (!travellers.length || travellers.length===1 && !mayMarchSolo(game,travellers[0],exchange)) return fail("The exterior rendezvous needs two surviving escorts while a register queen remains.");
+  let options={accept,isCurrent,sideExit,inTransition:false,loneChecked,exchange,checkpoint};
   if(travellers.length===1)options=loneTravellerOptions(game,options);
   const aboveRoof=travellers.some(at=>at[1]>=roof.top);
-  const opening=aboveRoof && await activateMarchWall(game,part,target,travellers,options);
-  if (opening?.ok) return opening;
-  if (!isCurrent()) return fail("Position changed.");
-  if (await game.pieceAt(...target)!=="pawnsB")
-    return fail("The roof pawn has gone. No supported safe clearance of its guardian is available.");
-  const move=await escortRoute(game,travellers.slice(0,2),hole,target,roof,options);
-  return move ? {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
-    ?"Take a safe exterior route to the isolated roof pawn after the last register queen's capture."
-    :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."}
-    :fail("No protected exterior route to the transition roof is available among the perimeter waypoints.");
+  for(let distance=0;distance<=roof.x2-roof.x1;distance+=2){
+    for(const file of distance?[preferred-distance,preferred+distance]:[preferred]){
+      if(!isCurrent())return fail("Position changed.");
+      if(file<roof.x1||file>=roof.x2)continue;
+      const part=file>=initial[2]&&file<initial[2]+game.store.templates[initial[1]].width?initial:await section(file);
+      if(!part||oldSections.has(part[2]))continue;
+      const target=[file,y];
+      if(game.store.templates[part[1]].pieceMap.get([file-part[2],y-part[3]].join())!=="pawnsB")continue;
+      if(aboveRoof){
+        const opening=await activateMarchWall(game,part,target,travellers,{...options,march});
+        if(opening?.ok)return opening;
+      }
+      if(await game.pieceAt(...target)!=="pawnsB")continue;
+      const move=await escortRoute(game,travellers.slice(0,2),hole,target,roof,options);
+      if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
+        ?"Continue with the surviving queen around the machine to the isolated roof pawn."
+        :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};
+    }
+  }
+  return fail("No unused roof section offers a safe handoff from the current exterior position.");
 }

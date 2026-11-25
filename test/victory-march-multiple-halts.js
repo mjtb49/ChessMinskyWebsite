@@ -9,6 +9,7 @@ import {readMarchReplay} from "../dist/victory-march-review.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 import {WhiteStrategy} from "../dist/white-strategy.js";
 import {twoHaltDefinition} from "../tools/march-probe-machines.js";
+import {checkClockMarks} from "../tools/check-halt-clock-path.js";
 
 const pieces=JSON.parse(await readFile(new URL("../dist/data/builder-pieces.json",import.meta.url)));
 
@@ -32,7 +33,11 @@ for(const clock of [false,true])for(const branch of [0,1]){
       // stay on the board while White releases a wall queen and breaks the lock.
       assert.ok(playback.choices.every(m=>m.from.join()!==other.join()));
       let brokeLock=false;
-      while(!game.outcome && game.history.length<prefix+120) {
+      // A clocked HALT can require two physical helper releases between
+      // the lock breach and the king. Bound the whole game separately from
+      // the fifty-move deadline, which applies after every actual ply.
+      const budget=clock?160:120;
+      while(!game.outcome && game.history.length<prefix+budget) {
         if(game.turn==="B"){
           const upper=await game.pieceAt(...other)==="kingsB";
           const wait=await game.move(upper?other:lower,upper?lower:other);
@@ -48,10 +53,17 @@ for(const clock of [false,true])for(const branch of [0,1]){
             brokeLock=true;
           }
         }
+        assert.ok(game.halfmoves<100);
       }
       assert.ok(brokeLock);
-      assert.ok((await victoryMarchState(game)).activations.length>0);
+      const {activations}=await victoryMarchState(game);
+      assert.ok(activations.length>0);
       assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+      if(clock){
+        const marks=checkClockMarks(store,game.history,activations[0].ply+1);
+        assert.equal(marks?.visited.length,5);
+        assert.ok(marks.exit);
+      }
       const last=game.history.at(-1);
       assert.equal(last.captured,"kingsB");
       assert.deepEqual(last.to,target);

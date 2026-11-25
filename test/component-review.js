@@ -160,6 +160,7 @@ test("the review entry point is separate and every UI selector has an HTML eleme
   const index = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
   for (const [, id] of ui.matchAll(/\$\("([a-z-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(index, /href="\.\/white-deviation-review.html" target="_blank" rel="noopener"/);
-  assert.match(html, /No automatic opponent/);
+  assert.match(html, /Play the continuation manually/);
+  assert.match(html, /id="review-context"/);
   assert.doesNotMatch(ui, /localStorage\.clear|REVIEW.*opponent/);
 });

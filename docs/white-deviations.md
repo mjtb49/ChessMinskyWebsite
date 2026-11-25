@@ -212,6 +212,10 @@ still applies.
 
 ## Inspecting and authoring a refutation
 
+**Needs correction** flags the selected example and saves its notes. **Save
+notes / pending** clears that flag. The count above the examples follows
+these decisions. Use **Approve & next** to approve the active capture arrangement.
+
 Click a classified square in **Inspect automatic refutation** mode. Select a
 capturer and step the read-only hypothetical capture with **Next/Previous**;
 branch controls expose White alternatives. The preview does not assert that

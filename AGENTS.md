@@ -70,16 +70,39 @@ Start the assembled march on the White turn after the first physical move of
 an original non-state queen. Track activation by original ownership, including
 separate wall bands reached by opening a lower tier from above. Continue the
 existing capture priorities. Use the latest activation for march moves.
+The tracked state queen retains her permitted captures of original mobile gate
+bishops after activation. Check these on each White turn, including after
+Black waits. A local Black actor which has just moved inside its own pocket
+can threaten an entrance or escape on its next turn. Intercept that actor
+immediately with a permitted capture. Keep auditing the actual landing,
+other actors, fixed restrictions and originally blocked pieces on both plies.
 
 **Never send a marching queen through a vertical pipe in the logic or register
-blocks. Only the transition area permits vertical pipe travel.** Descend via
+blocks. Only the transition area permits vertical pipe travel.** This includes
+the finite blue passage on local file 35, ranks 51 through 79, in BLACK input.
+Descend via
 wall openings, leave through the lower wall and approach the transition roof
 from outside. Aim the pair at the next horizontal divider or bottom wall.
+Prefer exterior queen routes and exterior openings in the logic and register
+blocks. Choose a clear single-wall file when available. When the exterior
+route is blocked, the marching queens may pass through one local gate to
+release the wall below. Prefer a safe receiving pawn adjacent to an entrance;
+Small JZDEC (51,-1356) is the pawn beside the entrance to the bottom gate.
+An intercepting pawn or bishop can require a protected recapture. Keep every
+original Black actor confined, keep entrances inaccessible to those actors,
+and preserve the immobility of originally blockaded Black non-pawns.
+Inside a sealed transition bishop lock, the original flank pawn can capture
+a marching queen on the blue central square if White has a verified immediate
+recapture there. Check the Black position before recapture. Take the pawn on
+the next White ply, subject to the existing terminal king-capture priority.
 Choose a clear file across the receiving wall's width, using a horizontal or
 diagonal move to the side when needed. Bypass intervening JZ and BLACK input
 blocks and pipe crossings. After activating a crossing, do not activate
 another crossing. A JZ or BLACK input block may itself be the first release.
-Preserve required captures and their authored defender order. Among otherwise
+Preserve required captures and their authored defender order. When an original
+register captures a non-state White queen during the march, try safe queen
+recaptures first while that register remains on the capture square, including
+after unrelated mandatory replies. Preserve defender order within each group. Among otherwise
 equivalent replies prefer a queen that leaves an untouched block closed.
 If the first release is in a JZ band with no accessible floor, use a
 reachable upper-face rook vacancy and an isolated roof pawn to send the
@@ -87,14 +110,39 @@ pair around the block to the next horizontal wall. Keep the same 40-move
 budget and escort safeguards.
 Outside the sealed transition
 area, keep travelling non-state queens protected while a register queen survives.
-A queen recapturing an intercepting register may stand unprotected on the
-recapture square. If Black captures her too, resume with a fresh pair from
-the latest activated component. If she moves on, apply normal escort rules.
+A queen that recaptures an intercepting register may continue the handoff
+alone. Track that particular queen through later moves. If Black captures
+her too, send a fresh pair from the latest activation. Reuse or clear earlier
+travellers that obstruct the new pair while preserving capture restrictions.
+If another White piece captures on an opening or its approach, use the actual
+occupancy to check a clearance and its onward route. This applies to a
+register sacrifice on an empty square as well as to an interception.
 Keep the roof closed to Black, preserve blockades and fixed capture
 restrictions, and capture a physically reachable Black king immediately.
 Multiple HALT states can each contain a king. White wins at the first physical
 capture of any Black king, including one in a different chamber from the
 current march destination.
+When Black first deviates in a fifty-move-rule component, open a bottom or
+side hole and use one native queen to travel outside that component to its
+bishop lock. Its stepped shoulder has exterior squares within its bounding
+rectangle. Check every segment against the actual pieces and preserve urgent
+captures. In a diagonal transition crossing, account for each legal move of
+the original local rook, including quiet guarding moves and captures.
+
+After a marching queen breaches the bishop lock directly above a HALT clock
+gate, follow the marked interior line through that specific clock gate.
+Use the most advanced free local queen as the state queen. Against a bishop
+that holds its gate, take the permitted undefended critical pawn, release a
+native helper and use it to overcome the bishop. The gate vulnerability
+allows the two queens to trade one for a closed bishop defended by its
+local pawn, with a verified continuation after that pawn recaptures.
+If a gate bishop can capture the White pawn on a breached critical square
+and then enter a forbidden square, keep an eligible defender in reach.
+Test the recapture on the resulting board. Bring up a second defender or
+clear its file before advancing the queen currently covering the pawn.
+Preserve fixed blockade and confinement checks at every ply. At most two such releases
+are needed. Take a queen through square 5 and out of the bottom vertical
+pipe into HALT. A legal physical king capture always has priority.
 Without a Black king or HALT destination, march until White physically captures
 the first original Black pawn of a transition bishop lock. Track the pawn if it
 has moved. Record the milestone and leave the chess game open for manual play.
@@ -203,8 +251,9 @@ eligible White guardian can take either on an unrestricted square. The state
 queen cannot take a member of the guarded pair. Waive only one partner's
 defense. Other Black defenders, including a third mobile gate bishop or
 a newly uncovered defender, still prevent a gate-bishop capture
-except at the authored transition entrance `(13,24)` and the JZ capture
-square `(52,43)`. An eligible wall
+except at the authored transition entrance `(13,24)`, the JZ capture
+square `(52,43)` and the verified two-queen exchange for an original gate
+bishop in the clock immediately below a breached HALT lock. An eligible wall
 guardian immediately recaptures a bishop that takes a White pawn, subject to
 the existing safety and higher-priority capture rules. Ordinary guardians retain
 enabled original identities; replacements do not inherit their roles. A moved

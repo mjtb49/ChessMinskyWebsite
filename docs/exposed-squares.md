@@ -150,6 +150,10 @@ A replacement White piece may therefore defend from that square; it need not
 be the original piece. Skip empty squares, Black occupants and illegal or unsafe
 captures, then try another actual safe White attacker. This does not transfer
 ordinary fixed-guardian identity or geometric exemptions to replacements.
+During the assembled march, if the register just took an original non-state
+White queen, White tries the safe queen recaptures first. The designated
+order applies within each group. Every candidate still passes its actual
+capture, confinement and blockade checks.
 If no safe legal capture survives, continue with another required response or
 an explicit finite-audit wait, without inventing a defender or closing the
 uncaptured queen's branch. The exposed-square defender captures immediately even if that occupies the

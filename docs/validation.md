@@ -27,55 +27,27 @@ the six selected larger machines separately from those physical games.
 
 The [first-departure matrix](march-component-escapes.md) exercises saved
 release positions independently of the inter-component journey and HALT.
+
+At the clock immediately above HALT, the six-reference sweep tries every
+original local Black move and a king wait on 219 reference turns. Each
+first move has a physical continuation to king capture. After each
+nonterminal first reply the sweep also tries every second choice, checking
+White's response and ongoing confinement. The reviewer can reproduce these
+pairs and the sustained bishop and pawn defenses.
+[HALT clock results and limits](victory-march.md#play-a-local-defense-at-the-halt-clock)
 Separate tests start on the receiving side of a visiting pair's breach,
 both at systematically chosen files and at positions reconstructed from
 complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
 
-On November 24, 2026, all 28 published games reproduced their starting
-positions and complete records, including 4,354 physical plies after deviation,
-component activations and move clocks. White captured a Black king in 26 games
-and reached the first bishop-lock pawn capture on both kingless machines.
+The 30 physical examples contain 5,872 plies after deviation. Twenty-eight end with a physical king capture. The two kingless examples end at the first original bishop-lock pawn capture. Separate games test Black using all three original registers on construction diagonals and later attacks on the travelling pair. The defended Small JZDEC handoff starts at a prepared arrival and continues to the lock milestone. [Played games](victory-march.md)
 
-The full Node suite passed all 2,067 tests. An independent comparison with
-materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered
-regions on four presets. Across those presets and ten synthetic boards, it
-also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343
-Undos, covering all six piece types in both colors.
+Both versions of the four-state machine have a review row for each original interior. The census tests 440 actual Black turns. White captures a critical pawn and eventually a Black king in an example for each of the 164 forcing interiors. The other 30 rows identify a pass-through pocket and link to a board position. Original ownership, immediate replies, clock bounds and the difference between passive defense and further register attacks appear with the games. [Four-state evidence](four-state-march.md)
 
-Chrome 157 exercised all six GUIs on desktop and at emulated portrait and
-landscape phone sizes. The checks covered all ten main presets, manual moves
-and Undo, automatic play, input choices, the editor, capture inspection and
-camera controls. The five debug pages covered saved witness playback,
-standard-budget probe paging, sandbox queen setup and history, guardian
-inspection, White review authoring and file import/export, and all 28 march
-replays. On the JZ gate, the release-phase button opened the seventh and
-final ply of the selected witness. The extended pipe collection was opened
-for saved playback. The tests sampled arrangements on each interface.
-[GUI and strategy measurements](lazy-generation.md)
+The first-departure collector plays the actual release prefix, physically activates a native queen and asks the live responder for all subsequent White plies. The 895 retained fixtures include 210 available in the compact release report. Every fixture reached an exit. A separate test forks travelling queens on the board, debits a real Black register and plays a bounded continuation after its simulated capture. The reviewer distinguishes synthetic captures from legal Black interceptions. [First departures](march-component-escapes.md) · [Capture tests](victory-march.md#simulated-register-captures)
 
-Machine-viewer tests covered manual matching and Undo at both king capture
-and the kingless lock milestone. Generator verification and the repository
-size check passed. Chrome 157 replayed the four JZDEC and BLACK input
-bypasses from the first activation to the middle wall and then to king
-capture. On all six boards it exercised held-mouse keyboard zoom, wheel
-zoom, dragging again and releasing the button. The same board square stayed
-under the pointer and the replay stayed on its selected ply.
+The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
 
-In Chrome 157 all seven larger games opened at their individual replay links
-and reached the recorded king capture. In the five games with planned
-interpositions, **Next Black challenge** selected the blocking ply and
-displayed both the intended White move and the reply White actually played.
-
-In the main viewer, Chrome 157 also exercised a White clock-pawn deviation,
-Black's programmed lock closure and White's subsequent dummy king move.
-Automatic play then alternated physical waits and responses until paused.
-In a separate live critical-crossing game, the controller supplied all of
-Black's moves after the deviation and White captured the king on ply 251.
-The controller chose 105 king waits. At the one register-queen wait, six
-neighboring squares contained Black pawns and White's queen attacked both
-empty squares. Separate positions with a safe king step and a quiet
-non-king alternative tested the priority for both colors.
-[Dummy-move tests](../test/deviator-wait.js)
+An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, the labelled dummy move and the priority of a safe king shuttle. [Dummy-move tests](../test/deviator-wait.js)
 
 The live march tests also play the full exchange between two mutually
 defending registers and a guarded White pair. Separate tests put a register
@@ -83,9 +55,11 @@ on a fixed restriction or give White an exposed capture that would leave
 her traveller unguarded. In each case White takes the other available
 register. [March capture tests](../test/victory-march-safety.js)
 
+The original exposure calculation records each direction already traversed on a fixed board. An independent comparison across all 56 templates matched every original classification, defender sequence and witness route, including their order. In the same Node 22.14.0 process, classification across the catalogue took 16.7 seconds with this traversal and 80.5 seconds when each reachable square rescanned its complete rays. All 52 exposure, worker and capture-policy regressions passed. A separate comparison matched the march planner’s cached roof geometry against a downward scan at all 137,115 tested coordinates across the logic and register component templates. [Exposure calculation](../dist/exposed-squares.js) · [March roof geometry](../dist/victory-march-interiors.js)
+
 Four two-HALT branch tests check that the game stays live after a lock pawn
 is captured and ends on the first king capture, with the other king still
-present. Chrome 157 replayed both clocked branches through ply 165 and showed
+present. Chrome 158 replayed both clocked branches through ply 215 and showed
 the final queen capture on (25,19) and (113,19), respectively.
 [Multiple HALT tests](../test/victory-march-multiple-halts.js)
 
@@ -232,6 +206,7 @@ locations. It serves `dist/` locally, opens all six GUIs with a temporary
 profile, clicks a pair of controls on each, and checks their effects, duplicate
 element IDs, page exceptions and missing HTTP resources. It also checks canvas
 size and horizontal overflow at portrait and landscape phone dimensions.
+In the victory-march reviewer it opens every collection, plays a selected HALT-clock defense and crossing-rook move to king capture, runs a branch in every simulated capture collection, and follows saved links to specific plies. It also exercises playback and camera controls and checks that hiding the inspector preserves the selected ply.
 
 The [overview](overview.md#validation-and-evidence) lists the individual test
 families. The [audit storage guide](audit-storage.md) describes the full

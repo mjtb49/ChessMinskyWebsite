@@ -8,11 +8,34 @@ import {authoredGateBishopGroups} from "../dist/white-strategy.js";
 import {whiteQueenReleaseArrangements} from "../dist/white-queen-release-audit.js";
 import {finiteMoves,boardMove} from "../dist/finite-review-board.js";
 import {localAuditArrangements} from "../dist/black-deviation-audit.js";
+import {compileBlackInteriorPartition} from "../dist/black-interior-partition.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../dist/data/templates.json",import.meta.url),"utf8"));
 const pilot=templates.find(t=>t.source==="state_blocks/gate_bottom_to_top.txt");
 const boardOf=t=>new Map(t.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
 const coordinates=area=>area.runs.flatMap(([y,x1,x2])=>Array.from({length:x2-x1+1},(_,n)=>`${x1+n},${y}`));
+
+test("nearest wall assignment preserves seed order, translations and repeated seeds on a sparse rectangle",()=>{
+  const n=3_000_000_000,source="sparse",offset=[-2*n,39];
+  const world=([x,y])=>[x+offset[0],y+offset[1]];
+  const bounds={minX:n,minY:n,maxX:2*n,maxY:2*n};
+  const interiorAreas=[
+    {id:"first",index:9,gateBishopGroups:[],runs:[[n,n+2,n+3],[n+20,n+20,n+20]]},
+    {id:"second",index:0,gateBishopGroups:[[[n+2,n]]],runs:[[n,n+7,n+7],[n+20,n+20,n+20]]},
+  ];
+  const regions={source,bounds,interiorAreas},part={source,regions,offset};
+  const actors=[["tie",[n+5,n+1]],["overlap",[n+20,n+21]],["gate",[n+2,n]]]
+    .map(([id,square])=>({id,origin:world(square),owner:{source}}));
+  const boundary={source,actors,components:[{minX:-n,minY:n+39,maxX:0,maxY:2*n+39}]};
+  const partition=compileBlackInteriorPartition({boundary,parts:[part]});
+  const id=local=>`${source}@${offset}/${local}`;
+  assert.equal(partition.actorAreas.get("tie"),id("first"));
+  assert.equal(partition.actorAreas.get("overlap"),id("second"));
+  assert.equal(partition.actorAreas.get("gate"),id("second"));
+  assert.equal(partition.areaAt(world([n+2,n])),id("first"));
+  assert.equal(partition.areaAt(world([n+2.5,n])),null);
+  assert.equal(partition.areaAt(world([n+20,n+20])),id("second"));
+});
 
 test("every component has disjoint coverage with authored shared and subdivided gate areas",()=>{
   for(const template of templates){
