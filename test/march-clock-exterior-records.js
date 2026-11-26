@@ -7,7 +7,7 @@ import {createCustomPosition} from "../dist/custom-position.js";
 import {expandFourStateMarch} from "../dist/march-four-interiors.js";
 import {expandMarchGames} from "../dist/march-game-library.js";
 import {PositionStore} from "../dist/position-store.js";
-import {marchDestination} from "../dist/victory-march-destination.js";
+import {marchDestination,nearestMarchHalt} from "../dist/victory-march-destination.js";
 
 const json=name=>readFile(new URL("../dist/data/"+name,import.meta.url),"utf8").then(JSON.parse);
 const builder=await json("builder-pieces.json");
@@ -33,9 +33,12 @@ function exteriorPredicate(template,[ox,oy]){
 function checkClockRoute(store,moves,record){
   const first=record.activations[0],t=store.templates.find(t=>t.source===first.source),[ox,oy]=first.componentOrigin;
   const exterior=exteriorPredicate(t,[ox,oy]);
-  const lock=marchDestination(store).locks.find(([x,y])=>x===ox&&y===oy+t.height);
-  assert.ok(lock,"Missing lock directly above the initial clock component");
-  const native=new Map(),lockPawns=new Set([3,5].map(dx=>[lock[0]+dx,lock[1]+4].join())),holes=new Set();
+  const sourceFile=ox+4,halt=nearestMarchHalt(store,sourceFile),haltFile=halt[0]+22;
+  const locks=marchDestination(store).locks,lockPawns=new Map(),opened=new Set();
+  assert.ok(locks.some(([x])=>x+4===haltFile),"Missing lock on the destination HALT file");
+  for(const [x,y] of locks)for(const dx of [3,5])lockPawns.set([x+dx,y+4].join(),x+4);
+  const native=new Map(),holes=new Set();
+  let lastLock=sourceFile;
   for(const [x,y,p] of t.pieces){
     const k=[x+ox,y+oy].join();
     if(p==="queensW"&&k!==store.manifest.markers.whiteQueenStart.join())native.set(k,k);
@@ -45,9 +48,11 @@ function checkClockRoute(store,moves,record){
     const ply=i+1,from=move.from.join(),to=move.to.join(),queen=native.get(from);
     native.delete(to);
     if(queen){native.delete(from);native.set(to,queen);}
-    const lockCapture=move.captured==="pawnsB"&&lockPawns.has(to);
+    const lockFile=move.captured==="pawnsB"?lockPawns.get(to):undefined;
     lockPawns.delete(to);
-    if(move.piece==="pawnsB"&&lockPawns.delete(from))lockPawns.add(to);
+    if(move.piece==="pawnsB"&&lockPawns.has(from)){
+      lockPawns.set(to,lockPawns.get(from));lockPawns.delete(from);
+    }
     if(move.piece==="pawnsW"||move.piece==="pawnsB")holes.add(from);
     if(move.captured==="pawnsW"||move.captured==="pawnsB")holes.add(to);
     if(ply<=first.ply)continue;
@@ -71,9 +76,16 @@ function checkClockRoute(store,moves,record){
       assert.equal(queen,traveller,`Ply ${ply}: a different native queen took over outside`);
       assert.ok(path.every(exterior),`Ply ${ply}: the traveller re-entered the clock component`);
     }
-    if(lockCapture)return "lock";
+    if(lockFile!==undefined){
+      if(!opened.has(lockFile)){
+        assert.ok(lockFile>=Math.min(lastLock,haltFile)&&lockFile<=Math.max(lastLock,haltFile),
+          `Ply ${ply}: lock ${lockFile} takes the traveller away from HALT on file ${haltFile}`);
+        opened.add(lockFile);lastLock=lockFile;
+      }
+      if(lockFile===haltFile)return "lock";
+    }
   }
-  assert.fail("No exterior journey to a bishop lock or physical king capture");
+  assert.fail("No exterior journey to the HALT bishop lock or physical king capture");
 }
 
 for(const [file,expand] of [["victory-march-games.json",expandMarchGames],["march-four-interiors.json",expandFourStateMarch]]){

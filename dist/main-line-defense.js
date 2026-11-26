@@ -6,6 +6,7 @@ const aligned=(a,b)=>a && b && !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math
 const diagonal=(a,b)=>a && b && !same(a,b) && Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
 const cache=new WeakMap();
 const bishopPairings=new WeakMap();
+const visitBranches=new WeakMap();
 
 // This is an index of authored responses, not a legal-move generator. In
 // particular, no destinations are taken from the review's bishop arrangements.
@@ -46,12 +47,47 @@ export function trackedActor(rule,game,snapshot=null) {
   return at;
 }
 
+// The paused playback has no chapter for a later JZDEC visit. Its register
+// can reach zero before the nonzero branch's final gates. Recover the value
+// when the tracked state queen crossed the entry file at the top of its cap.
+// Her landing at the first marked square can be a later move from the side.
+function branchAfterDeviation(playback,game,snapshot) {
+  const start=playback?.paused?playback.deviation?.index:null;
+  if(!Number.isInteger(start)||!game.history[start])return null;
+  const instance=playback.instructions?.get(snapshot.stateIndex)?.find(p=>p.line.branch);
+  if(!instance)return null;
+  const cap=game.store.templates?.[instance.component?.[1]];
+  if(!cap)return null;
+  const file=instance.square(instance.line.firstSquare)[0],top=instance.component[3]+cap.height-1;
+  const deviation=game.history[start];
+  let queen=snapshot.positions[0],branch=null;
+  for(let i=game.history.length-1;queen&&i>=start;i--){
+    const move=game.history[i];
+    // A live decision and its one-ply safety probes share the actual prefix.
+    // Undo and replay create different move identities at the fork.
+    const known=visitBranches.get(move);
+    if(known?.instance===instance&&known.deviation===deviation){branch=known.branch;break;}
+    if(move.piece!=="queensW"||!same(move.to,queen))continue;
+    const [x,y]=move.from;
+    if(y>top&&queen[1]<=top&&x+Math.sign(queen[0]-x)*(y-top)===file){
+      const value=machineSnapshot(game.store.manifest,game.history.slice(0,i)).registers[instance.line.registerIndex];
+      if(Number.isSafeInteger(value))branch=value===0?"zero":"nonzero";
+      break;
+    }
+    queen=move.from;
+  }
+  visitBranches.set(game.history.at(-1),{instance,deviation,branch});
+  return branch;
+}
+
 export function applicableDefenseRules(playback,game) {
   const snapshot=machineSnapshot(game.store.manifest,game.history),branches=new Map();
   for(const chapter of playback?.chapters??[]) {
     const instance=chapter.playback.instance;
     if(instance.line.branch)branches.set(instance.state[0],instance.line.branch);
   }
+  const branch=branchAfterDeviation(playback,game,snapshot);
+  if(branch)branches.set(snapshot.stateIndex,branch);
   return mainLineDefenseRules(playback).filter(rule=>!rule.instance.line.branch || rule.instance.line.branch===
     (branches.get(rule.instance.state[0])??(snapshot.registers[rule.instance.line.registerIndex]===0?"zero":"nonzero")));
 }

@@ -345,19 +345,19 @@ node tools/check-march-capture-traces.js --complete --replay --check-recaptures 
 node tools/scan-march-clock-arrivals.js standard raids gates four guarded sacrifices varied --check-marked-route
 ```
 
-The six physical galleries contain 275 games and 99,493 plies. The nine guarded-entrance trials reuse four-state source games. Physical verification uses the tracked publications, including the labelled manual pawn continuation in Small BLACK I/O. The seven simulated collections replayed 4,798,242 plies across 11,796 branches, including their opening prefixes. These checks read the ignored continuation archive. Running without `--complete` reports outstanding cases. Both forms exit unsuccessfully on a recorded violation.
+The six physical galleries contain 275 games and 99,383 plies. The nine guarded-entrance trials reuse four-state source games. Physical verification uses the tracked publications, including the labelled manual pawn continuation in Small BLACK I/O. The seven simulated collections replayed 4,798,242 plies across 11,796 branches, including their opening prefixes. These checks read the ignored continuation archive. Running without `--complete` reports outstanding cases. Both forms exit unsuccessfully on a recorded violation.
 
 | Collection | Simulated replay and duties SHA-256 | Source-game replay and duties SHA-256 |
 | --- | --- | --- |
 | Standard | `af5d0befea8b64cd300594a58d277e93f252733bae8b3859ebc1346f5805044c` | `a859b5b667e167c53a79d00ebb16aace7355cfb824d3730f653fb7b3ede473b3` |
 | Bottom-corner raids | `7ce343de0989dee5180c11b22400f67db93e12e9902604997ea3d3b44da65104` | `2cd67cc568f85efd674a1cf35d8b113366f54ccc886a8c9375849b2d32c61725` |
 | Small JZDEC gates | `5d633100eff4d9a5c643cacfe7d425ccace6194fa0d90d30100c55f9b3873ae4` | `f3b7fdb71ed7c8291e6f7f71fd6e27f1548c6f83f46d8560667c705954ed4f8a` |
-| Four-state games | `b65a7896b5b764d703cb7c666ff3822b7193a7edca4d1d783e6858da857299e1` | `ea8cc70b7e17ed1e9e8cead17711d50dee74c48a317bb650a1f7d208a5861eb2` |
-| Four-state guarded entrances | `8d412144b45e1b5af26f32911220af16f09a37181e81b7ff860b4378cc655fa5` | `aa13614bdc45c34aff74a9df399a12b6213fa9ca4289a83a375779859ef42e46` |
+| Four-state games | `63756848102843bc2ea4f248061ea72593cb16178d2b6ab001864f69f1802739` | `9f4fbcc2f5c3b03944ab67e6f6af8964a1fee4137d4d6bb0e18d8ba5dad0e170` |
+| Four-state guarded entrances | `773340dd55b2e693e7a8ad614ed5a64be052a4dd59371f9d304d40dfc56597ce` | `910fdba2e4459ffb5948ef473aaed646f11a07bd0f89454eb2f63420ccd4a511` |
 | Opening sacrifices | `f9a44782f34a826343aa7baec26c0227bd9d22700ff41f4a35b9a42a7ad54579` | `dd74e3b5878f7e84478dbb554caef027e71dffdb114a2b3f6a08f2f8156dc72b` |
 | Additional physical blocks | `10b6ff147cfaccc69419305583d744848c7c5a31c5cefde7b07dcfff70fca02c` | `9b91134f9d4aab83bf2200c4c981d0d2463cc8e35786fca86892fb84ce7facb8` |
 
-The gate-bishop check inspects all eight rays from the original White state queen on each active White turn. A visible original mobile gate bishop triggers the full live capture decision. On 24,290 turns in the six physical galleries and 941,973 turns after a simulated intervention, the state queen had no visible original mobile gate bishop. The replay checks found no change to a prescribed register recapturer. Small BLACK I/O separately exercises a register that remains on its interception square through another Black move. [Physical delayed exchange](../test/march-stock-black-sacrifices.js)
+The gate-bishop check inspects all eight rays from the original White state queen on each active White turn. A visible original mobile gate bishop triggers the full live capture decision. On 24,235 turns in the six physical galleries and 941,973 turns after a simulated intervention, the state queen had no visible original mobile gate bishop. The replay checks found no change to a prescribed register recapturer. Small BLACK I/O separately exercises a register that remains on its interception square through another Black move. [Physical delayed exchange](../test/march-stock-black-sacrifices.js)
 
 Across the seven simulated collections, all 7,323 branches reaching the final HALT clock visited the five marks, covered the critical vacancy before advancing its pawn where needed, exited through the lower pipe and captured a Black king. No Black bishop moved inside that clock after first contact in these particular branches. The local defense collection separately plays bishop switches. The independent marked-route reports are in `audit-results/march-clock-arrivals/<SHA-256>.json`.
 
@@ -366,8 +366,8 @@ Across the seven simulated collections, all 7,323 branches reaching the final HA
 | Standard | 1,134 | `0fefc2268fcd9beb59a0519fa7b59ce5dcdee2ce51fefaed28a186a09082cfb5` |
 | Bottom-corner raids | 336 | `77e6c32afd76cd4cf92b567e9399b26d4590e190561303b69090eb1014afd051` |
 | Small JZDEC gates | 0 | `efc55aa213fa957a840bf6760d65561e567da9a9cae194fda1dad0bcfc789379` |
-| Four-state games | 4,956 | `fb40a4ec535fe45b0bcfbcd102de5d5bfc7a306fe8d1730ab092e6db8f218242` |
-| Four-state guarded entrances | 4 | `f9ba31127a7ee36bb86d952a6a3faae85a63d5ff6bf7253c755af7ccfb6ed4f5` |
+| Four-state games | 4,956 | `b199daf9612c8ba2fea1548fd8244c87db49298ec36ef90550c7faec50dcabbe` |
+| Four-state guarded entrances | 4 | `ce4786f69ce78facdd3aa202c587ee612ab8fe44926a3203152989663903aac2` |
 | Opening sacrifices | 727 | `f452d7cb643cdcbf7dff54435b5144f44b20e2c2565b73de3781884173a28266` |
 | Additional physical blocks | 166 | `a2301fe0c496990c1561de029f573030d92c4ef71831960aeb2c30a58ebd438d` |
 
@@ -498,11 +498,11 @@ branches, main-line runs and short deviation probes under
 `runtime.fullEvidenceSha256` field in `dist/data/march-four-interiors.json`
 gives the exact digest and archive filename for the displayed collection.
 The full physical branch archive for the two four-state constructions has
-SHA-256 `29942d51976acc43d8c965773c0d35e3a398e501e61fa1b52bf574d934479f7a`.
+SHA-256 `195eac9e300b6409f5a6e961837560ae384f5e3d1dd0274f05f38b3925acdfe1`.
 It contains 361 long physical trials, 440 short probes and both main-line
 prefixes. Each long trial carries the responder fingerprint used for it.
-The 1,024,653-byte review collection has SHA-256
-`eba4afb85ba25d306cb547df3c93813c454779c7ac6b502e50a2577dcf89174c`.
+The 1,022,773-byte review collection has SHA-256
+`ac1d572855f8e444adbfcdcfadc32d4a8a5f82e6ce4abeec979ce1fd2c632ab8`.
 It shares individual moves among 216 full games, including quiet replies
 and original-register attacks, and exposes every short probe and placed
 pocket. The `prefixEvidenceSha256` field identifies the source of preceding
@@ -510,8 +510,17 @@ physical moves. Each clock continuation records where the live responder
 resumed. All 206 trials that reached the HALT clock followed its five marked
 squares and exited on its central file before king capture.
 
+Node 22.14.0 replayed the 20 games whose first native activation was in a
+clock away from HALT, starting at that activation with responder and
+collector fingerprint `a15cdb63fdbcccc00bfb88d750ebba3cbe18071e8291e7c0b8972e3d56d6fd04`.
+All ten king waits, one bishop wait and nine register raids ended in king
+capture. Eight king-wait games used shorter approaches, saving 120 plies
+in total. Seven are among the 216 served records. The eighth, starting
+at ply 99, plays from its updated portable seed. The release collector
+and publisher commands are in the [four-state gallery guide](four-state-march.md).
+
 The on-demand index `dist/data/march-four-seeds.json` is 11,417 bytes,
-SHA-256 `28cd605e13c1fb617b22a1fa8afdf3a7e137e5bc658c34ba866d2803840b21cf`.
+SHA-256 `22e1ce7e162bc0a130f3ef00c92427c149309a56a7ba4ef24ce646f35cd33ee3`.
 It indexes 145 existing critical-pawn probes by position, Black policy and
 first deviation, and stores a digest of the physical moves for each.
 The collector rebuilds it on publication. To rebuild just the index from
@@ -519,32 +528,32 @@ the matching local archive, run `node tools/four-state-live-seeds.js --publish`.
 To verify it from a fresh checkout, run `node tools/four-state-live-seeds.js`.
 The 65 unclocked and 80 clocked live games exercised 114 original-register
 raids, 23 king waits and eight bishop waits. All reached a Black king in
-17,082 deviation plies altogether. The 144 matching live records and the
+17,072 deviation plies altogether. The 144 matching live records and the
 independently verified recorded option for clocked ply 391 reproduce all
 145 original physical histories. [Both queen moves at the right diagonal turn](four-state-march.md)
 
 Node 22.14.0 recorded the per-game move digest, branch length, physical
 outcome and live comparison in `audit-results/victory-march/four-state-live-<sha256>.json`.
-Each shard records the source fingerprint before and after its run. Three
-finished after a concurrent source edit. The physical move digests were
-the same on both completed full runs.
+Each shard recorded source fingerprint
+`eeefa8169cc4a863480d0c0c11276a8fc3fcedc98a4f0df9f66faaf23bc3a7a9`
+before and after its run.
 
 | Reproduction argument | Games | Full verification SHA-256 |
 | --- | ---: | --- |
-| `--shard=0/4` | 37 | `bd8f152eea9288a7661820308d82b3f9b6639c230e29e08670641642c6542c3d` |
-| `--shard=1/4` | 36 | `465f94dae773e2b33a63f7cd17565ac5f5ae5a25b863f133bd1547b8ec36bf9a` |
-| `--shard=2/4` | 36 | `5f9964b911e71aa5b877894a1646d577931745f35fb069d900a7e33b38f83a58` |
-| `--shard=3/4` | 36 | `5fb16dcdad51e6f1c06b453979b0fe37d3b51a57f3adc032110cc6aa12e7382c` |
+| `--shard=0/4` | 37 | `12bdc8597ffe54c92a0e3447a8c57db475a74e741363cb13f3767ee211a3d821` |
+| `--shard=1/4` | 36 | `a4615af78bca86478d65a1387cbb5f22e584807a82d70b4cdea93c48b2e4b4cb` |
+| `--shard=2/4` | 36 | `bba5a6626efa482fadbfeec9b1c6190a6a70ce1514c90b86af3f3727252f9f0d` |
+| `--shard=3/4` | 36 | `63c9480e68e9a40c497cbceee1ad5394f4c1faac023b4e839f9f014f2b1bdf17` |
 
 `node tools/scan-march-clock-arrivals.js full-four --check-marked-route --replay-full`
-replayed all 128,929 physical plies. After the first native activation,
-22,112 White queen moves passed the forbidden-pipe check. The highest quiet
+replayed all 128,809 physical plies. After the first native activation,
+22,050 White queen moves passed the forbidden-pipe check. The highest quiet
 clock was 81 halfmoves and the largest directly observed upper bound on a
 usable vacancy was 38 White moves. Another 575 intervals ended in a handoff
 or king capture within 36 White moves, without a recorded local opening or
 departure. The verifier found zero clock, pipe, vacancy-bound or marked-route
 violations. The evidence is in
-`audit-results/march-clock-arrivals/40377838741f8f6559c440f4fb9a4d790c37f17cf9cb4e4f6f2fe85f61629de5.json`.
+`audit-results/march-clock-arrivals/c3c560427857c1fcf325937e8757bbffa12f7e0120aa7bd87757364595c6ac6a.json`.
 Black kept the HALT clock's bishops stationary after lock contact in these
 games. The separate HALT clock defense collection plays local bishop moves.
 
@@ -555,12 +564,16 @@ preserve exact responder fingerprints and any diagnostic. The review GUI and
 the trace checker decode the same inventory. Full continuation moves are in
 `audit-results/march-capture-branches/<node>/<responder-sha256>/`.
 
-The 145,237-byte `dist/data/four-state-capture-tests.json` has SHA-256
-`c185385ed7714cd135d8d1e8d458c3340d0c93fe2d34203983b216c2d4a53d6f`.
+The 144,873-byte `dist/data/four-state-capture-tests.json` has SHA-256
+`a8c3cbe7066324d5d1ce7d9a3b999d2468847368820a0ab96dff6e038de241de`.
 The 8,856 published branches all captured a Black king. The report assigns
 each measured outcome to one of five frozen Node 22.14.0 responders. The
 4,956 clocked branches resumed from before the first HALT-lock contact.
 The remaining 3,900 retain their measured unclocked continuations.
+All of the shorter clock-release approaches stay inside the transition
+area. The capture collector recomputed the eligible points and matched all
+8,856 input hashes and recorded results against their full checkpoints.
+It separately verified all nine guarded-entrance checkpoints.
 
 | Branches | Responder SHA-256 |
 | ---: | --- |
@@ -571,7 +584,7 @@ The remaining 3,900 retain their measured unclocked continuations.
 | 4,956 | `e45100fea2865f2e9a7c5bbfcb2cc0cff11da6379784e2d956ae1b9f2d45e7b1` |
 
 The independent check replayed 3,830,702 plies across the 8,856 simulated
-branches, including their physical prefixes, and separately replayed 82,790
+branches, including their physical prefixes, and separately replayed 82,680
 plies in the 216 source games. It inspected 938,517 White queen segments
 in the capture trials. It found no forbidden vertical-pipe transit, quiet-clock
 violation or change to the prescribed register recapturer. The maximum quiet
@@ -589,10 +602,10 @@ physical source and responder digests. Complete continuations share the
 capture-runner archive under
 `audit-results/march-capture-branches/<node>/<responder-sha256>/`.
 The report digest is
-`2790d49f33bb7eeb4d8b0dafdea21a642d2870fca11003966a27dcdae2048767`.
+`dfaad6f2658d0f48792a758b18435655d72ebb469114cf92e00f53231b73fbca`.
 The complete nine-branch physical trace check is archived under
 `audit-results/march-capture-checks/` with digest
-`8d412144b45e1b5af26f32911220af16f09a37181e81b7ff860b4378cc655fa5`.
+`773340dd55b2e693e7a8ad614ed5a64be052a4dd59371f9d304d40dfc56597ce`.
 
 ## Enforce size limits
 

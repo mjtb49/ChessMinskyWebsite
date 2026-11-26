@@ -44,14 +44,24 @@ Discard stale asynchronous decisions after a move, Undo, input change or
 position replacement. Panning and zooming must not rerun strategy selection or
 audit analysis. Keep the square under the cursor fixed for Q/E and wheel zoom
 while the mouse is held on any board, including between drag movements.
+Follow camera tracks physical moves after a deviation, including manual moves
+and programmed replies. Frame both squares if the pieces can still be drawn
+as sprites. For a longer move, frame the arrival square at sprite scale.
+The right-hand move history also offers this frame for the last played move
+on demand, including after Undo and at game end.
 Play enables both automatic sides; Pause disables both.
 Switching browser tabs must keep playback running and preserve both selections.
 Finish an in-flight visual animation when hidden so the next move can proceed.
 
 Track the first deviator and whether the opponent followed the programmed
-responses. Offer that first deviator a labelled physical dummy move. Try a
+responses. Offer that first deviator a labelled physical dummy move. If White
+deviated first, try to return the original state queen safely to a marked
+square and advance along the recorded route while it remains open. Keep Black
+on the deviation policy. A closed bishop lock, an unsafe landing or an
+unresolved input can prevent further queen progress. Recheck on each turn.
+For Black's waits, and for White when route progress is unavailable, try a
 quiet king shuttle first. Every safe noncapturing king step takes priority
-over a wait by another piece, including when it creates a new attack. A king
+over another generic wait, including when it creates a new attack. A king
 must land on an unattacked square and keep other friendly kings safe from
 discovered captures. Choosing a different legal move
 on the deviator's turn still leaves the opponent's policy available.
@@ -123,9 +133,11 @@ Multiple HALT states can each contain a king. White wins at the first physical
 capture of any Black king, including one in a different chamber from the
 current march destination.
 When Black first deviates in a fifty-move-rule component, open a bottom or
-side hole and use one native queen to travel outside that component to its
-bishop lock. Its stepped shoulder has exterior squares within its bounding
-rectangle. Check every segment against the actual pieces and preserve urgent
+side hole and use one native queen to travel outside that component toward
+the selected HALT lock. Open intervening locks on that route. Skip a
+non-HALT source lock if the queen exits on its HALT-facing side. With no HALT, the
+source lock supplies the lock-pawn milestone. The clock's stepped shoulder
+has exterior squares within its bounding rectangle. Check every segment against the actual pieces and preserve urgent
 captures. In a diagonal transition crossing, account for each legal move of
 the original local rook, including quiet guarding moves and captures.
 

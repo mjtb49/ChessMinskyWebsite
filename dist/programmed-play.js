@@ -70,7 +70,7 @@ export class ProgrammedPlay {
           else if(evaluation.firstDeviator===game.turn) {
             const {proposeDeviatorWait}=await import("./deviator-wait.js");
             if(!current())return null;
-            const wait=await proposeDeviatorWait(game,current);
+            const wait=await proposeDeviatorWait(game,current,playback);
             if(!current())return null;
             action={...wait,kind:"dummy",deviatorTurn:true,
               execute:({isCurrent=current}={})=>game.move(wait.from,wait.to,{isCurrent})};

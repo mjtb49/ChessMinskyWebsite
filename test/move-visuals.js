@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { componentFrame, visibleMovePath, motionPoint, queenMoveTour, runQueenMoveTour } from "../dist/move-visuals.js";
+import { componentFrame, latestMoveCamera, visibleMovePath, motionPoint, queenMoveTour, runQueenMoveTour } from "../dist/move-visuals.js";
 import { componentLineBindings, ComponentPlayback } from "../dist/component-lines.js";
 import { createGateDemo, createIncrementDemo, createInstructionDemo } from "../dist/component-demo.js";
 import { PositionStore } from "../dist/position-store.js";
@@ -80,6 +80,46 @@ test("JZDEC and BLACK follow views keep local moves visible at a readable piece 
       assert.equal((await demo.playback.next(move.edge.id,demo.playback.needsInput?3:null)).ok,true);
     }
   }
+});
+
+function spriteBox(point, camera, viewport) {
+  const left = viewport.width / 2 + (point[0] - camera.x) * camera.scale;
+  const top = viewport.height / 2 - (point[1] + 1 - camera.y) * camera.scale;
+  return { left, top, right: left + camera.scale, bottom: top + camera.scale };
+}
+
+test("follow frames both full squares down to the sprite threshold, then frames the landing", () => {
+  const viewport = { width: 180, height: 90 };
+  const board = { left: 0, top: 0, right: 180, bottom: 90 };
+  for (const delta of [[19,0], [-19,0], [0,9], [9,-9], [-9,9]]) {
+    const from = [117623871,-117623871], to = from.map((n,i) => n + delta[i]);
+    const camera = latestMoveCamera({ from, to }, viewport, board, [], 20, 9);
+    assert.equal(camera.scale, 9);
+    for (const p of [from, to]) {
+      const box = spriteBox(p, camera, viewport);
+      assert.ok(box.left >= 0 && box.right <= 180 && box.top >= 0 && box.bottom <= 90);
+    }
+  }
+  for (const from of [[20,0], [-20,0], [0,10], [-10,-10], [117623871,0]]) {
+    const camera = latestMoveCamera({ from, to:[0,0] }, viewport, board, [], 32, 9);
+    assert.deepEqual(camera, {x:.5, y:.5, scale:32});
+  }
+});
+
+test("both endpoints may fit on opposite sides of a panel that hides the middle of a move", () => {
+  const viewport = { width:180, height:90 };
+  const board = { left:0, right:180, top:0, bottom:90 };
+  const panel = { left:60, right:120, top:0, bottom:90 };
+  for (const [from, to] of [[[0,4],[10,4]], [[10,4],[0,4]]]) {
+    const camera = latestMoveCamera({from,to}, viewport, board, [panel], 20, 9);
+    assert.ok(camera.scale >= 9);
+    const [left, right] = [from,to].sort((a,b) => a[0]-b[0]).map(p => spriteBox(p, camera, viewport));
+    assert.ok(left.left >= -1e-8 && left.right <= 60 && right.left >= 120 && right.right <= 180+1e-8);
+  }
+  const camera = latestMoveCamera({from:[0,0],to:[100000,0]}, viewport, board, [panel], 20, 9);
+  const box = spriteBox([100000,0], camera, viewport);
+  assert.ok(box.right <= 60 || box.left >= 120);
+  assert.equal(camera.scale, 20);
 });
 
 test("animations clip very long moves to the visible segment without enumerating intervening squares",()=>{

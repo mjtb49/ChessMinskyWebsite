@@ -168,6 +168,7 @@ button, select { font: inherit; }
 .move-list { min-height: 2.5rem; max-height: 16.5em; margin: .4rem 0; padding: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; list-style-position: inside; color: #d0cdca; font: .82rem/1.65 "SFMono-Regular", Consolas, monospace; }
 .move-list .empty { list-style: none; color: var(--muted); font-family: inherit; }
 .history-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; margin-top: auto; }
+#jump-last-move { grid-column: 1 / -1; }
 .copy-controls { margin-top: .4rem; }
 .copy-controls button { width: 100%; font-size: .85rem; }
 .copy-controls button + button { margin-top: .25rem; }

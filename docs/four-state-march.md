@@ -92,9 +92,15 @@ the lower band on a diagonal. A queen leaving that band can
 reach the lock line. [Play the original rook's legal replies](http://127.0.0.1:4173/victory-march-review.html?collection=rook)
 
 When a clock component releases the first queen, White opens a bottom or
-side passage. One native queen travels across the exterior to take a flank
-pawn of the bishop lock immediately above that component. Before the queen
-can leave, a register can demand a response elsewhere. In the clocked
+side passage. One native queen travels outside toward the bishop lock above
+HALT and captures intervening flank pawns as needed. In the clocked four-state
+game with a deviation on ply 2, White exits from the clock on file 506.
+She attacks the locks on files 330, 242, 110 and 22 in order and captures
+the king on ply 181. Across the 20 games starting in a clock on another
+file, every route ended in king capture.
+[Replay the departure on ply 69](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/fifty_move_rule_gate_start.txt@502,36/interior-2&case=four-state-machine-fifty-ply-1&ply=69)
+
+Before the queen can leave, a register can demand a response elsewhere. In the clocked
 ply-497 and ply-499 roof raids it captures a bishop on (4,393). A roof
 queen recaptures immediately, activating the roof before either clock-gate
 queen can begin the exterior journey.
@@ -215,6 +221,12 @@ It then plays both sides through the new outcome. Publish with
 `node tools/publish-four-state-interiors.js --refresh-clock-routes --publish`.
 The full evidence records the source collection, the last retained ply
 and the responder used for each continuation.
+
+For a change to the approach from an initial clock release, run the same
+three Black policies with `clock-releases --clocked`. This checks every
+release away from the HALT file, resuming just after the first physical
+native move. Publish with
+`node tools/publish-four-state-interiors.js --refresh-clock-releases --publish`.
 
 To replay all 361 complete physical trials, including those outside the
 review sample, run `node tools/scan-march-clock-arrivals.js full-four --check-marked-route --replay-full`.

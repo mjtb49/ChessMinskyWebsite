@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {fourStateBoard,fourStateInteriors,collectionFingerprint} from "./probe-four-state-interiors.js";
-import {clockRouteStart} from "./march-clock-arrival.js";
+import {awayClockReleaseStart,clockRouteStart} from "./march-clock-arrival.js";
 import {writeFourStateSeeds} from "./four-state-live-seeds.js";
 
 const root=new URL("../",import.meta.url),scratch=new URL(".tmp/four-state-interiors/",root);
@@ -165,7 +165,8 @@ export async function collectFourState({gameSets,scanSets}) {
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const files=process.argv.slice(2).filter(a=>!a.startsWith("--"));
   const gameSets={},scanSets={},fingerprint=await collectionFingerprint();
-  const refreshClock=process.argv.includes("--refresh-clock-routes");
+  const releaseRoutes=process.argv.includes("--refresh-clock-releases");
+  const refreshClock=releaseRoutes||process.argv.includes("--refresh-clock-routes");
   let prior,priorDigest;
   if(refreshClock){
     const published=JSON.parse(await readFile(new URL("dist/data/march-four-interiors.json",root)));
@@ -181,13 +182,15 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     if(prior){
       const fixture=await fourStateBoard(id.endsWith("-fifty"));
       for(const g of prior.gameSets[id]){
-        const start=clockRouteStart(fixture.store,scanSets[id].position,g);
+        const start=releaseRoutes?awayClockReleaseStart(fixture.store,g):clockRouteStart(fixture.store,scanSets[id].position,g);
         if(start===null){gameSets[id].push(g);continue;}
         const suffix=g.style==="king"?"":"-"+g.style,updated=await read(id+"-case-"+g.prefix+suffix+".json");
         if(updated.id!==g.id||updated.fingerprint!==fingerprint||JSON.stringify(updated.critical)!==JSON.stringify(g.critical))
           throw Error("A current physical clock route is required for "+g.id+".");
         if(JSON.stringify(updated.moves.slice(0,start-g.prefix))!==JSON.stringify(g.moves.slice(0,start-g.prefix)))
           throw Error("The earlier verified four-state prefix changed for "+g.id+".");
+        if(releaseRoutes&&(!winner(updated)||updated.moves.at(-1)?.captured!=="kingsB"))
+          throw Error("The clock release did not reach a physical king capture in "+g.id);
         gameSets[id].push(updated);
       }
     }else if(process.argv.includes("--cases")){

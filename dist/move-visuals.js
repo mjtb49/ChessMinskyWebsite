@@ -10,6 +10,76 @@ export function componentFrame(instance, edge, viewport) {
   } };
 }
 
+// Maximal rectangles of unobscured board. A square is visible exactly when
+// one of these rectangles contains it, even with overlapping floating panels.
+function uncoveredRectangles(board, panels) {
+  let spaces = [board];
+  for (const panel of panels) {
+    if (panel.left >= panel.right || panel.top >= panel.bottom) continue;
+    const next = [];
+    for (const area of spaces) {
+      if (panel.left >= area.right || panel.right <= area.left ||
+          panel.top >= area.bottom || panel.bottom <= area.top) {
+        next.push(area);
+        continue;
+      }
+      if (panel.left > area.left) next.push({ ...area, right: panel.left });
+      if (panel.right < area.right) next.push({ ...area, left: panel.right });
+      if (panel.top > area.top) next.push({ ...area, bottom: panel.top });
+      if (panel.bottom < area.bottom) next.push({ ...area, top: panel.bottom });
+    }
+    spaces = next.filter((area, index) => !next.some((other, j) => j !== index &&
+      area.left >= other.left && area.right <= other.right &&
+      area.top >= other.top && area.bottom <= other.bottom &&
+      (j < index || area.left > other.left || area.right < other.right ||
+        area.top > other.top || area.bottom < other.bottom)));
+  }
+  return spaces;
+}
+
+// For both complete squares to fit, their near/far edges on this axis must
+// fit at the same scale. A panel separating them can set a lower bound too.
+function constrainScale(range, lo, hi, nextLo, nextHi, delta) {
+  range.max = Math.min(range.max, hi - lo, nextHi - nextLo);
+  for (const [span, room] of [[1 + delta, nextHi - lo], [1 - delta, hi - nextLo]]) {
+    if (span > 0) range.max = Math.min(range.max, room / span);
+    else if (span < 0) range.min = Math.max(range.min, room / span);
+    else if (room < 0) return false;
+  }
+  return range.min <= range.max;
+}
+
+export function latestMoveCamera(move, viewport, board, panels, preferredScale, spriteScale) {
+  const spaces = uncoveredRectangles(board, panels);
+  const dx = move.to[0] - move.from[0], dy = move.from[1] - move.to[1];
+  let best = null;
+  function frame(origin, destination, dx, dy) {
+    const range = { min: spriteScale, max: 84 };
+    if (!constrainScale(range, origin.left, origin.right, destination.left, destination.right, dx) ||
+        !constrainScale(range, origin.top, origin.bottom, destination.top, destination.bottom, dy)) return;
+    const scale = Math.max(range.min, Math.min(range.max, preferredScale));
+    const left = Math.max(origin.left + dx * scale, destination.left);
+    const right = Math.min(origin.right + dx * scale, destination.right);
+    const top = Math.max(origin.top + dy * scale, destination.top);
+    const bottom = Math.min(origin.bottom + dy * scale, destination.bottom);
+    const room = (right - left) * (bottom - top);
+    const zoomDifference = Math.abs(preferredScale - scale);
+    if (!best || zoomDifference < best.zoomDifference || (zoomDifference === best.zoomDifference && room > best.room)) {
+      best = { zoomDifference, room, camera: {
+        x: move.to[0] + .5 + (viewport.width - (left + right)) / (2 * scale),
+        y: move.to[1] + .5 - (viewport.height - (top + bottom)) / (2 * scale),
+        scale,
+      } };
+    }
+  }
+  // Prefer an uninterrupted view of the move. If necessary, its two ends
+  // may occupy separate visible regions on opposite sides of a panel.
+  for (const space of spaces) frame(space, space, dx, dy);
+  if (!best) for (const start of spaces) for (const end of spaces) frame(start, end, dx, dy);
+  if (!best) for (const space of spaces) frame(space, space, 0, 0);
+  return best?.camera ?? null;
+}
+
 export function visibleMovePath(from, to, bounds) {
   let low = 0, high = 1;
   for (const [axis, min, max] of [[0,bounds.minX-1,bounds.maxX+1],[1,bounds.minY-1,bounds.maxY+1]]) {

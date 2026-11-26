@@ -49,6 +49,41 @@ bishop, matching accounts for that exact capture; unrelated missing bishops
 are not ignored. Waiting resources are checked on the post-capture position.
 Capturing the queen is not itself a terminal draw or win.
 
+### White's dummy moves in the machine viewer
+
+After White deviates, the viewer can suggest a physical move back to a marked
+square and then advance her original state queen along the recorded route.
+Every landing is checked against the actual Black pieces. A bishop closing a
+lock farther along the route can still leave several gates for White to pass.
+If the queen has already passed the bishop when it closes, she can finish
+the open part of that passage. A confirmed WHITE repeat count carries
+through the deviation. The viewer leaves a new numerical input to its player.
+When the next passage is closed or unsafe, White first looks for a safe king
+move. Black keeps answering under the deviation policy throughout.
+If a safe quiet queen move is available with 98 quiet halfmoves already
+played, White tries a safe push of the independent clock pawn to buy time
+to play that move. Once the queen is blocked, the usual king priority applies.
+
+For an off-route queen the viewer checks direct moves, two-move returns and
+the queen's own previously visited squares. If those paths are cut off, it
+searches for a new detour of up to six queen moves. Per candidate mark, this
+search expands at most 96 positions, using landings within 12 files and ranks
+of either endpoint and allowing a final bend to the mark. Black's next reply
+can change the board, so White checks the continuation again on her next turn.
+A longer unfamiliar detour can fall outside these bounds.
+
+If White reaches a new JZDEC instruction this way, Black's gate defenses use
+the register value at the queen's entry. A register entering with value one
+takes the nonzero branch through its final gate, even after its value falls
+to zero. [Played deviation tests](../test/white-deviator-route.js)
+
+Small BLACK I/O gives an example of a limit on Black's replies. With the
+White queen on `(114,-70)`, R1 on its input guard square X at `(122,-70)`
+controls the next mark, `(118,-74)`. White waits. If the forward bishop
+lock is already closed, the critical pawn is defended and R1 has no legal
+same-value wait, this kingless preset has exhausted its prescribed Black
+moves. The viewer leaves this position open for manual play.
+
 ## Deviation types and required handling
 
 | White action | Black's obligation |

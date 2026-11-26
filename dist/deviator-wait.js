@@ -20,15 +20,15 @@ async function neighbours(board,at,side) {
   return contacts;
 }
 
-async function assessWait(game,from,to,piece) {
-  if(await game.pieceAt(...to)||!await game.validatePattern(piece,from,to,null))return null;
+async function assessWait(game,from,to,piece,{route=false,captured=null,checkPattern=true}={}) {
+  if((await game.pieceAt(...to)??null)!==captured||(checkPattern&&!await game.validatePattern(piece,from,to,captured)))return null;
   const king="kings"+game.turn;
   // A new attack distinguishes two safe king steps. Keep looking after
   // finding one: a later contact may still be able to capture the king.
   let quality="quiet";
   const probe=new SparseGame(game.store);
-  probe.restore(game.snapshot());
-  probe.applySparseMove(from,to,piece,null);
+  probe.restore(game);
+  probe.applySparseMove(from,to,piece,captured);
   const contacts=await neighbours(probe,to,game.turn);
   for(const delta of knights){
     const point=offset(to,delta),occupant=await probe.pieceAt(...point);
@@ -37,7 +37,7 @@ async function assessWait(game,from,to,piece) {
   for(const target of contacts){
     if(!target.piece||target.piece.endsWith(game.turn))continue;
     if(await probe.validatePattern(target.piece,target.point,to,piece))return null;
-    if(await probe.validatePattern(piece,to,target.point,target.piece)
+    if(!route&&await probe.validatePattern(piece,to,target.point,target.piece)
       && !await game.validatePattern(piece,from,target.point,target.piece)){
       if(piece!==king)return null;
       quality="safe-king";
@@ -51,7 +51,7 @@ async function assessWait(game,from,to,piece) {
     const b=through.find(b=>b.dir[0]===-a.dir[0]&&b.dir[1]===-a.dir[1]);
     if(b?.piece&&!same(b.point,to)&&a.piece.at(-1)!==b.piece.at(-1)
       && await probe.validatePattern(a.piece,a.point,b.point,b.piece)){
-      if(piece!==king||b.piece===king)return null;
+      if(b.piece===king||(!route&&piece!==king))return null;
       quality="safe-king";
     }
   }
@@ -123,7 +123,13 @@ async function* otherCandidates(game) {
 
 // Only the first deviator receives a dummy move. This is a physical waiting
 // resource for playback; it never calls or advances the opponent's policy.
-export async function proposeDeviatorWait(game,isCurrent=()=>true) {
+export async function proposeDeviatorWait(game,isCurrent=()=>true,playback=null) {
+  if(game.turn==="W" && (playback?.active??playback)?.actors?.stateQueen && playback.deviation?.move.piece.endsWith("W")){
+    const {stateQueenDummy}=await import("./state-queen-dummy.js");
+    const step=await stateQueenDummy(game,playback,assessWait,isCurrent);
+    if(!isCurrent())return null;
+    if(step)return step;
+  }
   const seen=new Set();
   if(game.store?.manifest)for(const moves of [kingCandidates(game),otherCandidates(game)]){
     let safeKing=null;

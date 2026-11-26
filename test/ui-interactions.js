@@ -11,7 +11,7 @@ import {PlaybackControls,playbackInputPrompt,playbackTiming} from "../dist/playb
 import {playbackStatus} from "../dist/playback-status.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
-import {componentFrame,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
+import {componentFrame,latestMoveCamera,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
 import {ProgrammedPlay} from "../dist/programmed-play.js";
 import {canCopyPosition} from "../dist/position-export.js";
 import {zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
@@ -170,6 +170,27 @@ test("valid empty-square moves and captures still execute and animate without ca
     assert.equal(ui.animations.length,1);
     assert.equal(ui.animations[0].piece,"pawnsW");
   }
+});
+
+test("manual deviations follow the move with animation off and Undo frames the restored history", async () => {
+  const ui=board(), cameras=[];
+  const viewport={width:640,height:400};
+  Object.assign(ui,{componentPlayback:{paused:"Deviation",choices:[]}, lineFollow:{checked:true},
+    animateMoves:{checked:false},finishMoveAnimation:noop,playbackTiming,latestMoveCamera,followPanels:[],
+    viewportSize:()=>viewport,innerWidth:640,innerHeight:400,desiredCamera:{scale:1},
+    followedBlock:"old component",requestCamera:async camera=>cameras.push(camera),lineNotice:""});
+  loadFunctions(ui,["focusLastMove","focusPlayback","showMoveAnimation","undoMove"]);
+  await ui.handleCanvasClick(1,1);
+  assert.deepEqual(cameras,[{x:1,y:1,scale:20}]);
+  assert.equal(ui.followedBlock,null);
+  await ui.handleCanvasClick(0,2);await ui.handleCanvasClick(0,1);
+  assert.deepEqual(cameras.at(-1),{x:.5,y:2,scale:20});
+  await ui.undoMove();
+  assert.equal(ui.game.history.length,1);
+  assert.deepEqual(cameras.at(-1),{x:1,y:1,scale:20});
+  ui.lineFollow.checked=false;
+  await ui.handleCanvasClick(0,2);await ui.handleCanvasClick(0,1);
+  assert.equal(cameras.length,3);
 });
 
 test("main viewer refreshes visible destinations for an offscreen selected piece",async()=>{
@@ -363,7 +384,7 @@ test("Undo follows the restored component, waits for its camera, and respects Fo
       viewportSize:()=>viewport,undoButton:{},console,
       updateGameUi:()=>playback.sync(),
       requestCamera:async camera=>{cameras.push({...camera});await new Promise(resolve=>{release=resolve;});}});
-    loadFunctions(ui,["undoMove","focusComponentLine"]);
+    loadFunctions(ui,["undoMove","focusPlayback"]);
     const handler=app.indexOf("undoButton.onclick =");
     vm.runInContext(app.slice(handler,app.indexOf("\n",handler)),ui);
     const pending=ui.undoButton.onclick();
@@ -410,8 +431,7 @@ test("reversing a clock-pawn move retains its pawn camera tour and restored comp
     updatePlaybackUi:noop,scheduleRender:noop,refreshLandmarkAttackRays:async()=>{},
     showMoveAnimation:async(...args)=>animations.push(args)},["stepPreviousMove"]);
   await ui.stepPreviousMove();
-  const [reverse,follow,cameraEdge]=animations[0];
-  assert.equal(follow,true);
+  const [reverse,cameraEdge]=animations[0];
   assert.deepEqual(reverse.from,move.to);
   assert.deepEqual(reverse.to,move.from);
   assert.equal(reverse.edge.actor,"clockPawn");
@@ -696,7 +716,7 @@ test("the occupied component labels every named square, with no entrance or exit
     const context={save:noop,restore:noop,setLineDash:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,arc:noop,strokeText:noop,
       strokeRect:(...box)=>boxes.push(box),fillText:(...label)=>labels.push(label)};
     const ui=loadFunctions({game,componentPlayback:playback,context,camera:{scale:20},PIECE_RENDER_SCALE:9,
-      moveAnimation:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y],
+      moveAnimation:null,lastMoveHighlight:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y],
       visibleMovePath,viewBounds:()=>game.store.manifest.bounds},["drawComponentPlayback"]);
     for(let step=0;step<2;step++) {
       assert.equal((await playback.next()).ok,true);

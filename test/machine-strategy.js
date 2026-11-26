@@ -11,7 +11,7 @@ import {configurationKey} from "../dist/review-configurations.js";
 import {classifyQueenCaptures} from "../dist/capture-review.js";
 import {CapturePreview} from "../dist/capture-preview.js";
 import {captureOverlayKey,CAPTURE_OVERLAY_FORMAT,compactCaptureClasses} from "../dist/capture-overlay-cache.js";
-import {leakSquares,bishopThreatRules,mainLineDefenseRules} from "../dist/main-line-defense.js";
+import {applicableDefenseRules,leakSquares,bishopThreatRules,mainLineDefenseRules} from "../dist/main-line-defense.js";
 import {registerWaitCandidates} from "../dist/register-wait.js";
 import {blackInputReservedOffsets,blackInputBlockedOffsets} from "../dist/instruction-lines.js";
 const raw=await readFile(new URL("../dist/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
@@ -314,6 +314,43 @@ for(const value of [0,1])test(`JZDEC's dual-gate defense follows the recorded ${
   const choice=playback.choices[0];assert.equal(choice.edge.actor,"dual");
   const reply=await opponent.prescribedDefense(game,playback,machineSnapshot(game.store.manifest,game.history).positions[0],()=>true);
   assert.equal(reply?.ok,true,reply?.reason);assert.deepEqual(reply.from,choice.from);assert.deepEqual(reply.to,choice.to);
+});
+
+test("the Black defense keeps the physical JZDEC entry value through decrement, re-entry and Undo",async()=>{
+  const {game,playback}=await fixture("Simple JZDEC",true,true,1);
+  // Examine the same physical track with and without the recorded chapter.
+  // The public responder integration exercises an actual earlier deviation.
+  const paused={instructions:playback.instructions,paused:true,deviation:{index:0},chapters:[]};
+  const branches=p=>new Set(applicableDefenseRules(p,game).map(r=>r.instance.line.branch).filter(Boolean));
+  let decremented=0,revisited=false;
+  for(let n=0;n<250&&!revisited;n++){
+    const choice=playback.choices[0],line=playback.active.instance.line;
+    const result=await playback.next();assert.ok(result.ok,result.message);
+    if(line.branch==="nonzero"&&choice.edge.to?.ray==="R"){
+      decremented=game.history.length;
+      assert.equal(machineSnapshot(game.store.manifest,game.history).registers[0],0);
+      assert.deepEqual(branches(paused),new Set(["nonzero"]));
+      assert.deepEqual(branches(playback),branches(paused));
+      // With no observed entry and no recorded chapter only the live value is known.
+      assert.deepEqual(branches({...paused,deviation:{index:decremented-1}}),new Set(["zero"]));
+    }
+    if(decremented&&line.branch==="zero"&&choice.edge.to===line.firstSquare){
+      assert.deepEqual(branches(paused),new Set(["zero"]));
+      // Disturb the register while the queen is inside. A local return onto
+      // the first marked square must not be mistaken for a fresh visit.
+      const manifest=game.store.manifest,q=choice.to,inside=[q[0],q[1]+1],king=manifest.kings.black[0];
+      const r1=machineSnapshot(manifest,game.history).positions[1],one=manifest.markers.registerSquaresByRegister[0][1];
+      for(const [from,to] of [[r1,one],[q,inside],[king,[king[0],king[1]-1]],[inside,q]]){
+        const moved=await game.move(from,to);assert.ok(moved.ok,moved.message);
+      }
+      assert.equal(machineSnapshot(manifest,game.history).registers[0],1);
+      assert.deepEqual(branches(paused),new Set(["zero"]));
+      revisited=true;
+    }
+  }
+  assert.ok(decremented&&revisited,"The physical line revisits the same JZDEC with its new value.");
+  while(game.history.length>decremented)game.undo();
+  assert.deepEqual(branches(paused),new Set(["nonzero"]));
 });
 
 for(const side of ["L","R"])test(`guarding register queen accepts a sacrifice at the Pipe-${side} leak, with a real preview and no new review`,async()=>{

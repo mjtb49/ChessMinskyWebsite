@@ -39,6 +39,7 @@ import {
 } from "./position-clipboard.js";
 import {
   componentFrame,
+  latestMoveCamera,
   visibleMovePath,
   motionPoint,
   queenMoveTour,
@@ -61,6 +62,7 @@ import { loadReviewedStrategy } from "./reviewed-strategy-loader.js";
 import { ProgrammedPlay, conciseProgrammedReason, yieldViewerControl } from "./programmed-play.js";
 
 const canvas = document.querySelector("#board");
+const followPanels = document.querySelectorAll(".topbar,.machine-panel,.side-panel,.viewport-tools,.status-pill,.main-line-status,#strategy-alert");
 const boardHint = document.getElementById("board-hint");
 const context = canvas.getContext("2d", { alpha: false });
 const boardTile = document.createElement("canvas");
@@ -91,6 +93,7 @@ const fiftyMoveCount = document.querySelector("#fifty-move-count");
 const jumpClockPawnButton = document.querySelector("#jump-clock-pawn");
 const moveList = document.querySelector("#move-list");
 const moveCount = document.querySelector("#move-count");
+const jumpLastMoveButton = document.getElementById("jump-last-move");
 const undoButton = document.querySelector("#undo");
 const resetButton = document.querySelector("#reset-game");
 const copyControls = document.querySelector("#copy-controls");
@@ -114,7 +117,6 @@ const programPosition = document.querySelector("#program-position");
 const programList = document.querySelector("#program-list");
 const animateMoves = document.querySelector("#animate-moves");
 const validatePlayback = document.querySelector("#validate-playback");
-const validationNote = document.querySelector("#validation-note");
 const previousLineButton = document.querySelector("#line-previous");
 const nextLineButton = document.querySelector("#line-next");
 const lineFollow = document.querySelector("#line-follow");
@@ -182,6 +184,7 @@ let queuedCoordinate = null;
 let componentPlayback = null;
 let followedBlock = null;
 let moveAnimation = null;
+let lastMoveHighlight = null;
 let renderHold = false;
 
 let lineUiBusy = false;
@@ -1673,7 +1676,7 @@ function finishMoveAnimation() {
   scheduleRender();
 }
 
-async function showMoveAnimation(move, follow = false, cameraEdge = move.edge) {
+async function showMoveAnimation(move, cameraEdge = move.edge) {
   finishMoveAnimation();
   const enabled =
     animateMoves.checked &&
@@ -1701,30 +1704,23 @@ async function showMoveAnimation(move, follow = false, cameraEdge = move.edge) {
   scheduleRender();
   updatePlaybackUi();
   try {
-    if (follow) await focusComponentLine(false, cameraEdge);
+    await focusPlayback(false, cameraEdge);
     if (!animation || moveAnimation !== animation || animation.game !== game)
       return;
-    const white = currentMachineSnapshot().positions[0];
-    const home =
-      componentPlayback && !componentPlayback.paused
-        ? componentFrame(
-            cameraEdge?.instance ?? componentPlayback.instance,
-            cameraEdge ?? componentPlayback.lastEdge,
-            viewportSize(),
-          ).camera
-        : white
-          ? { x: white[0] + 0.5, y: white[1] + 0.5, scale: 20 }
-          : { ...camera };
-    const tour =
-      lineFollow.checked && !componentPlayback?.paused && !game?.outcome
-        ? queenMoveTour(move, viewBounds(camera, 0.02), home, viewportSize())
-        : null;
+    let tour = null;
+    if (lineFollow.checked && componentPlayback && !componentPlayback.paused && !game?.outcome) {
+      const viewport = viewportSize();
+      const home = componentFrame(cameraEdge?.instance ?? componentPlayback.instance,
+        cameraEdge ?? componentPlayback.lastEdge, viewport).camera;
+      tour = queenMoveTour(move, viewBounds(camera, 0.02), home, viewport);
+    }
     if (tour) {
       animation.touring = true;
+      const returnToComponent = () => animation.game === game && !animation.cameraTakenOver;
       await runQueenMoveTour(tour, {
         setCamera: requestCamera,
         isActive: () => moveAnimation === animation && animation.game === game,
-        isCurrent: () => animation.game === game,
+        isCurrent: returnToComponent,
         animate: async (path, phase) => {
           setStatus(
             phase === "pawn"
@@ -1747,7 +1743,7 @@ async function showMoveAnimation(move, follow = false, cameraEdge = move.edge) {
         },
       });
       if (moveAnimation === animation) finishMoveAnimation();
-      if (animation.game === game) setStatus("Back at White's state queen");
+      if (returnToComponent()) setStatus("Back at White's state queen");
       return;
     }
   } catch (error) {
@@ -1837,7 +1833,6 @@ function updatePlaybackUi() {
     Boolean(moveAnimation) ||
     playbackControls.busy;
   validatePlayback.disabled = busy || playbackControls.running;
-  validationNote.hidden = validatePlayback.checked;
   if (componentPlayback)
     componentPlayback.validateMoves = validatePlayback.checked;
   componentPlayback?.sync();
@@ -1987,6 +1982,7 @@ function updatePlaybackUi() {
   machineSelect.disabled = busy || !catalog.length;
   createPositionButton.disabled =
     busy || !catalog.length;
+  jumpLastMoveButton.disabled = !historyTail || positionLoading || renderHold || (lineUiBusy && !moveAnimation);
   const customPosition = customMachines.some(
     ({ id }) => id === store?.manifest.id,
   );
@@ -2023,8 +2019,7 @@ function updatePlaybackUi() {
   nextMoveMessage.title = nextMoveMessage.disabled ? "" : "Center the camera on the piece that will move next";
   mainLineStatus.dataset.kind = evaluation.kind;
   for(const side of ["B","W"])automaticControls[side].checked=Boolean(programmedPlay?.automatic[side]);
-  lineFollow.disabled =
-    Boolean(componentPlayback?.paused) || Boolean(game?.outcome);
+  lineFollow.disabled = !game || positionLoading;
   if (!prompt) delete mainLineStatus.dataset.presented;
   else if (!busy && mainLineStatus.dataset.presented !== prompt.field) {
     mainLineStatus.dataset.presented = prompt.field;
@@ -2034,15 +2029,37 @@ function updatePlaybackUi() {
     queueMicrotask(()=>refreshProgrammedAction());
 }
 
-async function focusComponentLine(force = false, edge = null) {
-  const instance = edge?.instance ?? componentPlayback?.instance;
-  if (
-    !instance ||
-    componentPlayback?.paused ||
-    game?.outcome ||
-    (!force && !lineFollow.checked)
-  )
-    return;
+async function focusLastMove(highlight = false) {
+  const move = game?.history.at(-1);
+  if (!move || positionLoading) return;
+  const viewport = viewportSize();
+  const board = { left: 0, top: 0, right: Math.min(innerWidth, viewport.width), bottom: Math.min(innerHeight, viewport.height) };
+  const panels = Array.from(followPanels, panel => panel.getBoundingClientRect());
+  const target = latestMoveCamera(move, viewport, board, panels, Math.max(20, desiredCamera.scale), PIECE_RENDER_SCALE);
+  followedBlock = null;
+  if (!target) return;
+  const framing = requestCamera(target);
+  if (!highlight) return framing;
+  const position = game, version = game.positionVersion, request = viewRequest;
+  await framing;
+  if (positionLoading || request !== viewRequest || game !== position ||
+      game.positionVersion !== version || game.history.at(-1) !== move) return;
+  clearTimeout(lastMoveHighlight?.timer);
+  const flash = { game, version, move };
+  lastMoveHighlight = flash;
+  flash.timer = setTimeout(() => {
+    if (lastMoveHighlight !== flash) return;
+    lastMoveHighlight = null;
+    scheduleRender();
+  }, 1500);
+  scheduleRender();
+}
+
+async function focusPlayback(force = false, edge = null) {
+  if (!force && !lineFollow.checked) return;
+  if (!componentPlayback || componentPlayback.paused || game?.outcome) return focusLastMove();
+  const instance = edge?.instance ?? componentPlayback.instance;
+  if (!instance) return;
   const frame = componentFrame(
     instance,
     edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge,
@@ -2054,8 +2071,11 @@ async function focusComponentLine(force = false, edge = null) {
 }
 
 function drawComponentPlayback(boardLabels) {
-  if (game?.outcome) return;
-  const instance = componentPlayback?.instance;
+  const flash = lastMoveHighlight;
+  const played = flash && flash.game === game && flash.version === game.positionVersion &&
+    flash.move === game.history.at(-1) ? flash.move : null;
+  if (game?.outcome && !played) return;
+  const instance = !game?.outcome && componentPlayback?.instance;
   context.save();
   if (instance && !componentPlayback.paused && instance.line.passThrough) {
     const route = instance.line.passThrough;
@@ -2077,26 +2097,32 @@ function drawComponentPlayback(boardLabels) {
       context.setLineDash([]);
     }
   }
-  if (!moveAnimation && programmedPlay?.current() && programmedPlay.action.ok) {
-    const move = programmedPlay.action;
-    const from = boardToScreen(move.from[0] + 0.5, move.from[1] + 0.5);
-    const to = boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5);
+  const move = played ?? (!moveAnimation && programmedPlay?.current() && programmedPlay.action.ok ? programmedPlay.action : null);
+  if (move) {
     context.strokeStyle = "#f3c95c";
     context.lineWidth = 3;
-    context.setLineDash([7, 5]);
-    context.beginPath();
-    context.moveTo(...from);
-    context.lineTo(...to);
-    context.stroke();
-    context.setLineDash([]);
-    context.beginPath();
-    context.arc(
-      ...to,
-      Math.max(5, Math.min(12, camera.scale * 0.38)),
-      0,
-      Math.PI * 2,
-    );
-    context.stroke();
+    const path = visibleMovePath(move.from, move.to, viewBounds(camera, 0.02));
+    if (path) {
+      context.setLineDash([7, 5]);
+      context.beginPath();
+      context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
+      context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
+      context.stroke();
+      context.setLineDash([]);
+      if (played) {
+        const [x, y] = boardToScreen(move.to[0], move.to[1] + 1);
+        const inset = Math.min(1.5, camera.scale / 4);
+        context.fillStyle = "rgba(243,201,92,.32)";
+        context.fillRect(x, y, camera.scale, camera.scale);
+        context.lineWidth = 2 * inset;
+        context.strokeRect(x + inset, y + inset, camera.scale - 2 * inset, camera.scale - 2 * inset);
+      } else {
+        context.beginPath();
+        context.arc(...boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5),
+          Math.max(5, Math.min(12, camera.scale * 0.38)), 0, Math.PI * 2);
+        context.stroke();
+      }
+    }
   }
   if (instance && !componentPlayback.paused && camera.scale >= PIECE_RENDER_SCALE) {
     context.textAlign = "left";
@@ -2498,13 +2524,7 @@ async function handleSquare(x, y, piece) {
       if (!current()) return;
       updateMachineUi();
       const move = game.history.at(-1);
-      await showMoveAnimation(
-        {
-          ...move,
-          edge: componentPlayback?.paused ? null : componentPlayback?.lastEdge,
-        },
-        Boolean(componentPlayback && !componentPlayback.paused),
-      );
+      await showMoveAnimation({ ...move, edge: componentPlayback?.paused ? null : componentPlayback?.lastEdge });
       if (current()) updatePlaybackUi();
     }
   } finally {
@@ -2788,6 +2808,14 @@ function jumpToClockPawn() {
   });
   setStatus(`50-move prevention pawn${target.captured ? " capture square" : ""} located`, true);
 }
+jumpLastMoveButton.onclick = () => {
+  if (jumpLastMoveButton.disabled) return;
+  if (moveAnimation) {
+    moveAnimation.cameraTakenOver = true;
+    finishMoveAnimation();
+  }
+  return focusLastMove(true).catch(console.error);
+};
 undoButton.onclick = () => {pauseAutomatic();return playbackControls.run(undoMove);};
 async function undoMove() {
   if (positionLoading || lineUiBusy || moveAnimation || !game) return;
@@ -2803,7 +2831,7 @@ async function undoMove() {
       console.error("Could not refresh landmark attacks", error),
     );
     followedBlock = null;
-    await focusComponentLine();
+    await focusPlayback();
   } catch (error) {
     lineNotice = error.message;
   } finally {
@@ -2848,7 +2876,7 @@ async function followMachineLine() {
     followedBlock = null;
     clearPieceSelection();
     updateMachineUi();
-    await focusComponentLine(true);
+    await focusPlayback(true);
     scheduleRender();
   } catch (error) {
     if (request === lineRequest && game === sourceGame)
@@ -2885,7 +2913,7 @@ async function stepNextMove() {
     clearPieceSelection();
     if(componentPlayback?.machine)await componentPlayback.prepare();
     updateGameUi("Move played");scheduleRender();
-    if(!playbackControls.stateJump)await showMoveAnimation(result.move??game.history.at(-1),true);
+    if(!playbackControls.stateJump)await showMoveAnimation(result.move??game.history.at(-1));
     refreshLandmarkAttackRays().catch(console.error);
     return result;
   } finally {
@@ -2952,7 +2980,7 @@ nextStateButton.onclick = async () => {
     clearPieceSelection();
     updateGameUi(game.history.length > historyLength ? "Playback move done" : null);
     followedBlock = null;
-    await focusComponentLine();
+    await focusPlayback();
     refreshLandmarkAttackRays().catch(console.error);
   } catch (error) {
     lineNotice = error.message;
@@ -2981,7 +3009,7 @@ previousStateButton.onclick = () => {
       renderHold = false;
     }
     followedBlock = null;
-    await focusComponentLine();
+    await focusPlayback();
     scheduleRender();
     refreshLandmarkAttackRays().catch(console.error);
   });
@@ -3008,7 +3036,6 @@ async function stepPreviousMove() {
     scheduleRender();
     await showMoveAnimation(
       { from: move.to, to: move.from, piece: move.piece, edge: undoneEdge },
-      true,
       edge,
     );
     refreshLandmarkAttackRays().catch(console.error);
@@ -3121,12 +3148,14 @@ animateMoves.onchange = () => {
   }
 };
 lineFollow.onchange = () => {
+  if (lineFollow.checked && moveAnimation && (!componentPlayback || componentPlayback.paused || game?.outcome))
+    finishMoveAnimation();
   if (!lineFollow.checked && moveAnimation?.touring) {
     finishMoveAnimation();
     updatePlaybackUi();
   }
   if (lineFollow.checked && !moveAnimation)
-    focusComponentLine(true).catch(console.error);
+    focusPlayback(true).catch(console.error);
 };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) finishMoveAnimation();

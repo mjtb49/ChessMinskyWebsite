@@ -333,14 +333,6 @@
             ><input id="validate-playback" type="checkbox" checked /> Check
             playback legality</label
           >
-          <p id="validation-note" class="playback-note" hidden>
-            Turning this off speeds up recorded playback. Manual moves and
-            programmed deviation responses still use legality checks.
-          </p>
-          <p class="playback-note">
-            ←/→ step moves · ↑/↓ step state entries · Space plays/pauses.
-            Programmed responses continue after a deviation; unsupported responses stop with an explanation.
-          </p>
         </section>
         <div class="history-heading">
           <span>Move history</span><b id="move-count">0</b>
@@ -349,6 +341,7 @@
           <li class="empty">Select a piece to begin.</li>
         </ol>
         <div class="history-actions">
+          <button id="jump-last-move" type="button" aria-controls="board" title="Show the last move on the board" disabled>Show last move</button>
           <button id="undo" type="button" disabled>Undo</button>
           <button id="reset-game" type="button" disabled>Reset</button>
         </div>

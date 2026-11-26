@@ -118,7 +118,7 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
 
 // All landed squares and the full continuation are checked on the sparse
 // board. A caller may restrict the permitted region and the actual queen.
-export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn) {
+export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,includeSource=true) {
   const store=game.store,t=store.templates[march.part[1]];
   if(!targets.length)return null;
   for(const goal of targets){
@@ -129,7 +129,7 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
     if(!roots.length)continue;
     const xs=roots.map(p=>p[0]),ys=roots.map(p=>p[1]);
     const bounds={minX:Math.min(...xs,gx)-9,maxX:Math.max(...xs,gx)+9,minY:Math.min(...ys,gy)-9,maxY:Math.max(...ys,gy)+9};
-    if(t.source.startsWith("transitions/")){
+    if(includeSource&&t.source.startsWith("transitions/")){
       bounds.minX=Math.min(bounds.minX,march.part[2]-1);bounds.maxX=Math.max(bounds.maxX,march.part[2]+t.width);
       bounds.minY=Math.min(bounds.minY,march.part[3]-1);bounds.maxY=Math.max(bounds.maxY,march.part[3]+t.height);
     }

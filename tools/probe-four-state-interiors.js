@@ -14,7 +14,7 @@ import {compileBlackInteriorPartition} from "../dist/black-interior-partition.js
 import {deviationRegions} from "../dist/black-deviation-regions.js";
 import {victoryMarchState} from "../dist/victory-march-state.js";
 import {componentName} from "../dist/component-names.js";
-import {clockRouteStart} from "./march-clock-arrival.js";
+import {awayClockReleaseStart,clockRouteStart} from "./march-clock-arrival.js";
 
 const root=new URL("../",import.meta.url);
 const read=async name=>JSON.parse(await readFile(new URL(name,root),"utf8"));
@@ -218,14 +218,14 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     if(mode==="discover"){
       const ran=await scan(spec,inv,{discover:true,...(positionRange?{start:positionRange[0],end:positionRange[1]}:{})});
       await write(positionRange?spec.id+"-scan-"+positionRange.join("-")+".json":scanFile,{...ran,fingerprint});
-    }else if(mode==="clock-routes"){
+    }else if(mode==="clock-routes"||mode==="clock-releases"){
       const published=await read("dist/data/march-four-interiors.json"),digest=published.runtime.fullEvidenceSha256;
       const bytes=await readFile(new URL("audit-results/victory-march/four-interiors-"+digest+".json",root));
       if(createHash("sha256").update(bytes).digest("hex")!==digest)throw Error("The full four-state archive has changed.");
       const old=JSON.parse(bytes),resumes=new Map(),originals=[];
       for(const g of old.gameSets[spec.id]){
         if(g.style!==style||positionRange&&(g.prefix<positionRange[0]||g.prefix>positionRange[1]))continue;
-        const ply=clockRouteStart(spec.store,old.scanSets[spec.id].position,g);
+        const ply=mode==="clock-releases"?awayClockReleaseStart(spec.store,g):clockRouteStart(spec.store,old.scanSets[spec.id].position,g);
         if(ply===null)continue;
         originals.push(g);resumes.set(g.prefix,{record:g,ply});
       }
@@ -233,7 +233,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
       const candidates=originals.map(g=>({prefix:g.prefix,areaId:g.critical.areas[0]}));
       const ran=await scan(spec,inv,{discover:false,candidates,style,fingerprint,everyPrefix:true,resumes});
       if(ran.games.length!==originals.length)throw Error("An original clock-route probe is missing.");
-      await write(spec.id+"-clock-routes-"+style+(positionRange?"-"+positionRange.join("-"):"")+".json",{...ran,fingerprint});
+      await write(spec.id+"-"+mode+"-"+style+(positionRange?"-"+positionRange.join("-"):"")+".json",{...ran,fingerprint});
     }else if(mode==="games"||mode==="scout"){
       const scanned=await scratchRead(scanFile),all=scanned.attempts.filter(a=>a.critical?.areas.length);
       const candidates=inv.rows.flatMap(row=>{
@@ -247,6 +247,6 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
       const suffix=(prefixArg?"-"+prefixArg.slice(9):positionRange?"-"+positionRange.join("-"):"")
         +(args.includes("--retry")?"-retry":"")+(style==="king"?"":"-"+style);
       await write(spec.id+"-"+mode+suffix+".json",{...ran,fingerprint});
-    }else throw Error("Expected discover, games, scout or clock-routes.");
+    }else throw Error("Expected discover, games, scout, clock-routes or clock-releases.");
   }
 }

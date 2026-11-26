@@ -45,9 +45,25 @@ Both versions of the four-state machine have a review row for each original inte
 
 The first-departure collector plays the actual release prefix, physically activates a native queen and asks the live responder for all subsequent White plies. The 895 retained fixtures include 210 available in the compact release report. Every fixture reached an exit. A separate test forks travelling queens on the board, debits a real Black register and plays a bounded continuation after its simulated capture. The reviewer distinguishes synthetic captures from legal Black interceptions. [First departures](march-component-escapes.md) · [Capture tests](victory-march.md#simulated-register-captures)
 
-The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
+The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the main viewer a tester moves a Black register queen up a long open file, restores Follow camera and plays White’s programmed capture. The checks locate the arrival square of the long move and both squares of the capture, including the capture on portrait and landscape phones. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
 
-An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, the labelled dummy move and the priority of a safe king shuttle. [Dummy-move tests](../test/deviator-wait.js)
+For **Show last move**, the browser samples the painted board to check that
+the yellow destination and dashed ray appear briefly. It also checks the
+visible part of the register queen's ray when her starting square is offscreen.
+
+An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, and safe king shuttles. White's dummy-move games follow the original state queen from her deviation to a marked square and onward against the actual Black responder. [Waiting-move tests](../test/deviator-wait.js) · [White state-queen tests](../test/white-deviator-route.js)
+
+The White-deviation survey stopped the queen short of her next mark after
+0, 6, 14, 24 and 34 main-line plies in Small INC, JZDEC, WHITE I/O, BLACK I/O,
+and both four-state presets. Of the 30 games, 28 completed the 16-ply probe.
+Two reached the same kingless BLACK I/O position where Black lacked a
+prescribed wait. Of 233 physical White dummy moves, 223 moved the state
+queen to an independently checked safe landing, eight moved a king and two
+moved a pawn. The regression suite also plays complete approaches to closed
+locks, confirmed WHITE repeat and continue branches, and returns after a
+new blocker cuts off the queen's earlier path. Run
+`node --test test/white-deviator-route.js test/deviator-wait.js` for these
+cases. [Black's waiting resources](white-deviations.md#whites-dummy-moves-in-the-machine-viewer)
 
 The live march tests also play the full exchange between two mutually
 defending registers and a guarded White pair. Separate tests put a register

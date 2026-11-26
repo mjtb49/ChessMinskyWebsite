@@ -1,4 +1,5 @@
 import {SparseGame} from "./game.js";
+import {forkAtDeviation} from "./playback-fork.js";
 import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
@@ -14,23 +15,9 @@ export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>tru
   const deviation=playback?.deviation;
   if(!deviation || !deviation.move.piece.endsWith("B"))
     return stop("An attached line with a Black deviation is needed for the recorded continuation.");
-  const before=game.history[deviation.index]?.before;
-  if(!before)return stop("The deviation's starting position is unavailable.");
-  const shadow=new SparseGame(game.store);
-  shadow.restore(before);shadow.history=game.history.slice(0,deviation.index);
-  const clone=source=>Object.assign(Object.create(Object.getPrototypeOf(source)),source,
-    {game:shadow,validateMoves:false,busy:false});
-  const route=clone(playback);
-  if(playback.machine) {
-    route.chapters=playback.chapters.map(chapter=>({...chapter,playback:clone(chapter.playback)}));
-    route.whiteInputs=new WeakMap();
-    for(const chapter of playback.chapters) {
-      const input=playback.whiteInputs.get(chapter.context.whiteInputKey);
-      if(input)route.whiteInputs.set(chapter.context.whiteInputKey,{...input,
-        entry:route.chapters[playback.chapters.findIndex(c=>c.playback===input.entry)]?.playback});
-    }
-  }
-  route.sync();
+  const route=forkAtDeviation(game,playback);
+  if(!route)return stop("The deviation's starting position is unavailable.");
+  const shadow=route.game;
   for(const actual of game.history.slice(deviation.index)) {
     if(!isCurrent())return stop("Position changed.");
     if(route.machine)await route.prepare();else route.sync();

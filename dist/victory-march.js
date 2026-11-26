@@ -1,6 +1,7 @@
 import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
 import {safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "./game.js";
+import {queenBends as bends} from "./queen-bends.js";
 import {marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "./white-guardian-exceptions.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
@@ -305,20 +306,6 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
     }
   }
   return await protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement) && isCurrent();
-}
-
-// Intersections of ranks, files and diagonals give every two-move queen
-// transfer between two fixed squares, independent of exterior board size.
-function bends(from,to) {
-  const directions=[[1,0],[0,1],[1,1],[1,-1]],result=new Map();
-  for(const a of directions)for(const b of directions) {
-    const determinant=a[0]*b[1]-a[1]*b[0];
-    if(!determinant)continue;
-    const n=((to[0]-from[0])*b[1]-(to[1]-from[1])*b[0])/determinant;
-    const at=[from[0]+n*a[0],from[1]+n*a[1]];
-    if(at.every(Number.isSafeInteger) && !same(at,from) && !same(at,to))result.set(at.join(),at);
-  }
-  return [...result.values()].sort((a,b)=>distance(from,a)+distance(a,to)-distance(from,b)-distance(b,to));
 }
 
 function transitionGoals(store,chamber) {

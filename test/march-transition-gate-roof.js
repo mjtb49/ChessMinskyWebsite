@@ -7,6 +7,7 @@ import {WhiteStrategy} from "../dist/white-strategy.js";
 import {expandFourStateMarch} from "../dist/march-four-interiors.js";
 import {fourStateBoard} from "../tools/probe-four-state-interiors.js";
 import {marchLockSideClosed} from "../dist/victory-march-lock.js";
+import {marchDestination} from "../dist/victory-march-destination.js";
 
 test("a queen in a closed transition triangle can breach a neighbouring gate, assemble from above and open the lock",async()=>{
   const library=expandFourStateMarch(JSON.parse(await readFile(new URL("../dist/data/march-four-interiors.json",import.meta.url),"utf8")));
@@ -61,16 +62,22 @@ test("taking both flank pawns closes the objective for a fresh three-queen assau
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../dist/data/march-four-interiors.json",import.meta.url),"utf8")));
   const game=lib.games.find(g=>g.id==="four-state-machine-fifty-ply-97");
   assert.equal(game?.outcome,"White captured the king");
-  const {store}=await fourStateBoard(true),board=new SparseGame(store),lock=[766,72];
-  assert.ok(await marchLockSideClosed(board,lock,false));
-  let cleared=false;
-  for(const move of [...lib.positions[game.position].mainline.slice(0,game.prefix),...game.moves]){
-    if(cleared&&move.stage==="assemble-lock")assert.ok(move.to[0]!==770||move.to[1]>76||move.to[1]<68);
-    const applied=await board.move(move.from,move.to);assert.ok(applied.ok,applied.message);
-    if(move.captured==="pawnsB"&&move.to[1]===76&&[769,771].includes(move.to[0])&&
-        !await marchLockSideClosed(board,lock,false))cleared=true;
+  const {store}=await fourStateBoard(true),board=new SparseGame(store);
+  const flanks=new Map(),cleared=new Set();
+  for(const lock of marchDestination(store).locks){
+    const [x,y]=lock;
+    assert.ok(await marchLockSideClosed(board,lock,false));
+    for(const dx of [3,5])flanks.set([x+dx,y+4].join(),lock);
   }
-  assert.ok(cleared);
+  for(const move of [...lib.positions[game.position].mainline.slice(0,game.prefix),...game.moves]){
+    if(move.stage==="assemble-lock")for(const [x,y] of cleared){
+      assert.ok(move.to[0]!==x+4||move.to[1]>y+4||move.to[1]<y-4,"White assembled below an already open lock");
+    }
+    const applied=await board.move(move.from,move.to);assert.ok(applied.ok,applied.message);
+    const lock=move.captured==="pawnsB"&&flanks.get(move.to.join());
+    if(lock&&!await marchLockSideClosed(board,lock,false))cleared.add(lock);
+  }
+  assert.ok(cleared.size,"The physical route must open at least one lock");
   assert.equal(board.outcome.winner,"W");
 });
 

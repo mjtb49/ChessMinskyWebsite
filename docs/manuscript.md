@@ -74,7 +74,8 @@ uses the [authored interior boundary](black-deviations.md#regions-and-square-lab
 to determine where the right bishop can move during the release.
 
 In the assembled march, a queen first released in a clock component leaves
-through its bottom or side to reach the lock from outside. The author's final
+through its bottom or side. From outside she heads toward the lock above
+the selected HALT state, opening locks that stand in her way. The author's final
 HALT approach uses the marked route in Figure 27. After a queen breaks the
 lock above HALT, she enters its clock from above, follows the five numbered
 squares and leaves through the bottom file.

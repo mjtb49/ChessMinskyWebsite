@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
+import {ComponentPlayback} from "../dist/component-lines.js";
 import {ProgrammedPlay} from "../dist/programmed-play.js";
 import {proposeDeviatorWait} from "../dist/deviator-wait.js";
 import {SparseGame} from "../dist/game.js";
 import {PositionStore} from "../dist/position-store.js";
+import {localQueenReturn} from "../dist/state-queen-local-return.js";
 
 function position(pieces,{markers={},halt=false}={}) {
   const manifest={bounds:{minX:0,maxX:31,minY:0,maxY:31},chunkSize:64,maxComponentWidth:32,maxComponentHeight:32,
@@ -12,6 +14,53 @@ function position(pieces,{markers={},halt=false}={}) {
     kings:{white:pieces.filter(p=>p[2]==="kingsW").map(p=>p.slice(0,2)),black:pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2))}};
   return new SparseGame(new PositionStore(manifest,[{source:"Test/wait",width:32,height:32,pieces}],"",{"0,0":[[0,0,0,0]]}));
 }
+
+test("a new pawn blockade leaves an unvisited three-sided route back to a local mark",async()=>{
+  const home=[4,4],mark=[4,8],away=[12,4];
+  const pieces=[[...home,"queensW"],[8,5,"pawnsB"],[20,20,"kingsB"],[24,24,"kingsW"]];
+  // The queen can travel along the perimeter of the inner 9-by-9 square.
+  // (8,5) is initially occupied by the pawn which cuts the bottom passage.
+  for(let x=3;x<=13;x++)for(let y=3;y<=13;y++){
+    const passage=x>=4&&x<=12&&y>=4&&y<=12&&(x===4||x===12||y===4||y===12);
+    if(!passage&&(x!==8||y!==5))pieces.push([x,y,"pawnsW"]);
+  }
+  const game=position(pieces,{markers:{whiteQueenStart:home}}),squares={home,mark};
+  const line={start:"start",bounds:{minX:3,maxX:13,minY:3,maxY:13},squares,
+    actors:{stateQueen:{piece:"queensW",external:true}},
+    nodes:{start:{edges:[{id:"advance",actor:"stateQueen",to:"mark",next:"complete"}]},complete:{edges:[]}}};
+  const playback=new ComponentPlayback(game,{origin:[0,0],line,square:name=>squares[name]},{stateQueen:home});
+  assert.ok((await game.move(home,away)).ok);
+  assert.ok((await game.move([8,5],[8,4])).ok);playback.sync();
+  assert.equal(await game.validatePattern("queensW",away,home,null),false);
+  let queen=away,blackKing=[20,20],moves=0;
+  while(queen.join()!==mark.join() && moves<6){
+    const step=await proposeDeviatorWait(game,()=>true,playback);
+    assert.equal(step.piece,"queensW",step.reason);assert.deepEqual(step.from,queen);
+    assert.ok((await game.move(step.from,step.to)).ok);
+    queen=step.to;moves++;
+    const nextKing=[20,blackKing[1]===20?19:20];
+    assert.ok((await game.move(blackKing,nextKing)).ok);blackKing=nextKing;playback.sync();
+  }
+  assert.deepEqual(queen,mark);assert.ok(moves>=3);
+  assert.equal(await game.pieceAt(8,4),"pawnsB");
+});
+
+test("a distant return mark has distinct candidate squares near the exact coordinate limit",async()=>{
+  const x=Number.MAX_SAFE_INTEGER-24,from=[-x,0],to=[x,0],target={to,captured:null};
+  const game={dynamic:new Map(),removed:new Set(),
+    slidingRayLimits:async()=>[{dx:1,dy:0,distance:Infinity,capture:false}]};
+  const checked=new Set();
+  const safe=async(_board,_from,landing)=>{
+    assert.ok(landing.every(Number.isSafeInteger));
+    if(landing[0]===x)return true;
+    assert.equal(checked.has(landing[0]),false,"Scanned a staging square twice");
+    checked.add(landing[0]);
+    return false;
+  };
+  const route=await localQueenReturn(game,from,[target],safe,()=>assert.fail("An unsafe staging square was used"),{},()=>true);
+  assert.equal(route,null);
+  for(let offset=-12;offset<=12;offset++)if(offset)assert.ok(checked.has(x+offset),"Missed staging offset "+offset);
+});
 
 for(const side of ["W","B"])test(`${side} first deviates, shuttles its king and can choose another move without losing the responder`,async()=>{
   const game=position([[5,5,"kingsW"],[25,25,"kingsB"],[1,1,"rooksW"],[30,30,"rooksB"]],{halt:true});

@@ -50,3 +50,12 @@ export function clockRouteStart(store,position,game){
   if(!event)return null;
   return Math.min(event.flank??Infinity,event.belowLock??Infinity,event.topPort??Infinity);
 }
+
+// Recheck the choice of lock from the first native activation. A release
+// directly below the destination lock already starts on the destination file.
+export function awayClockReleaseStart(store,game){
+  const first=game.activations?.[0];
+  if(!first?.source?.startsWith("transitions/fifty_move_rule_gate"))return null;
+  const clocks=haltClocks(store);
+  return clocks.length&&!clocks.some(({file})=>file===first.componentOrigin[0]+4)?first.ply:null;
+}

@@ -5,17 +5,17 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine took **119,727 gzip bytes
-(0.120 MB)** across 30 requests, including the board and its first playable
-yellow preview. Chrome 158.0.8127.88 loaded the viewer on November 25, 2026,
+A cold visit to the default Small INC machine took **121,443 gzip bytes
+(0.121 MB)** across 30 requests, including the board and its first playable
+yellow preview. Chrome 158.0.8127.88 loaded the viewer on November 26, 2026,
 in a 1280 × 800 window with the network cache disabled. The figures below
 are additional HTTP response-body bytes for each action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 470,549 | 119,727 |
+| Open Small INC and wait for the first preview | 30 | 476,191 | 121,443 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 23 | 2,619,360 | 288,658 |
+| Enable reviewed capture squares after that move | 23 | 2,621,277 | 289,305 |
 | Switch to the second preset after opening the overlay | 15 | 273,640 | 74,439 |
 
 With caching enabled, a repeat visit to the local server revalidated all

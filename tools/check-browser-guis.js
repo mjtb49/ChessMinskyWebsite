@@ -128,6 +128,168 @@ async function exerciseControls(page, forward, backward, state) {
   return ids.filter((id,index)=>ids.indexOf(id)!==index);
 }
 
+// Read the same square coordinates a player sees under the pointer. This
+// checks the actual view and floating panels without exposing the camera.
+async function cameraProbe(points) {
+  const board=document.getElementById("board"), output=document.getElementById("coordinates");
+  const square=async(x,y)=>{
+    board.dispatchEvent(new PointerEvent("pointermove",{clientX:x,clientY:y}));
+    await new Promise(requestAnimationFrame);
+    return output.value.split(/,\s+/).map(n=>Number(n.replaceAll(",","")));
+  };
+  const [left,top]=await square(0,0);
+  const [right,bottom]=await square(innerWidth-1,innerHeight-1);
+  const center=await square(innerWidth/2,innerHeight/2);
+  // Locate both boundaries of the square. Rounding the coordinates at
+  // screen corners can shift a test click under a neighbouring phone panel.
+  async function boundary(file,rank) {
+    let x0=0,x1=innerWidth,y0=0,y1=innerHeight;
+    while(x1-x0>1||y1-y0>1){
+      const x=Math.floor((x0+x1)/2),y=Math.floor((y0+y1)/2);
+      const [a,b]=await square(x,y);
+      if(a<file)x0=x;else x1=x;
+      if(b>rank)y0=y;else y1=y;
+    }
+    return [x1,y1];
+  }
+  const visible=[],cells=[];
+  for(const [x,y] of points){
+    if(x<left||x>right||y<bottom||y>top){visible.push(false);cells.push(null);continue;}
+    const [x0,y0]=await boundary(x,y),[x1,y1]=await boundary(x+1,y-1);
+    visible.push(document.elementFromPoint((x0+x1)/2,(y0+y1)/2)===board);
+    cells.push([x0,y0,x1,y1]);
+  }
+  return {center,visible,cells,scale:(innerWidth-1)/(right-left)};
+}
+
+// Inspect the painted ray and destination. Exclude
+// the ray itself from the destination sample so it cannot stand in for the
+// yellow square. At the long register move only the clipped ray is sampled:
+// White's subsequent capture preview also ends on that register's square.
+async function inspectLastMoveFlash(cells,dx,dy) {
+  const board=document.getElementById("board"),context=board.getContext("2d");
+  const rect=board.getBoundingClientRect(),scale=board.width/rect.width;
+  function ink([left,top,right,bottom],arrival) {
+    const x0=Math.round((left-rect.left)*scale),y0=Math.round((top-rect.top)*scale);
+    const width=Math.max(1,Math.round((right-left)*scale)),height=Math.max(1,Math.round((bottom-top)*scale));
+    const {data}=context.getImageData(x0,y0,width,height);
+    let count=0;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      if(arrival&&Math.abs((x+.5-width/2)*dy-(y+.5-height/2)*dx)<3*scale*Math.hypot(dx,dy))continue;
+      const i=4*(y*width+x);
+      if(Math.abs(data[i]-243)<9&&Math.abs(data[i+1]-201)<9&&Math.abs(data[i+2]-92)<9)count++;
+    }
+    return count;
+  }
+  const read=()=>cells.map((cell,i)=>ink(cell,i===1));
+  document.getElementById("jump-last-move").click();
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const highlighted=read(),deadline=performance.now()+5000;
+  let cleared=highlighted;
+  while(performance.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,50));
+    cleared=read();
+    cleared.forEach((count,i)=>{highlighted[i]=Math.max(highlighted[i],count);});
+    if(highlighted.every((n,i)=>n-cleared[i]>=4))break;
+  }
+  return {highlighted,cleared};
+}
+
+async function exerciseOffLineMoves({call,evaluate}) {
+  const click=id=>evaluate(`document.getElementById(${JSON.stringify(id)}).click()`);
+  const probe=(...points)=>evaluate(`(${cameraProbe})(${JSON.stringify(points)})`);
+  async function wait(expression) {
+    const end=Date.now()+20000;
+    while(!await evaluate(expression)){
+      assert.ok(Date.now()<end,"Main viewer timed out waiting for "+expression);
+      await delay(40);
+    }
+  }
+  const next=ply=>wait(`document.getElementById("move-count").textContent==="${ply}" && !document.getElementById("line-next").disabled`);
+  async function checkFlash(squares,dx,dy){
+    const {cells,visible}=await probe(...squares);
+    assert.ok(visible.every(Boolean),"Move highlight samples must be visible");
+    const {highlighted,cleared}=await evaluate(`(${inspectLastMoveFlash})(${JSON.stringify(cells)},${dx},${dy})`);
+    assert.ok(highlighted.every((n,i)=>n>=cleared[i]+4),
+      "Expected temporary yellow "+(squares.length===2?"ray and destination":"ray from the offscreen origin")+
+      "; painted pixels "+highlighted+" during the highlight, "+cleared+" afterwards");
+  }
+  await evaluate(`(()=>{const field=document.getElementById("machine-select");field.value="four-state-machine";field.dispatchEvent(new Event("change"));})()`);
+  await wait('document.getElementById("next-move-message").textContent.includes("(506, 87)") && !document.getElementById("line-next").disabled');
+  assert.ok(await evaluate('document.getElementById("jump-last-move").disabled'));
+  await click("animate-moves");
+  await click("line-next");await next(1);
+  await click("jump-last-move");
+  assert.deepEqual((await probe([506,23])).visible,[true],"Jump to the first recorded move");
+  await evaluate('document.querySelector(\'[data-landmark="3"]\').click()');
+  const from=[-296,-2327];
+  assert.deepEqual((await probe()).center,from);
+  const center=await evaluate("({x:innerWidth/2,y:innerHeight/2})");
+  async function clickBoard(point=center){
+    await call("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
+    await call("Input.dispatchMouseEvent",{type:"mouseReleased",...point,button:"left",clickCount:1});
+  }
+  await clickBoard();
+  // Pan up the register queen's open file, well beyond the sprite-scale view.
+  await evaluate(`(async()=>{for(let i=0;i<20;i++){
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"w",code:"KeyW",bubbles:true}));
+    await new Promise(requestAnimationFrame);
+  }})()`);
+  const to=(await probe()).center;
+  assert.equal(to[0],from[0]);assert.ok(to[1]-from[1]>90);
+  await clickBoard();await next(2);
+  assert.equal(await evaluate('document.getElementById("line-follow").disabled'),false);
+  // Re-enable follow from a different part of the machine.
+  await click("line-follow");await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
+  assert.deepEqual((await probe(to)).visible,[false]);
+  await click("jump-last-move");
+  assert.deepEqual((await probe(from,to)).visible,[false,true]);
+  await checkFlash([[to[0],to[1]-2]],0,-1);
+  assert.equal(await evaluate('document.getElementById("line-follow").checked'),false);
+  await next(2);
+  await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
+  await click("line-follow");
+  const long=await probe(from,to);
+  assert.deepEqual(long.visible,[false,true]);assert.ok(long.scale>=8.9);
+  const reply=await evaluate('document.getElementById("next-move-message").textContent');
+  const squares=[...reply.matchAll(/\((-?\d+), (-?\d+)\)/g)].map(m=>[Number(m[1]),Number(m[2])]);
+  assert.equal(squares.length,2,reply);
+  await click("line-next");await next(3);
+  const short=await probe(...squares);
+  assert.deepEqual(short.visible,[true,true],reply);assert.ok(short.scale>=8.9);
+  for(const [width,height] of [[390,844],[667,375]]){
+    await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:true});
+    await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
+    await click("line-follow");await click("line-follow");
+    const resized=await probe(...squares);
+    assert.deepEqual(resized.visible,[true,true],reply+" at "+width+" × "+height);
+    assert.ok(resized.scale>=8.8);
+  }
+  await call("Emulation.clearDeviceMetricsOverride");
+  await click("line-previous");await next(2);
+  await click("jump-last-move");
+  assert.deepEqual((await probe(from,to)).visible,[false,true],"Undo restores the last move button’s target");
+
+  await click("reset-game");await next(0);
+  await click("line-next");await next(1);
+  await click("line-next");await next(2);
+  await click("jump-last-move");
+  await checkFlash([[500,21],[502,19]],1,1);
+  await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
+  const queen=await probe();
+  assert.deepEqual(queen.center,[506,23]);
+  await clickBoard();await probe();
+  // Stop after one file instead of reaching the mark, then let Black close the forward lock.
+  await clickBoard({x:center.x-queen.scale,y:center.y});await next(3);
+  await click("line-next");await next(4);
+  const dummy=await evaluate('document.getElementById("next-move-message").textContent');
+  assert.match(dummy,/White dummy move \(505, 23\) → \(492, 23\)/);
+  await click("white-plays-automatically");await next(5);
+  assert.equal(await evaluate('document.getElementById("turn-label").textContent'),"Black to move");
+  await click("undo");await next(4);
+  assert.equal(await evaluate('document.getElementById("next-move-message").textContent'),dummy);
+}
+
 async function exerciseMarchCollection(kind){
   const el=id=>document.getElementById(id);
   const select=(id,value)=>{const field=el(id);field.value=value;field.dispatchEvent(new Event("change"));};
@@ -359,6 +521,7 @@ async function smoke({open,evaluate,call}) {
     const args=[page,forward,back,state].map(value=>JSON.stringify(value)).join(",");
     const result=await evaluate(`(${exerciseControls})(${args})`);
     assert.deepEqual(result,[],page+" has duplicate element IDs");
+    if(page==="index.html")await exerciseOffLineMoves({call,evaluate});
     if(page==="white-deviation-review.html"){
       await evaluate(`(async()=>{
         const el=id=>document.getElementById(id),summary=el("review-example-progress");

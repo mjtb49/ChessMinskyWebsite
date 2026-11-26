@@ -196,11 +196,28 @@ has no supported waiting move.
 Switching browser tabs keeps playback running with the same sides selected.
 Hidden tabs skip move animations. The browser may slow background timers.
 
+**Follow camera** also tracks moves after a deviation, whether you play them
+on the board or use the programmed reply. When the departure and arrival
+squares fit together at a zoom that shows piece sprites, the camera keeps
+both in view. On longer moves it shows the arrival square. Turning off
+**Animate moves** still lets the camera follow each move.
+Use **Show last move** above **Undo** in the right panel to frame the latest
+move in the history at any time, including with Follow camera turned off.
+The board highlights the destination square and the visible part of the
+move's path in yellow for 1.5 seconds, then resumes the next-move preview.
+After Undo, the button shows the move that is now last in the history.
+
 **Move →** plays the upcoming recorded move or supported deviation response.
 That same move is highlighted in yellow. After a deviation, the viewer offers
-the first deviator a **dummy move**. It first tries a quiet king shuttle, then
-other quiet steps by any friendly king. If the only safe king step creates
-a new attack, that step still takes priority over moving another piece. A
+the first deviator a **dummy move**. If White deviated, the viewer first tries
+to return the original state queen to a marked square and advance her along
+the recorded route. It checks each move on the current board. If Black has
+closed a lock that the queen needs to cross, White looks for a waiting move.
+Black continues to use the deviation policy after White rejoins the route.
+
+For Black's dummy moves and for White's waiting moves, the viewer first tries
+a quiet king shuttle, then other quiet steps by any friendly king. If the only
+safe king step creates a new attack, it still takes priority over other waits. A
 king must land on an empty, unattacked square and keep other friendly kings
 covered against newly opened lines. When no king can do that, the viewer
 looks for another quiet move, including a register-queen move.
