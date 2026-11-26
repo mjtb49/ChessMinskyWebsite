@@ -2,6 +2,20 @@
 // cannot activate her destination, even if she later leaves it again.
 const ownerByMove = new WeakMap();
 const progressByGame = new WeakMap();
+const sameSquare = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+
+// Walk back the physical piece, including manually replayed moves without
+// annotations. A deployed actor or a replacement has no earlier identity.
+export function originalMarchSquare(game, at, piece, end = game.history.length) {
+  for (let i = end - 1; i >= 0; i--) {
+    const move = game.history[i];
+    if (sameSquare(move.to, at)) {
+      if (move.piece !== piece || !move.from || move.deploy) return null;
+      at = move.from;
+    } else if (sameSquare(move.from, at)) return null;
+  }
+  return at;
+}
 
 async function originalOwner(store, move) {
   const cached = ownerByMove.get(move);

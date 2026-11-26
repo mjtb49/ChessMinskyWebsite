@@ -112,8 +112,15 @@ export async function playRookLine(f,start,line){
       ...(proposal?.marchStage?{stage:proposal.marchStage}:{}),...(proposal?.marchGate?{marchGate:proposal.marchGate}:{})});
   };
   for(let i=0;i<180&&!game.outcome;i++){
-    const step=line[i],black=step?[rook,f.at(step)]:await f.kingWait(game);
-    assert.ok((await game.move(...black)).ok);if(step)rook=black[1];
+    // A planned later rook move becomes a real king shuttle only after
+    // White has captured that particular rook. An illegal move by a live
+    // actor is still a failed patrol, with its physical ply reported.
+    const step=rook&&line[i],black=step?[rook,f.at(step)]:await f.kingWait(game);
+    const actor=step?"rooksB":"kingsB";
+    assert.equal(await game.pieceAt(...black[0]),actor,`Missing ${actor} at ply ${game.history.length+1}`);
+    const result=await game.move(...black);
+    assert.ok(result.ok,`Ply ${game.history.length+1}, ${actor} ${black[0]} to ${black[1]}: ${result.message}`);
+    if(step)rook=black[1];
     save(step?"Crossing rook":"HALT king");
     const w=await f.policy.propose(game);
     if(!w.ok)return {outcome:"No prescribed move",detail:w.reason,start,moves};

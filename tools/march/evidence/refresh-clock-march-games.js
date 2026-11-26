@@ -10,7 +10,7 @@ import {clockRouteStart} from "../fixtures/march-clock-arrival.js";
 import {checkClockMarks} from "./check-halt-clock-path.js";
 
 const root=new URL("../../../",import.meta.url),file=new URL("src/data/victory-march-games.json",root);
-const output=process.argv.includes("--publish")?file:new URL(".tmp/clock-publication/victory-march-games.json",root);
+const output=new URL(".tmp/clock-publication/victory-march-games.json",root);
 const body=value=>JSON.stringify(value)+"\n",sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const oldBytes=await readFile(file),old=expandMarchGames(JSON.parse(oldBytes)),source=sha(body(old));
 const updated=structuredClone(old),selected=[];
@@ -52,3 +52,6 @@ await mkdir(archive,{recursive:true});await mkdir(new URL(".",output),{recursive
 for(const bytes of [oldBytes,body(old),body(updated)])await writeFile(new URL(sha(bytes)+".json",archive),bytes);
 assert.equal(sha(await readFile(file)),sha(oldBytes),"The physical publication changed during collection.");
 const bytes=body(packed);await writeFile(output,bytes);console.log(output.pathname,sha(bytes),Buffer.byteLength(bytes));
+// Clock-only runs reuse historical prefixes. The complete standard probe
+// owns the current publication, and dependent audits own this reference.
+if(process.argv.includes("--publish"))await writeFile(new URL(sha(bytes)+".json",archive),bytes);

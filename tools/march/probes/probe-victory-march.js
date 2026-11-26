@@ -1,5 +1,7 @@
 import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
@@ -330,28 +332,12 @@ for(const {game,position} of results){
   if(!positions[game.position]||positions[game.position].mainline.length<position.mainline.length)positions[game.position]=position;
 }
 const data={version:2,runtime,maxPlies,positions,games:results.map(r=>r.game)};
-const file = args.includes("--publish") ? "src/data/victory-march-games.json" : `.tmp/victory-march-${only??(large?"large":"games")}${quietGates?"-quiet":""}.json`;
+const file = `.tmp/victory-march-${only??(large?"large":"games")}${quietGates?"-quiet":""}.json`;
 await mkdir(new URL(".tmp/",root),{recursive:true});
-const path = new URL(file,root);
-let publication=data;
+await writeFile(new URL(file,root),JSON.stringify(data)+"\n");
+console.log(file);
 if(args.includes("--publish")) {
   if(results.some(entry=>entry.runtime.sha256!==runtime.sha256))throw new Error("The strategy changed during collection. Rerun with --resume to publish matching cases.");
-  const {packMarchGames,marchGameSourceText}=await import("../../../src/review/march/march-game-library.js");
-  const dir=new URL("audit-results/victory-march/",root);
-  await mkdir(dir,{recursive:true});
-  const archive=async bytes=>{
-    const digest=createHash("sha256").update(bytes).digest("hex");
-    await writeFile(new URL(digest+".json",dir),bytes);
-  };
-  const previous = await readFile(path).catch(error=>{if(error.code!=="ENOENT")throw error;});
-  if(previous) {
-    await archive(previous);
-    const full=marchGameSourceText(JSON.parse(previous));
-    if(full)await archive(full);
-  }
-  await archive(JSON.stringify(data)+"\n");
-  publication=packMarchGames(data,{shareReasonPatterns:true});
+  execFileSync(process.execPath,[fileURLToPath(new URL("../evidence/publish-standard-games.js",import.meta.url))],{stdio:"inherit"});
 }
-await writeFile(path,JSON.stringify(publication)+"\n");
-console.log(file);
 }

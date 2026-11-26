@@ -1,0 +1,335 @@
+# Victory march counterplay
+
+This command studies how the live White responder continues after successive
+physical Black moves in an assembled position. It forks the 170-ply JZDEC
+transcript and games in the victory march review. The default roots include a
+pawn interception, two local bishops, register interpositions, clock gates,
+crossings, both input blocks and a kingless lock.
+
+```sh
+node tools/march/probes/probe-march-counterplay.js
+node tools/march/probes/probe-march-counterplay.js --game=reported-jzdec --ply=165 --depth=2 --width=1 --tail=3
+node tools/march/probes/probe-march-counterplay.js --game=number-9-register --ply=213 --depth=1 --width=all --first-offset=0 --first-count=8 --tail=12
+node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stages --depth=2 --width=1 --tail=4
+```
+
+## Model
+
+- A root is a Black turn after activation. The tool replays the physical
+  source moves, including captures, and verifies the published games' piece
+  identities and halfmove clocks. The default `--library=current`
+  reconstructs the same current games as the viewer and verifies their
+  publication digests. Use `--library=reference` to replay the immutable
+  records used in older physical probes. The supplied author transcript is
+  independent of this selection. `--game=all` selects the author fixture
+  and every published game with a recorded march. `--ply=all` selects every
+  available Black turn from activation to the end of the respective record.
+  `--ply=stages` picks the first occurrence of each White stage and captured
+  piece type, including quiet moves. When the source has no recorded stage,
+  it groups by the recorded role or, for the author transcript, moving piece.
+  Comma-separated IDs or ply numbers select smaller sets.
+- `--scope=contact` includes the latest activation component and placements
+  containing the last White move's departure or arrival square.
+  `--scope=all` includes all component placements in the assembled overview.
+  The checker enumerates the legal moves of surviving original Black actors
+  assigned to a named interior, including a move into the first square beyond
+  the component boundary. The local board includes adjacent pieces. Identity
+  and pocket ownership follow each actor through moves and captures.
+- For each surviving original register queen, include the first reachable
+  capture on every ray, every reachable square within Chebyshev
+  `--radius=2` of White's last departure or arrival, and every reachable
+  interposition strictly between the endpoints of the next programmed queen
+  move following a physical Black wait. Perpendicular, diagonal and
+  collinear intersections are included. A different White reply after the
+  actual register move is computed from the new board. Exterior preparatory
+  moves outside these sets are beyond this finite model.
+- The reference Black reply remains a control while the actual prefix matches
+  the source. There is also one programmed physical Black wait when available.
+  The default `--width=1` selects a move from each available group of local
+  moves, register captures, register arrivals, register interpositions and
+  controls. Within each group it prefers king captures, queen captures, other
+  captures and then the nearest arrival to the previous White move. A move
+  shared between groups is played once. `--width=all` admits every generated
+  move. Page the deterministic first-action list with `--first-offset` and
+  `--first-count`. Their defaults cover the whole selected list.
+- `--depth=2` challenges two consecutive Black turns on each surviving
+  branch. Each actual Black move receives a fresh programmed White response.
+  At the depth bound, `--tail=2` continues each leaf through two further White
+  turns against physical Black waits. Longer tails can follow altered
+  vacancies, breaches, escorts and interrupted recaptures to a physical win.
+  Captures and newly opened walls do not end a branch.
+
+After actual moves the checker tests fixed capture restrictions, original Black
+immobility and march confinement, including immediate interception duties. It
+checks a non-state queen's actual route for forbidden vertical pipe travel. A
+physical White king capture or the original lock-pawn milestone closes its
+branch. A missing reply, safety violation, illegal reply, Black win, draw or
+unavailable physical continuation gives the process a failing exit status.
+Reaching the continuation bound records only the examined prefix.
+
+The checker records repeated physical positions with the same active band,
+including the previous ply and visit count. Play continues through a revisit.
+A third or later visit still present at the continuation bound is reported
+as unresolved. The move clock remains visible. For stage-labelled history
+it also checks that, before the band's first recorded opening or departure,
+at most 40 White turns were spent preparing its vacancy. The pawn can open
+the wall on the following ply. Unannotated portions of the author transcript
+do not establish that extra stage-based check. The live strategy's own
+vacancy-budget refusal is reported separately.
+
+## Inspecting results
+
+### Black replies at each saved release
+
+The release sweep restores the reviewer's 895 physical activation prefixes
+across 31 component templates. It sets up the specified pieces and clocks,
+replays each move, and checks the identity, placement and ply of the actual
+native queen activation. Fifteen JZ setups omit the original Black pawns
+on local (26,51) and (76,51). Each prefix uses its recorded side and clock,
+including abstract waits before activation. The first fork gives Black a fresh
+choice on that assembled board. The release prefix ends there, so the
+available controls include the physical Black wait.
+
+```sh
+npm run probe:march:release-counterplay -- --cases=all --tail=1
+npm run probe:march:release-counterplay -- --cases=representative --width=all --tail=1
+npm run probe:march:release-counterplay -- --cases=all --width=all --tail=0
+npm run probe:march:release-counterplay -- --source=state_caps/jzdec_state_bottom.txt --cases=all --depth=2 --width=all --tail=3
+```
+
+The first command samples one move per available family at each activation.
+The second plays every generated first Black move at the first seed from each
+template. Both check White's response and a subsequent wait/reply pair.
+The third command plays every generated first Black move and White's live
+reply at all 895 seeds. Add `--source=<template path>` to run one template
+at a time for the same coverage.
+The last example varies two consecutive Black turns within a single release
+template. The full index and per-seed trees are saved under
+`audit-results/victory-march/counterplay/releases/`. The
+[release matrix](march-component-escapes.md#coverage-by-component-and-release-interior)
+lists all 895 seeds by template and original release scope. Those scopes name
+the owner of the first captured pawn. A counterplaying actor can belong to
+another pocket.
+
+### Conditional release results
+
+On Node 22.14.0 the full-width sweep played all **37,878** generated first
+Black choices at **895** activations across **31** templates. Each received
+a legal programmed White response and passed the actual-ply checks. That
+sweep ended after White's first reply in every branch. Its choice counts by
+template and release scope are the denominators in the table below. It
+included 23,616 quiet bishop moves, 3,203 bishop captures, 4,128 quiet pawn
+moves, 666 pawn captures, 5,370 register choices and 895 physical wait controls.
+
+The all-seed sample continued 2,671 of these first moves. After each
+one White answered, Black made a legal wait, and White
+answered again. This checked 5,342 physical plies per side. At one seed per
+template the full-width run played all 755 eligible first moves and checked
+1,510 plies per side under the same continuation rule. The two sets overlap.
+Every branch in these runs reached the two-reply bound.
+
+The table gives physically played first choices versus eligible first choices
+on all seeds, the number tried at the representative seed, and the breakdown
+of the all-seed sample by release scope. “Before” means before the first
+Black pawn capture by the state queen. For example, the JZDEC bottom cap
+contributed 78 different seeds across that initial phase and six interiors.
+
+| Component | Seeds | Sampled / eligible | Full-width representative | Sampled / eligible by release scope |
+| --- | ---: | ---: | ---: | --- |
+| `state_caps/inc_state_top.txt` | 51 | 153/2196 | 47 | Before 39/525, I1 18/272, I2 30/442, I3 30/439, I4 18/259, I5 18/259 |
+| `state_caps/jzdec_state_top.txt` | 71 | 213/4066 | 57 | Before 51/921, I1 18/356, I2 30/584, I3 18/356, I4 30/579, I5 18/343, I6 18/351, I7 30/576 |
+| `state_caps/black_input_state_top.txt` | 42 | 126/1318 | 31 | Before 30/280, I1 18/200, I2 30/324, I3 30/319, I4 18/195 |
+| `misc/inc_state_middle.txt` | 28 | 84/916 | 31 | Before 12/116, I1 18/200, I2 18/200, I3 18/200, I4 18/200 |
+| `misc/jzdec_state_middle.txt` | 42 | 126/2046 | 47 | Before 18/270, I1 18/296, I2 18/296, I3 18/296, I4 18/296, I5 18/296, I6 18/296 |
+| `misc/black_input_state_middle.txt` | 14 | 42/234 | 15 | Before 6/26, I1 18/104, I2 18/104 |
+| `state_caps/inc_state_bottom.txt` | 16 | 48/306 | 23 | Before 12/62, I1 18/122, I2 18/122 |
+| `state_caps/jzdec_state_bottom.txt` | 78 | 234/4500 | 63 | Before 54/960, I1 18/362, I2 18/362, I3 54/1077, I4 42/804, I5 30/582, I6 18/353 |
+| `state_caps/black_input_state_bottom.txt` | 40 | 120/1114 | 33 | Before 30/229, I1 42/428, I2 30/284, I3 18/173 |
+| `transitions/transition_entrance_r.txt` | 6 | 15/49 | 10 | I1 15/49 |
+| `transitions/transition_entrance_l.txt` | 6 | 15/49 | 10 | I1 15/49 |
+| `transitions/transition_entrance_r_with_white_input.txt` | 18 | 54/313 | 18 | Before 12/83, I1 18/100, I2 24/130 |
+| `transitions/transition_entrance_l_with_white_input.txt` | 18 | 54/313 | 18 | Before 12/83, I1 18/100, I2 24/130 |
+| `transitions/transition_exit.txt` | 15 | 45/219 | 17 | I1 24/113, I2 21/106 |
+| `transitions/transition_exit_r.txt` | 6 | 18/57 | 11 | I1 18/57 |
+| `transitions/transition_exit_l.txt` | 6 | 18/57 | 11 | I1 18/57 |
+| `transitions/transition_exit_with_white_input.txt` | 15 | 45/219 | 17 | I1 24/113, I2 21/106 |
+| `transitions/transition_exit_r_with_white_input.txt` | 15 | 45/221 | 17 | I1 24/113, I2 21/108 |
+| `transitions/transition_exit_l_with_white_input.txt` | 6 | 18/57 | 11 | I1 18/57 |
+| `transitions/transition_exit_start_with_white_input.txt` | 6 | 18/57 | 11 | I1 18/57 |
+| `transitions/diagonal_turn_l.txt` | 6 | 18/59 | 13 | I1 18/59 |
+| `transitions/diagonal_turn_r.txt` | 6 | 18/59 | 13 | I1 18/59 |
+| `transitions/diagonal_merger_l.txt` | 6 | 18/59 | 13 | I1 18/59 |
+| `transitions/diagonal_merger_r.txt` | 6 | 18/59 | 13 | I1 18/59 |
+| `state_blocks/black_input_gate.txt` | 102 | 306/5148 | 48 | Before 84/1436, I1 51/877, I2 54/864, I3 30/494, I4 18/297, I5 30/512, I6 18/297, I7 21/371 |
+| `state_blocks/jz.txt` | 176 | 528/12218 | 72 | Before 156/3630, I1 60/1390, I2 60/1432, I3 36/818, I4 36/862, I5 84/1818, I6 36/818, I7 30/721, I8 30/729 |
+| `state_blocks/gate_bottom_to_top.txt` | 21 | 63/323 | 15 | Before 15/60, I1 18/104, I2 30/159 |
+| `misc/pipe_l_leak.txt` | 4 | 8/28 | 7 | Before 4/14, I1 4/14 |
+| `misc/pipe_r_leak.txt` | 4 | 8/28 | 7 | Before 4/14, I1 4/14 |
+| `transitions/fifty_move_rule_gate.txt` | 36 | 108/882 | 27 | Before 24/171, I1 36/296, I2 24/213, I3 24/202 |
+| `transitions/fifty_move_rule_gate_start.txt` | 29 | 87/708 | 29 | Before 21/152, I1 36/296, I2 12/114, I3 18/146 |
+
+All three runs used seed SHA-256
+`311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`
+and checker SHA-256
+`31eba20e6901b264cb98d177f0c603fb8c19b46f69d08a0549a03cba8db05f3c`.
+The index SHA-256 values are
+`38d2f551b7fca41c213ddde4a2218228665d9e341944b7a2340c29415431fb2d`
+for all 895 seeds and
+`458286b39ce4a9468d18d29be85c104da8bf95eae12fb28fcb8f8d93be093a3d`
+for the full-width representatives. The 31 template indexes for the complete
+first-move sweep are listed in
+`audit-results/victory-march/counterplay/releases/campaign-e1f6ad034699a5de63971700ad8e2692268fcbf1b7e8bd46af52b01c883d6078.json`.
+Each index links the move inventories, actual plies and outcomes by seed.
+
+### Assembled game branches
+
+Each seed/ply produces an immutable content-addressed JSON report under
+`audit-results/victory-march/counterplay/`. Its filename contains the SHA-256
+of its exact bytes. It includes the library selection, library input digests,
+seed and responder fingerprints, Node
+version, bounds, every available source root, and the eligible and played
+counts by original component placement, pocket, actor and move type. Each
+visited Black fork lists every candidate and whether it was selected. Each
+leaf includes actual coordinates, piece, capture, halfmove clock, available
+march stage and termination reason. A changed runtime during collection
+requires repeating that shard. The raw branch trees stay in ignored storage.
+
+For example, follow the reference at ply 165 of `reported-jzdec` to see the
+local pawn capture the visiting queen at (185,-1308), White recapture, and
+the bishop move from (192,-1303) to (191,-1304). On a different fork, an
+exterior register can capture a pawn at (−242,−1366) and then a rook at
+(−24,−1148). In `number-9-register`, ply 213 offers a physical block between
+the endpoints of White's intended move. Full coverage of a selected finite
+root requires every first-action page with `--width=all`; default sampling
+and completed wait tails give no claim about the remaining branches.
+
+## Measured campaign
+
+The 2026-11-26 run used Node v22.14.0 and responder/checker SHA-256 `af6cd962bf706bc72522fd3303e880dae233b8cc4fc042d9f1879c65e89b352a`. All 39 shard files and their settings are listed in `audit-results/victory-march/counterplay/campaign-989f9180c24f3d1813197bd77298b241c92af8dee757b45dae39fdfd3c5bd521.json`. The suffix is the SHA-256 of the index itself. Each shard also fingerprints its inputs.
+
+The standard campaign selected one of the available Black turns in each of 29 current gallery games with an activation, plus the author transcript. The current game update's input SHA-256 was `287ef13538eb08d9431c44c19175927d470bd161313b44faadcd2b76ab54f38e`. These 30 roots came from 2,765 eligible source turns. The separate HALT chamber game ends before activating a march. Run the standard campaign with `--library=current --game=all --depth=2 --width=1 --tail=3`. Radius 2 and contact scope apply unless stated below.
+
+Across all runs, 177 visited Black forks generated 5,447 distinct choices at those nodes. The checker played 554 of them and left 4,893 untried. Counts are occurrences across runs. Shared physical choices within each node count once. Including wait tails, it checked 3,089 actual Black plies and 3,089 actual White plies. The 416 leaves included 28 White king captures, 20 lock-pawn captures and 368 continuations observed up to their bound. No examined leaf stalled, repeated its physical position, exhausted its vacancy budget, or failed an actual-ply check.
+
+### Representative roots
+
+| Game | After ply | Played / eligible | Bounded | King captures | Lock pawns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| black-input-bypass | 31 | 11/115 | 8 | 0 | 0 |
+| black-pipe-side | 27 | 11/115 | 8 | 0 | 0 |
+| clock-gate | 115 | 16/148 | 12 | 0 | 0 |
+| collatz-13-exterior | 31 | 16/156 | 12 | 0 | 0 |
+| collatz-20-crossing | 51 | 10/24 | 7 | 0 | 0 |
+| collatz-20-jz-branch | 137 | 16/306 | 12 | 0 | 0 |
+| collatz-20-jz-entry | 135 | 16/301 | 12 | 0 | 0 |
+| critical-crossing | 51 | 10/24 | 7 | 0 | 0 |
+| halt-counterattack | 113 | 12/26 | 0 | 9 | 0 |
+| halt-exit | 111 | 16/54 | 12 | 0 | 0 |
+| jz-bypass | 31 | 11/193 | 8 | 0 | 0 |
+| jz-pipe-side | 27 | 11/193 | 8 | 0 | 0 |
+| jzdec-bottom | 57 | 12/252 | 9 | 0 | 0 |
+| kingless-crossing | 51 | 10/24 | 7 | 0 | 0 |
+| kingless-entrance | 99 | 16/81 | 5 | 0 | 7 |
+| nice-5-logic | 51 | 10/24 | 7 | 0 | 0 |
+| nice-5-roof | 51 | 10/25 | 7 | 0 | 0 |
+| number-9-register | 213 | 26/172 | 20 | 0 | 0 |
+| open-exit | 111 | 16/54 | 12 | 0 | 0 |
+| pair-exchange | 57 | 17/320 | 13 | 0 | 0 |
+| register-raid | 111 | 15/45 | 11 | 0 | 0 |
+| repeated-raids | 111 | 15/44 | 11 | 0 | 0 |
+| reported-jzdec | 165 | 13/262 | 10 | 0 | 0 |
+| three-register-logic | 51 | 10/61 | 7 | 0 | 0 |
+| three-register-lower | 51 | 10/71 | 7 | 0 | 0 |
+| transition | 99 | 16/82 | 12 | 0 | 0 |
+| two-halts-left | 111 | 11/39 | 8 | 0 | 0 |
+| two-halts-right | 111 | 11/39 | 8 | 0 | 0 |
+| unclocked-entrance | 67 | 16/82 | 12 | 0 | 0 |
+| unclocked-exit | 79 | 16/54 | 12 | 0 | 0 |
+
+### Additional continuations
+
+These runs also used depth 2. The four clock roots used four wait turns. Critical crossing used `--width=all --tail=3`; every eligible branch at both Black depths was included. The kingless entrance used `--scope=all --tail=8`, including distant pockets. The author transcript used `--tail=170`. The Collatz JZ branch and JZDEC bottom used `--first-count=1` to take the first sampled Black action, with tails of 195 and 160, respectively.
+
+| Game | After ply | Played / eligible | Bounded | King captures | Lock pawns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| clock-gate | 177 | 16/112 | 12 | 0 | 0 |
+| clock-gate | 201 | 16/112 | 11 | 1 | 0 |
+| clock-gate | 207 | 16/100 | 8 | 4 | 0 |
+| clock-gate | 209 | 16/91 | 4 | 8 | 0 |
+| collatz-20-jz-branch | 137 | 4/150 | 0 | 3 | 0 |
+| critical-crossing | 51 | 46/46 | 39 | 0 | 0 |
+| jzdec-bottom | 57 | 4/121 | 0 | 3 | 0 |
+| kingless-entrance | 99 | 17/1067 | 10 | 0 | 3 |
+| reported-jzdec | 165 | 13/262 | 0 | 0 | 10 |
+
+In the Collatz JZ branch, a local pawn takes a rook on (4687,−5294), its guardian recaptures, a bishop takes a pawn on (4695,−5310), and a second guardian recaptures. That queen leaves through the bishop's opening. A native queen then refills (4694,−5309), joins the first on the far side and preserves their mutual protection. A different JZDEC branch sees bishops take pawns on consecutive turns. Each longer local page reached three physical king captures. All ten long branches from the author transcript reached the first lock pawn.
+
+### Action and pocket inventory
+
+Move-family counts below use played / eligible occurrences. A control can be the same physical move as an interior or register candidate.
+
+| Action | Played / eligible |
+| --- | ---: |
+| Local bishop capture | 78/404 |
+| Local bishop quiet | 8/3271 |
+| Local king quiet | 0/3 |
+| Local pawn capture | 10/87 |
+| Local pawn quiet | 23/464 |
+| Local rook quiet | 0/1 |
+| reference | 74/76 |
+| register arrival | 3/20 |
+| register capture | 204/966 |
+| register interposition | 2/2 |
+| wait | 175/177 |
+
+Each entry in the right column gives played / eligible local actions for Interior 1, Interior 2 and so on, in numerical order. The full index retains individual placements. A zero numerator identifies an unexercised pocket. Component types outside this table provided no eligible local action at these visited nodes. The table gives no coverage claim about their other positions or about quiet register deployments outside the stated model.
+
+| Component template | Interior 1 through N |
+| --- | --- |
+| `misc/inc_state_middle.txt` | 0/40, 0/40, 0/40, 1/40 |
+| `misc/pipe_l_leak.txt` | 0/10 |
+| `misc/pipe_r_leak.txt` | 0/50 |
+| `state_blocks/gate_bottom_to_top.txt` | 0/120, 0/120 |
+| `state_blocks/jz.txt` | 0/90, 0/60, 0/100, 2/60, 3/240, 0/100, 4/12, 1/10 |
+| `state_caps/black_input_state_top.txt` | 0/80, 7/59, 0/80, 3/80 |
+| `state_caps/halt_state_top.txt` | 2/6 |
+| `state_caps/inc_state_bottom.txt` | 6/120, 1/111 |
+| `state_caps/inc_state_top.txt` | 2/40, 0/40, 4/30, 0/50, 0/50 |
+| `state_caps/jzdec_state_bottom.txt` | 0/190, 0/190, 0/190, 0/190, 3/190, 18/165 |
+| `state_caps/jzdec_state_top.txt` | 0/48, 4/34, 0/48, 0/48, 0/60, 2/48, 0/48 |
+| `transitions/bishop_lock.txt` | 0/15 |
+| `transitions/diagonal_turn_r.txt` | 0/40 |
+| `transitions/fifty_move_rule_gate_start.txt` | 0/40, 0/50, 0/30 |
+| `transitions/fifty_move_rule_gate.txt` | 18/92, 1/56, 1/240 |
+| `transitions/transition_entrance_l.txt` | 8/94 |
+| `transitions/transition_entrance_r.txt` | 4/107 |
+| `transitions/transition_exit_l.txt` | 0/30 |
+| `transitions/transition_exit_r.txt` | 24/109 |
+
+## All first replies at the reported JZDEC gate
+
+Three additional probes replayed the author's exact transcript up to White's
+arrival capture, her escort's pawn recapture and the native guardian's bishop
+capture. At each position, every eligible first Black move in contact scope
+was played. Each branch then used five physical Black waits with fresh White
+decisions. All 187 branches reached that bound, with 1,122 actual plies per
+side and no missing reply, repeated position or observed safety failure.
+These three probes are separate from the campaign index above.
+
+| After White ply | Local choices, Interiors 1 through 6 | Distinct first moves played / eligible | Plies per side | Full trace SHA-256 |
+| ---: | --- | ---: | ---: | --- |
+| 165 | 10, 10, 10, 10, 10, 11 | 66/66 | 396 | `bb8068c23ffcced3d27c4cb1c31990d1635cc96dce49bfa7d1ab549ba586880e` |
+| 167 | 10, 10, 10, 10, 10, 10 | 65/65 | 390 | `8d326e81a7f119a07dccbd79b413e0c0d26ad7b16e4e1159f4f24a81da24e48c` |
+| 169 | 10, 10, 10, 10, 10, 1 | 56/56 | 336 | `3a867d7a4a30f0d46d209d8bf618bb344be62e926f345b03312000919f7cffe1` |
+
+Each root included four register candidates and the physical wait. The
+recorded Black move coincided with an enumerated choice. After ply 169,
+the recorded register wait allowed the queen on `(185,-1308)` to move up
+to `(185,-1307)`. After the next wait the wall pawn advanced into her vacancy.
+The archived traces are `audit-results/victory-march/counterplay/reported-jzdec-<ply>-<SHA-256>.json`.
+The seed SHA-256 was `325deb92bea40f8d9baf467b47abb35decc245a4803cbbc31eacee83049a52bc`.
+The Node 22.14.0 harness fingerprint was `af6cd962bf706bc72522fd3303e880dae233b8cc4fc042d9f1879c65e89b352a`.
+
+```sh
+node tools/march/probes/probe-march-counterplay.js --library=reference --game=reported-jzdec --ply=165,167,169 --scope=contact --radius=2 --depth=1 --width=all --tail=5
+```

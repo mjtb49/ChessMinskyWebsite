@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SparseGame } from "../../../src/chess/game.js";
+import { proposeDeviatorWait } from "../../../src/playback/deviator-wait.js";
+import { MachinePlayback } from "../../../src/playback/machine-line.js";
+import { ProgrammedPlay } from "../../../src/playback/programmed-play.js";
+import { WhiteStrategy } from "../../../src/strategy/white/white-strategy.js";
+import { replayJzdecMarch } from "../../helpers/jzdec-march-replay.js";
+
+const breach = [185, -1308];
+const waitingSquares = [[1182, -1367], [1185, -1370]];
+
+// Repeat the Black defense from the transcript at the same board events.
+// The one-vacancy route reaches the pawn several plies earlier.
+async function blackReply(game, counterplay, play) {
+  if (await game.pieceAt(186, -1307) === "pawnsB" && await game.pieceAt(...breach) === "queensW") {
+    counterplay.push("pawn takes the lead queen");
+    return play([186, -1307], breach);
+  }
+  const last = game.history.at(-1);
+  if (last.to.join() === breach.join() && last.captured === "pawnsB" &&
+      game.history.at(-2)?.captured === "queensW" && await game.pieceAt(192, -1303) === "bishopsB") {
+    counterplay.push("second bishop enters the pocket");
+    return play([192, -1303], [191, -1304]);
+  }
+  for (const [index, from] of waitingSquares.entries()) {
+    if (await game.pieceAt(...from) === "queensB") return play(from, waitingSquares[1 - index]);
+  }
+  const wait = await proposeDeviatorWait(game);
+  assert.ok(wait.ok, wait.reason);
+  return play(wait.from, wait.to);
+}
+
+async function finishMarch(game, playWhite, playBlack) {
+  const counterplay = [];
+  for (let ply = 0; ply < 200; ply++) {
+    const played = game.turn === "B" ? await blackReply(game, counterplay, playBlack) : await playWhite();
+    assert.ok(played.ok, `Ply ${game.history.length + 1}: ${played.message}`);
+    if (played.marchMilestone) {
+      const capture = game.history.at(-1);
+      assert.equal(capture.captured, "pawnsB");
+      assert.deepEqual(capture.to, [287, 65]);
+      assert.equal(game.outcome, null);
+      return counterplay;
+    }
+  }
+  assert.fail("The march did not reach the lock pawn within 200 further plies");
+}
+
+test("Small JZDEC viewer follows the author's Black counterplay from the preset to the lock pawn", async t => {
+  const reference = await replayJzdecMarch(110);
+  const game = new SparseGame(reference.store);
+  const playback = await MachinePlayback.attach(game, { requireWhiteInput: true });
+  const white = new WhiteStrategy(game.store);
+  t.after(() => white.dispose());
+  const controls = new ProgrammedPlay({
+    getGame: () => game,
+    getPlayback: () => playback,
+    whiteFor: () => white,
+    blackFor: () => assert.fail("Black must remain the first deviator"),
+  });
+  for (const [index, expected] of reference.history.entries()) {
+    const played = game.turn === "B" ? await controls.move(expected.from, expected.to) : await controls.move();
+    assert.ok(played.ok, `Ply ${index + 1}: ${played.message}`);
+    const { from, to } = game.history.at(-1);
+    assert.deepEqual([from, to], [expected.from, expected.to], `Author's ply ${index + 1}`);
+  }
+  const next = await controls.refresh();
+  assert.equal(playback.deviation.index + 1, 28);
+  assert.equal(controls.evaluate().firstDeviator, "B");
+  assert.equal(next.kind, "response");
+  assert.deepEqual([next.from, next.to], [[207, -1298], [208, -1297]]);
+  const counterplay = await finishMarch(game, () => controls.move(), (from, to) => controls.move(from, to));
+  assert.deepEqual(counterplay, ["pawn takes the lead queen", "second bishop enters the pocket"]);
+  assert.equal(controls.evaluate().kind, "march-complete");
+  assert.equal(game.history.length, 273);
+});
+
+test("Small JZDEC reaches the physical lock pawn from the author's exact ply 170", async t => {
+  const game = await replayJzdecMarch(170);
+  const white = new WhiteStrategy(game.store);
+  t.after(() => white.dispose());
+  await finishMarch(game, async () => {
+    const reply = await white.propose(game);
+    assert.ok(reply.ok, `Ply ${game.history.length + 1}: ${reply.reason}`);
+    return white.play(game, reply);
+  }, (from, to) => game.move(from, to));
+  assert.equal(game.history.length, 277);
+});

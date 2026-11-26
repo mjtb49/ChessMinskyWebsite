@@ -3,12 +3,13 @@ import {clockBishopCases} from "./games/march-clock-pair-cases.js";
 import {haltChamberCases} from "./games/march-halt-chamber-replays.js";
 import {unpackMarchCaptureReport} from "./captures/march-capture-report.js";
 import {expandMarchGames} from "./march-game-library.js";
+import {currentMarchGames} from "./games/march-current-games.js";
 
 // The main machine viewer never imports the evidence library or its worker.
 export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
   const url=new URL(location.href),mode=el("collection"),games=el("game"),trials=el("trial");
   let ticket=0,worker=null,rows=[],library=null,points=[],captures=null,four=null,fourCaptures=null,guardedCaptures=null,exits=null,outside=null;
-  let standard=null,bishopDefense=null,crossingRooks=null,clockGames=null,varied=null,variedCaptures=null;
+  let standard=null,current=null,bishopDefense=null,crossingRooks=null,clockGames=null,varied=null,variedCaptures=null;
   const localChoices=new Map();
   const nextMenu=el("second-reply"),nextControls=el("second-controls");
   let lastNextPosition=null;
@@ -22,6 +23,11 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
   }
   function physicalGames(){
     return standard??=json("./data/victory-march-games.json").then(expandMarchGames).catch(error=>{standard=null;throw error;});
+  }
+  function currentPhysicalGames(){
+    return current??=Promise.all([physicalGames(),json("./data/march-current-games.json")])
+      .then(([base,update])=>({library:currentMarchGames(base,update),changed:new Set(Object.keys(update.games))}))
+      .catch(error=>{current=null;throw error;});
   }
   const extraLibraries=new Map(),extraReports=new Map();
   const dropdown=(node,items)=>node.replaceChildren(...items.map(([label,key])=>new Option(label,String(key))));
@@ -254,7 +260,7 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
       selectPoint();return;
     }
     if(row.choices){
-      const wanted=initial?url.searchParams.get("case"):null;
+      const wanted=initial?(url.searchParams.get("case")??(row.referencePlies&&url.searchParams.has("ply")?"original":null)):null;
       dropdown(trials,row.choices.map((p,i)=>[p.label,i]));trials.disabled=!row.choices.length;
       const index=row.choices.findIndex(p=>p.id===wanted);if(index>=0)trials.selectedIndex=index;
       return selectFourTest(initial);
@@ -421,17 +427,21 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
             variedCaptures??json("./data/varied-capture-tests.json").then(unpackMarchCaptureReport)]);
           if(version!==ticket)return;
         }
-        const physical=await physicalGames();
+        const [physical,latest]=await Promise.all([physicalGames(),kind==="games"?currentPhysicalGames():null]);
         varied??=(await import("./games/march-varied-blocks.js")).expandVariedBlocks(physical,await json("./data/march-varied-blocks.json"));
         if(version!==ticket)return;
-        library=physical;
-        rows=physical.games.flatMap(record=>{
+        library=latest?.library??physical;
+        rows=library.games.flatMap((record,i)=>{
           const inventory=captures?.inventory.find(r=>r.game===record.id);
           const row={key:record.id,record,inventory,label:kind==="captures"?record.title+" ("+(inventory?.points.length??0)+" tests)":record.title};
           const alternatives=varied.games.filter(g=>g.base===record.id);
-          if(!alternatives.length)return [row];
+          const changed=latest?.changed.has(record.id);
+          if(!changed&&!alternatives.length)return [row];
           if(kind==="games"){
-            row.choices=[{id:"original",record,label:"Original game",ply:record.challengePly},...alternatives.map(g=>({
+            const original=physical.games[i];
+            row.referencePlies=changed;
+            row.choices=[...(changed?[{id:"current",record,label:"Current strategy",ply:record.challengePly}]:[]),
+              {id:"original",record:original,label:changed?"Archived reference game":"Original game",ply:original.challengePly},...alternatives.map(g=>({
               id:g.id,record:g,label:g.variantLabel,ply:g.challengePly
             }))];
             return [row];

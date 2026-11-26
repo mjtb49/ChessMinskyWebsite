@@ -85,17 +85,33 @@ test("the original crossing rook is contained after taking a queen, and an earli
     const four=expandFourStateMarch(await data("march-four-interiors"));
     const {record}=crossingRookGames(four,await data("march-crossing-rooks")).find(g=>g.record.id==="four-state-machine-ply-153-rook-escape");
     assert.equal(record.challengePly,224);
-    const played=await playRookLine(f,209,[[23,23],[23,22],[21,22],[22,22],null,null,[21,22],[21,20],[19,20]]);
-    assert.equal(played.outcome,"White captured the king",played.detail);
+    const patrol=[[23,23],[23,22],[21,22],[22,22],null,null,[21,22],[21,20],[19,20]];
+    // A different vacancy shuffle at ply 217 means the marching queens
+    // occupy different squares when the rook's attack starts. Check the
+    // historical queen sacrifice from its actual recorded position.
+    const board=f.position(209),start=record.challengePly-1;
+    for(const m of record.moves.slice(209-record.prefix,start-record.prefix)){
+      const result=await board.move(m.from,m.to);
+      assert.ok(result.ok,result.message);
+    }
+    const rook=board.history.findLast(m=>m.piece==="rooksB").to;
+    const played=await playRookLine({...f,position:()=>board,original:rook},start,patrol.slice(-2));
+    assert.equal(played.moves.at(-1).captured,"kingsB",played.detail);
     for(const [ply,piece,captured,destination] of [
       [224,"rooksB","queensW",[21,20]],[225,"queensW","pawnsB",[20,19]],
       [226,"rooksB","pawnsW",[19,20]],[227,"queensW","rooksB",[19,20]]
     ]){
-      const m=played.moves[ply-210],archived=record.moves[ply-record.prefix-1];
+      const m=played.moves[ply-start-1],archived=record.moves[ply-record.prefix-1];
       for(const actual of [m,archived]){
         assert.equal(actual.piece,piece);assert.equal(actual.captured,captured);assert.deepEqual(actual.to,f.at(destination));
       }
     }
+    const live=await playRookLine(f,209,patrol);
+    assert.equal(live.moves[225-210].captured,"rooksB",live.detail);
+    assert.deepEqual(live.moves[225-210].to,f.at([21,20]));
+    assert.equal(live.moves[226-210].piece,"kingsB");
+    assert.ok(live.moves.slice(226-210).every(m=>m.piece!=="rooksB"));
+    assert.equal(live.moves.at(-1).captured,"kingsB",live.detail);
     const early=await playRookLine(f,209,[[23,23],[23,22],[21,22],[22,22],[23,22],[23,20]]);
     assert.equal(early.outcome,"White captured the king",early.detail);
     assert.ok(early.moves.some(m=>m.captured==="rooksB"&&m.to.join()===f.at([23,20]).join()));
@@ -105,19 +121,53 @@ test("the original crossing rook is contained after taking a queen, and an earli
 test("a rook approaching an empty flank or leaving a pawn undefended cannot reach the outer files",async()=>{
   const f=await crossingRookFixture(false);
   try{
-    for(const [patrol,cover,take] of [
-      [[[23,23],[23,22],[23,23],[23,22],[21,22],[21,20]],[20,19],[21,20]],
-      [[[23,23],[23,22],[21,22],[23,22],[23,23],[22,23]],[22,21],[22,23]],
-      [[[23,23],[23,22],null,[22,22],[21,22],[21,24],[21,23],[22,23],[21,23],[21,20],[19,20]],[22,17],[19,20]],
-      [[[23,23],[23,22],[21,22],[22,22],[23,22],[22,22],[23,22],[21,22],[22,22],[22,21]],[21,20],[22,21]]
+    for(const [patrol,takePly,cover,take] of [
+      [[[23,23],[23,22],[23,23],[23,22],[21,22],[21,20]],221,[20,19],[21,20]],
+      [[[23,23],[23,22],[21,22],[23,22],[23,23],[22,23]],221,[22,21],[22,23]],
+      [[[23,23],[23,22],null,[22,22],[21,22],[21,24],[21,23],[22,23],[21,23],[21,20],[19,20]],221,[20,19],[21,24]],
+      [[[23,23],[23,22],[21,22],[22,22],[23,22],[22,22],[23,22],[21,22],[22,22],[22,21]],229,[22,25],[22,21]]
     ]){
       const game=await playRookLine(f,209,patrol);
       assert.equal(game.outcome,"White captured the king",game.detail);
-      const i=2*patrol.length-1;
+      const i=takePly-210;
       assert.deepEqual(game.moves[i-2].to,f.at(cover));
       assert.deepEqual(game.moves[i].to,f.at(take));
       assert.equal(game.moves[i].captured,"rooksB");
+      assert.ok(game.moves.slice(i+1).every(m=>m.piece!=="rooksB"));
       assert.equal(game.moves.at(-1).captured,"kingsB");
+    }
+  }finally{f.policy.dispose();}
+});
+
+test("the crossing rook is still captured when it reaches the historical flank and central foot",async()=>{
+  const f=await crossingRookFixture(false);
+  try{
+    // Physical setup from the saved flank and two-wing patrols. Keep only
+    // the local White destinations needed to reproduce the tactical boards.
+    for(const [patrol,queens,target] of [
+      [[[23,23],[23,22],null,[22,22],[21,22],[21,24],[21,23],[22,23],[21,23],[21,20]],
+        [[[21,24],[21,21]],[[21,21],[22,21]],[[22,21],[21,20]],[[23,26],[21,24]],[[21,20],[20,19]],
+         [[20,19],[22,21]],[[22,21],[23,20]],[[23,20],[24,19]],[[24,19],[21,16]],[[21,16],[22,17]]],[19,20]],
+      [[[23,23],[23,22],[21,22],[22,22],[23,22],[22,22],[23,22],[21,22],[22,22]],
+        [[[21,24],[21,21]],[[21,21],[22,21]],[[22,21],[23,20]],[[23,26],[21,24]],[[23,20],[24,19]],
+         [[22,26],[22,25]],[[24,19],[22,21]],[[22,21],[23,20]],[[21,24],[21,20]]],[22,21]],
+    ]){
+      const game=f.position(209);
+      let rook=f.original;
+      for(const [i,step] of patrol.entries()){
+        const black=step?[rook,f.at(step)]:await f.kingWait(game);
+        assert.ok((await game.move(...black)).ok);
+        if(step)rook=black[1];
+        assert.ok((await game.move(...queens[i].map(f.at))).ok);
+      }
+      const to=f.at(target);
+      assert.ok((await game.move(rook,to)).ok);
+      const reply=await f.policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.equal(reply.priorInvariantFailure,undefined);
+      assert.deepEqual(reply.to,to);
+      assert.equal(reply.captured,"rooksB");
+      assert.ok((await f.policy.play(game,reply)).ok);
     }
   }finally{f.policy.dispose();}
 });

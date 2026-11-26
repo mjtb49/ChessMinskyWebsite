@@ -16,7 +16,7 @@ const bottom=templates.find(t=>t.source==="state_caps/jzdec_state_bottom.txt");
 // Conditional geometric probe. Two queens have arrived above the genuine
 // JZDEC bottom, which is where the tested wall assault starts. Black waits
 // outside the crop. A surviving register keeps all escort rules enabled.
-async function arrivingPair(file,rank=73,template=bottom,arrivalRank=79) {
+async function arrivingPair(file,rank=73,template=bottom,arrivalRank=79,receiver=null) {
   const part=[0,0,0,0], stateQueen=[file,arrivalRank], escort=[file,arrivalRank+1], register=[351,79];
   const exterior={source:"test/visitors",width:352,height:82,pieces:[
     [...stateQueen,"queensW"],[...escort,"queensW"],[...register,"queensB"],[5,79,"knightsW"],
@@ -24,7 +24,13 @@ async function arrivingPair(file,rank=73,template=bottom,arrivalRank=79) {
   const manifest={bounds:{minX:0,maxX:351,minY:0,maxY:81},markers:{whiteQueenStart:stateQueen,registerQueens:[register]},
     chunkSize:512,maxComponentWidth:352,maxComponentHeight:82,chunks:{"0,0":{file:"memory"}},
     lines:[],states:[],kings:{black:[]},overview:{components:[[0,0,0]],walls:[]}};
-  const store=new PositionStore(manifest,[template,exterior],"",{"0,0":[part,[1,1,0,0]]});
+  const tiles=[template,exterior],placements=[part,[1,1,0,0]];
+  if(receiver){
+    tiles.push({source:"test/receiving-wall",width:1,height:4,
+      pieces:[[0,0,"queensW"],[0,1,"rooksW"],[0,2,"pawnsW"],[0,3,"pawnsB"]]});
+    manifest.overview.components.push([2,...receiver]);placements.push([2,2,...receiver]);
+  }
+  const store=new PositionStore(manifest,tiles,"",{"0,0":placements});
   const game=new SparseGame(store), rules=await new WhiteStrategy(store).worldInvariants();
   const options={isCurrent:()=>true,accept:async(move,context)=>marchMoveAllowed(game,move,await victoryMarchState(game),{...context,invariants:rules})};
   async function play(move) {
@@ -56,17 +62,27 @@ for(const [source,x,y] of [["jzdec",119,35],["jzdec",189,73],["black_input",51,2
   });
 }
 
-test("the JZDEC corner pawn uncovers a sideways native exit beside the gate",async()=>{
-  const {game,stages,options,play}=await arrivingPair(117,51,bottom,56);
+test("the JZDEC corner pawn uncovers a sideways escorted exit toward a receiving wall",async()=>{
+  const {game,stages,options,play}=await arrivingPair(117,51,bottom,56,[119,40]);
   assert.deepEqual(marchSideFaces(bottom).get("117,51"),{x:117,y:51,row:48,d:1});
   assert.deepEqual(stages,["breach-wall","clear-pawn-file","open-side-wall","open-side-wall","open-side-wall","activate-wall"]);
   const activation=await victoryMarchState(game);
   assert.deepEqual(activation.origin,[116,48]);
   assert.deepEqual(game.history.at(-1).to,[118,48]);
+  let projectedExit=false;
+  const vetoed=await chooseVictoryMarchRoute(game,activation,{...options,acceptOn:async board=>{
+    assert.notEqual(board,game);
+    if(await board.pieceAt(117,48)==="queensW")projectedExit=true;
+    return false;
+  }});
+  assert.ok(projectedExit);
+  assert.notEqual(vetoed.stage,"leave-side-wall");
+  assert.equal(await game.pieceAt(117,48),null);
   const escort=await chooseVictoryMarchRoute(game,activation,options);
   assert.equal(escort.stage,"leave-side-wall");
   await play(escort.move);
   assert.equal(marchTravellingSquares(game,activation).length,2);
+  assert.ok(["escort-wall","breach-wall"].includes((await chooseVictoryMarchRoute(game,activation,options)).stage));
 });
 
 test("a thin JZDEC receiving wall opens directly onto the machine exterior",async()=>{

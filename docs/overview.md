@@ -28,6 +28,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Current JZ followup](black-deviation-local-followup.md) | Results and remaining positions for the sixteen central JZ confinement arrangements. |
 | [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
 | [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, register sacrifices on machines up to 20 states, and playable local defenses by the transition rook and HALT clock pieces. |
+| [March counterplay](march-counterplay.md) | Fork physical Black replies from a recorded march, including interior moves, exterior register captures and interpositions. Inspect White's subsequent moves and the resulting board. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
@@ -93,6 +94,8 @@ editor and the green capture overlay load when opened. See the measured
 | `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
+| `npm run probe:march:counterplay` | Exercise successive Black attacks and White replies on the assembled board. The [counterplay workflow](march-counterplay.md) describes the finite move inventory, bounds and replayable failure reports. |
+| `npm run probe:march:release-counterplay -- --cases=all --tail=1` | Fork the live march immediately after each of the 895 saved physical queen activations. The seeds ship with the reviewer. |
 | `node tools/march/evidence/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
 | `node tools/march/probes/probe-march-gate-witness.js` | Play the defended handoff at (51, −1356) on the stock Small JZDEC board from the visiting pair's prepared arrival. |
 | `npm run audit:black:report` | Render saved audit JSON; does not run probes. |

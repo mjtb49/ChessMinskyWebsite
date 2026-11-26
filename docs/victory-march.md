@@ -27,14 +27,29 @@ Black turn at the published activation positions. [Bishop-defense regression](..
 
 After a native wall queen moves, White searches the latest activated band for an exterior opening. Black king captures and the existing obligatory captures retain priority. A register interception can leave one White recapturer. She can continue alone on safe squares. If Black captures her too, White finishes the breach with available pieces or sends another pair from the active wall. [Manuscript references](manuscript.md)
 
+In Small JZDEC, the queen on `(185,-1308)` has recaptured the gate pawn
+that took her escort. A native guardian then captures the bishop on
+`(191,-1304)` through the same opening. She is defending her own Interior 6.
+After the register waits, the surviving escort moves up to `(185,-1307)`.
+The pawn and rook below can advance, freeing a queen in the lower band.
+If the guardian later leaves her pocket, she also needs the usual protection
+for a travelling queen. [Physical replay and escort tests](../test/march/safety/march-local-guardian.js)
+
+The JZDEC bottom-cap replay also covers two successive bishop captures of
+wall pawns. The state queen has already removed Interior 6's receiving pawn.
+The first two escorts hold their positions at that opening while White opens
+an Interior 5 floor in the same band. Against subsequent Black king waits,
+White captures the king on ply 275. [Two-bishop regression](../test/march/safety/victory-march-gate-recapture.js)
+
 | Position | White's plan |
 | --- | --- |
 | First native move | Record the original placement and band. An arriving queen can remove a wall pawn. The new band activates when one of its own queens physically moves. |
-| Vacancy inside the wall | Search for the fewest queen shuffles to a usable opening. Count all intervening White moves against the 40-move vacancy allowance. Check the actual board again after each Black reply. |
+| Vacancy inside the wall | Carry an existing vacancy through its own queen band to a usable opening. Use a vacant pawn or guardian square when the native vacancies cannot reach a safe opening in time. Sending another queen through a side exit requires an onward route for that pair. Recheck after every Black turn and count intervening White moves against the 40-move allowance. |
 | Exterior floor | Push a boundary pawn into the vacancy. Bring a queen through the hole along a clear, guarded ray, then bring her escort. |
 | Receiving wall | Aim for a clear file to the next horizontal divider or the bottom wall. Prefer a thin band that opens onto exterior space. Prefer an exterior roof. If that route is blocked, use a locally confined gate and target a pawn beside the receiving entrance. Look for a sideways or diagonal approach around obstructions. |
 | Obstructed middle-wall exit | Move an earlier visitor aside where a queen staying near the wall can guard her. This frees both new escorts to descend. In the four-state example, a wall queen covers the visitor on `(306,-1095)` while the pair takes the lower pawn on `(293,-2276)`. [Middle-wall clearance tests](../test/march/routes/victory-march-middle-clearance.js) |
 | Side of a stepped wall | An isolated Black corner pawn can hold back a vertical column of White pawns. The pair takes the corner pawn, clears the file and lets the column advance. A native queen leaves sideways as soon as the vacancy reaches her rank. |
+| Register capture on a perimeter rook | When a native queen recaptures at the end of the sloping rook wall, move a neighbouring rook into the vacancy and bring up an escort. If two other registers intercept both travellers, bring the next available native queen forward through the cleared squares and refill her escort's square. [Left and right perimeter regressions](../test/march/routes/victory-march-perimeter-diagonal.js) |
 | Intervening blocks | Bypass JZ blocks, BLACK input blocks and crossings. Any of them can be the first liberation. A required local capture keeps its own defender order. |
 | Outside the machine | After exiting the bottom, take the pair around a side to an isolated roof pawn near HALT. Check for register entry before proposing each opening. |
 | Transition area | A single queen can approach a bishop lock from the side. A closed pipe can require three aligned queens to challenge a defended pawn with a recapture available. The upper and lower assaults have different landing and support squares. |
@@ -228,7 +243,7 @@ selected board. [Replay the defending rook and king](https://mjtb49.github.io/Ch
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
 
-The reviewer reconstructs each generated starting board and verifies every recorded move, capture and halfmove clock. The standard collection includes physical probes on machines with up to 20 states. Each row gives the first native-queen move and the last played ply, counted from the initial board. A stopped game can be inspected on its actual last position.
+The reviewer reconstructs each starting board and verifies every recorded move, capture and halfmove clock. The table gives the first native-queen move and last ply for the current 30 games on machines with up to 20 states. Seven games follow a different route under the current strategy. Their menu includes **Archived reference game** for the earlier moves used by interception trials. Links saved with a specific ply before this update open that reference. [Publication and reproduction](audit-storage.md)
 
 | Physical game | First activation | Last ply | Outcome |
 | --- | ---: | ---: | --- |
@@ -246,8 +261,8 @@ The reviewer reconstructs each generated starting board and verifies every recor
 | [Upper gate of the JZDEC bottom wall](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=jzdec-bottom) | 57 | 223 | White captured the king |
 | [Two register queens attack the exterior escort](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=pair-exchange) | 57 | 255 | White captured the king |
 | [Pass the JZ block on the way to the middle wall](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=jz-bypass) | 31 | 337 | White captured the king |
-| [Pass the BLACK input block on the way to the middle wall](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=black-input-bypass) | 31 | 331 | White captured the king |
-| [Leave the JZDEC top beside a pipe and bypass the JZ block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=jz-pipe-side) | 27 | 357 | White captured the king |
+| [Pass the BLACK input block on the way to the middle wall](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=black-input-bypass) | 31 | 329 | White captured the king |
+| [Leave the JZDEC top beside a pipe and bypass the JZ block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=jz-pipe-side) | 27 | 355 | White captured the king |
 | [Leave the BLACK state top beside a pipe and bypass the input block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=black-pipe-side) | 27 | 253 | White captured the king |
 | [Bishop-lock target in a repeating INC machine](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=kingless-entrance) | 99 | 107 | Bishop-lock pawn captured |
 | [Critical crossing in a repeating INC machine](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=kingless-crossing) | 51 | 195 | Bishop-lock pawn captured |
@@ -256,9 +271,9 @@ The reviewer reconstructs each generated starting board and verifies every recor
 | [Three registers enter through the register diagonals](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=three-register-lower) | 51 | 309 | White captured the king |
 | [Five-state Nice machine · register queen blocks the ascent to the roof](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-roof) | 51 | 301 | White captured the king |
 | [Nine-state Number game · register-block descent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=number-9-register) | 31 | 333 | White captured the king |
-| [Thirteen-state Collatz · exterior escort](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-13-exterior) | 31 | 337 | White captured the king |
+| [Thirteen-state Collatz · exterior escort](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-13-exterior) | 31 | 335 | White captured the king |
 | [Twenty-state Collatz · two-register counterattack in the logic block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-crossing) | 51 | 301 | White captured the king |
-| [Twenty-state Collatz · release in the JZ entry gate](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-jz-entry) | 135 | 451 | White captured the king |
+| [Twenty-state Collatz · release in the JZ entry gate](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-jz-entry) | 135 | 449 | White captured the king |
 | [Twenty-state Collatz · release after the missed JZ branch defense](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-jz-branch) | 137 | 455 | White captured the king |
 | [Two HALT states · capture the left king](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=two-halts-left) | 111 | 215 | White captured the king |
 | [Two HALT states · capture the right king](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=two-halts-right) | 111 | 215 | White captured the king |
@@ -341,6 +356,25 @@ The separate geometry inventory examines every placed crossing in nine original 
 The 20-state example adds a connected four-state prelude to the 16-state Collatz program. The two registers modified by the prelude return to their initial values before entering the original start state. In a separate Small JZDEC game a protected pair moves from an opening on file 192 to file 137 of the middle wall. [Physical detour regressions](../test/march/routes/victory-march-detours.js) · [Static survey](../tools/march/probes/probe-march-crossing-geometry.js)
 
 ## Safety and move limits
+
+In the [reported JZDEC game](../test/fixtures/jzdec-bottom-cap-march.txt), the
+queen on `(207,-1298)` fills `(208,-1297)` on ply 111. The active band carries
+one vacancy for 19 shuffles and its floor opens on ply 149. Replaying the
+original 170 plies gives a second starting point. The surviving queen steps
+from `(185,-1308)` to `(185,-1307)`, making room for the pawn, rook and next
+native queen. Against the recorded register shuttle and a physical Black wait
+after that register falls, the two continuations reach the original lock pawn
+on `(287,65)` on plies 273 and 277 respectively. This preset has no HALT.
+The main viewer regression enters Black's transcript moves, plays White with
+the Move control and checks the final march-complete state.
+[Exact transcript and viewer replay](../test/march/replays/jzdec-bottom-cap-counterplay.js)
+The [counterplay workflow](march-counterplay.md) also varies Black's moves
+and records the position immediately after each ply. In two further games,
+Black prepared both remaining registers to intercept the pair outside the
+perimeter. The captures took place on the left at `(-48,-1152)` and on the
+right at `(381,-503)`. Both games required two new native travellers.
+Against continued physical waits, the left replacements reached the lock
+pawn on ply 251 and the right replacements on ply 235.
 
 The history check requires an immediate interception when a local actor
 still in its pocket threatens to

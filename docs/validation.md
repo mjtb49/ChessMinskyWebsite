@@ -39,7 +39,9 @@ Separate tests start on the receiving side of a visiting pair's breach,
 both at systematically chosen files and at positions reconstructed from
 complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
 
-The 30 physical examples contain 5,872 plies after deviation. Twenty-eight end with a physical king capture. The two kingless examples end at the first original bishop-lock pawn capture. Separate games test Black using all three original registers on construction diagonals and later attacks on the travelling pair. The defended Small JZDEC handoff starts at a prepared arrival and continues to the lock milestone. [Played games](victory-march.md)
+The 30 current physical examples contain 7,678 plies, including 5,864 after deviation. Twenty-eight end with a physical king capture. The two kingless examples end at the first original bishop-lock pawn capture. Separate games test Black using all three original registers on construction diagonals and later attacks on the travelling pair. The defended Small JZDEC handoff starts at a prepared arrival and continues to the lock milestone. [Played games](victory-march.md)
+
+The counterplay checker forks physical Black turns and requests fresh programmed White replies at every ply. At all 895 saved activations it played every one of the 37,878 first moves in its finite model. Each received a legal response and passed the board checks. In 39 separate runs it exercised two consecutive Black choices and subsequent physical waits. Of 416 resulting branches, 28 reached king capture, 20 reached the lock pawn and 368 reached their test bound. The report lists the untried continuations and per-pocket coverage. [March counterplay](march-counterplay.md)
 
 Both versions of the four-state machine have a review row for each original interior. The census tests 440 actual Black turns. White captures a critical pawn and eventually a Black king in an example for each of the 164 forcing interiors. The other 30 rows identify a pass-through pocket and link to a board position. Original ownership, immediate replies, clock bounds and the difference between passive defense and further register attacks appear with the games. [Four-state evidence](four-state-march.md)
 
@@ -209,8 +211,10 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-With the final machine filenames and preset titles, all 2,274 implementation
-tests passed on Node.js 22.14.0 with zero skips. The public-link check covers
+All 2,294 implementation tests passed on Node.js 22.14.0 with zero skips,
+including the author's exact JZDEC replay, the main viewer's one-vacancy
+continuation and the two-register interceptions on both perimeter walls.
+The public-link check covers
 the source tree and the built artifact under a project URL prefix. Chromium
 exercised all six GUIs, 13 march collections, replay deep links and clipboard
 worker exports. The position picker and active machine title both displayed

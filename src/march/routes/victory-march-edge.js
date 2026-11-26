@@ -3,6 +3,22 @@ import {deviationRegions} from "../../analysis/components/black-deviation-region
 const geometry=new WeakMap();
 const k=(x,y)=>[x,y].join();
 
+export function wallHoleBreach(template,part,capture){
+  if(capture?.captured!=="queensB" || !/^misc\/wall_hole_[lr]\.txt$/.test(template.source))return null;
+  const [x,y]=capture.to;
+  const cell=(a,b)=>template.pieceMap.get(k(a-part[2],b-part[3]));
+  if(cell(x,y)!=="rooksW" || cell(x,y-1)!=="pawnsW" || cell(x,y+1)!=="queensW")return null;
+  // The diagonal row of rooks meets a pawn file on the open side.
+  const d=[-1,1].find(dx=>cell(x+dx,y)==="pawnsW" && cell(x-dx,y+1)==="rooksW");
+  return d?{d,front:[x,y],vacancy:[x,y+1],back:[x-d,y+1],mouth:[x+d,y-1],outside:[x+2*d,y-2]}:null;
+}
+
+export function exitsWallHole(move,{front,back,mouth,d}){
+  if(move.piece!=="queensW" || ![front,back].some(p=>p[0]===move.from?.[0]&&p[1]===move.from[1]))return false;
+  const distance=(move.to[0]-mouth[0])*d;
+  return distance>=0 && move.to[1]===mouth[1]-distance;
+}
+
 // A corner pawn can shelter a vertical column of White pawns instead of
 // a rook. Removing the corner pawn lets the column advance until its vacancy
 // is alongside a native queen. That queen leaves sideways into exterior air.

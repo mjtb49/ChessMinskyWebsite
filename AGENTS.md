@@ -88,12 +88,21 @@ Start the assembled march on the White turn after the first physical move of
 an original non-state queen. Track activation by original ownership, including
 separate wall bands reached by opening a lower tier from above. Continue the
 existing capture priorities. Use the latest activation for march moves.
+While shuffling a queen wall, carry one existing vacancy through the active
+band whenever a safe route allows it. Check that a side escort can advance
+before opening another native queen square. A guardian capturing a local actor
+in its own pocket can share a departure diagonal with the marching pair.
+Use the physical identities and the landing to distinguish these roles.
 The tracked state queen retains her permitted captures of original mobile gate
 bishops after activation. Check these on each White turn, including after
 Black waits. A local Black actor which has just moved inside its own pocket
 can threaten an entrance or escape on its next turn. Intercept that actor
 immediately with a permitted capture. Keep auditing the actual landing,
 other actors, fixed restrictions and originally blocked pieces on both plies.
+
+When changing march policy, replay local and register counterplay, including
+successive attacks and the quiet turns after recapture. Use the
+[counterplay workflow](docs/march-counterplay.md) and report the search bounds.
 
 **Never send a marching queen through a vertical pipe in the logic or register
 blocks. Only the transition area permits vertical pipe travel.** This includes

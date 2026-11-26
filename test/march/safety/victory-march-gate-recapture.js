@@ -8,12 +8,47 @@ import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {marchGateAt} from "../../../src/march/victory-march-interiors.js";
 import {marchConfinementViolation} from "../../../src/march/victory-march-confinement.js";
 import {marchExchangeState,marchMoveAllowed} from "../../../src/march/victory-march.js";
-import {activateMarchWall} from "../../../src/march/routes/victory-march-route.js";
+import {activateMarchWall,marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {safeSoloLanding} from "../../../src/march/victory-march-escort.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {captureBranchPoints,injectRegisterCapture,runCaptureBranch} from "../../../src/review/march/captures/march-capture-branch.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
+
+test("a bishop-opened gate with a spent receiving pawn can hand off to another pocket of the active wall",async t=>{
+  const load=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name,import.meta.url)));
+  const library=expandMarchGames(await load("victory-march-games.json"));
+  const record=library.games.find(g=>g.id==="jzdec-bottom"),position=library.positions[record.position];
+  const built=await createCustomPosition(position.definition,"victory-march-probe",await load("builder-pieces.json"));
+  const game=new SparseGame(new PositionStore(built.manifest,built.templates,"",built.chunks)),policy=new WhiteStrategy(game.store);
+  t.after(()=>policy.dispose());
+  for(const m of [...position.mainline.slice(0,record.prefix),...record.moves].slice(0,57)){
+    assert.ok((await game.move(m.from,m.to)).ok);
+  }
+  const attacks=[[[280,-1429],[279,-1428]],[[298,-1445],[297,-1444]]];
+  const king=record.moves.find(m=>m.role==="HALT king");
+  const departures=[],openings=[];
+  for(let turn=0;turn<20;turn++){
+    const forward=await game.pieceAt(...king.from)==="kingsB";
+    const [from,to]=attacks[turn]??(forward?[king.from,king.to]:[king.to,king.from]);
+    assert.ok((await game.move(from,to)).ok);
+    const reply=await policy.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    if(turn<2)assert.deepEqual([reply.to,reply.captured],[to,"bishopsB"]);
+    if(reply.marchStage==="leave-wall" && reply.marchGate[4]==="interior-6")departures.push(reply.to);
+    if(reply.marchStage==="open-wall")openings.push(reply.marchGate[4]);
+    assert.ok((await policy.play(game,reply)).ok);
+    if(reply.marchStage==="activate-wall"){
+      assert.equal(reply.marchGate[4],"interior-5");
+      break;
+    }
+  }
+  assert.equal(game.history.at(-1).whiteResponse?.marchStage,"activate-wall");
+  assert.deepEqual(openings,["interior-5"]);
+  assert.equal(departures.length,2);
+  const live=marchTravellingSquares(game,await victoryMarchState(game)).map(at=>at.join());
+  for(const square of departures)assert.ok(live.includes(square.join()),"The waiting queens still require an escort");
+});
 
 test("a lone upper-face recapturer stages outward and replacement queens can reach the breached wall",async()=>{
   const load=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name,import.meta.url)));

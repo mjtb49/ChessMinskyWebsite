@@ -16,6 +16,8 @@
     "audit:register:check": "node tools/audits/compile-register-queen-audit.js --check",
     "audit:assembled": "node tools/audits/verify-assembled-deviations.js",
     "probe:march": "node tools/march/probes/probe-victory-march.js",
+    "probe:march:counterplay": "node tools/march/probes/probe-march-counterplay.js",
+    "probe:march:release-counterplay": "node tools/march/probes/probe-march-release-counterplay.js",
     "audit:boundaries": "node tools/audits/verify-assembled-boundaries.js",
     "audit:boundaries:check": "node tools/audits/verify-assembled-boundaries.js --check",
     "audit:black:report": "node tools/audits/render-black-deviation-report.js",

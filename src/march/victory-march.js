@@ -1,11 +1,12 @@
 import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
+import {originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
 import {marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
 import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
-import {activateMarchWall,chooseMarchHole,chooseMarchHoles,chooseVictoryMarchRoute,returnedClockGate,marchTravellingSquares,marchWallSector,usesForbiddenMarchPipe,pipeCrossing,marchTransitComponent} from "./routes/victory-march-route.js";
+import {activateMarchWall,chooseMarchHole,chooseMarchHoles,chooseVictoryMarchRoute,returnedClockGate,marchTravellingSquares,marchTravelState,insideMarchPocket,marchWallSector,usesForbiddenMarchPipe,pipeCrossing,marchTransitComponent} from "./routes/victory-march-route.js";
 import {opensTransitionRoof} from "./routes/victory-march-exterior.js";
 import {choosePipeAssault} from "./routes/victory-march-lock.js";
 import {activeMarchHalt,nearestMarchHalt,marchDestination,firstMarchLockCapture,lockCaptureReason,finalClockContact} from "./routes/victory-march-destination.js";
@@ -16,17 +17,6 @@ const aligned = (a,b) => !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math.abs(a
 const translated = (origin,at) => [origin[0]+at[0],origin[1]+at[1]];
 const pointBounds = ([x,y]) => ({minX:x,maxX:x,minY:y,maxY:y});
 const stop = reason => ({ok:false,reason});
-
-function originalSquare(game,at,piece) {
-  for(let i=game.history.length-1;i>=0;i--) {
-    const move=game.history[i];
-    if(same(move.to,at)) {
-      if(move.piece!==piece || !move.from || move.deploy)return null;
-      at=move.from;
-    } else if(same(move.from,at))return null;
-  }
-  return at;
-}
 
 function originalLocation(game,start,piece) {
   let at=start;
@@ -275,6 +265,11 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
   if(prescribedCapture && captured && !localGate)localGate=marchRecaptureGate(game,move.to,march);
   if(!captured && move.piece!=="pawnsW" && game.halfmoves>=98)return false;
   if(move.piece==="queensW") {
+    const pocket=march?.part && marchTravelState(game,march).guardians.get(move.from.join());
+    if(pocket && !insideMarchPocket(game.store,pocket,move.to)){
+      travelling=true;
+      localGate??=pocket;
+    }
     if(await usesForbiddenMarchPipe(game,move.from,move.to))return false;
     // A required capture by a local guardian may originate at the gate.
     // A queen physically travelling between walls must keep her whole ray

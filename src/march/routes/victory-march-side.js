@@ -1,4 +1,4 @@
-import {approachLowerWall,trackMarchVisitors} from "./victory-march-route.js";
+import {approachLowerWall,trackMarchVisitors,marchTravelState} from "./victory-march-route.js";
 import {allRegistersGone,loneTravellerOptions} from "../victory-march-escort.js";
 import {continueOutside} from "./victory-march-exterior.js";
 
@@ -16,7 +16,7 @@ export async function marchFromSideWall(game,march,options) {
   if (!faces.includes(file) || activation.captured!=="queensB") return blocked("This side-wall vacancy has no recorded register breach on a pawn face.");
   const step=file===Math.min(...faces)?-1:1;
   const originalRank=origin[1], inner=[hole[0]-step,originalRank];
-  const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[hole]);
+  const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[hole],marchTravelState(game,march).guardians);
   async function tryMove(from,to,travel,reason) {
     const move={from,to,piece:"queensW",captured:null};
     if (await options.accept(move,{travelling:travel})) return {ok:true,move,stage:"side-wall",travelling:travel,reason};

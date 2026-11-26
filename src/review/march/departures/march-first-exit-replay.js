@@ -5,8 +5,7 @@ import {componentName} from "../../../ui/component-names.js";
 
 const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 
-export async function replayFirstExit(built,seed,limit){
-  const {row,marker,removed,dynamic,prefix}=seed;
+export async function restoreReleasePrefix(built,{marker,removed,dynamic,prefix}){
   const manifest={...built.manifest,markers:{...built.manifest.markers,whiteQueenStart:marker}};
   const store=new PositionStore(manifest,built.templates,"",built.chunks),game=new SparseGame(store);
   game.restore({removed:new Set(removed),dynamic:new Map(dynamic),turn:"W",halfmoves:0,outcome:null});
@@ -14,8 +13,13 @@ export async function replayFirstExit(built,seed,limit){
     game.turn=side;game.halfmoves=clock;
     if(!(await game.move([x,y],[u,v])).ok)throw Error("Could not replay the physical release prefix.");
   }
-  const origin=game.history.at(-1),moves=[],positions=[origin.before],king=manifest.kings.black[0];
-  if(origin.piece!=="queensW")throw Error("The selected setup does not end at a queen activation.");
+  if(game.history.at(-1)?.piece!=="queensW")throw Error("The selected setup does not end at a queen activation.");
+  return game;
+}
+
+export async function replayFirstExit(built,seed,limit){
+  const {row}=seed,game=await restoreReleasePrefix(built,seed),store=game.store;
+  const origin=game.history.at(-1),moves=[],positions=[origin.before],king=store.manifest.kings.black[0];
   function save(role,reason,proposal){
     const {from,to,piece,captured}=game.history.at(-1);
     moves.push({from,to,piece,...(captured?{captured}:{}),halfmoveClock:game.halfmoves,role,reason,

@@ -7,7 +7,11 @@ Git history as well as the working tree.
 
 The [victory march replay collection](victory-march.md) contains 30 physical games on 11 machine definitions, up to 20 states. White captured a Black king in 28 games and the first transition bishop-lock pawn in both kingless games. The bound is 500 plies after the chosen Black deviation. Seven games include a local gate defender capturing an arriving queen. The larger-machine register challenges retain the waiting move used to identify White's intended ray, Black's actual interference, and White's reply.
 
-Rebuild all standard probes with `node tools/march/probes/probe-victory-march.js --workers=6 --resume --publish`. To replay only the affected clock routes using their exact preceding physical moves, run `node tools/march/evidence/refresh-clock-march-games.js --publish`. The 177,930-byte publication has SHA-256 `3c1470243a87df28095d4d57e657bf38bc430cbf6302bd9d08f2b39678437f7a`. Expansion reconstructs 1,232,584 source bytes, archived at `audit-results/victory-march/f67860bb5ff1ea4d87d18442a5257d8e0281a9d34b708af3908659723527c054.json`. The 24 revised games record their responder in `testedRuntime` and the last reused physical ply in `resumedAfter`. The other six retain the collection's default responder. The source collection before the update is identified by `prefixSourceSha256`. Individual runs and the shared original prefixes are retained in `audit-results/victory-march/cases/` and `audit-results/victory-march/`. Use `--only=<case-id>` or `--large` with the standard probe for a smaller run. `--quiet-gates` plays the seven gate examples against the physical waiting defense.
+Rebuild the current 30 games with `npm run probe:march -- --workers=6 --resume --publish`. The collector writes the full run to `.tmp/victory-march-games.json` and saves each case under `audit-results/victory-march/cases/`. To publish an already collected full run, use `node tools/march/evidence/publish-standard-games.js`. The publisher archives the exact source bytes under `audit-results/victory-march/<fullSha256>.json` and verifies that [the update](../src/data/march-current-games.json) reconstructs that SHA-256. Its `runtime` identifies the responder and its `referenceSha256` identifies the shared reference. Use `--only=<case-id>`, `--large` or `--quiet-gates` with the collector for a smaller local run.
+
+On 2026-11-26 all 30 standard cases ran on Node 22.14.0 with responder fingerprint `c7729d5d9c47b11cb414215442cd12d5b1e09939bdc1dda91b8b37d9002380c4`. The seven changed games add 10,893 served bytes, SHA-256 `287ef13538eb08d9431c44c19175927d470bd161313b44faadcd2b76ab54f38e`. Combined with the reference, they reconstruct the full 1,228,270-byte run at `audit-results/victory-march/5aa558ea4aaf7dc3714798005b31f27c46a62f7b8f1626441efc04ac2a90ebc3.json`.
+
+The [reference library](../src/data/victory-march-games.json) supplies the original physical prefixes for register-capture trials, alternative interpositions and archived links. Its 177,930 bytes have SHA-256 `3c1470243a87df28095d4d57e657bf38bc430cbf6302bd9d08f2b39678437f7a`. It expands to 1,232,584 source bytes at `audit-results/victory-march/f67860bb5ff1ea4d87d18442a5257d8e0281a9d34b708af3908659723527c054.json`. The 24 clock continuations in that reference identify their recorded responder in `testedRuntime` and last reused ply in `resumedAfter`. To replay those clock continuations with today's responder, run `node tools/march/evidence/refresh-clock-march-games.js`. It writes a separate local comparison under `.tmp/clock-publication/`. The `--publish` option also saves its compact, hash-named copy in the local archive.
 
 The reviewer offers seven bottom-corner register raids. Each uses its named game's physical prefix through the first bottom-wall activation. Reproduce the seven suffixes with `node tools/march/probes/probe-march-raid-branches.js --publish`. All seven continued to king capture within 260 plies. The 23,175-byte report has SHA-256 `bd060c7139dae08c23729de8e09053ed6cb7db9b9368d22951bb5ed5f165332e`. Its lossless move dictionary reconstructs the full physical record archived at `audit-results/victory-march/396193c4527d901330eb60429150aa9fe9e9da0c7ef4cb806ca640b499fbed93.json`. The report records the canonical base collection hash, responder fingerprint, collector digest and activation coordinates. `node tools/march/probes/probe-march-raid-branches.js --expand` reconstructs the complete games. `node tools/march/evidence/test-march-captures.js --raids --workers=4 --publish` plays the eligible simulated captures.
 
@@ -618,6 +622,32 @@ The report digest is
 The complete nine-branch physical trace check is archived under
 `audit-results/march-capture-checks/` with digest
 `773340dd55b2e693e7a8ad614ed5a64be052a4dd59371f9d304d40dfc56597ce`.
+
+## March counterplay
+
+The [victory-march counterplay workflow](march-counterplay.md) writes its
+complete branch inventories and physical witnesses under
+`audit-results/victory-march/counterplay/`. Each filename includes the
+SHA-256 of its contents. The report identifies the source replay, strategy
+runtime, original component placements, selected Black moves and the
+termination reason for each continuation.
+
+The 39-run assembled counterplay index has SHA-256
+`989f9180c24f3d1813197bd77298b241c92af8dee757b45dae39fdfd3c5bd521`.
+The [counterplay report](march-counterplay.md#measured-campaign) lists the
+observed outcomes, limits and scope of each run.
+
+The activation sweeps use the shipped physical release seeds. The two-reply
+indexes in `audit-results/victory-march/counterplay/releases/` are
+`38d2f551b7fca41c213ddde4a2218228665d9e341944b7a2340c29415431fb2d.json`
+for all 895 sampled seeds and
+`458286b39ce4a9468d18d29be85c104da8bf95eae12fb28fcb8f8d93be093a3d.json`
+for all generated choices at 31 representative seeds.
+The complete first-move index in the same directory is
+`campaign-e1f6ad034699a5de63971700ad8e2692268fcbf1b7e8bd46af52b01c883d6078.json`.
+Its 31 template indexes cover 37,878 Black moves and 37,878 physical White
+replies. The filenames identify the SHA-256 of the exact JSON bytes.
+[Per-template results and input hashes](march-counterplay.md#conditional-release-results)
 
 ## Enforce size limits
 

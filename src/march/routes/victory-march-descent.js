@@ -126,7 +126,7 @@ function sightLines(game,travellers) {
 // when the ray is open. A large position need not expand the intervening air.
 export function horizontalWallDescent(game,march,travellers=[]) {
   const {store}=game,t=store.templates[march.part[1]],name=t.source;
-  const sideWall=name==="misc/wall_vertical.txt";
+  const sideWall=name==="misc/wall_vertical.txt"||/^misc\/wall_hole_[lr]\.txt$/.test(name)&&travellers.length>0;
   if(!sideWall&&!pipeCrossing(name)&&!name.startsWith("state_blocks/")&&!middleWall(name)&&!name.endsWith("_state_top.txt"))return null;
   const parts=store.manifest.overview?.components??[];
   const {middle,bottom:lower,joinY}=machineDividers(store);
