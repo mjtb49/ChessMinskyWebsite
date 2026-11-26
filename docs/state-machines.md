@@ -16,6 +16,12 @@ The machine program, chess game, playback controls and audits each have a differ
 
 One `ProgrammedPlay` decision supplies the yellow preview, Move, exact manual comparison and the next automatic move. Each decision captures the game object, board version and invalidation generation. A separate execution ticket protects an asynchronous commit. The two automatic-side selections are independent user preferences. [Decision owner](../src/playback/programmed-play.js)
 
+On Black's dummy turn, the selector tries the live kings before other pieces.
+The king origins come from the manifest or its placed components. Current
+occupancy and sparse edits determine which kings can move. A fallback
+records whether Black has a king and whether any safe step was available.
+[King discovery](../src/chess/king-squares.js) · [Physical viewer replays](../test/playback/jzdec-register-wait.js)
+
 | Owner and state | Events |
 | --- | --- |
 | Decision cache · `idle`, `checking`, `ready` | Refresh starts a check or shares an existing check for the same position. Only the current check can publish its result. A ready result can be an action, input request, terminal result or reason for manual play. Invalidating a decision retires any pending check and execution. A rejected execution retains its failure until invalidation. |

@@ -635,14 +635,36 @@ test("the viewer identifies the deviator's preview as a dummy move and explains 
   const f=fixture();f.playback.paused="Deviation";f.game.turn="B";
   const departure={piece:"bishopsB",from:[1,1],to:[2,2]};
   f.game.history.push(departure);f.playback.deviation={index:0,move:departure};
-  f.api.programmedPlay.action={ok:true,kind:"dummy",deviatorTurn:true,from:[25,19],to:[25,18],side:"B",
+  f.api.programmedPlay.action={ok:true,kind:"dummy",deviatorTurn:true,piece:"kingsB",from:[25,19],to:[25,18],side:"B",
     game:f.game,version:0,generation:0,reason:"Shuffle the king to a safe square."};
   f.api.updatePlaybackUi();
   const message=f.node("#next-move-message");
-  assert.match(message.textContent,/Black dummy move \(25, 19\) → \(25, 18\)/);assert.equal(message.disabled,false);
+  assert.equal(message.textContent,"Next: Black dummy move (25, 19) → (25, 18).");assert.equal(message.disabled,false);
   const reason="No safe dummy move was found. Choose a move for the deviating side.";
   Object.assign(f.api.programmedPlay.action,{ok:false,reason});f.api.updatePlaybackUi();
   assert.equal(message.textContent,reason);assert.equal(message.disabled,true);
+});
+
+test("a Black register wait shows only the dummy move label and coordinates",()=>{
+  const f=fixture(),controls=f.api.programmedPlay,message=f.node("#next-move-message");
+  const departure={piece:"bishopsB",from:[1,1],to:[2,2]};
+  f.game.turn="B";f.game.history.push(departure);
+  f.playback.paused="Deviation";f.playback.deviation={index:0,move:departure};
+  for(const reason of ["There is no Black king. Wait with a register queen.",
+                       "Black has no safe king step. Wait with a register queen."]) {
+    controls.action={ok:true,kind:"dummy",deviatorTurn:true,piece:"queensB",from:[1182,-1367],to:[1185,-1370],
+      side:"B",game:f.game,version:0,generation:0,reason};
+    f.api.updatePlaybackUi();
+    assert.equal(message.textContent,"Next: Black dummy move (1182, -1367) → (1185, -1370).");
+    assert.equal(message.disabled,false);
+  }
+  assert.equal(f.node("#main-line-status em").textContent,controls.evaluate().reason);
+  vm.runInContext('lineNotice="Camera follows this component.";',f.scope);
+  f.api.updatePlaybackUi();
+  assert.equal(f.node("#main-line-status em").textContent,"Camera follows this component.");
+  assert.equal(message.textContent,"Next: Black dummy move (1182, -1367) → (1185, -1370).");
+  controls.invalidate();f.api.updatePlaybackUi();
+  assert.equal(message.textContent,"Checking the next programmed move…");
 });
 
 test("main-line status restores complete selected-move reasoning for both sides without replanning on redraw",async()=>{

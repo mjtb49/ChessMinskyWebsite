@@ -384,4 +384,4 @@ export class SparseGame {
   }
 }
 
-export { colorOf, kindOf };
+export { colorOf, isSquare, kindOf };

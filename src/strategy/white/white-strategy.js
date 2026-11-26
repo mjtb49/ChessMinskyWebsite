@@ -6,6 +6,7 @@ import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopSta
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "../../construction/component-sources.js";
 import {SparseGame} from "../../chess/game.js";
+import {originalKingSquares} from "../../chess/king-squares.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
 import {victoryMarchState} from "../../march/victory-march-state.js";
@@ -371,13 +372,8 @@ export async function chooseWhiteKingCaptureInGame(game,{isCurrent=()=>true}={})
   if(game.turn!=="W"||game.outcome)return null;
   const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version;
   const history=game.history??[],targets=new Map(),add=at=>{if(square(at))targets.set(key(at),at);};
-  for(const origin of game.store.manifest.kings?.black??[])if(!game.removed?.has(key(origin)))add(origin);
+  for(const origin of await originalKingSquares(game.store,"B"))if(!game.removed?.has(key(origin)))add(origin);
   for(const [at,piece]of game.dynamic??[])if(piece==="kingsB")add(at.split(",").map(Number));
-  // Small standalone stores may omit the assembled king index entirely.
-  if(!game.store.manifest.kings?.black&&game.store.templates?.some(t=>t.pieces.some(([, ,piece])=>piece==="kingsB"))) {
-    for(const part of await game.store.componentsFor(game.store.manifest.bounds))for(const [x,y,piece]of game.store.templates[part[1]].pieces)
-      if(piece==="kingsB")add([x+part[2],y+part[3]]);
-  }
   for(const to of [...targets.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0])) {
     if(!current())return null;
     if(await game.pieceAt(...to)!=="kingsB")continue;

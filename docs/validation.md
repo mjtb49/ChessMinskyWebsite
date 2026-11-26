@@ -211,9 +211,14 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-All 2,294 implementation tests passed on Node.js 22.14.0 with zero skips,
+All 2,302 implementation tests passed on Node.js 22.14.0 with zero skips,
 including the author's exact JZDEC replay, the main viewer's one-vacancy
 continuation and the two-register interceptions on both perimeter walls.
+In the 39-ply JZDEC register replay the viewer offers the physical queen
+wait and displays its coordinates. Both four-state variants move
+the HALT king after a register deviation. Other regressions cover missing
+king indices, sparse replacements, unsafe king steps and the exact
+coordinate limit. [Dummy move replays](../test/playback/jzdec-register-wait.js)
 The public-link check covers
 the source tree and the built artifact under a project URL prefix. Chromium
 exercised all six GUIs, 13 march collections, replay deep links and clipboard

@@ -5,7 +5,7 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used **113,875
+A cold visit to Small INC through its first playable preview used **113,963
 gzip bytes** in the Pages build. The browser starts fetching the viewer and
 machine playback modules from the document head. On November 26, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
@@ -14,10 +14,10 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 437,899 | 113,875 |
+| Open Small INC and wait for the first preview | 31 | 438,220 | 113,963 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
 | Enable reviewed capture squares after that move | 23 | 2,618,024 | 289,086 |
-| Switch to the four-state preset and play its first move | 15 | 176,272 | 51,200 |
+| Switch to the four-state preset and play its first move | 16 | 177,739 | 51,946 |
 
 The local preview server supports conditional requests for previously
 downloaded files. An unchanged, cached representation receives HTTP 304.

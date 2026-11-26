@@ -252,6 +252,10 @@ safe king step creates a new attack, it still takes priority over other waits. A
 king must land on an empty, unattacked square and keep other friendly kings
 covered against newly opened lines. When no king can do that, the viewer
 looks for another quiet move, including a register-queen move.
+Black kings belong to HALT chambers. The stock **JZDEC state** for example has one
+self-looping instruction and no HALT, so Black has no king to shuttle.
+On a position that omits its king index, playback finds the kings in its placed components
+and checks live occupancy, including moved or newly placed kings.
 The viewer labels the wait and uses it for **Move** and
 automatic play. The deviator can also play another legal move. The opponent
 continues to use its programmed responses. Manually playing the exact

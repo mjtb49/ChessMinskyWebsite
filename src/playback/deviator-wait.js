@@ -1,5 +1,6 @@
 import {machineSnapshot} from "./abstract-machine.js";
-import {SparseGame} from "../chess/game.js";
+import {isSquare,SparseGame} from "../chess/game.js";
+import {originalKingSquares} from "../chess/king-squares.js";
 import {clockPawnPosition} from "./machine-line.js";
 import {registerWaitCandidates} from "../strategy/black/register-wait.js";
 
@@ -21,6 +22,7 @@ async function neighbours(board,at,side) {
 }
 
 async function assessWait(game,from,to,piece,{route=false,captured=null,checkPattern=true}={}) {
+  if(!isSquare(from)||!isSquare(to))return null;
   if((await game.pieceAt(...to)??null)!==captured||(checkPattern&&!await game.validatePattern(piece,from,to,captured)))return null;
   const king="kings"+game.turn;
   // A new attack distinguishes two safe king steps. Keep looking after
@@ -63,8 +65,8 @@ function* quietSteps(from,piece,last,distances=[1]){
   for(const n of distances)for(const dir of piece.startsWith("knights")?knights:directions)yield offset(from,dir,n);
 }
 
-function* kingCandidates(game) {
-  const {manifest}=game.store,side=game.turn,king="kings"+side,kingStarts=manifest.kings?.[side==="W"?"white":"black"]??[];
+function* kingCandidates(game,kingStarts) {
+  const {manifest}=game.store,side=game.turn,king="kings"+side;
   const last=game.history.findLast(m=>m.piece?.endsWith(side));
   const kingSquares=[...(last?.piece===king?[last.to]:[]),...kingStarts,
     ...[...game.dynamic].filter(([,p])=>p===king).map(([p])=>p.split(",").map(Number))];
@@ -130,21 +132,32 @@ export async function proposeDeviatorWait(game,isCurrent=()=>true,playback=null)
     if(!isCurrent())return null;
     if(step)return step;
   }
-  const seen=new Set();
-  if(game.store?.manifest)for(const moves of [kingCandidates(game),otherCandidates(game)]){
+  const unavailable={ok:false,manual:true,reason:"No safe dummy move was found. Choose a move for the deviating side."};
+  if(!game.store?.manifest)return unavailable;
+  const origins=await originalKingSquares(game.store,game.turn);
+  if(!isCurrent())return null;
+  const seen=new Set(),king="kings"+game.turn;
+  let hasLiveKing=false;
+  for(const moves of [kingCandidates(game,origins),otherCandidates(game)]){
     let safeKing=null;
     for await(const move of moves){
       if(!isCurrent())return null;
-      const key=move.from+"@"+move.to;
+      const key=move.piece+":"+move.from+"@"+move.to;
       if(seen.has(key))continue;
       seen.add(key);
       if(await game.pieceAt(...move.from)!==move.piece)continue;
+      if(move.piece===king)hasLiveKing=true;
       const quality=await assessWait(game,move.from,move.to,move.piece);
       if(!isCurrent())return null;
-      if(quality==="quiet")return {ok:true,...move};
+      if(quality==="quiet"){
+        if(move.piece===king)return {ok:true,...move};
+        const side=game.turn==="B"?"Black":"White";
+        const reason=hasLiveKing ? `${side} has no safe king step.` : `${side} has no king on this board.`;
+        return {ok:true,...move,reason:`${reason} ${move.reason}`};
+      }
       if(quality==="safe-king"&&!safeKing)safeKing=move;
     }
     if(safeKing)return {ok:true,...safeKing};
   }
-  return {ok:false,manual:true,reason:"No safe dummy move was found. Choose a move for the deviating side."};
+  return unavailable;
 }

@@ -104,6 +104,54 @@ test("a blocked or attacked HALT king leaves the dummy turn to another safe king
   assert.equal(game.history.length,0);assert.equal(await game.pieceAt(6,5),"knightsW");
 });
 
+for(const side of ["B","W"])test("a missing king index still finds an unmoved "+side+" king on its actual placement",async()=>{
+  const piece="kings"+side;
+  const templates=[
+    {source:"test/waiting-resources",width:32,height:32,pieces:[[26,25,"queensB"],[2,1,"pawnsW"]]},
+    {source:"test/king-cell",width:4,height:4,pieces:[[1,2,piece]]},
+    {source:"test/unplaced-king-cell",width:4,height:4,pieces:[[1,1,piece]]},
+  ];
+  const manifest={bounds:{minX:0,minY:0,maxX:31,maxY:31},chunkSize:64,maxComponentWidth:32,maxComponentHeight:32,
+    chunks:{"0,0":{}},lines:[],states:[],markers:{registerQueens:[[26,25]],clockPawnStart:[2,1]},registerRays:{}};
+  if(side==="W")manifest.kings={black:[]}; // Older indices can omit one side or the whole record.
+  const chunks={"0,0":[[0,0,0,0],[1,1,8,9],[2,1,18,9]]};
+  const game=new SparseGame(new PositionStore(manifest,templates,"",chunks));
+  const old=[9,11],live=[19,11],edited=[14,22];
+  game.restore({...game.snapshot(),turn:side,removed:new Set([old.join()])});
+  const wait=await proposeDeviatorWait(game);
+  assert.equal(wait.piece,piece,wait.reason);
+  assert.deepEqual(wait.from,live);
+  assert.ok((await game.move(wait.from,wait.to)).ok);
+
+  // Replacing the position removes the other original. The cached static
+  // lookup must yield to the current sparse overlay, also after Undo.
+  game.undo();
+  game.restore({...game.snapshot(),turn:side,removed:new Set([old.join(),live.join()]),dynamic:new Map([[edited.join(),piece]])});
+  const replacement=await proposeDeviatorWait(game);
+  assert.equal(replacement.piece,piece,replacement.reason);
+  assert.deepEqual(replacement.from,edited);
+  assert.ok((await game.move(replacement.from,replacement.to)).ok);
+});
+
+test("a king on the last exact rank chooses a legal step back onto the board",async()=>{
+  const game=position([]),from=[0,Number.MAX_SAFE_INTEGER];
+  game.restore({...game.snapshot(),turn:"B",dynamic:new Map([[from.join(),"kingsB"]])});
+  const wait=await proposeDeviatorWait(game);
+  assert.equal(wait.piece,"kingsB",wait.reason);
+  assert.ok(wait.to.every(Number.isSafeInteger),"The proposed king destination must be an exact square.");
+  assert.ok((await game.move(wait.from,wait.to)).ok);
+});
+
+test("a vacated king origin leaves the replacement rook's quiet waiting squares available",async()=>{
+  const game=position([[4,4,"kingsB"]]);
+  game.restore({...game.snapshot(),turn:"B",removed:new Set(["4,4"]),dynamic:new Map([["4,4","rooksB"]])});
+  const wait=await proposeDeviatorWait(game);
+  assert.equal(wait.piece,"rooksB",wait.reason);
+  assert.match(wait.reason,/Black has no king/i);
+  assert.deepEqual(wait.from,[4,4]);
+  assert.ok((await game.move(wait.from,wait.to)).ok);
+});
+
 test("with several live kings the previous safe king shuttles back first",async()=>{
   const game=position([[5,5,"kingsB"],[25,25,"kingsB"],[12,16,"pawnsW"]],{halt:true});game.turn="B";
   const first=await proposeDeviatorWait(game);assert.ok((await game.move(first.from,first.to)).ok);
@@ -169,6 +217,7 @@ test("an unattacked king step that uncovers another friendly king cannot displac
     [26,25,"queensB"]],{halt:true,markers:{registerQueens:[[26,25]]}});game.turn="B";
   const wait=await proposeDeviatorWait(game);
   assert.equal(wait.piece,"queensB");assert.ok((await game.move(wait.from,wait.to)).ok);
+  assert.match(wait.reason,/no safe king (?:move|step)/i);
 });
 
 test("the kingless Small INC has a physical register wait and an independent White clock pawn",async()=>{
