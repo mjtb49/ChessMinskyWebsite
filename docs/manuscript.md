@@ -47,6 +47,12 @@ padded, mirrored or translated. Check named squares, component bindings and
 actual occupancy before translating a move. Component tools use local
 coordinates; the assembled viewer uses world coordinates.
 
+The Abstract machine panel follows the instruction signatures in
+`def:Minsky-machine-with-input`. It prints the numbered states of Figure 28
+as Z1, Z2, and so on. The paper defines White input on the first register, R1.
+The viewer names the register explicitly when a machine uses another one.
+The four-state preset therefore displays `Z2: WHITE(R2, Z3)`.
+
 ## How White opens a queen wall
 
 The examples identify the Black blocker to remove and the White piece that

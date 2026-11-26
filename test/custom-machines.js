@@ -59,7 +59,7 @@ test("named states, a non-first initial state, and all three register values sur
     assert.equal(position.manifest.fiftyMoveRule, fiftyMoveRule);
     assert.deepEqual(machineSnapshot(position.manifest).registers, [2, 7, 11]);
     assert.equal(stateLabel(position.manifest, position.manifest.startState), "second");
-    assert.match(instructionText(position.manifest, position.manifest.states[1][6]), /goto done/);
+    assert.equal(instructionText(position.manifest, position.manifest.states[1][6]), "INC(R3, done)");
     const playback = await MachinePlayback.attach(game);
     for (let i = 0; i < 250 && !game.outcome; i++) {
       const result = await playback.next();

@@ -5,22 +5,24 @@ import {readFile} from "node:fs/promises";
 import {ProgrammedPlay,conciseProgrammedReason} from "../dist/programmed-play.js";
 import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction} from "../dist/playback-controls.js";
 import {boardCameraShortcut,zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
-import {componentFrame,latestMoveCamera,visibleMovePath,queenMoveTour,runQueenMoveTour} from "../dist/move-visuals.js";
+import {SparseGame} from "../dist/game.js";
+import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMoveTour,runQueenMoveTour} from "../dist/move-visuals.js";
 
 const source=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8"))
   .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"");
 function fixture(){
   const nodes=new Map(),queued=[],draw=[],listeners=new Map();
-  const context=new Proxy({createPattern:()=>({}),moveTo:(...v)=>draw.push(["from",...v]),lineTo:(...v)=>draw.push(["to",...v]),
-    setLineDash:pattern=>draw.push(["dash",...pattern]),stroke(){draw.push(["stroke",this.strokeStyle]);},
+  const context=new Proxy({createPattern:()=>({}),moveTo(x,y){draw.push(["from",x,y,this.strokeStyle]);},lineTo(x,y){draw.push(["to",x,y,this.strokeStyle]);},
+    setLineDash(pattern){draw.push(["dash",...pattern,this.strokeStyle]);},stroke(){draw.push(["width",this.lineWidth,this.strokeStyle]);},
     strokeRect(x,y,w,h){draw.push(["square",x+w/2,y+h/2,this.strokeStyle]);},
-    fillRect(x,y,w,h){draw.push(["fill",x+w/2,y+h/2,this.fillStyle]);},arc:(x,y)=>draw.push(["circle",x,y])},{get:(o,k)=>o[k]??(()=>{})});
+    fillRect(x,y,w,h){draw.push(["fill",x+w/2,y+h/2,this.fillStyle]);},arc(x,y){draw.push(["circle",x,y,this.strokeStyle]);}},{get:(o,k)=>o[k]??(()=>{})});
   const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",checked:false,hidden:false,disabled:false,textContent:"",dataset:{},style:{},
-    classList:{toggle(){},add(){},remove(){}},getContext:()=>context,addEventListener(){},setAttribute(name,value){this[name]=value;},
+    classList:{toggle(){},add(){},remove(){}},getContext:()=>context,setPointerCapture(){},
+    addEventListener(name,handler){listeners.set(id+" "+name,handler);},setAttribute(name,value){this[name]=value;},
     getBoundingClientRect:()=>({width:1000,height:700}),replaceChildren(){},append(){},querySelector:selector=>node(`${id} ${selector}`),scrollIntoView(){},close(){},contains(){return false;}});return nodes.get(id);};
   node("#playback-speed").value="1";
   node("#animate-moves").checked=false;
-  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,componentFrame,latestMoveCamera,visibleMovePath,queenMoveTour,runQueenMoveTour,console,performance,setTimeout,clearTimeout,
+  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMoveTour,runQueenMoveTour,console,performance,setTimeout,clearTimeout,
     queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
     document:{hidden:false,querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener:(name,handler)=>listeners.set(name,handler)},
     Option:class {constructor(text,value){this.text=text;this.value=value;}},
@@ -30,12 +32,14 @@ function fixture(){
   vm.createContext(scope);
   vm.runInContext(source+`\nthis.api={programmedPlay,playbackControls,updatePlaybackUi,refreshProgrammedAction,showProgrammedStop,drawComponentPlayback,disposeWhiteResponder,whiteOpponents,stepNextMove,get busy(){return lineUiBusy;},
     setPosition(g,p){game=g;store=g.store;componentPlayback=p;},setBusy(value){lineUiBusy=value;}};`,scope);
-  const game={turn:"W",positionVersion:0,history:[],outcome:null,store:{manifest:{id:"fixture",states:[],tutorial:false}}};
+  const game={turn:"W",positionVersion:0,history:[],outcome:null,store:{manifest:{id:"fixture",states:[],tutorial:false},
+    pinBounds(){},originChunkKeys:()=>[],chunkCache:new Map(),evict(){}}};
   const playback={paused:null,complete:false,baseLength:0,steps:0,choices:[{from:[2,3],to:[4,5],piece:"queensW",edge:{id:"go",text:"State queen travels"}}],sync(){},prepare(){},
     async next(){game.history.push({piece:"queensW",from:[2,3],to:[4,5]});game.turn="B";game.positionVersion++;this.paused="Black deviation";return {ok:true};}};
   scope.api.setPosition(game,playback);
   const setHidden=hidden=>{scope.document.hidden=hidden;listeners.get("visibilitychange")();};
-  return {node,scope,api:scope.api,game,playback,queued,draw,setHidden,keydown:listeners.get("keydown")};
+  return {node,scope,api:scope.api,game,playback,queued,draw,setHidden,keydown:listeners.get("keydown"),
+    boardEvent:(type,event)=>listeners.get("#board "+type)(event)};
 }
 
 test("camera keys share the main viewer camera, leave playback keys available, and respect dialogs and editors",async()=>{
@@ -113,19 +117,155 @@ test("enabling Follow during an off-line animation shows its landing even on the
   assert.deepEqual(f.game.history,[played]);
 });
 
+test("Follow skips a dummy played on the board or automatically, and follows the defender's next move", async t => {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  for (const automatic of [false,true]) {
+    const f=fixture(),program=f.api.programmedPlay,follow=f.node("#line-follow");
+    const game=new SparseGame(f.game.store);
+    game.store.staticPieceAt=async(x,y)=>y!==0?null:x===200?"kingsW":x===-200?"kingsB":null;
+    f.playback.paused="Deviation";
+    f.api.setPosition(game,f.playback);
+    f.scope.matchMedia=()=>({matches:false});
+    vm.runInContext("updateMachineUi=()=>{}; updateGameUi=updatePlaybackUi; refreshLandmarkAttackRays=async()=>{}; refreshProgrammedAction=async()=>{};",f.scope);
+    const cameraRequest=t.mock.method(f.scope,"requestCamera");
+    follow.checked=true;
+    f.node("#animate-moves").checked=automatic;
+    const home=readCamera(f);
+    function offer(kind,from,to) {
+      program.action={game,version:game.positionVersion,generation:program.generation,side:game.turn,
+        ok:true,kind,piece:"kings"+game.turn,from,to,execute:options=>game.move(from,to,options)};
+    }
+    offer("dummy",[200,0],[201,0]);
+    if(automatic) {
+      program.setAutomatic("W",true);
+      const play=f.api.playbackControls.play();
+      await new Promise(done=>setImmediate(done));
+      assert.deepEqual(readCamera(f),home);
+      follow.checked=false;follow.onchange();
+      follow.checked=true;follow.onchange();
+      vm.runInContext("finishMoveAnimation()",f.scope);
+      await play;
+    } else {
+      await vm.runInContext('selected=[200,0]; selectedPiece="kingsW"; handleSquare(201,0,null)',f.scope);
+    }
+    assert.deepEqual(game.history.at(-1).to,[201,0]);
+    assert.deepEqual(readCamera(f),home);
+    assert.deepEqual(readCamera(f,"desiredCamera"),home);
+    assert.equal(cameraRequest.mock.callCount(),0,"A dummy must never start camera navigation");
+    assert.equal(follow.checked,true);
+
+    f.node("#animate-moves").checked=false;
+    offer("response",[-200,0],[-199,0]);
+    await f.node("#line-next").onclick();
+    assert.deepEqual(game.history.at(-1).to,[-199,0]);
+    const defended=readCamera(f);
+    assert.equal(defended.x,-199);
+    await f.node("#undo").onclick();
+    assert.deepEqual(game.history.at(-1).to,[201,0]);
+    assert.deepEqual(readCamera(f),defended,"Undo onto a dummy keeps the current view");
+    await f.node("#jump-last-move").onclick();
+    assert.equal(readCamera(f).x,201,"Show last move can still visit that dummy");
+    t.mock.timers.tick(1500);
+
+    await f.node("#undo").onclick();
+    vm.runInContext("camera=desiredCamera={x:0,y:0,scale:20};",f.scope);
+    offer("dummy",[200,0],[201,0]);
+    await vm.runInContext('selected=[200,0]; selectedPiece="kingsW"; handleSquare(199,0,null)',f.scope);
+    assert.deepEqual(game.history.at(-1).to,[199,0]);
+    assert.equal(readCamera(f).x,200,"Follow tracks a different legal move by the deviator");
+  }
+});
+
+test("a visible recorded register move keeps the player's view even across a component boundary",async t=>{
+  for(const animate of [false,true]){
+    const f=fixture(),follow=f.node("#line-follow");
+    const move={from:[-3,0],to:[2,0],piece:"queensB"};
+    f.game.history.push(move);
+    f.playback.instance={key:"next",origin:[150,150],line:{bounds:{minX:0,maxX:8,minY:0,maxY:8}}};
+    f.scope.matchMedia=()=>({matches:false});
+    vm.runInContext('followedBlock="previous";camera=desiredCamera={x:23,y:14,scale:9};',f.scope);
+    const view=readCamera(f),requests=t.mock.method(f.scope,"requestCamera");
+    f.node("#animate-moves").checked=animate;
+    follow.checked=true;
+    const playback=vm.runInContext("showMoveAnimation(game.history.at(-1))",f.scope);
+    if(animate){
+      await new Promise(done=>setImmediate(done));
+      assert.ok(vm.runInContext("moveAnimation?.path",f.scope),"Animate the move in the current view");
+      assert.ok(!vm.runInContext("moveAnimation?.touring",f.scope));
+      vm.runInContext("finishMoveAnimation()",f.scope);
+    }
+    await playback;
+    follow.checked=false;follow.onchange();
+    follow.checked=true;follow.onchange();
+    assert.equal(requests.mock.callCount(),0);
+    assert.deepEqual(readCamera(f),view);
+    assert.deepEqual(readCamera(f,"desiredCamera"),view);
+
+    const frame=componentFrame(f.playback.instance,null,{width:1000,height:700});
+    f.scope.frameKey=frame.key;
+    vm.runInContext("followedBlock=frameKey",f.scope);
+    f.game.history.push({from:[151,150],to:[152,151],piece:"queensW"});
+    await vm.runInContext("focusPlayback()",f.scope);
+    assert.equal(requests.mock.callCount(),1,"A later offscreen move resumes following within the same block");
+    assert.deepEqual(readCamera(f),frame.camera);
+  }
+});
+
+test("Previous move checks the squares of the move being reversed",async t=>{
+  const f=fixture();
+  f.playback.instance={key:"block",origin:[150,150],line:{bounds:{minX:0,maxX:8,minY:0,maxY:8}}};
+  f.game.history.push({from:[150,150],to:[152,152],piece:"queensW"},{from:[2,0],to:[4,0],piece:"queensB"});
+  f.playback.previous=()=>{f.game.history.pop();f.game.positionVersion++;return true;};
+  vm.runInContext("camera=desiredCamera={x:18,y:12,scale:13};updateGameUi=updatePlaybackUi;refreshLandmarkAttackRays=async()=>{};",f.scope);
+  const view=readCamera(f),requests=t.mock.method(f.scope,"requestCamera");
+  f.node("#line-follow").checked=true;
+  await vm.runInContext("stepPreviousMove()",f.scope);
+  assert.equal(f.game.history.length,1);
+  assert.equal(vm.runInContext("lineNotice",f.scope),"");
+  assert.equal(requests.mock.callCount(),0);
+  assert.deepEqual(readCamera(f),view);
+});
+
+test("following a visible move respects a queued player pan and discards a superseded automatic frame",async t=>{
+  for(const pending of ["player","follow"]){
+    const f=fixture(),view=readCamera(f);
+    f.playback.paused="Deviation";
+    f.node("#line-follow").checked=true;
+    let finish,loading;
+    if(pending==="follow"){
+      f.game.store.originChunkKeys=()=>["remote"];
+      f.game.store.ensureBounds=()=>new Promise(resolve=>{finish=resolve;});
+      f.game.history.push({from:[210,0],to:[212,0],piece:"queensB"});
+      loading=vm.runInContext("focusPlayback()",f.scope);
+      assert.equal(typeof finish,"function");
+    }else vm.runInContext("queueCamera({x:50,y:12,scale:16})",f.scope);
+    const requested=readCamera(f,"desiredCamera"),requests=t.mock.method(f.scope,"requestCamera");
+    f.game.history.push({from:[1,0],to:[3,0],piece:"queensW"});
+    f.game.positionVersion++;
+    await vm.runInContext("focusPlayback()",f.scope);
+    finish?.();await loading;
+    assert.equal(requests.mock.callCount(),0);
+    assert.deepEqual(readCamera(f),view);
+    if(pending==="player"){
+      assert.deepEqual(readCamera(f,"desiredCamera"),requested);
+      assert.deepEqual(readCamera(f,"queuedCamera"),requested);
+    }
+  }
+});
+
 test("Show last move frames the current history entry on either line without changing Follow, automatic sides or the selected move", async () => {
   for (const follow of [true,false]) {
     const f=fixture(),button=f.node("#jump-last-move");
     f.node("#line-follow").checked=follow;
     f.api.programmedPlay.setAutomatic("B",true);
-    vm.runInContext("requestCamera=async target=>{desiredCamera=target;};",f.scope);
+    vm.runInContext("requestCamera=async target=>{camera=desiredCamera=target;};",f.scope);
     const camera=()=>JSON.parse(vm.runInContext("JSON.stringify(desiredCamera)",f.scope));
     f.api.updatePlaybackUi();assert.equal(button.disabled,true);
 
-    const first={from:[6,8],to:[10,12],piece:"queensW"};
+    const first={from:[-60,8],to:[-56,12],piece:"queensW"};
     const last={from:[42,-2300],to:[42,6],piece:"queensB"};
     f.game.history.push(first);f.api.updatePlaybackUi();
-    await button.onclick();assert.deepEqual(camera(),{x:8.5,y:10.5,scale:20});
+    await button.onclick();assert.deepEqual(camera(),{x:-57.5,y:10.5,scale:20});
     f.playback.paused="Deviation";
     f.game.history.push(last);f.game.outcome={reason:"king-capture",winner:"B"};
     const action=await f.api.programmedPlay.refresh();
@@ -136,13 +276,14 @@ test("Show last move frames the current history entry on either line without cha
     assert.equal(f.api.programmedPlay.action,action);
     assert.deepEqual(f.api.programmedPlay.automatic,{B:true,W:false});
     f.game.history.pop();f.game.outcome=null;f.api.updatePlaybackUi();
-    await button.onclick();assert.deepEqual(camera(),{x:8.5,y:10.5,scale:20});
+    await button.onclick();assert.deepEqual(camera(),{x:-57.5,y:10.5,scale:20});
     f.api.setBusy(true);f.api.updatePlaybackUi();assert.equal(button.disabled,true);
     f.api.setBusy(false);f.game.history.pop();f.api.updatePlaybackUi();assert.equal(button.disabled,true);
   }
 });
 
-test("Show last move takes over a running register tour without its return camera undoing the jump", async () => {
+test("Show last move takes over a running register tour and stays at the arrival square", async t => {
+  t.mock.timers.enable({apis:["setTimeout"]});
   const f=fixture(),move={from:[-600,0],to:[600,0],piece:"queensB"};
   f.playback.instance={key:"fixture",origin:[0,0],line:{bounds:{minX:-3,minY:-3,maxX:3,maxY:3}}};
   f.game.history.push(move);
@@ -152,55 +293,165 @@ test("Show last move takes over a running register tour without its return camer
   const animation=vm.runInContext("showMoveAnimation(game.history.at(-1))",f.scope);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(vm.runInContext("moveAnimation?.phase",f.scope),"departure");
+  const departure=readCamera(f);
   const button=f.node("#jump-last-move");
   assert.equal(button.disabled,false);
   await button.onclick();await animation;
-  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(camera)",f.scope)),{x:600.5,y:.5,scale:20});
+  const arrival={x:600.5,y:.5,scale:20};
+  assert.deepEqual(readCamera(f),arrival);
+  assert.notDeepEqual(departure,arrival);
   assert.equal(vm.runInContext("moveAnimation",f.scope),null);
+  t.mock.timers.tick(1500);
+  assert.deepEqual(readCamera(f),arrival);
   assert.deepEqual(f.game.history,[move]);assert.equal(f.node("#line-follow").checked,true);
 });
 
-function paintedMove(f) {
+const yellow="#f3c95c",cyan="#49d8ec";
+function readCamera(f,name="camera") {
+  return {...vm.runInContext(name,f.scope)};
+}
+function paintedMove(f,color) {
   f.draw.length=0;
   f.api.drawComponentPlayback([]);
-  return Object.fromEntries(f.draw.filter(call=>call[0]!=="dash"||call.length>1)
-    .map(([name,...values])=>[name,values]));
+  return Object.fromEntries(f.draw.filter(call=>call.at(-1)===color && (call[0]!=="dash"||call.length>2))
+    .map(call=>[call[0],call.slice(1,-1)]));
 }
 
-test("Show last move briefly paints the played ray and destination, then restores the cached next move",async t=>{
+test("Follow and Show last move preserve a sprite-scale camera only when both complete squares are visible",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const move={from:[-3,0],to:[2,0],piece:"rooksB"};
+  const panel={left:482,right:518,top:250,bottom:380};
+  for(const {label,view,cover,requests} of [
+    {label:"both visible on opposite sides of a panel at sprite threshold",view:{x:0,y:0,scale:9},cover:panel,requests:0},
+    {label:"both visible off-center above sprite threshold",view:{x:38,y:23,scale:10},requests:0},
+    {label:"overview zoom just below sprite threshold",view:{x:0,y:0,scale:8.99},requests:1},
+    {label:"panel covers one pixel of departure",view:{x:0,y:0,scale:9},cover:{...panel,left:481},requests:1},
+    {label:"panel covers one pixel of arrival",view:{x:0,y:0,scale:9},cover:{...panel,right:519},requests:1},
+    {label:"departure clipped by left edge",view:{x:47.1,y:0,scale:10},requests:1},
+    {label:"arrival clipped by right edge",view:{x:-47.1,y:0,scale:10},requests:1},
+    {label:"endpoints clipped by top edge",view:{x:0,y:-34.1,scale:10},requests:1},
+    {label:"endpoints clipped by bottom edge",view:{x:0,y:35.1,scale:10},requests:1},
+  ]) for(const highlight of [false,true]) {
+    const f=fixture(),button=f.node("#jump-last-move");
+    f.scope.initialView=view;
+    vm.runInContext("camera=desiredCamera=initialView;",f.scope);
+    if(cover)vm.runInContext("followPanels",f.scope).push({getBoundingClientRect:()=>cover});
+    const request=f.scope.requestCamera;
+    let count=0;
+    f.scope.requestCamera=(...args)=>{count++;return request(...args);};
+    f.game.history.push(move);f.playback.paused="Deviation";f.api.updatePlaybackUi();
+    f.node("#line-follow").checked=true;
+    if(highlight)await button.onclick();
+    else await vm.runInContext("showMoveAnimation(game.history.at(-1))",f.scope);
+    assert.equal(count,requests,label);
+    const shown=readCamera(f);
+    if(requests)assert.notDeepEqual(shown,view,label);
+    else assert.deepEqual(shown,view,label);
+    assert.ok(shown.scale>=9,label);
+    assert.equal(Boolean(paintedMove(f,cyan).square),highlight,label);
+    t.mock.timers.tick(1500);
+    assert.deepEqual(paintedMove(f,cyan),{},label);
+    assert.deepEqual(readCamera(f),shown,label);
+    assert.deepEqual(readCamera(f,"desiredCamera"),shown,label);
+    assert.equal(count,requests,label);
+  }
+});
+
+test("Show last move keeps an overlapping next move visible and repeated clicks extend only the highlight",async t=>{
   t.mock.timers.enable({apis:["setTimeout"]});
   const f=fixture(),button=f.node("#jump-last-move");
-  let finishFraming;
-  f.scope.cameraReady=new Promise(resolve=>{finishFraming=resolve;});
-  vm.runInContext("requestCamera=async target=>{await cameraReady;camera=desiredCamera=target;};",f.scope);
+  vm.runInContext("camera=desiredCamera={x:-7,y:4,scale:8};",f.scope);
+  const home=readCamera(f);
+  let loaded;
+  f.game.store.originChunkKeys=()=>["local"];
+  f.game.store.ensureBounds=()=>new Promise(resolve=>{
+    loaded=()=>{f.game.store.chunkCache.set("local",true);resolve();};
+  });
   const center=([x,y])=>Array.from(vm.runInContext("boardToScreen",f.scope)(x+.5,y+.5));
-  const played={from:[5,6],to:[8,9],piece:"queensB"};
+  // Black moved between the White queen and her upcoming capture square.
+  // The next ray overlaps the whole final leg and ends on the same square.
+  const played={from:[3,4],to:[4,5],piece:"queensB"};
   f.game.history.push(played);
   f.api.programmedPlay.whiteFor=()=>({proposeKingCapture:async()=>null});
   const next=await f.api.programmedPlay.refresh();
   f.api.programmedPlay.refresh=()=>assert.fail("Highlighting history must reuse the programmed move");
-  assert.deepEqual(paintedMove(f).circle,center(next.to));
-  const show=async()=>{await button.onclick();return paintedMove(f);};
-  const framing=show();
+  assert.deepEqual(paintedMove(f,yellow).circle,center(next.to));
+  const framing=button.onclick();
   t.mock.timers.tick(2000);
-  assert.deepEqual(paintedMove(f).circle,center(next.to),"Slow camera loads leave time to see the highlight after framing");
-  finishFraming();
-  const flash=await framing;
+  assert.deepEqual(readCamera(f),home,"Wait for loaded board before framing the move");
+  assert.deepEqual(paintedMove(f,yellow).circle,center(next.to));
+  loaded();await framing;
+  const shown=readCamera(f),flash=paintedMove(f,cyan);
+  assert.notDeepEqual(shown,home);
   assert.deepEqual(flash.from,center(played.from));assert.deepEqual(flash.to,center(played.to));
-  assert.deepEqual(flash.dash,[7,5]);assert.deepEqual(flash.stroke,["#f3c95c"]);
-  assert.deepEqual(flash.square,[...center(played.to),"#f3c95c"]);
-  assert.deepEqual(flash.fill,[...center(played.to),"rgba(243,201,92,.32)"]);
-  assert.equal(flash.circle,undefined);
+  assert.deepEqual(flash.square,center(played.to));
+  assert.deepEqual(paintedMove(f,"rgba(73,216,236,.30)").fill,center(played.to));
+  const simultaneous=paintedMove(f,yellow);
+  assert.deepEqual(simultaneous.circle,center(next.to));assert.deepEqual(simultaneous.dash,[7,5]);
+  assert.deepEqual(simultaneous.from,center(next.from));assert.deepEqual(simultaneous.to,center(next.to));
+  assert.ok(f.draw.findIndex(call=>call[0]==="to"&&call.at(-1)===cyan)<f.draw.findIndex(call=>call[0]==="to"&&call.at(-1)===yellow));
+  assert.ok(flash.width[0]>simultaneous.width[0],"Both colors remain visible along the same ray");
   assert.match(f.node("#next-move-message").textContent,/\(2, 3\).*\(4, 5\)/);
+  let extraRequests=0;
+  const request=f.scope.requestCamera;
+  f.scope.requestCamera=(...args)=>{extraRequests++;return request(...args);};
   t.mock.timers.tick(1000);
-  assert.deepEqual(await show(),flash);
+  await button.onclick();
   t.mock.timers.tick(600);
-  assert.deepEqual(paintedMove(f),flash,"Repeated clicks renew the highlight");
+  assert.deepEqual(paintedMove(f,cyan),flash);assert.deepEqual(readCamera(f),shown);
   t.mock.timers.tick(1000);
-  const preview=paintedMove(f);
-  assert.equal(preview.square,undefined);assert.deepEqual(preview.circle,center(next.to));
+  assert.deepEqual(paintedMove(f,cyan),{});
+  assert.deepEqual(readCamera(f),shown);assert.deepEqual(readCamera(f,"desiredCamera"),shown);
+  assert.equal(extraRequests,0,"An already visible move must not request the camera again");
+  const preview=paintedMove(f,yellow);
+  assert.deepEqual(preview.circle,center(next.to));
   assert.deepEqual(preview.from,center(next.from));assert.deepEqual(preview.to,center(next.to));
   assert.equal(f.api.programmedPlay.action,next);
+});
+
+test("an already-visible last move cancels an earlier pan from the displayed camera",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  for(const phase of ["queued","loading","loading during selection"]) {
+    const f=fixture(),displayed=readCamera(f);
+    f.game.history.push({from:[2,5],to:[7,5],piece:"queensW"});
+    f.api.updatePlaybackUi();
+    const status=f.node("#status em"),pins=[];
+    f.game.store.pinBounds=(...bounds)=>pins.push(bounds);
+    let expectedStatus=status.textContent;
+    let finish,loading;
+    if(phase!=="queued"){
+      f.game.store.originChunkKeys=()=>["other viewport"];
+      f.game.store.ensureBounds=()=>new Promise(resolve=>{finish=resolve;});
+      loading=vm.runInContext("requestCamera({x:200,y:120,scale:16})",f.scope);
+      assert.equal(typeof finish,"function");
+      assert.match(status.textContent,/^Resolving/);
+      assert.equal(pins.at(-1).length,2,"Both the displayed and loading views are pinned");
+      expectedStatus="Local field ready";
+      if(phase==="loading during selection"){
+        expectedStatus="Finding legal moves…";
+        f.scope.setStatus(expectedStatus);
+      }
+    }else{
+      vm.runInContext("queueCamera({x:200,y:120,scale:16})",f.scope);
+      assert.ok(vm.runInContext("queuedCamera",f.scope));
+    }
+    assert.notDeepEqual(readCamera(f,"desiredCamera"),displayed);
+    assert.deepEqual(readCamera(f),displayed);
+    let cameraRequests=0;
+    const request=f.scope.requestCamera;
+    f.scope.requestCamera=(...args)=>{cameraRequests++;return request(...args);};
+    await f.node("#jump-last-move").onclick();
+    assert.equal(vm.runInContext("queuedCamera",f.scope),null);
+    assert.ok(paintedMove(f,cyan).square);
+    assert.equal(status.textContent,expectedStatus,phase);
+    if(phase!=="queued")assert.deepEqual(pins.at(-1),[pins[0][0]],"Only the displayed board stays pinned");
+    finish?.();await loading;
+    t.mock.timers.tick(1500);
+    assert.equal(cameraRequests,0);
+    assert.deepEqual(readCamera(f),displayed);
+    assert.deepEqual(readCamera(f,"desiredCamera"),displayed);
+    assert.equal(status.textContent,expectedStatus,phase);
+  }
 });
 
 test("the final capture can be highlighted with its visible ray and destination at sprite scale",async t=>{
@@ -210,34 +461,133 @@ test("the final capture can be highlighted with its visible ray and destination 
   f.api.updatePlaybackUi();
   vm.runInContext("requestCamera=async target=>{camera=desiredCamera=target;};",f.scope);
   const follow=f.node("#line-follow");follow.checked=true;follow.onchange();
-  assert.deepEqual(paintedMove(f),{},"Following alone should not flash a move");
+  assert.deepEqual(paintedMove(f,cyan),{},"Following alone should not flash a move");
+  vm.runInContext("camera=desiredCamera={x:25.5,y:99.5,scale:14};",f.scope);
   await f.node("#jump-last-move").onclick();
-  const flash=paintedMove(f);
-  assert.deepEqual(flash.to,[500,350]);assert.deepEqual(flash.square,[500,350,"#f3c95c"]);
+  const shown=readCamera(f);
+  const flash=paintedMove(f,cyan);
+  assert.deepEqual(flash.to,[500,350]);assert.deepEqual(flash.square,[500,350]);
   assert.equal(flash.from[0],500);assert.ok(flash.from[1]>=700&&flash.from[1]<800,"Only the visible part of the long ray is drawn");
-  t.mock.timers.tick(2000);assert.deepEqual(paintedMove(f),{});
+  t.mock.timers.tick(2000);assert.deepEqual(paintedMove(f,cyan),{});
+  assert.deepEqual(readCamera(f),shown);
 });
 
-test("a history change or position replacement invalidates a last-move highlight, including during framing",async t=>{
+test("history navigation with Follow off keeps the visible board and discards stale highlight loads",async t=>{
   t.mock.timers.enable({apis:["setTimeout"]});
   for(const pending of [false,true])for(const change of ["undo","advance","replace"]){
-    const f=fixture(),played={from:[5,6],to:[8,9],piece:"queensB"};
+    const f=fixture(),played={from:[55,56],to:[58,59],piece:"queensB"};
     f.game.history.push(played);f.api.updatePlaybackUi();
     let finish;
-    const cameraReady=new Promise(resolve=>{finish=resolve;});
-    f.scope.frame=()=>pending?cameraReady:Promise.resolve();
-    vm.runInContext("requestCamera=frame;",f.scope);
+    if(pending){
+      f.game.store.originChunkKeys=bounds=>bounds.minX+bounds.maxX>4?["pending"]:[];
+      f.game.store.ensureBounds=()=>new Promise(resolve=>{
+        finish=()=>{f.game.store.chunkCache.set("pending",true);resolve();};
+      });
+    }
     const click=f.node("#jump-last-move").onclick();
-    if(!pending){await click;assert.ok(paintedMove(f).square);}
-    if(change==="replace")f.api.setPosition({...f.game},f.playback);
+    if(pending)assert.equal(typeof finish,"function","The new camera is waiting for tiles");
+    else {await click;assert.ok(paintedMove(f,cyan).square);}
+    if(change==="replace"){
+      f.api.setPosition({...f.game},f.playback);
+      vm.runInContext("camera=desiredCamera={x:18,y:15,scale:22};",f.scope);
+    }
     else {
       if(change==="undo")f.game.history.pop();
       else f.game.history.push({from:[2,3],to:[4,5],piece:"queensW"});
       f.game.positionVersion++;
     }
-    finish();await click;
-    assert.equal(paintedMove(f).square,undefined,change+" must discard the previous highlight");
+    const newView=readCamera(f);
+    f.api.updatePlaybackUi();
+    finish?.();await click;
+    assert.equal(paintedMove(f,cyan).square,undefined,change+" must discard the previous highlight");
+    assert.deepEqual(readCamera(f),newView,change+" must respect the view of the resulting board");
+    t.mock.timers.tick(1500);
+    assert.deepEqual(readCamera(f),newView,change+" must keep the view after the stale highlight expires");
   }
+});
+
+test("following the next move takes precedence over the last move highlight",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const f=fixture(),home=readCamera(f),follow=f.node("#line-follow");
+  f.playback.paused="Deviation";follow.checked=true;
+  f.game.history.push({from:[5,6],to:[8,9],piece:"queensB"});f.api.updatePlaybackUi();
+  await f.node("#jump-last-move").onclick();
+  const peek=readCamera(f);
+  f.game.history.push({from:[6,90],to:[20,90],piece:"queensW"});
+  f.game.positionVersion++;
+  f.api.updatePlaybackUi();
+  await vm.runInContext("focusPlayback()",f.scope);
+  const followed=readCamera(f);
+  assert.notDeepEqual(followed,home);assert.notDeepEqual(followed,peek);
+  t.mock.timers.tick(1500);
+  assert.deepEqual(readCamera(f),followed);assert.deepEqual(paintedMove(f,cyan),{});
+});
+
+test("panning or zooming during Show last move keeps the player's chosen view after expiry",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  for(const control of ["key","drag","wheel"]){
+    const f=fixture(),home=readCamera(f);
+    f.game.history.push({from:[56,40],to:[64,48],piece:"queensB"});f.api.updatePlaybackUi();
+    await f.node("#jump-last-move").onclick();
+    const shown=readCamera(f);
+    assert.notDeepEqual(shown,home);
+    if(control==="key")f.keydown({key:"w",preventDefault(){}});
+    if(control==="drag"){
+      f.boardEvent("pointerdown",{pointerId:1,clientX:500,clientY:350});
+      f.boardEvent("pointermove",{pointerId:1,clientX:530,clientY:310});
+      f.boardEvent("pointerup",{pointerId:1});
+    }
+    if(control==="wheel")f.boardEvent("wheel",{clientX:500,clientY:350,deltaY:-100,preventDefault(){}});
+    const chosen=readCamera(f,"desiredCamera");
+    assert.notDeepEqual(chosen,shown);
+    // A queued input can arrive just before the expiry callback and before
+    // the next animation frame presents the new camera.
+    t.mock.timers.tick(1500);
+    assert.deepEqual(readCamera(f,"desiredCamera"),chosen,control);
+    assert.deepEqual(paintedMove(f,cyan),{});
+  }
+});
+
+test("dragging before the last move has loaded pans from the visible board",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const f=fixture(),home=readCamera(f);
+  f.game.history.push({from:[60,40],to:[64,44],piece:"queensB"});
+  f.api.updatePlaybackUi();
+  let finish;
+  f.game.store.originChunkKeys=()=>["not loaded"];
+  f.game.store.ensureBounds=()=>new Promise(resolve=>{finish=resolve;});
+  const click=f.node("#jump-last-move").onclick();
+  f.boardEvent("pointerdown",{pointerId:1,clientX:500,clientY:350});
+  f.boardEvent("pointermove",{pointerId:1,clientX:532,clientY:334});
+  f.boardEvent("pointerup",{pointerId:1});
+  const chosen={...home,x:home.x-32/home.scale,y:home.y-16/home.scale};
+  assert.deepEqual(readCamera(f,"desiredCamera"),chosen);
+  finish();await click;t.mock.timers.tick(1500);
+  assert.deepEqual(readCamera(f,"desiredCamera"),chosen);
+  assert.deepEqual(paintedMove(f,cyan),{});
+});
+
+for(const outcome of ["resolve","reject"])test("a superseded last move load can "+outcome+" before the next pan frame",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const f=fixture(),home=readCamera(f);
+  f.game.history.push({from:[60,40],to:[64,44],piece:"queensB"});
+  f.api.updatePlaybackUi();
+  let finish;
+  f.game.store.originChunkKeys=()=>["move viewport"];
+  f.game.store.ensureBounds=()=>new Promise((resolve,reject)=>{
+    finish=outcome==="resolve"?resolve:()=>reject(new Error("Superseded viewport fetch"));
+  });
+  const click=f.node("#jump-last-move").onclick();
+  assert.equal(typeof finish,"function");
+  assert.deepEqual(paintedMove(f,cyan),{});
+  f.keydown({key:"w",preventDefault(){}});
+  // W pans by one fifth of this 700px viewport at the visible zoom.
+  const chosen={...home,y:home.y+140/home.scale};
+  assert.deepEqual(readCamera(f,"desiredCamera"),chosen);
+  finish();await click;t.mock.timers.tick(1500);
+  assert.deepEqual(readCamera(f),home,"The old destination must not repaint the board");
+  assert.deepEqual(readCamera(f,"desiredCamera"),chosen);
+  assert.deepEqual(paintedMove(f,cyan),{});
 });
 
 test("actual viewer checkbox and Play/Pause handlers agree for partial automatic play",async()=>{

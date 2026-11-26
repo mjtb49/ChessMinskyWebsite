@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  instructionText, machineSnapshot, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
+  instructionText, machineSnapshot, stateLabel, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
 } from "../dist/abstract-machine.js";
 
 const manifest = {
@@ -67,12 +67,24 @@ test("captured key queens retain separate capture locations when another key que
   assert.deepEqual(machineSnapshot(manifest).capturedPositions,[null,null,null,null]);
 });
 
-test("program text uses displayed state and register numbering", () => {
-  assert.equal(instructionText(manifest, manifest.states[0][6]), "R1 ← R1 + 1 · goto Z2");
-  assert.equal(instructionText(manifest, manifest.states[1][6]),
-    "if R2 = 0, goto Z1 · otherwise R2 ← R2 - 1; goto Z2");
+test("program instructions use manuscript notation and put the zero branch first", () => {
+  assert.equal(instructionText(manifest, manifest.states[0][6]), "INC(R1, Z2)");
+  assert.equal(instructionText(manifest, manifest.states[1][6]), "JZDEC(R2, Z1, Z2)");
+  assert.equal(instructionText(manifest, ["halt"]), "HALT");
+  assert.equal(instructionText(manifest, ["readblack", [0]]), "BLACK(Z1)");
+  assert.equal(instructionText(manifest, ["readwhite", 0, [1]]), "WHITE(Z2)");
+  assert.equal(instructionText(manifest, ["readwhite", 1, [1]]), "WHITE(R2, Z2)");
+  assert.equal(instructionText(manifest, ["readwhite", 2, [0]]), "WHITE(R3, Z1)");
   assert.deepEqual(programWindow(manifest, 1, 1).map((state) => state[1]), [1, 2]);
   assert.deepEqual(programStates(manifest).map((state) => state[1]), [1, 2]);
+});
+
+test("instruction operands use displayed state numbers or the exact custom name", () => {
+  const program = {states: [[2, 13], [0, 5], [1, 9]], stateNames: {1: "Check 2"}};
+  assert.equal(stateLabel(program, 2), "Z13");
+  assert.equal(stateLabel(program, 1), "Check 2");
+  assert.equal(instructionText(program, ["jump if zero & decrement", 2, [1], [2]]),
+    "JZDEC(R3, Check 2, Z13)");
 });
 
 test("state navigation focuses the top in overview regardless of pipe length", () => {

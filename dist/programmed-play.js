@@ -34,6 +34,7 @@ export class ProgrammedPlay {
   get automaticEnabled(){return this.automatic.B||this.automatic.W;}
   get bothAutomatic(){return this.automatic.B&&this.automatic.W;}
   get sideEnabled(){return Boolean(this.automatic[this.getGame()?.turn]);}
+  isDummyMove(move){return this.records.get(move)?.kind==="dummy";}
   current(action=this.action){const game=this.getGame();return Boolean(action&&action.game===game&&action.version===game?.positionVersion&&action.generation===this.generation);}
   async refresh() {
     if(this.current())return this.action;
@@ -117,7 +118,8 @@ export class ProgrammedPlay {
       const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
       const acceptedMainline=Boolean(playback&&!playback.paused&&action.kind!=="response");
       if(this.getGame()!==game||!game.history.includes(played))return {...result,cancelled:true};
-      this.records.set(played,{side:action.side,matches:(matching&&action.ok)||acceptedMainline,verified:action.ok===true,kind:action.kind,reason:action.reason});
+      const playedKind=matching&&action.ok?action.kind:acceptedMainline?"mainline":"manual";
+      this.records.set(played,{side:action.side,matches:(matching&&action.ok)||acceptedMainline,verified:action.ok===true,kind:playedKind,reason:action.reason});
       this.invalidate();
     }
     return result;

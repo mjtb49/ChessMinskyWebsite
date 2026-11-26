@@ -40,6 +40,7 @@ import {
 import {
   componentFrame,
   latestMoveCamera,
+  moveFitsCamera,
   visibleMovePath,
   motionPoint,
   queenMoveTour,
@@ -177,6 +178,7 @@ let camera = { x: 0, y: 0, scale: 16 };
 let desiredCamera = { ...camera };
 let drag = null;
 let viewRequest = 0;
+let cameraLoadingMessage = "";
 let renderPending = false;
 let queuedCamera = null;
 let coordinateFrame = null;
@@ -283,6 +285,8 @@ const normalizeCamera = (next) => ({
 });
 
 function queueCamera(next) {
+  if (lastMoveHighlight) clearLastMoveHighlight();
+  ++viewRequest;
   desiredCamera = normalizeCamera(next);
   queuedCamera = desiredCamera;
   scheduleRender();
@@ -298,10 +302,19 @@ function queueCoordinateReadout(board) {
   });
 }
 
-async function requestCamera(next) {
+function clearCameraLoadingStatus() {
+  if (cameraLoadingMessage && status.querySelector("em").textContent === cameraLoadingMessage)
+    setStatus("Local field ready", true);
+  cameraLoadingMessage = "";
+}
+
+async function requestCamera(next, peek = null, followGame = null) {
+  if (lastMoveHighlight && lastMoveHighlight !== peek) clearLastMoveHighlight();
+  clearCameraLoadingStatus();
   const target = normalizeCamera(next);
   queuedCamera = null;
   desiredCamera = { ...target };
+  if (peek) peek.target = target;
   const request = ++viewRequest;
   if (!store || target.scale < DETAIL_SCALE) {
     store?.pinBounds();
@@ -324,25 +337,37 @@ async function requestCamera(next) {
     scheduleLegalRefresh();
     return;
   }
-  if (missing)
-    setStatus(
-      `Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`,
-    );
+  cameraLoadingMessage = `Resolving ${keys.length} local region${keys.length === 1 ? "" : "s"}…`;
+  setStatus(cameraLoadingMessage);
+  const version = followGame?.positionVersion;
+  const staleMove = () => (peek && !currentLastMoveHighlight(peek)) ||
+    (followGame && (followGame !== game || followGame.positionVersion !== version));
   try {
+    // Pan from the displayed board while a move's destination loads.
+    if (peek || followGame) desiredCamera = { ...camera };
     await store.ensureBounds(needed);
     if (request !== viewRequest) return;
+    if (staleMove()) {
+      desiredCamera = { ...camera };
+      store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null);
+      return;
+    }
     camera = { ...target };
+    if (peek || followGame) desiredCamera = { ...target };
     store.pinBounds(needed);
     store.evict();
-    setStatus("Local field ready", true);
     scheduleRender();
     scheduleLegalRefresh();
   } catch (error) {
     if (request !== viewRequest) return;
     desiredCamera = { ...camera };
     store.pinBounds(camera.scale >= DETAIL_SCALE ? viewBounds(camera, 1.25) : null);
+    if (staleMove()) return;
+    if (peek) clearLastMoveHighlight();
     console.error(error);
     setStatus("Could not load this region");
+  } finally {
+    if (request === viewRequest) clearCameraLoadingStatus();
   }
 }
 
@@ -1704,16 +1729,12 @@ async function showMoveAnimation(move, cameraEdge = move.edge) {
   scheduleRender();
   updatePlaybackUi();
   try {
-    await focusPlayback(false, cameraEdge);
+    const frame = await focusPlayback(false, cameraEdge, move);
     if (!animation || moveAnimation !== animation || animation.game !== game)
       return;
     let tour = null;
-    if (lineFollow.checked && componentPlayback && !componentPlayback.paused && !game?.outcome) {
-      const viewport = viewportSize();
-      const home = componentFrame(cameraEdge?.instance ?? componentPlayback.instance,
-        cameraEdge ?? componentPlayback.lastEdge, viewport).camera;
-      tour = queenMoveTour(move, viewBounds(camera, 0.02), home, viewport);
-    }
+    if (frame && lineFollow.checked)
+      tour = queenMoveTour(move, viewBounds(camera, 0.02), frame.camera, viewportSize());
     if (tour) {
       animation.touring = true;
       const returnToComponent = () => animation.game === game && !animation.cameraTakenOver;
@@ -1822,6 +1843,7 @@ function drawMoveAnimation() {
 
 function updatePlaybackUi() {
   const historyTail = game?.history.at(-1) ?? null;
+  if (lastMoveHighlight && !currentLastMoveHighlight(lastMoveHighlight)) clearLastMoveHighlight();
   if (historyTail !== noticeHistoryTail) {
     lineNotice = "";
     noticeHistoryTail = historyTail;
@@ -2029,51 +2051,114 @@ function updatePlaybackUi() {
     queueMicrotask(()=>refreshProgrammedAction());
 }
 
-async function focusLastMove(highlight = false) {
-  const move = game?.history.at(-1);
-  if (!move || positionLoading) return;
+function clearLastMoveHighlight() {
+  clearTimeout(lastMoveHighlight?.timer);
+  lastMoveHighlight = null;
+  scheduleRender();
+}
+
+function currentLastMoveHighlight(peek) {
+  return peek && peek === lastMoveHighlight && !positionLoading && peek.game === game &&
+    peek.version === game.positionVersion && peek.move === game.history.at(-1);
+}
+
+function moveCameraRegion() {
   const viewport = viewportSize();
   const board = { left: 0, top: 0, right: Math.min(innerWidth, viewport.width), bottom: Math.min(innerHeight, viewport.height) };
   const panels = Array.from(followPanels, panel => panel.getBoundingClientRect());
-  const target = latestMoveCamera(move, viewport, board, panels, Math.max(20, desiredCamera.scale), PIECE_RENDER_SCALE);
-  followedBlock = null;
+  return { viewport, board, panels };
+}
+
+async function focusLastMove(highlight = false, region = null) {
+  const move = game?.history.at(-1);
+  if (!move || positionLoading) return;
+  const { viewport, board, panels } = region ?? moveCameraRegion();
+  const target = latestMoveCamera(move, viewport, board, panels, Math.max(20, desiredCamera.scale),
+    PIECE_RENDER_SCALE, highlight ? camera : null);
   if (!target) return;
-  const framing = requestCamera(target);
-  if (!highlight) return framing;
-  const position = game, version = game.positionVersion, request = viewRequest;
-  await framing;
-  if (positionLoading || request !== viewRequest || game !== position ||
-      game.positionVersion !== version || game.history.at(-1) !== move) return;
+  if (!highlight) {
+    followedBlock = null;
+    return requestCamera(target, null, game);
+  }
+  const peek = { game, move, version: game.positionVersion };
   clearTimeout(lastMoveHighlight?.timer);
-  const flash = { game, version, move };
-  lastMoveHighlight = flash;
-  flash.timer = setTimeout(() => {
-    if (lastMoveHighlight !== flash) return;
-    lastMoveHighlight = null;
-    scheduleRender();
+  lastMoveHighlight = peek;
+  if (target === camera) {
+    // An earlier navigation may still be queued or loading. Keep the displayed view.
+    ++viewRequest;
+    queuedCamera = null;
+    desiredCamera = { ...camera };
+    if (cameraLoadingMessage) {
+      store?.pinBounds(viewBounds(camera, 1.25));
+      store?.evict();
+      clearCameraLoadingStatus();
+    }
+  } else {
+    followedBlock = null;
+    await requestCamera(target, peek);
+    if (lastMoveHighlight !== peek) return;
+    if (!currentLastMoveHighlight(peek)) return clearLastMoveHighlight();
+  }
+  peek.timer = setTimeout(() => {
+    if (lastMoveHighlight === peek) clearLastMoveHighlight();
   }, 1500);
   scheduleRender();
 }
 
-async function focusPlayback(force = false, edge = null) {
-  if (!force && !lineFollow.checked) return;
-  if (!componentPlayback || componentPlayback.paused || game?.outcome) return focusLastMove();
+async function focusPlayback(force = false, edge = null, shownMove = game?.history.at(-1)) {
+  if ((!force && !lineFollow.checked) || programmedPlay.isDummyMove(game?.history.at(-1))) return;
+  let region;
+  if (shownMove && camera.scale >= PIECE_RENDER_SCALE) {
+    region = moveCameraRegion();
+    if (moveFitsCamera(shownMove, region.viewport, region.board, region.panels, PIECE_RENDER_SCALE, camera)) return;
+  }
+  if (!componentPlayback || componentPlayback.paused || game?.outcome) {
+    await focusLastMove(false, region);
+    return;
+  }
   const instance = edge?.instance ?? componentPlayback.instance;
   if (!instance) return;
   const frame = componentFrame(
     instance,
     edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge,
-    viewportSize(),
+    region?.viewport ?? viewportSize(),
   );
-  if (!force && frame.key === followedBlock) return;
-  followedBlock = frame.key;
-  await requestCamera(frame.camera);
+  const atFrame = camera.x === frame.camera.x && camera.y === frame.camera.y && camera.scale === frame.camera.scale;
+  if (force || frame.key !== followedBlock || !atFrame) {
+    followedBlock = frame.key;
+    await requestCamera(frame.camera, null, game);
+  }
+  return frame;
+}
+
+function drawMoveHighlight(move, played) {
+  const path = visibleMovePath(move.from, move.to, viewBounds(camera, 0.02));
+  if (!path) return;
+  context.strokeStyle = played ? "#49d8ec" : "#f3c95c";
+  context.lineWidth = played ? 5 : 3;
+  context.setLineDash(played ? [] : [7, 5]);
+  context.beginPath();
+  context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
+  context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
+  context.stroke();
+  context.setLineDash([]);
+  if (played) {
+    const [x, y] = boardToScreen(move.to[0], move.to[1] + 1);
+    const inset = Math.min(1.5, camera.scale / 4);
+    context.fillStyle = "rgba(73,216,236,.30)";
+    context.fillRect(x, y, camera.scale, camera.scale);
+    context.lineWidth = 2 * inset;
+    context.strokeRect(x + inset, y + inset, camera.scale - 2 * inset, camera.scale - 2 * inset);
+  } else {
+    context.beginPath();
+    context.arc(...boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5),
+      Math.max(5, Math.min(12, camera.scale * 0.38)), 0, Math.PI * 2);
+    context.stroke();
+  }
 }
 
 function drawComponentPlayback(boardLabels) {
-  const flash = lastMoveHighlight;
-  const played = flash && flash.game === game && flash.version === game.positionVersion &&
-    flash.move === game.history.at(-1) ? flash.move : null;
+  const played = lastMoveHighlight?.timer && currentLastMoveHighlight(lastMoveHighlight) ? lastMoveHighlight.move : null;
   if (game?.outcome && !played) return;
   const instance = !game?.outcome && componentPlayback?.instance;
   context.save();
@@ -2097,33 +2182,9 @@ function drawComponentPlayback(boardLabels) {
       context.setLineDash([]);
     }
   }
-  const move = played ?? (!moveAnimation && programmedPlay?.current() && programmedPlay.action.ok ? programmedPlay.action : null);
-  if (move) {
-    context.strokeStyle = "#f3c95c";
-    context.lineWidth = 3;
-    const path = visibleMovePath(move.from, move.to, viewBounds(camera, 0.02));
-    if (path) {
-      context.setLineDash([7, 5]);
-      context.beginPath();
-      context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
-      context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
-      context.stroke();
-      context.setLineDash([]);
-      if (played) {
-        const [x, y] = boardToScreen(move.to[0], move.to[1] + 1);
-        const inset = Math.min(1.5, camera.scale / 4);
-        context.fillStyle = "rgba(243,201,92,.32)";
-        context.fillRect(x, y, camera.scale, camera.scale);
-        context.lineWidth = 2 * inset;
-        context.strokeRect(x + inset, y + inset, camera.scale - 2 * inset, camera.scale - 2 * inset);
-      } else {
-        context.beginPath();
-        context.arc(...boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5),
-          Math.max(5, Math.min(12, camera.scale * 0.38)), 0, Math.PI * 2);
-        context.stroke();
-      }
-    }
-  }
+  if (played) drawMoveHighlight(played, true);
+  if (!game?.outcome && !moveAnimation && programmedPlay?.current() && programmedPlay.action.ok)
+    drawMoveHighlight(programmedPlay.action, false);
   if (instance && !componentPlayback.paused && camera.scale >= PIECE_RENDER_SCALE) {
     context.textAlign = "left";
     context.textBaseline = "bottom";
@@ -2275,9 +2336,11 @@ function updateMachineUi() {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.state = state[0];
-      button.title = `Locate state ${stateLabel(manifest, state[0])} (Z${state[1]} on board)`;
+      const label = stateLabel(manifest, state[0]);
+      const boardLabel = `Z${state[1]}`;
+      button.title = label === boardLabel ? `Locate state ${label}` : `Locate state ${label} (${boardLabel} on board)`;
       const name = document.createElement("b");
-      name.textContent = stateLabel(manifest, state[0]);
+      name.textContent = `${label}:`;
       const instruction = document.createElement("span");
       instruction.textContent = instructionText(manifest, state[6]);
       button.append(name, instruction);
@@ -2316,7 +2379,7 @@ function updateMoveList(history) {
   if (!history.length) {
     const empty = document.createElement("li");
     empty.className = "empty";
-    empty.textContent = "Select a piece to begin.";
+    empty.textContent = "No moves played yet.";
     moveList.append(empty);
   }
   moveList.scrollTop = moveList.scrollHeight;
@@ -2681,7 +2744,7 @@ function resize() {
   canvas.height = Math.round(height * boardPixelRatio);
   context.setTransform(boardPixelRatio, 0, 0, boardPixelRatio, 0, 0);
   if (store) render();
-  requestCamera(desiredCamera);
+  requestCamera(lastMoveHighlight?.target ?? desiredCamera, lastMoveHighlight);
 }
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -2775,7 +2838,7 @@ programList.addEventListener("click", (event) => {
   );
   if (!state) return;
   queueCamera(stateTopCamera(state, viewportSize().width));
-  setStatus(`State Z${state[1]} located`, true);
+  setStatus(`Located ${stateLabel(store.manifest, state[0])}`, true);
 });
 landmarkButtons.forEach((button) => {
   button.onclick = () => {
@@ -2811,6 +2874,7 @@ function jumpToClockPawn() {
 jumpLastMoveButton.onclick = () => {
   if (jumpLastMoveButton.disabled) return;
   if (moveAnimation) {
+    if (moveAnimation.touring) followedBlock = null;
     moveAnimation.cameraTakenOver = true;
     finishMoveAnimation();
   }

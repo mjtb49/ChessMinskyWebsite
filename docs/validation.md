@@ -47,9 +47,20 @@ The first-departure collector plays the actual release prefix, physically activa
 
 The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the main viewer a tester moves a Black register queen up a long open file, restores Follow camera and plays White’s programmed capture. The checks locate the arrival square of the long move and both squares of the capture, including the capture on portrait and landscape phones. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
 
-For **Show last move**, the browser samples the painted board to check that
-the yellow destination and dashed ray appear briefly. It also checks the
-visible part of the register queen's ray when her starting square is offscreen.
+For **Show last move**, the browser checks that the cyan path and destination
+appear alongside the yellow next-move preview, including where part of the
+played path is offscreen. It checks that a jump from the overview persists
+after the highlight fades and that repeated clicks preserve the exact pan
+and zoom when both squares are already visible.
+The browser also verifies that a stepped Black dummy move and an automatic
+White dummy move preserve pan and zoom, that the next programmed reply is
+followed, and that **Show last move** can still frame a dummy move.
+For a recorded bishop move and a programmed capture after a deviation, the
+checks compare both squares' screen positions before and after Follow runs
+in a manually positioned sprite-scale view.
+The layout checks measure the four-row history at startup, after a fifth move
+and after Undo. They also scroll a long coordinate entry and check sidebar
+clearance on desktop, tablet and phone viewports.
 
 An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, and safe king shuttles. White's dummy-move games follow the original state queen from her deviation to a marked square and onward against the actual Black responder. [Waiting-move tests](../test/deviator-wait.js) · [White state-queen tests](../test/white-deviator-route.js)
 

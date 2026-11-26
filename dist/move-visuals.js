@@ -49,7 +49,24 @@ function constrainScale(range, lo, hi, nextLo, nextHi, delta) {
   return range.min <= range.max;
 }
 
-export function latestMoveCamera(move, viewport, board, panels, preferredScale, spriteScale) {
+function squareIsVisible([x, y], camera, viewport, board, panels) {
+  const left = viewport.width / 2 + (x - camera.x) * camera.scale;
+  const top = viewport.height / 2 - (y + 1 - camera.y) * camera.scale;
+  const right = left + camera.scale, bottom = top + camera.scale;
+  if (left < board.left || right > board.right || top < board.top || bottom > board.bottom) return false;
+  return !panels.some(panel =>
+    Math.max(left, panel.left) < Math.min(right, panel.right) &&
+    Math.max(top, panel.top) < Math.min(bottom, panel.bottom));
+}
+
+export function moveFitsCamera(move, viewport, board, panels, spriteScale, camera) {
+  return camera?.scale >= spriteScale &&
+    squareIsVisible(move.from, camera, viewport, board, panels) &&
+    squareIsVisible(move.to, camera, viewport, board, panels);
+}
+
+export function latestMoveCamera(move, viewport, board, panels, preferredScale, spriteScale, currentCamera = null) {
+  if (moveFitsCamera(move, viewport, board, panels, spriteScale, currentCamera)) return currentCamera;
   const spaces = uncoveredRectangles(board, panels);
   const dx = move.to[0] - move.from[0], dy = move.from[1] - move.to[1];
   let best = null;

@@ -78,20 +78,22 @@ export function displayState(manifest, internalIndex) {
 }
 
 export const stateLabel = (manifest, internalIndex) => manifest.stateNames?.[internalIndex] ?? `Z${displayState(manifest, internalIndex)}`;
-const destination = (manifest, link) => stateLabel(manifest, link?.[0]);
+const registerLabel = (index) => `R${Number(index) + 1}`;
 
 export function instructionText(manifest, instruction = []) {
+  const target = (link) => link?.[0] == null ? "?" : stateLabel(manifest, link[0]);
   switch (instruction[0]) {
     case "halt":
       return "HALT";
     case "increment":
-      return `R${instruction[1] + 1} ← R${instruction[1] + 1} + 1 · goto ${destination(manifest, instruction[2])}`;
+      return `INC(${registerLabel(instruction[1])}, ${target(instruction[2])})`;
     case "jump if zero & decrement":
-      return `if R${instruction[1] + 1} = 0, goto ${destination(manifest, instruction[2])} · otherwise R${instruction[1] + 1} ← R${instruction[1] + 1} - 1; goto ${destination(manifest, instruction[3])}`;
+      return `JZDEC(${registerLabel(instruction[1])}, ${target(instruction[2])}, ${target(instruction[3])})`;
     case "readwhite":
-      return `R${instruction[1] + 1} ← R${instruction[1] + 1} + White input (> 0) · goto ${destination(manifest, instruction[2])}`;
+      return Number(instruction[1]) === 0 ? `WHITE(${target(instruction[2])})`
+        : `WHITE(${registerLabel(instruction[1])}, ${target(instruction[2])})`;
     case "readblack":
-      return `R1 ← Black input (≥ 0) · goto ${destination(manifest, instruction[1])}`;
+      return `BLACK(${target(instruction[1])})`;
     default:
       return instruction.length ? instruction.join(" ") : "Unknown instruction";
   }

@@ -180,13 +180,22 @@ three initial registers and an optional 50-move clock. Custom definitions remain
 in that browser; copying, editing or rebuilding starts an independent initial
 game. Existing examples are ready to open.
 
+The **Abstract machine** panel uses the paper’s instruction signatures with
+uppercase register and state labels. For example, `Z3: JZDEC(R3, Z1, Z4)`
+jumps to Z1 when R3 is zero. Otherwise it decrements R3 and jumps to Z4.
+`WHITE(Z3)` adds White’s positive input to R1 and continues at Z3. Machines
+that use another register name it explicitly, as in `WHITE(R2, Z3)`.
+`BLACK(Z2)` writes Black’s nonnegative input to R1 and continues at Z2.
+Custom state names appear as entered.
+
 The recorded main line attaches automatically where supported. Under
 **Machine playback**, **Black plays automatically** and **White plays
 automatically** control the two sides independently. **Play** enables both;
 **Pause** disables both. When both are enabled, the toolbar shows Pause.
-The right control panel uses compact spacing and inline Turn/Cursor readouts.
-Narrow layouts retain the cursor, register-value controls, move history and
-rules; scroll the panel to reach the full content.
+The right control panel scrolls when its controls exceed the available height.
+Move history reserves four rows even before the first move. From the fifth
+move onward, scroll the list to see earlier moves. Long coordinates stay on one line
+and can be read by scrolling horizontally.
 White's automatic play includes state-queen travel between components.
 Playback speed ranges from **0.1×** to **8×**, including **0.25×** and **0.5×**
 for slower inspection; it scales both move animations and the pauses between moves.
@@ -196,16 +205,23 @@ has no supported waiting move.
 Switching browser tabs keeps playback running with the same sides selected.
 Hidden tabs skip move animations. The browser may slow background timers.
 
-**Follow camera** also tracks moves after a deviation, whether you play them
-on the board or use the programmed reply. When the departure and arrival
-squares fit together at a zoom that shows piece sprites, the camera keeps
-both in view. On longer moves it shows the arrival square. Turning off
-**Animate moves** still lets the camera follow each move.
-Use **Show last move** above **Undo** in the right panel to frame the latest
-move in the history at any time, including with Follow camera turned off.
-The board highlights the destination square and the visible part of the
-move's path in yellow for 1.5 seconds, then resumes the next-move preview.
-After Undo, the button shows the move that is now last in the history.
+**Follow camera** tracks the main line, programmed replies and manual deviations.
+If both full squares are visible at piece-sprite zoom, it keeps your exact pan
+and zoom, even when the move enters a new component. A square partly covered
+by a control panel counts as out of view.
+A move labelled **dummy move** leaves the camera in place, including when
+you play that exact move on the board. You can inspect it with **Show last move**.
+When a move after a deviation needs reframing, the camera shows both squares if
+they fit at a zoom that shows piece sprites. On longer moves it shows the
+arrival square. These rules apply with **Animate moves** on or off.
+**Show last move**, **Undo** and **Reset** sit directly above **Move history**.
+**Show last move** leaves the camera in place if both full squares are visible
+at a zoom that shows piece sprites. Otherwise it frames both squares when
+they fit, or just the destination for a long move. The camera stays there
+when the 1.5-second cyan ray and destination highlight fade. Clicking again
+restarts the highlight. The yellow dashed ray and circle still show the next
+programmed move.
+The button works with Follow camera off, after Undo and after the final move.
 
 **Move →** plays the upcoming recorded move or supported deviation response.
 That same move is highlighted in yellow. After a deviation, the viewer offers

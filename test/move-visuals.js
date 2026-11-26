@@ -88,6 +88,44 @@ function spriteBox(point, camera, viewport) {
   return { left, top, right: left + camera.scale, bottom: top + camera.scale };
 }
 
+test("Show last move keeps both visible sprites in place even when a panel covers the ray", () => {
+  const viewport = { width: 180, height: 90 };
+  const current = { x: 117623871, y: -117623871, scale: 9 };
+  const from = [current.x - 6, current.y + 1], to = [current.x + 4, current.y - 3];
+  // The endpoint boxes exactly touch the board and the panel. Collapsed panels cover neither box.
+  const board = { left: 36, right: 135, top: 27, bottom: 72 };
+  const panels = [
+    { left: 45, right: 126, top: 0, bottom: 90 },
+    { left: 40, right: 40, top: 0, bottom: 90 },
+    { left: 0, right: 180, top: 68, bottom: 68 },
+  ];
+  for (const move of [{from, to}, {from: to, to: from}]) {
+    assert.strictEqual(latestMoveCamera(move, viewport, board, panels, 32, 9, current), current);
+  }
+});
+
+test("Show last move reframes when either sprite is clipped, covered, or below sprite scale", () => {
+  const viewport = { width: 180, height: 90 };
+  const current = { x: 0, y: 0, scale: 9 };
+  const move = { from: [-6,1], to: [4,-3] };
+  const board = { left: 0, right: 180, top: 0, bottom: 90 };
+  const cases = [
+    [{ ...board, left: 36.25 }, [], current],
+    [{ ...board, right: 134.75 }, [], current],
+    [{ ...board, top: 27.25 }, [], current],
+    [{ ...board, bottom: 71.75 }, [], current],
+    [board, [{ left: 44.75, right: 120, top: 0, bottom: 90 }], current],
+    [board, [{ left: 60, right: 126.25, top: 0, bottom: 90 }], current],
+    [board, [], { ...current, scale: 8.99 }],
+  ];
+  for (const [bounds, panels, view] of cases) {
+    const frame = latestMoveCamera(move, viewport, bounds, panels, 20, 9, view);
+    assert.notDeepEqual(frame, view);
+    assert.ok(frame.scale >= 9);
+    assert.deepEqual(frame, latestMoveCamera(move, viewport, bounds, panels, 20, 9));
+  }
+});
+
 test("follow frames both full squares down to the sprite threshold, then frames the landing", () => {
   const viewport = { width: 180, height: 90 };
   const board = { left: 0, top: 0, right: 180, bottom: 90 };

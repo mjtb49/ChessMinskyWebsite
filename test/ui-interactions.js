@@ -11,7 +11,7 @@ import {PlaybackControls,playbackInputPrompt,playbackTiming} from "../dist/playb
 import {playbackStatus} from "../dist/playback-status.js";
 import {machineSnapshot} from "../dist/abstract-machine.js";
 import {instructionLines} from "../dist/instruction-lines.js";
-import {componentFrame,latestMoveCamera,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
+import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMoveTour} from "../dist/move-visuals.js";
 import {ProgrammedPlay} from "../dist/programmed-play.js";
 import {canCopyPosition} from "../dist/position-export.js";
 import {zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
@@ -21,6 +21,7 @@ import {zoomBoardCamera} from "../dist/board-camera-shortcuts.js";
 const app=(await readFile(new URL("../dist/app.js",import.meta.url),"utf8")).replaceAll("\r\n","\n");
 function loadFunctions(scope,names) {
   scope.lineRequest??=0;
+  scope.lastMoveHighlight??=null;
   scope.programmedPlay??=new ProgrammedPlay({getGame:()=>scope.game,getPlayback:()=>scope.componentPlayback,
     blackFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})}),
     whiteFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})})});
@@ -54,10 +55,11 @@ test("grid and construction ray iteration terminate at both safe integer boundar
 test("a failed region load resets the camera target only if it is still current",async()=>{
   let reject;
   const messages=[],pins=[];
-  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,desiredCamera:null,queuedCamera:null,
+  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,desiredCamera:null,queuedCamera:null,cameraLoadingMessage:"",
     DETAIL_SCALE:1.6,normalizeCamera:next=>next,viewBounds:v=>v.x,scheduleRender:noop,scheduleLegalRefresh:noop,
+    status:{querySelector:()=>({textContent:messages.at(-1)})},
     setStatus:msg=>messages.push(msg),console:{error:noop},store:{pinBounds:(...a)=>pins.push(a),originChunkKeys:x=>[x],
-      chunkCache:new Map([[2,true]]),evict:noop,ensureBounds:()=>new Promise((_,fail)=>{reject=fail;})}},["requestCamera"]);
+      chunkCache:new Map([[2,true]]),evict:noop,ensureBounds:()=>new Promise((_,fail)=>{reject=fail;})}},["clearCameraLoadingStatus","requestCamera"]);
   const jump=x=>ui.requestCamera({x,y:0,scale:20});
   const first=jump(1);await jump(2);reject(Error("old load"));await first;
   assert.equal(ui.desiredCamera.x,2);assert.ok(!messages.includes("Could not load this region"));
@@ -88,14 +90,15 @@ test("move history appends just the new row and retains the shared prefix on Und
   assert.deepEqual(rows.map(row=>row.textContent),["1,2 → 2,2"]);
   ui.updateMoveList([]);
   assert.equal(rows[0].className,"empty");
+  assert.deepEqual(rows.map(row=>row.textContent),["No moves played yet."]);
 });
 test("camera bursts paint the latest view on the first frame without refreshing playback",async()=>{
   const frames=[],painted=[],keys=new Map([["loaded",true]]);
-  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,queuedCamera:null,renderPending:false,
+  const ui=loadFunctions({camera:{x:0,y:0,scale:20},viewRequest:0,queuedCamera:null,renderPending:false,cameraLoadingMessage:"",
     desiredCamera:null,DETAIL_SCALE:1.6,normalizeCamera:a=>({...a}),requestAnimationFrame:fn=>frames.push(fn),
     render:()=>painted.push(ui.camera.x),viewBounds:()=>({}),scheduleLegalRefresh:noop,
     store:{pinBounds:noop,originChunkKeys:()=>["loaded"],chunkCache:keys,evict:noop}},
-    ["queueCamera","scheduleRender","requestCamera"]);
+    ["queueCamera","scheduleRender","clearCameraLoadingStatus","requestCamera"]);
   for(let x=1;x<=20;x++)ui.queueCamera({x,y:0,scale:20});
   assert.equal(frames.length,1);
   frames.shift()();
@@ -172,25 +175,25 @@ test("valid empty-square moves and captures still execute and animate without ca
   }
 });
 
-test("manual deviations follow the move with animation off and Undo frames the restored history", async () => {
+test("manual deviations with animation off reframe an offscreen move and keep visible moves in view through Undo", async () => {
   const ui=board(), cameras=[];
   const viewport={width:640,height:400};
   Object.assign(ui,{componentPlayback:{paused:"Deviation",choices:[]}, lineFollow:{checked:true},
-    animateMoves:{checked:false},finishMoveAnimation:noop,playbackTiming,latestMoveCamera,followPanels:[],
-    viewportSize:()=>viewport,innerWidth:640,innerHeight:400,desiredCamera:{scale:1},
-    followedBlock:"old component",requestCamera:async camera=>cameras.push(camera),lineNotice:""});
-  loadFunctions(ui,["focusLastMove","focusPlayback","showMoveAnimation","undoMove"]);
+    animateMoves:{checked:false},finishMoveAnimation:noop,playbackTiming,latestMoveCamera,moveFitsCamera,followPanels:[],
+    viewportSize:()=>viewport,innerWidth:640,innerHeight:400,camera:{x:80,y:80,scale:20},desiredCamera:{scale:20},
+    followedBlock:"old component",requestCamera:async camera=>{ui.camera=ui.desiredCamera=camera;cameras.push(camera);},lineNotice:""});
+  loadFunctions(ui,["moveCameraRegion","focusLastMove","focusPlayback","showMoveAnimation","undoMove"]);
   await ui.handleCanvasClick(1,1);
   assert.deepEqual(cameras,[{x:1,y:1,scale:20}]);
   assert.equal(ui.followedBlock,null);
   await ui.handleCanvasClick(0,2);await ui.handleCanvasClick(0,1);
-  assert.deepEqual(cameras.at(-1),{x:.5,y:2,scale:20});
+  assert.equal(cameras.length,1);
   await ui.undoMove();
   assert.equal(ui.game.history.length,1);
-  assert.deepEqual(cameras.at(-1),{x:1,y:1,scale:20});
+  assert.deepEqual(cameras,[{x:1,y:1,scale:20}]);
   ui.lineFollow.checked=false;
   await ui.handleCanvasClick(0,2);await ui.handleCanvasClick(0,1);
-  assert.equal(cameras.length,3);
+  assert.equal(cameras.length,1);
 });
 
 test("main viewer refreshes visible destinations for an offscreen selected piece",async()=>{
@@ -380,11 +383,12 @@ test("Undo follows the restored component, waits for its camera, and respects Fo
     }
     const before=game.history.length,cameras=[];
     let release;
-    Object.assign(ui,{lineFollow:{checked:follow},followedBlock:frames.at(-1).key,componentFrame,
-      viewportSize:()=>viewport,undoButton:{},console,
+    Object.assign(ui,{lineFollow:{checked:follow},followedBlock:frames.at(-1).key,componentFrame,moveFitsCamera,
+      viewportSize:()=>viewport,innerWidth:1280,innerHeight:720,followPanels:[],PIECE_RENDER_SCALE:9,
+      camera:{x:-5000,y:5000,scale:20},undoButton:{},console,
       updateGameUi:()=>playback.sync(),
       requestCamera:async camera=>{cameras.push({...camera});await new Promise(resolve=>{release=resolve;});}});
-    loadFunctions(ui,["undoMove","focusPlayback"]);
+    loadFunctions(ui,["moveCameraRegion","undoMove","focusPlayback"]);
     const handler=app.indexOf("undoButton.onclick =");
     vm.runInContext(app.slice(handler,app.indexOf("\n",handler)),ui);
     const pending=ui.undoButton.onclick();
@@ -716,8 +720,8 @@ test("the occupied component labels every named square, with no entrance or exit
     const context={save:noop,restore:noop,setLineDash:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop,arc:noop,strokeText:noop,
       strokeRect:(...box)=>boxes.push(box),fillText:(...label)=>labels.push(label)};
     const ui=loadFunctions({game,componentPlayback:playback,context,camera:{scale:20},PIECE_RENDER_SCALE:9,
-      moveAnimation:null,lastMoveHighlight:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y],
-      visibleMovePath,viewBounds:()=>game.store.manifest.bounds},["drawComponentPlayback"]);
+      moveAnimation:null,lineChoice:{value:""},boardToScreen:(x,y)=>[x,y],
+      visibleMovePath,viewBounds:()=>game.store.manifest.bounds},["currentLastMoveHighlight","drawMoveHighlight","drawComponentPlayback"]);
     for(let step=0;step<2;step++) {
       assert.equal((await playback.next()).ok,true);
       labels.length=0;boxes.length=0;

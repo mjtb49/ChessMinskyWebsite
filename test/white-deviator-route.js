@@ -41,7 +41,9 @@ async function playAs(f,kind,from,to){
   if(to)assert.deepEqual(action.to,to,action.reason);
   const played=await f.controls.move();
   assert.ok(played.ok,played.message);
-  return f.game.history.at(-1);
+  const move=f.game.history.at(-1);
+  assert.equal(f.controls.isDummyMove(move),kind==="dummy");
+  return move;
 }
 
 async function manual(f,from,to){

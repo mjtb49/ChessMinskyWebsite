@@ -44,9 +44,13 @@ Discard stale asynchronous decisions after a move, Undo, input change or
 position replacement. Panning and zooming must not rerun strategy selection or
 audit analysis. Keep the square under the cursor fixed for Q/E and wheel zoom
 while the mouse is held on any board, including between drag movements.
-Follow camera tracks physical moves after a deviation, including manual moves
-and programmed replies. Frame both squares if the pieces can still be drawn
-as sprites. For a longer move, frame the arrival square at sprite scale.
+Follow camera tracks the main line, manual deviations and programmed replies.
+Keep the camera still for the first deviator's prescribed dummy move, including
+an exact manual match. For a followed move, preserve the exact pan and zoom
+when both full squares are visible at sprite scale, including at component
+boundaries. Otherwise use the recorded component framing on the main line.
+After a deviation, frame both squares when they fit at sprite scale, or the
+arrival square for a longer move.
 The right-hand move history also offers this frame for the last played move
 on demand, including after Undo and at game end.
 Play enables both automatic sides; Pause disables both.

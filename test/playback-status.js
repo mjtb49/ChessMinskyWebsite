@@ -169,8 +169,8 @@ test("WHITE branch completion and program text distinguish adding, assigning, an
     assert.match(text,branch==="repeat"?/same state.*has not happened yet/:/next state/);
   }
   const manifest={states:[[0,1]],stateNames:{0:"Again"}};
-  assert.equal(instructionText(manifest,["readwhite",0,[0]]),"R1 ← R1 + White input (> 0) · goto Again");
-  assert.equal(instructionText(manifest,["readblack",[0]]),"R1 ← Black input (≥ 0) · goto Again");
+  assert.equal(instructionText(manifest,["readwhite",0,[0]]),"WHITE(Again)");
+  assert.equal(instructionText(manifest,["readblack",[0]]),"BLACK(Again)");
 });
 
 test("the concise clock-reset deviation gives way to the actual draw and recovers through Undo",async()=>{

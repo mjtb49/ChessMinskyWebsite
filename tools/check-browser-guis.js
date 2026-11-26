@@ -162,37 +162,25 @@ async function cameraProbe(points) {
   return {center,visible,cells,scale:(innerWidth-1)/(right-left)};
 }
 
-// Inspect the painted ray and destination. Exclude
-// the ray itself from the destination sample so it cannot stand in for the
-// yellow square. At the long register move only the clipped ray is sampled:
-// White's subsequent capture preview also ends on that register's square.
-async function inspectLastMoveFlash(cells,dx,dy) {
+// Read both overlays in a single painted frame. Exclude the played ray
+// from its destination sample, and sample the next ray near the cell center.
+function moveHighlightPixels(cells,dx,dy) {
   const board=document.getElementById("board"),context=board.getContext("2d");
   const rect=board.getBoundingClientRect(),scale=board.width/rect.width;
-  function ink([left,top,right,bottom],arrival) {
+  return cells.map(([left,top,right,bottom],index)=>{
     const x0=Math.round((left-rect.left)*scale),y0=Math.round((top-rect.top)*scale);
     const width=Math.max(1,Math.round((right-left)*scale)),height=Math.max(1,Math.round((bottom-top)*scale));
     const {data}=context.getImageData(x0,y0,width,height);
     let count=0;
+    const color=index===2?[243,201,92]:[73,216,236];
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      if(arrival&&Math.abs((x+.5-width/2)*dy-(y+.5-height/2)*dx)<3*scale*Math.hypot(dx,dy))continue;
+      if(index===1&&Math.abs((x+.5-width/2)*dy-(y+.5-height/2)*dx)<3*scale*Math.hypot(dx,dy))continue;
+      if(index===2&&Math.abs(y+.5-height/2)>2*scale)continue;
       const i=4*(y*width+x);
-      if(Math.abs(data[i]-243)<9&&Math.abs(data[i+1]-201)<9&&Math.abs(data[i+2]-92)<9)count++;
+      if(color.every((value,c)=>Math.abs(data[i+c]-value)<9))count++;
     }
     return count;
-  }
-  const read=()=>cells.map((cell,i)=>ink(cell,i===1));
-  document.getElementById("jump-last-move").click();
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  const highlighted=read(),deadline=performance.now()+5000;
-  let cleared=highlighted;
-  while(performance.now()<deadline){
-    await new Promise(resolve=>setTimeout(resolve,50));
-    cleared=read();
-    cleared.forEach((count,i)=>{highlighted[i]=Math.max(highlighted[i],count);});
-    if(highlighted.every((n,i)=>n-cleared[i]>=4))break;
-  }
-  return {highlighted,cleared};
+  });
 }
 
 async function exerciseOffLineMoves({call,evaluate}) {
@@ -206,17 +194,119 @@ async function exerciseOffLineMoves({call,evaluate}) {
     }
   }
   const next=ply=>wait(`document.getElementById("move-count").textContent==="${ply}" && !document.getElementById("line-next").disabled`);
-  async function checkFlash(squares,dx,dy){
-    const {cells,visible}=await probe(...squares);
-    assert.ok(visible.every(Boolean),"Move highlight samples must be visible");
-    const {highlighted,cleared}=await evaluate(`(${inspectLastMoveFlash})(${JSON.stringify(cells)},${dx},${dy})`);
-    assert.ok(highlighted.every((n,i)=>n>=cleared[i]+4),
-      "Expected temporary yellow "+(squares.length===2?"ray and destination":"ray from the offscreen origin")+
-      "; painted pixels "+highlighted+" during the highlight, "+cleared+" afterwards");
+  const moveSquares=message=>Array.from(message.matchAll(/\((-?\d+), (-?\d+)\)/g),m=>[Number(m[1]),Number(m[2])]);
+  async function playVisibleMove(squares,ply){
+    assert.ok(await evaluate('document.getElementById("line-follow").checked'));
+    await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
+    await probe();
+    await click("zoom-out");
+    const before=await probe(...squares);
+    assert.deepEqual(before.visible,[true,true]);
+    assert.ok(before.scale>=8.9);
+    await click("line-next");await next(ply);
+    assert.deepEqual(await probe(...squares),before,"Follow should preserve the screen coordinates of a visible move");
+    return before;
   }
+  async function playDummyFromOverview(control,ply){
+    assert.ok(await evaluate('document.getElementById("line-follow").checked'));
+    await click("fit");
+    const overview=await probe();
+    assert.ok(overview.scale<8,"Fit must put the dummy move below sprite scale");
+    await click(control);
+    await next(ply);
+    assert.deepEqual(await probe(),overview,"A dummy move should preserve the displayed pan and zoom");
+  }
+  async function checkHistory(visible, scrollable) {
+    const layout=await evaluate(`(()=>{
+      const list=document.getElementById("move-list"), top=list.getBoundingClientRect().top+list.clientTop;
+      const rows=Array.from(list.children,row=>row.getBoundingClientRect());
+      return {
+        height:list.clientHeight, row:rows[0].height, scrollable:list.scrollHeight>list.clientHeight,
+        visible:rows.flatMap((row,i)=>row.top>=top-1 && row.bottom<=top+list.clientHeight+1?[i+1]:[]),
+      };
+    })()`);
+    assert.ok(Math.abs(layout.height-4*layout.row)<=1,"History must reserve exactly four rows: "+JSON.stringify(layout));
+    assert.equal(layout.scrollable,scrollable);
+    assert.deepEqual(layout.visible,visible);
+  }
+  async function checkPanel() {
+    const layout=await evaluate(`(()=>{
+      const panel=document.querySelector(".side-panel"), rect=panel.getBoundingClientRect();
+      const coversStatus=Array.from(document.querySelectorAll(".status-pill,.main-line-status")).some(status=>{
+        const box=status.getBoundingClientRect();
+        return rect.right>box.left && rect.left<box.right && rect.bottom>box.top && rect.top<box.bottom;
+      });
+      return {gap:innerHeight-rect.bottom, rem:parseFloat(getComputedStyle(document.documentElement).fontSize),
+        wide:innerWidth>1100, overflowing:panel.scrollHeight>panel.clientHeight, coversStatus};
+    })()`);
+    assert.ok(layout.gap>0 && !layout.coversStatus,"The panel needs room above the edge and clear of status: "+JSON.stringify(layout));
+    if(layout.wide && layout.overflowing) assert.ok(layout.gap<=2*layout.rem,"Use the available desktop height: "+JSON.stringify(layout));
+  }
+  async function checkFlash(squares,dx,dy){
+    const home=await probe(),cells=[];
+    let focused;
+    for(const square of squares){
+      await click("jump-last-move");
+      focused=await probe(square);
+      assert.ok(focused.scale!==home.scale||focused.center.join()!==home.center.join(),
+        "This setup requires the camera to reframe the last move");
+      assert.ok(focused.scale>=8.9,"The destination should be shown at sprite scale");
+      assert.ok(focused.visible[0],"The sampled square "+square+" should be visible");
+      cells.push(focused.cells[0]);
+    }
+    const sampleInk=()=>evaluate(`(${moveHighlightPixels})(${JSON.stringify(cells)},${dx},${dy})`);
+    const ink=await sampleInk();
+    assert.ok(ink.every(n=>n>=4),"Expected cyan played-move ink and any sampled yellow next ray; found "+ink);
+    const end=Date.now()+6000;
+    for(;;){
+      const [ray,arrival,nextRay]=await sampleInk();
+      if(ray<4&&arrival<4){
+        if(squares.length===3) assert.ok(nextRay>=4,"The yellow preview should remain after the cyan flash expires");
+        break;
+      }
+      assert.ok(Date.now()<end,"The cyan ray and arrival highlight did not expire");
+      await delay(40);
+    }
+    assert.deepEqual(await probe(squares.at(-1)),focused,"Highlight expiry should preserve the framed camera");
+  }
+  const stateCard=()=>evaluate('[document.getElementById("abstract-state").textContent,document.getElementById("abstract-instruction").textContent]');
+  const activeState=()=>evaluate('document.querySelector("#program-list .active b")?.textContent');
+  assert.deepEqual(await stateCard(),["Z1","INC(R1, Z1)"]);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#abstract-registers small")].map(label=>label.textContent)'),["R1","R2","R3"]);
   await evaluate(`(()=>{const field=document.getElementById("machine-select");field.value="four-state-machine";field.dispatchEvent(new Event("change"));})()`);
   await wait('document.getElementById("next-move-message").textContent.includes("(506, 87)") && !document.getElementById("line-next").disabled');
+  const rows=await evaluate('[...document.querySelectorAll("#program-list button")].map(b=>[b.firstElementChild.textContent,b.lastElementChild.textContent])');
+  assert.deepEqual(rows,[
+    ["Z1:","HALT"],["Z2:","WHITE(R2, Z3)"],
+    ["Z3:","JZDEC(R3, Z1, Z4)"],["Z4:","BLACK(Z2)"],
+  ]);
+  assert.deepEqual(await stateCard(),["Z3",rows[2][1]]);
+  await evaluate('document.querySelector("#program-list button").click()');
+  assert.deepEqual((await probe()).center,[44,36],"The HALT row locates its physical state on the board");
+  assert.equal(await activeState(),"Z3:","Locating a different state keeps the program pointer in place");
+  await click("state-next");
+  await wait('!document.getElementById("state-previous").disabled && !document.getElementById("line-next").disabled');
+  assert.match((await stateCard())[0],/Z3 → Z4/);
+  assert.equal(await activeState(),"Z4:");
+  await click("line-next");
+  await wait('document.getElementById("abstract-state").textContent==="Z4" && !document.getElementById("line-next").disabled');
+  assert.deepEqual(await stateCard(),["Z4",rows[3][1]]);
+  await click("reset-game");await next(0);
+  assert.deepEqual(await stateCard(),["Z3",rows[2][1]]);
   assert.ok(await evaluate('document.getElementById("jump-last-move").disabled'));
+  const historyControls=await evaluate(`[...document.querySelectorAll(".history-heading:has(#move-count),#jump-last-move,#undo,#reset-game,#move-list")].map(n=>{
+    const {top,bottom}=n.getBoundingClientRect();return [n.id||"heading",top,bottom];
+  })`);
+  assert.deepEqual(historyControls.map(([name])=>name),["jump-last-move","undo","reset-game","heading","move-list"]);
+  for(const [name,,bottom] of historyControls.slice(0,3))
+    assert.ok(bottom<=historyControls[3][1],name+" should be above the Move history heading");
+  assert.ok(historyControls[3][2]<=historyControls[4][1],"The move list should follow its heading");
+  const checkEmptyHistory=async()=>assert.deepEqual(
+    await evaluate('[...document.querySelectorAll("#move-list > li")].map(row=>row.textContent)'),
+    ["No moves played yet."]);
+  await checkEmptyHistory();
+  await checkHistory([1],false); // The empty-state row occupies one of the four reserved slots.
+  await checkPanel();
   await click("animate-moves");
   await click("line-next");await next(1);
   await click("jump-last-move");
@@ -242,24 +332,28 @@ async function exerciseOffLineMoves({call,evaluate}) {
   // Re-enable follow from a different part of the machine.
   await click("line-follow");await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
   assert.deepEqual((await probe(to)).visible,[false]);
-  await click("jump-last-move");
-  assert.deepEqual((await probe(from,to)).visible,[false,true]);
-  await checkFlash([[to[0],to[1]-2]],0,-1);
+  await checkFlash([[to[0],to[1]-2],to],0,-1);
   assert.equal(await evaluate('document.getElementById("line-follow").checked'),false);
   await next(2);
-  await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
   await click("line-follow");
   const long=await probe(from,to);
   assert.deepEqual(long.visible,[false,true]);assert.ok(long.scale>=8.9);
   const reply=await evaluate('document.getElementById("next-move-message").textContent');
-  const squares=[...reply.matchAll(/\((-?\d+), (-?\d+)\)/g)].map(m=>[Number(m[1]),Number(m[2])]);
+  const squares=moveSquares(reply);
   assert.equal(squares.length,2,reply);
-  await click("line-next");await next(3);
-  const short=await probe(...squares);
-  assert.deepEqual(short.visible,[true,true],reply);assert.ok(short.scale>=8.9);
-  for(const [width,height] of [[390,844],[667,375]]){
+  await playVisibleMove(squares,3);
+  const blackDummy=await evaluate('document.getElementById("next-move-message").textContent');
+  assert.match(blackDummy,/Next: Black dummy move/);
+  await playDummyFromOverview("line-next",4);
+  await click("jump-last-move");
+  const inspected=await probe(moveSquares(blackDummy)[1]);
+  assert.ok(inspected.visible[0] && inspected.scale>=8.9,"Show last move can still locate a dummy move");
+  await click("undo");await next(3);
+  for(const [width,height] of [[1000,700],[390,844],[667,375]]){
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:true});
     await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
+    await checkHistory([1,2,3],false);
+    await checkPanel();
     await click("line-follow");await click("line-follow");
     const resized=await probe(...squares);
     assert.deepEqual(resized.visible,[true,true],reply+" at "+width+" × "+height);
@@ -271,10 +365,31 @@ async function exerciseOffLineMoves({call,evaluate}) {
   assert.deepEqual((await probe(from,to)).visible,[false,true],"Undo restores the last move button’s target");
 
   await click("reset-game");await next(0);
+  await checkEmptyHistory();
   await click("line-next");await next(1);
-  await click("line-next");await next(2);
+  await click("undo");await next(0);
+  await checkEmptyHistory();
+  await click("line-next");await next(1);
+  // Jumping from the overview clears the old component frame before the bishop moves.
+  await click("fit");await probe();
+  await click("jump-last-move");await probe();
+  const bishopEnds=[[498,23],[502,19]];
+  const bishopView=await playVisibleMove(bishopEnds,2);
+  await click("line-follow");await click("line-follow");
+  assert.deepEqual(await probe(...bishopEnds),bishopView,"Enabling Follow should keep an already visible main-line move");
+  await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"f",code:"KeyF",bubbles:true}))');
+  assert.ok((await probe()).scale<8,"Fit the machine before jumping to the played bishop move");
+  await checkFlash([[500,21],[502,19],[500,23]],1,1);
+  const framed=await probe(...bishopEnds);
+  await evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"w",code:"KeyW",bubbles:true}))');
+  const offset=await probe(...bishopEnds);
+  assert.notDeepEqual(offset.cells,framed.cells,"The test pan should offset the bishop move");
+  assert.deepEqual(offset.visible,[true,true]);
+  assert.ok(offset.scale>=8.9);
   await click("jump-last-move");
-  await checkFlash([[500,21],[502,19]],1,1);
+  assert.deepEqual(await probe(...bishopEnds),offset,"Keep the player's pan and zoom when both endpoints are in view");
+  const offsetInk=await evaluate(`(${moveHighlightPixels})(${JSON.stringify(offset.cells)},1,1)`);
+  assert.ok(offsetInk[1]>=4,"The cyan arrival square should flash even when the camera stays in place");
   await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
   const queen=await probe();
   assert.deepEqual(queen.center,[506,23]);
@@ -282,11 +397,41 @@ async function exerciseOffLineMoves({call,evaluate}) {
   // Stop after one file instead of reaching the mark, then let Black close the forward lock.
   await clickBoard({x:center.x-queen.scale,y:center.y});await next(3);
   await click("line-next");await next(4);
+  await checkHistory([1,2,3,4],false);
   const dummy=await evaluate('document.getElementById("next-move-message").textContent');
   assert.match(dummy,/White dummy move \(505, 23\) → \(492, 23\)/);
-  await click("white-plays-automatically");await next(5);
+  await click("animate-moves");
+  await playDummyFromOverview("white-plays-automatically",5);
+  await checkHistory([2,3,4,5],true);
+  const longRow=await evaluate(`(()=>{
+    const list=document.getElementById("move-list"), row=list.lastElementChild, scroller=list.parentElement;
+    const text=row.lastChild, original=text.data;
+    try {
+      text.data="-123456789012345,234567890123456 → -123456789012344,234567890123456 ×";
+      const height=row.getBoundingClientRect().height;
+      scroller.scrollLeft=scroller.scrollWidth;
+      const end=document.createRange();
+      end.setStart(text,text.length-1); end.setEnd(text,text.length);
+      const right=end.getBoundingClientRect().right;
+      return {scrolled:scroller.scrollLeft>0, visible:right<=scroller.getBoundingClientRect().right+1,
+        keepsFour:Math.abs(list.clientHeight-4*height)<=1};
+    } finally {
+      scroller.scrollLeft=0; text.data=original;
+    }
+  })()`);
+  assert.deepEqual(longRow,{scrolled:true,visible:true,keepsFour:true},"Long coordinates must remain readable within a single row");
+  await evaluate('document.getElementById("move-list").scrollTop=0');
+  await checkHistory([1,2,3,4],true);
   assert.equal(await evaluate('document.getElementById("turn-label").textContent'),"Black to move");
+  await click("white-plays-automatically");
+  const blackReply=await evaluate('document.getElementById("next-move-message").textContent');
+  assert.match(blackReply,/^Next: Black \(/);
+  await click("line-next");await next(6);
+  const resumed=await probe(moveSquares(blackReply)[1]);
+  assert.ok(resumed.visible[0] && resumed.scale>=8.9,"Follow should frame the Black response after White's dummy move");
+  await click("undo");await next(5);
   await click("undo");await next(4);
+  await checkHistory([1,2,3,4],false);
   assert.equal(await evaluate('document.getElementById("next-move-message").textContent'),dummy);
 }
 
