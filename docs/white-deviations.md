@@ -1,9 +1,9 @@
 # White deviations and Black responses
 
 This document specifies the current Black response policy and the supervised
-[White-deviation reviewer](../dist/white-deviation-review.html). The executable
-dispatcher is [machine-strategy.js](../dist/machine-strategy.js), with authored
-defense pairings in [main-line-defense.js](../dist/main-line-defense.js).
+[White-deviation reviewer](https://mjtb49.github.io/ChessMinskyWebsite/white-deviation-review.html). The executable
+dispatcher is [machine-strategy.js](../src/strategy/black/machine-strategy.js), with authored
+defense pairings in [main-line-defense.js](../src/strategy/black/main-line-defense.js).
 The opposite direction is documented in [White guardian roles](white-guardian-roles.md).
 
 The reviewer studies hypothetical state-queen sacrifices, approved local
@@ -75,7 +75,7 @@ A longer unfamiliar detour can fall outside these bounds.
 If White reaches a new JZDEC instruction this way, Black's gate defenses use
 the register value at the queen's entry. A register entering with value one
 takes the nonzero branch through its final gate, even after its value falls
-to zero. [Played deviation tests](../test/white-deviator-route.js)
+to zero. [Played deviation tests](../test/playback/white-deviator-route.js)
 
 Small BLACK I/O gives an example of a limit on Black's replies. With the
 White queen on `(114,-70)`, R1 on its input guard square X at `(122,-70)`
@@ -110,9 +110,9 @@ critical threats.
 
 All coordinates below are template-local. Ordinary critical-pawn pairings come
 from the authored state-queen cue and its following named Black move in
-[component-lines.js](../dist/component-lines.js),
-[inc-line.js](../dist/inc-line.js) and
-[instruction-lines.js](../dist/instruction-lines.js). Original geometry binds
+[component-lines.js](../src/playback/component-lines.js),
+[inc-line.js](../src/playback/inc-line.js) and
+[instruction-lines.js](../src/playback/instruction-lines.js). Original geometry binds
 the pawn to that defender; current blockers determine whether its live defense
 works. The state queen need not remain on the earlier cue square.
 
@@ -163,7 +163,7 @@ king does not create permission to substitute this resource.
 ## Local review and approval
 
 Run `npm run web` and open the
-[reviewer](http://127.0.0.1:4173/white-deviation-review.html). Select a component and its actual
+[reviewer](https://mjtb49.github.io/ChessMinskyWebsite/white-deviation-review.html). Select a component and its actual
 bishop arrangement. The inventory uses arrangements encountered in recorded
 component/instruction routes, including the two JZDEC branches, BLACK's queen
 on X and HALT's nonterminal positions. It does not form arbitrary Cartesian
@@ -203,7 +203,7 @@ invalidates the relevant sign-offs. Existing browser-local records, including
 deliberately empty records, take precedence over shared defaults.
 
 Use **Export all component reviews** for a backup. Shared approved policies
-reside in `dist/data/reviews/component-redesign-reviews.json`; the live overlay
+reside in `src/data/reviews/component-redesign-reviews.json`; the live overlay
 uses `capture-redesign-overlay.json`. The viewer fetches that file on first
 use and shares it across machines in the tab. Each signed scenario indexes
 its ordered capture rows in a common table. Run `npm run web:reviews` after changing
@@ -291,10 +291,10 @@ labelled unknown without asserting that it differed from the strategy.
 Unsupported Black responses produce a centered **No programmed Black response**
 notification. White's converse controls use the same machinery.
 
-Relevant implementation tests include `test/machine-strategy.js`,
-`test/gate-wait-priority.js`, `test/redesign-register-defense.js`,
-`test/pawn-chain-review.js`, `test/pipe-policy-ownership.js`,
-`test/white-deviation-review-ui.js` and `test/review-pawn-marks.js`.
+Relevant implementation tests include `test/strategy/black/machine-strategy.js`,
+`test/strategy/black/gate-wait-priority.js`, `test/strategy/black/redesign-register-defense.js`,
+`test/strategy/black/pawn-chain-review.js`, `test/strategy/black/pipe-policy-ownership.js`,
+`test/ui/white-deviation-review-ui.js` and `test/review/review-pawn-marks.js`.
 Run `npm test` for the implementation suite. The [overview test matrix](overview.md#validation-and-evidence)
 also lists individual test files.
 They cover supported dispatch and containment behavior, not every White move

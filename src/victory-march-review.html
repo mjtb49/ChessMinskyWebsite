@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>White victory march · Minsky chess</title>
+  <link rel="stylesheet" href="./styles/styles.css">
+  <link rel="stylesheet" href="./styles/black-deviation-review.css">
+  <link rel="stylesheet" href="./styles/victory-march-review.css">
+</head>
+<body class="deviation-page march-page">
+    <aside id="replay-inspector" class="deviation-sidebar march-sidebar" aria-label="Replay selection and inspection">
+      <div class="march-selection">
+      <header><a href="./">← Machine viewer</a><h1>White victory march</h1></header>
+      <label for="collection">Collection</label><select id="collection">
+        <option value="games">Physical games</option>
+        <option value="gate">Defended gate handoff</option>
+        <option value="raids">Physical register raids</option>
+        <option value="sacrifices">Register sacrifices at wall openings</option>
+        <option value="four">Four-state interiors</option>
+        <option value="clock">Local defenses at the HALT clock</option>
+        <option value="rook">Local replies by the crossing rook</option>
+        <option value="exits">First departures after queen release</option>
+        <option value="outside">First departures after outside activation</option>
+        <option value="captures">Simulated register captures</option>
+        <option value="four-captures">Four-state simulated captures</option>
+        <option value="raid-captures">Register-raid simulated captures</option>
+        <option value="gate-captures">Defended-gate simulated captures</option>
+        <option value="sacrifice-captures">Opening-sacrifice simulated captures</option>
+      </select>
+      <label for="game" id="game-label">Test game</label><select id="game" disabled></select>
+      <details id="archive-controls" hidden><summary>Open full four-state results</summary>
+        <label for="four-archive">Local four-state evidence file</label>
+        <input id="four-archive" type="file" accept=".json,application/json">
+        <p id="archive-status" aria-live="polite"></p>
+      </details>
+      <div id="trial-controls" hidden><label id="trial-label" for="trial">Capture point</label><select id="trial"></select>
+        <div id="second-controls" hidden><label id="next-reply-label" for="second-reply">Black’s next move after White’s reply</label><select id="second-reply" disabled></select></div>
+        <button id="run-trial" type="button">Recompute and replay</button></div>
+      </div>
+      <div class="march-inspection">
+      <p id="scope">Loading checked test games…</p>
+      <nav class="march-jumps" aria-label="Replay milestones">
+        <button id="deviation" disabled>Black deviation</button><button id="release" disabled>First activation</button><button id="next-activation" disabled>Next activation</button><button id="next-challenge" hidden disabled>Next Black challenge</button><button id="end" disabled>Final position</button>
+      </nav>
+      <section aria-labelledby="result-title"><h2 id="result-title">Probe outcome</h2>
+        <strong id="outcome"></strong><p id="detail"></p>
+        <dl><dt>First activation</dt><dd id="activation">—</dd><dt>Active component</dt><dd id="owner">—</dd><dt>Wall opening</dt><dd id="opening">—</dd><dt>Clock at this ply</dt><dd id="clock">—</dd><dt>Peak march clock</dt><dd id="peak">—</dd></dl>
+      </section>
+      <section aria-labelledby="move-title"><h2 id="move-title">Move inspection</h2>
+        <label for="moves">Played ply</label><select id="moves" disabled></select>
+        <h3 id="role"></h3><p id="reason" aria-live="polite"></p><p id="challenge-detail" hidden></p>
+      </section>
+      <p id="camera-keys" class="deviation-note">Drag or use WASD to pan. Q zooms in, E zooms out, and F fits the machine.</p>
+      <p id="status" role="status"></p>
+      </div>
+    </aside>
+    <main class="deviation-main march-main" aria-label="Game replay">
+      <div class="deviation-controls board-tools">
+        <div class="transport" role="group" aria-label="Playback">
+          <button id="previous" disabled>← Previous</button><button id="play" disabled>Play</button><button id="next" disabled>Next →</button>
+        </div>
+        <div class="camera" role="group" aria-label="Board camera">
+        <label for="focus">Center on</label><select id="focus">
+        <option value="to">Move destination</option><option value="from">Move origin</option>
+        <option value="white">Latest White move</option><option value="halt">Captured king</option>
+      </select><button id="smaller" aria-label="Zoom out" aria-keyshortcuts="E" title="Zoom out (E)">−</button><button id="larger" aria-label="Zoom in" aria-keyshortcuts="Q" title="Zoom in (Q)">+</button><button id="fit" aria-keyshortcuts="F" title="Fit the machine (F)">Fit</button></div>
+      </div>
+      <div class="deviation-board-wrap march-board">
+      <canvas id="board" width="800" height="520" tabindex="0" aria-label="Game board" aria-describedby="camera-keys"></canvas>
+      <p id="location">Board coordinates</p>
+      <button id="toggle-inspector" type="button" aria-controls="replay-inspector" aria-expanded="true">Hide inspector</button>
+      </div>
+      <div class="timeline"><label for="slider">Ply</label><input id="slider" aria-label="Replay ply" type="range" value="0" min="0" max="0" disabled><output id="progress" for="slider">0 / 0</output></div>
+    </main>
+  <script type="module" src="./review/march/victory-march-review.js"></script>
+</body>
+</html>

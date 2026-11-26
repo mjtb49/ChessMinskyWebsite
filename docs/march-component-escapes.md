@@ -3,7 +3,7 @@
 The first-departure tests pick up at the end of a saved [White queen release](white-queen-release-results.md).
 Each one stops when an original queen of the activated wall band crosses the opening and has a clear
 outward or sideways square, or when White first physically captures a Black king. The test inspects an onward square without playing another move.
-[Tests](../test/victory-march-release-exits.js) · [Assembled fixtures](../tools/march-release-escape.js)
+[Tests](../test/march/routes/victory-march-release-exits.js) · [Assembled fixtures](../tools/march/fixtures/march-release-escape.js)
 
 ## Which positions enter the test
 
@@ -16,7 +16,7 @@ The victory march reviewer can also reconstruct every one of the 895 retained
 activation positions in a fresh checkout. Choose **First departures after queen
 release**, then choose the component and fixture. The worker checks the physical
 release prefix, plays the live responder and verifies the last move against the
-recorded departure. [Open the first-departure collection](http://127.0.0.1:4173/victory-march-review.html?collection=exits)
+recorded departure. [Open the first-departure collection](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=exits)
 
 The local full release report retains 895 representative witnesses from 311 starts. Of these, 449
 end with a queen move and 446 with an available move. They cover 319 original queen squares and
@@ -28,7 +28,7 @@ On November 25, 2026, all **895** full witnesses and all **210** compact witness
 
 All 36 ordinary fifty-move gate releases and all 29 START releases reached the actual exterior through a bottom or side opening. Their latest opening occurred on White's 26th turn, and their latest departure on turn 28. The central and left queen groups share a wall across a row of bishops and rooks. The clock keeps counting from the original activation while White transfers its vacancy to the left pawn file. In the stepped right pocket a queen can take the side pawn on local (23,25) and play (25,27) on her next turn, crossing the empty shoulder on the way outside.
 
-In a central JZ release, the only original-band vacancy starts on `(60,46)`. A breadth-first search over all 964 reachable original queen squares needs 42 shuffles to reach the nearest lower exterior face, at `(52,4)`. The live responder instead reaches an opening into a confined local gate within its 40-move vacancy allowance. [Distance and physical exit test](../test/victory-march-jz-distance.js)
+In a central JZ release, the only original-band vacancy starts on `(60,46)`. A breadth-first search over all 964 reachable original queen squares needs 42 shuffles to reach the nearest lower exterior face, at `(52,4)`. The live responder instead reaches an opening into a confined local gate within its 40-move vacancy allowance. [Distance and physical exit test](../test/march/routes/victory-march-jz-distance.js)
 
 ## A narrow exit in BLACK input
 
@@ -40,7 +40,7 @@ activation. On turn 29 the queen from `(31,69)` captures the Black pawn on
 pawn on `(36,74)` prevents the lead queen from moving two squares clear of the
 opening. On turn 30 she moves one square to `(35,73)`. On turn 31 her escort follows from `(30,68)` to `(34,72)` through the same permitted local gate. The two queens protect each other, free a new band on turn 40 and activate the middle wall on turn 80. Coordinates are local to the BLACK input block.
 
-The first-departure replay stops on the leading queen's exit. The escort regression continues through her partner's move. [Replay BLACK-input release 13](http://127.0.0.1:4173/victory-march-review.html?collection=exits&game=state_blocks%2Fblack_input_gate.txt&case=41%3Arelease-13%3Astate_blocks%2Fblack_input_gate.txt%400%2C0%2Finterior-4%3Anon-state-queen-liberated) · [Physical escort regression](../test/victory-march-active-transit.js)
+The first-departure replay stops on the leading queen's exit. The escort regression continues through her partner's move. [Replay BLACK-input release 13](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=exits&game=state_blocks%2Fblack_input_gate.txt&case=41%3Arelease-13%3Astate_blocks%2Fblack_input_gate.txt%400%2C0%2Finterior-4%3Anon-state-queen-liberated) · [Physical escort regression](../test/march/routes/victory-march-active-transit.js)
 
 ## What is played
 
@@ -106,7 +106,7 @@ The interior is the owner of that first pawn. It can differ from the wall actual
 
 ## Arrivals from outside
 
-A separate collection starts with two supplied queens on adjacent squares above an intact wall. The visitor takes its isolated Black roof pawn, clears the file and lets the native pawn and rook move. The receiving wall first activates on ply 9 when one of its original queens moves. The reviewer opens at that activation. Step back to inspect the arrival, or forward to see the vacancy route and the guarded first departure. The 105 runs played 3,487 physical plies. After activation the first native queen left on White turn 6 through 38. Black waited with the HALT king while all three original register queens stayed on the board. [Inspect outside arrivals](http://127.0.0.1:4173/victory-march-review.html?collection=outside) · [Physical tests](../test/victory-march-outside-activation.js)
+A separate collection starts with two supplied queens on adjacent squares above an intact wall. The visitor takes its isolated Black roof pawn, clears the file and lets the native pawn and rook move. The receiving wall first activates on ply 9 when one of its original queens moves. The reviewer opens at that activation. Step back to inspect the arrival, or forward to see the vacancy route and the guarded first departure. The 105 runs played 3,487 physical plies. After activation the first native queen left on White turn 6 through 38. Black waited with the HALT king while all three original register queens stayed on the board. [Inspect outside arrivals](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=outside) · [Physical tests](../test/march/routes/victory-march-outside-activation.js)
 
 | Receiving wall | Tested files |
 | --- | ---: |
@@ -117,7 +117,7 @@ A separate collection starts with two supplied queens on adjacent squares above 
 | JZDEC middle / bottom | 21 / 21 |
 | BLACK input middle / bottom | 9 / 7 |
 
-The inventory chooses each end and the midpoint of each continuous run of eligible entry files. The compact file records the machine, wall placement, entry file, activation, opening and departure. The browser worker reconstructs each move using the same routine as the tests and checks the result against those endpoints. The full 672,009-byte record is stored under `audit-results/march-outside-entries/6ceab824ee5a47b1bb54239ba1ed2cda4481e5748001141f00aa9f8125a9ca8b.json`. Regenerate the collection with `node tools/probe-march-outside-entries.js --publish`. Run `node --test test/victory-march-outside-activation.js` to verify all 105 published seeds.
+The inventory chooses each end and the midpoint of each continuous run of eligible entry files. The compact file records the machine, wall placement, entry file, activation, opening and departure. The browser worker reconstructs each move using the same routine as the tests and checks the result against those endpoints. The full 672,009-byte record is stored under `audit-results/march-outside-entries/6ceab824ee5a47b1bb54239ba1ed2cda4481e5748001141f00aa9f8125a9ca8b.json`. Regenerate the collection with `node tools/march/probes/probe-march-outside-entries.js --publish`. Run `node --test test/march/routes/victory-march-outside-activation.js` to verify all 105 published seeds.
 
 ## Reproduce
 
@@ -125,8 +125,8 @@ Run the ordinary test from a clean checkout. A name filter selects an individual
 or ending, using the source and witness ID printed by the runner.
 
 ```powershell
-node --test test/victory-march-release-exits.js
-node --test --test-name-pattern "state_blocks/jz.txt.*release-11:" test/victory-march-release-exits.js
+node --test test/march/routes/victory-march-release-exits.js
+node --test --test-name-pattern "state_blocks/jz.txt.*release-11:" test/march/routes/victory-march-release-exits.js
 ```
 
 With the [complete local release evidence](white-queen-release-results.md) available, run the
@@ -134,18 +134,18 @@ same test file against all 895 witnesses.
 
 ```powershell
 $env:MARCH_RELEASE_EVIDENCE = 'full'
-node --test test/victory-march-release-exits.js
+node --test test/march/routes/victory-march-release-exits.js
 Remove-Item Env:\MARCH_RELEASE_EVIDENCE
 ```
 
-The [first-departure collector](../tools/probe-march-release-exits.js) runs the same checks and
+The [first-departure collector](../tools/march/probes/probe-march-release-exits.js) runs the same checks and
 records the opening turn, first exit turn and physical queen move for each witness. It writes
 the file under its SHA-256 in ignored `audit-results/march-first-exits/`. The compact collection
 uses two workers and the full collection uses three.
 
 ```powershell
-node tools/probe-march-release-exits.js
-node tools/probe-march-release-exits.js --full
+node tools/march/probes/probe-march-release-exits.js
+node tools/march/probes/probe-march-release-exits.js --full
 ```
 
 Node 22.14.0 collected these files from the live responder on November 25, 2026. The compact source release publication has SHA-256 `9d7b4d9c63faf248cf73c871c0bc3d769a5a99f3bfd87011748344ce5fcd344c`. The full source release archive has SHA-256 `37563b71d2b77c7bfeacf64fd6f97d2fe615fd73ea60e567dcb2b75872d55b9e`. The collector writes each output to `audit-results/march-first-exits/<sha256>.json`. Elapsed times include contention with other verification work.

@@ -15,7 +15,7 @@ npm run web
 ```
 
 Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
-`dist/` files without rebuilding them. Stop the server with **Ctrl+C**. The
+`src/` files without rebuilding them. Stop the server with **Ctrl+C**. The
 [README](../README.md) links the browser tools.
 
 | Reference | Contents |
@@ -42,23 +42,34 @@ hypothetical review placements.
 
 ## Architecture
 
-| Area | Responsibility |
+Application code lives in `src/`. The page URLs and position, approval and evidence URLs are stable. Browser workers and Node tools import the same ES modules as the viewer. The [state-machine guide](state-machines.md) identifies who owns each transition, which events can change it and where to test it.
+
+| Directory | Responsibility |
 | --- | --- |
-| `src/` | Browser-safe machine, component, ray and geometry builders; `build-chess-machines.js` and `node-machine-data.js` handle Node filesystem access. |
-| `data/` | Inert machine descriptions and component templates. Component `.txt` files contain JSON. |
-| `dist/builder/` | Browser copies of the shared construction modules, prepared by `web:builder`. |
-| `dist/data/` | Browser templates, compact machine manifests/chunks, shared review approvals and saved audit reports. |
-| `dist/position-store.js`, `dist/game.js` | Lazy static occupancy, algebraic ray queries, sparse moves/captures, legal moves and Undo. |
-| `dist/component-lines.js`, `dist/inc-line.js`, `dist/instruction-lines.js`, `dist/machine-line.js` | Authored local moves, instruction traversals and assembly into machine playback. |
-| `dist/programmed-play.js`, `dist/playback-controls.js` | One cached upcoming move for manual stepping, automatic play and yellow preview; per-side automatic settings, deviation evaluation and Undo-safe response tracking. |
-| `dist/machine-strategy.js` | Black's live response dispatcher, approved capture certificates, critical defenses and waiting resources. |
-| `dist/white-strategy.js`, `dist/white-continuation.js`, `dist/white-queen-release*.js` | White guardians, live continuation adapter, bounded release planner and release audit. |
-| `dist/victory-march*.js`, `tools/probe-victory-march.js` | The assembled White responder after the first wall queen moves, finite self-play probes and their replay viewer. |
-| `dist/release-interior-targets.js` | Checks a proposed release against the original Black actors' available destinations in adjoining interiors, using the same ownership geometry in the viewer, sandbox and audit. |
-| `dist/static-capture-restrictions.js` | Original blockade squares and their geometric reasons, shared by White's capture policy and the three review tools. |
-| `dist/black-deviation*.js`, `dist/black-component*.js`, `dist/black-interior-partition.js`, `dist/interior-analysis.js`, `dist/release-*.js` | Finite setups, original component/interior ownership, arrival exceptions, scoped reply inventories, abstract Black passes, search queues, exact transpositions, completion certificates, review pages and sandbox. |
-| `tools/` | Browser-data generation, audit collection/rendering, diagnostics and the local server. |
-| `test/` | Implementation regressions, generator references and finite integration fixtures. |
+| `src/construction/` | Shared machine model, geometry and piece library. `index.js` exports the browser-safe construction API. The Node entry point is `tools/construction/build-chess-machines.js`. |
+| `src/chess/` | Sparse board, occupancy, rays, legal moves, history and Undo. |
+| `src/playback/` | Instruction graphs, recorded routes, inputs, per-side automation and position-scoped decisions. |
+| `src/strategy/` | Black responses, White guardian policy and White queen-release planning in separate subdirectories. |
+| `src/march/` | White march activation, escort, confinement, routes and the HALT clock. |
+| `src/analysis/` | Component ownership, original actors, confinement criteria and bounded search engines. |
+| `src/viewer/`, `src/ui/`, `src/styles/` | Main viewer, position editor and export, shared board interactions, rendering and styling. |
+| `src/review/` | Component reviews, the Black sandbox and audit inspector, guardian inspector and march replay collections. |
+| `data/`, `src/data/` | Authoring templates and machine descriptions in `data/`. Machine definition filenames in `data/machines/` use lowercase snake_case, such as `four_state_machine.json`. Runtime catalogues, spatial chunks, capture approvals and compact evidence in `src/data/`. |
+| `tools/` | Node construction and catalogue generation, audit collection, march probes, diagnostics, repository checks and the web server. |
+| `test/` | Tests grouped by domain. Shared scaffolding, finite fixtures and frozen generator outputs are in `helpers/`, `fixtures/` and `reference/`. |
+
+### Publish the manuscript companion
+
+In the GitHub repository, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. A push to `main` or a manual run of **Publish GitHub Pages** builds and deploys the static artifact. The deploy job reports the public URL. The [GitHub Pages workflow](../.github/workflows/pages.yml) also supports a project URL with a repository-name prefix.
+
+To inspect the publication locally, run the following commands from the repository root.
+
+```sh
+npm run build:pages
+node tools/web/serve.js --built --project-path
+```
+
+Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages the existing runtime data and creates compact transfer representations of the spatial chunks. Manuscripts, raw audit evidence, development tools and tests stay in the checkout.
 
 Compact positions store translated component instances, repeated pipe rays,
 register rays, bounds and semantic markers. The browser inspects local geometry
@@ -72,21 +83,21 @@ editor and the green capture overlay load when opened. See the measured
 
 | Command | Effect |
 | --- | --- |
-| `node src/build-chess-machines.js --compact-only --only small_example_inc` | Build one compact position in `chess_machines/`. |
-| `node src/build-chess-machines.js --only small_example_inc` | Build that position including its materialized text output. |
+| `node tools/construction/build-chess-machines.js --compact-only --only small_example_inc` | Build one compact position in `chess_machines/`. |
+| `node tools/construction/build-chess-machines.js --only small_example_inc` | Build that position including its materialized text output. |
 | `npm run build` | Run the complete non-SVG generation sequence; large materialized examples need substantial memory. |
-| `npm run web:builder` | Refresh the shared browser builder modules. |
+| `npm run web:builder` | Refresh the browser construction-piece catalogue from the source templates. |
 | `npm run web:data` | Rebuild browser manifests and chunks from the construction. |
 | `npm run web:reviews` | Compile the shared approved White-deviation capture overlay. Browser-local drafts are excluded. |
 | `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
-| `node tools/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
-| `node tools/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
-| `node tools/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
-| `node tools/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
-| `node tools/probe-march-gate-witness.js` | Play the defended handoff at (51, −1356) on the stock Small JZDEC board from the visiting pair's prepared arrival. |
+| `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
+| `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
+| `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
+| `node tools/march/evidence/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
+| `node tools/march/probes/probe-march-gate-witness.js` | Play the defended handoff at (51, −1356) on the stock Small JZDEC board from the visiting pair's prepared arrival. |
 | `npm run audit:black:report` | Render saved audit JSON; does not run probes. |
 
-Source templates and `dist/data/templates.json` must agree before collecting
+Source templates and `src/data/templates.json` must agree before collecting
 evidence. Changes to geometry, policy or search semantics can invalidate saved
 evidence; a successful test run does not refresh an audit report automatically.
 Audit checkpoints require matching geometry, runtime and options.
@@ -94,9 +105,9 @@ Audit checkpoints require matching geometry, runtime and options.
 Full audit output belongs in ignored `audit-results/` or `.tmp/`. Collectors
 archive full results locally and publish compact summaries and representative
 GUI examples. Exact totals and unresolved inventories remain available upstream;
-the smaller example lists do not represent complete search logs. Install the
-versioned commit hook with `npm run hooks:install`, then run `npm run check:size`
-before committing or pushing. See [audit storage](audit-storage.md) for limits,
+the smaller example lists do not represent complete search logs. Before a
+commit or push, the agent checks the staged blobs with `npm run check:size`.
+See [audit storage](audit-storage.md) for limits,
 publication provenance and reproduction details.
 
 ## Validation and evidence
@@ -112,25 +123,26 @@ npm run check:browser
 
 | Test family | Command or representative test | What it establishes |
 | --- | --- | --- |
-| Generator compatibility | `npm run verify`; `npm run verify:full` for the larger count checks | Saved Python-reference hashes, dimensions and piece counts. |
-| Sparse board and playback | `test/position-store.js`, `test/machine-line.js`, `test/abstract-machine.js` | Legal/sparse moves, instruction branches, inputs, clock behavior and Undo. |
-| White deviations / Black replies | `test/machine-strategy.js`, `test/gate-wait-priority.js`, `test/redesign-register-defense.js`, `test/pawn-chain-review.js` | Dispatch order, approved certificates, defenses, locks, waiting and bounded pawn containment. |
-| Black deviations / White replies | `test/white-strategy.js`, `test/white-guardian-exceptions.js`, `test/white-continuation.js`, `test/guardian-clearance-shortcut.js`, `test/transition-exit-bishop-recapture.js`, `test/jz-dual-fork-recovery.js`, `test/jz-guardian-endpoint-priority.js` | Capture priorities, original actor identity, authored exceptions and actual release continuations. |
-| Finite confinement | `test/release-invariants.js`, `test/gate-bishop-entrance.js`, `test/black-component-boundary.js`, `test/black-component-exemptions.js`, `test/white-queen-interior-confinement.js` | Original immobility, actual blue/edge arrivals, identity and destination exceptions, pawn recapture timing and setup classification. |
-| Interior partition | `test/black-interior-partition.js`, `test/interior-confinement-audit.js` | Disjoint complete areas, authored gate ownership, all supplied setup checks and legal cross-area destinations before reply filtering. |
-| Search correctness | `test/release-search-queue.js`, `test/release-proof-graph.js`, `test/release-tail-equivalence.js`, `test/release-horizon.js` | Queue order, complete legal-reply obligations, bounded tail equivalence and transposition depth allowance. |
-| Interior projections and abstract Black turns | `test/interior-analysis.js`, `test/interior-release-analysis.js` | Fixed actor ownership through moves/captures, excluded register queens and explicit no-board-change passes; a projected result is not an all-interleavings proof. |
-| Exposed capture safety | `test/exposed-squares.js`; exposed-capture policy regressions | Original category definitions, designated capturers, current occupants and immobility-safe replies. |
+| Generator compatibility | `npm run verify`; `npm run verify:full` for the larger count checks | Reference hashes, dimensions and piece counts. |
+| Sparse board and playback | `test/chess/position-store.js`, `test/playback/machine-line.js`, `test/playback/abstract-machine.js` | Legal/sparse moves, instruction branches, inputs, clock behavior and Undo. |
+| White deviations / Black replies | `test/strategy/black/machine-strategy.js`, `test/strategy/black/gate-wait-priority.js`, `test/strategy/black/redesign-register-defense.js`, `test/strategy/black/pawn-chain-review.js` | Dispatch order, approved certificates, defenses, locks, waiting and bounded pawn containment. |
+| Black deviations / White replies | `test/strategy/white/white-strategy.js`, `test/strategy/white/white-guardian-exceptions.js`, `test/strategy/white/white-continuation.js`, `test/strategy/white/guardian-clearance-shortcut.js`, `test/strategy/white/transition-exit-bishop-recapture.js`, `test/strategy/white/jz-dual-fork-recovery.js`, `test/strategy/white/jz-guardian-endpoint-priority.js` | Capture priorities, original actor identity, authored exceptions and actual release continuations. |
+| Finite confinement | `test/analysis/release/release-invariants.js`, `test/analysis/components/gate-bishop-entrance.js`, `test/analysis/components/black-component-boundary.js`, `test/analysis/components/black-component-exemptions.js`, `test/strategy/white/white-queen-interior-confinement.js` | Original immobility, actual blue/edge arrivals, identity and destination exceptions, pawn recapture timing and setup classification. |
+| Interior partition | `test/analysis/components/black-interior-partition.js`, `test/analysis/components/interior-confinement-audit.js` | Disjoint complete areas, authored gate ownership, all supplied setup checks and legal cross-area destinations before reply filtering. |
+| Search correctness | `test/analysis/release/release-search-queue.js`, `test/analysis/release/release-proof-graph.js`, `test/analysis/release/release-tail-equivalence.js`, `test/analysis/release/release-horizon.js` | Queue order, complete legal-reply obligations, bounded tail equivalence and transposition depth allowance. |
+| Interior projections and abstract Black turns | `test/analysis/components/interior-analysis.js`, `test/analysis/components/interior-release-analysis.js` | Fixed actor ownership through moves/captures, excluded register queens and explicit no-board-change passes; a projected result is not an all-interleavings proof. |
+| Exposed capture safety | `test/analysis/registers/exposed-squares.js`; exposed-capture policy regressions | Original category definitions, designated capturers, current occupants and immobility-safe replies. |
 | Separate register-queen attacks | `npm run audit:register`; `npm run audit:register:check` | Multiple outside queens and newly enabled local pawns, with ordinary interior actors frozen; strict entry, immobility and bottom-edge checks within the declared finite model. |
 | Standard finite audit | `npm run audit:black`; `npm run audit:black:check` | Standard-budget local-piece probes and their bounded continuations, without register queens. |
 | White queen release | `npm run audit:release`; `npm run audit:release:check` | Collect the single inventory of authored setups or recompute the saved full-evidence digest at its recorded bounds. |
 | Assembled fixtures | `npm run audit:assembled`; `npm run audit:boundaries`; `npm run audit:boundaries:check` | Explicit joins, ports and tested machine-boundary fixtures. |
-| Review GUIs and saved reports | `test/black-deviation-review-ui.js`, `test/black-deviation-report.js`, `test/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
-| Unified viewer and Black sandbox | `test/programmed-play.js`, `test/main-viewer-controls.js`, `test/ui-interactions.js`, `test/black-deviation-session.js`, `test/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
+| Review GUIs and saved reports | `test/ui/black-deviation-review-ui.js`, `test/analysis/components/black-deviation-report.js`, `test/ui/white-deviation-review-ui.js` | Counts, replay controls, filtering, annotations and evidence labels. |
+| Unified viewer and Black sandbox | `test/playback/programmed-play.js`, `test/ui/main-viewer-controls.js`, `test/ui/ui-interactions.js`, `test/analysis/components/black-deviation-session.js`, `test/ui/black-deviation-sandbox-ui.js` | Shared next move, automatic side controls, manual adherence, cancellation, Black passes and reversible history. |
 
-For example, `node --test test/game.js` runs the piece movement and Undo tests.
+For example, `node --test test/chess/game.js` runs the piece movement and Undo tests.
 `npm test` enumerates the active test files. `npm run check:browser`
-exercises the six served pages in desktop Chromium.
+exercises the six served pages in desktop Chromium and requires Node.js 22 or
+later. Use `CHROME_PATH` to select a browser outside the usual install locations.
 The register collector uses the author's trusted **Chebyshev radius 15** model
 for all components. After the first physical queen turn establishes the focus,
 every later queen turn is checked through its actual Black and White plies
@@ -322,7 +334,7 @@ legality rules in the machine viewer.
 
 The expandable **Debugging tools** section begins with the
 review and sandbox links, **Show green capture squares**, and **Inspect
-refutations (click board)**. The [Black sandbox](../dist/black-deviation-sandbox.html)
+refutations (click board)**. The [Black sandbox](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-sandbox.html)
 selects a local release setup. The human can move Black pieces or pass and
 inspect White's programmed response. Use the White reviewer for component
 capture approvals and the main viewer to play White deviations.
@@ -426,8 +438,8 @@ may capture any Black occupant. The green/red/purple exposure overlay
 describes the separate register-queen rule. See the [examples and square derivation](white-guardian-roles.md#capture-restriction-diagnostics).
 
 The current reproducible JZ diagnostics are
-`node tools/analyze-jz-release-pockets.js` and
-`node tools/analyze-jz-guardian-clearance.js`; they state their finite scope and
+`node tools/diagnostics/analyze-jz-release-pockets.js` and
+`node tools/diagnostics/analyze-jz-guardian-clearance.js`; they state their finite scope and
 write optional results under `.tmp/`. They do not replace full phase coverage
 or prove that JZ's interior analyses can be combined under arbitrary joint play.
 

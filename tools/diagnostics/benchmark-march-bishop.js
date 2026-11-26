@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {SparseGame} from "../../src/chess/game.js";
+import {MachinePlayback} from "../../src/playback/machine-line.js";
+import {expandFourStateMarch} from "../../src/review/march/games/march-four-interiors.js";
+import {ProgrammedPlay,sameProgrammedMove} from "../../src/playback/programmed-play.js";
+import {WhiteStrategy} from "../../src/strategy/white/white-strategy.js";
+import {marchMoveAllowed,marchStateQueenBishopCapture} from "../../src/march/victory-march.js";
+import {pendingMarchDefense} from "../../src/march/victory-march-history.js";
+import {victoryMarchState} from "../../src/march/victory-march-state.js";
+import {fourStateBoard} from "../march/probes/probe-four-state-interiors.js";
+
+const json=async name=>JSON.parse(await readFile(new URL("../../src/data/"+name,import.meta.url)));
+const [data,record]=await Promise.all([json("march-four-interiors.json"),json("march-bishop-defense.json")]);
+const moves=[...expandFourStateMarch(data).positions[record.position].mainline.slice(0,record.prefix),...record.moves];
+
+// Executed in a fresh browser tab with the same lazy store, scheduling and
+// exposure worker as the main viewer. Preparation is outside the timer.
+async function browserInterception(history){
+  const json=async path=>(await fetch(path)).json(),base="./data/positions/four-state-machine";
+  const [{PositionStore},{expandViewerTemplate},{SparseGame},{MachinePlayback},{ProgrammedPlay,yieldViewerControl},{WhiteStrategy},manifest,packed]=await Promise.all([
+    import("./chess/position-store.js"),import("./chess/template-rows.js"),import("./chess/game.js"),import("./playback/machine-line.js"),import("./playback/programmed-play.js"),
+    import("./strategy/white/white-strategy.js"),json(base+"/manifest.json"),json("./data/viewer-templates.json")]);
+  const store=new PositionStore(manifest,packed.map(expandViewerTemplate),base,null,{reuseTemplateIndexes:true});
+  const game=new SparseGame(store),playback=await MachinePlayback.attach(game);
+  const white=new WhiteStrategy(store,null,{yieldControl:yieldViewerControl,useExposureWorker:true});
+  const player=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>white});
+  try{
+    for(const m of history){
+      const action=await player.refresh();
+      if(game.turn==="W"&&(action.from?.join()!==m.from.join()||action.to?.join()!==m.to.join()))throw Error("Unexpected move at ply "+(game.history.length+1));
+      const played=await player.move(m.from,m.to);if(!played.ok)throw Error(played.message);
+    }
+    const start=performance.now();let last=start,maxGap=0,ticks=0;
+    function tick(){const now=performance.now();maxGap=Math.max(maxGap,now-last);last=now;}
+    const timer=setInterval(()=>{ticks++;tick();},8);
+    try{
+      const action=await player.refresh();tick();
+      if(action.role!=="gate-bishop-capture")throw Error(action.reason);
+      return {from:action.from,to:action.to,decisionMs:Math.round(last-start),timerTicks:ticks,longestTimerGapMs:Math.round(maxGap)};
+    }finally{clearInterval(timer);}
+  }finally{white.dispose();}
+}
+
+if(process.argv.includes("--browser")){
+  const {withBrowser}=await import("../web/check-browser-guis.js");
+  await withBrowser(async({open,evaluate})=>{
+    await open("index.html");
+    console.log(await evaluate("("+browserInterception.toString()+")("+JSON.stringify(moves.slice(0,record.challengePly))+")"));
+  });
+}else await nodeTimings();
+
+async function nodeTimings(){
+  const {store}=await fourStateBoard(false);
+  const game=new SparseGame(store),policy=new WhiteStrategy(store),invariants=await policy.worldInvariants();
+  const playback=await MachinePlayback.attach(game);
+  const player=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>policy});
+  const quiet=[],intercept=[],decisions=[];
+  let stateQueen=store.manifest.markers.whiteQueenStart,interceptionMs;
+  try{
+    for(const [i,m] of moves.entries()){
+      const march=await victoryMarchState(game);
+      const start=performance.now(),response=await player.refresh(),decisionMs=performance.now()-start;
+      if(game.turn==="W")assert.ok(sameProgrammedMove(m,response),response.reason);
+      if(game.turn==="W"&&march?.part){
+        if(response.role==="gate-bishop-capture")interceptionMs=decisionMs;
+        decisions.push(decisionMs);
+        const options={isCurrent:()=>true,invariants},pending=pendingMarchDefense(game);
+        const accept=move=>marchMoveAllowed(game,move,march,{...options,prescribedCapture:true});
+        for(let n=0;n<10;n++){
+          const start=performance.now();
+          const found=await marchStateQueenBishopCapture(game,stateQueen,options,accept,pending);
+          const elapsed=performance.now()-start;
+          assert.equal(Boolean(found),response.role==="gate-bishop-capture");
+          (found?intercept:quiet).push(elapsed);
+        }
+      }
+      const played=i<record.challengePly?await player.move(m.from,m.to):await player.move();
+      assert.ok(played.ok,played.message);
+      if(m.piece==="queensW"&&m.from.join()===stateQueen.join())stateQueen=m.to;
+    }
+  }finally{policy.dispose();}
+
+  function summary(samples){
+    samples.sort((a,b)=>a-b);
+    const at=q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(3));
+    return {samples:samples.length,medianMs:at(.5),p95Ms:at(.95)};
+  }
+  console.log(JSON.stringify({node:process.version,plies:moves.length,
+    fullWhiteDecisions:summary(decisions),firstLiveInterceptionMs:Number(interceptionMs.toFixed(3)),
+    warmBishopSearchWithoutTarget:summary(quiet),warmBishopSearchAndSafeCapture:summary(intercept)},null,2));
+}

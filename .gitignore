@@ -2,3 +2,6 @@ chess_machines/
 manuscripts/
 audit-results/
 .tmp/
+/build/
+/.openai/
+/.vscode/

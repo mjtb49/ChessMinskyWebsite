@@ -1,9 +1,9 @@
 // Unoptimized reference retained to check that broad-phase caching changes no decisions.
-import {colorOf,kindOf} from "../../dist/game.js";
-import {finiteMoves} from "../../dist/finite-review-board.js";
-import {analyzePawnChain} from "../../dist/pawn-chain-review.js";
-import {addGuardThreats,guardedMoves} from "../../dist/external-review-guards.js";
-import {blackThreats} from "../../dist/capture-review.js";
+import {colorOf,kindOf} from "../../src/chess/game.js";
+import {finiteMoves} from "../../src/chess/finite-review-board.js";
+import {analyzePawnChain} from "../../src/strategy/black/pawn-chain-review.js";
+import {addGuardThreats,guardedMoves} from "../../src/review/components/external-review-guards.js";
+import {blackThreats} from "../../src/review/components/capture-review.js";
 const key=([x,y])=>`${x},${y}`;
 export const referenceClassifications=(...args)=>new Map(queenCaptureClassifications(...args));
 function* queenCaptureClassifications(pieces, bounds, queen, threats = blackThreats(pieces, bounds), ignoredPawns = new Set(), chainOptions = null, query = {}) {

@@ -1,6 +1,6 @@
 # White queen release results
 
-The current collection checked 15,914,304 Black actions from 371 authored starts in 32 components. 197 starts closed on every branch. The search found unresolved positions in 12 starts, a missing White response in 0, a branch requiring adjoining geometry in 162 and an input choice in 2. A start can have several kinds of stop. The search recorded 0 starts with a played counterexample. Across the tested branches White liberated an original non-state queen 4,873,826 times, moved one 1,257,253 times and captured the Black king 31 times. [Review the replays](../dist/black-deviation-review.html?report=release) · [Compact data](../dist/data/white-queen-release-audit.json)
+The current collection checked 15,914,304 Black actions from 371 authored starts in 32 components. 197 starts closed on every branch. The search found unresolved positions in 12 starts, a missing White response in 0, a branch requiring adjoining geometry in 162 and an input choice in 2. A start can have several kinds of stop. The search recorded 0 starts with a played counterexample. Across the tested branches White liberated an original non-state queen 4,873,826 times, moved one 1,257,253 times and captured the Black king 31 times. [Review the replays](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-review.html?report=release) · [Compact data](../src/data/white-queen-release-audit.json)
 
 ## What the test covers
 
@@ -119,20 +119,24 @@ One recorded position in `state_blocks/black_input_gate.txt`, `release-18`, reac
 
 Collected with White policy 15, release audit 11 and Node 22.14.0. The SHA-256 of the runtime and input geometry is `fe2ff06b2b72a2ada5b5c9a73169b5f14dd36de050bd6c994f9466c6e540dc90`. Each start records the depth reached, counts and limits. The ordinary pipe starts use their own published bounds.
 
-20 of the 371 starts were collected on the current runtime. 351 earlier measurements were verified equivalent through their recorded limits.
+20 of the 371 starts were collected on the recorded collection runtime. 351 earlier measurements were verified equivalent through their recorded limits.
 
 - 291 starts were measured with runtime `47954a2d408dc7eb39650140d56e0f5d5059c176ac585f4268cd38b84d9524f0`.
 
 - 60 starts were measured with runtime `5e07013f87914845698aeb9aef07b066235ef598e41b2eb0404202f9668aaa10`.
 
-The shortcut and its two distinct arrival histories apply only to the left and right WHITE-input transition entrances. Both the move selector and the search key check those exact sources. All 20 entrance starts were searched on the current runtime. For the remaining 351, the collector compared the original board, arrangements, ownership, effective search requests, full phase rows and saved witness groups. Four independent searches reproduced the complete original phase rows. The public provenance lists every reused start. The full comparison and per-start evidence hashes are saved in `audit-results/release-equivalence-ceb6e6bcd632a3b1d0f71dc3a56d94344bb9676be0c5f2a1d345992a617d9052.json`.
+The collection record gives the following rationale.
+
+> The shortcut and its two distinct arrival histories apply only to the left and right WHITE-input transition entrances. Both the move selector and the search key check those exact sources. All 20 entrance starts were searched on the current runtime. For the remaining 351, the collector compared the original board, arrangements, ownership, effective search requests, full phase rows and saved witness groups. Four independent searches reproduced the complete original phase rows.
+
+The public provenance lists every reused start. The full comparison and per-start evidence hashes are saved in `audit-results/release-equivalence-ceb6e6bcd632a3b1d0f71dc3a56d94344bb9676be0c5f2a1d345992a617d9052.json`.
 
 Run the full inventory using the limits in the current publication, or check one start against its stored counts and retained replays. The commands use two workers because a large search graph can occupy several GiB. Adjust the worker count to the available memory.
 
 ```powershell
-node tools/compile-white-queen-release-audit.js --workers 2 --phase-checkpoints audit-results/release-checkpoints
-node tools/compile-white-queen-release-audit.js --check-start state_blocks/jz.txt release-6
-node tools/compile-white-queen-release-audit.js --workers 2 --check
+node tools/audits/compile-white-queen-release-audit.js --workers 2 --phase-checkpoints audit-results/release-checkpoints
+node tools/audits/compile-white-queen-release-audit.js --check-start state_blocks/jz.txt release-6
+node tools/audits/compile-white-queen-release-audit.js --workers 2 --check
 ```
 
 The full unsampled report is stored locally at `audit-results/white-queen-release-audit-37563b71d2b77c7bfeacf64fd6f97d2fe615fd73ea60e567dcb2b75872d55b9e.json`. Its SHA-256 is `37563b71d2b77c7bfeacf64fd6f97d2fe615fd73ea60e567dcb2b75872d55b9e`. The reviewer loads the compact publication directly. [Audit storage](audit-storage.md)

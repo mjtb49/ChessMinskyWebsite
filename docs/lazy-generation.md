@@ -5,25 +5,25 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to the default Small INC machine took **122,059 gzip bytes
-(0.122 MB)** across 30 requests, including the board and its first playable
-yellow preview. Chrome 158.0.8127.88 loaded the viewer on November 26, 2026,
-in a 1280 × 800 window with the network cache disabled. The figures below
-are additional HTTP response-body bytes for each action.
+A cold visit to Small INC through its first playable preview used **113,875
+gzip bytes** in the Pages build. The browser starts fetching the viewer and
+machine playback modules from the document head. On November 26, 2026, Chrome
+158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
+window with its network cache disabled. Each row counts the additional
+HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 478,910 | 122,059 |
+| Open Small INC and wait for the first preview | 31 | 437,899 | 113,875 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 23 | 2,621,277 | 289,305 |
-| Switch to the second preset after opening the overlay | 15 | 273,640 | 74,439 |
+| Enable reviewed capture squares after that move | 23 | 2,618,024 | 289,086 |
+| Switch to the four-state preset and play its first move | 15 | 176,272 | 51,200 |
 
-With caching enabled, a repeat visit to the local server revalidated all
-30 resources with HTTP 304 and transferred zero body bytes. The editor,
-green overlay and a second preset were also exercised in Chrome.
+The local preview server supports conditional requests for previously
+downloaded files. An unchanged, cached representation receives HTTP 304.
 The White response rules and route catalogue load on demand when play reaches
-a deviation. The catalogue of 298 physical routes takes 6,431 gzip bytes
-(75,822 uncompressed) when requested. It contributes zero bytes to the
+a deviation. The catalogue of 298 physical routes takes 6,440 gzip bytes
+(75,830 uncompressed) when requested. It contributes zero bytes to the
 default machine's first move.
 
 The main viewer loads a 58,390-byte catalogue of all 56 component templates
@@ -45,12 +45,17 @@ A direct link to a gate game, a four-state interior, or a first-departure fixtur
 
 ### Reproduce the measurement
 
-Serve the checked-in `dist/` with `npm run web`. The preview server negotiates
-gzip for JavaScript, CSS, HTML, JSON and SVG. A static deployment can enable
-the same compression on its host. In a fresh browser profile, disable the
-network cache, load the main page with its default selection and wait for the
-yellow preview. The following DevTools Console expression sums the document
-and its same-origin resources, including dynamically fetched position chunks.
+```sh
+npm run build:pages
+node tools/web/measure-viewer.js --built
+```
+
+The measurement uses Node.js 22 or later and a local Chromium browser.
+It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip
+for JavaScript, CSS, HTML, JSON and SVG. To inspect an individual action,
+start `npm run web -- --built --project-path` and open the printed URL. The
+following DevTools expression sums the document and its same-origin resources,
+including dynamically fetched position chunks.
 
 ```js
 const loaded = [
@@ -64,23 +69,41 @@ console.table({
 });
 ```
 
-The current measurement uses Chrome 158.0.8127.88, a 1280 × 800 browser
-window and HTTP gzip level 6. The local server recorded the original and
-compressed byte counts of each requested file. The table counts HTTP response bodies
-and uses decimal MB. Headers, TLS framing and browser cache metadata are
-outside the measurement. Browser size can change the visible chunks.
+Chromium's Resource Timing entries report compressed and decoded sizes.
+The local server uses gzip level 6. Browser size affects the visible chunks.
+GitHub Pages can negotiate a different transfer encoding. Headers, TLS
+framing and browser cache metadata are outside the measurement.
+
+### Published placement chunks
+
+The ten presets contain 2,619,499 ordered placements. Many consecutive
+placements use the same template along a file, rank or diagonal. During the
+Pages build, a group with consecutive IDs and a regular coordinate step can
+be stored as its first placement, count and stride. Each packed chunk must
+expand to the original tuples in order and save at least 256 gzip bytes.
+The build verifies every packed alternative before writing its URL to the
+published manifest.
+
+Across all presets, 285 chunks qualify. Downloading every placement chunk
+once with gzip would take 999,743 bytes using the published selection,
+compared with 14,202,159 bytes using the original arrays. A visitor only
+loads the chunks required by the selected machine and viewport. The artifact
+ships the original chunk URLs as well, adding 3,446,761 uncompressed bytes
+for the packed alternatives. Existing consumers can continue reading
+`chunk.file`. A browser whose packed asset is unavailable retries that URL.
+Custom machines continue using their in-memory arrays.
 
 ## Export and custom builds
 
 `StateMachineBuilder` emits components through its `onPart` callback.
-`tools/export-web-positions.js` uses `retainParts: false` and a bounded disk
+`tools/catalog/export-web-positions.js` uses `retainParts: false` and a bounded disk
 spool, writing one spatial JSON chunk at a time. Repeated pipes and generated
 lines are represented algebraically rather than expanded into every piece.
 
 The manifest contains template references, component-chunk locations, bounds,
-markers, generated lines and register rays. `src/web-position.js` supplies the
+markers, generated lines and register rays. `src/construction/web-position.js` supplies the
 shared representation. Browser custom builds use the same construction in
-`dist/custom-position-worker.js`; generated chunks are held locally rather than
+`src/viewer/custom-position-worker.js`; generated chunks are held locally rather than
 fetched from the bundled HTTP catalog.
 
 The geometry builder still eagerly constructs its collision index and several
@@ -90,7 +113,7 @@ proportional only to the number of machine states.
 
 ## Browser queries
 
-`dist/position-store.js` exposes the current provider operations:
+`src/chess/position-store.js` exposes the current provider operations:
 
 ```js
 await store.describe();
@@ -172,9 +195,9 @@ running. The decision took 558–591 ms. The viewer posts an ordinary browser
 task between batches of strategy work. Its longest gap in an 8 ms page timer
 was 43–50 ms per run. The maximum round trip for a real pointer input event
 ranged from 42 to 61 ms per run.
-Run `node tools/benchmark-march-bishop.js` to repeat the measurement or add
+Run `node tools/diagnostics/benchmark-march-bishop.js` to repeat the measurement or add
 `--browser` to time the first interception and an 8 ms timer in headless Chrome.
-[Benchmark](../tools/benchmark-march-bishop.js) · [Replay the position](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
+[Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Replay the position](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 At a breached HALT clock, White may need to check whether a bishop can take
 the shielding pawn and whether a guardian can recapture. Guardians considering
@@ -182,7 +205,7 @@ the same White move share the board after that bishop capture. White’s propose
 move and the bishop capture each get their own safety check. A fork can reuse
 the preceding checks only if every move in its prefix is the same history
 entry. Undo followed by replaying the same move forces a fresh check.
-[Lower shield at ply 596](http://127.0.0.1:4173/victory-march-review.html?collection=clock&game=halt-clock-wait&case=lowerShield-34-1&run=1&ply=596) · [History and cancellation tests](../test/march-clock-shield-defense.js)
+[Lower shield at ply 596](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=clock&game=halt-clock-wait&case=lowerShield-34-1&run=1&ply=596) · [History and cancellation tests](../test/march/clock/march-clock-shield-defense.js)
 
 At first activation the march can load an index of possible confinement
 violations in each original template. A SHA-256 check matches the material and
@@ -191,16 +214,17 @@ and sparse board changes. Where placements overlap, their actual chunk
 records determine whether a White piece supplies a capture that was absent
 from the isolated template. This includes repeated wall tiles and pieces
 projecting across a component edge from a generated pipe. The template index
-takes 4,444 gzip bytes. Changed templates and browsers without WebCrypto
+takes 4,453 gzip bytes. Changed templates and browsers without WebCrypto
 compute the original geometry directly. Generate the index with
-`node tools/build-march-setup-witnesses.js` and check it with `--check`.
-[Index generator](../tools/build-march-setup-witnesses.js)
+`node tools/march/evidence/build-march-setup-witnesses.js` and check it with `--check`.
+[Index generator](../tools/march/evidence/build-march-setup-witnesses.js)
 
-The first march on each board also reads its placement chunks. The four-state
-setup check took 143 ms for 5,302 placements and four chunks (24,781 gzip
-bytes). Universal took 9.93 s for 1,092,170 placements and 126 chunks
-(5,923,522 gzip bytes), and Game Simulator took 8.21 s for 1,458,648
-placements and 174 chunks (7,939,938 gzip bytes). These one-time local
+The first march on each board also reads its placement chunks. The Pages
+build requires 1,576 gzip bytes for the four-state machine's four chunks,
+499,060 for the Universal Minsky Machine's 126 chunks and 482,538 for the Halting Game Simulator's 174.
+Measured using the original chunk arrays, setup took 143 ms for 5,302
+four-state placements, 9.93 s for 1,092,170 Universal Minsky Machine placements and
+8.21 s for 1,458,648 Halting Game Simulator placements. These one-time local
 measurements include parsing and cooperative yields under concurrent test
 load. Fetching uncached chunks over a network can add time. Subsequent march
 turns reuse the verified geometry and check the squares changed by play.
@@ -251,7 +275,7 @@ call to select a White response.
 | Isolated file with no programmed response | 6 ms | 0.037 ms |
 | Assembled INC gate after a remote Black move | 97 ms | 8.26 ms |
 
-Run `node tools/benchmark-white-response.js` from the checkout. To compare
+Run `node tools/diagnostics/benchmark-white-response.js` from the checkout. To compare
 another revision, pass the path to that checkout as the final argument.
 
 In Chrome 157, the main viewer's worker played eight White moves in each

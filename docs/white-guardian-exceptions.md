@@ -77,7 +77,7 @@ uncaptured queen on an unsafe square as a successful leaf.
 The geometric exemptions likewise follow original actors and original source
 components through actual history and translation. A replacement on an exempt
 piece's old square acquires no exemption. The shared identity/source list and
-report metadata are in [black-component-criteria.js](../dist/black-component-criteria.js).
+report metadata are in [black-component-criteria.js](../src/analysis/components/black-component-criteria.js).
 
 The HALT rook's exception follows the original `(25,20)` identity, including a
 conditional setup with rook `(25,19)` and king `(25,18)`. It does not apply to a
@@ -87,10 +87,10 @@ immobile throughout nonterminal play. A legal terminal king capture is not
 vetoed by post-capture mobility.
 
 The executable fixed-guardian rules are in
-[white-guardian-exceptions.js](../dist/white-guardian-exceptions.js).
+[white-guardian-exceptions.js](../src/strategy/white/white-guardian-exceptions.js).
 The HALT identity and motion checks are in
-[release-invariants.js](../dist/release-invariants.js) and
-[white-world-invariants.js](../dist/white-world-invariants.js).
+[release-invariants.js](../src/analysis/components/release-invariants.js) and
+[white-world-invariants.js](../src/strategy/white/white-world-invariants.js).
 
 The immediate exposed-register capture rule applies in BLACK Input. The defender pawn captures even
 when that occupies the state queen's next authored route square; this does not
@@ -245,6 +245,6 @@ The planner then searches for a checked clearance ending at an original
 non-state queen's available move. In a release audit the physical ply that
 creates the first legal destination already settles the branch. The saved
 destination is separate from the played plies. See [release candidate ranking](white-guardian-roles.md#release-candidates)
-and [white-queen-release.js](../dist/white-queen-release.js) for its bounded search.
+and [white-queen-release.js](../src/strategy/release/white-queen-release.js) for its bounded search.
 The retained [extended pipe-crossing archive](black-deviations.md#extended-pipe-crossing-runs)
 is separate evidence; these route descriptions do not authorize rerunning it.

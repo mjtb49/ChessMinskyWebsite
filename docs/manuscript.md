@@ -17,7 +17,7 @@ The current supplied bundle is:
 | `manuscripts/Sources.bib` | `Sources (5).bib` | `c74ba0809aed44b4df305ce833764a0eef295f8ade9b15d0c10b5bb1988afa4b` |
 
 The author supplied this bundle on 2026-11-04 in `manuscripts/`.
-The folder is ignored by Git, outside served `dist/`, and optional in another
+The folder is ignored by Git, outside served `src/`, and optional in another
 checkout. Check `manuscripts/` before declaring the reference absent.
 Check availability before relying on a passage or diagram;
 explain a missing dependency rather than inventing its contents. The TeX's
@@ -32,15 +32,15 @@ must be implemented explicitly.
 
 | Topic / searchable TeX label | Implementation |
 | --- | --- |
-| Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `dist/white-strategy.js`, `dist/machine-strategy.js`, both deviation guides |
-| White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `dist/white-queen-release.js`, `dist/white-continuation.js`, `dist/white-queen-release-audit.js` |
+| Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `src/strategy/white/white-strategy.js`, `src/strategy/black/machine-strategy.js`, both deviation guides |
+| White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `src/strategy/release/white-queen-release.js`, `src/strategy/white/white-continuation.js`, `src/analysis/search/white-queen-release-audit.js` |
 | Victory march, vulnerability, assembly and the bishop-lock lemma | [Implemented routes and assembled examples](victory-march.md). A pair may move sideways or diagonally to reach an open file to the next horizontal wall, bypassing crossings and the JZ and BLACK input blocks pictured in Figures C8–C9. The route excludes travel through logic-block and register-block vertical pipes. The author's kingless variant ends the march on a physical capture of an original lock pawn. |
-| Gates, queen walls and pipes: `sec:main_components` | Templates in `data/components/`, `dist/component-lines.js`, `dist/black-deviation-regions.js` |
-| Gate-local confinement and component locality: `def:local-requirements`, `fig:App_Bot_To_Top_Wall_Gate`, transition-entrance discussion | `dist/black-interior-partition.js`, `dist/interior-analysis.js`; sub-interior independence is checked separately from the manuscript's component-locality claim. |
-| INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `dist/inc-line.js`, `dist/instruction-lines.js`, corresponding templates |
-| Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/machine-builder.js`, `dist/machine-line.js`, `dist/machine-strategy.js` and defense helpers |
+| Gates, queen walls and pipes: `sec:main_components` | Templates in `data/components/`, `src/playback/component-lines.js`, `src/analysis/components/black-deviation-regions.js` |
+| Gate-local confinement and component locality: `def:local-requirements`, `fig:App_Bot_To_Top_Wall_Gate`, transition-entrance discussion | `src/analysis/components/black-interior-partition.js`, `src/analysis/components/interior-analysis.js`; sub-interior independence is checked separately from the manuscript's component-locality claim. |
+| INC, JZDEC, BLACK input: `sec:inc_state`, `sec:jzdec`, `sec:input` | `src/playback/inc-line.js`, `src/playback/instruction-lines.js`, corresponding templates |
+| Transition area and bishop locks: `sec:transition`, `lem:bishop-lock`, `sec:transition_components` | `src/construction/machine-builder.js`, `src/playback/machine-line.js`, `src/strategy/black/machine-strategy.js` and defense helpers |
 | HALT: `fig:Halt-State` | HALT template, authored instruction line and terminal audit fixtures |
-| Fifty-move rule and assembly: `sec:fifty`, `sec:assembly` | Builder, clock component lines, `test/verify.js`, browser manifests |
+| Fifty-move rule and assembly: `sec:fifty`, `sec:assembly` | Builder, clock component lines, `test/construction/verify.js`, browser manifests |
 
 Figure labels are not automatically repository coordinates: templates may be
 padded, mirrored or translated. Check named squares, component bindings and
@@ -239,7 +239,7 @@ physical Black turn. The checks include the position before White's
 recapture. In the sealed transition area the bishop-lock exchange can
 offer a queen on the central file when a second White piece can capture
 the original lock pawn immediately. Queens may use a vertical pipe only
-in the transition area. [Defended gate replay](http://127.0.0.1:4173/victory-march-review.html?collection=gate)
+in the transition area. [Defended gate replay](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=gate)
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The

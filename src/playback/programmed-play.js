@@ -1,0 +1,180 @@
+const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+export const sameProgrammedMove=(move,action)=>Boolean(action?.ok&&same(move.from,action.from)&&same(move.to,action.to));
+// Post an ordinary task so pointer events, rendering and playback timers can
+// run between batches of a cold strategy decision.
+export function yieldViewerControl(){
+  return globalThis.scheduler?.postTask?.(()=>{})??new Promise(resolve=>setTimeout(resolve,0));
+}
+
+export function conciseProgrammedReason(reason="") {
+  const text=String(reason).replace(/\s+/g," ").trim();
+  return text.length>220?`${text.slice(0,217).trimEnd()}…`:text;
+}
+
+function mayHaveBlackKing(game) {
+  // Older/custom stores can lack an index. Their full physical scan still
+  // runs, as does the scan for an edited or newly placed king in a sparse game.
+  if (game.store?.manifest?.kings?.black?.length !== 0) return true;
+  for (const piece of game.dynamic?.values() ?? []) if (piece === "kingsB") return true;
+  return game.history.some(move => move.piece === "kingsB");
+}
+
+// One position-scoped decision feeds the preview, manual matching and playback.
+// Rendering never invokes a strategy. Stale asynchronous decisions cannot be
+// used after a move, Undo, input change or position replacement.
+export class ProgrammedPlay {
+  constructor({getGame,getPlayback,getChoice=()=>null,getInput=()=>null,getPrompt=()=>null,
+    blackFor,whiteFor,onChange=()=>{}}) {
+    Object.assign(this,{getGame,getPlayback,getChoice,getInput,getPrompt,blackFor,whiteFor,onChange});
+    this.generation = 0;
+    this.execution = 0;
+    this.decision = {phase: "idle"};
+    this.records = new WeakMap();
+    this.automatic = {B: false, W: false};
+  }
+  get action() {
+    return this.decision.phase === "ready" ? this.decision.action : null;
+  }
+  set action(action) {
+    this.decision = action ? {phase: "ready", action} : {phase: "idle"};
+  }
+  get pending() {
+    return this.decision.phase === "checking" ? this.decision.task : null;
+  }
+  invalidate() {
+    this.generation++;
+    this.execution++;
+    this.decision = {phase: "idle"};
+    this.onChange();
+  }
+  setAutomatic(side,value){this.automatic[side]=Boolean(value);this.onChange();}
+  setBoth(value){this.automatic.B=this.automatic.W=Boolean(value);this.onChange();}
+  get automaticEnabled(){return this.automatic.B||this.automatic.W;}
+  get bothAutomatic(){return this.automatic.B&&this.automatic.W;}
+  get sideEnabled(){return Boolean(this.automatic[this.getGame()?.turn]);}
+  isDummyMove(move){return this.records.get(move)?.kind==="dummy";}
+  current(action=this.action){const game=this.getGame();return Boolean(action&&action.game===game&&action.version===game?.positionVersion&&action.generation===this.generation);}
+  async refresh() {
+    if(this.current())return this.action;
+    const game=this.getGame(),version=game?.positionVersion,ticket=this.generation;
+    if(!game)return null;
+    if (this.pending && this.current(this.decision)) return this.pending;
+    const checking = {phase: "checking", game, version, generation: ticket};
+    this.decision = checking;
+    const current=()=>this.getGame()===game&&game.positionVersion===version&&this.generation===ticket;
+    const task=(async()=>{
+      let action;
+      try {
+        const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
+        if(!current())return null;
+        const prompt=this.getPrompt();
+        let kingAction=null;
+        if(!game.outcome&&game.turn==="W"&&mayHaveBlackKing(game)) {
+          const opponent=await this.whiteFor(game);if(!current())return null;
+          const proposal=await opponent?.proposeKingCapture?.(game,{isCurrent:current});if(!current())return null;
+          if(proposal?.ok)kingAction={...proposal,kind:"response",opponent,
+            execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
+        }
+        if(game.outcome)action={ok:false,terminal:true,reason:"The game has ended."};
+        else if(kingAction)action=kingAction;
+        else if(prompt)action={ok:false,input:true,reason:prompt.message??prompt.title};
+        else if(playback&&!playback.paused&&!playback.complete) {
+          const choices=playback.choices??[],choice=playback.automaticWhiteChoice?.()??this.getChoice();
+          const move=choices.find(candidate=>candidate.edge.id===choice)??((choices.length===1||choices.every(m=>m.edge.equivalent))?choices[0]:null);
+          action=move?{...move,ok:true,kind:"mainline",reason:move.edge.text,
+            execute:({isCurrent=current}={})=>playback.next(choice,this.getInput(),{isCurrent})}
+            :{ok:false,input:choices.length>1,reason:playback.explanation??"No recorded continuation is available."};
+        } else {
+          const evaluation=this.evaluate({ignoreAction:true});
+          if(evaluation.marchMilestone)action={ok:false,manual:true,marchMilestone:evaluation.marchMilestone,reason:evaluation.reason};
+          else if(evaluation.bothDeviated||evaluation.unverifiedReply)action={ok:false,manual:true,
+            reason:`${evaluation.reason} Continue manually or Undo the responding side's move.`};
+          else if(evaluation.firstDeviator===game.turn) {
+            const {proposeDeviatorWait}=await import("./deviator-wait.js");
+            if(!current())return null;
+            const wait=await proposeDeviatorWait(game,current,playback);
+            if(!current())return null;
+            action={...wait,kind:"dummy",deviatorTurn:true,
+              execute:({isCurrent=current}={})=>game.move(wait.from,wait.to,{isCurrent})};
+          }
+          else {
+            const opponent=await (game.turn==="B"?this.blackFor(game):this.whiteFor(game));
+            if(!current())return null;
+            const proposal=game.turn==="B"?await opponent.propose(game,playback):await opponent.propose(game,{playback,isCurrent:current});
+            action={...proposal,kind:"response",opponent,reason:proposal?.reason??"No supported response is available.",
+              execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
+          }
+        }
+      } catch(error){action={ok:false,reason:error.message};}
+      if(!current() || this.decision !== checking)return null;
+      this.action={...action,game,version,generation:ticket,side:game.turn};this.onChange();return this.action;
+    })();
+    checking.task = task;
+    try {
+      return await task;
+    } finally {
+      if (this.decision === checking) this.decision = {phase: "idle"};
+    }
+  }
+  async move(from=null,to=null) {
+    const manual=from!==null,game=this.getGame();
+    let action;
+    if(manual&&this.pending&&!this.current()) {
+      // A human move must not wait for an older planner or leave it armed when
+      // this move later fails legality. An uncached defender move is unknown.
+      this.invalidate();
+      action={ok:false,kind:"unchecked-manual",game,version:game.positionVersion,generation:this.generation,side:game.turn};
+    }
+    const execution=++this.execution;
+    action??=await this.refresh();
+    const current=()=>execution===this.execution&&this.current(action);
+    if(!current())return {ok:false,cancelled:true,message:"The position changed."};
+    const matching=!manual||sameProgrammedMove({from,to},action);
+    if(!manual&&!action.ok)return {...action,message:action.reason};
+    let result;
+    try {result=matching&&action.ok?await action.execute({isCurrent:current}):await game.move(from,to,{isCurrent:current});}
+    catch(error){result={ok:false,message:error.message};}
+    if(!result.ok&&!result.cancelled&&matching&&action.ok&&current()) {
+      this.action={...action,...result,ok:false,reason:result.reason??result.message??"The programmed move could not be played."};
+      this.onChange();
+    }
+    if(result.ok&&this.getGame()===game){
+      const played=game.history.at(-1);
+      const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
+      const acceptedMainline=Boolean(playback&&!playback.paused&&action.kind!=="response");
+      if(this.getGame()!==game||!game.history.includes(played))return {...result,cancelled:true};
+      const playedKind=matching&&action.ok?action.kind:acceptedMainline?"mainline":"manual";
+      this.records.set(played,{side:action.side,matches:(matching&&action.ok)||acceptedMainline,verified:action.ok===true,kind:playedKind,reason:action.reason});
+      this.invalidate();
+    }
+    return result;
+  }
+  evaluate({ignoreAction=false}={}) {
+    const game=this.getGame(),playback=this.getPlayback();
+    if(game?.outcome)return {kind:"outcome",title:game.outcome.reason==="king-capture"?`${game.outcome.winner==="W"?"White":"Black"} wins`:"Draw",reason:game.outcome.reason==="king-capture"?"The opponent's king was captured.":game.outcome.reason==="fifty-move"?"The 50-move rule reached 100 half-moves without a pawn move or capture.":"The game has ended."};
+    let first=null,bothDeviated=false,unverifiedReply=false,marchMilestone=null;
+    for(const [index,move] of (game?.history??[]).entries()) {
+      marchMilestone??=move.whiteResponse?.marchMilestone;
+      const record=this.records.get(move),originalDeviation=playback?.deviation?.index===index;
+      if(!first&&(record?.matches===false||originalDeviation))first={side:record?.side??move.piece?.at(-1),index};
+      else if(first&&move.piece?.at(-1)!==first.side&&record?.matches!==true) {
+        if(record?.verified)bothDeviated=true;
+        else unverifiedReply=true;
+      }
+    }
+    marchMilestone??=!ignoreAction && this.current() && !this.action.ok && this.action.marchMilestone;
+    if(marchMilestone)return {kind:"march-complete",title:"White reached the first bishop lock",marchMilestone,
+      reason:`White captured an original Black lock pawn on (${marchMilestone.square.join(", ")}) at ply ${marchMilestone.ply}. The programmed march is complete. You can continue manually or Undo.`};
+    if(!first)return {kind:"mainline",title:"Following the main line",reason:"Both sides follow the recorded main line."};
+    const unsupported=!ignoreAction&&this.current()&&!this.action.ok&&!this.action.input&&!this.action.terminal&&!this.action.deviatorTurn;
+    if(bothDeviated||unverifiedReply||unsupported)return {kind:"unknown",title:"Unknown — manual play",bothDeviated,unverifiedReply,firstDeviator:first.side,
+      reason:bothDeviated?"The responding side also departed from its exact programmed reply.":unverifiedReply?
+        "The responding side played before its programmed reply was verified.":this.action.reason};
+    if(!ignoreAction&&game.turn!==first.side&&(!this.current()||!this.action.ok))
+      return {kind:"checking",title:"Checking the programmed response",firstDeviator:first.side,
+        reason:"The position has changed; no strategy evaluation is claimed until the response is checked."};
+    const kingless=game.store?.manifest?.kings?.black?.length===0;
+    return {kind:"strategy",title:first.side==="B"?(kingless?"White pursuing the first bishop lock":"White winning"):"Black can force a draw",firstDeviator:first.side,
+      reason:`${first.side==="B"?"Black":"White"} deviated at half-move ${first.index+1}; ${first.side==="B"?"White":"Black"} follows the supported response policy.`};
+  }
+}

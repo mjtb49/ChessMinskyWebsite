@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Black deviation sandbox · Minsky chess</title>
+    <link rel="stylesheet" href="./styles/styles.css" />
+    <link rel="stylesheet" href="./styles/black-deviation-sandbox.css" />
+    <link rel="stylesheet" href="./styles/capture-restriction-view.css" />
+  </head>
+  <body class="sandbox-page">
+    <aside class="sandbox-sidebar">
+      <header>
+        <nav><a href="./">← Machine viewer</a><a href="./black-deviation-review.html">Black deviation review ↗</a></nav>
+        <p><a href="./white-guardian-review.html">Inspect White guardian roles ↗</a></p>
+        <p><a href="./victory-march-review.html">Replay the assembled victory march ↗</a></p>
+        <p class="sandbox-eyebrow">Manual component experiment</p>
+        <h1>Black deviation sandbox</h1>
+        <p>Move any Black piece. White answers locally. Optionally add the state queen to explore release continuations through the first move by another White queen.</p>
+      </header>
+      <div class="sandbox-pickers">
+        <label for="sandbox-component">Component</label>
+        <select id="sandbox-component" disabled><option>Loading components…</option></select>
+        <label for="sandbox-arrangement">Local arrangement</label>
+        <select id="sandbox-arrangement" disabled></select>
+      </div>
+      <p id="sandbox-scope" class="sandbox-note"></p>
+      <section id="sandbox-restriction-panel" class="capture-restrictions" hidden aria-labelledby="sandbox-restriction-heading">
+        <h2 id="sandbox-restriction-heading">White capture restrictions</h2>
+        <p id="sandbox-restriction-note"></p>
+        <label for="sandbox-restriction-select">Locate a restricted square</label>
+        <select id="sandbox-restriction-select" disabled></select>
+        <p id="sandbox-restriction-details" role="status"></p>
+        <p id="sandbox-restriction-rules"></p>
+      </section>
+      <p id="sandbox-exposed-note" class="sandbox-note">Green: defended by five safe successive captures. Red: vulnerable, with fewer safe defenders. Purple: unsafe; White must never capture a Black queen there. Register queens remain available for manual experiments.</p>
+      <p class="sandbox-note">Enable White capture restrictions to see where a White capture can break a Black blockade. The experiment stops if an initially immobile Black non-pawn gains a legal move.</p>
+      <section aria-labelledby="sandbox-state-queen-title">
+        <h2 id="sandbox-state-queen-title">White state queen</h2>
+        <label class="sandbox-check"><input id="sandbox-state-queen" type="checkbox" disabled /> Probe with the state queen inside</label>
+        <form id="sandbox-state-queen-form" hidden>
+          <label for="sandbox-state-queen-stop">Recorded local stop</label>
+          <select id="sandbox-state-queen-stop"></select>
+          <div class="sandbox-coordinate-inputs">
+            <label>X<input id="sandbox-state-queen-x" type="number" step="1" required /></label>
+            <label>Y<input id="sandbox-state-queen-y" type="number" step="1" required /></label>
+          </div>
+          <button id="sandbox-state-queen-place" type="submit">Restart with queen here</button>
+          <p class="sandbox-note">Choose a recorded stop or an empty interior square. Placement restarts the experiment; it does not establish that this combination of pieces occurs in main-line play.</p>
+        </form>
+        <button id="sandbox-state-queen-locate" type="button" hidden>Locate state queen</button>
+        <p id="sandbox-release-status" class="sandbox-note" role="status" aria-live="polite">State queen probing is off. White uses the existing local capture policy.</p>
+        <ol id="sandbox-release-line" class="sandbox-note" aria-label="White release candidate sequence"></ol>
+        <ul id="sandbox-rule-diagnostics" class="sandbox-note" aria-label="Recorded rule and safety diagnostics" hidden></ul>
+        <details>
+          <summary>All interior queen configurations</summary>
+          <p class="sandbox-note">Browse every empty geometric interior square against the recorded Black arrangements. Earlier gate-guard pawn pushes can be included. Browsing enumerates configurations; Test this page checks the selected setups and their bounded continuations. A setup passing queen-attack, immobility or blue-entry/edge checks is not a successful release continuation. These are conditional setups; arbitrary historical piece combinations are not certified.</p>
+          <label for="sandbox-config-scope">Black arrangements</label>
+          <select id="sandbox-config-scope"><option value="current">Selected arrangement</option><option value="all">All recorded arrangements</option></select>
+          <label class="sandbox-check"><input id="sandbox-config-guards" type="checkbox" checked /> Include earlier guard-pawn pushes</label>
+          <div class="sandbox-actions"><button id="sandbox-config-browse" type="button">Browse configurations</button><button id="sandbox-config-cancel" type="button" disabled>Cancel</button></div>
+          <p id="sandbox-config-status" class="sandbox-note" role="status" aria-live="polite">Configurations are enumerated only when requested.</p>
+          <label for="sandbox-config-select">Configuration on this page</label><select id="sandbox-config-select" disabled></select>
+          <div class="sandbox-actions"><button id="sandbox-config-previous" type="button" disabled>Previous 8</button><button id="sandbox-config-next" type="button" disabled>Next 8</button></div>
+          <label for="sandbox-config-budget">Test budget per configuration</label>
+          <select id="sandbox-config-budget"><option value="quick">Quick (4 states / 32 Black replies)</option><option value="standard">Standard (32 states / 256 Black replies)</option></select>
+          <div class="sandbox-actions"><button id="sandbox-config-load" type="button" disabled>Load selected setup</button><button id="sandbox-config-audit" type="button" disabled>Test this page</button></div>
+          <p id="sandbox-config-limits" class="sandbox-note">Quick budget: 4 expanded states, 32 Black replies, 20 plies and 32 planning nodes per configuration.</p>
+          <p class="sandbox-note">Page tests start with all local Black pieces. After the White state queen first captures a Black pawn, only pieces originally in that pawn’s interior can move for Black. Black can always pass. White uses the full board. All Black pieces, including register queens, remain available during manual play.</p>
+          <ol id="sandbox-config-results" class="sandbox-note"></ol>
+        </details>
+      </section>
+      <section aria-labelledby="sandbox-queens-title">
+        <h2 id="sandbox-queens-title">Register queens</h2>
+        <p id="sandbox-queen-count" class="sandbox-note"></p>
+        <div id="sandbox-queens" class="sandbox-queens"></div>
+        <p id="sandbox-relocation" class="sandbox-note" role="status" aria-live="polite"></p>
+        <label class="sandbox-check"><input id="sandbox-setup" type="checkbox" disabled /> Edit exterior setup</label>
+        <p class="sandbox-note">The supplied queens start together. Before White's first actual response, move or drag a queen freely between unguarded exterior or entrance-ray squares. Relocation is recorded as setup and can be undone. Interior squares, entrance thresholds outside those rays, occupied squares and squares attacked by any White piece require normal legal moves. Entering setup restarts this experiment; resident queens keep their authored positions.</p>
+        <form id="sandbox-setup-form" hidden>
+          <label for="sandbox-setup-queen">Exterior queen</label><select id="sandbox-setup-queen"></select>
+          <div class="sandbox-coordinate-inputs">
+            <label>X<input id="sandbox-setup-x" type="number" step="1" required /></label>
+            <label>Y<input id="sandbox-setup-y" type="number" step="1" required /></label>
+          </div>
+          <button type="submit">Place queen</button>
+          <p class="sandbox-note">Or click safe exterior space or an entrance ray. The square must be empty and unguarded; interior squares remain excluded.</p>
+        </form>
+      </section>
+      <section aria-labelledby="sandbox-move-title">
+        <h2 id="sandbox-move-title">Play a Black move</h2>
+        <p id="sandbox-selection" class="sandbox-note">Click a Black piece and its destination, or drag the piece. Drag empty board space to pan.</p>
+        <form id="sandbox-move-form">
+          <div class="sandbox-coordinate-inputs">
+            <label>From X<input id="sandbox-from-x" type="number" step="1" required /></label>
+            <label>From Y<input id="sandbox-from-y" type="number" step="1" required /></label>
+            <label>To X<input id="sandbox-to-x" type="number" step="1" required /></label>
+            <label>To Y<input id="sandbox-to-y" type="number" step="1" required /></label>
+          </div>
+          <button id="sandbox-move" type="submit" disabled>Play move &amp; White response</button>
+          <button id="sandbox-pass" type="button" disabled>Pass &amp; White response</button>
+        </form>
+      </section>
+      <details class="sandbox-assumptions">
+        <summary>What this experiment means</summary>
+        <p>Human Black passes represent an abstract move elsewhere and still receive White's response. White passes are an explicit sandbox convention, not legal chess pass moves or evidence that White has no defense. Original guardians retain their identity and restrictions after moving; their captures follow the actual pieces and blockers. With state queen probing enabled, local replies take priority, followed by the bounded release policy or an available authored continuation. A failed or incomplete search is shown explicitly. Play stops when a non-state White queen first moves; no later victory is claimed.</p>
+        <p>All ordinary move geometry, blockers, captures and one-step pawn moves are checked. King capture ends the experiment. There is no move limit or 50-move draw in this local sandbox.</p>
+        <p id="sandbox-regions-note"></p>
+        <p id="sandbox-context"></p>
+      </details>
+      <p class="sandbox-note"><a href="./white-deviation-review.html">Review White deviations and Black responses ↗</a></p>
+    </aside>
+    <main class="sandbox-main">
+      <div class="sandbox-toolbar" aria-label="Experiment controls">
+        <div class="sandbox-actions"><button id="sandbox-undo" disabled>← Undo turn</button><button id="sandbox-redo" disabled>Redo →</button><button id="sandbox-reset" disabled>Reset</button></div>
+        <div class="sandbox-actions"><button id="sandbox-fit">Fit all</button><button id="sandbox-local">Local view</button><button id="sandbox-zoom-out" aria-label="Zoom out">−</button><button id="sandbox-zoom-in" aria-label="Zoom in">+</button></div>
+        <small id="sandbox-camera-keys">WASD pan · Q zooms in · E zooms out · F fits the board</small>
+        <label class="sandbox-check"><input id="sandbox-regions" type="checkbox" checked /> Audit regions</label>
+        <label class="sandbox-check"><input id="sandbox-exposed" type="checkbox" checked /> Exposed squares</label>
+        <label class="sandbox-check"><input id="sandbox-restrictions" type="checkbox" aria-controls="sandbox-restriction-panel" /> White capture restrictions</label>
+      </div>
+      <div class="sandbox-status-strip"><span id="sandbox-turn">Preparing experiment</span><p id="sandbox-status" role="status" aria-live="polite">Loading component inventory…</p></div>
+      <div class="sandbox-board-wrap">
+        <canvas id="sandbox-board" width="1000" height="700" tabindex="0" aria-describedby="sandbox-camera-keys" aria-label="Black deviation chessboard. Click a Black piece and a destination, or drag the piece. Drag empty board space to pan and scroll to zoom. Arrow keys undo or redo a whole turn or relocation."></canvas>
+        <div id="sandbox-legend" class="sandbox-legend"><span><i class="sandbox-interior"></i> Interior</span><span><i class="sandbox-corridor"></i> Entrance rays / squares</span><span><i class="sandbox-transit"></i> Allowed transit</span></div>
+        <div id="sandbox-stationary-legend" class="sandbox-stationary-legend" hidden><i></i> Stationary pawn · ordinary captures excluded, except safe exposed defense</div>
+        <output id="sandbox-coordinate">Local board coordinates</output>
+      </div>
+      <section class="sandbox-history-panel" aria-label="Turn history">
+        <div class="sandbox-history-heading"><h2>Experiment history <span id="sandbox-history-count">0 turns</span></h2><button id="sandbox-replay" disabled>Replay turns</button><button id="sandbox-start" disabled>Starting setup</button></div>
+        <ol id="sandbox-history"><li>No moves yet. Select a Black piece to begin.</li></ol>
+      </section>
+    </main>
+    <script type="module" src="./review/deviations/black-deviation-sandbox.js"></script>
+  </body>
+</html>

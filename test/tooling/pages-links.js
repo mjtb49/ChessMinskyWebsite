@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { createPreviewServer } from "../../tools/web/serve.js";
+
+test("every public page and its local links load beneath a GitHub Pages project path", async t => {
+  const root = fileURLToPath(new URL(process.env.CHECK_PAGES_BUILD ? "../../build/" : "../../src/", import.meta.url));
+  const prefix = "/example-project/";
+  const server = createPreviewServer(root, prefix);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = new URL(prefix, `http://127.0.0.1:${server.address().port}`);
+  const pages = [
+    "", "white-deviation-review.html", "black-deviation-review.html",
+    "black-deviation-sandbox.html", "white-guardian-review.html", "victory-march-review.html",
+  ];
+  const targets = new Set();
+  for (const page of pages) {
+    const document = new URL(page, base);
+    const response = await fetch(document);
+    assert.equal(response.status, 200, document.href);
+    const html = await response.text();
+    for (const match of html.matchAll(/\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+      const url = new URL(match[1] ?? match[2], document);
+      if (url.origin !== base.origin) continue;
+      assert.ok(url.pathname.startsWith(prefix), `${document.pathname} links outside its project: ${url.pathname}`);
+      url.hash = "";
+      targets.add(url.href);
+    }
+  }
+  for (const target of targets) {
+    const response = await fetch(target, { method: "HEAD" });
+    assert.equal(response.status, 200, target);
+  }
+});

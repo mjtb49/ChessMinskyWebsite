@@ -7,26 +7,26 @@ Git history as well as the working tree.
 
 The [victory march replay collection](victory-march.md) contains 30 physical games on 11 machine definitions, up to 20 states. White captured a Black king in 28 games and the first transition bishop-lock pawn in both kingless games. The bound is 500 plies after the chosen Black deviation. Seven games include a local gate defender capturing an arriving queen. The larger-machine register challenges retain the waiting move used to identify White's intended ray, Black's actual interference, and White's reply.
 
-Rebuild all standard probes with `node tools/probe-victory-march.js --workers=6 --resume --publish`. To replay only the affected clock routes using their exact preceding physical moves, run `node tools/refresh-clock-march-games.js --publish`. The 177,930-byte publication has SHA-256 `3c1470243a87df28095d4d57e657bf38bc430cbf6302bd9d08f2b39678437f7a`. Expansion reconstructs 1,232,584 source bytes, archived at `audit-results/victory-march/f67860bb5ff1ea4d87d18442a5257d8e0281a9d34b708af3908659723527c054.json`. The 24 revised games record their responder in `testedRuntime` and the last reused physical ply in `resumedAfter`. The other six retain the collection's default responder. The source collection before the update is identified by `prefixSourceSha256`. Individual runs and the shared original prefixes are retained in `audit-results/victory-march/cases/` and `audit-results/victory-march/`. Use `--only=<case-id>` or `--large` with the standard probe for a smaller run. `--quiet-gates` plays the seven gate examples against the physical waiting defense.
+Rebuild all standard probes with `node tools/march/probes/probe-victory-march.js --workers=6 --resume --publish`. To replay only the affected clock routes using their exact preceding physical moves, run `node tools/march/evidence/refresh-clock-march-games.js --publish`. The 177,930-byte publication has SHA-256 `3c1470243a87df28095d4d57e657bf38bc430cbf6302bd9d08f2b39678437f7a`. Expansion reconstructs 1,232,584 source bytes, archived at `audit-results/victory-march/f67860bb5ff1ea4d87d18442a5257d8e0281a9d34b708af3908659723527c054.json`. The 24 revised games record their responder in `testedRuntime` and the last reused physical ply in `resumedAfter`. The other six retain the collection's default responder. The source collection before the update is identified by `prefixSourceSha256`. Individual runs and the shared original prefixes are retained in `audit-results/victory-march/cases/` and `audit-results/victory-march/`. Use `--only=<case-id>` or `--large` with the standard probe for a smaller run. `--quiet-gates` plays the seven gate examples against the physical waiting defense.
 
-The reviewer offers seven bottom-corner register raids. Each uses its named game's physical prefix through the first bottom-wall activation. Reproduce the seven suffixes with `node tools/probe-march-raid-branches.js --publish`. All seven continued to king capture within 260 plies. The 23,175-byte report has SHA-256 `bd060c7139dae08c23729de8e09053ed6cb7db9b9368d22951bb5ed5f165332e`. Its lossless move dictionary reconstructs the full physical record archived at `audit-results/victory-march/396193c4527d901330eb60429150aa9fe9e9da0c7ef4cb806ca640b499fbed93.json`. The report records the canonical base collection hash, responder fingerprint, collector digest and activation coordinates. `node tools/probe-march-raid-branches.js --expand` reconstructs the complete games. `node tools/test-march-captures.js --raids --workers=4 --publish` plays the eligible simulated captures.
+The reviewer offers seven bottom-corner register raids. Each uses its named game's physical prefix through the first bottom-wall activation. Reproduce the seven suffixes with `node tools/march/probes/probe-march-raid-branches.js --publish`. All seven continued to king capture within 260 plies. The 23,175-byte report has SHA-256 `bd060c7139dae08c23729de8e09053ed6cb7db9b9368d22951bb5ed5f165332e`. Its lossless move dictionary reconstructs the full physical record archived at `audit-results/victory-march/396193c4527d901330eb60429150aa9fe9e9da0c7ef4cb806ca640b499fbed93.json`. The report records the canonical base collection hash, responder fingerprint, collector digest and activation coordinates. `node tools/march/probes/probe-march-raid-branches.js --expand` reconstructs the complete games. `node tools/march/evidence/test-march-captures.js --raids --workers=4 --publish` plays the eligible simulated captures.
 
-The separate Small JZDEC gate replay starts from a conditional arrival of two existing middle-wall queens. Reproduce it with `node tools/probe-march-gate-witness.js --publish`. On ply 96, the gate pawn captures the White queen at `(51,-1356)`. Her escort recaptures, and White takes the first transition lock pawn on ply 173. The collector checks original actor confinement after every physical ply. Its 32,434-byte served record has SHA-256 `4bfe6831aa1f45bf938b71904e124584d7eb0c055b0b2c64819fc37b80dfb6b1`.
+The separate Small JZDEC gate replay starts from a conditional arrival of two existing middle-wall queens. Reproduce it with `node tools/march/probes/probe-march-gate-witness.js --publish`. On ply 96, the gate pawn captures the White queen at `(51,-1356)`. Her escort recaptures, and White takes the first transition lock pawn on ply 173. The collector checks original actor confinement after every physical ply. Its 32,434-byte served record has SHA-256 `4bfe6831aa1f45bf938b71904e124584d7eb0c055b0b2c64819fc37b80dfb6b1`.
 
-The second Small JZDEC game runs from the original board through a physical pawn interception at (139, −1356) to the first lock capture on ply 267. Reproduce it with `node tools/probe-march-stock-gate.js --publish`. The verified 30,352-byte publication has SHA-256 `56c0c4d89d43a073f275e689669454ea7105a93abeb9277a4347fa1c08dba10b`. [Small JZDEC gate games](victory-march.md#the-defended-small-jzdec-gate)
+The second Small JZDEC game runs from the original board through a physical pawn interception at (139, −1356) to the first lock capture on ply 267. Reproduce it with `node tools/march/probes/probe-march-stock-gate.js --publish`. The verified 30,352-byte publication has SHA-256 `56c0c4d89d43a073f275e689669454ea7105a93abeb9277a4347fa1c08dba10b`. [Small JZDEC gate games](victory-march.md#the-defended-small-jzdec-gate)
 
-All 173 single-register and both three-register gate trials reached the first original bishop-lock pawn. The longest continuation used 222 of the allowed 500 plies. The 14,107-byte result is `dist/data/gate-capture-tests.json`, SHA-256 `254e23462c2af597356e99cdbc5a2926ee3f17b3286c64ca84e77db4e972b88a`. Three branches used a different safe queen recapture and were played again. Full traces are in `audit-results/march-capture-branches/22.14.0/<row runtime SHA-256>/`. The input hash `5de7661ab4ed5a316f8f92d737515ce4132efc345e7ae72e23d073c4d80523cd` covers the stock game followed by the conditional game. The frozen starting boards and collector are in `.tmp/gate-capture-snapshot/e2af26ef2d9f074ac9e5b3aab1cd4d2815f9d70830c960ad17ca7d2fffb7f1c8/`. [Small JZDEC capture trials](http://127.0.0.1:4173/victory-march-review.html?collection=gate-captures)
+All 173 single-register and both three-register gate trials reached the first original bishop-lock pawn. The longest continuation used 222 of the allowed 500 plies. The 14,107-byte result is `src/data/gate-capture-tests.json`, SHA-256 `254e23462c2af597356e99cdbc5a2926ee3f17b3286c64ca84e77db4e972b88a`. Three branches used a different safe queen recapture and were played again. Full traces are in `audit-results/march-capture-branches/22.14.0/<row runtime SHA-256>/`. The input hash `5de7661ab4ed5a316f8f92d737515ce4132efc345e7ae72e23d073c4d80523cd` covers the stock game followed by the conditional game. The frozen starting boards and collector are in `.tmp/gate-capture-snapshot/e2af26ef2d9f074ac9e5b3aab1cd4d2815f9d70830c960ad17ca7d2fffb7f1c8/`. [Small JZDEC capture trials](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=gate-captures)
 
 The [first-departure inventory](march-component-escapes.md) gives the source
 release witnesses, reproduction commands and the location of the full
 activation-to-exit results in ignored local storage.
 
 The first-departure reviewer ships 895 activation seeds in
-`dist/data/march-first-exit-seeds.json`. Its 193,225-byte index shares pocket identifiers and release endpoints. Expanding it reproduces all 895 original records byte for byte, archived at `audit-results/march-first-exits/seeds-8d5072913777bc0eb83bd2b9fc0b76b83cc21c54bf6d1f215a9435ca3be015d1.json`. The 182 distinct setups share seven
+`src/data/march-first-exit-seeds.json`. Its 193,225-byte index shares pocket identifiers and release endpoints. Expanding it reproduces all 895 original records byte for byte, archived at `audit-results/march-first-exits/seeds-8d5072913777bc0eb83bd2b9fc0b76b83cc21c54bf6d1f215a9435ca3be015d1.json`. The 182 distinct setups share seven
 machine definitions and a dictionary of physical release moves. The viewer
 rebuilds the selected board and plays the live responder in a worker.
-Regenerate the seeds with `node tools/publish-march-exits.js` and the path to
-the hash-named full first-departure result. [Replay first departures](http://127.0.0.1:4173/victory-march-review.html?collection=exits)
+Regenerate the seeds with `node tools/march/evidence/publish-march-exits.js` and the path to
+the hash-named full first-departure result. [Replay first departures](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=exits)
 
 The outside-activation reviewer stores the setups and endpoints for 105
 incoming queen pairs in 26,303 bytes. Its worker reconstructs the visiting
@@ -41,7 +41,7 @@ shuttle repertoire and single- or successive-capture setting in
 The served inventories record eligible source plies, measured outcomes and
 unmeasured cases. A test with no recorded outcome can be run in the reviewer.
 The report records both the source publication hash and the responder hash.
-Use `node tools/test-march-captures.js --workers=8 --publish` for the standard
+Use `node tools/march/evidence/test-march-captures.js --workers=8 --publish` for the standard
 games, `--four` for four-state games, `--raids` for corner raids and `--gates` for the stock Small JZDEC gate games.
 `--publish-available` publishes completed checkpoints alongside the remaining
 capture points. Use `--finish-pending --publish` to continue an incomplete
@@ -55,7 +55,7 @@ report's `runtime` applies to rows without a `testedRuntime` override.
 [Capture evidence](victory-march.md#simulated-register-captures)
 
 To update trials after a change to the final HALT clock traversal, run
-`node tools/scan-march-clock-arrivals.js` against the previous publication.
+`node tools/march/evidence/scan-march-clock-arrivals.js` against the previous publication.
 The resulting file under `audit-results/march-clock-arrivals/<sha256>.json`
 identifies the first physical contact with the HALT lock in each affected
 continuation. After updating the physical games, use the collection's usual
@@ -67,7 +67,7 @@ and clock. It runs the current responder from the turn before first contact.
 A changed input key starts a new trial at its original interception point.
 The compact report records the contact inventory's SHA-256. Each resumed
 full checkpoint records the earlier runtime, replayed length and contact ply.
-Run `node tools/scan-march-clock-arrivals.js --check-marked-route` on the
+Run `node tools/march/evidence/scan-march-clock-arrivals.js --check-marked-route` on the
 new publications to check the five marked squares and descent into HALT
 in both physical games and simulated continuations. The checker follows
 original queens on the board and recognizes an earlier mandatory king
@@ -75,7 +75,7 @@ capture. Its per-game and per-interception findings are saved in the same
 clock-arrival archive.
 
 For sustained local resistance in the final HALT clock, run
-`node tools/probe-halt-clock-defenses.js --deviation=493 --seeds=96`.
+`node tools/march/probes/probe-halt-clock-defenses.js --deviation=493 --seeds=96`.
 This starts at the first physical HALT-lock breach, samples only legal original
 local actors and a physical king wait, and records the entire continuation for
 each seed. Seeds 1–96 all reached the five marked squares, exited through the
@@ -105,8 +105,8 @@ The archives below are in the same `halt-clock/` directory.
 Two additional HALT-clock probes use deterministic Black replies. Both start
 from a physical four-state lock breach, use Node 22.14.0 and store their full
 move histories in `audit-results/victory-march/halt-clock/<sha256>.json`.
-Reproduce a run with `node tools/probe-halt-clock-defenses.js --deviation=189 --resist=upperFirst`
-or `node tools/probe-halt-clock-defenses.js --deviation=189 --cross-gates`.
+Reproduce a run with `node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --resist=upperFirst`
+or `node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --cross-gates`.
 The table gives the starting deviation and opening for each run.
 
 | Four-state deviation | Opening | Replies evaluated | Sustained defense SHA-256 | Two-turn combinations | Two-turn defense SHA-256 |
@@ -131,7 +131,7 @@ waits with the king. All 68 combinations passed the five marked squares,
 exited downward and ended in physical king capture within 42 White turns.
 Each run allowed 100 White turns. Other multi-turn defenses remain open.
 
-For the transition crossing rook, `node tools/probe-march-crossing-rook.js --departures`
+For the transition crossing rook, `node tools/march/probes/probe-march-crossing-rook.js --departures`
 tests all original rook moves and a king wait along the unclocked approach.
 Add `--clocked` for the other four-state crossing placement. `--publish` plays the four physical
 rook challenges through king capture and updates the small reviewer suffixes.
@@ -149,8 +149,8 @@ checks, even if two different Black lines later reach the same position.
 The search stops after a physical capture of the rook or a king, or when an
 original queen of this crossing's lower band physically moves for the first
 time. The depth and position limits count unfinished continuations separately.
-Run `node tools/probe-march-crossing-rook.js --start=209 --depth=7 --limit=10000`
-or `node tools/probe-march-crossing-rook.js --start=209 --depth=16 --limit=3000`.
+Run `node tools/march/probes/probe-march-crossing-rook.js --start=209 --depth=7 --limit=10000`
+or `node tools/march/probes/probe-march-crossing-rook.js --start=209 --depth=16 --limit=3000`.
 
 The following searches used responder `39e9fd82624e4f684fac48927964b4db96e55978e53d0473abd04279c5edc3ab`. Every tested Black move received a valid White reply. For the clocked start, add `--clocked --start=243` to the probe command.
 
@@ -181,11 +181,11 @@ The 14 full shards and per-game counts are indexed in
 They used Node 22.14.0, physical source
 `665b792816cd558857da7a4c7819d3a9017bff9c0d5d4ed9ba3a60ab38d0415c`
 and responder `39e9fd82624e4f684fac48927964b4db96e55978e53d0473abd04279c5edc3ab`.
-Run `node tools/check-march-local-replies.js rook 9c159ed74a8f4ff4cbbef3d8957717166ce8ca1a9c5ae72b667363f8b00a31a4`
+Run `node tools/march/evidence/check-march-local-replies.js rook 9c159ed74a8f4ff4cbbef3d8957717166ce8ca1a9c5ae72b667363f8b00a31a4`
 to compare every first move with the GUI and legally replay all 25,518
 continuation plies. Each individual branch allowed 180 Black turns.
 To collect fresh games, run
-`node tools/probe-march-crossing-rook.js --review-choices=four-state-machine-ply-153-rook-patrol`.
+`node tools/march/probes/probe-march-crossing-rook.js --review-choices=four-state-machine-ply-153-rook-patrol`.
 The remaining reference IDs are `four-state-machine-ply-153-crossing-rook`,
 `four-state-machine-fifty-ply-189-crossing-rook` and
 `four-state-machine-ply-153-rook-escape`. The collector accepts
@@ -197,11 +197,11 @@ tree expanded 88 physical histories, tested 679 rook moves and 88 king waits
 and counted 393 rook captures. All 767 replies preserved the checked
 invariants. There were 287 lines at the depth limit and none at the node
 limit. Reproduce with
-`node tools/probe-march-crossing-rook.js --after-handoff --tree-only --depth=4 --limit=200`.
+`node tools/march/probes/probe-march-crossing-rook.js --after-handoff --tree-only --depth=4 --limit=200`.
 The full result is
 `f75292e1b9096ebc3a9627f88517e3a244f50c179ad10346377431cdcf540d25.json`.
 
-`node tools/probe-march-crossing-rook.js --after-handoff --lines-only`
+`node tools/march/probes/probe-march-crossing-rook.js --after-handoff --lines-only`
 tests each of the seven initial rook moves and the king wait against five
 subsequent rook routes. White took the rook and a king in all 40 games.
 The full moves are in
@@ -224,7 +224,7 @@ The standard capture report has SHA-256 `0ef916e297c5e0c9f04a2667424685cb63a3847
 The corner-raid report has SHA-256 `494dda6db806662c7466a5ed849afba72fe8a4dc4694505d4fb3413eaff8a337` (26,028 bytes). White captured a king in all 336 trials, after 100–334 continuation plies. Each row identifies the responder that measured its continuation.
 
 The independent crossing geometry inventory can be reproduced with
-`node tools/probe-march-crossing-geometry.js`. The full result is saved in
+`node tools/march/probes/probe-march-crossing-geometry.js`. The full result is saved in
 `.tmp/march-approach-inventory.json`, SHA-256
 `e4051237f6ccf7af458f995bdd39e374e500288d56fa3583b637ff1833dc812c`
 (8,975,133 bytes, Node 22.14.0). The previous three-machine inventory is
@@ -233,9 +233,9 @@ The [march notes](victory-march.md) give the results for all 3,997 crossings
 and 15,988 sectors across nine machines. A positional argument such as
 `collatz-20` runs one board and saves a separate file in `.tmp/`.
 
-The register-sacrifice gallery contains 11 physical games. Three start on the original Small BLACK I/O board and eight branch from the standard games at a wall opening. Rebuild it with `node tools/probe-march-register-sacrifices.js --publish`. The 73,015-byte replay collection has SHA-256 `206d0071f65589e0c38b07d2ddb241385862609d3e4d50ab7b331ecfce4c23db`. The 11 full per-case histories are stored under `audit-results/victory-march/sacrifices/5b94f4785750445612fb641f0ff42e17067f200ff9e8152cd0314d4ea9cc6198/`. The 1,057 simulated interception points use 884 distinct continuations. Reproduce them with `node tools/test-march-captures.js --sacrifices --workers=5 --publish`. [Inspect the physical offers and recaptures](victory-march.md#register-sacrifices-at-an-opening)
+The register-sacrifice gallery contains 11 physical games. Three start on the original Small BLACK I/O board and eight branch from the standard games at a wall opening. Rebuild it with `node tools/march/probes/probe-march-register-sacrifices.js --publish`. The 73,015-byte replay collection has SHA-256 `206d0071f65589e0c38b07d2ddb241385862609d3e4d50ab7b331ecfce4c23db`. The 11 full per-case histories are stored under `audit-results/victory-march/sacrifices/5b94f4785750445612fb641f0ff42e17067f200ff9e8152cd0314d4ea9cc6198/`. The 1,057 simulated interception points use 884 distinct continuations. Reproduce them with `node tools/march/evidence/test-march-captures.js --sacrifices --workers=5 --publish`. [Inspect the physical offers and recaptures](victory-march.md#register-sacrifices-at-an-opening)
 
-All 1,046 single-interception and 11 successive-interception tests finished. White captured a king in 727 histories and the first original lock pawn in 330. The continuations took 10–334 plies. The 16,775-byte served result `dist/data/sacrifice-capture-tests.json` has SHA-256 `e388d6c18d1dff8109aacb1ce6d2b620ba62580d0590fda00f4a7ee94c249552`. Under `audit-results/march-capture-branches/22.14.0/`, the 727 king-capture trials use responder `ee3e44ea136d671971aaf3c77d47a862b160f2c894c34da212f87fa78c4d7106` and the 330 kingless trials use `8fbba27889a0391e5bde83130f5ccb1b929af22ddefa77c1beed13d0ef1396af`. Each resumed checkpoint includes its physical prefix provenance. [Replay the successive capture at the INC crossing](http://127.0.0.1:4173/victory-march-review.html?collection=sacrifice-captures&game=three-register-logic-exit-offer&case=111-chain)
+All 1,046 single-interception and 11 successive-interception tests finished. White captured a king in 727 histories and the first original lock pawn in 330. The continuations took 10–334 plies. The 16,775-byte served result `src/data/sacrifice-capture-tests.json` has SHA-256 `e388d6c18d1dff8109aacb1ce6d2b620ba62580d0590fda00f4a7ee94c249552`. Under `audit-results/march-capture-branches/22.14.0/`, the 727 king-capture trials use responder `ee3e44ea136d671971aaf3c77d47a862b160f2c894c34da212f87fa78c4d7106` and the 330 kingless trials use `8fbba27889a0391e5bde83130f5ccb1b929af22ddefa77c1beed13d0ef1396af`. Each resumed checkpoint includes its physical prefix provenance. [Replay the successive capture at the INC crossing](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=sacrifice-captures&game=three-register-logic-exit-offer&case=111-chain)
 
 ## Local Black replies at the HALT clock
 
@@ -247,10 +247,10 @@ king waits. All 3,929 branches physically crossed the five marks in order,
 exited through the bottom and captured a Black king. Legal replay covered
 136,632 continuation plies. The longest branch took 92. [Per-reference counts by original pocket and piece](victory-march.md#play-a-local-defense-at-the-halt-clock)
 
-Run `node tools/check-march-local-replies.js clock 92ba374e9063ac5e6df1f263751bc210bf61e896d07e4fcb58164abec1f64040`
+Run `node tools/march/evidence/check-march-local-replies.js clock 92ba374e9063ac5e6df1f263751bc210bf61e896d07e4fcb58164abec1f64040`
 with the local archive to compare every saved choice with the reviewer, check
 original actor ownership and physically replay every branch. To generate
-fresh shards, run `node tools/probe-halt-clock-defenses.js --deviation=189 --reference=halt-clock-recapture --style=recapture --continue`.
+fresh shards, run `node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --reference=halt-clock-recapture --style=recapture --continue`.
 Use `--style=wait` for the other five. Their deviation and reference pairs are
 `493 / halt-clock-wait`, `497 / halt-clock-497`, `497-register / halt-clock-497-register`,
 `505-register / halt-clock-505-register` and `189 / halt-clock-opposite-gates`.
@@ -260,7 +260,7 @@ Node 22.14.0 ran all six references with responder
 `1058764f43704ce1d50713b715a781347fae0500792df1a833dc58d647d266e9`.
 
 The reviewer also offers 51 named two-move bishop lines. Run
-`node tools/probe-halt-clock-pair-witnesses.js --finish` to play them with
+`node tools/march/probes/probe-halt-clock-pair-witnesses.js --finish` to play them with
 the live responder. Both Black moves were physically played in all 51.
 Each line ended with the five marked squares, bottom exit and a king
 capture. They took 1,996 continuation plies in total, ranging from 16 to
@@ -269,7 +269,7 @@ capture. They took 1,996 continuation plies in total, ranging from 16 to
 from Node 22.14.0 and responder
 `098847e281b325195b73665229cdc66776c1f1d29a6784510aad8b64982dfa14`.
 
-Run `node tools/probe-halt-clock-pair-witnesses.js --finish --third` to test
+Run `node tools/march/probes/probe-halt-clock-pair-witnesses.js --finish --third` to test
 every local third move and one physical king wait after each named pair.
 Black shuttles the king on subsequent turns. The 975 choices comprised 838
 bishop moves, 86 pawn moves and 51 king waits. All passed the five marks,
@@ -301,7 +301,7 @@ in the same directory. Run each of the six single-move commands above with
 reference was sufficient in every case. The verifier reconstructs the legal
 second choices from every played first move and White response, tracks each
 defender's original pocket and reconciles those counts with the live probe.
-Run `node tools/check-march-local-replies.js clock-pairs 7b8bfa3abb9c3109bcad6554cecc7bc6ba01aff3f07bc22da5c6a867f8b2a696`.
+Run `node tools/march/evidence/check-march-local-replies.js clock-pairs 7b8bfa3abb9c3109bcad6554cecc7bc6ba01aff3f07bc22da5c6a867f8b2a696`.
 Across the two turns there were 451 physical king captures and
 73,369 branches open at the depth limit. All 77,705 Black moves received a
 programmed White response. The full index retains the six report hashes,
@@ -316,7 +316,7 @@ White replies and offers Black's legal third moves. The selected extra
 move is followed by physical king waits.
 [Open the games and their per-pocket counts](victory-march.md#play-a-local-defense-at-the-halt-clock)
 
-Run `node tools/probe-halt-chamber.js` to enumerate every move of every
+Run `node tools/march/probes/probe-halt-chamber.js` to enumerate every move of every
 surviving original Black actor in the HALT chamber from the fifth mark in
 each reference. The roots were plies 407, 607, 611, 589, 601 and 377 in
 reviewer order. Each tree expanded nine Black positions, with 12 king moves,
@@ -325,11 +325,11 @@ within eight plies. All six trees closed before either limit of eight Black
 turns or 3,000 expanded positions per root. The 84 complete terminal lines
 and runtime fingerprints are in
 `33f8771bedf57f2a8f7910be7149cc814916fbfe6c31202182282b66945bd38a.json`.
-Run `node tools/probe-halt-chamber.js --check-review` to compare all 84
+Run `node tools/march/probes/probe-halt-chamber.js --check-review` to compare all 84
 reviewer choices with their physical trees. The comparison is recorded in
 `5ac7fbf0084724c5f26fc172dcc3ee769f9752301a0ab282168c129532f3291e.json`.
 
-Rebuild all six clock references with `node tools/probe-halt-clock-defenses.js --publish`.
+Rebuild all six clock references with `node tools/march/probes/probe-halt-clock-defenses.js --publish`.
 The 7,416-byte supplement has SHA-256
 `a3436d4b85dcb24f847469361730a910b8cbf794fda131450b1c3ca26a48200b`.
 The complete 51,161-byte continuations are in
@@ -340,9 +340,9 @@ The complete 51,161-byte continuations are in
 The clock and pipe checker reads each saved branch, its actual source prefix and its recorded generator version. The result includes every affected game, injection ply and capture mode, individual offending moves and counts of intervals without direct vacancy evidence. Each result is stored under `audit-results/march-capture-checks/<SHA-256>.json`. The trace-set digest covers the exact saved files. [Measured clocks and vacancy bounds](victory-march.md#checking-the-clocks-and-queen-paths)
 
 ```powershell
-node tools/check-march-capture-traces.js --physical-only --replay --check-recaptures --check-gate-bishops
-node tools/check-march-capture-traces.js --complete --replay --check-recaptures --check-gate-bishops
-node tools/scan-march-clock-arrivals.js standard raids gates four guarded sacrifices varied --check-marked-route
+node tools/march/evidence/check-march-capture-traces.js --physical-only --replay --check-recaptures --check-gate-bishops
+node tools/march/evidence/check-march-capture-traces.js --complete --replay --check-recaptures --check-gate-bishops
+node tools/march/evidence/scan-march-clock-arrivals.js standard raids gates four guarded sacrifices varied --check-marked-route
 ```
 
 The six physical galleries contain 275 games and 99,383 plies. The nine guarded-entrance trials reuse four-state source games. Physical verification uses the tracked publications, including the labelled manual pawn continuation in Small BLACK I/O. The seven simulated collections replayed 4,798,242 plies across 11,796 branches, including their opening prefixes. These checks read the ignored continuation archive. Running without `--complete` reports outstanding cases. Both forms exit unsuccessfully on a recorded violation.
@@ -357,7 +357,7 @@ The six physical galleries contain 275 games and 99,383 plies. The nine guarded-
 | Opening sacrifices | `f9a44782f34a826343aa7baec26c0227bd9d22700ff41f4a35b9a42a7ad54579` | `dd74e3b5878f7e84478dbb554caef027e71dffdb114a2b3f6a08f2f8156dc72b` |
 | Additional physical blocks | `10b6ff147cfaccc69419305583d744848c7c5a31c5cefde7b07dcfff70fca02c` | `9b91134f9d4aab83bf2200c4c981d0d2463cc8e35786fca86892fb84ce7facb8` |
 
-The gate-bishop check inspects all eight rays from the original White state queen on each active White turn. A visible original mobile gate bishop triggers the full live capture decision. On 24,235 turns in the six physical galleries and 941,973 turns after a simulated intervention, the state queen had no visible original mobile gate bishop. The replay checks found no change to a prescribed register recapturer. Small BLACK I/O separately exercises a register that remains on its interception square through another Black move. [Physical delayed exchange](../test/march-stock-black-sacrifices.js)
+The gate-bishop check inspects all eight rays from the original White state queen on each active White turn. A visible original mobile gate bishop triggers the full live capture decision. On 24,235 turns in the six physical galleries and 941,973 turns after a simulated intervention, the state queen had no visible original mobile gate bishop. The replay checks found no change to a prescribed register recapturer. Small BLACK I/O separately exercises a register that remains on its interception square through another Black move. [Physical delayed exchange](../test/march/replays/march-stock-black-sacrifices.js)
 
 Across the seven simulated collections, all 7,323 branches reaching the final HALT clock visited the five marks, covered the critical vacancy before advancing its pawn where needed, exited through the lower pipe and captured a Black king. No Black bishop moved inside that clock after first contact in these particular branches. The local defense collection separately plays bishop switches. The independent marked-route reports are in `audit-results/march-clock-arrivals/<SHA-256>.json`.
 
@@ -435,7 +435,7 @@ The certificate also records the native checkpoint file hashes. The current
 totals, full evidence path and
 SHA-256 appear in the [queen-release results](white-queen-release-results.md).
 A full `audit:release:check` recomputes every start using the installed runtime.
-[Release publication](../dist/data/white-queen-release-audit.json)
+[Release publication](../src/data/white-queen-release-audit.json)
 
 ## Reproduce a collection
 
@@ -453,12 +453,24 @@ bypasses saved phase checkpoints. Use the corresponding commands without
 [deviation guide](black-deviations.md#commands) for worker options and
 single-source diagnostics.
 
+Module paths and source bytes contribute to runtime fingerprints. Moving a
+module changes the fingerprint used for new collections and checkpoints.
+The victory-march and four-state collectors also hash machine definition
+filenames, so renaming an input changes their next collection fingerprint.
+The checks print both the recorded and installed runtime identities when a
+fresh collection reproduces the complete evidence digest. The comparison
+retains geometry, search options, counters and witnesses. The published
+reports and their original collection hashes remain available after a move.
+To resume an existing runtime-bound checkpoint, use the checkout and Node
+version that produced it. The extended pipe archive retains its separate
+rules on resumption.
+
 Preserve full records under ignored `audit-results/` before replacing the
 public file. Keep temporary filtered probes and checkpoints there or in
 `.tmp/`. To compact a complete local report:
 
 ```powershell
-node tools/publish-audit-report.js --input audit-results/<full-report>.json --output dist/data/<public-report>.json
+node tools/audits/publish-audit-report.js --input audit-results/<full-report>.json --output src/data/<public-report>.json
 ```
 
 The publisher records the full digest and the samples it retained. Use
@@ -469,20 +481,20 @@ public report. General audit commands do not authorize extended pipe testing.
 ## Physical obstructions on larger machines
 
 The nine alternate physical obstructions on larger boards are reproducible
-with `node --test test/march-varied-physical-blocks.js`. The full validated
+with `node --test test/march/replays/march-varied-physical-blocks.js`. The full validated
 continuations, source and responder fingerprints, and generator digests are in
 `audit-results/victory-march/varied-physical/370987cbba12bee82ac44bb51e8aac1182a3ff72e27df221c12a9fcdf93dd20c.json`.
 
 The reviewer reconstructs the nine variants from their original games plus
-the 21,708-byte `dist/data/march-varied-blocks.json`, SHA-256
+the 21,708-byte `src/data/march-varied-blocks.json`, SHA-256
 `7dc12a73824886da596aee7b1b58b95c1c306151d1dc4b7b42c2c872970c5824`. Its `fullSha256`
 identifies the unabridged physical publication in the same archive directory.
-Rebuild it with `node tools/probe-march-varied-blocks.js --publish`.
-Run `node tools/test-march-captures.js --varied --publish` to regenerate the
+Rebuild it with `node tools/march/probes/probe-march-varied-blocks.js --publish`.
+Run `node tools/march/evidence/test-march-captures.js --varied --publish` to regenerate the
 capture forks after each variant diverges. The runner preserves per-test
 histories under the Node version and responder digest in
 `audit-results/march-capture-branches/`. Verify them with
-`node tools/check-march-capture-traces.js varied --complete --replay --check-recaptures --check-gate-bishops`.
+`node tools/march/evidence/check-march-capture-traces.js varied --complete --replay --check-recaptures --check-gate-bishops`.
 The 166 complete results were produced with Node 22.14.0 and responder
 `e45100fea2865f2e9a7c5bbfcb2cc0cff11da6379784e2d956ae1b9f2d45e7b1`.
 The 3,781-byte capture report has SHA-256
@@ -495,7 +507,7 @@ The verified replay audit is
 The [four-state collection](four-state-march.md) stores the full physical
 branches, main-line runs and short deviation probes under
 `audit-results/victory-march/four-interiors-<sha256>.json`. The
-`runtime.fullEvidenceSha256` field in `dist/data/march-four-interiors.json`
+`runtime.fullEvidenceSha256` field in `src/data/march-four-interiors.json`
 gives the exact digest and archive filename for the displayed collection.
 The full physical branch archive for the two four-state constructions has
 SHA-256 `195eac9e300b6409f5a6e961837560ae384f5e3d1dd0274f05f38b3925acdfe1`.
@@ -519,13 +531,13 @@ in total. Seven are among the 216 served records. The eighth, starting
 at ply 99, plays from its updated portable seed. The release collector
 and publisher commands are in the [four-state gallery guide](four-state-march.md).
 
-The on-demand index `dist/data/march-four-seeds.json` is 11,417 bytes,
+The on-demand index `src/data/march-four-seeds.json` is 11,417 bytes,
 SHA-256 `22e1ce7e162bc0a130f3ef00c92427c149309a56a7ba4ef24ce646f35cd33ee3`.
 It indexes 145 existing critical-pawn probes by position, Black policy and
 first deviation, and stores a digest of the physical moves for each.
 The collector rebuilds it on publication. To rebuild just the index from
-the matching local archive, run `node tools/four-state-live-seeds.js --publish`.
-To verify it from a fresh checkout, run `node tools/four-state-live-seeds.js`.
+the matching local archive, run `node tools/march/fixtures/four-state-live-seeds.js --publish`.
+To verify it from a fresh checkout, run `node tools/march/fixtures/four-state-live-seeds.js`.
 The 65 unclocked and 80 clocked live games exercised 114 original-register
 raids, 23 king waits and eight bishop waits. All reached a Black king in
 17,072 deviation plies altogether. The 144 matching live records and the
@@ -545,7 +557,7 @@ before and after its run.
 | `--shard=2/4` | 36 | `bba5a6626efa482fadbfeec9b1c6190a6a70ce1514c90b86af3f3727252f9f0d` |
 | `--shard=3/4` | 36 | `63c9480e68e9a40c497cbceee1ad5394f4c1faac023b4e839f9f014f2b1bdf17` |
 
-`node tools/scan-march-clock-arrivals.js full-four --check-marked-route --replay-full`
+`node tools/march/evidence/scan-march-clock-arrivals.js full-four --check-marked-route --replay-full`
 replayed all 128,809 physical plies. After the first native activation,
 22,050 White queen moves passed the forbidden-pipe check. The highest quiet
 clock was 81 halfmoves and the largest directly observed upper bound on a
@@ -564,7 +576,7 @@ preserve exact responder fingerprints and any diagnostic. The review GUI and
 the trace checker decode the same inventory. Full continuation moves are in
 `audit-results/march-capture-branches/<node>/<responder-sha256>/`.
 
-The 144,873-byte `dist/data/four-state-capture-tests.json` has SHA-256
+The 144,873-byte `src/data/four-state-capture-tests.json` has SHA-256
 `a8c3cbe7066324d5d1ce7d9a3b999d2468847368820a0ab96dff6e038de241de`.
 The 8,856 published branches all captured a Black king. The report assigns
 each measured outcome to one of five frozen Node 22.14.0 responders. The
@@ -596,7 +608,7 @@ within 18 White turns or their king capture within 12.
 [Four-state capture trials](four-state-march.md#interceptions-during-the-march)
 
 The nine supplementary guarded-entrance triples are published in
-`dist/data/four-state-guarded-capture-tests.json`. Each point records
+`src/data/four-state-guarded-capture-tests.json`. Each point records
 its physical game, move, gate and outcome. The collection names its
 physical source and responder digests. Complete continuations share the
 capture-runner archive under
@@ -609,17 +621,16 @@ The complete nine-branch physical trace check is archived under
 
 ## Enforce size limits
 
-Install the versioned hook once per checkout. Before each commit/push:
+The agent preparing a commit checks the working tree, stages the intended
+files, and checks their staged sizes. Run the staged check again before pushing.
 
 ```powershell
-npm run hooks:install
 npm run check:size:worktree
-git add --all
 npm run check:size
 ```
 
-The pre-commit hook checks the actual staged blobs and staged size policy, so
-a small unstaged file cannot conceal a large staged file. Audit/log files are
+`check:size` reads the actual staged blobs and the size policy from the index.
+A smaller working copy cannot conceal a large staged file. Audit/log files are
 limited to **3 MiB each and 6 MiB combined**, including unchanged tracked
 files. Other new blobs are limited to **5 MiB**. An essential-data exception
 requires an explicit path, size and rationale in

@@ -56,7 +56,7 @@ when Black moves elsewhere. The first occupied square on each of the state
 queen's eight rays covers every bishop she can physically take.
 On a threatened escape White can test the moved actor's square directly.
 The usual original-identity, defended-bishop and blockade checks apply.
-[Four-state entrance replay](http://127.0.0.1:4173/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
+[Four-state entrance replay](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 During the assembled victory march, White also checks every surviving register
 queen before playing a quiet HALT approach or advancing a wall or escort.
@@ -102,7 +102,7 @@ is intact, its bishop remains on an authored phase square, and no earlier
 capture, deployment or displacement invalidates that classification. Its purpose
 is to weaken the bishop's defense for the arriving state queen. The exact
 source/destination pairs are the `guards` records in
-[black-deviation-obligations.js](../dist/black-deviation-obligations.js).
+[black-deviation-obligations.js](../src/analysis/components/black-deviation-obligations.js).
 This does not defer permitted exposed register captures, king captures or authored `(13,24)` / `(35,79)` / `(35,78)` captures. The standard finite
 audit still tries its guardian reply and uses this obligation to classify a
 surviving pawn; a changed gate is not thereby certified safe.
@@ -396,7 +396,7 @@ capture priorities, protection of cleared squares and confinement. An
 interrupted line can finish faster when a wall queen already has a move or a
 guardian can vacate the last blocker. The offline route-generation tool retains
 the bounded search used to derive the compact rule book.
-[Route generation](../tools/compile-white-release-routes.js)
+[Route generation](../tools/catalog/compile-white-release-routes.js)
 
 After the JZ state queen takes the unguarded pawn on `(54,49)`, White uses
 `(55,49) → (58,46) → (55,43) → (56,44)`. On the original board she can take
@@ -472,7 +472,7 @@ the other candidate and actual-position checks still apply.
 
 ## Guardian inspector
 
-Open the [White guardian inspector](../dist/white-guardian-review.html) after
+Open the [White guardian inspector](https://mjtb49.github.io/ChessMinskyWebsite/white-guardian-review.html) after
 `npm run web`. Select a component, arrangement and target to see the ordered
 guardians and their current blockers. Joined arrangements retain each piece's
 component source and translated exception coordinates.
@@ -495,19 +495,19 @@ without removing the original unsafe prohibition.
 
 ## Validation
 
-The executable capture order is in [white-strategy.js](../dist/white-strategy.js);
-the release order is in [white-queen-release.js](../dist/white-queen-release.js)
-and its [shared budget wrapper](../dist/white-queen-release-response.js).
+The executable capture order is in [white-strategy.js](../src/strategy/white/white-strategy.js);
+the release order is in [white-queen-release.js](../src/strategy/release/white-queen-release.js)
+and its [shared budget wrapper](../src/strategy/release/white-queen-release-response.js).
 `npm run web:white-strategy` validates derived roles against current templates.
 
-Focused regressions cover [guardian order and identity](../test/white-strategy.js),
-[exact square exceptions](../test/white-guardian-exceptions.js),
-[release routes and interruptions](../test/white-queen-release.js),
-[short guardian clearance](../test/guardian-clearance-shortcut.js),
-[diagonal clearance sidesteps](../test/diagonal-release-sidestep.js),
-[original invariants](../test/release-invariants.js),
-[live invariants](../test/white-world-invariants.js), and
-[actual blue/edge audit behavior](../test/black-confinement-audits.js).
+Focused regressions cover [guardian order and identity](../test/strategy/white/white-strategy.js),
+[exact square exceptions](../test/strategy/white/white-guardian-exceptions.js),
+[release routes and interruptions](../test/strategy/white/white-queen-release.js),
+[short guardian clearance](../test/strategy/white/guardian-clearance-shortcut.js),
+[diagonal clearance sidesteps](../test/strategy/white/diagonal-release-sidestep.js),
+[original invariants](../test/analysis/release/release-invariants.js),
+[live invariants](../test/strategy/white/white-world-invariants.js), and
+[actual blue/edge audit behavior](../test/analysis/components/black-confinement-audits.js).
 The [assembled march tests](victory-march.md) continue after liberation.
 The implementation tests and bounded audits establish the recorded cases.
 A proof for arbitrary Black play remains open.

@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { copyFile, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const source = path.join(root, "src");
+const output = path.join(root, "build");
+const marker = ".minsky-pages-build";
+
+// Compress only adjacent tuples with the same template, consecutive IDs,
+// and a constant coordinate stride. Singletons and pairs keep their old shape.
+export function packPlacements(placements) {
+  const result = [];
+  let index = 0;
+  while (index < placements.length) {
+    const first = placements[index];
+    const [id, template, x, y] = first;
+    const next = placements[index + 1];
+    let end = index + 1;
+    if (next && next[0] === id + 1 && next[1] === template) {
+      const dx = next[2] - x, dy = next[3] - y;
+      end++;
+      while (end < placements.length) {
+        const candidate = placements[end], offset = end - index;
+        if (candidate[0] !== id + offset || candidate[1] !== template ||
+            candidate[2] !== x + offset * dx || candidate[3] !== y + offset * dy) break;
+        end++;
+      }
+      if (end - index >= 3) {
+        result.push([...first, end - index, dx, dy]);
+        index = end;
+        continue;
+      }
+    }
+    result.push(first);
+    index++;
+  }
+  return result;
+}
+
+async function optimizePositions() {
+  const catalog = JSON.parse(await readFile(path.join(output, "data/positions.json"), "utf8"));
+  let rawWire = 0, fastWire = 0, added = 0, count = 0, tuples = 0;
+  for (const { id } of catalog.positions) {
+    const folder = path.join(output, "data/positions", id);
+    const manifestPath = path.join(folder, "manifest.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    for (const chunk of Object.values(manifest.chunks)) {
+      const raw = await readFile(path.join(folder, chunk.file));
+      const placements = JSON.parse(raw);
+      const packed = JSON.stringify(packPlacements(placements));
+      const ordinaryBytes = gzipSync(raw).length, packedBytes = gzipSync(packed).length;
+      rawWire += ordinaryBytes;
+      tuples += placements.length;
+      // Small chunks keep their single original representation.
+      if (ordinaryBytes - packedBytes < 256) {
+        fastWire += ordinaryBytes;
+        continue;
+      }
+      assert.deepEqual(expandPlacementRuns(JSON.parse(packed), chunk.components), placements, chunk.file);
+      chunk.packedFile = chunk.file.replace(/\.json$/, ".runs.json");
+      await writeFile(path.join(folder, chunk.packedFile), packed);
+      count++;
+      added += Buffer.byteLength(packed);
+      fastWire += packedBytes;
+    }
+    await writeFile(manifestPath, JSON.stringify(manifest));
+  }
+  console.log(`${tuples.toLocaleString("en-US")} placements, ${count} optimized chunks. ` +
+    `All chunk bodies with gzip: ${rawWire} → ${fastWire} bytes. Packed alternatives add ${added} raw bytes.`);
+}
+
+async function build() {
+  // Only replace this command's own generated directory.
+  await lstat(path.join(source, "index.html"));
+  const previous = await lstat(output).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (previous) {
+    if (!previous.isDirectory()) throw new Error("build/ must be a generated output directory");
+    if (!(await readdir(output)).includes(marker)) {
+      const entries = await readdir(output, { recursive: true, withFileTypes: true });
+      if (entries.some(entry => !entry.isDirectory())) {
+        throw new Error("build/ contains files from outside build:pages. Move them aside before building.");
+      }
+    }
+    await rm(output, { recursive: true });
+  }
+  await mkdir(output);
+  await writeFile(path.join(output, marker), "");
+  await cp(source, output, { recursive: true });
+  await copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(output, "THIRD_PARTY_NOTICES.md"));
+  await optimizePositions();
+
+  console.log("GitHub Pages artifact is ready in build/");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await build();

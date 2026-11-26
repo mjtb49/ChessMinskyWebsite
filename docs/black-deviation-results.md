@@ -1,6 +1,6 @@
 # Black deviation review results
 
-Recorded local-piece standard evidence from [black-deviation-audit.json](../dist/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](../dist/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
+Recorded local-piece standard evidence from [black-deviation-audit.json](../src/data/black-deviation-audit.json). Rendering reads saved JSON and runs no probes. Inspect witnesses in the [reviewer](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-review.html); see the separate [queen-release results](white-queen-release-results.md) for liberation endpoints.
 
 Recorded metadata: criteria version 10, White policy 15, interior partition version 3.
 
@@ -138,13 +138,13 @@ These inspect selected placements and supplied neighboring geometry. They are no
 
 | Evidence | Positions | Cases | Recorded results | Current confinement checks declared |
 | --- | ---: | ---: | --- | --- |
-| [Initial pawn moves](../dist/data/assembled-pawn-deviations.json) | 5 | 66 | deferred-gate-guard: 66 | No |
-| [Boundary witness replay](../dist/data/assembled-boundary-verification.json) | 5 | 56 | illegal-in-assembly: 56 | No |
+| [Initial pawn moves](../src/data/assembled-pawn-deviations.json) | 5 | 66 | deferred-gate-guard: 66 | No |
+| [Boundary witness replay](../src/data/assembled-boundary-verification.json) | 5 | 56 | illegal-in-assembly: 56 | No |
 
 The pawn diagnostic checks initial isolated moves; boundary replay follows listed moves or one surviving actor through real neighboring blockers. Other actors may later unlock it. A report without declared current confinement checks does not certify those criteria.
 
 ## Preserved extended pipe archive
 
-The [saved archive](../dist/data/black-deviation-deep-audit.json) records 4 crossings, 6 arrangements, 4,781,636 Black probes and 0 failures under its recorded scope. It retains 794,996 pending and 0 omitted states. These counts remain separate from current standard evidence; its inconclusive frontiers are archive limits, not a backlog.
+The [saved archive](../src/data/black-deviation-deep-audit.json) records 4 crossings, 6 arrangements, 4,781,636 Black probes and 0 failures under its recorded scope. It retains 794,996 pending and 0 omitted states. These counts remain separate from current standard evidence; its inconclusive frontiers are archive limits, not a backlog.
 
 **Do not rerun, resume, deepen or reproduce the extended pipe-crossing search without an explicit user request for extended pipe-crossing testing.** General test or report-refresh requests do not authorize it. This includes saved resume commands, equivalent large-budget filtered runs and automated extended probe paging. Reading, retained-witness replay and rendering remain allowed. Preserve the archive and its bounded labels; see the [archive policy](black-deviations.md#extended-pipe-crossing-runs).

@@ -45,7 +45,7 @@ Both versions of the four-state machine have a review row for each original inte
 
 The first-departure collector plays the actual release prefix, physically activates a native queen and asks the live responder for all subsequent White plies. The 895 retained fixtures include 210 available in the compact release report. Every fixture reached an exit. A separate test forks travelling queens on the board, debits a real Black register and plays a bounded continuation after its simulated capture. The reviewer distinguishes synthetic captures from legal Black interceptions. [First departures](march-component-escapes.md) · [Capture tests](victory-march.md#simulated-register-captures)
 
-The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the main viewer a tester moves a Black register queen up a long open file, restores Follow camera and plays White’s programmed capture. The checks locate the arrival square of the long move and both squares of the capture, including the capture on portrait and landscape phones. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
+The browser checks exercise all six interfaces. They cover manual and automatic moves, undo, input choices, debug playback, camera controls and the victory march collections. In the main viewer a tester moves a Black register queen up a long open file, restores Follow camera and plays White’s programmed capture. The checks locate the arrival square of the long move and both squares of the capture, including the capture on portrait and landscape phones. In the march reviewer the board occupies a dedicated pane beside the scrollable inspector. Portrait screens put selection above the board and move details below it. The board stays anchored under a held pointer during zoom. [GUI checks](../tools/web/check-browser-guis.js) · [Main viewer measurements](lazy-generation.md)
 
 For **Show last move**, the browser checks that the cyan path and destination
 appear alongside the yellow next-move preview, including where part of the
@@ -62,7 +62,7 @@ The layout checks measure the four-row history at startup, after a fifth move
 and after Undo. They also scroll a long coordinate entry and check sidebar
 clearance on desktop, tablet and phone viewports.
 
-An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, and safe king shuttles. White's dummy-move games follow the original state queen from her deviation to a marked square and onward against the actual Black responder. [Waiting-move tests](../test/deviator-wait.js) · [White state-queen tests](../test/white-deviator-route.js)
+An independent comparison with materialized boards checked 8,000 squares, 8,000 sliding rays and 336 rendered regions on four presets. Across those presets and ten synthetic boards, it also checked 4,050 legal-move highlight sets, 1,966 physical moves and 343 Undos, covering all six piece types in both colors. Separate regressions exercise terminal king capture, Undo, deadlines for capturing a bishop-lock pawn, and safe king shuttles. White's dummy-move games follow the original state queen from her deviation to a marked square and onward against the actual Black responder. [Waiting-move tests](../test/playback/deviator-wait.js) · [White state-queen tests](../test/playback/white-deviator-route.js)
 
 The White-deviation survey stopped the queen short of her next mark after
 0, 6, 14, 24 and 34 main-line plies in Small INC, JZDEC, WHITE I/O, BLACK I/O,
@@ -73,22 +73,22 @@ queen to an independently checked safe landing, eight moved a king and two
 moved a pawn. The regression suite also plays complete approaches to closed
 locks, confirmed WHITE repeat and continue branches, and returns after a
 new blocker cuts off the queen's earlier path. Run
-`node --test test/white-deviator-route.js test/deviator-wait.js` for these
+`node --test test/playback/white-deviator-route.js test/playback/deviator-wait.js` for these
 cases. [Black's waiting resources](white-deviations.md#whites-dummy-moves-in-the-machine-viewer)
 
 The live march tests also play the full exchange between two mutually
 defending registers and a guarded White pair. Separate tests put a register
 on a fixed restriction or give White an exposed capture that would leave
 her traveller unguarded. In each case White takes the other available
-register. [March capture tests](../test/victory-march-safety.js)
+register. [March capture tests](../test/march/safety/victory-march-safety.js)
 
-The original exposure calculation records each direction already traversed on a fixed board. An independent comparison across all 56 templates matched every original classification, defender sequence and witness route, including their order. In the same Node 22.14.0 process, classification across the catalogue took 16.7 seconds with this traversal and 80.5 seconds when each reachable square rescanned its complete rays. All 52 exposure, worker and capture-policy regressions passed. A separate comparison matched the march planner’s cached roof geometry against a downward scan at all 137,115 tested coordinates across the logic and register component templates. [Exposure calculation](../dist/exposed-squares.js) · [March roof geometry](../dist/victory-march-interiors.js)
+The original exposure calculation records each direction already traversed on a fixed board. An independent comparison across all 56 templates matched every original classification, defender sequence and witness route, including their order. In the same Node 22.14.0 process, classification across the catalogue took 16.7 seconds with this traversal and 80.5 seconds when each reachable square rescanned its complete rays. All 52 exposure, worker and capture-policy regressions passed. A separate comparison matched the march planner’s cached roof geometry against a downward scan at all 137,115 tested coordinates across the logic and register component templates. [Exposure calculation](../src/strategy/white/exposed-squares.js) · [March roof geometry](../src/march/victory-march-interiors.js)
 
 Four two-HALT branch tests check that the game stays live after a lock pawn
 is captured and ends on the first king capture, with the other king still
 present. Chrome 158 replayed both clocked branches through ply 215 and showed
 the final queen capture on (25,19) and (113,19), respectively.
-[Multiple HALT tests](../test/victory-march-multiple-halts.js)
+[Multiple HALT tests](../test/march/clock/victory-march-multiple-halts.js)
 
 ## Queen-release scope and checks
 
@@ -115,7 +115,7 @@ board check also verifies releases that end on Black's ply. On the full
 archive, the sandbox matched all 5,669 played White moves across the 1,045
 witness groups containing a White move. An independent ownership check
 matched all 3,294 physical Black moves following a critical capture to their
-original actors. [Sandbox replay regression](../test/white-queen-release-evidence.js)
+original actors. [Sandbox replay regression](../test/analysis/release/white-queen-release-evidence.js)
 
 Chrome 157 also played the bishop interruption on `(37,42)` using the main
 viewer's release worker and the full joined entrance board. In both hands,
@@ -147,11 +147,11 @@ capture. [Queen-release inventory](white-queen-release-results.md)
   The prescribed detour goes through `(58,46)`. She then clears the file
   via `(56,44)`. In the original wall the pawn on `(55,42)` advances,
   and the guardian on rank 41 moves to let out a queen. A legal local
-  bishop capture can interrupt this route. [JZ route tests](../test/white-queen-release.js)
+  bishop capture can interrupt this route. [JZ route tests](../test/strategy/white/white-queen-release.js)
 - When a mutually guarded JZ bishop takes the pawn on `(59,48)`, the
   eligible wall guardian on `(60,47)` immediately recaptures. The pawn
   on `(59,49)` remains blockaded and the wall queens have legal moves.
-  [Guardian recapture tests](../test/jz-guardian-endpoint-priority.js)
+  [Guardian recapture tests](../test/strategy/white/jz-guardian-endpoint-priority.js)
 - In both joined WHITE-input entrances, Q×`(38,41)` is followed by
   Q`(36,41)`, Q×`(27,32)`, Q`(36,41)`, P`(27,32)`, R`(27,31)`,
   Q`(27,30)` against passes. The rook move already liberates the queen
@@ -160,7 +160,7 @@ capture. [Queen-release inventory](white-queen-release-results.md)
   and assembled viewer play that capture in each hand. A defended pawn or
   a cross-interior threat sends the queen back through `(36,41)`. Tests
   also cover the bishop's re-entry on the internal square `(39,42)`.
-  [Entrance route tests](../test/manuscript-critical-targets.js)
+  [Entrance route tests](../test/strategy/white/manuscript-critical-targets.js)
 - In the fifty-move gate, the queen can take x27 when the other fork arm
   r23 is guarded. After the right bishop returns from `(30,18)` to `(22,26)`,
   P`(27,27) → (27,28)` immediately liberates the original queen on
@@ -172,8 +172,8 @@ capture. [Queen-release inventory](white-queen-release-results.md)
   liberation endpoints and 869 physical non-state queen moves.
   The ordinary confinement searches closed after 3,749 Black turns in
   the regular component and 2,988 in START.
-  [Clock line regressions](../test/manuscript-critical-targets.js) ·
-  [Boundary and original-owner checks](../test/clock-interior-numbering.js)
+  [Clock line regressions](../test/strategy/white/manuscript-critical-targets.js) ·
+  [Boundary and original-owner checks](../test/analysis/components/clock-interior-numbering.js)
 
 Across both clock components, the release audit exhausted all 20 setups
 after 416,973 Black actions. It recorded 114,586 liberations and 33,804
@@ -184,8 +184,8 @@ an independent run of every clock setup reproduced each count and every
 unsampled replay at its published limits.
 
 ```powershell
-0..10 | ForEach-Object { node tools/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate.txt "release-$_" }
-0..8 | ForEach-Object { node tools/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate_start.txt "release-$_" }
+0..10 | ForEach-Object { node tools/audits/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate.txt "release-$_" }
+0..8 | ForEach-Object { node tools/audits/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate_start.txt "release-$_" }
 ```
 
 In Chrome 157, the Black deviation reviewer and sandbox both displayed
@@ -205,12 +205,23 @@ three register queens, the mobile local king and White waits when the
 capture policy has no reply, the king subsequently leaves its shuttle
 and survives. The local audit excludes register queens, and the separate
 register audit freezes the originally mobile local king.
-[HALT mixed-attack regressions](../test/black-deviation-followup-evidence.js)
+[HALT mixed-attack regressions](../test/analysis/components/black-deviation-followup-evidence.js)
 
 ## Reproduce implementation checks
 
-The implementation runs in this record used Node 22.14.0. The full generator
-verification matched its reference positions and large piece counts.
+With the final machine filenames and preset titles, all 2,274 implementation
+tests passed on Node.js 22.14.0 with zero skips. The public-link check covers
+the source tree and the built artifact under a project URL prefix. Chromium
+exercised all six GUIs, 13 march collections, replay deep links and clipboard
+worker exports. The position picker and active machine title both displayed
+Halting Game Simulator and Universal Minsky Machine.
+
+An independent rebuild matched all 346 browser catalog files in `src/data/`
+byte-for-byte, including ten position manifests and 332 placement chunks.
+The full generator check matched the six frozen positions and both
+billion-piece preset counts. The saved [search evidence](audit-storage.md)
+retains its own runtimes and bounds.
+
 An independent ordinary confinement rerun reproduced every source row.
 Both finite safety collectors reproduced their BLACK Input results after
 its release repair. With the WHITE entrance shortcut in place, independent
@@ -229,7 +240,7 @@ npm run check:size:worktree
 The Node suite discovers tests from the shipped `test/` directory. The optional
 `check:browser` command uses Node 22 or newer and a local Chrome, Chromium or
 Edge executable. Set `CHROME_PATH` if the browser is outside the standard install
-locations. It serves `dist/` locally, opens all six GUIs with a temporary
+locations. It serves `src/` locally, opens all six GUIs with a temporary
 profile, clicks a pair of controls on each, and checks their effects, duplicate
 element IDs, page exceptions and missing HTTP resources. It also checks canvas
 size and horizontal overflow at portrait and landscape phone dimensions.

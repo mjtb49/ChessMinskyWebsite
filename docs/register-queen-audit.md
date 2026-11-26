@@ -241,7 +241,7 @@ to 1,024 nodes, 20,000 Black turns and a 25,000-position frontier. The four
 pipe crossings retain those budgets in the full inventory.
 
 To inspect without running searches, open
-[Register-queen combinations](../dist/black-deviation-review.html?report=register).
+[Register-queen combinations](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-review.html?report=register).
 The GUI shows accepted contact/radius exclusions and horizon-safe outcomes
 separately from unresolved search work and replays their actual checked prefixes. Reserve admissions, abstract
 waits, actual violations and available-but-unplayed diagnostic targets remain
@@ -256,7 +256,7 @@ ordinary limits above. See [audit storage](audit-storage.md) for storage limits.
 For a standard-budget probe of one component, write the result under `.tmp/`.
 
 ```powershell
-node tools/compile-register-queen-audit.js --source state_blocks/jz.txt --workers 1 --output .tmp/register-jz-reproduced.json
+node tools/audits/compile-register-queen-audit.js --source state_blocks/jz.txt --workers 1 --output .tmp/register-jz-reproduced.json
 ```
 
 ## Current results, November 20, 2026
@@ -330,4 +330,4 @@ Each row covers the component's original setup. The final column counts position
 
 The register inventory excludes the WHITE transition entrances. After the entrance shortcut, targeted searches in JZ, BLACK Input and HALT Bottom completed 144 Black turns with imports of the release chooser and route code blocked. The collector still called the ordinary king-capture and guardian rules. Its other runtime modules and all 30 original requests and results matched.
 
-The compact publication is 579,475 bytes. The 30 roots retain their measured results, including all 139 representative replays. Each root records its actual collection runtime, full request hash and result hash. The full archive is `audit-results/register-queen-audit-eca7804ed0efbbb2a2a0069697501382990113b0cc3ee5583e06f927e0caece5.json`. [Compact report](../dist/data/register-queen-audit.json) · [Audit storage](audit-storage.md)
+The compact publication is 579,475 bytes. The 30 roots retain their measured results, including all 139 representative replays. Each root records its actual collection runtime, full request hash and result hash. The full archive is `audit-results/register-queen-audit-eca7804ed0efbbb2a2a0069697501382990113b0cc3ee5583e06f927e0caece5.json`. [Compact report](../src/data/register-queen-audit.json) · [Audit storage](audit-storage.md)

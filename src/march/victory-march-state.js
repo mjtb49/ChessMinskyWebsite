@@ -1,0 +1,65 @@
+// A component belongs to the queen on its original square. An arriving queen
+// cannot activate her destination, even if she later leaves it again.
+const ownerByMove = new WeakMap();
+const progressByGame = new WeakMap();
+
+async function originalOwner(store, move) {
+  const cached = ownerByMove.get(move);
+  if (cached?.store === store) return cached.part;
+  const [x, y] = move.from;
+  const parts = await store.componentsFor({minX:x, maxX:x, minY:y, maxY:y});
+  const part = parts.find(([, template, dx, dy]) =>
+    store.templates[template].pieceMap.get(`${x-dx},${y-dy}`) === "queensW");
+  ownerByMove.set(move, {store, part});
+  return part;
+}
+
+export async function victoryMarchState(game, isCurrent = () => true) {
+  const stateOrigin = game.store.manifest.markers?.whiteQueenStart;
+  if (!stateOrigin) return null;
+  const saved=progressByGame.get(game);
+  const previous=saved?.length && game.history[saved.length-1]===saved.last ? saved : null;
+  const moved=new Set(previous?.moved??[stateOrigin.join()]);
+  const activated=new Set(previous?.activated), activations=[...(previous?.activations??[])];
+  let unowned=previous?.unowned??false;
+  const end=game.history.length, last=game.history[end-1];
+  for (let ply=previous?.length??0; ply<end; ply++) {
+    const move=game.history[ply];
+    if (!move || !isCurrent()) return null;
+    const to = move.to?.join();
+    if (move.captured === "queensW") moved.delete(to);
+    if (move.piece !== "queensW" || !move.from) continue;
+    if (!moved.delete(move.from.join())) {
+      const part = await originalOwner(game.store, move);
+      if (!isCurrent()) return null;
+      if (!part) unowned = true;
+      else {
+        const {marchWallSector,marchReentryTarget,returnedClockGate}=await import("./routes/victory-march-route.js");
+        const template=game.store.templates[part[1]], placement=part.slice(1,4).join();
+        const sector=marchWallSector(template,[move.from[0]-part[2],move.from[1]-part[3]]);
+        const id=`${placement}/${sector}`, latest=activations.at(-1);
+        let reentry=false;
+        if(activated.has(id)){
+          if(latest?.part.slice(1,4).join()===placement)reentry=marchReentryTarget(template,part,move,game.history,latest.ply+1,ply);
+          else if(template.source.startsWith("transitions/fifty_move_rule_gate") && !move.captured &&
+              marchWallSector(template,[move.to[0]-part[2],move.to[1]-part[3]])===sector){
+            const earlier=activations.findLast(a=>a.sector===sector&&a.part.slice(1,4).join()===placement);
+            reentry=returnedClockGate(game.store,latest,earlier,game.history,ply)!==null;
+          }
+        }
+        if (!activated.has(id) || reentry) {
+          activated.add(id);
+          activations.push({part, ply, origin:move.from, sector});
+        }
+      }
+    }
+    moved.add(to);
+  }
+  if (!isCurrent() || game.history.length!==end || game.history[end-1]!==last) return null;
+  progressByGame.set(game,{length:end,last,moved,activated,activations,unowned});
+  const latest = activations.at(-1);
+  if (latest) return {...latest, activations};
+  // Edited positions can contain queens with no original component. They
+  // cannot acquire ownership by entering a construction wall.
+  return unowned ? {part:null, activations} : null;
+}

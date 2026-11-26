@@ -1,5 +1,5 @@
-import {ReviewSession} from "../../dist/component-review.js";
-import {SparseGame} from "../../dist/game.js";
+import {ReviewSession} from "../../src/review/components/component-review.js";
+import {SparseGame} from "../../src/chess/game.js";
 
 const move = (from, to, piece, phase, text, captured = null) => ({ from, to, piece, phase, text, captured });
 const q = (from, to, phase, text) => move(from, to, "queensW", phase, text);

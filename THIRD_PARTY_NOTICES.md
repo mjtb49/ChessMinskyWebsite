@@ -2,7 +2,7 @@
 
 ## Cburnett chess pieces
 
-The browser viewer and the BLACK input escort illustration use the
+The browser chessboards use the
 Cburnett chess-piece artwork distributed with
 [Chessground](https://github.com/lichess-org/chessground). The artwork is licensed under
 the GNU General Public License, version 2 or (at your option) any later version.

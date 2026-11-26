@@ -115,10 +115,10 @@ Run `npm run web`, then open:
 
 | Tool | Use |
 | --- | --- |
-| [Black deviation review](../dist/black-deviation-review.html) | Select the standard, queen-release or register-queen inventory; inspect coverage, region overlays and retained alternating witnesses. |
-| [Black deviation sandbox](../dist/black-deviation-sandbox.html) | Play legal Black moves or pass against automatic White responses, or test explicit conditional setups. |
-| [White guardian inspector](../dist/white-guardian-review.html) | Inspect direct and reserve guardians, exclusions, blockers and capture priorities. |
-| [Victory march replays](../dist/victory-march-review.html) | Follow the assembled machine from a Black deviation through wall activation to the recorded outcome. |
+| [Black deviation review](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-review.html) | Select the standard, queen-release or register-queen inventory; inspect coverage, region overlays and retained alternating witnesses. |
+| [Black deviation sandbox](https://mjtb49.github.io/ChessMinskyWebsite/black-deviation-sandbox.html) | Play legal Black moves or pass against automatic White responses, or test explicit conditional setups. |
+| [White guardian inspector](https://mjtb49.github.io/ChessMinskyWebsite/white-guardian-review.html) | Inspect direct and reserve guardians, exclusions, blockers and capture priorities. |
+| [Victory march replays](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html) | Follow the assembled machine from a Black deviation through wall activation to the recorded outcome. |
 
 Dropdowns show the scenario title first and its counts afterward. Counts
 describe all recorded tests of that type; retained example
@@ -801,8 +801,8 @@ Run from the repository root:
 
 ```powershell
 npm test
-node tools/compile-black-deviation-audit.js --workers 3
-node tools/compile-white-queen-release-audit.js --workers 3 --phase-checkpoints .tmp/release-phases
+node tools/audits/compile-black-deviation-audit.js --workers 3
+node tools/audits/compile-white-queen-release-audit.js --workers 3 --phase-checkpoints .tmp/release-phases
 npm run audit:black:check
 npm run audit:release:check
 npm run audit:black:report
@@ -818,7 +818,7 @@ archive is present, this also verifies its SHA-256 and compares every retained
 line for that start, including the examples omitted from the website.
 
 ```powershell
-node tools/compile-white-queen-release-audit.js --check-start transitions/transition_entrance_r_with_white_input.txt release-8
+node tools/audits/compile-white-queen-release-audit.js --check-start transitions/transition_entrance_r_with_white_input.txt release-8
 ```
 
 The independent outside-queen inventory uses `npm run audit:register`; its
@@ -844,14 +844,14 @@ not refresh its coverage or settle its pending branches.
 `audit:black:report` renders saved JSON without running probes. Consult the
 [overview](overview.md) for build/data refresh and platform test commands.
 
-The main implementations are `dist/white-strategy.js` (captures),
-`dist/white-queen-release.js` (candidate planning),
-`dist/white-continuation.js` (response integration),
-`dist/black-deviation-regions.js` (regions),
-`dist/black-interior-partition.js` (fixed area owners and cross-area checks),
-`dist/interior-analysis.js` (separate reply inventories and abstract Black passes),
-`dist/release-invariants.js` (original identity/immobility and gate captures),
-`dist/black-component-confinement.js` (blue, original-edge and interior checks), and
+The main implementations are `src/strategy/white/white-strategy.js` (captures),
+`src/strategy/release/white-queen-release.js` (candidate planning),
+`src/strategy/white/white-continuation.js` (response integration),
+`src/analysis/components/black-deviation-regions.js` (regions),
+`src/analysis/components/black-interior-partition.js` (fixed area owners and cross-area checks),
+`src/analysis/components/interior-analysis.js` (separate reply inventories and abstract Black passes),
+`src/analysis/components/release-invariants.js` (original identity/immobility and gate captures),
+`src/analysis/components/black-component-confinement.js` (blue, original-edge and interior checks), and
 the standard/release audit modules. Current counts belong in the linked results
 documents rather than this rule guide.
 
@@ -866,7 +866,7 @@ documents rather than this rule guide.
 > automated extended-report probe paging. General testing, bug-fix or evidence-
 > refresh requests do not authorize it.
 
-Preserve `dist/data/black-deviation-deep-audit.json`, its bounded-search labels
+Preserve `src/data/black-deviation-deep-audit.json`, its bounded-search labels
 and any local checkpoints. Its pending/inconclusive frontiers are archive
 limitations, not a backlog. The archive is retained evidence under its recorded
 rules, not a current-rule certification. If code changes affect it, state the
