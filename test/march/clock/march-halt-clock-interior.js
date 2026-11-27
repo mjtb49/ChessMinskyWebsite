@@ -159,6 +159,41 @@ for(const styles of [["hold","hold"],["take","take"],["yield","yield"],["delay",
   });
 }
 
+for(const gate of gates){
+  test("the lead queen rejoins the marked clock passage after following the guard pawn at "+gate.guard,async()=>{
+    const game=new SparseGame(store),policy=new WhiteStrategy(store);
+    game.restore(seed.snapshot());game.history=[...seed.history];
+    const [x,y]=gate.guard;
+    const path=[gate.guard,[x,y-1],[x,y-2]];
+    let pushes=0,recaptured=false;
+    try{
+      while(!game.outcome&&game.history.length<seed.history.length+200){
+        if(game.turn==="B"){
+          const last=game.history.at(-1);
+          const advance=pushes===0&&square(last.to,gate.mark)||
+            pushes===1&&last.captured==="bishopsB"&&square(last.to,gate.closed);
+          const move=advance?{from:path[pushes],to:path[++pushes]}:await clockKingWait({store},game);
+          const played=await game.move(move.from,move.to);
+          assert.ok(played.ok,played.message);
+        }else{
+          const reply=await policy.propose(game);
+          assert.ok(reply.ok,reply.reason);
+          assert.ok(!reply.priorInvariantFailure);
+          if(pushes===2&&reply.captured==="pawnsB"&&square(reply.to,path[2]))recaptured=true;
+          assert.ok((await policy.play(game,reply)).ok);
+        }
+        assert.ok(game.halfmoves<100);
+      }
+      assert.equal(pushes,2);
+      assert.ok(recaptured);
+      assert.equal(game.outcome?.winner,"W");
+      assert.equal(game.history.at(-1).captured,"kingsB");
+      const marks=checkClockMarks(store,game.history,record.activationPly);
+      assert.ok(marks.ok&&marks.visited.length===5&&marks.exit);
+    }finally{policy.dispose();}
+  });
+}
+
 test("a protected original bishop in a different clock keeps its capture restriction",async()=>{
   const game=new SparseGame(store),policy=new WhiteStrategy(store);
   game.restore(seed.snapshot());game.history=[...seed.history];

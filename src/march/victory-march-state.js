@@ -34,7 +34,7 @@ export async function victoryMarchState(game, isCurrent = () => true) {
   const saved=progressByGame.get(game);
   const previous=saved?.length && game.history[saved.length-1]===saved.last ? saved : null;
   const moved=new Set(previous?.moved??[stateOrigin.join()]);
-  const activated=new Set(previous?.activated), activations=[...(previous?.activations??[])];
+  const activated=new Map(previous?.activated), activations=[...(previous?.activations??[])];
   let unowned=previous?.unowned??false;
   const end=game.history.length, last=game.history[end-1];
   for (let ply=previous?.length??0; ply<end; ply++) {
@@ -51,19 +51,22 @@ export async function victoryMarchState(game, isCurrent = () => true) {
         const {marchWallSector,marchReentryTarget,returnedClockGate}=await import("./routes/victory-march-route.js");
         const template=game.store.templates[part[1]], placement=part.slice(1,4).join();
         const sector=marchWallSector(template,[move.from[0]-part[2],move.from[1]-part[3]]);
-        const id=`${placement}/${sector}`, latest=activations.at(-1);
+        const id=`${placement}/${sector}`, latest=activations.at(-1), earlier=activated.get(id);
         let reentry=false;
-        if(activated.has(id)){
-          if(latest?.part.slice(1,4).join()===placement)reentry=marchReentryTarget(template,part,move,game.history,latest.ply+1,ply);
-          else if(template.source.startsWith("transitions/fifty_move_rule_gate") && !move.captured &&
+        if(earlier){
+          // A compulsory capture in another wall can interrupt a handoff.
+          // Read the physical clearance since this band last activated,
+          // including a pawn or rook that moved before the interruption.
+          reentry=marchReentryTarget(template,part,move,game.history,earlier.ply+1,ply);
+          if(!reentry && latest.part.slice(1,4).join()!==placement && template.source.startsWith("transitions/fifty_move_rule_gate") && !move.captured &&
               marchWallSector(template,[move.to[0]-part[2],move.to[1]-part[3]])===sector){
-            const earlier=activations.findLast(a=>a.sector===sector&&a.part.slice(1,4).join()===placement);
             reentry=returnedClockGate(game.store,latest,earlier,game.history,ply)!==null;
           }
         }
-        if (!activated.has(id) || reentry) {
-          activated.add(id);
-          activations.push({part, ply, origin:move.from, sector});
+        if (!earlier || reentry) {
+          const activation={part, ply, origin:move.from, sector};
+          activated.set(id,activation);
+          activations.push(activation);
         }
       }
     }

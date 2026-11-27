@@ -111,7 +111,7 @@ export async function clearMarchCaptureObstruction(game,march,{acceptOn,nextOn,i
 // Only consider visitors left over from an earlier handoff or lost pair.
 // A wall queen which is still holding a local vacancy is not a spare escort.
 // Derive the cutoff and the physical identities from the actual board history.
-export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,isCurrent,checkpoint,repeating=false}) {
+export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,isCurrent,checkpoint,repeating=false,blockedFileSquare=null}) {
   const cutoff=Math.max(march.ply,...exchange.lost);
   if(!cutoff)return null;
   const travellers=marchTravellingSquares(game,march);
@@ -141,9 +141,11 @@ export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,i
   let temporary=null;
   for(const key of old) {
     const from=key.split(",").map(Number);
+    if(blockedFileSquare&&!same(from,blockedFileSquare))continue;
     if(from[1]>highestDeparture && t.pieceMap.get([from[0]-x,from[1]-y].join())!=="queensW")continue;
     if(await game.pieceAt(...from)!=="queensW")continue;
     for(const n of [1,2,3])for(const [dx,dy] of directions) {
+      if(blockedFileSquare&&dx===0)continue;
       if(checkpoint)await checkpoint();
       if(!isCurrent())return null;
       const to=[from[0]+n*dx,from[1]+n*dy];

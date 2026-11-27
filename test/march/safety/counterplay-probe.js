@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {choicesAfterWhite,interpositionDistances,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
+import {checkRoot} from "../../../tools/march/probes/probe-march-counterplay.js";
+import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
+import {victoryMarchState} from "../../../src/march/victory-march-state.js";
+import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
 
 test("register interpositions use integral interior squares and stop at the first blocker",()=>{
@@ -52,4 +56,37 @@ test("the probe finds a distant register offer outside both the contact window a
   assert.deepEqual(offer.offeredTo,[[864,-2287]]);
   assert.equal(offer.captured,null);
   assert.ok(!offer.interposition);
+});
+
+test("a legal wall-pawn capture cannot mask a missed traveller register offer",async()=>{
+  const game=await replayFourStateRegisterMarch(227), policy=new WhiteStrategy(game.store);
+  try {
+    const settings={radius:2,width:1,scope:"contact",offers:"travellers",depth:1,tail:0};
+    const {eligible}=await choicesAfterWhite(game,null,settings);
+    const offer=eligible.find(m=>m.from.join()==="-27,-2286" && m.to.join()==="-27,-2287");
+    assert.deepEqual(offer.offeredTo,[[864,-2287]]);
+    const choose=()=>({eligible:[offer],selected:[offer]});
+    const run=strategy=>checkRoot(game,game.history,227,settings,strategy,choose);
+    const live=await run(policy);
+    assert.equal(live.leaves[0].outcome,"Continuation bound");
+    assert.deepEqual(live.leaves[0].moves.at(-1).to,offer.to);
+    assert.equal(live.leaves[0].moves.at(-1).captured,"queensB");
+
+    const pawn={piece:"queensW",from:[440,-2265],to:[445,-2270],captured:"pawnsB"};
+    const invariants=await policy.worldInvariants();
+    const faulty=await run({
+      worldInvariants:()=>invariants,
+      async propose(board) {
+        if(board.history.at(-1).to.join()!==offer.to.join())return policy.propose(board);
+        assert.equal(await invariants.captureException(pawn),null);
+        assert.ok(await marchMoveAllowed(board,pawn,await victoryMarchState(board),{invariants,prescribedCapture:true}));
+        return {ok:true,...pawn};
+      },
+      play(){assert.fail("The checker should reject the lower-priority capture before playing it.");}
+    });
+    assert.equal(faulty.leaves[0].outcome,"Missed register capture");
+    assert.deepEqual(faulty.leaves[0].detail.proposed,pawn);
+    assert.deepEqual(faulty.leaves[0].detail.capture.from,offer.offeredTo[0]);
+    assert.equal(faulty.actualWhitePlies,0);
+  } finally {policy.dispose();}
 });

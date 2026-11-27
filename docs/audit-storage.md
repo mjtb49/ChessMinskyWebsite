@@ -5,6 +5,11 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+The sustained-counterplay probes store each local release or remote-pressure
+trace in ignored storage. The compact report lists the per-template and
+per-pocket counts, trace inventory hashes, runtime fingerprints, limits and
+the locations of supplemental campaigns. [Sustained counterplay results](march-pressure-results.md)
+
 The [victory march replay collection](victory-march.md) contains 30 physical games on 11 machine definitions, up to 20 states. White captured a Black king in 28 games and the first transition bishop-lock pawn in both kingless games. The bound is 500 plies after the chosen Black deviation. Seven games include a local gate defender capturing an arriving queen. The larger-machine register challenges retain the waiting move used to identify White's intended ray, Black's actual interference, and White's reply.
 
 Rebuild the standard games with `npm run probe:march -- --workers=6 --resume --publish`. The collector writes complete moves under `audit-results/victory-march/`. The compact publication is the source for both the physical replay and its eligible capture points. Use `--only=<case-id>` to run a single case. [Standard games](../src/data/victory-march-games.json)

@@ -215,7 +215,7 @@ export function horizontalWallDescent(game,march,travellers=[]) {
     }
     cache.set(key,false);return false;
   }
-  async function* approaches(hole,extra=false,isCurrent=()=>true,gateTier=false){
+  async function* approaches(hole,extra=false,isCurrent=()=>true,gateTier=false,file=null){
     if(!divider.length)return;
     const starts=await departures(hole,extra);
     const horizontal=await raysFrom(starts,false),diagonals=await raysFrom(starts,true);
@@ -224,6 +224,7 @@ export function horizontalWallDescent(game,march,travellers=[]) {
       const tile=store.templates[id];
       if(!ranges.some(r=>r.lo<x+tile.width && r.hi>=x))continue;
       for(const [u,v,direct,throughGate] of dividerOpenings(tile)){
+        if(file!==null&&x+u!==file)continue;
         if(Boolean(throughGate)!==gateTier)continue;
         const part=[null,id,x,y],localGate=throughGate?marchGateBelow(tile,part,u,v):null;
         if(throughGate&&!localGate)continue;

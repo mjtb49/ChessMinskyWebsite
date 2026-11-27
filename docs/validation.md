@@ -13,6 +13,9 @@ different questions and publish their own bounds and unresolved cases.
 The [assembled victory march probes](victory-march.md) play to physical king
 capture on a HALT machine or the first original lock-pawn capture on a kingless
 machine. The reviewer checks each played move, its clock and the reported endpoint.
+The [sustained counterplay tests](march-counterplay.md#sustained-counterplay)
+also exercise repeated register sacrifices, attacks in distant pockets and
+compulsory captures that interrupt an open wall or a marked clock passage.
 The critical-crossing and state-top games go directly to a horizontal wall.
 The JZDEC and BLACK input replays record which cap, divider and bottom bands
 released their own queens. Tests starting at the critical threats inside JZ

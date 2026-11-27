@@ -615,11 +615,6 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
   const ongoing=await assault(true);
   const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply);
   if(endgame?.clockExitBlocked||endgame?.haltClockBlocked)return endgame;
-  if(!endgame && game.store.templates[march.part[1]].source==="state_caps/halt_state_top.txt" &&
-      destination.halts.some(at=>same(at,march.part.slice(2,4)))){
-    return isCurrent()?stop("The HALT chamber is active, but its Black king has no checked approach from this position.")
-      :{ok:false,cancelled:true,reason:"Position changed."};
-  }
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
     accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,exchange:await marchExchangeState(board,march)
   });
@@ -634,11 +629,19 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     result=await rejoinMarchEscort(game,exchange.separatedPairs,recovery);
   }
   result??=isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint}):null;
+  const blockedOpening=result?.noLockApproach;
   if(!result?.ok && isCurrent() && active.actors.length && game.store.templates[march.part[1]].source.startsWith("transitions/")){
     const {leaveTransitionGate}=await import("./routes/victory-march-gate-exit.js");
     result=await leaveTransitionGate(game,march,active,{accept,isCurrent})??result;
   }
   if(!result?.ok && isCurrent())result=await assault(false)??result;
+  // A queen may have crossed a wall opening during a mandatory capture.
+  // First use any formation ready to challenge the lock. Only a queen
+  // still stranded in a pocket calls for more work on the wall vacancy.
+  if(!result?.ok && blockedOpening && isCurrent()){
+    const onward=await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,resumeOpening:true});
+    if(onward?.ok)result=onward;
+  }
   if(!result?.ok && isCurrent() && active.actors.length && march.activations?.length>1){
     // The visiting queen has physically returned to a gate whose original
     // receiving pawn was already removed before a register interrupted play.

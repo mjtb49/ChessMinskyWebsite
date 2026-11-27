@@ -24,7 +24,7 @@ function interiorActors(template) {
   return templates.get(template);
 }
 
-async function localCandidates(game,parts) {
+export async function localCandidates(game,parts) {
   const candidates = [];
   for (const [,id,ox,oy] of parts) {
     const template = game.store.templates[id], locals = interiorActors(template);
@@ -82,7 +82,7 @@ export function interpositionDistances(from,ray,leg) {
   return Array.from({length:Math.max(0,hi-lo+1)},(_,i)=>lo+i);
 }
 
-async function registerCandidates(game,targets,radius,leg,travellers) {
+export async function registerCandidates(game,targets,radius,leg,travellers) {
   const registers = machineSnapshot(game.store.manifest,game.history).positions.slice(1);
   const moves = new Map();
   for (const [register,from] of registers.entries()) {
@@ -164,7 +164,7 @@ export function selectCandidates(candidates,width,last) {
   return {eligible,selected:eligible.filter(m=>selected.has(moveKey(m)))};
 }
 
-export async function choicesAfterWhite(game,reference,{radius,width,scope,offers},leg,wait) {
+export async function choicesAfterWhite(game,reference,{radius,width,scope,offers,localOnly},leg,wait) {
   const last = game.history.at(-1), march = await victoryMarchState(game);
   const parts = new Map();
   const add = p => { if (p) parts.set(p.slice(1,4).join(),p); };
@@ -180,8 +180,10 @@ export async function choicesAfterWhite(game,reference,{radius,width,scope,offer
     }
   }
   const candidates = await localCandidates(game,parts.values());
-  const travellers=offers==="travellers"?marchTravellingSquares(game,march):[];
-  candidates.push(...await registerCandidates(game,[last.from,last.to],radius,leg,travellers));
+  if(!localOnly){
+    const travellers=offers==="travellers"?marchTravellingSquares(game,march):[];
+    candidates.push(...await registerCandidates(game,[last.from,last.to],radius,leg,travellers));
+  }
   if (reference) candidates.push({...reference,family:"reference"});
   if (wait?.from) candidates.push({...wait,piece:await game.pieceAt(...wait.from),family:"wait"});
   return selectCandidates(candidates,width,last);

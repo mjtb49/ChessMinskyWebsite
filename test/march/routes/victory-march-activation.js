@@ -38,6 +38,48 @@ test("moving into, leaving and being captured in another wall preserve original 
   assert.equal((await victoryMarchState(game)).part[0],0);
 });
 
+for (const side of [false, true]) {
+  test(`a remote activation can interrupt a ${side ? "side pawn column" : "roof and rook"} handoff`, async () => {
+    const pieces = [[1,9,"queensW"], [3,6,"pawnsB"], [3,5,"pawnsW"], [4,3,"queensW"], [8,0,"rooksB"],
+      side ? [5,2,"queensW"] : [2,3,"queensW"],
+      [3,4,side ? "pawnsW" : "rooksW"], side ? [4,4,"queensW"] : [3,3,"queensW"]];
+    const template = {source:"state_caps/test_state_bottom.txt",width:10,height:10,pieces};
+    const manifest = {bounds:{minX:0,maxX:21,minY:0,maxY:9},chunkSize:64,maxComponentWidth:10,maxComponentHeight:10,
+      chunks:{"0,0":{}},lines:[],registerRays:{},markers:{whiteQueenStart:[1,9]}};
+    const game = new SparseGame(new PositionStore(manifest, [template], "", {"0,0":[[0,0,0,0],[1,0,12,0]]}));
+    async function white(from,to) {
+      if(game.turn === "B") {
+        const y = await game.pieceAt(8,0) ? 0 : 1;
+        assert.ok((await game.move([8,y],[8,1-y])).ok);
+      }
+      const moved = await game.move(from,to);
+      assert.ok(moved.ok,moved.message);
+      return victoryMarchState(game);
+    }
+    await white([4,3],[5,4]); // first activation of this band
+    await white([5,4],[3,6]); // take its roof pawn
+    await white([3,6],[3,7]);
+    const remote = await white([16,3],[17,4]);
+    assert.equal(remote.part[0],1);
+    await white([3,5],[3,6]);
+    const ready = await white([3,4],[3,5]);
+    assert.equal(ready.ply, remote.ply);
+    const from = side ? [4,4] : [3,3], to = side ? [2,4] : [3,4];
+    const returned = await white(from,to);
+    assert.equal(returned.part[0],0);
+    assert.equal(returned.activations.length,3);
+    assert.deepEqual(returned.origin,from);
+    game.undo();
+    assert.equal((await victoryMarchState(game)).ply,remote.ply);
+    assert.equal((await white(from,to)).ply,returned.ply);
+    // A second native queen through the same opening is an escort.
+    // The first passage has already consumed this handoff.
+    await white(to,side ? [1,4] : [4,5]);
+    const escort = await white(side ? [5,2] : [2,3], side ? [2,5] : [3,4]);
+    assert.equal(escort.ply,returned.ply);
+  });
+}
+
 test("outside the initial drawing, ray limits see both the escort and an intervening piece",async()=>{
   const game=fixture();
   game.dynamic.set("50,50","queensW");game.dynamic.set("80,50","queensW");game.dynamic.set("50,65","queensB");

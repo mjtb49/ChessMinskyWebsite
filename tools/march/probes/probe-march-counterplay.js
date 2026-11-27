@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 import {PositionStore} from "../../../src/chess/position-store.js";
-import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-march-history.js";
+import {forkMarchGame,marchHistoryFailure,pendingMarchDefense} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
@@ -26,7 +26,7 @@ const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const examples = {"reported-jzdec":165,"reported-four-state-clock":227,"jzdec-bottom":57,"critical-crossing":51,"transition":99,"clock-gate":115,
   "jz-bypass":31,"black-input-bypass":31,"unclocked-exit":79,"number-9-register":213,"kingless-entrance":99};
 
-async function loadGames(){
+export async function loadGames(){
   const name="victory-march-games.json", raw=await readFile(new URL(name,data));
   return {library:expandMarchGames(JSON.parse(raw)),inputs:{[name]:hash(raw)}};
 }
@@ -41,7 +41,7 @@ async function reportedGame(source) {
   return {game,moves:game.history,activationPly:march.activations[0].ply+1,seedSha256:hash(JSON.stringify(inputs))};
 }
 
-async function replayGame(id,library) {
+export async function replayGame(id,library) {
   if (Object.hasOwn(reportedMarchFixtures,id)) return reportedGame(reportedMarchFixtures[id]);
   const record = library.games.find(g=>g.id===id);
   if (!record?.activationPly) throw Error("No recorded march for "+id);
@@ -67,7 +67,26 @@ function familyCounts(table,move) {
   }
 }
 
-export async function checkRoot(base,moves,start,settings,strategy) {
+async function missedOfferedRegister(board,black,reply,invariants) {
+  if (!black.offeredTo?.length || reply.captured==="kingsB") return null;
+  if (reply.captured==="queensB" && (same(reply.to,black.to) ||
+      machineSnapshot(board.store.manifest,board.history).positions.slice(1).some(at=>same(at,reply.to)))) return null;
+  const required = pendingMarchDefense(board);
+  if (required && reply.captured===required.piece && same(reply.to,required.target)) return null;
+  const exposure = await invariants.queenTargetDefenses(board,black.to,{includeDefenderChain:false});
+  if (exposure.some(row=>row.incomplete || row.defense?.unsafeInOriginalPosition)) return null;
+  // An exposed register precedes an authored capture. Elsewhere a mandatory
+  // local target can interrupt the march, even when a traveller sees the offer.
+  if (!exposure.some(row=>row.originallyExposed) && await invariants.captureException(reply)) return null;
+  const march = await victoryMarchState(board);
+  for (const from of black.offeredTo) {
+    const capture={from,to:black.to,piece:"queensW",captured:"queensB"};
+    if (await marchMoveAllowed(board,capture,march,{invariants,prescribedCapture:true})) return capture;
+  }
+  return null;
+}
+
+export async function checkRoot(base,moves,start,settings,strategy,choose=choicesAfterWhite) {
   const game = captureBranchBoard(base,start), invariants = await strategy.worldInvariants();
   const report = {start,nodes:[],leaves:[],eligible:{},played:{},outcomes:{},actualBlackPlies:0,actualWhitePlies:0};
   if (game.turn!=="B" || game.outcome || !(await victoryMarchState(game))?.part) throw Error("Expected an active Black turn after ply "+start);
@@ -100,15 +119,10 @@ export async function checkRoot(base,moves,start,settings,strategy) {
       finish(outcome,trace,reply.priorInvariantFailure??reply);
       return false;
     }
-    if (!reply.captured && black.offeredTo?.length) {
-      const march=await victoryMarchState(board);
-      for (const from of black.offeredTo) {
-        const capture={from,to:black.to,piece:"queensW",captured:"queensB"};
-        if (await marchMoveAllowed(board,capture,march,{invariants,prescribedCapture:true})) {
-          finish("Missed register capture",trace,{capture,proposed:describe(reply)});
-          return false;
-        }
-      }
+    const capture=await missedOfferedRegister(board,black,reply,invariants);
+    if (capture) {
+      finish("Missed register capture",trace,{capture,proposed:describe(reply)});
+      return false;
     }
     const state = machineSnapshot(board.store.manifest,board.history).positions[0];
     if (reply.piece==="queensW" && reply.captured!=="kingsB" && !same(state,reply.from) &&
@@ -147,7 +161,9 @@ export async function checkRoot(base,moves,start,settings,strategy) {
     const reference = followsReference(board,moves,start)?moves[board.history.length]:null;
     const wait = await proposeDeviatorWait(board);
     let leg;
-    if (wait?.from) {
+    // Local actors are selected from the physical board. Only register
+    // interpositions need White's hypothetical queen leg after a wait.
+    if (wait?.from && !settings.localOnly) {
       const control = forkMarchGame(board);
       invariants.inheritCheckedHistory(board,control);
       const r = await control.move(wait.from,wait.to);
@@ -155,7 +171,7 @@ export async function checkRoot(base,moves,start,settings,strategy) {
       const proposal = control.outcome?null:await strategy.propose(control);
       if (proposal?.ok && proposal.piece==="queensW") leg={from:proposal.from,to:proposal.to};
     }
-    const choices = await choicesAfterWhite(board,reference,settings,leg,wait);
+    const choices = await choose(board,reference,settings,leg,wait,trace,remaining);
     const {eligible} = choices;
     const pageRoot = remaining===settings.depth && settings.firstCount!==undefined;
     const selected = pageRoot ? choices.selected.slice(settings.firstOffset,settings.firstOffset+settings.firstCount) : choices.selected;

@@ -10,13 +10,19 @@ const blocked=reason=>({ok:false,reason});
 // queen through that same opening, keeping their identities across replies.
 export async function marchFromSideWall(game,march,options) {
   const {part,ply,origin}=march, {store}=game;
-  const tpl=store.templates[part[1]], activation=game.history[ply], hole=activation.to;
-  const file=hole[0]-part[2];
-  const faces=tpl.pieces.filter(([,y,piece])=>y===0 && piece==="pawnsW").map(([x])=>x);
-  if (!faces.includes(file) || activation.captured!=="queensB") return blocked("This side-wall vacancy has no recorded register breach on a pawn face.");
-  const step=file===Math.min(...faces)?-1:1;
-  const originalRank=origin[1], inner=[hole[0]-step,originalRank];
-  const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[hole],marchTravelState(game,march).guardians);
+  const tpl=store.templates[part[1]], activation=game.history[ply], landing=activation.to;
+  const step=Math.sign(landing[0]-origin[0]);
+  const faces=tpl.pieces.filter(([,y,piece])=>y===0 && piece==="pawnsW").map(([x])=>part[2]+x);
+  const face=step<0?Math.min(...faces):Math.max(...faces);
+  if (!step || activation.captured!=="queensB" || (landing[0]-face)*step<0)
+    return blocked("The activating queen did not cross a pawn face of the side wall.");
+  // A register can intercept a visitor beyond the perimeter strip. The new
+  // queen passes through the face on her way to the recapture. Use the
+  // crossed square for replacements and the actual landing for the survivor.
+  const dy=Math.sign(landing[1]-origin[1]);
+  const hole=[face,origin[1]+dy*Math.abs(face-origin[0])];
+  const inner=[face-step,hole[1]-dy];
+  const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[landing],marchTravelState(game,march).guardians);
   async function tryMove(from,to,travel,reason) {
     const move={from,to,piece:"queensW",captured:null};
     if (await options.accept(move,{travelling:travel})) return {ok:true,move,stage:"side-wall",travelling:travel,reason};

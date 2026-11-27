@@ -11,6 +11,41 @@ import { replayJzdecMarch } from "../../helpers/march-replay.js";
 const breach = [185, -1308];
 const waitingSquares = [[1182, -1367], [1185, -1370]];
 
+test("a side-wall queen recapturing beyond the pawn face continues to the lock", async t => {
+  const highOffer = [[-323, -1369], [371, -675]];
+  const lowOffer = [[-242, -1368], [371, -755]];
+  for (const [offers, stage, rank, remaining] of [
+    [[lowOffer, highOffer], [-321, -1367], -677, 0],
+    [[lowOffer], [-241, -1367], -757, 1],
+  ]) {
+    const game = await replayJzdecMarch(37);
+    const white = new WhiteStrategy(game.store);
+    t.after(() => white.dispose());
+    const attacks = [...offers, [[1182, -1367], stage], [stage, [369, rank]], [[190, 40], [194, 36]]];
+    let recaptured = false;
+    let leftWall = false;
+    let milestone;
+    for (let turn = 0; turn < 65 && !milestone; turn++) {
+      const black = attacks[turn] ?? await proposeDeviatorWait(game).then(m => [m.from, m.to]);
+      assert.ok((await game.move(...black)).ok);
+      const move = await white.propose(game);
+      assert.ok(move.ok, move.reason);
+      assert.ok(!move.priorInvariantFailure);
+      const played = await white.play(game, move);
+      assert.ok(played.ok, played.message);
+      if (move.captured === "queensB" && move.to.join() === [369, rank].join()) {
+        assert.deepEqual(move.from, [372, rank + 3]);
+        assert.equal(liveMarchRegisters(game).size, remaining);
+        recaptured = true;
+      }
+      if (recaptured && move.from.join() === [369, rank].join() && move.to[1] < rank) leftWall = true;
+      milestone = played.marchMilestone;
+    }
+    assert.ok(recaptured && leftWall);
+    assert.deepEqual(milestone?.square, [287, 65]);
+  }
+});
+
 // Repeat the Black defense from the transcript at the same board events.
 // The one-vacancy route reaches the pawn several plies earlier.
 async function blackReply(game, counterplay, play) {

@@ -10,8 +10,26 @@ import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {twoHaltDefinition} from "../../../tools/march/fixtures/march-probe-machines.js";
 import {checkClockMarks} from "../../../tools/march/evidence/check-halt-clock-path.js";
+import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
 
 const pieces=JSON.parse(await readFile(new URL("../../../src/data/builder-pieces.json",import.meta.url)));
+
+test("a compulsory remote bishop capture can activate an outer HALT wall before the king is reachable",async t=>{
+  // The previous wall's visitor blocks the new departure file. Searching
+  // every receiving file before parking her exhausted the full-game
+  // query allowance before that decision finished.
+  const segment=PositionStore.prototype.firstOccupiedOnSegment;
+  let segmentQueries=0;
+  PositionStore.prototype.firstOccupiedOnSegment=function(...args){
+    assert.ok(++segmentQueries<=100000,"The march repeated too many physical segment queries.");
+    return segment.apply(this,args);
+  };
+  t.after(()=>{PositionStore.prototype.firstOccupiedOnSegment=segment;});
+  const replay=await replayRecovery("halt-cap-approach");
+  assert.equal(replay.outcome,"White captured the king",replay.detail);
+  assert.equal(replay.firstDeviation,94);
+  assert.equal(replay.firstChangedWhitePly,undefined);
+});
 
 for(const clock of [false,true])for(const branch of [0,1]){
   test(`JZDEC branch ${branch} reaches its own king after a Black deviation with two HALTs, clock ${clock}`,async()=>{

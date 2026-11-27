@@ -27,6 +27,35 @@ Black turn at the published activation positions. [Bishop-defense regression](..
 
 After a native wall queen moves, White searches the latest activated band for an exterior opening. Black king captures and the existing obligatory captures retain priority. A register interception can leave one White recapturer. She can continue alone on safe squares. If Black captures her too, White finishes the breach with available pieces or sends another pair from the active wall. [Manuscript references](manuscript.md)
 
+An obligatory capture elsewhere can interrupt a handoff to a band visited
+earlier. At a roof, the White pawn advances and its rook follows. At a corner,
+the pawn column advances until a queen can leave sideways. When a fresh native
+queen crosses that opening, her band takes over the march. Sending her escort
+through keeps the same activation and vacancy budget.
+[Handoff and Undo tests](../test/march/routes/victory-march-activation.js)
+
+At a side wall the queen may capture several squares beyond the pawn.
+The crossing identifies the opening and her
+actual landing determines where she can continue. Activating the outer wall
+of a HALT cap can also precede access to its king. White then uses the
+ordinary wall opening and approaches a HALT entrance from outside.
+[Recovery games](march-counterplay.md#sustained-counterplay)
+
+An earlier traveller can stand immediately below the new pair's departure
+file. White checks whether parking that particular queen will open a protected
+route to a receiving pawn on the same file. The two-HALT regression plays all
+403 plies and limits the number of board-segment queries needed to find the
+route. [Clearance regression](../test/march/clock/victory-march-multiple-halts.js)
+
+Inside a transition exit, turn or merger, a compulsory pawn capture can
+take a queen through an opening while leaving her in a pocket. White first
+tries to reach the lock with the available queens, including any prepared
+lock assault. If they cannot reach it, the remaining native queens can
+continue moving the existing vacancy. On tall boards a roof and its nearest
+lock may be hundreds of ranks apart. The route search can follow a long,
+narrow passage between them while bounding the board area examined.
+[Transition recovery tests](../test/march/routes/march-transition-recovery.js)
+
 In Small JZDEC, the queen on `(185,-1308)` has recaptured the gate pawn
 that took her escort. A native guardian then captures the bishop on
 `(191,-1304)` through the same opening. She is defending her own Interior 6.
@@ -56,13 +85,43 @@ White captures the king on ply 275. [Two-bishop regression](../test/march/safety
 | Several HALT states | Aim for the nearest HALT file, choosing the left one in a tie. Immediately take any physically capturable Black king. |
 | No Black king or HALT destination | Stop the march after the first physical capture of an original Black bishop-lock pawn. Record its starting square, capture square and ply. The board remains available for manual play. |
 
+A queen that captures a pawn through a transition wall's floor can land in
+a pocket with no route to a bishop lock. White can finish moving the original
+vacancy and send another native queen through an accessible opening. From
+a distant roof, the queen may need to move sideways before descending hundreds
+of ranks to a lock. The responder checks those routes on the current board.
+If another band activates while a previously released queen is on the lock
+file, that queen can take a place in the formation directly along the file.
+The queens from the newer band can then follow her into the pipe.
+[Transition recovery games](../test/march/routes/march-transition-recovery.js)
+
 **The vertical pipes in the logic and register blocks remain forbidden throughout the march.** Exterior routes take priority. If the exterior route cannot continue, White may open a shelf into one original local gate and cross that gate to activate the wall below. The exception identifies the placement and its original interior. Every move still passes the capture, immobility and confinement checks. In Small JZDEC, the receiving pawn on `(51,-1356)` stands beside the entrance and has a Black pawn defender on `(50,-1355)`. Inside the sealed transition area White can use vertical pipes. [Bishop-lock exchanges](../test/march/routes/victory-march-lock.js)
 
 When the first release happens **inside a fifty-move-rule component**, White makes a hole in its bottom or side wall. One native queen travels outside toward the lock above the selected HALT state. If her exit is already on the HALT-facing side of the source lock, she skips that lock. If she exits on the far side, she can open it to cross its file. A kingless machine still aims for its first lock-pawn capture.
 
 Squares under the stepped shoulder are already outside the component. In the left shelf, for example, White moves the vacancy above file 3 and advances the pawns in that file until `(3,3)` opens. The native queen on `(2,4)` steps onto `(3,3)`, then turns southwest to `(1,1)`. If the original state queen blocks a narrow side opening, she clears it so the released queen can pass. Coordinates here are local to the clock. [Clock release regressions](../test/march/clock/victory-march-clock-releases.js)
 
+A bishop can also take a pawn along the face of the clock's five-queen
+column. Its native recapturer can then be inside Interior 3. She searches
+from her actual square through that pocket to the critical pawn and
+continues through the side passage. The original state queen can clear
+either occupied turn.
+
+A compulsory capture can pull the travelling queen out of this passage.
+In the regression, she leaves `(22,14)` to take the pawn that advanced to
+`(9,14)`. Later she leaves `(22,26)` to take a second pawn on `(13,26)`.
+After each capture, White finds the same queen on her landing square and
+checks a route back to the turn she left. She then exits through the
+stepped wall and White reaches the king. [Clock-side captures](../test/march/clock/march-clock-side-recapture.js)
+
 The **final approach to HALT** starts when White breaches the lock directly above that HALT clock. The marked interior route runs through `(4,26)`, `(22,26)`, `(22,14)`, `(18,14)` and `(4,14)`. The leading free queen takes the state queen’s role. If a bishop holds its gate, White can take the undefended critical pawn, release a local helper and use it to capture the bishop. Once a queen reaches the fifth square, the bottom vertical pipe leads into HALT. An available king capture ends the game immediately. [Clock landmarks](../src/playback/component-lines.js) · [Four-state finish checks](../test/march/clock/march-halt-clock-records.js)
+
+At either horizontal gate, a Black guard pawn can advance twice. Capturing
+the bishop and then the pawn can pull the lead queen off the marked rank.
+She rejoins the current leg through the clock interior and visits the
+remaining marks in order. The search checks the route against the pieces
+still on the board after each Black reply.
+[Upper and lower clock regressions](../test/march/clock/march-halt-clock-interior.js)
 
 At the upper gate the critical pawn is on `(7,23)`. The visiting queen covers
 the bishop’s diagonal from `(5,25)` until a White pawn occupies `(7,23)`.
@@ -182,6 +241,21 @@ Each branch checks White's actual reply and the local pieces' confinement. A fir
 ## Recorded games
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
+
+Black can also clear the receiving file himself. In the Interior 1 and
+Interior 6 tests, his pawns take the White rooks on `(37,78)` and `(38,79)`.
+When the marching pair reaches the gate, White advances the pawn from
+`(37,79)` to `(37,80)`. Depending on the order of Black's captures, a
+White queen may still occupy the rook's square on `(37,78)`. She moves
+up to `(37,79)` once White has verified a safe move into her vacancy by
+a fresh native queen. When that native enters `(37,78)`, her band takes
+over the march.
+[BLACK-input handoff regressions](../test/march/routes/march-black-input-rook-handoff.js)
+
+All 102 BLACK-input release positions reached a physical White king capture
+when Black played eight local turns with capture priority, then waited for
+up to 292 turns. The largest halfmove clock across the 29,968 played plies
+was 67. [Conditional release probe](../tools/march/probes/probe-march-release-counterplay.js)
 
 The reviewer reconstructs each starting board and verifies every recorded move, capture and halfmove clock. The table gives the first native-queen move and final ply for each of the 30 standard games. A physical variation starts from a distinct Black move on the same current board. [Publication and reproduction](audit-storage.md)
 

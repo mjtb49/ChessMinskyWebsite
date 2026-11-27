@@ -15,6 +15,49 @@ node tools/march/probes/probe-march-counterplay.js --game=number-9-register --pl
 node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stages --depth=2 --width=1 --tail=4
 ```
 
+## Sustained counterplay
+
+Run the six recovery games from the initial machine position. Only Black's
+deviations are scripted. White uses the same programmed action as the viewer
+on every turn. The probe checks the board after each march ply and requires
+a physical king capture or the capture of an original lock pawn on a kingless
+board. Pass a game ID to run one witness, or add `--transcript` to print its
+complete move sequence.
+
+```sh
+node tools/march/probes/probe-march-recovery.js
+node tools/march/probes/probe-march-recovery.js halt-cap-approach --transcript
+node tools/march/probes/probe-march-pressure.js
+node tools/march/probes/probe-march-pressure.js reported-jzdec number-9-register
+```
+
+The pressure probe visits 16 physical positions across 12 recorded games.
+One policy attacks distant pockets and sometimes follows up with the same
+piece. Another prioritizes the locks, clock gates and HALT chambers. A third
+alternates register pressure with interior attacks. At each turn it considers
+the nearest and farthest copy of each eligible template, a reproducible third
+copy and the previous attack's placement. It plays one selected move, checks
+White's reply, and repeats for 12 Black turns. Black then uses physical waits
+for up to 200 or 230 more turns. The output records all candidate moves,
+the selected moves, the runtime fingerprint and the endpoint. It is stored
+under `audit-results/victory-march/pressure/`.
+
+The results inventory includes the separate register, local-pressure and
+physical-wait campaigns, with exact counts for the original pockets.
+[Results and trace hashes](march-pressure-results.md)
+
+The six from-start regressions exercise different continuations to the
+physical endpoint. Ply numbers count from the initial machine position.
+
+| Game | Black's intervention | White's endpoint |
+| --- | --- | --- |
+| `jzdec-side-wall` | Three registers attack the perimeter. The native recapturer lands beyond the pawn face. | Original lock pawn on (287,65), ply 119 |
+| `corner-return` | A register interrupts the first clearance of a corner. | King captured, ply 295 |
+| `second-corner-return` | Another register interrupts a later handoff. | King captured, ply 335 |
+| `halt-cap-approach` | A remote bishop takes a pawn on the two-HALT board. The next activated HALT wall faces the exterior. | King captured, ply 403 |
+| `four-state-bishops` | Bishops take pawns in two different BLACK-input pockets. | King captured, ply 393 |
+| `number-lock-approach` | Twelve distant interventions leave a roof queen 860 ranks above a lock. | King captured, ply 593 |
+
 ## Model
 
 - A root is a Black turn after activation. The tool replays the physical
@@ -50,8 +93,12 @@ node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stage
   of rays with different directions, at any distance. Both paths must be
   physically clear. The sampled families include these offers even when
   they lie far from the next planned move. The trace records which White
-  queens can reach the square. A quiet reply to a permitted capture on an
-  offered square fails the check. Collinear rays still use the contact and
+  queens can reach the square. If the traveller can safely take the offered
+  register, a quiet move or a lower-priority capture fails the check. White
+  can still take a king or another register, meet an immediate confinement
+  obligation, or take an authored target ahead of an ordinary register offer.
+  An exposed register retains priority over that authored target.
+  Collinear rays still use the contact and
   interposition rules above.
 - The reference Black reply remains a control while the actual prefix matches
   the source. There is also one programmed physical Black wait when available.
@@ -113,8 +160,35 @@ template. Both check White's response and a subsequent wait/reply pair.
 The third command plays every generated first Black move and White's live
 reply at all 895 seeds. Add `--source=<template path>` to run one template
 at a time for the same coverage.
-The last example varies two consecutive Black turns within a single release
-template. The full index and per-seed trees are saved under
+The fourth command varies two consecutive Black turns within one template.
+
+To follow one aggressive line per release, use the capture or pawn policy.
+Both consider the legal original local actors in the active component and
+the components touched by White's last move. Both favor captures of queens.
+The pawn policy also favors pawn advances and captures over ordinary captures
+by other actors. Repeated moves lose priority. Ties depend on the release ID
+and turn, so running one seed reproduces its move sequence.
+
+```sh
+npm run probe:march:release-counterplay -- --cases=all --policy=capture --depth=8 --tail=0
+npm run probe:march:release-counterplay -- --cases=middle --policy=pawns --depth=32 --tail=268
+npm run probe:march:release-counterplay -- --cases=pockets --policy=capture --depth=8 --tail=292
+npm run probe:march:release-counterplay -- --cases=middle --policy=wait --depth=1 --tail=279
+npm run probe:march:release-counterplay -- --seed=18:release-1:transitions/transition_exit_l.txt@0,0/interior-1:first-non-state-queen-move --policy=pawns --depth=32 --tail=268
+```
+
+`middle` selects the middle published seed of each component template.
+`pockets` selects the middle seed separately for each original interior
+and for the setups in which the state queen has yet to fix the pocket.
+Use `--cases=all --source=transitions/fifty_move_rule_gate.txt` or
+`--source=transitions/fifty_move_rule_gate_start.txt` with the same eight
+challenge turns and 292 waits to run every release of each clock template.
+After the requested number of attacks, Black makes physical waits until
+the terminal result or the tail bound. The wait policy uses the same
+physical waits from the first turn. All three policies use the live White
+responder and the same after-ply safety checks as the branching probe.
+
+The full index and per-seed trees are saved under
 `audit-results/victory-march/counterplay/releases/`. The
 [release matrix](march-component-escapes.md#coverage-by-component-and-release-interior)
 lists all 895 seeds by template and original release scope. Those scopes name

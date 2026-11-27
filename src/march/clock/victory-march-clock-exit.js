@@ -1,4 +1,4 @@
-import {deviationRegions} from "../../analysis/components/black-deviation-regions.js";
+import {deviationRegions,interiorAreaAt} from "../../analysis/components/black-deviation-regions.js";
 import {lockFlankProgress} from "../routes/victory-march-destination.js";
 import {chooseMarchHoles,liftMarchFloorRook,marchWallSector} from "../routes/victory-march-route.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
@@ -141,9 +141,54 @@ export async function firstClockExit(game,march,active,layout,options){
     const route=[start,[23,13],[22,14],[22,26],[23,25],...end];
     for(let n=0;n<route.length-1;n++){
       const from=place(route[n]);if(!active.actors.some(p=>same(p,from)))continue;
+      const [a,b]=route[n+1];
+      if(a===22&&same(state,place([a,b]))){
+        const clear=await step([a,b],[a-1,b],"queensW","clear-clock-passage",
+          "Move the state queen aside to clear the next turn in the native queen's passage.");
+        if(clear)return clear;
+      }
       const next=await step(route[n],route[n+1],"queensW",n===route.length-2?"clock-exit":"clock-side",
         n===route.length-2?"Leave through the open side of the clock gate.":"Take the released queen around the clock gate's corner to its exposed side pawn.");
       if(next)return next;
+    }
+    // A bishop can breach any pawn on the right face of the column. Its
+    // native recapturer is then inside the right-hand pocket, away from the
+    // usual corner. Find a checked route back to the same critical pawn.
+    const door=[23,13],regions=deviationRegions(t),chamber=interiorAreaAt(regions,door);
+    const inChamber=([a,b])=>interiorAreaAt(regions,[a-x,b-y])===chamber;
+    const pocket=active.actors.filter(at=>{
+      if(!active.owns(at,game.history,march.sector)||at[0]<=x+door[0])return false;
+      const original=t.pieceMap.get([at[0]-x,at[1]-y].join());
+      return inChamber(at)||at[0]===x+25&&original==="pawnsW";
+    });
+    if(pocket.length){
+      const rejoin=await search(pocket,[{to:place(door),stage:"clock-side",
+        reason:"Bring the native queen from the bishop's breach to the clock gate's corner."}],
+        at=>inChamber(at)||pocket.some(p=>same(p,at)));
+      if(rejoin)return rejoin;
+    }
+    // A required capture elsewhere in the clock may take the traveller
+    // off the marked side passage. Trace her physical identity back to the
+    // turn she left, even after additional captures or a checked detour.
+    const turns=new Set(route.map(p=>place(p).join()));
+    for(const actor of active.actors){
+      if(turns.has(actor.join())||!active.owns(actor,game.history,march.sector))continue;
+      let at=actor;
+      for(let n=history.length-1;n>=0;n--){
+        const move=history[n];
+        if(!same(move.to,at))continue;
+        if(move.piece!=="queensW")break;
+        at=move.from;
+        if(!turns.has(at.join()))continue;
+        if(!move.captured)break;
+        const goal={to:at,stage:"clock-side",reason:"Return to the clock gate's side passage after the required capture."};
+        const direct=await offer(actor,at,"queensW",goal.stage,goal.reason);
+        if(direct)return direct;
+        const rejoin=await search([actor],[goal],p=>same(p,actor)||same(p,at)||
+          regions.interior.has([p[0]-x,p[1]-y].join()));
+        if(rejoin)return rejoin;
+        break;
+      }
     }
   }
   // A floor push vacates a pawn square for the opposite diagonal. Once one

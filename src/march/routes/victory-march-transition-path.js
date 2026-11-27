@@ -116,23 +116,52 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
   return checkedTransitionPath(game,march,active,fallbackGoals??targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn);
 }
 
+function* transitionSearchBoxes(template,part,actors,targets,includeSource){
+  const margin=9,reach=Math.max(template.width+128,400);
+  const cells=box=>(box.maxX-box.minX+1)*(box.maxY-box.minY+1);
+  const boxFor=(root,target)=>({
+    minX:Math.min(root[0],target[0])-margin,maxX:Math.max(root[0],target[0])+margin,
+    minY:Math.min(root[1],target[1])-margin,maxY:Math.max(root[1],target[1])+margin
+  });
+  const merge=(a,b)=>({minX:Math.min(a.minX,b.minX),maxX:Math.max(a.maxX,b.maxX),
+    minY:Math.min(a.minY,b.minY),maxY:Math.max(a.maxY,b.maxY)});
+  const component={minX:part[2]-1,maxX:part[2]+template.width,minY:part[3]-1,maxY:part[3]+template.height};
+  const sourceBox=(box,limit)=>{
+    if(!includeSource||!template.source.startsWith("transitions/"))return box;
+    const expanded=merge(box,component);
+    return cells(expanded)<=limit?expanded:box;
+  };
+  // Try the ordinary local search first. Queens far above a bishop lock
+  // on a tall machine can still reach it through a narrow passage. Search
+  // each such strip separately so perpendicular strips never allocate a
+  // board spanning the distant origins in both dimensions.
+  for(const goal of targets){
+    let nearby=null;
+    const strips=[];
+    for(const root of actors){
+      const box=boxFor(root,goal.to);
+      if(distance(root,goal.to)<=reach)nearby=nearby?merge(nearby,box):box;
+      else if(cells(box)<=reach*reach)strips.push(box);
+    }
+    if(nearby)yield {goal,bounds:sourceBox(nearby,(2*(reach+margin)+1)**2)};
+    const tested=[];
+    for(const strip of strips.sort((a,b)=>cells(b)-cells(a))){
+      const bounds=sourceBox(strip,reach*reach);
+      if(tested.some(p=>p.minX<=bounds.minX && p.maxX>=bounds.maxX && p.minY<=bounds.minY && p.maxY>=bounds.maxY))continue;
+      tested.push(bounds);
+      yield {goal,bounds};
+    }
+  }
+}
+
 // All landed squares and the full continuation are checked on the sparse
 // board. A caller may restrict the permitted region and the actual queen.
 export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,includeSource=true) {
   const store=game.store,t=store.templates[march.part[1]];
-  if(!targets.length)return null;
-  for(const goal of targets){
+  for(const {goal,bounds} of transitionSearchBoxes(t,march.part,active.actors,targets,includeSource)){
     if(!isCurrent())return null;
     if(goal.stage!=="halt" && await invariants.staticCaptureRestriction(goal.to))continue;
     const [gx,gy]=goal.to;
-    const roots=active.actors.filter(p=>distance(p,goal.to)<=Math.max(t.width+128,400));
-    if(!roots.length)continue;
-    const xs=roots.map(p=>p[0]),ys=roots.map(p=>p[1]);
-    const bounds={minX:Math.min(...xs,gx)-9,maxX:Math.max(...xs,gx)+9,minY:Math.min(...ys,gy)-9,maxY:Math.max(...ys,gy)+9};
-    if(includeSource&&t.source.startsWith("transitions/")){
-      bounds.minX=Math.min(bounds.minX,march.part[2]-1);bounds.maxX=Math.max(bounds.maxX,march.part[2]+t.width);
-      bounds.minY=Math.min(bounds.minY,march.part[3]-1);bounds.maxY=Math.max(bounds.maxY,march.part[3]+t.height);
-    }
     const width=bounds.maxX-bounds.minX+1,height=bounds.maxY-bounds.minY+1;
     const index=(x,y)=>(y-bounds.minY)*width+x-bounds.minX;
     const inBounds=(x,y)=>x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY;
@@ -178,10 +207,17 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
         if(!region[k])region[k]=inside(store,from)?1:2;
         if(region[k]===2)break;
         if(p){
-          if(p==="queensW" && !goal.queued?.some(q=>q[0]===x&&q[1]===y) && active.owns(from,game.history,march.sector)){
+          if(p==="queensW" && !goal.queued?.some(q=>q[0]===x&&q[1]===y)){
             const direct=queue[i]===goalId;
-            const move=await ready(from,goal,direct?null:step);
-            if(move && (direct || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};
+            // A later band can activate while an earlier native queen is
+            // already on the shared lock file. Let that queen join the
+            // formation directly so it clears the route for the new band.
+            const onLockFile=direct && goal.stage==="assemble-lock" && x===gx &&
+              active.actors.some(q=>q[0]===x&&q[1]===y);
+            if(onLockFile || active.owns(from,game.history,march.sector)){
+              const move=await ready(from,goal,direct?null:step);
+              if(move && (direct || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};
+            }
           }
           break;
         }

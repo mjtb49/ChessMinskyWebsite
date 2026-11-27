@@ -1,0 +1,258 @@
+# Victory march under sustained Black counterplay
+
+These tests play the programmed White response on the assembled board after each physical Black move. A HALT game finishes when White takes a Black king. A kingless game reaches its milestone when White takes the first original transition-lock pawn. Each campaign has its own starting positions and move-selection rule. Some campaigns share positions or trajectories.
+
+The 895 release cases restore the reviewer's prescribed piece placements, side to move and move prefix. They test what happens if the corresponding band has been released. The six from-start games also check that the scripted Black deviations and programmed White moves reach the situation from the initial machine position.
+
+Before the repairs, White lost the programmed reply in 46 of 895 eight-turn release lines, seven of 31 longer pawn-pressure lines, four of 64 register lines, one of 24 contact games and seven of 48 remote-pressure lines. The starting positions overlap. In the release campaigns a challenge turn permits a physical wait if there is no eligible local actor move.
+
+## Outcomes
+
+| Black policy and bounds | Runs | King | Lock pawn | At bound | Plies after start |
+| --- | --- | --- | --- | --- | --- |
+| All conditional releases, eight turns with capture priority | 895 | 0 | 0 | 895 | 14,320 |
+| One release per template, up to 32 turns with pawn priority and physical waits through turn 300 | 31 | 31 | 0 | 0 | 6,188 |
+| Same releases, physical waits through turn 280 | 31 | 31 | 0 | 0 | 6,084 |
+| Remote interiors, HALT chambers and registers, 12 attacks and up to 200 or 230 waits | 48 | 36 | 12 | 0 | 10,230 |
+| Four register policies, 7–20 challenges and up to 240 waits | 64 | 56 | 8 | 0 | 8,960 |
+| Local and register counterplay near the march, up to 210 turns | 24 | 20 | 4 | 0 | 2,580 |
+| Continuous pressure from the whole board, up to 360 turns | 7 | 6 | 1 | 0 | 1,512 |
+| Seven earlier deep stops with local pawn pressure permitted on every turn, up to 300 turns | 7 | 7 | 0 | 0 | 712 |
+| All earlier eight-turn stops, eight capture-priority attacks and up to 292 waits | 46 | 46 | 0 | 0 | 6,938 |
+| All clock releases, eight capture-priority turns and up to 292 waits | 65 | 65 | 0 | 0 | 9,780 |
+| Clock representatives, up to 32 pawn-priority turns and waits through turn 300 | 2 | 2 | 0 | 0 | 260 |
+| Same clock representatives, physical waits through turn 280 | 2 | 2 | 0 | 0 | 302 |
+| All BLACK-input gate releases, eight capture-priority turns and up to 292 waits | 102 | 102 | 0 | 0 | 29,968 |
+| All transition entrance and exit releases, same pressure and waits | 117 | 117 | 0 | 0 | 16,668 |
+| One release per original pocket or uncommitted setup in the other 29 templates, eight capture-priority turns and up to 292 waits | 94 | 94 | 0 | 0 | 23,904 |
+| four-state-machine-fifty-ply-189 clock defenses, up to 135 turns | 64 | 64 | 0 | 0 | 2,094 |
+| four-state-machine-fifty-ply-505-register clock defenses, up to 130 turns | 16 | 16 | 0 | 0 | 488 |
+
+The eight-turn campaign stops after the eighth physical White reply. Its 895 bounded positions remain open. The separate long replays of all 46 positions where the earlier policy stopped ended in king captures. These comprised 32 transition exits, turns or mergers and 14 ordinary or START clock exits. All seven earlier stops in the 31-template pawn-priority campaign also reached the king. The six from-start replays exercise related failures through the normal viewer controls. [Moves, endpoints and reproduction commands](march-counterplay.md#sustained-counterplay)
+
+The continuous-pressure games played 756 Black turns. Black chose 730 moves by original local actors and 26 register moves. Nine choices also matched the available physical wait. Fifty of the 64 register games include at least three consecutive register turns, and 34 use all three registers in succession. Across those games the registers take 15 White queens. The 64 runs yield 60 distinct continuations.
+
+The length of the attack sequence mattered in the clock. One ordinary-clock release passed its earlier replay, which switched to waits as soon as the previously missing reply had been played. With all eight challenges played first, a compulsory pawn capture took the native queen off the side passage and White stopped on the following wait. Tracking the physical traveller back to the turn she left restores the continuation. A regression diverts the same queen on both the lower and upper legs before she exits and White takes the king. [Clock passage replays](../test/march/clock/march-clock-side-recapture.js)
+
+Following one release from each non-clock pocket to the endpoint exposed three additional stops after the eight-turn challenge. In Interior 2 of the WHITE-input transition exit a queen from the previous wall band occupied the lock file. She can advance on that file before the newer queens assemble behind her. In Interiors 1 and 6 of BLACK input, Black had taken the rook on the receiving wall. A native queen can use the emptied rook square after the boundary pawn advances. The handoff is recognized from those physical moves, even when Black removed the rook.
+
+## Release positions
+
+Each row gives the number of physical release seeds tested for eight Black turns. The pocket counts use the original actor partition. “Before capture” identifies a setup recorded before the state queen fixes its pocket. The deep and control campaigns each use the middle indexed seed of every row.
+
+| Release template | Starts | Starts by original pocket | Pawn-priority kings | Wait-control kings | Eight challenges then waits, kings |
+| --- | --- | --- | --- | --- | --- |
+| state_caps/inc_state_top.txt | 51 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), Interior 5 (6), before capture (13) | 1 | 1 | 6 |
+| state_caps/jzdec_state_top.txt | 71 | Interior 1 (6), Interior 2 (10), Interior 3 (6), Interior 4 (10), Interior 5 (6), Interior 6 (6), Interior 7 (10), before capture (17) | 1 | 1 | 8 |
+| state_caps/black_input_state_top.txt | 42 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), before capture (10) | 1 | 1 | 5 |
+| misc/inc_state_middle.txt | 28 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), before capture (4) | 1 | 1 | 5 |
+| misc/jzdec_state_middle.txt | 42 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), Interior 5 (6), Interior 6 (6), before capture (6) | 1 | 1 | 7 |
+| misc/black_input_state_middle.txt | 14 | Interior 1 (6), Interior 2 (6), before capture (2) | 1 | 1 | 3 |
+| state_caps/inc_state_bottom.txt | 16 | Interior 1 (6), Interior 2 (6), before capture (4) | 1 | 1 | 3 |
+| state_caps/jzdec_state_bottom.txt | 78 | Interior 1 (6), Interior 2 (6), Interior 3 (18), Interior 4 (14), Interior 5 (10), Interior 6 (6), before capture (18) | 1 | 1 | 7 |
+| state_caps/black_input_state_bottom.txt | 40 | Interior 1 (14), Interior 2 (10), Interior 3 (6), before capture (10) | 1 | 1 | 4 |
+| transitions/transition_entrance_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/transition_entrance_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/transition_entrance_r_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 |
+| transitions/transition_entrance_l_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 |
+| transitions/transition_exit.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
+| transitions/transition_exit_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/transition_exit_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/transition_exit_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
+| transitions/transition_exit_r_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
+| transitions/transition_exit_l_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/transition_exit_start_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/diagonal_turn_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/diagonal_turn_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/diagonal_merger_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| transitions/diagonal_merger_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
+| state_blocks/black_input_gate.txt | 102 | Interior 1 (17), Interior 2 (18), Interior 3 (10), Interior 4 (6), Interior 5 (10), Interior 6 (6), Interior 7 (7), before capture (28) | 1 | 1 | 8 |
+| state_blocks/jz.txt | 176 | Interior 1 (20), Interior 2 (20), Interior 3 (12), Interior 4 (12), Interior 5 (28), Interior 6 (12), Interior 7 (10), Interior 8 (10), before capture (52) | 1 | 1 | 9 |
+| state_blocks/gate_bottom_to_top.txt | 21 | Interior 1 (6), Interior 2 (10), before capture (5) | 1 | 1 | 3 |
+| misc/pipe_l_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 |
+| misc/pipe_r_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 |
+| transitions/fifty_move_rule_gate.txt | 36 | Interior 1 (12), Interior 2 (8), Interior 3 (8), before capture (8) | 1 | 1 | 36 |
+| transitions/fifty_move_rule_gate_start.txt | 29 | Interior 1 (12), Interior 2 (4), Interior 3 (6), before capture (7) | 1 | 1 | 29 |
+
+The last column uses every start in both clock templates. In each of the other rows it uses one start for each pocket listed, including the uncommitted setup where present. Each selected case reached a king. The expanded runs played every release in BLACK input and every transition entrance and exit. For those families, every start in the pocket column reached the king.
+
+Trying every BLACK-input gate release also exposed the reverse capture order. In ten positions Black had taken the receiving rook and White's recapturing queen still occupied its square when the boundary pawn advanced. White now clears that queen only after verifying that a fresh native queen can take her place on the resulting board. All ten lines reached the king. The other 92 retained every move, capture and halfmove-clock value. The highest quiet clock across all 102 final lines was 67. [Both rook-capture orders](../test/march/routes/march-black-input-rook-handoff.js)
+
+## Games and local actors
+
+The pressure run examined 270,241 candidate instances and selected 576. A candidate can occur at several physical positions. Each root below has one line for each of the three pressure policies.
+
+| Game and starting ply | King | Lock pawn |
+| --- | --- | --- |
+| clock-gate/115 | 3 | 0 |
+| collatz-13-exterior/31 | 3 | 0 |
+| collatz-20-jz-entry/135 | 3 | 0 |
+| critical-crossing/51 | 3 | 0 |
+| kingless-entrance/99 | 0 | 3 |
+| nice-5-roof/51 | 3 | 0 |
+| number-9-register/213 | 3 | 0 |
+| reported-four-state-clock/153 | 3 | 0 |
+| reported-four-state-clock/227 | 3 | 0 |
+| reported-four-state-clock/65 | 3 | 0 |
+| reported-jzdec/109 | 0 | 3 |
+| reported-jzdec/165 | 0 | 3 |
+| reported-jzdec/57 | 0 | 3 |
+| two-halts-left/111 | 3 | 0 |
+| two-halts-right/111 | 3 | 0 |
+| unclocked-entrance/67 | 3 | 0 |
+
+| Register game | King | Lock pawn |
+| --- | --- | --- |
+| black-input-bypass | 4 | 0 |
+| black-pipe-side | 4 | 0 |
+| clock-gate | 4 | 0 |
+| collatz-13-exterior | 4 | 0 |
+| collatz-20-jz-branch | 4 | 0 |
+| critical-crossing | 4 | 0 |
+| jz-bypass | 4 | 0 |
+| kingless-crossing | 0 | 4 |
+| nice-5-logic | 4 | 0 |
+| number-9-register | 4 | 0 |
+| register-raid | 4 | 0 |
+| reported-four-state-clock | 4 | 0 |
+| reported-jzdec | 0 | 4 |
+| three-register-lower | 4 | 0 |
+| two-halts-left | 4 | 0 |
+| unclocked-exit | 4 | 0 |
+
+| Machine | Contact games | Contact kings | Contact lock pawns | Whole-board games | Whole-board kings | Whole-board lock pawns |
+| --- | --- | --- | --- | --- | --- | --- |
+| INC to HALT (no clock) | 4 | 4 | 0 | 1 | 1 | 0 |
+| Repeating INC (clock) | 4 | 0 | 4 | 1 | 0 | 1 |
+| INC to HALT (clock) | 3 | 3 | 0 | 1 | 1 | 0 |
+| JZDEC to HALT (clock) | 2 | 2 | 0 | 1 | 1 | 0 |
+| Two HALT chambers (clock) | 2 | 2 | 0 | 2 | 2 | 0 |
+| NUMBER_GAME (clock) | 2 | 2 | 0 | 0 | 0 | 0 |
+| COLLATZ_TRUE (clock) | 1 | 1 | 0 | 0 | 0 | 0 |
+| Collatz false with a two-state prelude (clock) | 2 | 2 | 0 | 0 | 0 | 0 |
+| BLACK input to HALT (clock) | 2 | 2 | 0 | 1 | 1 | 0 |
+| Example Machine 1 (clock) | 2 | 2 | 0 | 0 | 0 | 0 |
+
+The following inventory counts physical Black moves by original component and pocket. The remote probe also counts each eligible candidate instance. A dash indicates zero. Captures are included in the played totals. Register moves and generic waits are counted separately above.
+
+| Component and original pocket | Remote eligible | Remote played | Contact played | Whole board played |
+| --- | --- | --- | --- | --- |
+| misc/black_input_state_middle.txt/interior-1 | 0 | – | – | 3 |
+| misc/black_input_state_middle.txt/interior-2 | 0 | – | – | 3 |
+| misc/inc_state_middle.txt/interior-1 | 0 | – | – | 9 |
+| misc/inc_state_middle.txt/interior-2 | 0 | – | – | 9 |
+| misc/inc_state_middle.txt/interior-3 | 0 | – | – | 8 |
+| misc/inc_state_middle.txt/interior-4 | 0 | – | – | 8 |
+| misc/jzdec_state_middle.txt/interior-1 | 0 | – | – | 6 |
+| misc/jzdec_state_middle.txt/interior-2 | 0 | – | – | 6 |
+| misc/jzdec_state_middle.txt/interior-3 | 0 | – | – | 9 |
+| misc/jzdec_state_middle.txt/interior-4 | 0 | – | – | 6 |
+| misc/jzdec_state_middle.txt/interior-5 | 0 | – | – | 7 |
+| misc/jzdec_state_middle.txt/interior-6 | 0 | – | – | 7 |
+| misc/pipe_l_leak.txt/interior-1 | 0 | – | – | 9 |
+| misc/pipe_r_leak.txt/interior-1 | 0 | – | – | 80 |
+| state_blocks/black_input_gate.txt/interior-1 | 1,497 | 1 | – | 3 |
+| state_blocks/black_input_gate.txt/interior-2 | 2,520 | – | – | 3 |
+| state_blocks/black_input_gate.txt/interior-3 | 2,016 | – | – | 3 |
+| state_blocks/black_input_gate.txt/interior-4 | 2,016 | – | – | 3 |
+| state_blocks/black_input_gate.txt/interior-5 | 1,512 | – | – | 3 |
+| state_blocks/black_input_gate.txt/interior-6 | 2,016 | 1 | – | 3 |
+| state_blocks/black_input_gate.txt/interior-7 | 752 | 16 | – | 3 |
+| state_blocks/gate_bottom_to_top.txt/interior-1 | 10,672 | 15 | – | 40 |
+| state_blocks/gate_bottom_to_top.txt/interior-2 | 10,770 | 14 | – | 42 |
+| state_blocks/jz.txt/interior-1 | 5,508 | – | – | 5 |
+| state_blocks/jz.txt/interior-2 | 3,642 | 2 | – | 5 |
+| state_blocks/jz.txt/interior-3 | 5,772 | 2 | – | 6 |
+| state_blocks/jz.txt/interior-4 | 3,672 | – | – | 6 |
+| state_blocks/jz.txt/interior-5 | 15,234 | 3 | – | 12 |
+| state_blocks/jz.txt/interior-6 | 6,075 | 3 | – | 7 |
+| state_blocks/jz.txt/interior-7 | 1,208 | 4 | – | 6 |
+| state_blocks/jz.txt/interior-8 | 612 | 1 | – | 3 |
+| state_caps/black_input_state_bottom.txt/interior-1 | 2,484 | 1 | 3 | 3 |
+| state_caps/black_input_state_bottom.txt/interior-2 | 2,468 | 3 | 3 | 3 |
+| state_caps/black_input_state_bottom.txt/interior-3 | 2,484 | 1 | 3 | 3 |
+| state_caps/black_input_state_top.txt/interior-1 | 2,016 | – | 3 | 3 |
+| state_caps/black_input_state_top.txt/interior-2 | 2,016 | – | 3 | 3 |
+| state_caps/black_input_state_top.txt/interior-3 | 2,016 | – | 3 | 3 |
+| state_caps/black_input_state_top.txt/interior-4 | 2,002 | 2 | 3 | 3 |
+| state_caps/halt_state_top.txt/interior-1 | 810 | 2 | 36 | 10 |
+| state_caps/inc_state_bottom.txt/interior-1 | 5,904 | 7 | 5 | 9 |
+| state_caps/inc_state_bottom.txt/interior-2 | 5,751 | 6 | 5 | 8 |
+| state_caps/inc_state_top.txt/interior-1 | 4,702 | 4 | – | 9 |
+| state_caps/inc_state_top.txt/interior-2 | 4,709 | 5 | – | 9 |
+| state_caps/inc_state_top.txt/interior-3 | 4,635 | 3 | – | 8 |
+| state_caps/inc_state_top.txt/interior-4 | 5,998 | 2 | – | 9 |
+| state_caps/inc_state_top.txt/interior-5 | 5,971 | 3 | – | 8 |
+| state_caps/jzdec_state_bottom.txt/interior-1 | 5,985 | 4 | 8 | 6 |
+| state_caps/jzdec_state_bottom.txt/interior-2 | 6,021 | 1 | 5 | 6 |
+| state_caps/jzdec_state_bottom.txt/interior-3 | 5,967 | 1 | 5 | 6 |
+| state_caps/jzdec_state_bottom.txt/interior-4 | 5,976 | 3 | 5 | 6 |
+| state_caps/jzdec_state_bottom.txt/interior-5 | 6,012 | 2 | 5 | 6 |
+| state_caps/jzdec_state_bottom.txt/interior-6 | 5,973 | 4 | 5 | 6 |
+| state_caps/jzdec_state_top.txt/interior-1 | 4,856 | 2 | – | 5 |
+| state_caps/jzdec_state_top.txt/interior-2 | 4,790 | 2 | – | 8 |
+| state_caps/jzdec_state_top.txt/interior-3 | 4,842 | 2 | – | 6 |
+| state_caps/jzdec_state_top.txt/interior-4 | 4,772 | 6 | – | 7 |
+| state_caps/jzdec_state_top.txt/interior-5 | 6,095 | 1 | – | 6 |
+| state_caps/jzdec_state_top.txt/interior-6 | 4,898 | 2 | – | 8 |
+| state_caps/jzdec_state_top.txt/interior-7 | 4,912 | – | – | 7 |
+| transitions/bishop_lock.txt/interior-1 | 2,134 | 295 | 91 | 73 |
+| transitions/diagonal_merger_l.txt/interior-1 | 0 | – | – | 1 |
+| transitions/diagonal_turn_l.txt/interior-1 | 0 | – | – | 20 |
+| transitions/diagonal_turn_r.txt/interior-1 | 0 | – | – | 3 |
+| transitions/fifty_move_rule_gate.txt/interior-1 | 6,565 | 16 | 48 | 19 |
+| transitions/fifty_move_rule_gate.txt/interior-2 | 8,085 | 21 | 34 | 19 |
+| transitions/fifty_move_rule_gate.txt/interior-3 | 5,432 | 4 | 34 | 9 |
+| transitions/fifty_move_rule_gate_start.txt/interior-1 | 3,802 | 16 | – | 17 |
+| transitions/fifty_move_rule_gate_start.txt/interior-2 | 4,545 | 16 | – | 14 |
+| transitions/fifty_move_rule_gate_start.txt/interior-3 | 3,238 | 3 | – | 11 |
+| transitions/transition_entrance_l.txt/interior-1 | 10,453 | 1 | 4 | 20 |
+| transitions/transition_entrance_r.txt/interior-1 | 6,812 | – | – | 3 |
+| transitions/transition_entrance_r_with_white_input.txt/interior-1 | 2,376 | – | – | – |
+| transitions/transition_entrance_r_with_white_input.txt/interior-2 | 1,728 | – | – | – |
+| transitions/transition_exit.txt/interior-1 | 1,543 | 1 | – | – |
+| transitions/transition_exit.txt/interior-2 | 1,533 | 1 | – | – |
+| transitions/transition_exit_l.txt/interior-1 | 3,654 | 1 | – | 3 |
+| transitions/transition_exit_l_with_white_input.txt/interior-1 | 216 | – | – | – |
+| transitions/transition_exit_r.txt/interior-1 | 4,281 | 4 | 51 | 21 |
+| transitions/transition_exit_r_with_white_input.txt/interior-1 | 864 | 1 | – | – |
+| transitions/transition_exit_r_with_white_input.txt/interior-2 | 864 | – | – | – |
+| transitions/transition_exit_start_with_white_input.txt/interior-1 | 216 | – | – | – |
+
+## Provenance and limits
+
+Node.js v22.14.0 ran the probes in the working tree based on commit `a99c7e755516486d955972a4909c195da098b0c5`. The builder input SHA-256 is `a27740212a042cdc97379b27de7e96553e6dc3dfc2fb4a5e1520aaacfaf143d3`, the physical game library is `b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`, and the conditional-release seed inventory is `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`. The two published probe runtimes are `89c0e5b6b9ca4ff7dfe412b2b25bf6696ecd9e8ddc33630226ea2fa851c0651b` (remote) and `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7` (release). The release and remote inventories below identify the exact per-game trace files.
+
+The eight-turn release inventory, the 94 end-to-end pocket representatives and the full BLACK-input, transition entrance/exit and clock release families all use the final release runtime. The 31 pawn-priority representatives and their wait controls used `4b36adbc0feeaeb9563202ead0e7e651f632fab49a40256e7dd5623f17eed763`. The separate retest of the 46 original failures used `6f077216bf468db160b8f0cfe267e5e4a308f6e3cfd578330d1e7864e89ded99`. The supplemental register, contact and whole-board summaries record their own inputs and runner versions.
+
+| Ignored local evidence | SHA-256 |
+| --- | --- |
+| `audit-results/victory-march/halt-clock/56ba758d76adbadc00c82181c9d2a69c28fde8cdb6537aa97bd9d5bde6a2877c.json` | 56ba758d76adbadc00c82181c9d2a69c28fde8cdb6537aa97bd9d5bde6a2877c |
+| `audit-results/victory-march/halt-clock/cd6cb3361b71e01a5c5db1bc419f332c7ef3212effd5677868b9ad5a78bc1790.json` | cd6cb3361b71e01a5c5db1bc419f332c7ef3212effd5677868b9ad5a78bc1790 |
+| `audit-results/victory-march/counterplay/releases/b2615debd9086a2838735b63542eab8c1f485fa3d5ba6520a72f8d10428d34d1.json` | b2615debd9086a2838735b63542eab8c1f485fa3d5ba6520a72f8d10428d34d1 |
+| `audit-results/victory-march/counterplay/releases/e0a2d8ca8d621d66f5b5a464d140a5feb12a1c48fca22f3a2c6ea026c0443d89.json` | e0a2d8ca8d621d66f5b5a464d140a5feb12a1c48fca22f3a2c6ea026c0443d89 |
+| `audit-results/victory-march/counterplay/releases/ed8154295cd9c20a8d94db518741d5a074dddd27c14584626f698a33e3604680.json` | ed8154295cd9c20a8d94db518741d5a074dddd27c14584626f698a33e3604680 |
+| `audit-results/victory-march/pressure/89c0e5b6b9ca4ff7dfe412b2b25bf6696ecd9e8ddc33630226ea2fa851c0651b/index.sha256` | 8f09b9cdf8bbbb2439b907a2906173e4ee9f1b79174a26a4d1334ca0d2934f5e |
+| `audit-results/march-stress-local/final-integrated-summary.json` | b1802fd8c0faaa768c98db7d16e0f3de52b49c42ddedddd89c44821f166932f1 |
+| `audit-results/march-stress-local/post-clock-summary.json` | e4b40f7998be9fb8be395fff3a441d2074a51b6e07e6b78379f397e4d9b099da |
+| `audit-results/march-stress-local/pocket-terminal-complete.json` | ec9c3f702738b6cdfbc3fd44fb8445596eb8ab576189951d347491e32677a05c |
+| `audit-results/victory-march/global-stress/final-release-families.json` | 78841fc2fadc11b616199b5ae3d5b4bbdfd744a4638a91e8b1396c460a5d82d4 |
+| `audit-results/march-stress-local/black-input-comparison.json` | 6f2ff5d9e844f7b2d8b3dce4289d6f606e22586dc38929ceec6f9ee38370becb |
+| `audit-results/march-stress-local/pocket-terminal-final.json` | f96887af7ea0cb648a78f630dcbeaa21ae53cbc3a5c54ce6482be26f276d4546 |
+| `audit-results/march-stress-local/continuous-repaired.json` | 4721680619335842cb34034451883cb24e23f1035c36e77ba6a834844d7037c5 |
+| `audit-results/march-stress-local/clock-fixes-full-pressure.json` | 7b5434e15340d76f7e7d1b9f2babc6270ffd5b72ac4db8a24751a381b7299d52 |
+| `audit-results/march-stress-register-final/summary.json` | 03e92aa13f737d23c6fc6b46c7e04442af74d0b4ca6fa062ded94b0106253e88 |
+| `audit-results/march-stress-endgames-final/summary.json` | 72d83bdbf91545d3b18a5d624202bf5412cb9b4bd8e9b151be9e61342f729138 |
+| `audit-results/march-continuous-pressure-final/summary.json` | d77839d274cb048edc6f4b2cb8e192b031f3215971c2aa8fe04c0a4815ce276c |
+| `audit-results/victory-march/global-stress/baseline-summary.json` | e94a62d4f260caf2cc9919753c2dfb2a0cbf496bceb1fc0ef61ec83cf84ec7db |
+| `audit-results/victory-march/global-stress/recovery-final.jsonl` | 0d8b4031e1a84652b078a309edc4bd5982c3c7065241d371f6ce60891ffaf7f7 |
+
+The conditional, remote and from-start probes run from a fresh checkout. The supplemental runners write their traces beside the script. To reproduce their campaigns using the local archive, copy the runner from each of the three directories listed below under `audit-results/` to an empty directory of the same name under `.tmp/`. Run these PowerShell commands from the repository root. [Counterplay commands](march-counterplay.md)
+
+```powershell
+node .tmp/march-stress-endgames-final/play.mjs (0..23)
+node .tmp/march-stress-register-final/run.mjs 0 1
+node .tmp/march-continuous-pressure-final/play.mjs 0 2 4 5 9 15 21
+```
+
+Only selected continuations were expanded. The results establish what the programmed strategy did in those games. Unexamined moves in component interiors, other exterior register placements and longer continuations remain outside these bounds.

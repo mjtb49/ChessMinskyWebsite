@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import test from "node:test";
+import {expandExitSeeds} from "../../../src/review/march/departures/march-exit-seeds.js";
+import {restoreReleasePrefix} from "../../../src/review/march/departures/march-first-exit-replay.js";
+import {checkedTransitionPath} from "../../../src/march/routes/victory-march-transition-path.js";
+import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
+import {createCustomPosition} from "../../../src/viewer/custom-position.js";
+import {releasePressure} from "../../../tools/march/fixtures/release-pressure.js";
+import {checkRoot} from "../../../tools/march/probes/probe-march-counterplay.js";
+import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
+
+const data=new URL("../../../src/data/",import.meta.url);
+const load=async name=>JSON.parse(await readFile(new URL(name+".json",data)));
+const seedData=load("march-first-exit-seeds").then(expandExitSeeds),materials=load("builder-pieces");
+
+async function playRelease(seeds,row) {
+  const [board,marker,removed,dynamic]=seeds.starts[row.start];
+  const built=await createCustomPosition(seeds.positions[board],"release-escape",await materials);
+  const game=await restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
+  const policy=new WhiteStrategy(game.store);
+  try{
+    const options={depth:8,tail:152,width:1,radius:0,scope:"contact",localOnly:true};
+    const report=await checkRoot(game,game.history,game.history.length,options,policy,releasePressure(row.id,"capture"));
+    const [line]=report.leaves;
+    assert.equal(line.outcome,"White king capture",row.id+": "+JSON.stringify(line.detail));
+    return line.moves;
+  }finally{policy.dispose();}
+}
+
+test("distant transition queens search their own narrow strips back to a lock",async()=>{
+  const bounds=[];
+  const store={templates:[{source:"transitions/diagonal_turn_l.txt",width:44,height:26}],
+    visiblePieces(box){bounds.push(box);return {pieces:[],truncated:false};}};
+  const march={part:[null,0,4000,4000]},active={actors:[[1200,0],[0,1200]]},goals=[{to:[0,0],stage:"bishop-lock"}];
+  await checkedTransitionPath({store},march,active,goals,null,()=>true,()=>false,{staticCaptureRestriction:()=>false});
+  assert.equal(bounds.length,2);
+  for(const box of bounds){
+    assert.ok((box.maxX-box.minX+1)*(box.maxY-box.minY+1)<=400**2);
+  }
+  assert.ok(bounds.some(box=>box.maxX>=1200 && box.maxY<1200));
+  assert.ok(bounds.some(box=>box.maxY>=1200 && box.maxX<1200));
+});
+
+test("a wall queen's compulsory pawn capture leaves the transition vacancy available to the other queens",async()=>{
+  const seeds=await seedData;
+  for(const [source,endpoint] of [
+    ["transition_exit_l","first-non-state-queen-move"],
+    ["diagonal_turn_r","non-state-queen-liberated"],
+    ["diagonal_merger_l","non-state-queen-liberated"]
+  ]){
+    const row=seeds.cases.find(r=>r.source==="transitions/"+source+".txt" &&
+      r.id.includes(":release-0:") && r.id.endsWith("/interior-1:"+endpoint));
+    assert.ok(row,source);
+    const moves=await playRelease(seeds,row);
+    const relay=moves.findIndex((m,i,trace)=>i>=2 && m.piece==="pawnsB" &&
+      trace[i-2].piece==="pawnsB" && String(m.from)===String(trace[i-2].to) &&
+      trace[i+1]?.captured==="pawnsB" && String(m.to)===String(trace[i+1].to));
+    assert.ok(relay>=2,source+" must include the second pawn advance and its immediate capture");
+    assert.ok(moves.slice(relay+2).some(m=>["leave-wall","leave-upper-wall"].includes(m.stage)));
+  }
+});
+
+test("a queen from an earlier band clears the shared pipe by joining the upper lock formation",async()=>{
+  const seeds=await seedData;
+  const row=seeds.cases.find(r=>r.id==="20:release-5:transitions/transition_exit_with_white_input.txt@0,0/interior-2:non-state-queen-liberated");
+  const moves=await playRelease(seeds,row);
+  const file=row.origin[0]+22,arrival=row.origin[1]+7;
+  const join=moves.findIndex(m=>m.stage==="assemble-lock" && m.from[0]===file && m.from[1]===arrival && m.to[0]===file);
+  assert.ok(join>0);
+  assert.ok(moves.slice(0,join).some(m=>m.piece==="queensW" && String(m.to)===String(moves[join].from)));
+  assert.ok(moves.slice(join+1).some(m=>m.stage==="bishop-lock-assault" && String(m.from)===String(moves[join].to)));
+});
+
+test("a traveller descends from a distant roof to the bishop lock after Black attacks in the Number game",async()=>{
+  const result=await replayRecovery("number-lock-approach");
+  assert.equal(result.outcome,"White captured the king",JSON.stringify(result));
+});

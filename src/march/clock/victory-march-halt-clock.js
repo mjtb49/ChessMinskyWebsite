@@ -306,6 +306,18 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
       const rejoin=await offer(from,here,"queensW","halt-clock-rejoin","Return to the marked route after the required capture.");if(rejoin)return rejoin;
     }
   }
+  const free=async(actors,goals)=>{
+    for(const goal of goals)for(const from of actors){
+      const move=await offer(from,goal.to,"queensW",goal.stage,goal.reason);if(move)return move;
+    }
+    const mask=masks.get(template)??deviationRegions(template);masks.set(template,mask);
+    const cleared=reused?releaseHistory.slice(capture):history;
+    const holes=new Set(cleared.flatMap(m=>m.piece.endsWith("W")&&inClock(m.from)?[key(m.from),key(m.to)]:[]));
+    const inside=(_,p)=>inClock(p)&&(mask.interior.has(key(loc(p)))||mask.corridors.has(key(loc(p)))||holes.has(key(p)));
+    const owned=new Set(actors.map(key));
+    return checkedTransitionPath(game,march,{actors,owns:p=>owned.has(key(p))},goals,
+      (from,goal,via)=>offer(from,via??goal.to,"queensW",goal.stage,goal.reason),isCurrent,inside,invariants,checkpoint,acceptOn);
+  };
   if(unlocked){
     const sinceCapture=releaseHistory.slice(capture),lead=liveSquare(here,reused?part:sinceCapture,"queensW");
     const originOfHelper=at(releases.get(key(loc(sinceCapture[0].to))).at(-1).slice(0,2));
@@ -322,17 +334,6 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
         const take=await offer(from,target,"queensW","halt-clock-exchange","Retake the original guard pawn after it captures the released queen.");if(take)return take;
       }
     }
-    const mask=masks.get(template)??deviationRegions(template);masks.set(template,mask);
-    const holes=new Set((reused?sinceCapture:history).flatMap(m=>m.piece.endsWith("W")&&inClock(m.from)?[key(m.from),key(m.to)]:[]));
-    const inside=(_,p)=>inClock(p)&&(mask.interior.has(key(loc(p)))||mask.corridors.has(key(loc(p)))||holes.has(key(p)));
-    const free=async(actors,goals)=>{
-      const owned=new Set(actors.map(key));
-      for(const goal of goals)for(const from of actors){
-        const move=await offer(from,goal.to,"queensW",goal.stage,goal.reason);if(move)return move;
-      }
-      return checkedTransitionPath(game,march,{actors,owns:p=>owned.has(key(p))},goals,
-        (from,goal,via)=>offer(from,via??goal.to,"queensW",goal.stage,goal.reason),isCurrent,inside,invariants,checkpoint,acceptOn);
-    };
     if(targets.length){
       const direct=await free(releasedFirst,targets);if(direct)return direct;
       for(const obstacle of targets){
@@ -361,6 +362,23 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
       const rejoin=await free(releasedFirst,[{to:here,stage:"halt-clock-rejoin",reason:"Return a free queen to the marked interior route."}]);
       if(rejoin)return rejoin;
     }
+  }
+  // An obligatory capture can leave the lead off the marked rank or file.
+  // Re-enter that same leg inside the clock, checking the path again after
+  // every Black turn. Square 5 remains the only exit into HALT.
+  if(!front.length&&travellers.length){
+    const landings=[];
+    if(visited<4){
+      const dx=Math.sign(next[0]-here[0]),dy=Math.sign(next[1]-here[1]);
+      for(let n=1;n<=distance(here,next);n++){
+        const to=[here[0]+n*dx,here[1]+n*dy];
+        if(await game.pieceAt(...to))break;
+        landings.push(to);
+      }
+    }
+    const rejoin=await free(travellers,[here,...landings.reverse()].map(to=>({to,stage:"halt-clock-rejoin",
+      reason:"Return the queen to the marked clock passage after her capture."})));
+    if(rejoin)return rejoin;
   }
   return blocked("No safe interior move reaches the next marked square of the HALT clock gate.");
 }
