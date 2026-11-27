@@ -9,8 +9,12 @@ import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
 
-for(const [id,offers] of variedBlockCases)test("original registers can physically obstruct alternate queen rays in "+id,async()=>{
-  await runVariedBlockCases(id,offers);
+for(const [id,offers] of variedBlockCases)test("original registers can physically obstruct the recorded queen rays in "+id,async()=>{
+  const records=await runVariedBlockCases(id,offers);
+  if(id==="collatz-20-crossing")for(const row of records){
+    const reply=row.moves[row.challengePly-row.startPly];
+    assert.deepEqual([reply.to,reply.captured],[row.block,"queensB"]);
+  }
 });
 
 test("the published interpositions and their actual White replies replay on all five source machines",async()=>{

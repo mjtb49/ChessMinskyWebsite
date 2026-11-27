@@ -12,7 +12,7 @@ import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../..
 import {interiorAreaLayers,interiorAreaLabelAt,interiorScopeLabel,interiorArrangementLabel,releaseInteriorLabel,criticalPawnExplanation,renderRegionLegend,forEachVisibleRegionRun,paintCheckerboard} from "../../ui/interior-area-view.js";
 import {reviewOptionLabel} from "../../ui/review-labels.js";
 import {createCaptureRestrictionInspector} from "../../ui/capture-restriction-view.js";
-import {decodeAuditReport} from "./audit-report-view.js";
+import {decodeAuditReport,matchesLocalFollowupBaseline} from "./audit-report-view.js";
 import {analyzeExposedSquares} from "../../strategy/white/exposed-squares.js";
 import {exposedViewTemplate,analyzeExposedView,paintExposedSquares,exposedSquareNote,exposedSquareLabel} from "../../ui/exposed-square-view.js";
 import {isRegisterQueenAudit,registerQueenHasNoInterior,registerQueenScopeNote,registerQueenSummary,registerQueenDiagnostic,registerQueenEvidenceNote,registerQueenLimitReason,registerQueenCertificateNote,registerQueenRelevanceNote} from "./register-queen-audit-view.js";
@@ -67,7 +67,7 @@ function evidenceRefreshNotes(report,source=null) {
   if(source)return [...(refresh.refreshedSources?.includes(source)
     ?[`Evidence collection: this source was rerun in the latest refresh, under recorded runtime ${refresh.currentRuntimeFingerprint}.`]
     :refresh.reusedSources?.includes(source)
-      ?["Evidence collection: this source retains earlier results and was not rerun in the latest refresh. "+(measuredOn?`Its collection runtime was ${measuredOn}. `:"")+"The downloaded report preserves its source hashes, reuse review and any earlier refresh history."]:[]),...archiveNote];
+      ?["This source retains its earlier measured results. "+(measuredOn?`Its collection runtime was ${measuredOn}. `:"")+"The downloaded report preserves its source hashes and verification history."]:[]),...archiveNote];
   const rerun=refresh.refreshedSources?.length??0,reused=refresh.reusedSources?.length??0;
   return [refresh.refreshDescription??`Latest evidence refresh: ${rerun} ${rerun===1?"source":"sources"} rerun; ${reused} ${reused===1?"source retains":"sources retain"} earlier evidence. The retained searches were not rerun.`,
     `${rerun?"Recorded runtime for the latest collection":"Verified runtime for the retained results"}: ${refresh.currentRuntimeFingerprint}. Matching policy schema and criterion versions alone do not establish that a source was rerun.`,
@@ -409,8 +409,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
       const followup=await request;
       if(disposed||ticket!==loadId||panel.hidden||!panel.open)return;
       if(followup.whitePolicyVersion!==WHITE_CAPTURE_POLICY_VERSION||followup.whitePolicyVersion!==report.whitePolicyVersion||
-        !hasCurrentBlackComponentCriteria(followup.invariants)||!followup.runtimeFingerprint||
-        followup.runtimeFingerprint!==report.provenance?.runtimeFingerprint||followup.baseline?.fullReportSha256!==report.publication?.originalReportHash){
+        !hasCurrentBlackComponentCriteria(followup.invariants)||!matchesLocalFollowupBaseline(report,followup)){
         summary.textContent="The central JZ confinement results need regeneration for this policy and ordinary confinement collection.";
         $("deviation-jz-rows").replaceChildren();$("deviation-jz-table").hidden=true;return;
       }

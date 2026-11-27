@@ -4,7 +4,7 @@ import {SparseGame} from "../../../src/chess/game.js";
 import {chooseMarchHole,marchWallSector} from "../../../src/march/routes/victory-march-route.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
-import {replayJzdecMarch} from "../../helpers/jzdec-march-replay.js";
+import {replayJzdecMarch} from "../../helpers/march-replay.js";
 
 function nativeGaps(game,march) {
   const [,id,x,y]=march.part,t=game.store.templates[id];

@@ -110,8 +110,8 @@ test("the upper BLACK input handoff survives a returning escort, an obstructing 
   const variants=[
     {ply:157,piece:"queensW",from:[781,-55],to:[781,-48],captured:"pawnsB"},
     {ply:159,piece:"queensW",from:[777,-59],to:[782,-54],captured:"queensB"},
-    {ply:165,piece:"queensW",from:[781,-53],to:[781,-48],captured:"pawnsB"},
-    {ply:171,chain:true,piece:"pawnsW",from:[783,-50],to:[782,-49],captured:"queensB"}
+    {ply:165,piece:"queensW",from:[781,-55],to:[781,-48],captured:"pawnsB",stage:"escort-recapture"},
+    {ply:171,chain:true,piece:"queensW",from:[776,-60],to:[778,-58],captured:"queensB"}
   ];
   for(const {ply,chain,piece,from,to,captured,stage} of variants){
     const trial=await runCaptureBranch(game,g,ply,{chain});

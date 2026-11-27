@@ -5,6 +5,25 @@ export const COMPACT_AUDIT_FORMAT="compact-audit-publication/v1";
 const decodedReports=new WeakMap(),absent=Symbol("missing audit field");
 const owns=(value,key)=>Object.hasOwn(value,key);
 
+// A follow-up is measured against its own source. Changing a different
+// component preserves it when each intervening publication retained the same
+// unsampled source row and identifies the original baseline and runtime.
+export function matchesLocalFollowupBaseline(report,followup){
+  const baseline=followup?.baseline?.fullReportSha256,runtime=followup?.runtimeFingerprint;
+  if(!baseline||!runtime)return false;
+  if(report.publication?.originalReportHash===baseline)return report.provenance?.runtimeFingerprint===runtime;
+  const refresh=report.evidenceRefresh;
+  if(!refresh)return false;
+  const history=[...(refresh.priorRefreshes??[]),refresh];
+  const start=history.findIndex(step=>step.previousReportHash===baseline&&step.previousRuntimeFingerprint===runtime);
+  if(start<0)return false;
+  const sources=new Set(followup.inventory?.map(row=>row.source));
+  return sources.size>0&&[...sources].every(source=>{
+    const digest=report.publication?.rawRowHashes?.find(row=>row.source===source)?.rawEvidenceHash;
+    return digest&&history.slice(start).every(step=>step.reusedRows?.some(row=>row.source===source&&row.evidenceHash===digest));
+  });
+}
+
 // Historical replay keeps its declared target timing and partition. This
 // validates the common physical criteria without claiming the newer attacker
 // model was collected by that old report.

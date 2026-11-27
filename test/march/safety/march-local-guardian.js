@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { replayJzdecMarch } from "../../helpers/jzdec-march-replay.js";
+import { replayJzdecMarch } from "../../helpers/march-replay.js";
 import { WhiteStrategy } from "../../../src/strategy/white/white-strategy.js";
 import { victoryMarchState } from "../../../src/march/victory-march-state.js";
 import { marchExchangeState, marchMoveAllowed } from "../../../src/march/victory-march.js";

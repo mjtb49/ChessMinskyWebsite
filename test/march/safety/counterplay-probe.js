@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {interpositionDistances,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
+import {choicesAfterWhite,interpositionDistances,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
+import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
 
 test("register interpositions use integral interior squares and stop at the first blocker",()=>{
   const leg={from:[-3,5],to:[5,5]}, diagonal={dx:1,dy:1,distance:8};
@@ -42,4 +43,13 @@ test("each distinct type of physical counterplay survives sampling and shared co
   assert.ok(sample.selected.some(m=>m.interposition));
   assert.deepEqual(sample.selected.find(m=>m.family==="local").families,["local","reference"]);
   assert.equal(selectCandidates(all,Infinity,last).selected.length,5);
+});
+
+test("the probe finds a distant register offer outside both the contact window and the intended march leg",async()=>{
+  const game=await replayFourStateRegisterMarch(227);
+  const {eligible}=await choicesAfterWhite(game,null,{radius:2,width:1,scope:"contact",offers:"travellers"});
+  const offer=eligible.find(move=>move.from.join()==="-27,-2286" && move.to.join()==="-27,-2287");
+  assert.deepEqual(offer.offeredTo,[[864,-2287]]);
+  assert.equal(offer.captured,null);
+  assert.ok(!offer.interposition);
 });

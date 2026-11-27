@@ -493,7 +493,7 @@ test("the reviewer distinguishes rerun source evidence, retained rows and separa
   assert.match(text("deviation-assumptions"),/this source was rerun in the latest refresh/);
   f.element("deviation-case").value=deviationEntries(report).find(entry=>entry.template.source===reused.source).key;
   f.element("deviation-case").onchange();
-  assert.match(text("deviation-assumptions"),/this source retains earlier results and was not rerun in the latest refresh/);
+  assert.match(text("deviation-assumptions"),/This source retains its earlier measured results/);
   assert.equal(f.element("deviation-policy-note").hidden,true,"Matching current criteria do not replace the explicit collection history");
   assert.deepEqual(report,before,"Presentation preserves original provenance and evidence");
 });

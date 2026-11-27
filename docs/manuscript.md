@@ -47,6 +47,11 @@ padded, mirrored or translated. Check named squares, component bindings and
 actual occupancy before translating a move. Component tools use local
 coordinates; the assembled viewer uses world coordinates.
 
+In the companion's JZDEC State Bottom, the author's corrected rank 39 has
+a White bishop on file 264 and a White rook on file 265. Each placement
+uses this same template. The rook replaces the pawn from the previous
+construction. [Affected targets and defender order](exposed-squares.md)
+
 The Abstract machine panel follows the instruction signatures in
 `def:Minsky-machine-with-input`. It prints the numbered states of Figure 28
 as Z1, Z2, and so on. The paper defines White input on the first register, R1.
@@ -173,9 +178,10 @@ original mobile gate bishop alone, except on the author's JZ capture square
 `(52,43)`. See the
 [template coordinates and rules](white-guardian-roles.md#capture-restriction-diagnostics).
 
-For the viewer's green **defended** designation, the author requires six
-safe successive same-target defenders if a Black pawn attacks the square in
-the original geometry, and five otherwise. Fewer geometric defenders, all
+For the viewer's green **defended** designation, the author requires five
+safe successive same-target defenders plus one for each Black pawn attacking
+the square in the original geometry. Two attacking pawns require seven
+defenders. Fewer geometric defenders, all
 safely usable in sequence, designate a red **vulnerable** square.
 An immobility check that shortens the available
 geometric sequence without a full safe alternative designates a purple
@@ -242,6 +248,12 @@ recapture. In the sealed transition area the bishop-lock exchange can
 offer a queen on the central file when a second White piece can capture
 the original lock pawn immediately. Queens may use a vertical pipe only
 in the transition area. [Defended gate replay](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=gate)
+
+The author's register-capture rule for the interactive march permits a
+travelling queen to leave her escort to capture an original register.
+White then resumes from the actual positions of the remaining queens.
+The four-state example includes the case where Black can take another
+traveller immediately. [Rule and physical replays](victory-march.md#black-blocks-or-captures-an-escort)
 
 The HALT paragraph following Figure 26 assumes that register queens cannot
 approach the terminal chamber through the assembled one-way gates. The

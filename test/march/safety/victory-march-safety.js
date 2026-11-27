@@ -99,8 +99,8 @@ test("a second register taking a recapturer who has regained an escort can itsel
   policy.dispose();
 });
 
-test("a second register capture of the exposed recapturer restarts the pair at the latest activated wall",async()=>{
-  const {game,policy,registers}=breachedWall();
+test("after the last traveller falls, a replacement from the active wall can take the interceptor immediately",async()=>{
+  const {game,policy,registers}=breachedWall([[20,1],[4,-4],[30,14]]);
   const play=async(from,to)=>assert.ok((await game.move(from,to)).ok,`Stand-alone physical move ${from} to ${to}`);
   const follow=async()=>{
     const move=await policy.propose(game);
@@ -110,7 +110,8 @@ test("a second register capture of the exposed recapturer restarts the pair at t
   };
   await play([3,3],[3,4]);
   await play([24,24],[22,23]);
-  assert.equal((await follow()).marchStage,"open-wall");
+  const opening=await follow();
+  assert.equal(opening.marchStage,"open-wall",`Expected a quiet opening, got ${opening.from} to ${opening.to}`);
   await play([22,23],[24,24]);
   const first=await follow();
   assert.equal(first.marchStage,"leave-wall");assert.deepEqual(first.from,[2,3]);
@@ -135,19 +136,19 @@ test("a second register capture of the exposed recapturer restarts the pair at t
   assert.equal(replacement.marchStage,"leave-wall");
   assert.deepEqual(replacement.from,[4,3]);assert.deepEqual(replacement.to,[2,1]);
   await play([24,24],[22,23]);
-  const partner=await follow();
-  assert.equal(partner.marchStage,"leave-wall");assert.deepEqual(partner.from,[5,4]);
-  assert.equal((await victoryMarchState(game)).activations.length,1);
-  await play([22,23],[24,24]);
   const onward=await follow();
   assert.equal(onward.role,"march-register-capture",onward.reason);
   assert.deepEqual(onward.from,replacement.to);
   assert.deepEqual(onward.to,defender.to);
   assert.equal(onward.captured,"queensB");
+  assert.equal((await victoryMarchState(game)).activations.length,1);
+  await play([22,23],[24,24]);
+  const next=await follow();
+  assert.equal(next.piece,"queensW");
 });
 
 test("a lone recapturer clears the breached pawn file and activates the receiving wall with two registers still live",async()=>{
-  const {game,policy,registers}=breachedWall([[14,1],[31,23],[29,27]]);
+  const {game,policy,registers}=breachedWall([[14,1],[30,14],[31,14]]);
   const play=async(from,to)=>{const result=await game.move(from,to);assert.ok(result.ok,from+" to "+to+": "+result.message);};
   const wait=async()=>await game.pieceAt(24,24)==="knightsB"?play([24,24],[22,23]):play([22,23],[24,24]);
   const follow=async()=>{const reply=await policy.propose(game);assert.ok(reply.ok,reply.reason);await play(reply.from,reply.to);return reply;};
@@ -380,7 +381,7 @@ test("the state queen can take a previously moved register during the march",asy
   assert.ok((await policy.play(game,reply)).ok);
 });
 
-test("an exposed register that would strand its capturer does not hide another allowed register capture",async()=>{
+test("a safe exposed-register capture keeps priority even when it temporarily leaves the queen without an escort",async()=>{
   const {game,policy}=position([[0,1,"queensW"],[0,2,"queensW"]],[[3,10],[6,2]]);
   assert.ok((await game.move([0,1],[1,2])).ok);
   assert.ok((await game.move([3,10],[3,4])).ok);
@@ -388,12 +389,12 @@ test("an exposed register that would strand its capturer does not hide another a
   const isolated=queenMove([1,2],[3,4],"queensB");
   assert.ok((await rules.queenTargetDefenses(game,isolated.to)).some(context=>context.originallyExposed));
   assert.ok((await rules.inspect(game,{move:isolated})).ok);
-  assert.equal(await marchMoveAllowed(game,isolated,march,{invariants:rules,prescribedCapture:true}),false);
+  assert.equal(await marchMoveAllowed(game,isolated,march,{invariants:rules,prescribedCapture:true}),true);
   const reply=await policy.propose(game);
-  assert.equal(reply.role,"march-register-capture",reply.reason);
-  assert.deepEqual(reply.from,[1,2]);assert.deepEqual(reply.to,[6,2]);
+  assert.equal(reply.role,"exposed-register-queen-capture",reply.reason);
+  assert.deepEqual(reply.from,[1,2]);assert.deepEqual(reply.to,[3,4]);
   assert.ok((await policy.play(game,reply)).ok);
-  assert.equal(await game.pieceAt(3,4),"queensB");
+  assert.equal(await game.pieceAt(6,2),"queensB");
 });
 
 test("the march skips a register on a fixed recapture restriction and takes another",async()=>{

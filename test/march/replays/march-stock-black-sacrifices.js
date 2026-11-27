@@ -74,6 +74,12 @@ for(const scenario of stockBlackSacrificeCases){
       m.piece==="pawnsW" && m.from.join()==="122,-45" && m.to.join()==="122,-44"),
       "The recapturing pawn clears the diagonal before the march finishes");
     assert.deepEqual(record.milestone.pawnOrigin,[111,85]);
+    const shuttleSquares=new Set(["-227,-941","-226,-940"]);
+    const waitingCapture=replay.moves.findIndex(m=>m.captured==="queensB"&&shuttleSquares.has(m.to.join()));
+    assert.ok(waitingCapture>=arrival,"White takes the now-reachable waiting register");
+    const wait=replay.moves[waitingCapture+1];
+    assert.equal(wait.role,"Black wait");
+    assert.ok(!shuttleSquares.has(wait.from.join()),"Black selects a surviving piece for its next wait");
     assert.equal(replay.moves.at(-1).captured,"pawnsB");
     assert.ok(replay.moves.every(m=>m.halfmoveClock<100));
     assert.ok(record.activations.some(a=>a.source.endsWith("_state_bottom.txt")));

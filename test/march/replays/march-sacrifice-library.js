@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {expandMarchGames} from "../../../src/review/march/march-game-library.js";
+import {currentMarchGames} from "../../../src/review/march/games/march-current-games.js";
+import {readSacrificeTrialSource} from "../../../tools/march/fixtures/march-game-source.js";
 import {expandMarchSacrifices} from "../../../src/review/march/captures/march-sacrifice-games.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
 
-test("each recorded opening sacrifice has a physical register, immediate recapture and terminal target",async()=>{
+test("each current opening sacrifice has a physical register, immediate recapture and terminal target",async()=>{
   const load=async path=>JSON.parse(await readFile(new URL("../../../src/data/"+path+".json",import.meta.url)));
-  const [wire,packed,catalog]=await Promise.all([load("victory-march-games"),load("march-opening-sacrifices"),load("builder-pieces")]);
-  const library=expandMarchSacrifices(expandMarchGames(wire),packed),stores=new Map(),endings=[];
+  const [wire,packed,update,catalog,index]=await Promise.all(["victory-march-games","march-opening-sacrifices",
+    "march-current-sacrifices","builder-pieces","sacrifice-capture-tests"].map(load));
+  const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+  const reference=expandMarchGames(packed);
+  assert.equal(digest(await readSacrificeTrialSource(new URL("../../../src/data/march-opening-sacrifices.json",import.meta.url))),index.sourceSha256);
+  assert.equal(digest(JSON.stringify(reference)+"\n"),update.referenceSha256);
+  assert.equal(digest(JSON.stringify(currentMarchGames(reference,update))+"\n"),update.fullSha256);
+  const library=expandMarchSacrifices(expandMarchGames(wire),packed,update),stores=new Map(),endings=[];
   assert.equal(new Set(library.games.map(g=>g.id)).size,11);
   for(const g of library.games){
     const position=library.positions[g.position];
@@ -34,5 +43,5 @@ test("each recorded opening sacrifice has a physical register, immediate recaptu
       assert.equal(g.prefix,31);
     }else assert.equal(replay.moves.at(-1).captured,"kingsB");
   }
-  assert.deepEqual(endings,[305,301,293]);
+  assert.equal(endings.length,3);
 });

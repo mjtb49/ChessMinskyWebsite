@@ -142,7 +142,7 @@ async function start() {
       const [,i,x,y,pocket]=move.marchGate;
       notes.push(`Local gate passage through ${componentName(store.templates[i].source)} at ${point([x,y])}, ${interiorAreaLabel({id:pocket})}.`);
     }
-    if(challenge?.kind==="block")notes.push(`After Black’s waiting move ${leg(challenge.referenceReply)}, White would play ${leg(challenge.intended)} (dashed blue line).`);
+    if(challenge?.kind==="block")notes.push(`After Black’s waiting move ${leg(challenge.referenceReply)}, the reference line plays ${leg(challenge.intended)} (dashed blue line).`);
     if(challenge?.alternative)notes.push(`White’s played reply was ${leg(challenge.alternative)}.`);
     el("challenge-detail").hidden=!notes.length;el("challenge-detail").textContent=notes.join(" ");
     el("previous").disabled=ply===0;el("next").disabled=el("play").disabled=ply===n;

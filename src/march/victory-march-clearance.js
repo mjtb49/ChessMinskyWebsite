@@ -1,6 +1,7 @@
 import {SparseGame} from "../chess/game.js";
 import {marchExteriorFloors,marchTravellingSquares} from "./routes/victory-march-route.js";
 import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
+import {queenBends} from "../strategy/black/queen-bends.js";
 
 const same=(a,b)=>a[0]===b[0] && a[1]===b[1];
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
@@ -37,6 +38,37 @@ function afterClearance(board,{from,to,piece}){
   after.restore(board.snapshot());after.history=[...board.history];
   after.commitMove(from,to,piece,null);after.turn="W";
   return after;
+}
+
+// A local capture can activate another wall while two earlier travellers
+// are separated. Reunite them on a clear guard ray with a checked next
+// move from the active wall. Black's next turn can change that continuation.
+export async function rejoinMarchEscort(game,pairs,recovery) {
+  const {acceptOn,nextOn,isCurrent,checkpoint}=recovery;
+  for(const pair of pairs){
+    const [first,second]=pair;
+    const capture=game.history.findLast(m=>m.piece==="queensW"&&m.captured==="queensB"&&pair.some(at=>same(at,m.to)));
+    const destinations=queenBends(first,second);
+    if(capture)destinations.unshift(capture.from);
+    for(const to of destinations){
+      if(checkpoint)await checkpoint();
+      if(!isCurrent())return null;
+      if(await game.pieceAt(...to))continue;
+      for(const from of pair){
+        if(!await game.validatePattern("queensW",from,to,null))continue;
+        const move={from,to,piece:"queensW",captured:null},other=same(from,first)?second:first;
+        const after=afterClearance(game,move);
+        if(!await after.validatePattern("queensW",to,other,"queensW") ||
+            !await acceptOn(game,move,{travelling:true}))continue;
+        const others=pairs.filter(item=>item!==pair);
+        const next=others.length?await rejoinMarchEscort(after,others,recovery):await nextOn(after);
+        if(!next?.ok)continue;
+        if(isCurrent())return {ok:true,move,travelling:true,stage:"rejoin-escort",
+          reason:"Restore the travelling queens’ guard so the active wall can continue."};
+      }
+    }
+  }
+  return null;
 }
 
 export async function clearMarchCaptureObstruction(game,march,{acceptOn,nextOn,isCurrent,checkpoint},rays=null) {

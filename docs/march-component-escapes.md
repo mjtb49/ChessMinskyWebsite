@@ -30,6 +30,13 @@ All 36 ordinary fifty-move gate releases and all 29 START releases reached the a
 
 In a central JZ release, the only original-band vacancy starts on `(60,46)`. A breadth-first search over all 964 reachable original queen squares needs 42 shuffles to reach the nearest lower exterior face, at `(52,4)`. The live responder instead reaches an opening into a confined local gate within its 40-move vacancy allowance. [Distance and physical exit test](../test/march/routes/victory-march-jz-distance.js)
 
+With the White rook on `(265,39)` in JZDEC State Bottom, the reviewer
+replayed all 78 stored seeds for that cap through the recorded first
+departure. Their 696 plies, counted from queen activation inclusive,
+matched all 78 departure squares.
+The checked endpoints are archived in
+`audit-results/march-first-exits/e13c03c6fddbc93155f920635bb5abfe328234d0b33fc4f86bb331f108ec3f7e.json`.
+
 ## A narrow exit in BLACK input
 
 All 102 BLACK-input release seeds also replayed from activation through their first departure against the current pipe rule, including the finite blue file at local x = 35, ranks 51–79. Every published endpoint matched. The 2,056 White queen segments passed the pipe check and the highest quiet clock was 81. The complete move records and seed fingerprint are archived under `audit-results/march-first-exits/a19c81caec3609a60f3ffd1cb2246adc360dc988ee3d4cd68b3a88b14e68b9f0.json`.

@@ -117,19 +117,23 @@ One recorded position in `state_blocks/black_input_gate.txt`, `release-18`, reac
 | 524,288 | 524,288 | 128 | 9 | 2 |
 | 1,048,576 | 1,048,576 | 128 | 4 | 0 |
 
-Collected with White policy 15, release audit 11 and Node 22.14.0. The SHA-256 of the runtime and input geometry is `fe2ff06b2b72a2ada5b5c9a73169b5f14dd36de050bd6c994f9466c6e540dc90`. Each start records the depth reached, counts and limits. The ordinary pipe starts use their own published bounds.
+Collected with White policy 15, release audit 11 and Node 22.14.0. The SHA-256 of the runtime and input geometry is `1c0e572e8bc4fe8392b26af97e01fe2270f76378f3cbaa80c88505a22c71e1f1`. Each start records the depth reached, counts and limits. The ordinary pipe starts use their own published bounds.
 
-20 of the 371 starts were collected on the recorded collection runtime. 351 earlier measurements were verified equivalent through their recorded limits.
+15 of the 371 starts were collected on the recorded collection runtime. 356 earlier measurements were verified equivalent through their recorded limits.
 
-- 291 starts were measured with runtime `47954a2d408dc7eb39650140d56e0f5d5059c176ac585f4268cd38b84d9524f0`.
+- 267 starts were measured with runtime `47954a2d408dc7eb39650140d56e0f5d5059c176ac585f4268cd38b84d9524f0`.
 
-- 60 starts were measured with runtime `5e07013f87914845698aeb9aef07b066235ef598e41b2eb0404202f9668aaa10`.
+- 12 starts were measured with runtime `60991ce3ddc65f671480dac2529379ef9b2ca6f2b0111d4e2ecf81392e87fc2d`.
+
+- 20 starts were measured with runtime `fe2ff06b2b72a2ada5b5c9a73169b5f14dd36de050bd6c994f9466c6e540dc90`.
+
+- 57 starts were measured with runtime `5e07013f87914845698aeb9aef07b066235ef598e41b2eb0404202f9668aaa10`.
 
 The collection record gives the following rationale.
 
-> The shortcut and its two distinct arrival histories apply only to the left and right WHITE-input transition entrances. Both the move selector and the search key check those exact sources. All 20 entrance starts were searched on the current runtime. For the remaining 351, the collector compared the original board, arrangements, ownership, effective search requests, full phase rows and saved witness groups. Four independent searches reproduced the complete original phase rows.
+> The component and its gate guards changed only in JZDEC State Bottom. All 27 starts there were measured again. The 344 other complete search inputs, including any adjoining geometry, matched the archived requests. This local release search excludes register queens and ends at liberation, before the assembled victory march. Each reused phase matched its original checkpoint, limits, coverage and unsampled witnesses. Corrected starts have two native runtimes. Their only difference is the source hash for the lazy march setup index. This lookup selects a precomputed march geometry after liberation. Both versions have identical index contents. The per-start measurement record identifies which runtime collected each start.
 
-The public provenance lists every reused start. The full comparison and per-start evidence hashes are saved in `audit-results/release-equivalence-ceb6e6bcd632a3b1d0f71dc3a56d94344bb9676be0c5f2a1d345992a617d9052.json`.
+The public provenance lists every reused start. The full comparison and per-start evidence hashes are saved in `audit-results/release-equivalence-be9b7b3523dbd1beebc42ad1dc1f6890e233e27a86f4c2a7e2e57691538adfff.json`.
 
 Run the full inventory using the limits in the current publication, or check one start against its stored counts and retained replays. The commands use two workers because a large search graph can occupy several GiB. Adjust the worker count to the available memory.
 
@@ -139,4 +143,4 @@ node tools/audits/compile-white-queen-release-audit.js --check-start state_block
 node tools/audits/compile-white-queen-release-audit.js --workers 2 --check
 ```
 
-The full unsampled report is stored locally at `audit-results/white-queen-release-audit-37563b71d2b77c7bfeacf64fd6f97d2fe615fd73ea60e567dcb2b75872d55b9e.json`. Its SHA-256 is `37563b71d2b77c7bfeacf64fd6f97d2fe615fd73ea60e567dcb2b75872d55b9e`. The reviewer loads the compact publication directly. [Audit storage](audit-storage.md)
+The full unsampled report is stored locally at `audit-results/white-queen-release-audit-a7e98a958aa3fd2b5df374cb834f0ef5dcbeede2c9469f15f94fc4131729b8b6.json`. Its SHA-256 is `a7e98a958aa3fd2b5df374cb834f0ef5dcbeede2c9469f15f94fc4131729b8b6`. The reviewer loads the compact publication directly. [Audit storage](audit-storage.md)

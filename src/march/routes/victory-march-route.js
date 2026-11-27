@@ -4,7 +4,7 @@ import {SparseGame} from "../../chess/game.js";
 import {marchSideFaces,activateMarchSide,exitsWallHole,wallHoleBreach} from "./victory-march-edge.js";
 import {bottomWall,horizontalWallDescent} from "./victory-march-descent.js";
 export {horizontalWallDescent} from "./victory-march-descent.js";
-import {allRegistersGone,findEscortedMove,loneTravellerOptions} from "../victory-march-escort.js";
+import {allRegistersGone,findEscortedMove,liveMarchRegisters,loneTravellerOptions} from "../victory-march-escort.js";
 import {originalMarchSquare} from "../victory-march-state.js";
 import {whiteGuardianException} from "../../strategy/white/white-guardian-exceptions.js";
 
@@ -296,19 +296,26 @@ async function shortestVacancy(game,march,faces,holes,refused,allowance,viableHo
 // Follow physical identities from the gate-opening pawn push. A replacement
 // can leave through the opening on a later turn after an actual queen trade.
 export function trackMarchVisitors(history,exits,exchange,initial=[],guardians) {
-  const seen=new Map(initial.map(p=>[key(p),p])),intercepted=new Set();
+  const seen=new Map(initial.map((square,index)=>[key(square),{square,departure:index}]));
+  const intercepted=new Set();
   for (let i=0;i<history.length;i++) {
     const move=history[i];
     if (!move.from || !move.to) continue;
     const from=key(move.from),to=key(move.to);
-    const prior=seen.delete(from),victim=seen.delete(to);
+    const prior=seen.get(from),victim=seen.get(to);
+    seen.delete(from);seen.delete(to);
     intercepted.delete(from);
     const recaptured=intercepted.delete(to)&&exchange?.recaptures.has(move);
     if(victim&&["queensB","pawnsB","bishopsB"].includes(move.piece)&&move.captured==="queensW")intercepted.add(to);
-    if(move.piece==="queensW" && (prior || recaptured || exits(move,i)))seen.set(to,move.to);
+    if(move.piece==="queensW" && (prior || recaptured || exits(move,i)))
+      seen.set(to,{square:move.to,departure:prior?.departure??initial.length+i});
   }
   if(guardians)for(const square of guardians.keys())seen.delete(square);
-  return [...seen.values()];
+  const visitors=[...seen.values()];
+  // A third queen can use the opening to take a register. Keep the original
+  // pair together while both survive, even as they trade places in move order.
+  if(visitors.length>2)visitors.sort((a,b)=>a.departure-b.departure);
+  return visitors.map(visitor=>visitor.square);
 }
 
 const knownTravellers = new WeakMap();
@@ -356,12 +363,12 @@ export function marchTravellingSquares(game,march) {
 
 export function marchTravelState(game,march) {
   const last=game.history.at(-1);
-  if(!last || !march?.part)return {squares:[],guardians:new Map()};
+  if(!last || !march?.part)return {squares:[],travellers:new Map(),guardians:new Map()};
   const cached=knownTravellers.get(last);
   if(cached?.store===game.store && cached.ply===march.ply)return cached;
   const activations=march.activations??[march], holes=[], upperGates=[], trackers=new Map();
   const guardians=new Map();
-  const registers=new Set((game.store.manifest.markers?.registerQueens??[]).map(key)),intercepted=new Set();
+  const registers=new Set((game.store.manifest.markers?.registerQueens??[]).map(key)),intercepted=new Map();
   let index=0, floorKeys=new Set(), roofKeys=new Set();
   const sideGates=[],wallHoles=[];
   for(let i=0;i<game.history.length;i++) {
@@ -388,16 +395,21 @@ export function marchTravelState(game,march) {
     if(m.piece==="pawnsW" && floorKeys.has(key(m.from)) && equal(m.to,[m.from[0],m.from[1]+1]))holes.push(m.from);
     if(activation&&m.piece==="queensW"&&roofKeys.has(key(m.to))) upperGates.push(m.to);
     if(m.piece==="rooksW"&&roofKeys.has(key(m.from))&&equal(m.to,[m.from[0],m.from[1]-1]))upperGates.push(m.from);
-    const prior=trackers.delete(from),victim=trackers.delete(to),pocket=guardians.get(from);
+    const prior=trackers.get(from),victim=trackers.get(to),pocket=guardians.get(from);
+    trackers.delete(from);trackers.delete(to);
     guardians.delete(from);guardians.delete(to);
     intercepted.delete(from);
-    const recaptured=intercepted.delete(to)&&m.piece==="queensW"&&["queensB","pawnsB","bishopsB"].includes(m.captured);
-    if((register||m.piece==="pawnsB"||m.piece==="bishopsB")&&victim&&m.captured==="queensW")intercepted.add(to);
+    const capturedEscort=intercepted.get(to);
+    intercepted.delete(to);
+    if((register||m.piece==="pawnsB"||m.piece==="bishopsB")&&victim&&m.captured==="queensW")intercepted.set(to,victim);
     if(m.piece!=="queensW")continue;
-    if(prior || recaptured){trackers.set(to,m.to);continue;}
+    const recaptured=capturedEscort&&["queensB","pawnsB","bishopsB"].includes(m.captured);
+    const releasePly=(prior??(recaptured?capturedEscort:null))?.releasePly??activations[index-1].ply;
+    const traveller={square:m.to,releasePly};
+    if(prior || recaptured){trackers.set(to,traveller);continue;}
     if(pocket){
       if(insideMarchPocket(game.store,pocket,m.to))guardians.set(to,pocket);
-      else trackers.set(to,m.to);
+      else trackers.set(to,traveller);
       continue;
     }
     const [x,y]=m.from,dx=m.to[0]-x,dy=m.to[1]-y;
@@ -408,10 +420,10 @@ export function marchTravelState(game,march) {
         wallHoles.some(({breach,owner})=>exitsWallHole(m,breach)&&nativeMarchQueen(game,owner,m.from,i))){
       const guard=nativeGuardianPocket(game,i,activations,index);
       if(guard)guardians.set(to,guard);
-      else trackers.set(to,m.to);
+      else trackers.set(to,traveller);
     }
   }
-  const state={store:game.store,ply:march.ply,squares:[...trackers.values()],guardians};
+  const state={store:game.store,ply:march.ply,squares:[...trackers.values()].map(item=>item.square),travellers:trackers,guardians};
   knownTravellers.set(last,state);
   return state;
 }
@@ -715,7 +727,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
         const target=[x+d*2,y];
         const occupant=await game.pieceAt(...target);
         const originalBreach=history.some(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&equal(m.to,target)&&exitsUpperFace(m,entry.target));
-        if(!originalBreach||occupant&&!(occupant==="queensB"&&options.exchange.pending.has(key(target))))continue;
+        if(!originalBreach||occupant&&!(occupant==="queensB"&&liveMarchRegisters(game)?.has(key(target))))continue;
         // After an exchange, an empty diagonal may need another escort.
         // A remaining register can also occupy the original breach. Add
         // a native queen from a different ray so the departure gains a

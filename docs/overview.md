@@ -41,6 +41,10 @@ otherwise. A placed component adds its origin to those coordinates. Recorded
 world moves, actor identities and component ownership remain distinct from
 hypothetical review placements.
 
+The JZDEC bottom cap contains a White bishop on `(264,39)` and a White rook
+on `(265,39)`. The exposure inspector derives its targets and defender order
+from that same geometry. [JZDEC exposed squares](exposed-squares.md)
+
 ## Architecture
 
 Application code lives in `src/`. The page URLs and position, approval and evidence URLs are stable. Browser workers and Node tools import the same ES modules as the viewer. The [state-machine guide](state-machines.md) identifies who owns each transition, which events can change it and where to test it.
@@ -91,6 +95,7 @@ editor and the green capture overlay load when opened. See the measured
 | `npm run web:data` | Rebuild browser manifests and chunks from the construction. |
 | `npm run web:reviews` | Compile the shared approved White-deviation capture overlay. Browser-local drafts are excluded. |
 | `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
+| `node tools/diagnostics/verify-exposed-defenses.js` | Count exposed squares by original pawn attacks and safe defenders, and replay the retained register witnesses. |
 | `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
@@ -313,8 +318,9 @@ mobile queen. The separate confinement and register-attack audits continue their
 safety checks after liberation. On the assembled board the first physical move
 of an original non-state queen starts the [victory march](victory-march.md).
 Throughout the march the responder checks every surviving register queen
-before advancing. Mutual defense between Black queens permits an exchange
-when White's capture satisfies the blockade, target and escort rules.
+before advancing. A permitted capture of a register takes priority over
+keeping the travelling queens in mutual guard. After Black replies, White
+continues with the pair, a survivor or replacements from the active wall.
 The pair prefers an exterior descent to the next horizontal wall. A boxed-in
 wall band may use a local gate. Vertical pipes in the logic and register
 blocks remain closed to the march. White checks Black's original actors on
@@ -419,8 +425,8 @@ ordinary confinement inventory still projects each original interior and
 continues checking after liberation. [Release results](white-queen-release-results.md)
 
 Exposed-square categories describe the original position and guide captures.
-Green requires six safe successive White defenders on a square attacked by
-a Black pawn in the original position and five on other exposed squares.
+Green requires five safe successive White defenders plus one for each Black
+pawn attacking the square in the original position, up to seven defenders.
 In the two WHITE-input transition entrances, (39,42) belongs to Interior 2.
 The four horizontal entrance squares run from (40,42) through (43,42).
 BLACK Input has separate geometry and its own White capture restriction on (39,42).

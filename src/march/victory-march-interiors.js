@@ -77,11 +77,21 @@ export function besideMarchEntrance(t,x,y) {
   return Boolean(r && [[-1,0],[1,0],[0,-1],[0,1]].some(([dx,dy])=>r.corridors.has([x+dx,y+dy].join())));
 }
 
-export function marchRecaptureGate(game,at,march) {
+export function marchRecaptureGate(game,at,march,interception=game.history.length-1) {
   if(!march?.part)return null;
-  const n=game.history.length,last=game.history[n-1],arrival=game.history[n-2];
-  if(n-2<march.ply || !last?.captured || last.captured!=="queensW" || last.to?.join()!==at.join()
-      || arrival?.piece!=="queensW" || arrival.to?.join()!==at.join())return null;
+  const square=at.join(),capture=game.history[interception];
+  if(capture?.captured!=="queensW" || capture.to?.join()!==square)return null;
+  // The visitor can hold the breach while a register is taken elsewhere.
+  // Her last arrival, and the interceptor still on that square, identify
+  // the pocket where her escort is allowed to make the recapture.
+  const start=march.activations?.[0]?.ply??march.ply;
+  let index=interception-1;
+  for(;index>=start;index--){
+    const move=game.history[index];
+    if(move.from?.join()===square)return null;
+    if(move.to?.join()===square)break;
+  }
+  if(index<start || game.history[index].piece!=="queensW")return null;
   for(const [i,x,y] of game.store.manifest.overview?.components??[]){
     const t=game.store.templates[i],u=at[0]-x,v=at[1]-y;
     if(u<0||v<0||u>=t.width||v>=t.height)continue;

@@ -71,20 +71,24 @@ export async function whiteQueenAttackedAfter(game,move) {
 export async function whitePieceAttackersAfter(game,move) {
   const probe=new SparseGame(game.store);probe.restore(game.snapshot());
   probe.applySparseMove(move.from,move.to,move.piece,await game.pieceAt(...move.to));
+  return whitePieceAttackers(probe,move.to,move.piece);
+}
+
+export async function whitePieceAttackers(board,target,victim) {
   const targets=[];
-  for(const ray of await probe.slidingRayLimits(move.to,"queensW"))if(ray.capture&&Number.isFinite(ray.distance))
-    targets.push([move.to[0]+ray.dx*ray.distance,move.to[1]+ray.dy*ray.distance]);
+  for(const ray of await board.slidingRayLimits(target,"queensW"))if(ray.capture&&Number.isFinite(ray.distance))
+    targets.push([target[0]+ray.dx*ray.distance,target[1]+ray.dy*ray.distance]);
   for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]])
-    targets.push([move.to[0]+dx,move.to[1]+dy]);
+    targets.push([target[0]+dx,target[1]+dy]);
   // Register queens can move beyond the finite manifest's drawing bounds.
   // Ray previews use those bounds; validate every displaced Black actor against
   // the actual sparse segment as well, including blockers outside the crop.
-  for(const [at,piece]of probe.dynamic)if(piece?.endsWith("B"))targets.push(at.split(",").map(Number));
+  for(const [at,piece]of board.dynamic)if(piece?.endsWith("B"))targets.push(at.split(",").map(Number));
   const attackers=[];
   for(const from of new Map(targets.map(from=>[from.join(),from])).values()) {
-    const piece=await probe.pieceAt(...from);
-    if(piece?.endsWith("B") && await probe.validatePattern(piece,from,move.to,move.piece))
-      attackers.push({from,to:[...move.to],piece,captured:move.piece});
+    const piece=await board.pieceAt(...from);
+    if(piece?.endsWith("B") && await board.validatePattern(piece,from,target,victim))
+      attackers.push({from,to:[...target],piece,captured:victim});
   }
   return attackers;
 }

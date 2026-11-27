@@ -78,8 +78,16 @@ export async function runVariedBlockCases(id,offers){
       }
       const compared=captureBranchBoard(game,game.history.length);
       assert.ok((await compared.move(...wait)).ok);
-      const intended=await strategy.propose(compared);assert.ok(intended.ok,intended.reason);
+      const control=await strategy.propose(compared);assert.ok(control.ok,control.reason);
+      // The challenge was chosen on the reference game's ray. A newer march
+      // can send another pair after the recorded wait. The separately prepared
+      // guarded position has no corresponding White move in the base history.
+      const intended=guard?control:moves[ply+1];
       assert.equal(intended.piece,"queensW");
+      assert.equal(await compared.pieceAt(...intended.from),"queensW");
+      const target=await compared.pieceAt(...intended.to);
+      assert.ok(await compared.validatePattern("queensW",intended.from,intended.to,target),"The reference ray is clear after the wait");
+      assert.ok((await strategy.play(compared,control)).ok,"The current response to the control wait is playable");
       assert.ok(!same(block,intended.from)&&!same(block,intended.to));
       const delta=p=>[p[0]-intended.from[0],p[1]-intended.from[1]],direction=delta(intended.to),offset=delta(block);
       assert.equal(direction[0]*offset[1]-direction[1]*offset[0],0,"Register lies on the intended queen ray");
@@ -87,6 +95,7 @@ export async function runVariedBlockCases(id,offers){
       const from=machineSnapshot(store.manifest,game.history).positions[register+1];
       assert.equal(await game.pieceAt(...block),null);
       assert.ok((await game.move(from,block)).ok);
+      assert.equal(await game.validatePattern("queensW",intended.from,intended.to,target),false,"The physical register obstructs the reference ray");
       save("Register block");
       const challengePly=game.history.length;
       if(guard)assert.ok(await game.validatePattern("queensB",guard.to,block,"queensB"));
@@ -107,7 +116,8 @@ export async function runVariedBlockCases(id,offers){
       const active=await victoryMarchState(game);
       const activations=active.activations.map(({part,ply,origin})=>({ply:ply+1,component:componentName(store.templates[part[1]].source),source:store.templates[part[1]].source,componentOrigin:part.slice(2,4),queenOrigin:origin}));
       records.push({id:id+"-block-"+ply+(guard?"-guarded":""),base:id,startPly,challengePly,region,guarded:Boolean(guard),block,register,
-        intended:[intended.from,intended.to],wait,moves:suffix,activations,outcome:"White captured the king"});
+        intended:[intended.from,intended.to],wait,...(!same(intended.from,control.from)||!same(intended.to,control.to)?{currentWaitReply:[control.from,control.to]}:{}),
+        moves:suffix,activations,outcome:"White captured the king"});
     }
   }finally{strategy.dispose();}
   return records;

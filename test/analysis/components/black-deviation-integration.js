@@ -2,7 +2,7 @@ import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../..
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {decodeAuditReport} from "../../../src/review/deviations/audit-report-view.js";
+import {decodeAuditReport,matchesLocalFollowupBaseline} from "../../../src/review/deviations/audit-report-view.js";
 import {localAuditSetup} from "../../../src/analysis/components/interior-analysis.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
@@ -300,8 +300,12 @@ test("the larger JZ publication accounts for each ordinary central arrangement e
   const [base,followup]=await Promise.all([load("black-deviation-audit"),load("black-deviation-local-followup")]);
   assert.equal(base.whitePolicyVersion,WHITE_CAPTURE_POLICY_VERSION);
   assert.equal(followup.whitePolicyVersion,base.whitePolicyVersion);
-  assert.equal(followup.baseline.fullReportSha256,base.publication.originalReportHash);
-  assert.equal(followup.runtimeFingerprint,base.provenance.runtimeFingerprint);
+  assert.ok(matchesLocalFollowupBaseline(base,followup));
+  assert.equal(matchesLocalFollowupBaseline(base,{...followup,runtimeFingerprint:"0".repeat(64)}),false);
+  if(base.publication.originalReportHash!==followup.baseline.fullReportSha256){
+    const changed={...base,evidenceRefresh:{...base.evidenceRefresh,reusedRows:[]}};
+    assert.equal(matchesLocalFollowupBaseline(changed,followup),false);
+  }
   const central=base.templates.find(row=>row.source==="state_blocks/jz.txt").coverage.arrangementCoverage
     .filter(row=>row.interiorAreaId==="state_blocks/jz.txt@0,0/interior-5");
   const ids=rows=>rows.map(row=>row.id).sort();
@@ -314,7 +318,9 @@ test("the larger JZ publication accounts for each ordinary central arrangement e
     assert.equal(review.verifiedRuntimeFingerprint,followup.runtimeFingerprint);
     assert.equal(review.collectionRuntimeFingerprint,collectionRuntime);
     assert.deepEqual([...review.reusedArrangements].sort(),ids(central));
-    assert.equal(review.previousBaselineSha256,base.evidenceRefresh.previousReportHash);
+    const chain=[...(base.evidenceRefresh.priorRefreshes??[]),{...base.evidenceRefresh,resultReportHash:base.publication.originalReportHash}];
+    const baseline=chain.find(step=>step.resultReportHash===followup.baseline.fullReportSha256);
+    assert.equal(review.previousBaselineSha256,baseline?.previousReportHash);
   }
   let closed=0,failures=0,blackTurns=0,pending=0;
   for(const attempt of followup.attempts){

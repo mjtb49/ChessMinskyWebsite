@@ -4,6 +4,7 @@ import {pathToFileURL} from "node:url";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
+import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
@@ -12,7 +13,7 @@ import {expandMarchGames} from "../../../src/review/march/march-game-library.js"
 import {currentMarchGames} from "../../../src/review/march/games/march-current-games.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
-import {replayJzdecMarch} from "../../../test/helpers/jzdec-march-replay.js";
+import {replayReportedMarch,reportedMarchFixtures} from "../../../test/helpers/march-replay.js";
 import {choicesAfterWhite,followsReference,lateFirstVacancy,progressKey} from "../fixtures/march-counterplay.js";
 import {physicalProbeFingerprint} from "../fixtures/march-physical-fingerprint.js";
 
@@ -23,7 +24,7 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const key = m => m.from + ">" + m.to;
 const increment = (table,id) => table[id]=(table[id]??0)+1;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
-const examples = {"reported-jzdec":165,"jzdec-bottom":57,"critical-crossing":51,"transition":99,"clock-gate":115,
+const examples = {"reported-jzdec":165,"reported-four-state-clock":227,"jzdec-bottom":57,"critical-crossing":51,"transition":99,"clock-gate":115,
   "jz-bypass":31,"black-input-bypass":31,"unclocked-exit":79,"number-9-register":213,"kingless-entrance":99};
 
 async function loadGames(choice) {
@@ -40,17 +41,18 @@ async function loadGames(choice) {
   return {library,inputs};
 }
 
-async function reportedGame() {
-  const game = await replayJzdecMarch(), manifest=game.store.manifest;
-  const files=["test/fixtures/jzdec-bottom-cap-march.txt","src/data/templates.json","src/data/positions/small-dec/manifest.json",
-    ...Object.values(manifest.chunks).map(chunk=>"src/data/positions/small-dec/"+chunk.file)];
+async function reportedGame(source) {
+  const game = await replayReportedMarch(source), manifest=game.store.manifest;
+  const directory="src/data/positions/"+source.preset+"/";
+  const files=["test/fixtures/"+source.fixture,"src/data/templates.json",directory+"manifest.json",
+    ...Object.values(manifest.chunks).map(chunk=>directory+chunk.file)];
   const inputs=await Promise.all(files.map(async file=>[file,hash(await readFile(new URL(file,root)))]));
   const march = await victoryMarchState(game);
   return {game,moves:game.history,activationPly:march.activations[0].ply+1,seedSha256:hash(JSON.stringify(inputs))};
 }
 
 async function replayGame(id,library) {
-  if (id==="reported-jzdec") return reportedGame();
+  if (Object.hasOwn(reportedMarchFixtures,id)) return reportedGame(reportedMarchFixtures[id]);
   const record = library.games.find(g=>g.id===id);
   if (!record?.activationPly) throw Error("No recorded march for "+id);
   const position = library.positions[record.position];
@@ -64,6 +66,7 @@ function describe(m) {
   return {from:m.from,to:m.to,piece:m.piece,...(m.captured?{captured:m.captured}:{}),
     ...(m.families?{families:m.families}:{}),...(m.component?{component:m.component,placement:m.placement,interior:m.interior,origin:m.origin}:{}),
     ...(m.register!==undefined?{register:m.register}:{}),...(m.interposition?{interposition:true}:{}),
+    ...(m.offeredTo?.length?{offeredTo:m.offeredTo}:{}),
     ...(m.marchStage?{stage:m.marchStage}:{})};
 }
 
@@ -106,6 +109,16 @@ export async function checkRoot(base,moves,start,settings,strategy) {
         /of 40 White moves/.test(reply.reason)?"Vacancy budget exhausted":"Missing White reply";
       finish(outcome,trace,reply.priorInvariantFailure??reply);
       return false;
+    }
+    if (!reply.captured && black.offeredTo?.length) {
+      const march=await victoryMarchState(board);
+      for (const from of black.offeredTo) {
+        const capture={from,to:black.to,piece:"queensW",captured:"queensB"};
+        if (await marchMoveAllowed(board,capture,march,{invariants,prescribedCapture:true})) {
+          finish("Missed register capture",trace,{capture,proposed:describe(reply)});
+          return false;
+        }
+      }
     }
     const state = machineSnapshot(board.store.manifest,board.history).positions[0];
     if (reply.piece==="queensW" && reply.captured!=="kingsB" && !same(state,reply.from) &&
@@ -187,18 +200,22 @@ function integer(s,name,min) {
 
 export async function main(argv) {
   const args = Object.fromEntries(argv.map(s=>{
-    if (!/^--(game|ply|depth|width|tail|radius|scope|first-offset|first-count|library)=.+$/.test(s)) throw Error("Unknown option "+s);
+    if (!/^--(game|ply|depth|width|tail|radius|scope|offers|first-offset|first-count|library)=.+$/.test(s)) throw Error("Unknown option "+s);
     return s.slice(2).split("=");
   }));
   const settings = {depth:integer(args.depth??2,"depth",1),width:args.width==="all"?Infinity:integer(args.width??1,"width",1),
     tail:integer(args.tail??2,"tail",0),radius:integer(args.radius??2,"radius",0),scope:args.scope??"contact"};
   if (!["contact","all"].includes(settings.scope)) throw Error("Unknown --scope");
+  if (args.offers!==undefined) {
+    if (args.offers!=="travellers") throw Error("Use --offers=travellers");
+    settings.offers=args.offers;
+  }
   if (args["first-count"]!==undefined || args["first-offset"]!==undefined) {
     settings.firstCount=integer(args["first-count"]??1,"first-count",1);
     settings.firstOffset=integer(args["first-offset"]??0,"first-offset",0);
   }
   const choice=args.library??"current",{library,inputs}=await loadGames(choice);
-  const ids = args.game==="all"?["reported-jzdec",...library.games.filter(r=>r.activationPly).map(r=>r.id)]:
+  const ids = args.game==="all"?[...Object.keys(reportedMarchFixtures),...library.games.filter(r=>r.activationPly).map(r=>r.id)]:
     args.game?.split(",")??Object.keys(examples);
   const dir = new URL("audit-results/victory-march/counterplay/",root);
   await mkdir(dir,{recursive:true});
@@ -221,7 +238,8 @@ export async function main(argv) {
         if (!eligibleRoots.includes(start)) throw Error("Invalid root "+id+" after ply "+start);
         const report = await checkRoot(game,moves,start,settings,strategy);
         const finalSha256 = await physicalProbeFingerprint(import.meta.url);
-        const result = {version:1,id,library:id==="reported-jzdec"?"author-transcript":choice,libraryInputs:id==="reported-jzdec"?{}:inputs,
+        const authorTranscript=Object.hasOwn(reportedMarchFixtures,id);
+        const result = {version:1,id,library:authorTranscript?"author-transcript":choice,libraryInputs:authorTranscript?{}:inputs,
           seedSha256,runtimeSha256,finalSha256,node:process.version,settings:{...settings,width:args.width==="all"?"all":settings.width},
           eligibleRoots,...report};
         const bytes = JSON.stringify(result), digest = hash(bytes), filename = id+"-"+start+"-"+digest+".json";

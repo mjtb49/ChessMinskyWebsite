@@ -12,6 +12,29 @@ const black=templates.find(template=>template.source==="state_blocks/black_input
 const boardOf=template=>new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
 const key=point=>point.join(",");
 
+test("the JZDEC bottom rook has three exposed assignments and can be approached through the former pawn diagonals",()=>{
+  const bottom=templates.find(t=>t.source==="state_caps/jzdec_state_bottom.txt");
+  const board=boardOf(bottom),analysis=cachedExposedSquares(bottom);
+  assert.equal(board.get("264,39"),"bishopsW");
+  assert.equal(board.get("265,39"),"rooksW");
+  for(const square of ["264,40","266,40"]){
+    assert.equal(analysis.attacked.has(square),false);
+    assert.ok(analysis.safeReachable.has(square));
+    assert.equal(analysis.defenses.has(square),false);
+  }
+  for(const [square,order] of [
+    ["265,39",[[265,38],[265,37],[264,38],[266,38],[265,36]]],
+    ["265,40",[[265,39],[265,38],[264,39],[266,39],[265,37]]],
+    ["264,39",[[264,38],[263,39],[265,39],[264,37],[263,38]]],
+    ["266,39",[[266,38],[265,39],[267,39],[266,37],[265,38]]],
+  ]){
+    const chain=analysis.defenses.get(square);
+    assert.equal(chain.classification,"defended",square);
+    assert.deepEqual(chain.defenders.map(d=>d.from),order,square);
+  }
+  assert.deepEqual(analysis.defendedByPiece.get("265,39"),new Set(["264,39","265,40","266,39"]));
+});
+
 test("BLACK exposure follows actual queen rays and reproduces the author's five defenders",()=>{
   const analysis=cachedExposedSquares(black);
   assert.equal(analysis.exposed.has("31,45"),true);
@@ -196,6 +219,28 @@ test("a pawn-threatened target with five safe defenders needs a safe sixth alter
   assert.ok(alternative.safety.geometricChainRejected);
   assert.equal(alternative.classification,"defended");
   assert.deepEqual(alternative.defenders.map(actor=>actor.from),[[5,5],[6,4],[7,3],[8,2],[9,1],[10,0]]);
+});
+
+test("a doubly pawn-attacked target needs seven safe defenders even when seven pieces can reach it",()=>{
+  const template={source:"test/seventh-defender",width:11,height:9,pieces:[
+    [2,6,"rooksB"],[1,6,"pawnsB"],[2,5,"pawnsB"],[2,7,"pawnsB"],[3,6,"pawnsB"],
+    [1,5,"pawnsB"],[2,4,"pawnsB"],[3,7,"pawnsB"],[5,7,"pawnsB"],
+    [3,5,"pawnsW"],[4,6,"pawnsW"],[5,5,"bishopsW"],...[1,2,3,4,5].map(i=>[5+i,5-i,"queensW"]),
+  ]};
+  // Vacating (3,5) lets the pawn on (3,6) push and free the rook on (2,6).
+  const unsafe=cachedExposedSquares(template).defenses.get("4,6");
+  assert.equal(unsafe.geometricDefenderCount,7);
+  assert.equal(unsafe.defenders.length,6);
+  assert.deepEqual(unsafe.safety.rejectedCapture.from,[3,5]);
+  assert.equal(unsafe.classification,"unsafe");
+  assert.equal(unsafe.reason,"no-seven-safe-defender-chain");
+
+  const extraQueen={...template,pieces:[...template.pieces,[4,0,"queensW"]]};
+  const safe=cachedExposedSquares(extraQueen).defenses.get("4,6");
+  assert.equal(safe.classification,"defended");
+  assert.equal(safe.defenders.length,7);
+  assert.ok(safe.defenders.some(actor=>key(actor.from)==="4,0"));
+  assert.ok(safe.defenders.every(actor=>key(actor.from)!=="3,5"));
 });
 
 test("geometric five-deep coverage is unsafe when no five safe captures preserve the blockade",()=>{

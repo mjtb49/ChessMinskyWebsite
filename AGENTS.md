@@ -135,8 +135,12 @@ If the first release is in a JZ band with no accessible floor, use a
 reachable upper-face rook vacancy and an isolated roof pawn to send the
 pair around the block to the next horizontal wall. Keep the same 40-move
 budget and escort safeguards.
-Outside the sealed transition
-area, keep travelling non-state queens protected while a register queen survives.
+Outside the sealed transition area, keep travelling non-state queens protected
+while a register queen survives. Temporarily waive their mutual guard when
+White can capture an original Black register queen. Take each permitted
+capture even if the pair has already separated or Black can take a traveller
+in reply. Keep the fixed capture, immobility, confinement, roof and route
+checks. On each subsequent turn use the actual survivors and board occupancy.
 A queen that recaptures an intercepting register may continue the handoff
 alone. Track that particular queen through later moves. If Black captures
 her too, send a fresh pair from the latest activation. Reuse or clear earlier
@@ -240,7 +244,9 @@ square, including through ordinary guardians, state-queen or HALT fallbacks.
 During the assembled victory march, check every live register queen before
 playing a quiet progression, including registers that guard one another or
 stayed put on Black's last turn. Preserve actual capture restrictions,
-original Black non-pawn immobility and the marching pair's protection.
+original Black non-pawn immobility and confinement. A permitted register
+capture may break the marching pair's mutual guard. Track both travellers
+and reassess their routes after Black's actual reply.
 An original unsafe designation remains binding after later board changes.
 Later defender depletion or a hypothetical later-chain problem is information,
 not a new failure or a ban on the first safe actual capture.
@@ -258,8 +264,9 @@ square lets a Black pawn push there and free a surviving, originally blockaded
 Black non-pawn. Try the next eligible capturer on the same target. Apply the
 component's existing HALT immobility exemptions.
 
-Set the initial same-target defender requirement to six where a Black pawn
-attacks the exposed square in the original position and five elsewhere.
+Start each exposed square at five same-target defenders and add one for each
+Black pawn attacking it in the original position. One pawn requires six
+defenders and two require seven. Keep this requirement fixed throughout play.
 Defended means a safe successive chain meets that square's requirement.
 Vulnerable means fewer geometric defenders with a safe sequence using all of
 them. Unsafe means immobility safety shortens the available geometric sequence

@@ -9,7 +9,9 @@ The [victory march replay collection](victory-march.md) contains 30 physical gam
 
 Rebuild the current 30 games with `npm run probe:march -- --workers=6 --resume --publish`. The collector writes the full run to `.tmp/victory-march-games.json` and saves each case under `audit-results/victory-march/cases/`. To publish an already collected full run, use `node tools/march/evidence/publish-standard-games.js`. The publisher archives the exact source bytes under `audit-results/victory-march/<fullSha256>.json` and verifies that [the update](../src/data/march-current-games.json) reconstructs that SHA-256. Its `runtime` identifies the responder and its `referenceSha256` identifies the shared reference. Use `--only=<case-id>`, `--large` or `--quiet-gates` with the collector for a smaller local run.
 
-On 2026-11-26 all 30 standard cases ran on Node 22.14.0 with responder fingerprint `c7729d5d9c47b11cb414215442cd12d5b1e09939bdc1dda91b8b37d9002380c4`. The seven changed games add 10,893 served bytes, SHA-256 `287ef13538eb08d9431c44c19175927d470bd161313b44faadcd2b76ab54f38e`. Combined with the reference, they reconstruct the full 1,228,270-byte run at `audit-results/victory-march/5aa558ea4aaf7dc3714798005b31f27c46a62f7b8f1626441efc04ac2a90ebc3.json`.
+On 2026-11-27 all 30 standard cases ran on Node 22.14.0 with responder fingerprint `93147b83ff4ca5afaf90379685d4989081638598f906166aa4951da7c79dc28c`. The 14,142-byte update has SHA-256 `fc239fce13af0a44662a5a1c3758eb4f9c392a75b40cfe8cff9bb97af33fdb6e` and changes 12 games relative to the shared reference. It reconstructs the full 1,228,033-byte run in `audit-results/victory-march/1833dede6d150c009e16f1b7f0929b7d54f2adf12e11c7d5fd6c505bd20e76ec.json`. All 30 histories match those before the JZDEC bottom rook correction, archived under SHA-256 `801d630c149c5c754df7ac978f1745fe431c948a106b4d6a03f43d77c6cd582d`.
+
+The separate [register-offer probes](march-counterplay.md#register-offers-to-travelling-queens) record per-root counts, bounds, commands and hashes for 328 branches, including eight additional gallery roots. Full traces are in `audit-results/victory-march/counterplay/`.
 
 The [reference library](../src/data/victory-march-games.json) supplies the original physical prefixes for register-capture trials, alternative interpositions and archived links. Its 177,930 bytes have SHA-256 `3c1470243a87df28095d4d57e657bf38bc430cbf6302bd9d08f2b39678437f7a`. It expands to 1,232,584 source bytes at `audit-results/victory-march/f67860bb5ff1ea4d87d18442a5257d8e0281a9d34b708af3908659723527c054.json`. The 24 clock continuations in that reference identify their recorded responder in `testedRuntime` and last reused ply in `resumedAfter`. To replay those clock continuations with today's responder, run `node tools/march/evidence/refresh-clock-march-games.js`. It writes a separate local comparison under `.tmp/clock-publication/`. The `--publish` option also saves its compact, hash-named copy in the local archive.
 
@@ -237,7 +239,7 @@ The [march notes](victory-march.md) give the results for all 3,997 crossings
 and 15,988 sectors across nine machines. A positional argument such as
 `collatz-20` runs one board and saves a separate file in `.tmp/`.
 
-The register-sacrifice gallery contains 11 physical games. Three start on the original Small BLACK I/O board and eight branch from the standard games at a wall opening. Rebuild it with `node tools/march/probes/probe-march-register-sacrifices.js --publish`. The 73,015-byte replay collection has SHA-256 `206d0071f65589e0c38b07d2ddb241385862609d3e4d50ab7b331ecfce4c23db`. The 11 full per-case histories are stored under `audit-results/victory-march/sacrifices/5b94f4785750445612fb641f0ff42e17067f200ff9e8152cd0314d4ea9cc6198/`. The 1,057 simulated interception points use 884 distinct continuations. Reproduce them with `node tools/march/evidence/test-march-captures.js --sacrifices --workers=5 --publish`. [Inspect the physical offers and recaptures](victory-march.md#register-sacrifices-at-an-opening)
+The register-sacrifice gallery contains 11 physical games. Three start on the original Small BLACK I/O board and eight branch from the standard games at a wall opening. Rebuild it with `node tools/march/probes/probe-march-register-sacrifices.js --publish`. The current 11 games use responder `261ea1730ebfa5660e6ce31b6974d0f174857c36502afe01d90602e53d731545`. The 17,875-byte update `src/data/march-current-sacrifices.json` (SHA-256 `3ff6199eb8eb4c86db0a564f770349956ecf60bb5b5dfefba70a17fc6e27b9a9`) changes nine of them. Combined with the shared reference, it reconstructs the 416,564-byte full collection in `audit-results/victory-march/sacrifices/b6831eb00c6ee741ff33c5af9754874c67887253d081d64cc9d00ab5cb96cd84.json`. All 11 histories match the prior full collection, SHA-256 `351f34facc8dad7e5cf23f9819494ac77fb9a66bf9c1041cb26b3b9b851d7198`. The 62,425-byte shared reference in `src/data/march-opening-sacrifices.json` (SHA-256 `d39fb375b4ee183ed9e47b0448ca7613c2668c962d70d3615d5cd17b28cf12fa`) also reconstructs the exact 73,015 bytes of the original trial source, SHA-256 `206d0071f65589e0c38b07d2ddb241385862609d3e4d50ab7b331ecfce4c23db`. Its full per-case histories are in `audit-results/victory-march/sacrifices/5b94f4785750445612fb641f0ff42e17067f200ff9e8152cd0314d4ea9cc6198/`. The 1,057 simulated interception points use 884 distinct continuations. Reproduce them with `node tools/march/evidence/test-march-captures.js --sacrifices --workers=5 --publish`. [Inspect the physical offers and recaptures](victory-march.md#register-sacrifices-at-an-opening)
 
 All 1,046 single-interception and 11 successive-interception tests finished. White captured a king in 727 histories and the first original lock pawn in 330. The continuations took 10–334 plies. The 16,775-byte served result `src/data/sacrifice-capture-tests.json` has SHA-256 `e388d6c18d1dff8109aacb1ce6d2b620ba62580d0590fda00f4a7ee94c249552`. Under `audit-results/march-capture-branches/22.14.0/`, the 727 king-capture trials use responder `ee3e44ea136d671971aaf3c77d47a862b160f2c894c34da212f87fa78c4d7106` and the 330 kingless trials use `8fbba27889a0391e5bde83130f5ccb1b929af22ddefa77c1beed13d0ef1396af`. Each resumed checkpoint includes its physical prefix provenance. [Replay the successive capture at the INC crossing](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=sacrifice-captures&game=three-register-logic-exit-offer&case=111-chain)
 
@@ -349,7 +351,7 @@ node tools/march/evidence/check-march-capture-traces.js --complete --replay --ch
 node tools/march/evidence/scan-march-clock-arrivals.js standard raids gates four guarded sacrifices varied --check-marked-route
 ```
 
-The six physical galleries contain 275 games and 99,383 plies. The nine guarded-entrance trials reuse four-state source games. Physical verification uses the tracked publications, including the labelled manual pawn continuation in Small BLACK I/O. The seven simulated collections replayed 4,798,242 plies across 11,796 branches, including their opening prefixes. These checks read the ignored continuation archive. Running without `--complete` reports outstanding cases. Both forms exit unsuccessfully on a recorded violation.
+The six archived physical galleries used by this trace check contain 275 games and 99,383 plies. The nine guarded-entrance trials reuse four-state source games. Physical verification uses the tracked publications, including the labelled manual pawn continuation in Small BLACK I/O. The seven simulated collections replayed 4,798,242 plies across 11,796 branches, including their opening prefixes. These checks read the ignored continuation archive. Running without `--complete` reports outstanding cases. Both forms exit unsuccessfully on a recorded violation.
 
 | Collection | Simulated replay and duties SHA-256 | Source-game replay and duties SHA-256 |
 | --- | --- | --- |
@@ -397,7 +399,11 @@ reviews with `npm run web:reviews`. Format 2 shares identical capture rows
 across signatures. All 29,974 rows under the 143 signatures were compared
 with the preceding publication, including their order and move details.
 The packed file contains 4,818 distinct rows and has SHA-256
-`f3039927d1b35ae0ad2788250a50da7e2ee42b3853847c7506aecd1f978813d1`.
+`009aced02b8bfb89ecd79f270a85fa382b833641ef6047745826f7feb3e55639`.
+The JZDEC bottom rook changes the signatures of seven arrangements. Rechecking
+their 3,672 permitted capture rows reproduced every target and its ordered
+capturers. The preceding packed overlay is archived in
+`audit-results/jzdec-bottom-rook/prior/capture-redesign-overlay-f3039927d1b35ae0ad2788250a50da7e2ee42b3853847c7506aecd1f978813d1.json`.
 The preceding expanded publication is archived locally at
 `audit-results/capture-overlay/fbdfab5a0e76c410e3c0d922d6e38019a0cdb28065f285450f1e2ef0bb7a7f20.json`.
 
@@ -417,9 +423,9 @@ provenance separately from those deterministic results.
 
 | Full local evidence | SHA-256 |
 | --- | --- |
-| Ordinary confinement | `2c7ef4be007356e8d1d8f12176f6e32ca18b339eb12c95b285a9935424ecc5f5` |
+| Ordinary confinement | `537495506a7d979c5059b22a7b61297a4f82f809808407c1ff6a8cb09fed3636` |
 | Central JZ confinement | `0a728de1a87900da30cbc1de857e5a32f41c31bbb9008cd333a883fc6139e52b` |
-| Register attacks | `eca7804ed0efbbb2a2a0069697501382990113b0cc3ee5583e06f927e0caece5` |
+| Register attacks | `7201511e1e8f4f668836fe64d3954c325401118c86cdc80cb568333c541f819e` |
 
 After the WHITE entrance shortcut, the ordinary confinement audit reproduced
 both entrance rows, each with 5,041 Black turns. The register audit excludes
@@ -428,46 +434,70 @@ The publications record the collection runtime and full request and result
 hashes for all 52 ordinary components, all 30 register roots and all 16
 central JZ searches. Each hash in the table identifies the full local report.
 
-The queen-release publication covers 371 authored starts. Both WHITE-input
-transition entrances use fresh searches for all ten starts per hand. For the
-other 351 starts, a content-addressed certificate links each original native
-checkpoint to the current rules. It verifies the source guards, the frozen
-executable dependency graphs, the full phase inputs and limits, and every
-unsampled witness group. The compact publication records each reused start's
-original runtime fingerprint and SHA-256 of the full measured phase row.
-The certificate also records the native checkpoint file hashes. The current
-totals, full evidence path and
-SHA-256 appear in the [queen-release results](white-queen-release-results.md).
+The queen-release publication covers 371 authored starts. All 27 JZDEC State
+Bottom starts were searched again with the White rook on `(265,39)`.
+The other 344 starts retain their measured results and native checkpoint
+hashes. These include the ten starts per hand from the WHITE-input
+transition entrance refresh. The compact publication records each start's
+collection runtime, input hash and full phase result hash. The current
+totals, bounds and full evidence SHA-256 appear in the
+[queen-release results](white-queen-release-results.md).
 A full `audit:release:check` recomputes every start using the installed runtime.
 [Release publication](../src/data/white-queen-release-audit.json)
 
 ## Original exposed-square designations
 
-The viewer computes designations from the original component templates. On
-2026-11-27, 312 of the 15,551 exposed squares in 56 templates required six
-defenders. Compared with a uniform requirement of five, ten squares became
-vulnerable and 143 gained a sixth safe defender. Every previous defender
-sequence remained a prefix of the new one. [Definitions and examples](exposed-squares.md)
+The viewer computes each designation from the original component template.
+The 2026-11-27 census counted all 15,550 exposed squares in the 56 shipped
+templates. [Definitions and examples](exposed-squares.md)
+
+The corrected `data/components/state_caps/jzdec_state_bottom.txt` has
+SHA-256 `4a7c6f07dc4d2f5b0611f68993dfd36787f98ea91ad7971cd8a8fe4f1af92279`.
+Run `npm run web:data` to regenerate the expanded and packed templates,
+builder catalogue and preset placements. Run `npm run verify` to compare
+the generated boards with the six exact reference positions.
+
+| Original Black pawn attackers | Required White defenders | Defended | Vulnerable | Unsafe |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 5 | 13,110 | 2,130 | 0 |
+| 1 | 6 | 137 | 101 | 3 |
+| 2 | 7 | 4 | 65 | 0 |
+
+Replacing the JZDEC State Bottom pawn on `(265,39)` with a rook removed two
+exposed squares, added one, and changed the defender order on three
+continuing targets. The exact before-and-after assignments are archived in
+`audit-results/exposed-squares/dafedbc2b11f9850fe570702e57050c9190d407523c4798494a7f0af8c549e4f.json`.
+The following counts are per template in each row.
+The other 42 templates have no exposed target attacked by two pawns.
+
+| Templates | Defended with seven | Vulnerable |
+| --- | ---: | ---: |
+| JZDEC State Bottom | 0 | 10 |
+| INC State Bottom, BLACK Input State Bottom, JZ | 0 | 6 |
+| BLACK Input Gate | 0 | 3 |
+| Left wall hole, right wall hole, bottom-to-top gate | 0 | 2 |
+| Top-left wall corner, top-right wall corner | 0 | 1 |
+| Pipe-L and Pipe-R with leaks | 1 | 7 |
+| Pipe-L and Pipe-R without leaks | 1 | 6 |
 
 The current register responder reproduced all 672 White decisions in the
 139 published register witnesses, including 226 register captures. All 1,361
-stored plies passed the physical replay checks. The standard march responder
-also selected the recorded move at all 32 register captures in the 30-game
-gallery. The 1,599,703 Black turns in the register inventory retain their
-original runtime and search bounds. [Register audit](register-queen-audit.md)
+stored plies passed the physical replay checks. The register inventory
+contains 1,599,703 checked Black turns. Of those, 80,000 were measured
+again on the corrected JZDEC bottom cap. Its search found zero failures
+and had 2,681 positions pending at the turn limit. The other 29 components
+retain their original measurements and bounds. [Register audit](register-queen-audit.md)
 
-In a fresh checkout, run `node --test test/analysis/registers/exposed-squares.js`
-for the classification regressions. For a census, pass each entry in
-`src/data/templates.json` to `analyzeExposedSquares(template)` and count the
-`requiredDefenders` and `classification` fields in its `defenses` map. Pass
-`{defenderCount: 5}` as the second argument to reproduce the uniform threshold.
-To repeat the census and retained register replay check with the local evidence, run
-`node audit-results/exposed-squares/verify-original-defenses.mjs`
-(SHA-256 `a2903c2e33366e14e420ac188191851723651a4d7c24295c68242f3f4ef2322f`).
+Run `node --test test/analysis/registers/exposed-squares.js` for the
+classification regressions. In a fresh checkout,
+`node tools/diagnostics/verify-exposed-defenses.js` reproduces the census
+and replays the retained register witnesses. The run used Node 22.14.0,
+classifier version 4 and register runtime
+`ad04b241b6b91453f9246fc46d7a24666d1f1e74729995416e735ffab2174264`.
 The per-template counts, pawn-attacked targets, ordered defenders and replay
-totals are stored in
-`audit-results/exposed-squares/251be16b048fc1833330967559b4d5ee02688887d017a7d8b452a9145183bf37.json`.
-The filename is the SHA-256 of the file contents.
+totals are in `audit-results/exposed-squares/21061197f9b27c60af7fa85f58f201c4287dbe0825fa839fe9bf5adfcbf0b4c5.json`.
+The census with the pawn on `(265,39)` is in the same directory under SHA-256
+`41137f079497e23e17d0973fcebcf00fbde2667d5b555a6c8ed49840a82430ed`.
 
 ## Reproduce a collection
 
@@ -521,7 +551,16 @@ The reviewer reconstructs the nine variants from their original games plus
 the 21,708-byte `src/data/march-varied-blocks.json`, SHA-256
 `7dc12a73824886da596aee7b1b58b95c1c306151d1dc4b7b42c2c872970c5824`. Its `fullSha256`
 identifies the unabridged physical publication in the same archive directory.
-Rebuild it with `node tools/march/probes/probe-march-varied-blocks.js --publish`.
+The existing capture forks use that exact physical publication. To run
+the same nine interpositions against the current responder, use
+`node tools/march/probes/probe-march-varied-blocks.js`. On Node 22.14.0
+all nine reached king capture within 257 plies after the interposition
+under the 360-ply limit. The responder fingerprint was
+`092b18334203a358b9a288fac4de58dd34f8540b1e8356c1e63d2320d8acac72`.
+The full result is in
+`audit-results/victory-march/varied-physical/ef8e399eb7f1466d68f78d835dcf6da8e61e015fcf039d24f4439fa10d48f2b8.json`.
+The 25,424-byte current comparison at `.tmp/march-varied-blocks.json` has
+SHA-256 `8df3b22db7b53a6b1801d014c634ff15220f1b293b7b73ff620f343839daabde`.
 Run `node tools/march/evidence/test-march-captures.js --varied --publish` to regenerate the
 capture forks after each variant diverges. The runner preserves per-test
 histories under the Node version and responder digest in

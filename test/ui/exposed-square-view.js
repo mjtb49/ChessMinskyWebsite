@@ -96,7 +96,8 @@ test("the actual BLACK component shows all four author-designated categories wit
   assert.ok(green.has("45,55"));assert.deepEqual(analysis.defenses.get("45,55").defenders.map(item=>item.from),[[44,54],[43,53],[42,52],[41,51],[40,50]]);
   assert.ok(green.has("38,41"));assert.ok(red.has("35,49"));assert.equal(analysis.exposed.has("31,43"),false);
   assert.deepEqual(view.layers.map(layer=>layer.squares.length),[609,56,2]);
-  assert.match(exposedSquareLabel(view,[39,42]),/^unsafe exposed square; White must not capture a Black queen here.*Six defenders are required because a Black pawn attacks this square in the original position/);
+  assert.match(exposedSquareLabel(view,[39,42]),/^unsafe exposed square; White must not capture a Black queen here.*Six defenders are required because one Black pawn attacks this square in the original position/);
+  assert.match(exposedSquareLabel(view,[43,90]),/^vulnerable exposed square.*Seven defenders are required because two Black pawns attack this square in the original position/);
   assert.match(exposedSquareLabel(view,[38,41]),/^defended exposed square/);assert.match(exposedSquareLabel(view,[35,49]),/^vulnerable exposed square/);
   assert.match(exposedSquareLabel(view,[31,43]),/^not exposed; White control, outside access or component eligibility is absent$/);
   assert.equal(exposedSquareLabel(view,[1000,43]),"outside the exposure inventory; no designation is claimed");

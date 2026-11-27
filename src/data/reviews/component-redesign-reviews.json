@@ -59652,7 +59652,7 @@
     },
     {
       "format": "minsky-capture-review/v1",
-      "fingerprint": "57d22ad8f07ad0e18a3e474e404653335dab420a34e41d90f8b4b78a0ade7a73",
+      "fingerprint": "03fa4fc3dde390d2d953e74ac2613e63e81533834d2d94572cefcbc99db0f7e3",
       "marks": [],
       "seen": [
         "176,72",
@@ -60712,16 +60712,16 @@
         "270,21"
       ],
       "phaseReviews": {
-        "bishops:a45ecf2b4b461bf9e552f06a86fe82a373dab4a61802421c5e4e5694f31be92b": "8117260e7ba8c4c12ce0ffdab8034bf508dbfdd060f88790782749dbd86efd65",
-        "bishops:6580c988f64d50983eca6549b57306422b675ccdabdecc3aa46bff5bf815dd5f": "8f8d831af1b62368a092c487d4e49ffcb8820f9b2028f53f5b862c50145b570e",
-        "bishops:a9e452c8df15ea2d61fe39f257d87e83f01c257f71e51e9fa7b46aec7ed9c770": "523035250ff2bf16b94bf3f26538fe26eece261af5dc18698a94121828c16305",
-        "bishops:cbd82f09516dd66c618ad1345d765613b713ee2ff6f9ff5854f0cc5694e95e98": "e96b237800fd61c95be7f4f10952eacfbafc438e76334251e1de4521d8c51942",
-        "bishops:3cf6436ec93025ef7c34140b56aeed3ce2b1d78498f6283a4054b89101db3eb0": "9667ce115dfa4f09e7b165a52aaef40139b97132f11373f8ca1fae0c84ddc301",
-        "bishops:963817246d67164b395481d7f435b9102e9b94e4b2384947a4fc4e75fdc9f445": "8304f338272ab16559f6acb6ec35bd3b28344f041f180bcffaa9e1f9347b65a6",
-        "bishops:a24328c78e2486c76a0e275959d4ab173a975fd72d13ccf4ace7c7f8b1db8ac2": "41f5764932381e04b9b2ae27f9686d6593bdd6adfc3ba0b352fc37f3e8add19b"
+        "bishops:1873e15224d2ae8480e6d9be8583cb158104cc9b4fe9771d75d25ba6cf11dd0e": "0f5630f59e7a314ae6d25d70d4487e4f9c3e360ae5479bcbe23961bf90b216f8",
+        "bishops:c2ec6191054c8e485cb6b65fc35456279e47c247df4afe45436bc9c9a108b34e": "9d6d3a082053590a86fd8d22091bd575c88b75ca904e552bd197b87cade80901",
+        "bishops:18dcb5ed77866e9c060c8cc9c20af577a2d73ef7564e5c5c9dabe23d811a2eb8": "af931d0e8f4780524179e2eaca643b8f90802fd8777bee1abfd6bd066c18f3c3",
+        "bishops:b33d22b6a59a3dcb8faa5622a291a907fb14772ca096b61160e54065cd92141d": "5ff81a3481584dccd223fe38c49aa9b7a23de4b36ef006750c9bac19233620d0",
+        "bishops:11b563e422250788ce082226e136c638d1619e1b682fa7f33d356295bdf82823": "3acb65cb06c708ecdfb4934f2741d3b3820d792e5ffb6d3cf3a511aa06f747f9",
+        "bishops:88b3e81f72891bf230f5f0131e90726c6117e5bdd10c86fa84b1362cff9f0ae4": "7f9a41e84afa50da23f0cc663a05c87da549dafecb1a1bb44e742586954721ee",
+        "bishops:e4ef685e35f04d43266be8a6e75e713df0c8f89e2cc13c8568b64e2671433ca7": "8099aae419c0f86e9bc056efc1d2010f6340f128dd419fee0c7e115206c534e2"
       },
       "configurationUnsafe": {
-        "bishops:a45ecf2b4b461bf9e552f06a86fe82a373dab4a61802421c5e4e5694f31be92b": [
+        "bishops:1873e15224d2ae8480e6d9be8583cb158104cc9b4fe9771d75d25ba6cf11dd0e": [
           "0,50",
           "0,8",
           "10,30",
@@ -61195,7 +61195,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:6580c988f64d50983eca6549b57306422b675ccdabdecc3aa46bff5bf815dd5f": [
+        "bishops:c2ec6191054c8e485cb6b65fc35456279e47c247df4afe45436bc9c9a108b34e": [
           "0,50",
           "0,8",
           "10,30",
@@ -61669,7 +61669,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:a9e452c8df15ea2d61fe39f257d87e83f01c257f71e51e9fa7b46aec7ed9c770": [
+        "bishops:18dcb5ed77866e9c060c8cc9c20af577a2d73ef7564e5c5c9dabe23d811a2eb8": [
           "0,50",
           "0,8",
           "10,30",
@@ -62143,7 +62143,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:cbd82f09516dd66c618ad1345d765613b713ee2ff6f9ff5854f0cc5694e95e98": [
+        "bishops:b33d22b6a59a3dcb8faa5622a291a907fb14772ca096b61160e54065cd92141d": [
           "0,50",
           "0,8",
           "10,30",
@@ -62617,7 +62617,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:3cf6436ec93025ef7c34140b56aeed3ce2b1d78498f6283a4054b89101db3eb0": [
+        "bishops:11b563e422250788ce082226e136c638d1619e1b682fa7f33d356295bdf82823": [
           "0,50",
           "0,8",
           "10,30",
@@ -63091,7 +63091,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:963817246d67164b395481d7f435b9102e9b94e4b2384947a4fc4e75fdc9f445": [
+        "bishops:88b3e81f72891bf230f5f0131e90726c6117e5bdd10c86fa84b1362cff9f0ae4": [
           "0,50",
           "0,8",
           "10,30",
@@ -63565,7 +63565,7 @@
           "98,50",
           "98,8"
         ],
-        "bishops:a24328c78e2486c76a0e275959d4ab173a975fd72d13ccf4ace7c7f8b1db8ac2": [
+        "bishops:e4ef685e35f04d43266be8a6e75e713df0c8f89e2cc13c8568b64e2671433ca7": [
           "0,50",
           "0,8",
           "10,30",

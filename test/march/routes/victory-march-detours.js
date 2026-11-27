@@ -10,6 +10,8 @@ import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {chooseVictoryMarchRoute, horizontalWallDescent} from "../../../src/march/routes/victory-march-route.js";
 import {crossesMarchInterior,roofOverInterior} from "../../../src/march/victory-march-interiors.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
+import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
+import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 
 const cases = [
   {name:"the two JZDEC files fifty-five squares apart", id:"small-dec", hole:[192,-274], target:[137,-584],
@@ -22,6 +24,37 @@ const cases = [
     source:"state_caps/black_input_state_top.txt", blocker:[118,-29,"bishopsW"], blockedBy:"state_blocks/black_input_gate.txt"}
 ];
 const json = async path => JSON.parse(await readFile(new URL("../../../src/data/" + path, import.meta.url), "utf8"));
+
+const exteriorOffers = [
+  {name:"a corner escort takes two distant registers",from:[-27,-2286],to:[-25,-2284],
+    captures:[[-25,-2284],[-26,396]]},
+  {name:"a queen from an earlier band takes a register on her file",from:[-296,-2327],to:[426,-1605],
+    captures:[[426,-1605]]}
+];
+for(const offer of exteriorOffers) test(offer.name+" and White opens the transition roof",async t=>{
+  const game=await replayFourStateRegisterMarch(227),strategy=new WhiteStrategy(game.store);
+  t.after(()=>strategy.dispose());
+  const roof=game.store.manifest.overview.walls.find(wall=>wall[0]==="h")[1];
+  const raid=await game.move(offer.from,offer.to);
+  assert.ok(raid.ok,raid.message);
+  let opened=false;
+  for(let turn=0;turn<40&&!opened;turn++){
+    const reply=await strategy.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    assert.ok(!reply.priorInvariantFailure);
+    assert.ok((await strategy.play(game,reply)).ok);
+    opened=(await victoryMarchState(game)).part[1]===roof;
+    if(!opened){
+      const wait=await proposeDeviatorWait(game);
+      assert.ok(wait?.from,wait?.reason);
+      assert.ok((await game.move(wait.from,wait.to)).ok);
+    }
+  }
+  const captures=game.history.slice(228).filter(move=>move.captured==="queensB");
+  for(const square of offer.captures)
+    assert.ok(captures.some(move=>move.to.join()===square.join()),"White captures the register on "+square);
+  assert.ok(opened,"A native queen in the receiving roof must actually move");
+});
 
 for (const scenario of cases) test("the guarded pair passes " + scenario.name + " and activates the middle wall", async () => {
   const {id, hole, target, blocker} = scenario;

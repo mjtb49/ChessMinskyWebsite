@@ -1,8 +1,9 @@
 import {compileReleaseInvariants,pieceMobilityOffsets,mobilityDestinations} from "../../analysis/components/release-invariants.js";
 import {trackReleaseInvariantActors} from "../../analysis/components/release-actor-tracking.js";
 
-export const EXPOSED_SQUARE_VERSION=3;
+export const EXPOSED_SQUARE_VERSION=4;
 export const EXPOSED_DEFENDER_COUNT=5;
+const defenderCountNames={5:"five",6:"six",7:"seven"};
 const axes=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const knightSteps=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 const key=point=>`${point[0]},${point[1]}`;
@@ -14,11 +15,11 @@ const safetyBaselines=new WeakMap();
 const boardOf=template=>new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
 const black=piece=>typeof piece==="string"&&piece.endsWith("B");
 
-// Black pawns capture one rank down. One or two attacking pawns raise
-// the original same-square requirement by one, regardless of occupancy.
+// Each original Black pawn on an attacking diagonal requires another defender.
 function originalDefenderCount(board,[x,y]){
-  const pawnAttack=board.get(`${x-1},${y+1}`)==="pawnsB" || board.get(`${x+1},${y+1}`)==="pawnsB";
-  return pawnAttack?EXPOSED_DEFENDER_COUNT+1:EXPOSED_DEFENDER_COUNT;
+  const leftPawn=board.get(`${x-1},${y+1}`)==="pawnsB";
+  const rightPawn=board.get(`${x+1},${y+1}`)==="pawnsB";
+  return EXPOSED_DEFENDER_COUNT+Number(leftPawn)+Number(rightPawn);
 }
 
 function firstBlackMove(board,from,piece){
@@ -206,7 +207,7 @@ export function safeSequentialDefenderChain(board,target,{count=EXPOSED_DEFENDER
     const result=solve(count);selected={square:[...target],requiredDefenders:count,complete:result.defenders.length===count,...result,
       defenders:result.defenders.map((defender,index)=>({...defender,index:index+1}))};
   }
-  const required=count===5?"five":count===6?"six":String(count);
+  const required=defenderCountNames[count]??String(count);
   const result={...selected,geometricDefenderCount:geometric.defenders.length,
     ...(selected.complete?{}:{reason:geometric.complete?`no-${required}-safe-defender-chain`:`fewer-than-${required}-sequential-defenders`}),
     safety:{preservesOriginalBlackImmobility:true,checksBlackReply:true,excludesRegisterQueenReplies:true,
@@ -355,7 +356,9 @@ export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:
     if(chain.classification!=="unsafe")for(const defender of chain.defenders){const at=key(defender.from),targets=defendedByPiece.get(at)??new Set();targets.add(square);defendedByPiece.set(at,targets);}
   }
   return {version:EXPOSED_SQUARE_VERSION,source:template.source??"",bounds,excluded,requiredDefenders:defenderCount??EXPOSED_DEFENDER_COUNT,
-    requiredPawnThreatenedDefenders:defenderCount??EXPOSED_DEFENDER_COUNT+1,exposureDomain:exposedDomain?"supplied-original-template":"original-template",approachMode:"safe-white-captures-with-pinned-final-defender",
+    requiredPawnThreatenedDefenders:defenderCount??EXPOSED_DEFENDER_COUNT+1,
+    requiredDoublePawnThreatenedDefenders:defenderCount??EXPOSED_DEFENDER_COUNT+2,
+    exposureDomain:exposedDomain?"supplied-original-template":"original-template",approachMode:"safe-white-captures-with-pinned-final-defender",
     defenseSafety:{preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true},
     ...access,defenses,defendedByPiece,...categories,classificationCounts:Object.fromEntries(Object.entries(categories).map(([classification,squares])=>[classification,squares.size]))};
 }

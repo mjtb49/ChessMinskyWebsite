@@ -2,7 +2,7 @@ import {SparseGame} from "../../chess/game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "../../analysis/components/release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
-import {cachedExposedSquares,excludesExposure,exposedDefenseAt,createDefenderSafetyContext} from "./exposed-squares.js";
+import {cachedExposedSquares,excludesExposure,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {WhiteExposureCache} from "./white-exposure-cache.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 
@@ -143,10 +143,22 @@ export class WhiteWorldInvariants {
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
       const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false});
       if(!isCurrent())return null;
-      const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition||context.defense?.currentCaptureUnsafe),incomplete=contexts.find(context=>context.incomplete);
+      const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition),incomplete=contexts.find(context=>context.incomplete);
       if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
-        component:[...unsafe.part],localSquare:[...unsafe.local],classification:"unsafe",unsafeInOriginalPosition:unsafe.defense.unsafeInOriginalPosition===true};
+        component:[...unsafe.part],localSquare:[...unsafe.local],classification:"unsafe",unsafeInOriginalPosition:true};
       if(incomplete)return {kind:"exposed-defense-context-too-large",from:[...move.from],to:[...move.to],piece:move.piece};
+      // A traveller outside the component's window may reach this square even
+      // when every local defender is pinned. Check this particular departure
+      // and landing in each affected target context.
+      for(const {part,local,board,defense,context} of contexts){
+        if(!defense)continue;
+        const from=[move.from[0]-part[2],move.from[1]-part[3]];
+        const check=defense.captureChecks.find(entry=>same(entry.capture.from,from))??
+          defenderCaptureSafety(board,{from,to:local,piece:move.piece},{context});
+        if(!check.ok)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
+          component:[...part],localSquare:[...local],classification:defense.originalClassification,unsafeInOriginalPosition:false,
+          reason:"This register capture would free an originally blocked Black piece immediately or after a blocker moves.",captureSafety:check};
+      }
       // The target can be arbitrarily far outside the drawn exposure halo.
       // Its capturer still must not vacate a pawn-blocking origin and thereby
       // free an original Black piece on the next turn.

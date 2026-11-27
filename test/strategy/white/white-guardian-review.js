@@ -334,10 +334,27 @@ test("an original pawn attack still requires six after the attacking pawn and on
   const original={source:"Fixture/PawnAttack.txt",width:9,height:9,pieces:[...current,[5,5,"pawnsW"],[7,7,"pawnsB"]]};
   const f=fixture({loadComponent:async()=>({...payload(original),pieces:current})});t.after(()=>f.ui.destroy());await f.ui.ready;
   f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="6";f.$("y").value="6";f.$("search").onsubmit({preventDefault(){}});
-  assert.match(f.$("target").textContent,/original classification: defended.*Six defenders are required because a Black pawn attacks this square in the original position.*Current remaining safe successive defenders: 5/);
+  assert.match(f.$("target").textContent,/original classification: defended.*Six defenders are required because one Black pawn attacks this square in the original position.*Current remaining safe successive defenders: 5/);
   assert.equal(f.$("target-list").children.length,6);
   assert.equal(f.$("target-list").children.filter(row=>row.children.length).length,5);
   assert.equal(f.$("target-list").children[5].textContent,"No further defender available");
+});
+
+test("guardian inspection shows the seventh numbered defender after both original attacking pawns leave",async t=>{
+  const defenders=[...Array.from({length:6},(_,n)=>[n,n,"queensW"]),[6,6,"pawnsW"]];
+  const original={source:"Fixture/TwoPawnAttack.txt",width:10,height:10,pieces:[...defenders,[6,8,"pawnsB"],[8,8,"pawnsB"]]};
+  const f=fixture({loadComponent:async()=>({...payload(original),pieces:defenders})});
+  t.after(()=>f.ui.destroy());
+  await f.ui.ready;
+  const labels=[];
+  f.ctx.fillText=text=>labels.push(text);
+  f.$("mode").value="exposed";f.$("mode").onchange();
+  f.$("x").value="7";f.$("y").value="7";f.$("search").onsubmit({preventDefault(){}});
+  assert.match(f.$("target").textContent,/original classification: defended.*Seven defenders are required because two Black pawns attack this square in the original position.*Current remaining safe successive defenders: 7/);
+  const rows=f.$("target-list").children;
+  assert.equal(rows.length,7);
+  assert.equal(rows[6].children[0].textContent,"Queen (0, 0)");
+  assert.ok(labels.includes("7"),"The seventh defender has a matching board badge");
 });
 
 test("INC State Bottom shows five usable defenders and a vacant sixth slot on an originally vulnerable target",async t=>{
@@ -345,7 +362,7 @@ test("INC State Bottom shows five usable defenders and a vacant sixth slot on an
   const bottom=templates.find(item=>item.source==="state_caps/inc_state_bottom.txt");
   const f=fixture({loadComponent:async()=>payload(bottom)});t.after(()=>f.ui.destroy());await f.ui.ready;
   f.$("mode").value="exposed";f.$("mode").onchange();f.$("x").value="30";f.$("y").value="34";f.$("search").onsubmit({preventDefault(){}});
-  assert.match(f.$("target").textContent,/original classification: vulnerable.*Six defenders are required because a Black pawn attacks this square.*Current remaining safe successive defenders: 5/);
+  assert.match(f.$("target").textContent,/original classification: vulnerable.*Six defenders are required because one Black pawn attacks this square.*Current remaining safe successive defenders: 5/);
   assert.equal(f.$("target-list").children.filter(row=>row.children.length).length,5);
   assert.equal(f.$("target-list").children[5].textContent,"No further defender available");
 });
@@ -368,6 +385,10 @@ test("the BLACK inspector explains defended, vulnerable, unsafe and not-exposed 
   inspect(35,78);assert.match(f.$("target").textContent,/defended.*Six defenders are required.*Current remaining safe successive defenders: 6/);
   assert.equal(f.$("target-list").children.length,6);assert.equal(f.$("target-list").children[5].children[0].textContent,"Queen (41, 72)");
   assert.ok(labels.includes("6"),"The sixth defender has a matching board badge");
+  inspect(43,90);assert.match(f.$("target").textContent,/vulnerable.*Seven defenders are required because two Black pawns attack this square in the original position.*Current remaining safe successive defenders: 1/);
+  assert.equal(f.$("target-list").children.length,7);
+  assert.equal(f.$("target-list").children.filter(row=>row.children.length).length,1);
+  assert.equal(f.$("target-list").children[6].textContent,"No further defender available");
   inspect(35,49);assert.match(f.$("target").textContent,/vulnerable.*Five defenders are required/);
   assert.match(f.$("target-note").textContent,/When no legal Black-king capture is available, capture a Black queen here/);
   inspect(31,43);assert.match(f.$("target").textContent,/not an exposed square/);assert.equal(f.$("target-list").children.length,0);

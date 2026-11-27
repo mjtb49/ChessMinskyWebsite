@@ -652,7 +652,7 @@ export class WhiteStrategy {
       if(!isCurrent())return stop("Position changed.");
       if(await game.pieceAt(...target)!=="queensB"||await invariants.staticCaptureRestriction(target))continue;
       const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent,includeDefenderChain:false});
-      if(contexts.some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
+      if(contexts.some(item=>item.defense?.unsafeInOriginalPosition))continue;
       if(contexts.some(item=>item.incomplete)){
         if(marchRegisters)continue;
         return {...stop("The exposed-defender safety fixture exceeds its finite piece budget."),exposedQueenPriority:true};
@@ -663,9 +663,9 @@ export class WhiteStrategy {
       }
       const hit=marchRegisters?standingRegisterInterception(game.store.manifest.markers,game.history,target):-1;
       const activation=hit>=0?(await victoryMarchState(game,isCurrent))?.activations[0]:null;
-      for(const {part,local,defense,originallyExposed,board:localBoard,context:localSafety}of contexts){
+      for(const {part,defense,originallyExposed}of contexts){
       if(!originallyExposed)continue;
-      const [x,y]=target,shifted=at=>at?.map((n,i)=>n-part[i+2]);
+      const [x,y]=target;
       const candidates=(defense?.safeCapturers??[]).map(actor=>{
         const from=actor.from.map((n,i)=>n+part[i+2]);
         return {from,origin:originalOriginAt(from,actor.piece,game.history),piece:actor.piece};
@@ -687,23 +687,16 @@ export class WhiteStrategy {
       if(activation && hit>activation.ply){
         candidates.sort((a,b)=>Number(b.piece==="queensW")-Number(a.piece==="queensW"));
       }
-      let unsafe=null;
       for(const actor of candidates)if(actor.from&&await game.pieceAt(...actor.from)===actor.piece
         &&await game.validatePattern(actor.piece,actor.from,target,"queensB")) {
         if(!isCurrent())return stop("Position changed.");
         const candidate={ok:true,from:[...actor.from],to:[...target],piece:actor.piece,captured:"queensB",component:[...part],
           ...(actor.origin?{actorOrigin:[...actor.origin]}:{}),exposedQueenPriority:true,role:"exposed-register-queen-capture",
           reason:"Immediately capture the register queen on an exposed square."};
-        const finiteSafety=defenderCaptureSafety(localBoard,{...candidate,from:shifted(candidate.from),to:local},{context:localSafety});
-        if(!finiteSafety.ok){unsafe??={ok:false,status:"unsafe-exposed-defender",guardianCaptureRejected:true,
-          reason:"This exposed-square capture would free a protected original Black piece, directly or after a local reply.",analysis:finiteSafety};continue;}
         const checked=await invariants.exposedCaptureSafety(game,candidate,{isCurrent});
         if(checked.ok){if(!accept||await accept(candidate))return candidate;continue;}
         if(checked.cancelled)return checked;
-        unsafe??=checked;
       }
-      // An unsafe capture on this target still leaves other targets to check.
-      if(unsafe)continue;
       }
     }
     return null;
@@ -906,7 +899,7 @@ export class WhiteStrategy {
       if(marching&&!register&&registers.some(at=>same(at,to)))continue;
       const {restriction,unrestricted}=await invariants.captureTarget(to);
       if(restriction){rejectedCapture??=stop(staticCaptureRestrictionReason(restriction));continue;}
-      if(!register&&!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current,includeDefenderChain:false})).some(item=>item.defense?.unsafeInOriginalPosition||item.defense?.currentCaptureUnsafe))continue;
+      if(!register&&!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current,includeDefenderChain:false})).some(item=>item.defense?.unsafeInOriginalPosition))continue;
       if(!mandatoryKeys.has(key(to))&&!register) {
         if(!current())return stamped(stop("Position changed."));
         if(haltContinuation&&!haltThreatKeys.has(key(to))&&(!accept||await accept(haltContinuation))){

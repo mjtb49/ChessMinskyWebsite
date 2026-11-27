@@ -407,16 +407,18 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
         rows=[...groups.values()].map(r=>({...r,label:r.label+" ("+r.choices.length+" fixtures)"}));
       }else if(["raids","raid-captures","gate","gate-captures","sacrifices","sacrifice-captures"].includes(kind)){
         const key=kind.startsWith("gate")?"gate":kind.startsWith("sacrif")?"sacrifice":"raid";
-        if(!extraLibraries.has(key)){
+        const libraryKey=kind==="sacrifices"?"current-sacrifice":key;
+        if(!extraLibraries.has(libraryKey)){
           const loaded=key==="gate"?await (await import("./captures/march-gate-witness.js")).loadMarchGateWitness()
-            :key==="sacrifice"?(await import("./captures/march-sacrifice-games.js")).sacrificeReviewLibrary(await physicalGames(),await json("./data/march-opening-sacrifices.json"))
+            :key==="sacrifice"?(await import("./captures/march-sacrifice-games.js")).sacrificeReviewLibrary(
+              await physicalGames(),await json("./data/march-opening-sacrifices.json"),kind==="sacrifices"?await json("./data/march-current-sacrifices.json"):undefined)
             :await (await import("./captures/march-raid-replays.js")).fetchMarchRaidReplays(await physicalGames());
-          extraLibraries.set(key,loaded);
+          extraLibraries.set(libraryKey,loaded);
         }
         if(version!==ticket)return;
         if(captureMode()&&!extraReports.has(key))extraReports.set(key,unpackMarchCaptureReport(await json("./data/"+key+"-capture-tests.json")));
         if(version!==ticket)return;
-        library=extraLibraries.get(key);
+        library=extraLibraries.get(libraryKey);
         rows=library.games.map(record=>{
           const inventory=captureMode()?extraReports.get(key).inventory.find(r=>r.game===record.id):null;
           return {key:record.id,record,inventory,label:inventory?record.title+" ("+inventory.points.length+" tests)":record.title};

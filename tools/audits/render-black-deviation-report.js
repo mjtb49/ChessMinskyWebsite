@@ -3,7 +3,7 @@ import {evidenceRefreshMarkdown} from "./audit-evidence-refresh.js";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {hasCurrentBlackComponentCriteria,hasLocalAuditAttackerModel} from "../../src/analysis/components/black-component-criteria.js";
-import {decodeAuditReport,hasRecordedBlackComponentCriteria} from "../../src/review/deviations/audit-report-view.js";
+import {decodeAuditReport,hasRecordedBlackComponentCriteria,matchesLocalFollowupBaseline} from "../../src/review/deviations/audit-report-view.js";
 import {WHITE_CAPTURE_POLICY_VERSION} from "../../src/strategy/white/white-strategy.js";
 
 const meanings={
@@ -126,8 +126,7 @@ export function blackDeviationMarkdown(report,assembled=null,boundaries=null,dee
     .filter(item=>(item.frontierRemaining??0)>0||(item.frontierDropped??0)>0);
   const pendingJzOriginals=new Set(pendingJz.map(item=>item.originalArrangementId??item.id)).size;
   const currentFollowup=followup&&hasCurrentBlackComponentCriteria(followup.invariants)&&followup.whitePolicyVersion===report.whitePolicyVersion&&
-    followup.runtimeFingerprint&&followup.runtimeFingerprint===report.provenance?.runtimeFingerprint&&
-    followup.baseline?.fullReportSha256&&followup.baseline.fullReportSha256===report.publication?.originalReportHash;
+    matchesLocalFollowupBaseline(report,followup);
   const metric=(label,value)=>`| ${label} | ${value} |`;
   const lines=[
     "# Black deviation review results","",

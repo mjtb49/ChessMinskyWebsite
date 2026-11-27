@@ -4,7 +4,7 @@ import {MachinePlayback} from "../../src/playback/machine-line.js";
 import {ProgrammedPlay} from "../../src/playback/programmed-play.js";
 import {WhiteStrategy} from "../../src/strategy/white/white-strategy.js";
 import {assembledPosition} from "../../tools/audits/verify-assembled-deviations.js";
-import {replayJzdecMarch} from "../helpers/jzdec-march-replay.js";
+import {replayJzdecMarch} from "../helpers/march-replay.js";
 
 async function view(t,game){
   const playback=await MachinePlayback.attach(game);

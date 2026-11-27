@@ -4,7 +4,9 @@ import {compileBlackInteriorPartition} from "../../../src/analysis/components/bl
 import {finiteBlackReplies} from "../../../src/chess/finite-review-board.js";
 import {piecesInBounds} from "../../../src/chess/position-store.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
+import {marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
+import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 
 const templates = new WeakMap();
 const same = (a,b) => a && b && a[0] === b[0] && a[1] === b[1];
@@ -80,7 +82,7 @@ export function interpositionDistances(from,ray,leg) {
   return Array.from({length:Math.max(0,hi-lo+1)},(_,i)=>lo+i);
 }
 
-async function registerCandidates(game,targets,radius,leg) {
+async function registerCandidates(game,targets,radius,leg,travellers) {
   const registers = machineSnapshot(game.store.manifest,game.history).positions.slice(1);
   const moves = new Map();
   for (const [register,from] of registers.entries()) {
@@ -113,6 +115,20 @@ async function registerCandidates(game,targets,radius,leg) {
         for (let n=lo;n<=hi;n++) await add(n);
       }
     }
+    // Where the two rays run in different directions there is only one
+    // intersection. The register leaving its origin cannot unblock the
+    // traveller's ray to that intersection. Check both actual paths.
+    for (const queen of travellers) {
+      for (const to of queenBends(from,queen)) {
+        const id=moveKey({from,to}), existing=moves.get(id);
+        const captured=await game.pieceAt(...to);
+        if (captured?.endsWith("B") || !await game.validatePattern("queensW",queen,to,"queensB")) continue;
+        if (!existing && !await game.validatePattern("queensB",from,to,captured)) continue;
+        const offer=existing??{family:"register",register,from,to,piece:"queensB",captured};
+        (offer.offeredTo??=[]).push(queen);
+        moves.set(id,offer);
+      }
+    }
   }
   return [...moves.values()];
 }
@@ -133,6 +149,10 @@ export function selectCandidates(candidates,width,last) {
     const id = family==="register" ? (m.interposition?"interposition":m.captured?"register capture":"register arrival") : family;
     if (!groups.has(id)) groups.set(id,[]);
     groups.get(id).push(m);
+    if (family==="register" && m.offeredTo?.length) {
+      if (!groups.has("register offer")) groups.set("register offer",[]);
+      groups.get("register offer").push(m);
+    }
   }
   for (const group of groups.values()) {
     group.sort((a,b) => score(a)-score(b) ||
@@ -144,7 +164,7 @@ export function selectCandidates(candidates,width,last) {
   return {eligible,selected:eligible.filter(m=>selected.has(moveKey(m)))};
 }
 
-export async function choicesAfterWhite(game,reference,{radius,width,scope},leg,wait) {
+export async function choicesAfterWhite(game,reference,{radius,width,scope,offers},leg,wait) {
   const last = game.history.at(-1), march = await victoryMarchState(game);
   const parts = new Map();
   const add = p => { if (p) parts.set(p.slice(1,4).join(),p); };
@@ -160,7 +180,8 @@ export async function choicesAfterWhite(game,reference,{radius,width,scope},leg,
     }
   }
   const candidates = await localCandidates(game,parts.values());
-  candidates.push(...await registerCandidates(game,[last.from,last.to],radius,leg));
+  const travellers=offers==="travellers"?marchTravellingSquares(game,march):[];
+  candidates.push(...await registerCandidates(game,[last.from,last.to],radius,leg,travellers));
   if (reference) candidates.push({...reference,family:"reference"});
   if (wait?.from) candidates.push({...wait,piece:await game.pieceAt(...wait.from),family:"wait"});
   return selectCandidates(candidates,width,last);

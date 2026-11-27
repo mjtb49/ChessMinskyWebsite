@@ -78,19 +78,30 @@ new blocker cuts off the queen's earlier path. Run
 `node --test test/playback/white-deviator-route.js test/playback/deviator-wait.js` for these
 cases. [Black's waiting resources](white-deviations.md#whites-dummy-moves-in-the-machine-viewer)
 
-The live march tests also play the full exchange between two mutually
-defending registers and a guarded White pair. Separate tests put a register
-on a fixed restriction or give White an exposed capture that would leave
-her traveller unguarded. In each case White takes the other available
-register. [March capture tests](../test/march/safety/victory-march-safety.js)
+The march tests put one register on a fixed restriction and allow White to
+take another. They also offer a register where the capture separates the
+escort. White takes it, even if a second register can take a traveller on
+the following ply. Physical four-state continuations cover losing either
+queen, losing both and sending replacements, and three successive register
+offers or interceptions. Each reaches a Black king with the fifty-move rule
+enabled. [Capture priorities](../test/march/safety/victory-march-safety.js) · [Four-state replays](../test/march/replays/four-state-clock-register-march.js)
 
-Of the 15,551 exposed squares in the 56 shipped templates, 312 start under
-Black pawn attack. Of these, 143 have six safe successive defenders, 166 are
-vulnerable and three are unsafe. Raising the requirement from five to six
-changes ten squares from defended to vulnerable. All other original categories
-and the order of the first five or fewer designated defenders match the
-previous calculation. Across all templates the totals are 13,252 defended,
-2,296 vulnerable and three unsafe. [Exposed-square definitions and examples](exposed-squares.md)
+Across the 30 rebuilt standard games, the replay test checked 2,702 active
+White turns. In 33 positions at least one White piece could physically take
+a register. White captured a register in all 33, and every selected capture
+passed the original restrictions and board-safety checks. On the preceding
+publication, nine positions with an available register capture had received
+a quiet White reply. The counterplay probe separately exercised 328 branches
+across the two transcripts and the selected gallery positions, including all 104 first choices at the reported four-state
+position. [Standard-game regression](../test/march/replays/march-current-games.js) · [Scope and counts](march-counterplay.md#register-offers-to-travelling-queens)
+
+Of the 15,550 exposed squares in the 56 shipped templates, 15,240 have no
+original Black pawn attacker, 241 have one and 69 have two. Of the 69
+requiring seven safe successive defenders, four are defended and 65 are
+vulnerable. With the rook on `(265,39)`, JZDEC State Bottom has 2,561
+exposed squares. Across all templates the totals are 13,251 defended,
+2,296 vulnerable and three unsafe.
+[Exposed-square definitions and examples](exposed-squares.md)
 
 The exposure calculation records directions already traversed on a fixed board.
 With the earlier five-defender rule, this took 16.7 seconds across all templates
@@ -225,9 +236,10 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-All 2,307 implementation tests passed on Node.js 22.14.0 with zero skips,
-including the author's exact JZDEC replay, the main viewer's one-vacancy
-continuation and the two-register interceptions on both perimeter walls.
+All 2,329 implementation tests passed on Node.js 22.14.0 with zero skips.
+These include the author's exact four-state and JZDEC positions, the main
+viewer's one-vacancy continuation, and successive register interceptions on
+both perimeter walls and the way to the transition roof.
 In the 39-ply JZDEC register replay the viewer offers the physical queen
 wait and displays its coordinates. Both four-state variants move
 the HALT king after a register deviation. Other regressions cover missing
@@ -241,6 +253,22 @@ Halting Game Simulator and Universal Minsky Machine.
 
 An independent rebuild matched all 346 browser catalog files in `src/data/`
 byte-for-byte, including ten position manifests and 332 placement chunks.
+The JZDEC State Bottom correction changed the shared expanded, packed and
+builder templates. It replaced one White pawn with one White rook per cap.
+All 423 placed caps have the rook on local `(265,39)` and the original
+White bishop on `(264,39)`. The placement lists, dimensions and total piece
+counts are identical. Three of the six exact reference positions contain
+that cap and have new serialized-board hashes.
+In Chromium, the guardian reviewer's coordinate search returned the four
+updated defender lists in order and cleared both former pawn diagonals.
+[JZDEC bottom defender assignments](exposed-squares.md)
+
+With the corrected cap, all 27 queen-release searches reproduced their
+previous outcomes and all 93 saved witness groups over 1,637,280 Black
+actions. Twelve starts closed within the local board. The other 15
+reached positions requiring adjoining geometry.
+[Queen-release results](white-queen-release-results.md)
+
 The full generator check matched the six frozen positions and both
 billion-piece preset counts. The saved [search evidence](audit-storage.md)
 retains its own runtimes and bounds.

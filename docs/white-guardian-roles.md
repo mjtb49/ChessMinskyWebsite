@@ -62,9 +62,11 @@ During the assembled victory march, White also checks every surviving register
 queen before playing a quiet HALT approach or advancing a wall or escort.
 An eligible original guardian or the tracked state queen can take a register
 that stayed on its square while Black played elsewhere. A second register
-guarding that square does not prevent the capture. The actual move must still
-preserve the blockade and the travelling queens' protection and obey the
-original capture restrictions. [Victory march](victory-march.md#safety-and-move-limits)
+guarding that square does not prevent the capture. A travelling queen can
+leave her partner's guard to take a register, even if Black can capture
+one of them in reply. The actual move must preserve the blockade and
+confinement and obey the original capture restrictions.
+[Victory march](victory-march.md#black-blocks-or-captures-an-escort)
 
 Target priority is separate from guardian priority: an available king capture
 beats every nonterminal response. Authored captures on `(13,24)`
@@ -121,8 +123,9 @@ the release chooser so a ready queen endpoint can take priority over it.
 
 ## Guardian order
 
-An exposed target needs six successive White defenders when a Black pawn
-attacks it in the original position and five otherwise. Each defender uses a
+An exposed target needs five successive White defenders plus one for each
+Black pawn attacking it in the original position. One pawn requires six
+defenders and two require seven. Each defender uses a
 physical chess attack, including pieces excluded from ordinary guardian ranks.
 All captures land on the same square and remove the previous defender. The
 safe sequence with the lowest total Manhattan distance that meets the target's
@@ -480,7 +483,7 @@ component source and translated exception coordinates.
 
 | View | Meaning |
 | --- | --- |
-| Exposed defense | Green requires six safe successive defenders on a square initially attacked by a Black pawn, five elsewhere. Red has fewer geometric defenders, all safely usable. Purple marks an unsafe target where White must leave a Black queen. Select a target to see its original definition, current remaining defenders or rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
+| Exposed defense | Green requires five, six or seven safe successive defenders when zero, one or two Black pawns initially attack the square, respectively. Red has fewer geometric defenders, all safely usable. Purple marks an unsafe target where White must leave a Black queen. Select a target to see its original definition, current remaining defenders or rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
 | White capture restrictions | Orange dashed outlines on fixed destinations where a nonterminal White capture allows a trapped Black piece to move, immediately or through a pawn recapture and successive pushes. Includes empty squares. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |

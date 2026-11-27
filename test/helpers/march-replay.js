@@ -3,14 +3,19 @@ import { SparseGame } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
 
 const data = new URL("../../src/data/", import.meta.url);
-const position = new URL("positions/small-dec/", data);
 const json = async url => JSON.parse(await readFile(url, "utf8"));
 
-export async function replayJzdecMarch(plies) {
+export const reportedMarchFixtures = {
+  "reported-jzdec": {preset: "small-dec", fixture: "jzdec-bottom-cap-march.txt"},
+  "reported-four-state-clock": {preset: "four-state-machine-fifty", fixture: "four-state-clock-register-march.txt"},
+};
+
+export async function replayReportedMarch({preset, fixture}, plies) {
+  const position = new URL("positions/" + preset + "/", data);
   const [manifest, { templates }, history] = await Promise.all([
     json(new URL("manifest.json", position)),
     json(new URL("templates.json", data)),
-    readFile(new URL("../fixtures/jzdec-bottom-cap-march.txt", import.meta.url), "utf8"),
+    readFile(new URL("../fixtures/" + fixture, import.meta.url), "utf8"),
   ]);
   const chunks = await Promise.all(Object.entries(manifest.chunks).map(async ([id, chunk]) =>
     [id, await json(new URL(chunk.file, position))]));
@@ -26,3 +31,6 @@ export async function replayJzdecMarch(plies) {
   }
   return game;
 }
+
+export const replayJzdecMarch = plies => replayReportedMarch(reportedMarchFixtures["reported-jzdec"], plies);
+export const replayFourStateRegisterMarch = plies => replayReportedMarch(reportedMarchFixtures["reported-four-state-clock"], plies);

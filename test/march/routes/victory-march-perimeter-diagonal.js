@@ -5,7 +5,7 @@ import {marchExchangeState} from "../../../src/march/victory-march.js";
 import {originalMarchSquare,victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
-import {replayJzdecMarch} from "../../helpers/jzdec-march-replay.js";
+import {replayJzdecMarch} from "../../helpers/march-replay.js";
 
 const registerA=[1185,-1370],registerB=[-323,-1369];
 
@@ -63,7 +63,7 @@ for(const edge of [
     }finally{strategy.dispose();}
   });
 
-  test(`the ${side} perimeter sends a fresh native pair after both exterior travellers are captured`,async()=>{
+  test(`the ${side} perimeter sends a fresh native pair after both exterior travellers are captured`,async t=>{
     const {game,strategy,play,march}=await openPerimeter(edge);
     // The left exterior path turns horizontally before climbing. On the
     // right the first visitor crosses the register diagonal immediately.
@@ -91,6 +91,7 @@ for(const edge of [
           assert.equal(roofOpened,true);
           assert.equal(interceptions,2);
           assert.equal(departures.size,4);
+          t.diagnostic(`The ${side} replacements reached the lock pawn on ply ${game.history.length}.`);
           return;
         }
         const active=await victoryMarchState(game);

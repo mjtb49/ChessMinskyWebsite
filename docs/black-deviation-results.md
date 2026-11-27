@@ -6,7 +6,7 @@ Recorded metadata: criteria version 10, White policy 15, interior partition vers
 
 The larger [central JZ confinement searches](black-deviation-local-followup.md) tested each of the 16 arrangements once under the same White policy and interior partition. 16 closed, 0 failed and 0 remain inconclusive. They checked 7,412,686 Black turns, including 654,618 abstract passes, with 0 pending positions in the inconclusive arrangements. The ordinary-budget counts below cover their own searches.
 
-Both WHITE-input transition entrances reproduced all 5,041 Black turns per hand at the published limits. The other 50 components retain their original measurements, verified request and result hashes, and per-component collection runtimes.
+The rook on JZDEC State Bottom (265,39) was tested across all 42 interior projections and 14,460 Black turns. The 51 other source rows retain their original measurement identities. An independent standard-budget run over the full inventory reproduced all 356,247 Black turns and every recorded outcome.
 
 Earlier source refreshes and separately checked runtime equivalences are retained in the JSON's chronological `priorRefreshes` history; their original collection and report hashes have not been replaced.
 

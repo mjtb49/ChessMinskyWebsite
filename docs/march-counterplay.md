@@ -2,13 +2,14 @@
 
 This command studies how the live White responder continues after successive
 physical Black moves in an assembled position. It forks the 170-ply JZDEC
-transcript and games in the victory march review. The default roots include a
+transcript, the 228-ply clocked four-state transcript and games in the victory march review. The default roots include a
 pawn interception, two local bishops, register interpositions, clock gates,
 crossings, both input blocks and a kingless lock.
 
 ```sh
 node tools/march/probes/probe-march-counterplay.js
 node tools/march/probes/probe-march-counterplay.js --game=reported-jzdec --ply=165 --depth=2 --width=1 --tail=3
+node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --depth=3 --width=1 --tail=5 --offers=travellers
 node tools/march/probes/probe-march-counterplay.js --game=number-9-register --ply=213 --depth=1 --width=all --first-offset=0 --first-count=8 --tail=12
 node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stages --depth=2 --width=1 --tail=4
 ```
@@ -20,8 +21,8 @@ node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stage
   identities and halfmove clocks. The default `--library=current`
   reconstructs the same current games as the viewer and verifies their
   publication digests. Use `--library=reference` to replay the immutable
-  records used in older physical probes. The supplied author transcript is
-  independent of this selection. `--game=all` selects the author fixture
+  records used in older physical probes. The supplied author transcripts are
+  independent of this selection. `--game=all` selects both author fixtures
   and every published game with a recorded march. `--ply=all` selects every
   available Black turn from activation to the end of the respective record.
   `--ply=stages` picks the first occurrence of each White stage and captured
@@ -43,6 +44,14 @@ node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stage
   collinear intersections are included. A different White reply after the
   actual register move is computed from the new board. Exterior preparatory
   moves outside these sets are beyond this finite model.
+- With `--offers=travellers`, also intersect each surviving register's rays
+  with those of each travelling White queen. Try the integral intersections
+  of rays with different directions, at any distance. Both paths must be
+  physically clear. The sampled families include these offers even when
+  they lie far from the next planned move. The trace records which White
+  queens can reach the square. A quiet reply to a permitted capture on an
+  offered square fails the check. Collinear rays still use the contact and
+  interposition rules above.
 - The reference Black reply remains a control while the actual prefix matches
   the source. There is also one programmed physical Black wait when available.
   The default `--width=1` selects a move from each available group of local
@@ -332,4 +341,55 @@ The Node 22.14.0 harness fingerprint was `af6cd962bf706bc72522fd3303e880dae233b8
 
 ```sh
 node tools/march/probes/probe-march-counterplay.js --library=reference --game=reported-jzdec --ply=165,167,169 --scope=contact --radius=2 --depth=1 --width=all --tail=5
+```
+
+## Register offers to travelling queens
+
+The clocked four-state transcript ends on a Black register offer. From
+the preceding position, every one of the 104 generated Black moves received
+a physical White reply and three further Black waits with fresh replies.
+A second run challenged three consecutive Black turns, sampling one move
+per family at each turn, then played five waits. Separate runs tested
+the Small JZDEC gate and the register block in the nine-state Number game.
+All 248 branches reached their continuation bounds. Across the four runs
+the checker verified 1,322 actual plies by each side.
+
+| Game and starting ply | Depth / width / waits | Selected / eligible choices across visited nodes | Branches | Plies per side | Full trace SHA-256 |
+| --- | --- | ---: | ---: | ---: | --- |
+| Clocked four-state, 227 | 1 / all / 3 | 104 / 104 | 104 | 416 | `3b9db456b190b700454a28abad819146d777a342b11f92d17d65d511a0aa4ea0` |
+| Clocked four-state, 227 | 3 / 1 / 5 | 135 / 2,323 | 103 | 650 | `8d731ecc12cbf03351913c29d8e6e5bb772c70e011a4552d675a18f04073015e` |
+| Small JZDEC, 165 | 2 / 1 / 5 | 21 / 351 | 17 | 106 | `88437be83029c7ff94c8db80fdcde80505a79d4945f5d264b99eaf44b31894c3` |
+| Nine-state Number, 213 | 2 / 1 / 5 | 30 / 211 | 24 | 150 | `478f03307febc2b1134560dfe44560ec2b0dfaae8da836d248d8ca64a2b2a24a` |
+
+All four runs used Node 22.14.0, contact scope, radius 2 and
+`--offers=travellers`. The harness fingerprint was
+`274a887211ea0a610d491a58069b3d9e8533b611ae502a614651810a5427a6d1`.
+The traces in `audit-results/victory-march/counterplay/` list every selected
+and unselected candidate at each visited node. Other exterior preparations,
+unchosen combinations and play beyond the stated tails remain outside
+these results. Separate regressions play the reported position and selected
+interceptions to the king. [End-to-end games](../test/march/replays/four-state-clock-register-march.js)
+
+```sh
+node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --offers=travellers --depth=1 --width=all --tail=3
+node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --offers=travellers --depth=3 --width=1 --tail=5
+node tools/march/probes/probe-march-counterplay.js --library=reference --game=reported-jzdec --ply=165 --offers=travellers --depth=2 --width=1 --tail=5
+node tools/march/probes/probe-march-counterplay.js --library=reference --game=number-9-register --ply=213 --offers=travellers --depth=2 --width=1 --tail=5
+```
+
+Eight additional current-gallery roots cover a crossing, a clock gate, both input-block bypasses and a kingless entrance. Each run sampled two Black turns at width 1, then allowed three physical waits. Of the 80 branches, seven reached the original lock pawn and 73 reached the continuation bound. Across these runs the checker played 341 plies per side. They used the same harness, contact radius and traveller-offer settings.
+
+| Source and starting ply | Selected / eligible | Lock pawn | Bound | Plies per side | Full trace SHA-256 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `jzdec-bottom`, 57 | 12/252 | 0 | 9 | 39 | `c7a18a869f072c2f7e1d7694cdcc696fa25831c612e2b6093e1f920d47d5015f` |
+| `critical-crossing`, 51 | 10/24 | 0 | 7 | 31 | `39d90f9631d7d3e48eea8eed4635a3b860ddfd590124c079a865cfeb4a75c3d9` |
+| `transition`, 99 | 16/82 | 0 | 12 | 52 | `ed9eb537ab70a27b3479a40bd5cbb3281f8e53fe2b6138b9ccf067bf630ec31b` |
+| `clock-gate`, 115 | 16/148 | 0 | 12 | 52 | `3a7c56b6dbcfea02db3d3f8825fe43fa51b4ce9c19b938152017193a48b8444c` |
+| `jz-bypass`, 31 | 11/193 | 0 | 8 | 35 | `5b1c4217681a9fa4471e293d22140aafa61888a305c8828cfb4677a18019159a` |
+| `black-input-bypass`, 31 | 11/115 | 0 | 8 | 35 | `b2549e51adf6a12c45510f0ba8ae9f276bbf73fde9ea91efe414d269e39eb730` |
+| `unclocked-exit`, 79 | 16/54 | 0 | 12 | 52 | `af3e03cdd7fd4c9eeca332d7ada6783f609110a1326a6bf3b9974a4baba4e72d` |
+| `kingless-entrance`, 99 | 16/81 | 7 | 5 | 45 | `d7d599adf58e17cbfcaf8583ad217d0e53b5a44eb655c97a5ba0dbe65f57ad01` |
+
+```sh
+node tools/march/probes/probe-march-counterplay.js --game=jzdec-bottom,critical-crossing,transition,clock-gate,jz-bypass,black-input-bypass,unclocked-exit,kingless-entrance --offers=travellers --depth=2 --width=1 --tail=3
 ```

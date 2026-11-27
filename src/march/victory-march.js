@@ -5,7 +5,7 @@ import {SparseGame} from "../chess/game.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
 import {marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
-import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
+import {whitePieceAttackers,whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
 import {activateMarchWall,chooseMarchHole,chooseMarchHoles,chooseVictoryMarchRoute,returnedClockGate,marchTravellingSquares,marchTravelState,insideMarchPocket,marchWallSector,usesForbiddenMarchPipe,pipeCrossing,marchTransitComponent} from "./routes/victory-march-route.js";
 import {opensTransitionRoof} from "./routes/victory-march-exterior.js";
 import {choosePipeAssault} from "./routes/victory-march-lock.js";
@@ -120,6 +120,34 @@ async function interceptedTraveller(game,march,last,index) {
 
 const exchanges=new WeakMap();
 
+// A register capture can separate a pair which already travelled together.
+// Record the two physical queens until they reunite or one of them falls.
+async function registerCaptureEscort(after,march,move,separatedPairs,survivors) {
+  if(transitionInterior(after.store,move.to))return;
+  const markers=after.store.manifest.markers,register=originalSquare(after,move.to,"queensB",after.history.length-1);
+  if(!markers?.registerQueens?.some(at=>same(at,register)))return;
+  const {travellers}=marchTravelState(after,march),capturer=travellers.get(move.to.join());
+  if(!capturer){
+    // An activated wall guardian can take a register outside her own block
+    // without travelling through the pair's opening. She is free to stay.
+    const origin=originalSquare(after,move.to,"queensW");
+    if(origin&&!same(origin,markers.whiteQueenStart)){
+      const part=await originalWall(after.store,origin);
+      if(part&&!inPart(after.store,move.to,part))survivors.add(move.to.join());
+    }
+    return;
+  }
+  const before=new SparseGame(after.store);
+  before.restore(move.before);
+  const guards=(await physicalQueenDefenders(before,move.from)).filter(at=>
+    !separatedPairs.some(pair=>pair.some(member=>same(at,member))));
+  // A parked visitor often relies on a queen in the wall she just reached.
+  // Her original travelling companion can be far away by the next exchange.
+  const partner=guards.find(at=>travellers.get(at.join())?.releasePly===capturer.releasePly)??guards[0];
+  if(!partner){survivors.add(move.to.join());return;}
+  if(!await after.validatePattern("queensW",move.to,partner,"queensW"))separatedPairs.push([move.to,partner]);
+}
+
 async function survivingEscortGuards(game,march,index,target) {
   const after=new SparseGame(game.store);
   after.restore(game.history[index+1]?.before??game.snapshot());
@@ -138,6 +166,7 @@ export async function marchExchangeState(game,march) {
   if(previous?.length===end)return previous;
   const survivors=new Set(previous?.survivors),pending=new Map(previous?.pending),lost=new Set(previous?.lost),
     recaptures=new Set(previous?.recaptures);
+  let separatedPairs=previous?.separatedPairs??[];
   for(let i=previous?.length??start;i<end;i++) {
     const m=game.history[i];
     if(!m?.from || !m.to)continue;
@@ -153,17 +182,39 @@ export async function marchExchangeState(game,march) {
     const recapture=attacked!==undefined && m.piece==="queensW" && m.captured===game.history[attacked].piece;
     if(recapture)recaptures.add(m);
     if(m.piece==="queensW" && (recapture || wasSurvivor))survivors.add(to);
+    const queenTakesQueen=m.piece==="queensW" && m.captured==="queensB";
+    if(separatedPairs.length || queenTakesQueen){
+      const after=new SparseGame(game.store);
+      after.restore(game.history[i+1]?.before??game.snapshot());after.history=game.history.slice(0,i+1);
+      const remaining=[];
+      let movedInPair=false;
+      for(const pair of separatedPairs){
+        if(m.captured==="queensW" && pair.some(at=>same(at,m.to))){
+          survivors.add(pair.find(at=>!same(at,m.to)).join());
+          continue;
+        }
+        const moving=pair.some(at=>same(at,m.from));
+        movedInPair||=moving;
+        const next=moving?pair.map(at=>same(at,m.from)?m.to:at):pair;
+        if(!await after.validatePattern("queensW",next[0],next[1],"queensW"))remaining.push(next);
+      }
+      if(queenTakesQueen && !movedInPair)await registerCaptureEscort(after,march,m,remaining,survivors);
+      separatedPairs=remaining;
+    }
   }
-  const state={start,length:end,last,survivors,pending,lost,recaptures};
+  const state={start,length:end,last,survivors,pending,lost,recaptures,separatedPairs};
   if(game.history.length===end && game.history[end-1]===last)exchanges.set(game,state);
   return state;
 }
 
 async function protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement) {
   const registers=[];
+  let takesRegister=false;
   for(const origin of game.store.manifest.markers?.registerQueens??[]) {
     const at=originalLocation(game,origin,"queensB");
-    if(at && !same(at,move.to) && await game.pieceAt(...at)==="queensB")registers.push(at);
+    if(!at || await game.pieceAt(...at)!=="queensB")continue;
+    if(same(at,move.to))takesRegister=move.captured==="queensB";
+    else registers.push(at);
   }
   if(!registers.length)return true;
   if(await opensTransitionRoof(game,move))return false;
@@ -202,10 +253,20 @@ async function protectedTravellers(game,move,march,invariants,isCurrent,travelli
   if(recapturing || survivor && await safeSoloLanding(game,move,exchange,localGate))travellers.delete(move.to.join());
   if(!travellers.size)return true;
   const after=afterMove(game,move);
+  // When two sorties split in separate exchanges, restoring the first guard
+  // can leave the second pair waiting for one more White turn.
+  const movingPair=exchange.separatedPairs.find(pair=>pair.some(at=>same(at,move.from)));
+  const rejoining=movingPair && await after.validatePattern("queensW",move.to,movingPair.find(at=>!same(at,move.from)),"queensW");
   for(const at of travellers.values()) {
     if(!isCurrent())return false;
-    const defenders=await physicalQueenDefenders(after,at);
-    if(!defenders.length)return false;
+    const defenders=takesRegister?[]:await physicalQueenDefenders(after,at);
+    if(!takesRegister && !defenders.length){
+      // A compulsory local capture may intervene before the pair reunites.
+      if(!move.captured && !rejoining || !exchange.separatedPairs.some(pair=>
+        pair.some(member=>same(member,at) || same(member,move.from)&&same(at,move.to))))return false;
+      const attacks=await whitePieceAttackers(after,at,"queensW");
+      if(attacks.some(a=>a.piece!=="queensB" || !registers.some(r=>same(r,a.from))))return false;
+    }
     // If Black has an actual interception now, verify a physically legal
     // recapture with the exposure, immobility and pawn-blocker rules intact.
     for(const from of registers)if(aligned(from,at) && await after.validatePattern("queensB",from,at,"queensW")) {
@@ -213,6 +274,9 @@ async function protectedTravellers(game,move,march,invariants,isCurrent,travelli
       const replyBoard=afterMove(after,interception),history=[...game.history,move,interception];
       if(await invariants.changedPositionViolation(replyBoard,[from,at],history,isCurrent) ||
           await confinement(replyBoard,[from,at],history,isCurrent))return false;
+      // An allowed register capture can temporarily break the queen guard.
+      // The actual Black reply still has to preserve construction safety.
+      if(!defenders.length)continue;
       let canRecapture=false;
       for(const defender of defenders) {
         const reply={from:defender,to:at,piece:"queensW",captured:"queensB"};
@@ -528,7 +592,7 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     const ordered=await Promise.all(defenders.map(async from=>({from,newBlock:await activatesMarchBlock(game,from,march)})));
     for(const {from} of ordered.sort((a,b)=>Number(a.newBlock)-Number(b.newBlock))) {
       if(same(originalSquare(game,from,"queensW"),game.store.manifest.markers?.whiteQueenStart))continue;
-      const move={from,to,piece:"queensW",captured},localGate=marchRecaptureGate(game,to,march);
+      const move={from,to,piece:"queensW",captured},localGate=marchRecaptureGate(game,to,march,exchange.pending.get(key));
       if(await accept(move,{prescribedCapture:true,localGate}))return {ok:true,...move,role:"victory-march",marchStage:"escort-recapture",marchTravel:true,
         ...(localGate?{marchGate:localGate}:{}),
         reason:captured==="queensB"?"Recapture the register queen that intercepted the travelling queen.":
@@ -556,7 +620,20 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     return isCurrent()?stop("The HALT chamber is active, but its Black king has no checked approach from this position.")
       :{ok:false,cancelled:true,reason:"Position changed."};
   }
-  let result=endgame??(isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint}):null);
+  const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
+    accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,exchange:await marchExchangeState(board,march)
+  });
+  const recovery={accept,acceptOn,nextOn,isCurrent,checkpoint};
+  const retiredSplit=exchange.separatedPairs.some(([at])=>
+    marchTravelState(game,march).travellers.get(at.join())?.releasePly!==march.ply);
+  let result=endgame;
+  if(!result&&retiredSplit&&isCurrent()){
+    // The active route cannot restore a previous wall's guard. Resolve that
+    // separate exchange before searching for another exterior handoff.
+    const {rejoinMarchEscort}=await import("./victory-march-clearance.js");
+    result=await rejoinMarchEscort(game,exchange.separatedPairs,recovery);
+  }
+  result??=isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint}):null;
   if(!result?.ok && isCurrent() && active.actors.length && game.store.templates[march.part[1]].source.startsWith("transitions/")){
     const {leaveTransitionGate}=await import("./routes/victory-march-gate-exit.js");
     result=await leaveTransitionGate(game,march,active,{accept,isCurrent})??result;
@@ -586,14 +663,11 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     && same(a.from,b.to) && same(a.to,b.from);
   const repeating=recent.length===3 && reversing(recent[0],recent[2]) && reversing(recent[1],result.move);
   if((!result?.ok || repeating) && isCurrent()){
-    const {clearMarchCaptureObstruction,clearMarchObstruction}=await import("./victory-march-clearance.js");
-    const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
-      accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,exchange:await marchExchangeState(board,march)
-    });
-    const recovery={accept,acceptOn,nextOn,isCurrent,checkpoint,repeating};
-    let cleared=await clearMarchCaptureObstruction(game,march,recovery);
+    const {clearMarchCaptureObstruction,clearMarchObstruction,rejoinMarchEscort}=await import("./victory-march-clearance.js");
+    let cleared=retiredSplit?null:await rejoinMarchEscort(game,exchange.separatedPairs,recovery);
+    cleared??=await clearMarchCaptureObstruction(game,march,recovery);
     if(!cleared && (march.activations?.length>1 || exchange.lost.size))
-      cleared=await clearMarchObstruction(game,march,exchange,recovery);
+      cleared=await clearMarchObstruction(game,march,exchange,{...recovery,repeating});
     if(!cleared && repeating && isCurrent()){
       // Even a newly activated band can have two safe ways around a
       // blocker. If its first choice would repeat the previous pair of

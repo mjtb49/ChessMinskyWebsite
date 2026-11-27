@@ -2,6 +2,7 @@ import {SparseGame} from "../../../chess/game.js";
 import {WhiteStrategy} from "../../../strategy/white/white-strategy.js";
 import {victoryMarchState} from "../../../march/victory-march-state.js";
 import {componentName} from "../../../ui/component-names.js";
+import {proposeDeviatorWait} from "../../../playback/deviator-wait.js";
 
 // Physical moves on the stock Small BLACK I/O machine shared by both reports.
 // The second register shuttles while the vacancy reaches the right-hand roof.
@@ -60,8 +61,15 @@ export async function playStockBlackSacrifice(store,scenario) {
     if(scenario.manualPawn)await manual([123,-46],[122,-45],"Recorded pawn recapture");
     for(let i=0;i<500&&!milestone&&!game.outcome;i++){
       if(game.turn==="B"){
-        const home=[-227,-941],away=[-226,-940],out=await game.pieceAt(...home)==="queensB";
-        await manual(out?home:away,out?away:home,"Register shuttle");
+        const home=[-227,-941],away=[-226,-940];
+        const [a,b]=await Promise.all([game.pieceAt(...home),game.pieceAt(...away)]);
+        if(a==="queensB"&&!b)await manual(home,away,"Register shuttle");
+        else if(b==="queensB"&&!a)await manual(away,home,"Register shuttle");
+        else{
+          const wait=await proposeDeviatorWait(game);
+          if(!wait?.ok)throw Error("Black has no physical wait at ply "+(moves.length+1));
+          await manual(wait.from,wait.to,"Black wait");
+        }
       }else{
         const proposal=await strategy.propose(game);
         if(!proposal.ok||proposal.priorInvariantFailure)throw Error("White stopped at ply "+(moves.length+1)+": "+(proposal.priorInvariantFailure??proposal).reason);

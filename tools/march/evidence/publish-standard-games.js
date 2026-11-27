@@ -31,20 +31,32 @@ function moveEdits(reference, current) {
   });
 }
 
-export function makeMarchUpdate(reference, current) {
+function changedMoves(base, current) {
+  let start = 0, end = 0;
+  const common = Math.min(current.length, base.length);
+  while (start < common && equal(current[start], base[start])) start++;
+  while (end < common - start && equal(current.at(-1-end), base.at(-1-end))) end++;
+  return {start, end, edits:moveEdits(base, current.slice(start, current.length-end))};
+}
+
+export function makeMarchUpdate(reference, current, {shareSiblingMoves = false} = {}) {
   assert.deepEqual(current.positions, reference.positions, "The reference must contain the exact machine definitions and main lines");
   assert.deepEqual(current.games.map(g => g.id), reference.games.map(g => g.id));
   const games = Object.create(null);
   for (const [i, game] of current.games.entries()) {
     const base = reference.games[i];
-    let start = 0, end = 0;
-    const common = Math.min(game.moves.length, base.moves.length);
-    while (start < common && equal(game.moves[start], base.moves[start])) start++;
-    while (end < common - start && equal(game.moves.at(-1-end), base.moves.at(-1-end))) end++;
     const summary = Object.fromEntries(Object.entries(game).filter(([k, v]) => k !== "moves" && !equal(v, base[k])));
-    if (start === game.moves.length && start === base.moves.length && !Object.keys(summary).length) continue;
-    const edits = moveEdits(base.moves, game.moves.slice(start, game.moves.length-end));
-    const change = {start, end, edits};
+    let change = changedMoves(base.moves, game.moves);
+    if (change.start === game.moves.length && change.start === base.moves.length && !Object.keys(summary).length) continue;
+    // Offer/capture pairs on one construction often rejoin the same physical suffix.
+    if (shareSiblingMoves) {
+      for (let j = 0; j < i; j++) {
+        const sibling = current.games[j];
+        if (sibling.position !== game.position) continue;
+        const candidate = {moveSource:j, ...changedMoves(sibling.moves, game.moves)};
+        if (JSON.stringify(candidate).length < JSON.stringify(change).length) change = candidate;
+      }
+    }
     if (summary.activations && equal(summary.activations, base.activations.map((a, j) => ({...a, ply:summary.activations[j]?.ply})))) {
       change.activationPlies = summary.activations.map(a => a.ply);
       delete summary.activations;
@@ -57,12 +69,8 @@ export function makeMarchUpdate(reference, current) {
   return update;
 }
 
-async function publish() {
-  const path = new URL("src/data/march-current-games.json", root);
-  const archive = new URL("audit-results/victory-march/", root);
-  const reference = expandMarchGames(JSON.parse(await readFile(new URL("src/data/victory-march-games.json", root))));
-  const current = JSON.parse(await readFile(new URL(".tmp/victory-march-games.json", root)));
-  const update = makeMarchUpdate(reference, current);
+export async function publishMarchUpdate(path, archive, reference, current, options) {
+  const update = makeMarchUpdate(reference, current, options);
   await mkdir(archive, {recursive:true});
   await writeFile(new URL(update.fullSha256 + ".json", archive), text(current));
   const previous = await readFile(path).catch(error => { if (error.code !== "ENOENT") throw error; });
@@ -79,4 +87,8 @@ async function publish() {
   console.log("Full physical record:", update.fullSha256);
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await publish();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const reference = expandMarchGames(JSON.parse(await readFile(new URL("src/data/victory-march-games.json", root))));
+  const current = JSON.parse(await readFile(new URL(".tmp/victory-march-games.json", root)));
+  await publishMarchUpdate(new URL("src/data/march-current-games.json", root), new URL("audit-results/victory-march/", root), reference, current);
+}

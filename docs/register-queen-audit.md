@@ -34,8 +34,8 @@ Among nonterminal responses, a queen on a defended or vulnerable
 exposed target is captured with highest priority, checking all surviving register
 queens, with the queen that just moved considered first. **White never captures
 a queen on an originally unsafe exposed target.** The original classification
-requires six safe successive defenders for green on a square initially
-attacked by a Black pawn and five elsewhere. That requirement stays fixed
+requires five safe successive defenders for green, plus one per Black pawn
+initially attacking the square. Two attacking pawns require seven. That requirement stays fixed
 throughout play. On each turn, White considers each actual legal capture and its immediate effect on
 original Black immobility, including the relevant next Black blocker move.
 If every actual capture is unsafe, White leaves that queen alone. A hypothetical
@@ -259,13 +259,28 @@ For a standard-budget probe of one component, write the result under `.tmp/`.
 node tools/audits/compile-register-queen-audit.js --source state_blocks/jz.txt --workers 1 --output .tmp/register-jz-reproduced.json
 ```
 
-## Current results, November 20, 2026
+To reproduce the JZDEC bottom row with its published limits, run
 
-The saved search used five initial defenders on every exposed square. The
-current five-or-six rule reproduced every White response in its 139 retained
-witnesses. The counts below describe the original search. [Replay verification](audit-storage.md#original-exposed-square-designations)
+```powershell
+node tools/audits/compile-register-queen-audit.js --source state_caps/jzdec_state_bottom.txt --max-nodes 4096 --max-edges 80000 --workers 1 --output .tmp/register-jzdec-bottom.json
+```
 
-Of the 30 original component roots checked under White capture policy 15, **5 closed by a structural certificate, 0 had a failure and 25 remained budget-inconclusive.** There were 140,497 pending positions and 28,666 finite-exterior context stops.
+The JZDEC regression also follows an outside queen from `(264,78)` or
+`(266,78)` to rank 40. After White waits, Black takes the rook on
+`(265,39)` and White recaptures with the queen from `(265,38)`. Each
+actual ply preserves the original actor constraints.
+
+## Current results, November 27, 2026
+
+JZDEC State Bottom was collected again after replacing the White pawn on
+`(265,39)` with a rook. Its search uses the five-, six- and seven-defender
+rule. The other 29 original templates retain their earlier measurements
+and collection fingerprints. Those searches used the five-defender rule.
+All 139 retained witnesses replay on the rook geometry. White reproduces
+all 672 decisions, including 226 register captures, across 1,361 checked plies.
+[Replay verification](audit-storage.md#original-exposed-square-designations)
+
+Of the 30 original component roots checked under White capture policy 15, **5 closed by a structural certificate, 0 had a failure and 25 remained budget-inconclusive.** There were 140,495 pending positions and 28,666 finite-exterior context stops.
 
 All 23 open non-pipe roots tested every legal first reply. The smallest
 remaining queue belongs to BLACK Input State Bottom, with 1,361 positions,
@@ -285,11 +300,11 @@ Of the 23 non-pipe roots given larger search budgets, HALT top allowed 12,288 st
 | Black passes | 63,180 |
 | Initial legal replies checked | 88,123 |
 | Expanded positions | 64,607 |
-| Irrelevant exterior continuations | 725,201 |
-| Trusted radius exclusions | 115,193 |
+| Irrelevant exterior continuations | 725,209 |
+| Trusted radius exclusions | 115,187 |
 | Safe at 26 half-moves | 115,981 |
 | Partly expanded pending positions | 1,427 |
-| Unexpanded pending positions | 139,070 |
+| Unexpanded pending positions | 139,068 |
 | Dropped pending positions | 0 |
 | Enumerated replies still untested | 1,737,714 |
 
@@ -308,7 +323,7 @@ Each row covers the component's original setup. The final column counts position
 | `misc/black_input_state_middle.txt` | inconclusive | 80,000 | 844 | 39,270 | 4,884 | 3,186 | 1,538 | 2,309 |
 | `misc/halt_state_middle.txt` | pawn-distance-beyond-horizon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `state_caps/inc_state_bottom.txt` | inconclusive | 80,000 | 851 | 64,558 | 11,559 | 0 | 0 | 2,231 |
-| `state_caps/jzdec_state_bottom.txt` | inconclusive | 80,000 | 326 | 67,454 | 9,232 | 0 | 0 | 2,683 |
+| `state_caps/jzdec_state_bottom.txt` | inconclusive | 80,000 | 326 | 67,462 | 9,226 | 0 | 0 | 2,681 |
 | `state_caps/black_input_state_bottom.txt` | inconclusive | 80,000 | 430 | 25,524 | 3,347 | 11,323 | 1,044 | 1,361 |
 | `state_caps/halt_state_bottom.txt` | inconclusive | 56,108 | 4,401 | 28,687 | 11,829 | 0 | 0 | 7,194 |
 | `misc/wall_bottom_right_corner.txt` | inconclusive | 36,940 | 4,215 | 13,742 | 3,373 | 0 | 6 | 11,520 |
@@ -332,6 +347,6 @@ Each row covers the component's original setup. The final column counts position
 
 ### Evidence
 
-The register inventory excludes the WHITE transition entrances. After the entrance shortcut, targeted searches in JZ, BLACK Input and HALT Bottom completed 144 Black turns with imports of the release chooser and route code blocked. The collector still called the ordinary king-capture and guardian rules. Its other runtime modules and all 30 original requests and results matched.
+The rerun checked 18,721 legal first replies and 80,000 Black turns in JZDEC State Bottom. It found no failed branches and reached the turn limit with 2,681 positions pending.
 
-The compact publication is 579,475 bytes. The 30 roots retain their measured results, including all 139 representative replays. Each root records its actual collection runtime, full request hash and result hash. The full archive is `audit-results/register-queen-audit-eca7804ed0efbbb2a2a0069697501382990113b0cc3ee5583e06f927e0caece5.json`. [Compact report](../src/data/register-queen-audit.json) · [Audit storage](audit-storage.md)
+The compact report contains 139 representative replays across 30 roots and occupies 576,304 bytes. The unsampled archive is `audit-results/register-queen-audit-7201511e1e8f4f668836fe64d3954c325401118c86cdc80cb568333c541f819e.json`. [Compact report](../src/data/register-queen-audit.json) · [Audit storage](audit-storage.md)

@@ -39,6 +39,7 @@ test("the compact worker result preserves all BLACK-input exposure classificatio
   assert.deepEqual(live.bounds,full.bounds);assert.equal(live.defenses.size,full.defenses.size);
   for(const [square,{classification,requiredDefenders,defenders}] of full.defenses)
     assert.deepEqual(live.defenses.get(square),{classification,requiredDefenders,defenders:defenders.map(({from})=>({from}))},square);
+  assert.equal(live.defenses.get("43,90").requiredDefenders,7);
   assert.equal(live.defenses.get("35,78").requiredDefenders,6);
   assert.equal(live.defenses.get("38,41").requiredDefenders,5);
   assert.equal(live.defenses.get("39,42").classification,"unsafe");

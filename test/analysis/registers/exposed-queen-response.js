@@ -115,14 +115,16 @@ test("sandbox queen capture of an occupied White square returns its legal White 
   assert.deepEqual(result.turn.white.from,[1,1]);assert.equal(result.turn.white.captured,"queensB");
 });
 
-test("a copied policy keeps the sixth designated square ahead of a nearer fallback",()=>{
-  const queens=Array.from({length:6},(_,i)=>[i,i,"queensW"]);
-  const original={source:"test/exposed-copy",width:10,height:10,pieces:[...queens,[7,7,"pawnsB"],[8,5,"rooksW"]]};
-  // The first five designated squares are vacant in this phase. The rook
-  // has moved next to the target and can now capture there too.
-  const phase={...original,pieces:[[0,0,"queensW"],[7,6,"pawnsB"],[6,5,"rooksW"]],exposureTemplate:original};
+for(const count of [6,7])test(`a copied policy keeps designated square ${count} ahead of a nearer fallback`,()=>{
+  const queens=Array.from({length:count},(_,i)=>[i,i,"queensW"]);
+  const pawns=[[count+1,count+1,"pawnsB"]];
+  if(count===7)pawns.push([count-1,count+1,"pawnsB"]);
+  const original={source:"test/exposed-copy",width:11,height:11,pieces:[...queens,...pawns,[count+2,count-1,"rooksW"]]};
+  // All but the last designated square are vacant in this phase. A rook
+  // has moved next to the target and both original diagonals are clear.
+  const phase={...original,pieces:[[0,0,"queensW"],...pawns.map(([x,y,piece])=>[x,y-1,piece]),[count,count-1,"rooksW"]],exposureTemplate:original};
   const policy=compileWhiteCapturePolicy(phase),board=boardOf(phase);
-  const last={side:"B",piece:"queensB",from:[6,9],to:[6,6]};board.set("6,6","queensB");
+  const last={side:"B",piece:"queensB",from:[count,10],to:[count,count]};board.set(last.to.join(","),"queensB");
   for(const copy of [{...policy},structuredClone(policy)]){
     const reply=chooseWhiteCapture(board,last,copy,{history:[last],remainingQueenBudget:1});
     assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.from,[0,0]);
@@ -231,4 +233,33 @@ test("a distant exterior queen capture cannot enable a pawn to free the capturer
   assert.deepEqual(checked.analysis.violations[0].blackReply.from,[3,2]);assert.deepEqual(checked.analysis.violations[0].blackReply.to,[3,1]);
   const reply=await strategy.propose(game);assert.equal(reply.ok,false);assert.notEqual(reply.invariantFailure,true);assert.notEqual(reply.exposedQueenPriority,true);
   assert.equal(await game.pieceAt(...to),"queensB");assert.equal(await game.pieceAt(3,1),"queensW");
+});
+
+test("a distant marching queen can take a register when the only local defender must maintain a blockade",async()=>{
+  const gate={source:"test/blocked-guardian",width:10,height:10,pieces:[
+    [3,7,"rooksB"],[2,7,"pawnsB"],[4,7,"pawnsB"],[3,6,"pawnsB"],[3,8,"pawnsB"],
+    [2,6,"pawnsW"],[3,5,"pawnsW"],[4,6,"pawnsW"],[5,5,"bishopsW"],[7,6,"knightsW"],
+    [6,4,"queensW"],[7,3,"queensW"],[8,2,"queensW"],[9,1,"queensW"],
+  ]};
+  const wall={source:"test/distant-wall",width:3,height:3,pieces:[[1,1,"queensW"]]};
+  const register={source:"single_pieces/register",width:1,height:1,pieces:[[0,0,"queensB"]]};
+  const manifest={bounds:{minX:0,minY:-16,maxX:18,maxY:10},chunkSize:64,maxComponentWidth:10,maxComponentHeight:10,
+    chunks:{"0,0":{file:"upper"},"0,-1":{file:"lower"}},lines:[],states:[],overview:{components:[],walls:[]},
+    markers:{registerQueens:[[18,6]],whiteQueenStart:[2,10]},kings:{white:[],black:[]}};
+  const chunks={"0,0":[[0,0,0,0],[1,2,18,6]],"0,-1":[[2,1,3,-16]]};
+  const game=new SparseGame(new PositionStore(manifest,[gate,wall,register],"",chunks)),strategy=new WhiteStrategy(game.store);
+  // A knight replaces the safe bishop and blocks all four queens behind it.
+  const target=[4,6],from=[4,-16];
+  for(const [a,b] of [[[4,-15],from],[[18,6],[18,5]],[[5,5],[8,8]],[[18,5],[18,6]],[[7,6],[5,5]],[[18,6],target]]){
+    const played=await game.move(a,b);assert.ok(played.ok,played.message);
+  }
+  const rules=await strategy.worldInvariants(),[context]=await rules.queenTargetDefenses(game,target);
+  assert.equal(context.defense.originalClassification,"defended");
+  assert.equal(context.defense.currentCaptureUnsafe,true,"The finite component has just one remaining attacker, its unsafe pawn");
+  const local={from:[3,5],to:target,piece:"pawnsW",captured:"queensB"};
+  assert.equal((await rules.inspect(game,{move:local})).ok,false);
+  const reply=await strategy.propose(game);
+  assert.ok(reply.ok,reply.reason);assert.deepEqual([reply.from,reply.to,reply.captured],[from,target,"queensB"]);
+  assert.ok((await strategy.play(game,reply)).ok);
+  assert.equal(await game.pieceAt(3,5),"pawnsW");
 });

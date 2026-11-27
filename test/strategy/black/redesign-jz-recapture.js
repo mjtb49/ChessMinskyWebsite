@@ -20,13 +20,13 @@ const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
 test("the latest JZ export preserves pawn markings and approves all 141 current arrangements",async()=>{
   const hash=text=>createHash("sha256").update(text.replace(/\r\n/g,"\n")).digest("hex"),bundle=JSON.parse(raw);
-  assert.equal(hash(raw),"18b6655c936e7ece610a61f49d6473e7bc7f407dd7c081660033aac93c1df30d");
-  // The original manual export, including every unrelated and historical
-  // record, stays intact; the manual review updates only the latest JZ record.
+  assert.equal(hash(raw),"2c1dcc67f4253555b88918656166cdc86fbde0d70b0796072c20978b361a67d8");
+  // Each prefix includes the seven JZDEC bottom approvals carried over after
+  // the rook correction. Their permitted capture rows were identical.
   assert.equal(bundle.reviews.length,120);
-  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,115)},null,2)),"67d4fa87b19bda3e141f67ccadc11c0e915ece04144346478c59656572e18597");
-  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,116)},null,2)),"3014bb80e60484ceae7d5262316249739849549d5f6fec39c3c96735b15c4062");
-  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,119)},null,2)),"d03b3cac3be2e7bfb663ecdef58b680c81cf93c556013d4035a43c0108c0ee3f");
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,115)},null,2)),"0fbda2285db7f885abb689a91a10aecdb70e47232d11a885a2c7ebbd5941f264");
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,116)},null,2)),"843a7827c10fca5f3f040baddf5dae63416c6f3cf3c13aeb62283741d2e253a5");
+  assert.equal(hash(JSON.stringify({...bundle,reviews:bundle.reviews.slice(0,119)},null,2)),"d5228bbd2820dceed1b0d05aa7b4face09c5787693e26f34f5006ed86cc1cb89");
   const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
   const strategy=new MachineStrategy({templates},raw);
   const report=await reviewInventory(strategy.entries,id=>strategy.catalogue(strategy.entries.find(e=>e.id===id)),

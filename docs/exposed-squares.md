@@ -1,11 +1,11 @@
 # Exposed squares and register-queen defense
 
 Register queens are separated from automated local-piece deviation searches.
-An exposed square needs **six successive White defenders** for the green
-designation if a Black pawn attacks it diagonally in the original component
-position. Every other exposed square needs **five**. Two Black pawns attacking
-the same square still require six. The threshold stays fixed if a pawn moves
-or is captured. The separate [register-queen combination audit](register-queen-audit.md)
+An exposed square needs **five safe successive White defenders** for the
+green designation, plus one for each Black pawn attacking it diagonally in
+the original position. One pawn raises the requirement to **six**, and two
+raise it to **seven**. The requirement stays fixed if a pawn moves or is
+captured. The separate [register-queen combination audit](register-queen-audit.md)
 checks actual attacks and newly enabled local pawns while originally mobile
 interior actors remain frozen.
 
@@ -68,7 +68,7 @@ capture, which ends the game immediately.
 
 | Category | Definition and White response |
 | --- | --- |
-| **Defended**, green | The safe chain reaches the target's original requirement of five or six distinct defenders. A full safe alternative qualifies even if the nearest geometric sequence was rejected. Capture an arriving Black queen immediately. |
+| **Defended**, green | The safe chain reaches the target's original requirement of five, six or seven distinct defenders. A full safe alternative qualifies even if the nearest geometric sequence was rejected. Capture an arriving Black queen immediately. |
 | **Vulnerable**, red | There are fewer geometric defenders than required, and a safe sequence can use all of them. Capture an arriving Black queen immediately with an available safe defender. |
 | **Unsafe**, purple | Immobility safety shortens the available geometric chain and no safe order meets the requirement. This also applies when the geometric chain itself is short. White must never capture a Black queen here. |
 
@@ -117,6 +117,22 @@ Two squares illustrate the six-defender rule. BLACK Input `(35,78)` has six
 safe successive defenders and is green. INC State Bottom `(30,34)` has five,
 all safely usable, so it is red.
 
+In JZDEC State Bottom, the White bishop occupies `(264,39)` and the White
+rook occupies `(265,39)`. The pawn formerly on the rook's square supplied White's only
+initial attack on `(264,40)` and `(266,40)`. Neither square qualifies as
+exposed with the rook in place. The rook's own square is exposed and defended.
+The four affected defended targets have the following original capture order.
+
+| Target | Successive White defenders, in order |
+| --- | --- |
+| `(264,39)` | Q(264,38), R(263,39), R(265,39), Q(264,37), Q(263,38) |
+| `(265,39)` | Q(265,38), Q(265,37), Q(264,38), Q(266,38), Q(265,36) |
+| `(266,39)` | Q(266,38), R(265,39), R(267,39), Q(266,37), Q(265,38) |
+| `(265,40)` | R(265,39), Q(265,38), B(264,39), B(266,39), Q(265,37) |
+
+Black can approach via either `(264,40)` or `(266,40)` and take the rook.
+White then recaptures the register queen with Q(265,38).
+
 BLACK-input `(45,55)` has the chain:
 
 1. Pawn `(44,54)`.
@@ -156,6 +172,10 @@ During the assembled march, if the register just took an original non-state
 White queen, White tries the safe queen recaptures first. The designated
 order applies within each group. Every candidate still passes its actual
 capture, confinement and blockade checks.
+An assembled position can also have a safe capturer beyond the component's
+display window. White checks its actual departure and landing even when
+every defender inside the window would free a blocked piece. A register
+capture may temporarily separate a marching pair. [March exchanges](victory-march.md#black-blocks-or-captures-an-escort)
 If no safe legal capture survives, continue with another required response or
 an explicit finite-audit wait, without inventing a defender or closing the
 uncaptured queen's branch. The exposed-square defender captures immediately even if that occupies the

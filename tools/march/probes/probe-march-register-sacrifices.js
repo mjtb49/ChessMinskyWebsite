@@ -5,6 +5,8 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {expandMarchGames,packMarchGames} from "../../../src/review/march/march-game-library.js";
 import {stockBlackSacrificeCases,playStockBlackSacrifice} from "../../../src/review/march/captures/march-stock-black-sacrifices.js";
 import {openingSacrificeCases,playOpeningSacrifice} from "../fixtures/march-opening-sacrifice-cases.js";
+import {publishMarchUpdate} from "../evidence/publish-standard-games.js";
+import {readSacrificeTrialSource} from "../fixtures/march-game-source.js";
 
 const root=new URL("../../../",import.meta.url),read=path=>readFile(new URL(path,root)),json=async p=>JSON.parse(await read(p));
 const sha=b=>createHash("sha256").update(b).digest("hex"),args=process.argv.slice(2);
@@ -54,6 +56,17 @@ if(components||stockOnly){console.log("Saved verified physical games in "+cache.
 assert.equal(await fingerprint(),runtime.sha256,"The strategy changed while collecting. Rerun to publish its current moves.");
 const full={sourceSha256,standardRuntime:standard.runtime.sha256,runtime,positions,games},packed=packMarchGames(full);
 assert.deepEqual(expandMarchGames(packed),full);
-const body=JSON.stringify(packed)+"\n",file=new URL((args.includes("--publish")?"src/data/":".tmp/")+"march-opening-sacrifices.json",root);
-if(args.includes("--publish"))try{const prior=await readFile(file);await writeFile(new URL("../"+sha(prior)+".json",cache),prior);}catch(e){if(e.code!=="ENOENT")throw e;}
-await writeFile(file,body);console.log(sha(body),Buffer.byteLength(body));
+const body=JSON.stringify(packed)+"\n";
+await writeFile(new URL(".tmp/march-opening-sacrifices.json",root),body);
+if(args.includes("--publish")){
+  const archive=new URL("../",cache),source=new URL("src/data/march-opening-sacrifices.json",root);
+  const prior=await readSacrificeTrialSource(source),trials=await json("src/data/sacrifice-capture-tests.json");
+  assert.equal(sha(prior),trials.sourceSha256,"The archived trials must retain their exact physical source");
+  await writeFile(new URL(sha(prior)+".json",archive),prior);
+  const reference=expandMarchGames(JSON.parse(prior));
+  const compact=JSON.stringify(packMarchGames(reference,{shareReasonPatterns:true}))+"\n";
+  if(!Buffer.from(compact).equals(await readFile(source)))await writeFile(source,compact);
+  assert.deepEqual(await readSacrificeTrialSource(source),prior);
+  await publishMarchUpdate(new URL("src/data/march-current-sacrifices.json",root),archive,reference,full,{shareSiblingMoves:true});
+}
+console.log(sha(body),Buffer.byteLength(body));

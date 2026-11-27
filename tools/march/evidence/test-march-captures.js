@@ -11,7 +11,7 @@ import {captureBranchPoints,runCaptureBranch,captureBranchBudget} from "../../..
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {packMarchCaptureReport,unpackMarchCaptureReport} from "../../../src/review/march/captures/march-capture-report.js";
 import {capturePrefixHash,addCapturePly} from "../fixtures/march-capture-prefix.js";
-import {readMarchGameSource} from "../fixtures/march-game-source.js";
+import {readMarchGameSource,readSacrificeTrialSource} from "../fixtures/march-game-source.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
 
 const root=new URL("../../../",import.meta.url),sha=data=>createHash("sha256").update(data).digest("hex");
@@ -34,7 +34,8 @@ const guardedSamples=new Map([
 ]);
 const standard=four?"src/data/march-four-interiors.json":raids?"src/data/march-raid-branches.json":gates?"src/data/march-stock-gate.json":
   sacrifices?"src/data/march-opening-sacrifices.json":varied?"src/data/march-varied-blocks.json":baseGames;
-const physicalBytes=name=>name===baseGames||standard===baseGames?readMarchGameSource(new URL(name,root)):read(name);
+const physicalBytes=name=>name===baseGames||standard===baseGames?readMarchGameSource(new URL(name,root)):
+  name==="src/data/march-opening-sacrifices.json"?readSacrificeTrialSource(new URL(name,root)):read(name);
 const source=arg("source",standard),input=isMainThread?await physicalBytes(source):Buffer.from(workerData.input),wire=JSON.parse(input);
 const gateSource="src/data/march-gate-witness.json",gateInput=gates?await read(gateSource):null;
 const stockRoot=sacrifices?"src/data/positions/small-black-io/":"src/data/positions/small-dec/",gateManifest=gates||sacrifices?await json(stockRoot+"manifest.json"):null;

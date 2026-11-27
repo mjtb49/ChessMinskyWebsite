@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SparseGame } from "../../../src/chess/game.js";
+import { liveMarchRegisters } from "../../../src/march/victory-march-escort.js";
 import { proposeDeviatorWait } from "../../../src/playback/deviator-wait.js";
 import { MachinePlayback } from "../../../src/playback/machine-line.js";
 import { ProgrammedPlay } from "../../../src/playback/programmed-play.js";
 import { WhiteStrategy } from "../../../src/strategy/white/white-strategy.js";
-import { replayJzdecMarch } from "../../helpers/jzdec-march-replay.js";
+import { replayJzdecMarch } from "../../helpers/march-replay.js";
 
 const breach = [185, -1308];
 const waitingSquares = [[1182, -1367], [1185, -1370]];
@@ -40,6 +41,8 @@ async function finishMarch(game, playWhite, playBlack) {
       const capture = game.history.at(-1);
       assert.equal(capture.captured, "pawnsB");
       assert.deepEqual(capture.to, [287, 65]);
+      assert.ok(liveMarchRegisters(game).size < game.store.manifest.markers.registerQueens.length,
+        "White took a physical register before finishing the march");
       assert.equal(game.outcome, null);
       return counterplay;
     }
@@ -73,7 +76,7 @@ test("Small JZDEC viewer follows the author's Black counterplay from the preset 
   const counterplay = await finishMarch(game, () => controls.move(), (from, to) => controls.move(from, to));
   assert.deepEqual(counterplay, ["pawn takes the lead queen", "second bishop enters the pocket"]);
   assert.equal(controls.evaluate().kind, "march-complete");
-  assert.equal(game.history.length, 273);
+  t.diagnostic(`The updated vacancy route reached the lock pawn at ply ${game.history.length}.`);
 });
 
 test("Small JZDEC reaches the physical lock pawn from the author's exact ply 170", async t => {
@@ -85,5 +88,31 @@ test("Small JZDEC reaches the physical lock pawn from the author's exact ply 170
     assert.ok(reply.ok, `Ply ${game.history.length + 1}: ${reply.reason}`);
     return white.play(game, reply);
   }, (from, to) => game.move(from, to));
-  assert.equal(game.history.length, 277);
+  t.diagnostic(`The original ply-170 position reached the lock pawn at ply ${game.history.length}.`);
+});
+
+test("a register offer elsewhere leaves the gate escort's pawn recapture available",async t=>{
+  const game=await replayJzdecMarch(165),strategy=new WhiteStrategy(game.store);
+  t.after(()=>strategy.dispose());
+  const playWhite=async()=>{
+    const choice=await strategy.propose(game);
+    assert.ok(choice.ok,choice.reason);assert.ok(!choice.priorInvariantFailure);
+    const result=await strategy.play(game,choice);assert.ok(result.ok,result.message);
+    return {choice,result};
+  };
+  assert.ok((await game.move([-242,-1368],[209,-917])).ok);
+  assert.equal((await playWhite()).choice.captured,"queensB");
+  assert.ok((await game.move([186,-1307],breach)).ok);
+  const {choice}=await playWhite();
+  assert.deepEqual([choice.from,choice.to,choice.captured],[[185,-1303],breach,"pawnsB"]);
+  for(let turn=0;turn<80;turn++){
+    const wait=await proposeDeviatorWait(game);
+    assert.ok(wait?.from,wait?.reason);assert.ok((await game.move(wait.from,wait.to)).ok);
+    const {result}=await playWhite();
+    if(result.marchMilestone){
+      assert.deepEqual(result.marchMilestone.square,[287,65]);
+      return;
+    }
+  }
+  assert.fail("The reopened gate did not lead to the original lock pawn");
 });

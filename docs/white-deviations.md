@@ -211,6 +211,12 @@ shared approvals, geometry or analysis. Unexported browser drafts do not become
 live shared policies automatically. Approval is a human assertion, never an
 automatic proof of all reachable histories.
 
+The seven JZDEC State Bottom bishop arrangements use the White rook on
+`(265,39)` alongside the bishop on `(264,39)`. Recomputing the signed
+arrangements reproduced all 3,672 ordered capture rows, including their
+capturer origins, chain outcomes and external guards. The existing authored
+exclusions therefore carry over to this geometry.
+
 ## Pawn refutations and pipe continuations
 
 The automatic local analyzer tries a pawn refutation when a capture frees a

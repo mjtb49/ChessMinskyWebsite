@@ -17,6 +17,26 @@ test("five physical queens are supported without converting frozen local actors 
   assert.throws(()=>move(model,model.root,"B",[4,4],[4,3]),/frozen/);
 });
 
+test("a register taking the new JZDEC bottom rook from either diagonal meets the designated queen",()=>{
+  const {templates}=JSON.parse(readFileSync(new URL("../../../src/data/templates.json",import.meta.url),"utf8"));
+  const bottom=templates.find(t=>t.source==="state_caps/jzdec_state_bottom.txt");
+  const model=createRegisterQueenAuditModel(bottom);
+  for(const file of [264,266]){
+    let state=move(model,model.root,"B",[file,model.bounds.maxY],[file,40],{deploy:true});
+    assert.ok(checkRegisterQueenAuditState(model,state).ok);
+    const wait=chooseRegisterQueenWhiteReply(model,state);
+    assert.equal(wait.pass,true);
+    state=applyRegisterQueenAuditMove(model,state,wait);
+    assert.ok(checkRegisterQueenAuditState(model,state).ok);
+    state=move(model,state,"B",[file,40],[265,39],{captured:"rooksW"});
+    assert.ok(checkRegisterQueenAuditState(model,state).ok);
+    const reply=chooseRegisterQueenWhiteReply(model,state);
+    assert.deepEqual([reply.from,reply.to,reply.piece,reply.captured],[[265,38],[265,39],"queensW","queensB"]);
+    state=applyRegisterQueenAuditMove(model,state,reply);
+    assert.ok(checkRegisterQueenAuditState(model,state).ok);
+  }
+});
+
 test("register arrival in the fixed interior fails before its legal White recapture",()=>{
   const model=modelFor(fixture([[2,2,"pawnsW"]]),{maxQueens:1},["3,3"]);
   const arrival=registerQueenBlackReplies(model,model.root).find(m=>m.deploy&&m.to.join(",")==="3,3");
