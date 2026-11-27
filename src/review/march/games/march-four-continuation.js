@@ -81,7 +81,6 @@ export async function playFourStateContinuation(store,position,seed,{isCurrent=(
     const matchesRecordedMoves=await matchesFourStateRecord(moves,seed);
     current();
     detail??=won?"White physically captured the Black king.":"The continuation stopped at its physical ply limit.";
-    const {recordedTail,...metadata}=seed;
-    return {...metadata,moves,activationPly,activations,outcome,matchesRecordedMoves,detail};
+      return {...seed,moves,activationPly,activations,outcome,matchesRecordedMoves,detail};
   }finally{strategy.dispose();}
 }

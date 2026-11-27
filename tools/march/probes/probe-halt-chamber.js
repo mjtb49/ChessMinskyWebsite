@@ -11,7 +11,7 @@ import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-marc
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {checkClockMarks} from "../evidence/check-halt-clock-path.js";
-import {collectionFingerprint,fourStateBoard} from "./probe-four-state-interiors.js";
+import {collectionFingerprint,publishedFourStateBoard} from "./probe-four-state-interiors.js";
 
 const dir=new URL("../../../audit-results/victory-march/halt-clock/",import.meta.url);
 const data=name=>readFile(new URL("../../../src/data/"+name+".json",import.meta.url));
@@ -76,7 +76,7 @@ async function checkReview(store,position,record,row){
 
 const [fourBytes,clockBytes]=await Promise.all([data("march-four-interiors"),data("march-halt-clock")]);
 const four=expandFourStateMarch(JSON.parse(fourBytes)),refs=clockReviewGames(four,JSON.parse(clockBytes));
-const {store}=await fourStateBoard(true),policy=new WhiteStrategy(store);
+const {store}=await publishedFourStateBoard(true),policy=new WhiteStrategy(store);
 const result={bounds,runtime:await collectionFingerprint(),sources:{four:sha(fourBytes),clocks:sha(clockBytes)},references:[]};
 try{
   assert.equal(refs.length,6);

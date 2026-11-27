@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -16,7 +17,7 @@ const clone=game=>{
 
 for(const [name,value,tag] of [["jzdec_state",0,"JB"],["jzdec_state",7,"JA"],["black_state",7,"X"]]) {
   test(`redesigned ${tag} pairing recognizes only its prescribed register guard without capture approvals`,async()=>{
-    const definition=JSON.parse(await readFile(new URL(`../../../data/machines/${name}.json`,import.meta.url)));
+    const definition=JSON.parse(await readFile(bundledMachineUrl(name)));
     definition.registers[0][1]=value;
     const position=await createCustomPosition({...definition,fiftyMoveRule:false},"pairing-regression",pieces);
     const game=new SparseGame(new PositionStore(position.manifest,position.templates,"",position.chunks));

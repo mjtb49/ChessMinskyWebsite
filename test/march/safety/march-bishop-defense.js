@@ -9,11 +9,11 @@ import {ProgrammedPlay,sameProgrammedMove} from "../../../src/playback/programme
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {forkMarchGame,marchHistoryFailure,pendingMarchDefense} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {bishopCounters,checkStateQueenBishops} from "../../../tools/march/evidence/check-march-capture-traces.js";
 
 const json=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name,import.meta.url)));
-const [fixture,library,record]=await Promise.all([fourStateBoard(false),json("march-four-interiors.json").then(expandFourStateMarch),json("march-bishop-defense.json")]);
+const [fixture,library,record]=await Promise.all([publishedFourStateBoard(false),json("march-four-interiors.json").then(expandFourStateMarch),json("march-bishop-defense.json")]);
 const moves=[...library.positions[record.position].mainline.slice(0,record.prefix),...record.moves];
 
 test("the trace checker recognizes the played bishop capture and flags the quiet alternative at ply 85",async()=>{

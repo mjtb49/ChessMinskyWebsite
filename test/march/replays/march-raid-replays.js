@@ -17,6 +17,7 @@ test("all corner raids replay their standard prefix, actual register pawn captur
   const bytes=await readMarchGameSource(new URL("../../../src/data/victory-march-games.json",import.meta.url)),standard=JSON.parse(bytes),raidBytes=await read("march-raid-branches.json"),raids=JSON.parse(raidBytes);
   assert.equal(raids.sourceSha256,createHash("sha256").update(bytes).digest("hex"));
   const captures=await json("raid-capture-tests.json");
+  assert.equal(captures.pending,0);
   assert.equal(captures.sourceSha256,createHash("sha256").update(raidBytes).digest("hex"));
   const expanded=expandMarchRaidBranches(standard,raids);
   assert.equal(expanded.games.length,7);

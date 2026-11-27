@@ -13,7 +13,7 @@ import {localReviewChoices} from "../../../src/review/march/march-local-defense-
 import {forkMarchGame} from "../../../src/march/victory-march-history.js";
 import {checkClockMarks} from "./check-halt-clock-path.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
-import {fourStateBoard} from "../probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../probes/probe-four-state-interiors.js";
 
 const args=process.argv.slice(2),mode=args.shift();
 const pairs=mode==="clock-pairs";
@@ -179,6 +179,7 @@ for(const id of args){
     const name=mode==="rook"?s.game:s.options.reference??(s.options.style==="recapture"?"halt-clock-recapture":"halt-clock-wait");
     const source=mode==="rook"?s.source:s.options.referenceSha256;
     if(source)assert.equal(source,wire.fullSha256);
+    else assert.equal(s.fourStateEvidenceSha256,four.runtime.fullEvidenceSha256,"Local replies must use the current four-state evidence.");
     if(!groups.has(name))groups.set(name,[]);
     groups.get(name).push([digest,s]);
   }
@@ -187,7 +188,7 @@ assert.equal(groups.size,games.length,"Supply complete shards for each published
 const stores=new Map(),result={node:process.version,source:wire.fullSha256,groups:{}};
 for(const record of games){
   const pos=four.positions[record.position],clocked=pos.definition.fiftyMoveRule;
-  if(!stores.has(clocked))stores.set(clocked,(await fourStateBoard(clocked)).store);
+  if(!stores.has(clocked))stores.set(clocked,(await publishedFourStateBoard(clocked)).store);
   const store=stores.get(clocked),shards=groups.get(record.id);
   const summary=mode==="rook"?await summarizeRook(store,pos,record,shards):
     await summarizeClock(store,pos,{...record,base:wire.games.find(g=>g.id===record.id).base},shards);

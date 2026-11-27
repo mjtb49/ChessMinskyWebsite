@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
+import { bundledMachineUrl } from "../construction/node-machine-data.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
@@ -73,9 +74,34 @@ async function optimizePositions() {
     `All chunk bodies with gzip: ${rawWire} → ${fastWire} bytes. Packed alternatives add ${added} raw bytes.`);
 }
 
+async function checkFourStatePublication() {
+  const [program, gallery] = await Promise.all([
+    bundledMachineUrl("four_state_machine"),
+    path.join(source, "data/march-four-interiors.json"),
+  ].map(async file => JSON.parse(await readFile(file, "utf8"))));
+  for (const [id, fiftyMoveRule] of [["four-state-machine", false], ["four-state-machine-fifty", true]]) {
+    assert.deepEqual(gallery.positions[id]?.definition, {...program, fiftyMoveRule},
+      "Rebuild the four-state review games for the current program before publishing " + id);
+  }
+  const digest = gallery.runtime.fullEvidenceSha256;
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  for (const [name, field] of [
+    ["march-four-seeds", "evidenceSha256"],
+    ["march-bishop-defense", "fourStateEvidenceSha256"],
+    ["march-crossing-rooks", "fourStateEvidenceSha256"],
+    ["march-halt-clock", "fourStateEvidenceSha256"],
+    ["four-state-capture-tests", "physicalEvidenceSha256"],
+    ["four-state-guarded-capture-tests", "physicalEvidenceSha256"],
+  ]) {
+    const report = JSON.parse(await readFile(path.join(source, "data", name + ".json"), "utf8"));
+    assert.equal(report[field], digest, name + " must use the current four-state games");
+  }
+}
+
 async function build() {
-  // Only replace this command's own generated directory.
+  // Check the evidence before replacing the previously built site.
   await lstat(path.join(source, "index.html"));
+  await checkFourStatePublication();
   const previous = await lstat(output).catch(error => {
     if (error.code !== "ENOENT") throw error;
   });

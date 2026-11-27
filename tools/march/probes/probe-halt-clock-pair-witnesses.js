@@ -11,7 +11,7 @@ import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-marc
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {checkClockMarks} from "../evidence/check-halt-clock-path.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
-import {fourStateBoard,collectionFingerprint} from "./probe-four-state-interiors.js";
+import {publishedFourStateBoard,collectionFingerprint} from "./probe-four-state-interiors.js";
 import {playClockLine} from "./probe-halt-clock-defenses.js";
 
 const root=new URL("../../../",import.meta.url),dir=new URL("audit-results/victory-march/halt-clock/",root);
@@ -78,7 +78,7 @@ async function trial(board,record,path,store,policy,invariants,finish,arrival,ch
 const args=process.argv.slice(2),finish=args.includes("--finish"),checkThird=args.includes("--third"),only=args.find(v=>v.startsWith("--only="))?.slice(7);
 assert.ok(!only||only in paths||only==="shield"||only==="lane","Unknown witness type");
 const four=expandFourStateMarch(await data("march-four-interiors")),wire=await data("march-halt-clock"),refs=clockReviewGames(four,wire);
-const {store}=await fourStateBoard(true),policy=new WhiteStrategy(store),invariants=await policy.worldInvariants();
+const {store}=await publishedFourStateBoard(true),policy=new WhiteStrategy(store),invariants=await policy.worldInvariants();
 const result={source:wire.fullSha256,node:process.version,runtime:await collectionFingerprint(),finish,only:only??null,...(checkThird?{checkThird}:{}),rows:[]};
 let expected=0;
 try{

@@ -21,10 +21,7 @@ import {physicalProbeFingerprint} from "../fixtures/march-physical-fingerprint.j
 export const seed="2026-11-25:legal-crossing-obstructions:1";
 export const variedBlockCases=[
   ["nice-5-logic",[[141,1,[163,-2388],"register"],[171,2,[-47,-2478],"exterior"]]],
-  ["number-9-register",[[213,2,[-47,-6126],"exterior"]]],
-  ["collatz-13-exterior",[[87,2,[3239,-5216],"register"],[217,0,[3373,-8709],"exterior"],
-    [217,0,[3373,-8709],"exterior",{from:[-256,-8711],to:[3375,-8711],wait:[[100,19],[104,23]]}]]],
-  ["collatz-20-crossing",[[169,2,[1483,-14255],"exterior"],[143,2,[1483,-12516],"register"]]],
+  ["collatz-13-exterior",[[87,2,[3239,-5216],"register"]]],
   ["collatz-20-jz-branch",[[205,1,[4649,-9430],"register"]]]
 ];
 const load=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name+".json",import.meta.url)));

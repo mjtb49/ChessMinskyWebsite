@@ -55,7 +55,7 @@
     },
     {
       "name": "13",
-      "instruction": ["readwhite", "2", ["0"]]
+      "instruction": ["readwhite", "0", ["16"]]
     },
     {
       "name": "14",
@@ -64,6 +64,14 @@
     {
       "name": "15",
       "instruction": ["jump if zero & decrement", "1", ["15"], ["15"]]
+    },
+    {
+      "name": "16",
+      "instruction": ["jump if zero & decrement", "0", ["0"], ["17"]]
+    },
+    {
+      "name": "17",
+      "instruction": ["increment", "2", ["16"]]
     }
   ],
   "start": "13",

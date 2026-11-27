@@ -9,11 +9,11 @@ manual play. [Replay the assembled test games](https://mjtb49.github.io/ChessMin
 
 ## From a vacancy to HALT
 
-In the unclocked four-state machine the first wall queen moves on ply 83.
+In the unclocked four-state entrance game, the first wall queen moves on ply 83.
 Black's bishop lands on (331,64) on ply 84, attacking the undefended White
 pawn on (332,65) and threatening the entrance on (330,63). White's state
-queen takes it from (334,64) on ply 85. Against the
-programmed Black king shuttle White takes the king on (25,18) on ply 139.
+queen takes it from (334,64) on ply 85. After Black's waiting moves,
+White takes the king on (25,18) on ply 139.
 [Replay the bishop threat](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 The same defense works in both orientations of the transition entrance, with
@@ -99,9 +99,9 @@ the wings and guards the remaining flank. White takes the side pawn on `(24,19)`
 and passes diagonally to `(21,16)`. The rook survives while White reaches the
 king on ply 297. [Unclocked rook obstruction](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-crossing-rook) · [Clocked rook capture](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/diagonal_turn_l.txt@441,294/interior-1&case=four-state-machine-fifty-ply-189-crossing-rook) · [Sustained rook patrol](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-patrol) · [Crossing regressions](../test/march/routes/march-crossing-rook.js)
 
-In the fourth game the rook captures a queen on `(21,20)` and then takes the
-White pawn on `(19,20)`. The surviving queen captures the rook from `(20,19)`
-on ply 227. Both wings have this defense. When the rook can reach the central
+In the fourth game White takes the flank pawn on local `(20,19)` at ply 223.
+Black moves the rook onto the newly vacated `(21,20)` at ply 224 and White
+captures it on ply 225. When the rook can reach the central
 file and change wings, a queen watches the foot while a second enters the open
 wing. Each move still has to preserve the Black pieces' confinement.
 [Play the side-pawn capture and recapture](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-escape)
@@ -114,21 +114,7 @@ physical king shuttle for Black’s next turn. **Run local reply and replay**
 plays through to the result with king shuttles on subsequent turns.
 [Try a different move in the surviving rook's patrol](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=rook&game=four-state-machine-ply-153-rook-patrol)
 
-All 454 options shown across those four games were played to a Black king
-capture. The queen-capture column counts choices where the original crossing
-rook immediately takes a White queen. The surviving-rook column counts games
-where it is still on the board when White takes the king.
-
-| Reference | Rook moves | Queen captures by rook | King waits | Rook survives | White wins | Plies played | Longest continuation (plies) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Rook guards the central passage | 16 | 0 | 3 | 4 | 19 | 1,646 | 94 |
-| Rook captures the visiting queen, clocked | 9 | 1 | 2 | 1 | 11 | 1,846 | 172 |
-| Rook patrols both wings | 305 | 39 | 44 | 170 | 349 | 15,896 | 94 |
-| Rook tries to escape through the left flank | 66 | 1 | 9 | 25 | 75 | 6,130 | 94 |
-| **All four** | **396** | **41** | **58** | **200** | **454** | **25,518** | **172** |
-
-The 25,518 continuation plies contained at most 15 consecutive quiet
-halfmoves. [Full local reply evidence](audit-storage.md#crossing-rook-replies-in-the-reviewer)
+Each listed option starts from the displayed physical R1 game. The clock, captures and legal replies are evaluated after the reader's selected rook move. [Reproduce the crossing-rook games](audit-storage.md#crossing-rook-replies-in-the-reviewer)
 
 ### Play a local defense at the HALT clock
 
@@ -191,59 +177,13 @@ leaving the flank on (23,76) directly for the entrance would let a Black
 pawn push and threaten the queen there. White returns to the cleared flank
 on (21,76), enters from that side, reaches square 5 and takes the king.
 
-The single-reply sweep covers every move the reviewer offers on each Black
-turn after the lock breach in all six references. The interior columns count
-moves by original defenders from that pocket. Each Black turn also offers one
-king wait. After the selected move, Black follows the reference's policy.
-
-| Reference | King waits | Interior 1 | Interior 2 | Interior 3 | Bishop moves | Pawn moves | King captures | Longest continuation (plies) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Both guard pawns recapture | 46 | 322 | 192 | 276 | 727 | 63 | 836 | 92 |
-| Both bishops hold their gates | 44 | 318 | 216 | 264 | 708 | 90 | 842 | 88 |
-| Previously opened, ply 497, king wait | 32 | 222 | 96 | 192 | 444 | 66 | 542 | 64 |
-| Previously opened, ply 497, register raid | 32 | 222 | 96 | 192 | 444 | 66 | 542 | 64 |
-| Previously opened, ply 505, register raid | 34 | 238 | 215 | 204 | 587 | 70 | 691 | 68 |
-| Upper bishop recloses while the lower gate attacks | 31 | 27 | 196 | 222 | 418 | 27 | 476 | 88 |
-| **All six** | **219** | **1,349** | **1,011** | **1,350** | **3,328** | **382** | **3,929** | **92** |
-
-White passed all five marked squares, exited through the bottom pipe and
-physically captured a Black king in all 3,929 games. The complete
-continuations used 136,632 plies from their selected Black turns.
-The two-turn sweep then gave Black every legal local move and a king wait
-again after White's first reply. White answered all 77,705 choices.
-The interior and king-wait columns count both levels. The last two columns
-count the terminal captures and the unfinished leaves at this search depth.
-
-| Reference | First moves | Second moves | Interior 1 | Interior 2 | Interior 3 | King waits | Kings captured | At two-turn limit |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Both guard pawns recapture | 836 | 16,029 | 5,721 | 4,074 | 6,195 | 875 | 77 | 15,959 |
-| Both bishops hold their gates | 842 | 16,411 | 5,795 | 4,416 | 6,165 | 877 | 93 | 16,327 |
-| Ply 497, king wait | 542 | 9,365 | 3,539 | 1,762 | 4,041 | 565 | 93 | 9,281 |
-| Ply 497, register raid | 542 | 9,365 | 3,539 | 1,762 | 4,041 | 565 | 93 | 9,281 |
-| Ply 505, register raid | 691 | 14,137 | 4,649 | 4,474 | 4,989 | 716 | 93 | 14,053 |
-| Upper bishop recloses while the lower gate attacks | 476 | 8,469 | 556 | 3,587 | 4,296 | 506 | 2 | 8,468 |
-| **All six** | 3,929 | 73,776 | 23,799 | 20,075 | 29,727 | 4,104 | 451 | 73,369 |
-
-Every one of the 73,776 second choices was evaluated on the board after
-White's live reply. A full continuation to king capture is recorded for the
-single-move sweep and the 51 named bishop pairs. The two-turn sweep stops
-after White's second response. Longer arbitrary combinations remain unproved.
-[Search bounds and complete local records](audit-storage.md#local-black-replies-at-the-halt-clock)
-
-The final chamber was also tested with Black free to move every native
-piece there once White reached square 5. In each of the six clock
-references there were 12 king moves, six rook moves and four pawn moves
-across the entire resulting tree. All 14 branches per reference ended in
-physical king capture within eight plies. Each reference offers all 14
-lines in its HALT chamber group. White's replies are computed from the
-selected board. [Replay the defending rook and king](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=clock&game=halt-clock-wait&case=chamber-14&run=1)
-· [HALT chamber probe](../tools/march/probes/probe-halt-chamber.js)
+Each branch checks White's actual reply and the local pieces' confinement. A first Black move can open or close possibilities for a second bishop or pawn. After the queen has reached HALT, the reader can also branch with the defending rook or king. The collection and its tests give the six starting games and their limits. [Clock evidence](audit-storage.md#local-black-replies-at-the-halt-clock) · [HALT chamber probe](../tools/march/probes/probe-halt-chamber.js)
 
 ## Recorded games
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
 
-The reviewer reconstructs each starting board and verifies every recorded move, capture and halfmove clock. The table gives the first native-queen move and last ply for the current 30 games on machines with up to 20 states. Twelve games follow a different route under the current strategy. Their menu includes **Archived reference game** for the earlier moves used by interception trials. Links saved with a specific ply before this update open that reference. [Publication and reproduction](audit-storage.md)
+The reviewer reconstructs each starting board and verifies every recorded move, capture and halfmove clock. The table gives the first native-queen move and final ply for each of the 30 standard games. A physical variation starts from a distinct Black move on the same current board. [Publication and reproduction](audit-storage.md)
 
 | Physical game | First activation | Last ply | Outcome |
 | --- | ---: | ---: | --- |
@@ -266,10 +206,10 @@ The reviewer reconstructs each starting board and verifies every recorded move, 
 | [Leave the BLACK state top beside a pipe and bypass the input block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=black-pipe-side) | 27 | 253 | White captured the king |
 | [Bishop-lock target in a repeating INC machine](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=kingless-entrance) | 99 | 107 | Bishop-lock pawn captured |
 | [Critical crossing in a repeating INC machine](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=kingless-crossing) | 51 | 195 | Bishop-lock pawn captured |
-| [Five-state Nice machine · logic-block descent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-logic) | 51 | 291 | White captured the king |
+| [Example Machine 1 · logic-block descent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-logic) | 51 | 291 | White captured the king |
 | [Three registers enter through the logic diagonal](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=three-register-logic) | 51 | 315 | White captured the king |
 | [Three registers enter through the register diagonals](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=three-register-lower) | 51 | 309 | White captured the king |
-| [Five-state Nice machine · register queen blocks the ascent to the roof](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-roof) | 51 | 309 | White captured the king |
+| [Example Machine 1 · register queen blocks the ascent to the roof](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-roof) | 51 | 309 | White captured the king |
 | [Nine-state Number game · register-block descent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=number-9-register) | 31 | 333 | White captured the king |
 | [Thirteen-state Collatz · exterior escort](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-13-exterior) | 31 | 357 | White captured the king |
 | [Twenty-state Collatz · two-register counterattack in the logic block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-crossing) | 51 | 303 | White captured the king |
@@ -290,8 +230,9 @@ capture still has to preserve the blockade, the roof and local confinement,
 respect unsafe targets and avoid the forbidden pipes. King capture and
 immediate confinement duties retain priority.
 
-In the reported clocked four-state position, White plays
-`(864,-2287) × (-27,-2287)` on ply 229. Either surviving register may move
+On the current R1 board the reported 228-ply clocked four-state game gives White the capture `(864,-2287) × (-27,-2287)` on ply 229.
+
+Either surviving register may move
 on the next Black turn. The physical regressions continue through the roof
 to the HALT king with the original travellers, after either one is taken,
 after both are taken, and after three consecutive register offers. Replaying
@@ -300,10 +241,10 @@ already take the first register from `(448,-2285)` on ply 215.
 [Reported game and challenged continuations](../test/march/replays/four-state-clock-register-march.js)
 
 Against physical Black waits from ply 229, a native roof queen activates
-on ply 257 and White captures the king on ply 363. In a separate 13-state
-Collatz interposition, White takes the register blocking her ray. A second
-register takes her partner, White recaptures it, and the king falls on
-ply 353. [Collatz interposition replay](../test/march/safety/victory-march-interference.js)
+on ply 257 and White captures the king on ply 363. In the separate 13-state
+Collatz game, White captures the three original registers on their starting
+squares on plies 207, 215 and 223. She captures the king on ply 357.
+[Collatz register-capture replay](../test/march/safety/victory-march-interference.js)
 
 White tracks the queen that actually guarded the departure square, when
 there was one. That queen can come from the same travelling pair or still
@@ -332,29 +273,7 @@ In the two three-register examples, each original register queen physically trav
 
 The nine-state Number game and the 13- and 20-state Collatz fixtures include obstructions at later walls. Seven alternate games send a register to raid a corner. Use **Next Black challenge** to inspect the actual move on the board. [Larger JZDEC example](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-20-jz-entry) · [Corner raids](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=raids)
 
-Nine further physical obstruction tests use the 5-, 9-, 13- and 20-state
-machines. An original register interposes on a recorded queen ray inside
-the register block in four cases and outside the machine in five. In the
-13-state exterior case, a second original register first moves to
-`(3375,−8711)` and defends the interposition on `(3373,−8709)`. White
-captured the king in all nine cases within 257 plies after the block.
-Black made five subsequent physical captures of White queens. The
-longest quiet run was 71 halfmoves. The test records the source ply and
-target for each choice, with seed `2026-11-25:legal-crossing-obstructions:1`
-and a 360-ply continuation limit. In two 20-state cases the current White
-reply to the control wait advances a different pair. Against the actual
-interpositions, White immediately takes the register and captures the king
-135 or 163 plies after the block. The dashed line in the reviewer shows
-the original reference move. Select **Physical line** under one of the
-five original games. In **Simulated register captures**, the alternate lines follow their
-original game and list the eligible moves after their first different Black
-turn. Earlier moves can be inspected under the original game. The 161
-individual interceptions and five successive-register cases all ended in a
-physical king capture. Four of the nine variations have no eligible move
-after divergence. The checker replayed all 166 histories, including their
-original prefixes, across 65,014 plies. The largest observed vacancy bound
-was 23 White turns.
-[Defended exterior block](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=collatz-13-exterior&case=collatz-13-exterior-block-217-guarded) · [13-state interception test](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=captures&game=collatz-13-exterior-block-87&case=107) · [Reproduce the nine physical blocks](../test/march/replays/march-varied-physical-blocks.js)
+The larger-machine obstruction tests place an original register on a marching queen's intended ray. Select **Physical line** on a game with a variation to inspect that Black move and White's reply. The capture collection starts its additional trials after the variation diverges. Its inventory records the source ply and the outcomes measured for that physical history. [Obstruction tests](../test/march/replays/march-varied-physical-blocks.js) · [Current physical variations](../src/data/march-varied-blocks.json)
 
 ### Register sacrifices at an opening
 
@@ -382,13 +301,13 @@ The separate geometry inventory examines every placed crossing in nine original 
 | small-dec | 50/50 | 200/200 | 16/16 | 996/1,244 |
 | small-black-io | 16/16 | 64/64 | 5/5 | 318/397 |
 | four-state-machine-fifty | 104/104 | 416/416 | 33/33 | 2,070/2,585 |
-| nice-5 | 140/140 | 560/560 | 45/45 | 2,790/3,485 |
+| [Example Machine 1](../data/machines/example_machine_1/README.md) | 140/140 | 560/560 | 45/45 | 2,790/3,485 |
 | number-9 | 434/434 | 1,736/1,736 | 105/105 | 8,442/10,493 |
 | collatz | 698/698 | 2,792/2,792 | 157/157 | 13,506/16,769 |
-| collatz-false | 1,031/1,031 | 4,124/4,124 | 201/201 | 19,764/24,491 |
+| collatz-false | 1,252/1,252 | 5,008/5,008 | 229/229 | 23,910/29,605 |
 | collatz-20 | 1,492/1,492 | 5,968/5,968 | 257/257 | 28,398/35,137 |
 
-The 20-state example adds a connected four-state prelude to the 16-state Collatz program. The two registers modified by the prelude return to their initial values before entering the original start state. In a separate Small JZDEC game a protected pair moves from an opening on file 192 to file 137 of the middle wall. [Physical detour regressions](../test/march/routes/victory-march-detours.js) · [Static survey](../tools/march/probes/probe-march-crossing-geometry.js)
+The 20-state example adds an increment and a zero-test/decrement before the 18-state Collatz False program. These two states return R1 to zero before White enters her number. In a separate Small JZDEC game a protected pair moves from an opening on file 192 to file 137 of the middle wall. [Physical detour regressions](../test/march/routes/victory-march-detours.js) · [Static survey](../tools/march/probes/probe-march-crossing-geometry.js)
 
 ## Safety and move limits
 
@@ -438,27 +357,15 @@ The **Simulated register captures** collection starts a separate branch immediat
 
 The selector lists each eligible source ply. Recorded results identify the outcome, distinct simulated registers and continuation length. **Recompute and replay** checks that result in a background worker and opens the board at the simulated capture. A case marked **Run and replay** computes its continuation on demand. Budgets and measured counts are stored with the collection. [Standard capture tests](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=captures) · [Four-state capture tests](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four-captures) · [Corner-raid capture tests](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=raid-captures) · [Capture runner](../tools/march/evidence/test-march-captures.js)
 
-Across the 30 standard games, all 1,179 single-capture trials and all 18 successive-capture trials reached their objectives. White captured a king in 1,136 trials and a bishop-lock pawn in the other 61. Across the seven corner raids, all 329 single-capture and seven successive-capture trials reached a king. The longest of these continuations took 334 plies. These counts use the physical histories and Black waiting moves saved with the games. [Capture evidence and runtime versions](audit-storage.md)
+The capture inventories distinguish measured continuations from points that the reader can run on demand. Each records the starting physical game and its Black waiting move. [Results and reproduction](audit-storage.md#register-queen-capture-inventories)
 
 ### Checking the clocks and queen paths
 
-Across both four-state constructions, all 8,711 single-capture and 145 successive-capture trials reached the king. Every successive trial used all three original register queens. The longest continuation took 380 plies against a 500-ply budget. All 4,956 clocked trials continued from before the first HALT-lock contact using the marked clock route. The collection records the responder version on each branch. [Four-state trials and an INC handoff under three interceptions](four-state-march.md#interceptions-during-the-march)
+A four-state capture trial branches from a game on the R1 board. The collector records its source position, interception mode, ply budget, measured outcome and any remaining work. [Four-state captures](four-state-march.md#interceptions-during-the-march)
 
 The trace checker recomputes the quiet clock from the physical opening moves, follows it through activation and each simulated interception, and checks every subsequent White queen segment against the vertical-pipe rule. It applies the 100-quiet-ply limit on boards both with and without the fifty-move rule. For each activated band it also looks for an already open face, the move creating an opening, or a native queen physically leaving. The number of earlier White turns gives an upper bound on the time needed to reach a usable vacancy. [Trace checker](../tools/march/evidence/check-march-capture-traces.js)
 
-| Completed capture collection | Traces checked | Highest quiet clock | Largest observed vacancy bound |
-| --- | ---: | ---: | ---: |
-| Standard games | 1,197 | 71 | 26 White moves |
-| Bottom-corner raids | 336 | 71 | 21 White moves |
-| Small JZDEC gates | 175 | 71 | 7 White moves |
-| Four-state games | 8,856 | 81 | 39 White moves |
-| Four-state guarded entrances | 9 | 71 | 31 White moves |
-| Opening sacrifices | 1,057 | 71 | 34 White moves |
-| Additional physical blocks | 166 | 71 | 23 White moves |
-
-The opening-sacrifice histories replayed through 345,777 plies. The two native helper bands in a closed HALT clock open the marked route for the next queen. Their work appears in the separate five-square check. In the standard, corner-raid, guarded-entrance, opening-sacrifice and extra-block trials, these helper intervals ended in a handoff within 18 White turns or a king capture within 12. Two other standard wall activations ended in an immediate handoff. In 56 corner raids, the handoff came within 18 White moves without a directly observed vacancy in the previous band.
-
-Of the 216 physical four-state source games, 214 reached a native activation. Their highest quiet clock was 81 halfmoves and the largest observed vacancy bound was 38 White moves. Another 306 intervals ended in a handoff or a king capture within 36 White moves. Every physical queen path passed the pipe check. [Full trace evidence and reproduction](audit-storage.md#checking-recorded-march-traces)
+For the independent Small JZDEC gate collection, 175 fully checked traces reached the first original bishop-lock pawn. The highest quiet clock was 71 and the largest observed upper bound for a vacancy was seven White moves. Each other collection has its own physical source and inventory. [Trace evidence and reproduction](audit-storage.md#checking-recorded-march-traces)
 
 ## Four-state interiors
 

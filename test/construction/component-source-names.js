@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile,readdir} from "node:fs/promises";
+import {bundledMachineUrl,loadMachine} from "../../tools/construction/node-machine-data.js";
 import {COMPONENT_SOURCE_ALIASES,canonicalComponentSource,legacyComponentSource,canonicalComponentReferences,legacyComponentReferences} from "../../src/construction/component-sources.js";
 import {geometryFingerprint,CaptureReview} from "../../src/review/components/capture-review.js";
 import {whiteGeometryFingerprint} from "../../src/strategy/white/white-strategy.js";
@@ -26,10 +27,23 @@ test("component directories, filenames and browser source IDs use lowercase lett
   for(const source of Object.keys(builder))assert.ok(files.includes(source),source);
 });
 
-test("machine definitions use lowercase snake_case filenames on disk", async () => {
-  const files = await readdir(new URL("../../data/machines/", import.meta.url));
-  assert.ok(files.length);
-  for (const file of files) assert.match(file, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*\.json$/);
+test("each machine has a named directory, a readable definition and a linked guide", async () => {
+  const root = new URL("../../data/machines/", import.meta.url);
+  const catalogue = await readFile(new URL("README.md", root), "utf8");
+  const entries = await readdir(root, {withFileTypes: true});
+  const directories = entries.filter(entry => entry.isDirectory());
+  assert.ok(directories.length > 0);
+  assert.deepEqual(entries.filter(entry => entry.name.endsWith(".json")), []);
+  for (const {name} of directories) {
+    assert.match(name, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
+    const definition = bundledMachineUrl(name);
+    const machine = await loadMachine(definition);
+    assert.ok(machine.states.has(machine.currentState), name);
+    const guide = await readFile(new URL("README.md", definition), "utf8");
+    assert.match(guide, /^# \S/);
+    assert.ok(guide.includes(`](${name}.json)`), name);
+    assert.ok(catalogue.includes(`](${name}/README.md)`), name);
+  }
 });
 
 test("source aliases preserve exact historical geometry fingerprints and adapt saved data without mutation",async()=>{

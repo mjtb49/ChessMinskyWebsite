@@ -1,20 +1,32 @@
-﻿# Four-state critical-pawn games
+# Four-state critical-pawn games
 
-The four-state preset starts at JZDEC with R2 equal to one. The selected
-main line takes the nonzero branch, visits BLACK, repeats WHITE once, takes
-the zero branch on returning to JZDEC and enters HALT. The games use BLACK
-input 7 and two WHITE iterations. The initial board, register values and all
-moves come from the ordinary construction and machine viewer.
+The current four-state machine starts at JZDEC with R3 equal to one. JZDEC
+decrements R3, BLACK supplies a value to R1, and WHITE chooses how many
+increments to add to R1. On its next visit JZDEC finds R3 empty and enters
+HALT. With BLACK input 7 and two WHITE increments the final registers are
+(9, 0, 0). [Four-state machine and worked example](../data/machines/four_state_machine/README.md)
 
-| Four-state preset | Main-line plies | Black turns probed | Placed interiors | Interiors with a first critical-pawn capture | Pass-through interiors |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Without the fifty-move rule | 367 | 183 | 84 | 69 | 15 |
-| With the fifty-move rule | 515 | 257 | 110 | 95 | 15 |
+Two physical march regressions follow this current program beyond the first
+WHITE increment. In the unclocked position, Black misses the INC-bottom
+defense on ply 196, then raids the roof with a register. White takes the
+king on ply 245. In the clocked position, Black misses a WHITE transition
+entrance defense on ply 286 and shuttles the king. White passes through the
+HALT clock and captures the king on ply 403.
+[Replay the current-board regressions](../test/march/replays/four-state-white-input.js)
 
-| Physical long games | Trials ending in king capture | Games shipped with all moves | Additional games played from seeds | Register raids in the shipped records | Highest quiet halfmove clock after release in the shipped records |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Without the fifty-move rule | 153 / 153 | 88 | 65 | 19 | 81 |
-| With the fifty-move rule | 208 / 208 | 128 | 80 | 33 | 81 |
+## Coverage on the R1 board
+
+Both preset boards use the program linked above. Each short probe starts on
+a different Black turn of the main line with Black input 7 and two White
+increments. The longer games follow up on the missed defense.
+
+| Clock gates | Main-line plies | Black turns probed | Placed interiors | Interiors with a critical capture | Pass-through interiors | Long games ending in king capture | Stored games | Games recreated from seeds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 367 | 183 | 84 | 69 | 15 | 153 | 88 | 65 |
+| On | 515 | 257 | 110 | 95 | 15 | 208 | 128 | 80 |
+
+Of the 361 physical games, 166 tested Black's register-raid policy. The
+highest quiet clock observed after release was 81 halfmoves on either board.
 
 Each trial starts immediately before an actual Black turn. Black omits the
 prescribed defense and plays a legal king shuttle or an available bishop
@@ -48,7 +60,7 @@ defenses and the shorter missed-defense probes.
 All 361 trials appear under their original interiors in a fresh checkout.
 The reviewer includes 216 full records. For the other 145, choose **Play
 full game** to run the live strategy from the recorded critical-pawn
-capture. To inspect the archived moves directly, expand **Open full
+capture. To inspect the stored moves from this R1 board, expand **Open full
 four-state results** and choose the indicated file from
 `audit-results/victory-march/`. The browser checks its SHA-256 and
 keeps the file on your computer. A shared game link restores its selected ply.
@@ -129,122 +141,44 @@ king capture.
 
 ## Interceptions during the march
 
-All 8,856 four-state capture trials ended when White physically captured the
-Black king. Each single trial starts immediately after a different eligible
-White queen move in its source game. On the first breach, a second trial
-allows successive captures. All 145 of these trials used three distinct
-original registers. The remaining source games have no eligible
-interception. They include clock releases inside the sealed transition
-area and immediate king captures before the first native activation.
-
-| Construction | Games with an eligible move | Single captures | Successive captures | Longest continuation |
-| --- | ---: | ---: | ---: | ---: |
-| Without the fifty-move rule | 65 of 88 | 3,835 | 65 | 304 plies |
-| With the fifty-move rule | 80 of 128 | 4,876 | 80 | 380 plies |
-
-At the INC-top breach on ply 233, a register takes the arriving queen and
-a second takes her recapturer. A third register takes the replacement at
-the exit. A native queen recaptures and follows the original visitors'
-turn onto the contested file. When the remaining register leaves the
-breach to take her, the receiving wall's pawn can advance. White activates
-that wall and captures the king 126 plies after the first interception.
-The record for each branch identifies the responder used to play it.
-[Replay the three interceptions](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four-captures&game=four-state-machine-ply-185&case=233-chain)
+In the simulated capture collection, a trial starts after an eligible
+physical ply. The test places a live Black register on the travelling
+queen's square, removes the White queen and plays White's response on that
+board. A successive-capture trial can inject up to three distinct register
+queens. Across the 216 stored games, 145 offer an interception. The
+inventory contains 8,886 distinct trials and allows 500 plies per continuation.
+All 464 measured trials ended in king capture, including the first eligible
+successive-capture trial in every one of those 145 games. Of the measured
+trials, 329 involved one register and 135 involved three. The remaining
+8,422 are available to run on demand in the reviewer.
+[Current capture inventory](../src/data/four-state-capture-tests.json) · [Open the collection](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four-captures)
 
 ### Interceptions at guarded entrances
 
-Nine supplementary branches in the **Four-state capture tests** selector
-start immediately after a queen takes a pawn at a guarded entrance. They
-cover two INC-bottom pockets, four JZDEC-bottom pockets, two BLACK-bottom
-pockets and one BLACK input block across the two clock settings. Up to
-three distinct original registers successively capture the last moved
-non-state queen, with a continuation limit of 500 physical plies. The
-ordinary per-game capture inventory and the supplementary counts are
-displayed separately. All nine trials used all three registers, and
-White captured the Black king after 96 to 262 continuation plies.
-The independent trace check inspected 1,166 White queen moves in these histories.
-The longest quiet run was 71 halfmoves, and the latest witnessed opening was
-ready within 31 White moves of activation. No traveller used a forbidden pipe.
-Each supplementary test has a direct replay link.
-[Inspect the INC-bottom interception at ply 431](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four-captures&game=four-state-machine-ply-209&case=431-chain)
-
-A pawn that recaptures a register on a floor opening can temporarily seal
-that file. In the unclocked ply-185 game, White can open the neighbouring
-pawn and send a replacement to join the original traveller on the outer
-rank. At the BLACK input upper entrance, a third register can capture
-the last queen on the open diagonal. A fresh queen inside the active
-wall can occupy a vacant square on that ray, with a defender available
-if the register takes her. After the last exchange, another queen refills
-the same diagonal. Together the visitors reach the adjoining wall without
-travelling down the BLACK input's finite vertical passage.
-[Replay the three interceptions at the upper exit](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four-captures&game=four-state-machine-ply-101&case=157-chain)
+A register can take a visitor immediately after White opens a defended
+gate. When the guard pawn recaptures on the opening, check that the next
+traveller can clear the file and resume the march. The same controls allow
+additional registers to attack the replacement pair. All 18 guarded-entrance
+trials involved three distinct registers and ended in king capture.
+[Guarded-entrance results](../src/data/four-state-guarded-capture-tests.json) · [Gate clearance regressions](../test/march/safety/march-blocked-exit-recapture.js)
 
 ## Reproduce
 
-Run these commands from the repository root with Node.js. Omitting clock
-flags includes both constructions.
+Run the following from the repository root. Discovery uses both clock
+settings and tests up to 32 plies after each deviation. The long games
+allow 560 plies after deviation. The publisher checks the program and
+stores a content-addressed copy of the full evidence locally.
 
-```powershell
+```sh
 node tools/march/probes/probe-four-state-interiors.js discover
-node tools/march/probes/probe-four-state-interiors.js games --retry
-node tools/march/probes/probe-four-state-interiors.js games --register-raid --retry
-node tools/march/evidence/publish-four-state-interiors.js four-state-machine-games-retry.json four-state-machine-fifty-games-retry.json four-state-machine-games-retry-register.json four-state-machine-fifty-games-retry-register.json --publish
-node --test test/march/replays/march-four-interiors.js test/march/routes/march-transition-gate-roof.js
-node tools/march/evidence/test-march-captures.js --four --workers=8 --publish
-node tools/march/evidence/check-march-capture-traces.js four --complete --check-recaptures --replay
-node tools/march/evidence/test-march-captures.js --four --guarded --workers=1 --publish
-node tools/march/evidence/check-march-capture-traces.js guarded --complete
-node --test test/march/safety/march-blocked-exit-recapture.js test/march/replays/march-guarded-capture-report.js
+node tools/march/probes/probe-four-state-interiors.js repeat
+node tools/march/probes/probe-four-state-interiors.js repeat --bishop-waits
+node tools/march/probes/probe-four-state-interiors.js repeat --register-raid
+node tools/march/evidence/publish-four-state-interiors.js --cases --repeat --publish
+node tools/march/fixtures/four-state-live-seeds.js --publish
+node tools/march/fixtures/four-state-live-seeds.js
 ```
 
-Use `--clocked` or `--unclocked` to run one preset, and `--prefix=131` with
-`games` to try a particular Black-turn position. The prefix is the number of
-already played main-line plies. `--retry` tries later matching turns if the
-earlier representative stalls. `--bishop-waits` prefers the waiting bishop
-after the critical capture. Discovery files, per-case caches and full
-collector batches live under `.tmp/four-state-interiors/`. Each full game
-cache is keyed to the collector and responder version. Publishing archives
-the complete evidence under `audit-results/victory-march/four-interiors-<sha256>.json`
-and saves the hash in the compact review collection. Use `--cases` to
-collect the per-case cache, including individually rerun prefixes. Publishing
-with `--recorded-sources` retains the individual responder fingerprints for
-physical games collected under different revisions.
-
-To update the clock routes from a retained full collection, run
-`node tools/march/probes/probe-four-state-interiors.js clock-routes --clocked` once for
-each Black policy (default, `--bishop-waits` and `--register-raid`).
-`--range=0-200` restricts a batch by original main-line ply. Initial clock
-releases start at the same Black deviation. For a later approach to HALT,
-the collector verifies the original pieces, captures and clock through
-the first capture of a HALT-lock flank pawn or arrival below its flank.
-It then plays both sides through the new outcome. Publish with
-`node tools/march/evidence/publish-four-state-interiors.js --refresh-clock-routes --publish`.
-The full evidence records the source collection, the last retained ply
-and the responder used for each continuation.
-
-For a change to the approach from an initial clock release, run the same
-three Black policies with `clock-releases --clocked`. This checks every
-release away from the HALT file, resuming just after the first physical
-native move. Publish with
-`node tools/march/evidence/publish-four-state-interiors.js --refresh-clock-releases --publish`.
-
-To replay all 361 complete physical trials, including those outside the
-review sample, run `node tools/march/evidence/scan-march-clock-arrivals.js full-four --check-marked-route --replay-full`.
-This checks piece movement, the halfmove clock, forbidden pipe segments,
-observed vacancy bounds and the five marked squares wherever applicable.
-
-Run `node tools/march/fixtures/four-state-live-seeds.js` to play the 145 on-demand
-games from a fresh checkout. This needs only the bundled critical-pawn
-probes and the two machine definitions. White plays the critical
-capture through the live responder so she retains its local release plan.
-The checker compares piece types, captures, coordinates and halfmove
-clocks with the original physical record on every deviation ply.
-
-At clocked ply 391 the current queen reaches the king on ply 569. The
-recorded game reaches it on ply 595. Both choices appear under the same
-interior. On ply 471 the live queen moves from (241,76) to (239,78);
-the recorded queen plays (241,76) to (242,75). The recorded game shares
-its final 180 plies with the shipped clocked ply-389 game. The browser
-checks its SHA-256 and replays the resulting 204 deviation plies on the
-original position before displaying it. [Inspect the right diagonal turn](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/diagonal_turn_r.txt@285,272/interior-1&case=four-state-machine-fifty-ply-391)
-
+Use `node --test test/march/replays/four-state-white-input.js` for the
+two worked R1 examples. The complete collection uses Node 22.14.0.
+[Evidence and SHA-256](audit-storage.md#four-state-march-gallery)

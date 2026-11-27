@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import path from "node:path";
 
 import { loadPieceLibrary } from "../../../tools/construction/build-chess-machines.js";
 import { N, S, E, PipeMode, StateMachineBuilder } from "../../../src/construction/machine-builder.js";
 import { MinskyMachine } from "../../../src/construction/minsky-machine.js";
-import { loadMachine } from "../../../tools/construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../../../tools/construction/node-machine-data.js";
 import { State } from "../../../src/construction/state.js";
 import { positionManifest, templateCatalog } from "../../../src/construction/web-position.js";
 import { PositionStore } from "../../../src/chess/position-store.js";
@@ -117,7 +116,7 @@ for (const fiftyMoveRule of [false, true]) {
 }
 
 test("the lowest transition component connects directly to a state top when no gap remains", async () => {
-  const machine = await loadMachine(path.resolve("data/machines/inc_state.json"));
+  const machine = await loadMachine(bundledMachineUrl("inc_state"));
   for (const fiftyMoveRule of [false, true]) {
     const builder = new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode: PipeMode.COUNT, fiftyMoveRule, debugMode: true });
@@ -155,7 +154,7 @@ test("Northern Path flag order does not change bishop-lock placement", async () 
 });
 
 test("NONE mode retains bishop locks and gap descriptors without materializing pipe quanta", async () => {
-  const machine = await loadMachine(path.resolve("data/machines/white_state.json"));
+  const machine = await loadMachine(bundledMachineUrl("white_state"));
   for (const fiftyMoveRule of [false, true]) {
     const build = (pipeMode) => new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode, fiftyMoveRule, debugMode: true });
@@ -195,7 +194,7 @@ function lazyStore(builder) {
 
 for (const fiftyMoveRule of [false, true]) {
   test(`bishop locks and gap pipes have identical built and lazy geometry (50-move rule ${fiftyMoveRule})`, async () => {
-    const machine = await loadMachine(path.resolve("data/machines/white_state.json"));
+    const machine = await loadMachine(bundledMachineUrl("white_state"));
     const build = (pipeMode) => new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode, fiftyMoveRule, debugMode: true });
     const counted = build(PipeMode.COUNT);

@@ -59,7 +59,7 @@ Application code lives in `src/`. The page URLs and position, approval and evide
 | `src/analysis/` | Component ownership, original actors, confinement criteria and bounded search engines. |
 | `src/viewer/`, `src/ui/`, `src/styles/` | Main viewer, position editor and export, shared board interactions, rendering and styling. |
 | `src/review/` | Component reviews, the Black sandbox and audit inspector, guardian inspector and march replay collections. |
-| `data/`, `src/data/` | Authoring templates and machine descriptions in `data/`. Machine definition filenames in `data/machines/` use lowercase snake_case, such as `four_state_machine.json`. Runtime catalogues, spatial chunks, capture approvals and compact evidence in `src/data/`. |
+| `data/`, `src/data/` | Authoring templates and the [machine catalogue](../data/machines/README.md) live in `data/`. Each machine has a directory containing its named JSON program and a guide to its instructions, inputs and outcomes. Runtime catalogues, spatial chunks, capture approvals and compact evidence live in `src/data/`. |
 | `tools/` | Node construction and catalogue generation, audit collection, march probes, diagnostics, repository checks and the web server. |
 | `test/` | Tests grouped by domain. Shared scaffolding, finite fixtures and frozen generator outputs are in `helpers/`, `fixtures/` and `reference/`. |
 
@@ -203,8 +203,9 @@ game. Existing examples are ready to open.
 The **Abstract machine** panel uses the paper’s instruction signatures with
 uppercase register and state labels. For example, `Z3: JZDEC(R3, Z1, Z4)`
 jumps to Z1 when R3 is zero. Otherwise it decrements R3 and jumps to Z4.
-`WHITE(Z3)` adds White’s positive input to R1 and continues at Z3. Machines
-that use another register name it explicitly, as in `WHITE(R2, Z3)`.
+`WHITE(Z3)` adds White’s positive input to R1 and continues at Z3. In the
+four-state preset, Black choosing 7 followed by two White increments leaves
+R1 at 9. Example Machine 2 writes to R2 and displays `WHITE(R2, Z3)`.
 `BLACK(Z2)` writes Black’s nonnegative input to R1 and continues at Z2.
 Custom state names appear as entered.
 
@@ -327,7 +328,8 @@ blocks remain closed to the march. White checks Black's original actors on
 both sides of every exchange, including the position immediately after a
 Black capture. A sealed bishop lock admits its designated entrance-pawn
 exchange when White can immediately recapture. The reviewer includes
-physical games, every four-state interior and simulated register captures.
+physical games, the interior census of the current four-state R1 position
+and simulated register captures.
 [March evidence and controls](victory-march.md)
 In the central JZ gate, after the state queen takes the critical pawn on
 `(54,49)`, she goes to `(55,49)` and then directly to `(55,43)` whenever

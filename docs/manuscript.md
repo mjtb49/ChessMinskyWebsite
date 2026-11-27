@@ -30,6 +30,16 @@ must be implemented explicitly.
 
 ## Reference-to-code map
 
+The [machine catalogue](../data/machines/README.md) links each source program
+to its register conventions and worked examples. For the explicit
+constructions, see the [Halting Game Simulator](../data/machines/halting_game_simulator/README.md),
+the [393-state universal machine](../data/machines/universal_minsky_machine/README.md)
+and the two Collatz games ([true](../data/machines/collatz_true/README.md),
+[false](../data/machines/collatz_false/README.md)). Each guide gives the
+chess piece counts with and without the fifty-move rule. The simulator
+guide also distinguishes its supplied checker from the arbitrary encoded
+game in the theorem.
+
 | Topic / searchable TeX label | Implementation |
 | --- | --- |
 | Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `src/strategy/white/white-strategy.js`, `src/strategy/black/machine-strategy.js`, both deviation guides |
@@ -55,8 +65,13 @@ construction. [Affected targets and defender order](exposed-squares.md)
 The Abstract machine panel follows the instruction signatures in
 `def:Minsky-machine-with-input`. It prints the numbered states of Figure 28
 as Z1, Z2, and so on. The paper defines White input on the first register, R1.
+The four-state preset follows that convention and displays `Z2: WHITE(Z3)`.
+Collatz False also reads White's positive input on R1. It transfers that
+value to R3 before asking Black for the inspection budget on R1.
+The first inspected candidate is White's input plus one.
+[Collatz False program and worked example](../data/machines/collatz_false/README.md)
 The viewer names the register explicitly when a machine uses another one.
-The four-state preset therefore displays `Z2: WHITE(R2, Z3)`.
+In Example Machine 2 the corresponding instruction is `WHITE(R2, Z3)`.
 
 ## How White opens a queen wall
 

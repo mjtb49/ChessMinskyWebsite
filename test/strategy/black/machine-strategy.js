@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -17,7 +18,7 @@ import {blackInputReservedOffsets,blackInputBlockedOffsets} from "../../../src/p
 const raw=await readFile(new URL("../../../src/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const pieces=JSON.parse(await readFile(new URL("../../../src/data/builder-pieces.json",import.meta.url)));
 async function fixture(name="inc_state",fiftyMoveRule=true,withHalt=false,registerValue=0) {
-  const definition=JSON.parse(await readFile(new URL(`../../../data/machines/${name}.json`,import.meta.url)));
+  const definition=JSON.parse(await readFile(bundledMachineUrl(name)));
   definition.registers[0][1]=registerValue;
   if(withHalt)definition.states.push({name:"halt-test",instruction:["halt"]});
   const p=await createCustomPosition({...definition,fiftyMoveRule},"test",pieces);

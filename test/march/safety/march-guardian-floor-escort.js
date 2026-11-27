@@ -16,7 +16,10 @@ test("an original JZ guardian can leave through a captured floor and a second qu
   const record=library.games.find(g=>g.id==="collatz-20-jz-branch"), position=library.positions[record.position];
   const built=await createCustomPosition(position.definition,"victory-march-probe",await load("builder-pieces"));
   const store=new PositionStore(built.manifest,built.templates,"",built.chunks), game=new SparseGame(store);
-  const prefix=[...position.mainline.slice(0,record.prefix),...record.moves].slice(0,137);
+  const first=record.activations[0];
+  assert.equal(first.source,"state_blocks/jz.txt");
+  const [x,y]=first.componentOrigin,at=(u,v)=>[x+u,y+v];
+  const prefix=[...position.mainline.slice(0,record.prefix),...record.moves].slice(0,first.ply);
   for(const m of prefix)assert.ok((await game.move(m.from,m.to)).ok);
   const strategy=new WhiteStrategy(store);
   try{
@@ -29,11 +32,12 @@ test("an original JZ guardian can leave through a captured floor and a second qu
       assert.ok((await strategy.play(game,w)).ok);
       return w;
     }
-    const pawn=await play([4688,-5293],[4687,-5294]);
-    assert.deepEqual([pawn.piece,pawn.captured,pawn.to],["queensW","pawnsB",[4687,-5294]]);
-    const bishop=await play([4696,-5311],[4695,-5310]);
-    assert.deepEqual([bishop.piece,bishop.captured,bishop.to],["queensW","bishopsB",[4695,-5310]]);
-    const king=[25,19],away=[25,18],lead=await play(king,away),refill=await play(away,king),escort=await play(king,away);
+    const pawn=await play(at(24,52),at(23,51));
+    assert.deepEqual([pawn.piece,pawn.captured,pawn.to],["queensW","pawnsB",at(23,51)]);
+    const bishop=await play(at(32,34),at(31,35));
+    assert.deepEqual([bishop.piece,bishop.captured,bishop.to],["queensW","bishopsB",at(31,35)]);
+    const king=store.manifest.kings.black[0],away=[king[0],king[1]-1];
+    const lead=await play(king,away),refill=await play(away,king),escort=await play(king,away);
     assert.deepEqual([lead.marchStage,refill.marchStage,escort.marchStage],["leave-wall","refill-floor-diagonal","leave-wall"]);
     assert.deepEqual(refill.to,bishop.from);
     assert.deepEqual(escort.from,refill.to);

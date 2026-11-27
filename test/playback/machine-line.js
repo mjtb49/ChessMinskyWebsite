@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../tools/construction/node-machine-data.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
@@ -19,8 +20,12 @@ async function fullGame(t,id) {
   return new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
 }
 
-async function builtGame(file,fiftyMoveRule=true) {
-  const definition=JSON.parse(await readFile(new URL(`../../data/machines/${file}.json`,import.meta.url)));
+async function builtGame(file,fiftyMoveRule=true,initialValues) {
+  const definition=JSON.parse(await readFile(bundledMachineUrl(file)));
+  if(initialValues) {
+    assert.equal(initialValues.length,definition.registers.length);
+    definition.registers=definition.registers.map(([key],i)=>[key,initialValues[i]]);
+  }
   const pieces=JSON.parse(await readFile(new URL("../../src/data/builder-pieces.json",import.meta.url)));
   const position=await createCustomPosition({...definition,fiftyMoveRule},"custom-test",pieces);
   return new SparseGame(new PositionStore(position.manifest,position.templates,"./",position.chunks));
@@ -110,6 +115,7 @@ for(const fiftyMoveRule of [false,true]) test(`the four-state machine follows bo
   const playback=await MachinePlayback.attach(game);
   playback.whiteIterations=2;
   const instructions=[],branches=[],pawnPlies=[];
+  let whiteInputRegisterMoves=0;
   let previousInstruction=null;
   for(let i=0;i<650 && !playback.complete;i++) {
     const choice=playback.choices[0];
@@ -117,6 +123,11 @@ for(const fiftyMoveRule of [false,true]) test(`the four-state machine follows bo
     const result=await playback.next(null,playback.needsInput?7:null);
     assert.equal(result.ok,true,`${i}: ${result.message}; ${playback.explanation}`);
     const instance=result.move.edge.instance;
+    if(instance.line.id==="white-increment-traversal" && result.move.edge.actor==="registerQueen") {
+      const prior=machineSnapshot(game.store.manifest,game.history.slice(0,-1));
+      assert.deepEqual(result.move.from,prior.positions[1],"WHITE must move the original R1 register queen");
+      whiteInputRegisterMoves++;
+    }
     if(instance.state && instance!==previousInstruction) {
       instructions.push(instance.line.id);previousInstruction=instance;
     } else if(!instance.state) previousInstruction=null;
@@ -132,15 +143,34 @@ for(const fiftyMoveRule of [false,true]) test(`the four-state machine follows bo
   }
   assert.deepEqual(instructions,["jzdec-nonzero-traversal","black-input-traversal","white-increment-traversal","white-increment-traversal","jzdec-zero-traversal","halt-traversal"]);
   assert.deepEqual(branches,["repeat","continue"]);
+  assert.ok(whiteInputRegisterMoves>=2,"Both WHITE iterations include physical register moves");
   assert.deepEqual(pawnPlies,fiftyMoveRule?[99,199,299,399,499]:[]);
   const boundaries=playback.stateBoundaries;
   assert.deepEqual(boundaries.slice(1).map((ply,index)=>(ply-boundaries[index])/2),
     fiftyMoveRule?[48,50,50,50,50]:[40,40,32,32,36],
     "Instruction and transition tempi match the manuscript; START omits the initial entry and pawn-push pair");
-  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).registers,[7,2,0]);
+  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).registers,[9,0,0]);
   assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
   while(playback.steps)assert.equal(playback.previous(),true);
   assert.deepEqual(game.snapshot(),before,"Undo restores the exact generated starting position, including START bishops and clock pawn");
+});
+
+for(const [initialValues,expected,blackReads] of [
+  [undefined,[1,0,0],0],
+  [[0,2,1],[8,0,0],1],
+]) test(`Example Machine 3 plays its two countdowns to HALT from ${initialValues??"the supplied position"}`,async()=>{
+  const game=await builtGame("example_machine_3",false,initialValues);
+  const playback=await MachinePlayback.attach(game);
+  let reads=0;
+  for(let ply=0;ply<1000 && !playback.complete;ply++) {
+    const input=playback.needsInput?7:null;
+    if(input!==null) reads++;
+    const result=await playback.next(null,input);
+    assert.ok(result.ok,result.message);
+  }
+  assert.equal(reads,blackReads);
+  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).registers,expected);
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
 });
 
 test("all bundled machines can follow their real initial position without relocating pieces",async(t)=>{

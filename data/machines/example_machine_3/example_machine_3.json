@@ -1,5 +1,5 @@
 {
-  "name": "NICE_TRANSITION_AREA",
+  "name": "Example Machine 3",
   "states": [
     {
       "name": "0",
@@ -15,11 +15,11 @@
     },
     {
       "name": "3",
-      "instruction": ["jump if zero & decrement", "2", ["4"], ["1"]]
+      "instruction": ["jump if zero & decrement", "1", ["4"], ["1"]]
     },
     {
       "name": "4",
-      "instruction": ["jump if zero & decrement", "4", ["0"], ["5"]]
+      "instruction": ["jump if zero & decrement", "2", ["0"], ["5"]]
     },
     {
       "name": "5",
@@ -30,9 +30,7 @@
   "registers": [
     ["0", 0],
     ["1", 0],
-    ["2", 0],
-    ["3", 0],
-    ["4", 0]
+    ["2", 0]
   ],
   "defaultInputRegister": "0"
 }

@@ -1,8 +1,3 @@
-const fifthMark=new Map([
-  ["halt-clock-recapture",407],["halt-clock-wait",607],["halt-clock-497",611],
-  ["halt-clock-497-register",589],["halt-clock-505-register",601],["halt-clock-opposite-gates",377]
-]);
-
 // Squares are relative to the original Black king. Only Black choices are
 // shared between the six positions. White answers on the actual board.
 const retreat=["kingsB",[0,-1],[0,-2],"King retreats"];
@@ -19,7 +14,7 @@ const paths=[
 ];
 
 export function haltChamberCases(record){
-  const ply=fifthMark.get(record.id);
+  const ply=record.fifthMark;
   return ply?paths.map((path,i)=>({ply,chamber:i+1,title:path.map(m=>m[3]).join(" → ")})):[];
 }
 
@@ -43,7 +38,7 @@ export function haltChamber(store,moves){
 
 export async function chamberDefense(board,position,record,ply,chamber){
   const path=paths[chamber-1],[x,y]=record.clock,last=board.history.at(-1);
-  if(!path||fifthMark.get(record.id)!==ply||last?.piece!=="queensW"||last.to[0]!==x+4||last.to[1]!==y+14)
+  if(!path||record.fifthMark!==ply||last?.piece!=="queensW"||last.to[0]!==x+4||last.to[1]!==y+14)
     throw Error("This HALT defense requires its reference board at the fifth marked square.");
   const pocket=haltChamber(board.store,[...position.mainline.slice(0,record.prefix),...record.moves]);
   const {localBlackReplies}=await import("./march-clock-branches.js");

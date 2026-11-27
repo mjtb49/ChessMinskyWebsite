@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPieceLibrary } from "../../tools/construction/build-chess-machines.js";
-import { loadMachine } from "../../tools/construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../../tools/construction/node-machine-data.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -17,12 +17,12 @@ const exactCases = [
   ["jzdec_state", "small_example_dec", true, { parts: 8153, pieces: 97454, width: 1544, height: 1622 }],
   ["black_state", "small_example_black_io", true, { parts: 2999, pieces: 45131, width: 512, height: 1106 }],
   ["white_state", "small_example_white_io", true, { parts: 4768, pieces: 63368, width: 548, height: 1216 }],
-  ["nice_machine", "nice_machine", false, { parts: 43609, pieces: 290119, width: 2818, height: 3262 }],
-  ["nice_machine_small", "nice_machine_small", false, { parts: 27633, pieces: 214180, width: 2378, height: 2712 }],
+  ["example_machine_1", "example_machine_1", false, { parts: 43609, pieces: 290119, width: 2818, height: 3262 }],
+  ["example_machine_2", "example_machine_2", false, { parts: 27633, pieces: 214180, width: 2378, height: 2712 }],
 ];
 
 for (const [machineName, outputName, fiftyMoveRule, expected] of exactCases) {
-  const machine = await loadMachine(path.join(ROOT, "data", "machines", `${machineName}.json`));
+  const machine = await loadMachine(bundledMachineUrl(machineName));
   const builder = new StateMachineBuilder(machine, pieces, quiet).build({ fiftyMoveRule });
   assert.deepEqual(builder.summary(), expected, `${outputName} summary`);
   const actual = builder.toNaviaryString({ onWarning() {} });
@@ -32,48 +32,39 @@ for (const [machineName, outputName, fiftyMoveRule, expected] of exactCases) {
 }
 
 const countCases = [
+  ["example_machine_3", false, { pieces: 450465, width: 3874, height: 4494 }],
   ["collatz_true", true, { pieces: 1785016, width: 8802, height: 10223 }],
-  ["collatz_false", false, { pieces: 2668648, width: 11354, height: 13228 }],
+  ["collatz_false", false, { pieces: 3317494, width: 12850, height: 15010 }],
   ["number_game", false, { pieces: 993078, width: 6426, height: 7310 }],
 ];
 
-for (const [machineName, fiftyMoveRule, expected] of countCases) {
-  const machine = await loadMachine(path.join(ROOT, "data", "machines", `${machineName}.json`));
-  const builder = new StateMachineBuilder(machine, pieces, quiet).build({ pipeMode: PipeMode.COUNT, fiftyMoveRule });
-  const { pieces: pieceCount, width, height } = builder.summary();
-  assert.deepEqual({ pieces: pieceCount, width, height }, expected, `${machineName} count summary`);
-  console.log(`count ${machineName}: ${pieceCount}, ${width} x ${height}`);
+if (process.argv.includes("--full")) {
+  countCases.push(
+    ["collatz_true", false, { pieces: 1747449, width: 8802, height: 10214 }],
+    ["collatz_false", true, { pieces: 3371159, width: 12850, height: 15019 }],
+    ["universal_minsky_machine", false, { pieces: 1321903054, width: 289434, height: 332448 }],
+    ["universal_minsky_machine", true, { pieces: 1323165101, width: 289434, height: 332457 }],
+    ["halting_game_simulator", false, { pieces: 2104710455, width: 366186, height: 431757 }],
+    ["halting_game_simulator", true, { pieces: 2106382126, width: 366186, height: 431766 }],
+  );
 }
 
-const fourRegisterMachine = await loadMachine(path.join(ROOT, "data", "machines", "game_value_omega_to_the_omega.json"));
+for (const [machineName, fiftyMoveRule, expected] of countCases) {
+  const source = await loadMachine(bundledMachineUrl(machineName));
+  const machine = machineName === "halting_game_simulator" ? source.makeChessCompatibleMRegisters() : source;
+  const builder = new StateMachineBuilder(machine, pieces, { ...quiet, retainParts: false })
+    .build({ pipeMode: PipeMode.COUNT, fiftyMoveRule });
+  const { pieces: pieceCount, width, height } = builder.summary();
+  const variant = fiftyMoveRule ? "with the fifty-move rule" : "without the fifty-move rule";
+  assert.deepEqual({ pieces: pieceCount, width, height }, expected, `${machineName} ${variant}`);
+  console.log(`count ${machineName} ${variant}: ${pieceCount}, ${width} x ${height}`);
+}
+
+const fourRegisterMachine = await loadMachine(bundledMachineUrl("game_value_omega_to_the_omega"));
 assert.throws(
   () => new StateMachineBuilder(fourRegisterMachine, pieces, quiet),
   /requires exactly 3 registers/,
   "four-register constructions must be rejected",
 );
-
-if (process.argv.includes("--full")) {
-  const universal = await loadMachine(path.join(ROOT, "data", "machines", "universal_minsky_machine.json"));
-  const universalBuilder = new StateMachineBuilder(universal, pieces, quiet).build({
-    pipeMode: PipeMode.COUNT,
-    fiftyMoveRule: true,
-  });
-  assert.deepEqual(
-    (({ pieces: pieceCount, width, height }) => ({ pieces: pieceCount, width, height }))(universalBuilder.summary()),
-    { pieces: 1323165101, width: 289434, height: 332457 },
-  );
-  console.log("count utm: 1323165101, 289434 x 332457");
-
-  const simulator = await loadMachine(path.join(ROOT, "data", "machines", "halting_game_simulator.json"));
-  const simulatorBuilder = new StateMachineBuilder(simulator.makeChessCompatibleMRegisters(), pieces, quiet).build({
-    pipeMode: PipeMode.COUNT,
-    fiftyMoveRule: true,
-  });
-  assert.deepEqual(
-    (({ pieces: pieceCount, width, height }) => ({ pieces: pieceCount, width, height }))(simulatorBuilder.summary()),
-    { pieces: 2106382126, width: 366186, height: 431766 },
-  );
-  console.log("count game_simulator: 2106382126, 366186 x 431766");
-}
 
 console.log("Verification passed.");

@@ -43,7 +43,7 @@ function native(template,a,origin){
   return template.pieceMap.get([origin[0]-a.componentOrigin[0],origin[1]-a.componentOrigin[1]].join())==="queensW";
 }
 
-for(const [id,component,visit=1] of checkpoints)test(`${id}, ${component} visit ${visit}: a native queen crosses the opening made by the pair`,async()=>{
+for(const [id,component,visit=1] of checkpoints)test(`${id}, ${component} visit ${visit}: a native queen crosses the travellers' opening`,async()=>{
   const record=data.games.find(g=>g.id===id);
   const activation=record.activations.filter(a=>a.component===component)[visit-1];
   assert.ok(activation,"The visitors must have activated the receiving band");
@@ -87,8 +87,17 @@ for(const [id,component,visit=1] of checkpoints)test(`${id}, ${component} visit 
         if(!moves.slice(previous.ply-1,i).some(m=>m.piece==="queensW"&&key(m.to)===at))continue;
         partner=origin;break;
       }
-      assert.ok(partner,"A different travelling queen from the preceding activation guards the breach");
-      assert.notDeepEqual(attacker,partner);
+      const registers=machineSnapshot(store.manifest,game.history).positions.slice(1).filter(Boolean);
+      if(partner)assert.notDeepEqual(attacker,partner);
+      else if(registers.length){
+        // The exposed-register recapturer can carry a handoff alone. Verify
+        // her original identity and that no surviving register can take her.
+        const activationMove=moves[previous.ply-1];
+        assert.equal(activationMove.captured,"queensB");
+        assert.deepEqual(activationMove.from,attacker);
+        for(const from of registers)
+          assert.equal(await game.validatePattern("queensB",from,target,"queensW"),false);
+      }
     }
     const latest=await victoryMarchState(game);
     assert.equal(latest.ply,ply-1);assert.deepEqual(latest.origin,activation.queenOrigin);

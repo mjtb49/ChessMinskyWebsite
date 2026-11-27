@@ -1,5 +1,5 @@
 {
-  "name": "NICE_MACHINE_SMALL",
+  "name": "Example Machine 2",
   "states": [
     {
       "name": "0",
@@ -18,11 +18,11 @@
       "instruction": ["readblack", ["1"]]
     }
   ],
-  "start": "2",
+  "start": "1",
   "registers": [
     ["0", 0],
     ["1", 0],
-    ["2", 1]
+    ["2", 0]
   ],
   "defaultInputRegister": "0"
 }

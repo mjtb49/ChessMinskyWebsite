@@ -28,13 +28,8 @@ the six selected larger machines separately from those physical games.
 The [first-departure matrix](march-component-escapes.md) exercises saved
 release positions independently of the inter-component journey and HALT.
 
-At the clock immediately above HALT, the six-reference sweep tries every
-original local Black move and a king wait on 219 reference turns. Each
-first move has a physical continuation to king capture. After each
-nonterminal first reply the sweep also tries every second choice, checking
-White's response and ongoing confinement. The reviewer can reproduce these
-pairs and the sustained bishop and pawn defenses.
-[HALT clock results and limits](victory-march.md#play-a-local-defense-at-the-halt-clock)
+At the clock immediately above HALT, the reviewer takes the original local Black pieces and a legal king wait from each current position. A reader can branch again after White replies. The physical examples and the live choices share the R1 starting board. [HALT clock checks](victory-march.md#play-a-local-defense-at-the-halt-clock)
+
 Separate tests start on the receiving side of a visiting pair's breach,
 both at systematically chosen files and at positions reconstructed from
 complete game prefixes. [Outside activations](victory-march.md#tests-that-stop-at-the-first-exit)
@@ -43,7 +38,13 @@ The 30 current physical examples contain 7,678 plies, including 5,864 after devi
 
 The counterplay checker forks physical Black turns and requests fresh programmed White replies at every ply. At all 895 saved activations it played every one of the 37,878 first moves in its finite model. Each received a legal response and passed the board checks. In 39 separate runs it exercised two consecutive Black choices and subsequent physical waits. Of 416 resulting branches, 28 reached king capture, 20 reached the lock pawn and 368 reached their test bound. The report lists the untried continuations and per-pocket coverage. [March counterplay](march-counterplay.md)
 
-Both versions of the four-state machine have a review row for each original interior. The census tests 440 actual Black turns. White captures a critical pawn and eventually a Black king in an example for each of the 164 forcing interiors. The other 30 rows identify a pass-through pocket and link to a board position. Original ownership, immediate replies, clock bounds and the difference between passive defense and further register attacks appear with the games. [Four-state evidence](four-state-march.md)
+On the current four-state program the interior census played all 440 Black-turn probes. Across both clock settings White captured the Black king in all 361 longer games. The gallery covers 164 forcing interiors and identifies the 30 pass-through interiors separately. [Coverage and limits](four-state-march.md)
+
+The current four-state presets write White's input to R1. When Black chooses
+7 and White adds 2, White captures the Black king in both versions with
+`(R1, R2, R3) = (9, 0, 0)`. The unclocked game takes 367 plies and the clocked
+game takes 515. Regeneration changed one placement chunk and the manifest
+in each preset. [Current four-state program](../data/machines/four_state_machine/README.md)
 
 The first-departure collector plays the actual release prefix, physically activates a native queen and asks the live responder for all subsequent White plies. The 895 retained fixtures include 210 available in the compact release report. Every fixture reached an exit. A separate test forks travelling queens on the board, debits a real Black register and plays a bounded continuation after its simulated capture. The reviewer distinguishes synthetic captures from legal Black interceptions. [First departures](march-component-escapes.md) · [Capture tests](victory-march.md#simulated-register-captures)
 
@@ -236,7 +237,22 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-All 2,329 implementation tests passed on Node.js 22.14.0 with zero skips.
+Example Machine 3 builds directly from three registers. The two playback
+regressions reach HALT from both the supplied zero counters and the worked
+example with R2 = 2, R3 = 1 and Black input 7. A separate comparison with
+the original five-register program checked 4,608 executions across all six
+entry states. Every visited state and all three retained counters agreed.
+[Example Machine 3](../data/machines/example_machine_3/README.md)
+
+Collatz False was checked against an independent arithmetic calculation for
+each of 32 positive White inputs and each Black budget from 0 through 32.
+The physical preset with White input 2 reached Black's prompt with registers
+`(0, 0, 2)`. Budgets 0 and 5 ended in White capturing the king. With budget
+6 the state queen entered the repeating state twice. The 20-state fixture's
+three physical counterplay games also replayed through all 1,207 plies.
+[Collatz False worked example and tests](../data/machines/collatz_false/README.md)
+
+All 2,336 implementation tests passed on Node.js 22.14.0 with zero skips.
 These include the author's exact four-state and JZDEC positions, the main
 viewer's one-vacancy continuation, and successive register interceptions on
 both perimeter walls and the way to the transition roof.
@@ -249,15 +265,16 @@ The public-link check covers
 the source tree and the built artifact under a project URL prefix. Chromium
 exercised all six GUIs, 13 march collections, replay deep links and clipboard
 worker exports. The position picker and active machine title both displayed
-Halting Game Simulator and Universal Minsky Machine.
+Halting Game Simulator and Universal Minsky Machine. On the Collatz False
+board the initial state card showed `Z9` and `WHITE(Z17)`. The program
+listed the R1 test at Z17, the R3 increment at Z8 and Black input at Z18.
 
 An independent rebuild matched all 346 browser catalog files in `src/data/`
 byte-for-byte, including ten position manifests and 332 placement chunks.
 The JZDEC State Bottom correction changed the shared expanded, packed and
 builder templates. It replaced one White pawn with one White rook per cap.
-All 423 placed caps have the rook on local `(265,39)` and the original
-White bishop on `(264,39)`. The placement lists, dimensions and total piece
-counts are identical. Three of the six exact reference positions contain
+All 424 placed caps have the rook on local `(265,39)` and the original
+White bishop on `(264,39)`. Three of the six exact reference positions contain
 that cap and have new serialized-board hashes.
 In Chromium, the guardian reviewer's coordinate search returned the four
 updated defender lists in order and cleared both former pawn diagonals.
@@ -269,9 +286,12 @@ actions. Twelve starts closed within the local board. The other 15
 reached positions requiring adjoining geometry.
 [Queen-release results](white-queen-release-results.md)
 
-The full generator check matched the six frozen positions and both
-billion-piece preset counts. The saved [search evidence](audit-storage.md)
-retains its own runtimes and bounds.
+The full generator check compares six frozen positions, including Example
+Machines 1 and 2. It also checks piece counts and board dimensions with
+and without the fifty-move rule for both Collatz programs, the Universal
+Minsky Machine and the Halting Game Simulator. The [machine guides](../data/machines/README.md)
+give those numbers alongside the programs they describe. The saved
+[search evidence](audit-storage.md) retains its own runtimes and bounds.
 
 An independent ordinary confinement rerun reproduced every source row.
 Both finite safety collectors reproduced their BLACK Input results after

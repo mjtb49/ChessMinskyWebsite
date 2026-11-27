@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { loadPieceLibrary } from "../construction/build-chess-machines.js";
-import { loadMachine } from "../construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../construction/node-machine-data.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
 import { templateCatalog, addOverview, positionManifest } from "../../src/construction/web-position.js";
 import { prepareBrowserBuilder } from "./prepare-browser-builder.js";
@@ -13,7 +13,6 @@ import { packViewerTemplate } from "./pack-viewer-templates.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUTPUT = path.join(ROOT, "src", "data");
-const MACHINES = path.join(ROOT, "data", "machines");
 const CHUNK_SIZE = 16384;
 
 const CASES = [
@@ -128,7 +127,7 @@ async function exportPosition(item, library, templates) {
   await rm(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   await mkdir(path.join(target, "chunks"), { recursive: true });
   const spooler = new ChunkSpooler(target, templates, CHUNK_SIZE);
-  const sourceMachine = await loadMachine(path.join(MACHINES, `${item.file}.json`));
+  const sourceMachine = await loadMachine(bundledMachineUrl(item.file));
   const machine = item.reduceRegisters ? sourceMachine.makeChessCompatibleMRegisters() : sourceMachine;
   const builder = new StateMachineBuilder(machine, library, {
     log() {},

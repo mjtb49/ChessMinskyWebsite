@@ -4,12 +4,12 @@ import test from "node:test";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 
 for(const resumed of [false,true])test(resumed
   ?"the protected pair can resume after a visitor has already pinned it to the middle-wall rank"
   :"two middle-wall escorts descend after the earlier visitor parks under an independent queen",async()=>{
-  const {id,store}=await fourStateBoard(true),game=new SparseGame(store),strategy=new WhiteStrategy(store);
+  const {id,store}=await publishedFourStateBoard(true),game=new SparseGame(store),strategy=new WhiteStrategy(store);
   const data=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url))));
   const example=data.games.find(g=>g.id===id+"-ply-77");
   const clearance=example.moves.findIndex(m=>m.stage==="clear-travel-path"&&m.from.join()==="307,-1094");

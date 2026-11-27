@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import path from "node:path";
 
 import { loadPieceLibrary } from "../../tools/construction/build-chess-machines.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
-import { loadMachine } from "../../tools/construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../../tools/construction/node-machine-data.js";
 
 test("a part sink can export a build without retaining the position list", async () => {
   const library = await loadPieceLibrary();
-  const machine = await loadMachine(path.resolve("data/machines/inc_state.json"));
+  const machine = await loadMachine(bundledMachineUrl("inc_state"));
   let emitted = 0;
   const builder = new StateMachineBuilder(machine, library, {
     log() {},
@@ -31,7 +30,7 @@ test("a part sink can export a build without retaining the position list", async
 
 test("black-input pipes stop at the input block instead of crossing through it", async () => {
   const library = await loadPieceLibrary();
-  const machine = await loadMachine(path.resolve("data/machines/black_state.json"));
+  const machine = await loadMachine(bundledMachineUrl("black_state"));
   const builder = new StateMachineBuilder(machine, library, { log() {} })
     .build({ pipeMode: PipeMode.COUNT, fiftyMoveRule: true });
   const stateIndex = builder.states.findIndex((state) => state[0] === "readblack");

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {runVariedBlockCases,variedBlockCases} from "../../../tools/march/probes/probe-march-varied-blocks.js";
 import {expandMarchGames} from "../../../src/review/march/march-game-library.js";
 import {expandVariedBlocks} from "../../../src/review/march/games/march-varied-blocks.js";
@@ -11,18 +12,23 @@ import {readMarchReplay} from "../../../src/review/march/march-physical-replay.j
 
 for(const [id,offers] of variedBlockCases)test("original registers can physically obstruct the recorded queen rays in "+id,async()=>{
   const records=await runVariedBlockCases(id,offers);
-  if(id==="collatz-20-crossing")for(const row of records){
+  for(const row of records){
+    assert.equal(row.currentWaitReply,undefined,"The obstruction must interrupt the current programmed ray.");
     const reply=row.moves[row.challengePly-row.startPly];
     assert.deepEqual([reply.to,reply.captured],[row.block,"queensB"]);
   }
 });
 
-test("the published interpositions and their actual White replies replay on all five source machines",async()=>{
+test("the published interpositions and their actual White replies replay on their current source machines",async()=>{
   const load=async id=>JSON.parse(await readFile(new URL("../../../src/data/"+id+".json",import.meta.url)));
-  const wire=await load("march-varied-blocks"),library=expandVariedBlocks(expandMarchGames(await load("victory-march-games")),wire);
+  const bytes=await readFile(new URL("../../../src/data/march-varied-blocks.json",import.meta.url));
+  const wire=JSON.parse(bytes),standard=expandMarchGames(await load("victory-march-games")),library=expandVariedBlocks(standard,wire);
   const report=unpackMarchCaptureReport(await load("varied-capture-tests")),catalog=await load("builder-pieces"),boards=new Map();
-  assert.equal(library.games.length,9);
-  assert.equal(report.inventory.reduce((n,r)=>n+r.points.length,0),166);
+  const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+  assert.equal(wire.sourceSha256,digest(JSON.stringify(standard)+"\n"));
+  assert.equal(report.sourceSha256,digest(bytes));
+  assert.equal(library.games.length,variedBlockCases.reduce((n,[,cases])=>n+cases.length,0));
+  assert.deepEqual(report.inventory.map(r=>r.game),library.games.map(g=>g.id));
   for(const g of library.games){
     const position=library.positions[g.position];
     if(!boards.has(g.position)){

@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {captureBranchBoard,captureBranchPoints,runCaptureBranch} from "../../../src/review/march/captures/march-capture-branch.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {fourStateBoard,publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {blackInputUpperHandoff} from "../../../src/march/routes/victory-march-black-input.js";
@@ -22,7 +22,7 @@ test("BLACK input's finite blue file forbids longitudinal travel while allowing 
 
 test("the floor exit accepts its preferred queen recapture and can recover after a manual pawn recapture",async()=>{
   const library=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
-  const {store,id}=await fourStateBoard(false),record=library.games.find(g=>g.id==="four-state-machine-ply-185");
+  const {store,id}=await publishedFourStateBoard(false),record=library.games.find(g=>g.id==="four-state-machine-ply-185");
   const {game,points}=await captureBranchPoints(store,library.positions[id],record),ply=257;
   assert.ok(points.includes(ply));
   const trial=await runCaptureBranch(game,record,ply),[attack,recapture]=trial.moves;
@@ -52,7 +52,7 @@ test("the floor exit accepts its preferred queen recapture and can recover after
 
 test("three register captures on the same guarded upper exit can be answered by refilling the native diagonal",async()=>{
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
-  const {store,id}=await fourStateBoard(false),record=lib.games.find(g=>g.id==="four-state-machine-ply-101");
+  const {store,id}=await publishedFourStateBoard(false),record=lib.games.find(g=>g.id==="four-state-machine-ply-101");
   const {game,points}=await captureBranchPoints(store,lib.positions[id],record);
   assert.ok(points.includes(157));
   const trial=await runCaptureBranch(game,record,157,{chain:true});
@@ -65,7 +65,7 @@ test("three register captures on the same guarded upper exit can be answered by 
 
 test("a BLACK input gate interception admits a checked flank or a replacement escort from the upper wall",async()=>{
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
-  const {store,id}=await fourStateBoard(false),g=lib.games.find(g=>g.id==="four-state-machine-ply-101");
+  const {store,id}=await publishedFourStateBoard(false),g=lib.games.find(g=>g.id==="four-state-machine-ply-101");
   const {game}=await captureBranchPoints(store,lib.positions[id],g);
   const solo=await runCaptureBranch(game,g,119);
   assert.ok(solo.moves.some(m=>m.role==="Gate interception"&&m.piece==="pawnsB"));
@@ -104,7 +104,7 @@ test("a BLACK input gate interception admits a checked flank or a replacement es
 
 test("the upper BLACK input handoff survives a returning escort, an obstructing recapturer and two kinds of occupied breach",async()=>{
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
-  const {store,id}=await fourStateBoard(false),g=lib.games.find(g=>g.id==="four-state-machine-ply-101");
+  const {store,id}=await publishedFourStateBoard(false),g=lib.games.find(g=>g.id==="four-state-machine-ply-101");
   const {game}=await captureBranchPoints(store,lib.positions[id],g);
   // Each sample requires a different physical reply on the same gate.
   const variants=[

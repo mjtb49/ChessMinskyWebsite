@@ -10,7 +10,6 @@ import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {captureBranchBoard,captureBranchPoints} from "../../../src/review/march/captures/march-capture-branch.js";
 import {expandMarchGames} from "../../../src/review/march/march-game-library.js";
-import {currentMarchGames} from "../../../src/review/march/games/march-current-games.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {replayReportedMarch,reportedMarchFixtures} from "../../../test/helpers/march-replay.js";
@@ -27,18 +26,9 @@ const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const examples = {"reported-jzdec":165,"reported-four-state-clock":227,"jzdec-bottom":57,"critical-crossing":51,"transition":99,"clock-gate":115,
   "jz-bypass":31,"black-input-bypass":31,"unclocked-exit":79,"number-9-register":213,"kingless-entrance":99};
 
-async function loadGames(choice) {
-  if (!["current","reference"].includes(choice)) throw Error("Use --library=current or --library=reference");
-  const referenceName="victory-march-games.json", updateName="march-current-games.json";
-  const raw=await readFile(new URL(referenceName,data));
-  const reference=expandMarchGames(JSON.parse(raw)), inputs={[referenceName]:hash(raw)};
-  if (choice==="reference") return {library:reference,inputs};
-  const updateBytes=await readFile(new URL(updateName,data)), update=JSON.parse(updateBytes);
-  const library=currentMarchGames(reference,update);
-  if (hash(JSON.stringify(reference)+"\n")!==update.referenceSha256 || hash(JSON.stringify(library)+"\n")!==update.fullSha256)
-    throw Error("Current standard games failed their published input or output digest");
-  inputs[updateName]=hash(updateBytes);
-  return {library,inputs};
+async function loadGames(){
+  const name="victory-march-games.json", raw=await readFile(new URL(name,data));
+  return {library:expandMarchGames(JSON.parse(raw)),inputs:{[name]:hash(raw)}};
 }
 
 async function reportedGame(source) {
@@ -214,7 +204,8 @@ export async function main(argv) {
     settings.firstCount=integer(args["first-count"]??1,"first-count",1);
     settings.firstOffset=integer(args["first-offset"]??0,"first-offset",0);
   }
-  const choice=args.library??"current",{library,inputs}=await loadGames(choice);
+  if(args.library && args.library!=="current")throw Error("The supported library is current.");
+  const {library,inputs}=await loadGames();
   const ids = args.game==="all"?[...Object.keys(reportedMarchFixtures),...library.games.filter(r=>r.activationPly).map(r=>r.id)]:
     args.game?.split(",")??Object.keys(examples);
   const dir = new URL("audit-results/victory-march/counterplay/",root);
@@ -239,7 +230,7 @@ export async function main(argv) {
         const report = await checkRoot(game,moves,start,settings,strategy);
         const finalSha256 = await physicalProbeFingerprint(import.meta.url);
         const authorTranscript=Object.hasOwn(reportedMarchFixtures,id);
-        const result = {version:1,id,library:authorTranscript?"author-transcript":choice,libraryInputs:authorTranscript?{}:inputs,
+        const result = {version:1,id,library:authorTranscript?"author-transcript":"current",libraryInputs:authorTranscript?{}:inputs,
           seedSha256,runtimeSha256,finalSha256,node:process.version,settings:{...settings,width:args.width==="all"?"all":settings.width},
           eligibleRoots,...report};
         const bytes = JSON.stringify(result), digest = hash(bytes), filename = id+"-"+start+"-"+digest+".json";

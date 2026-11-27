@@ -3,13 +3,12 @@ import {clockBishopCases} from "./games/march-clock-pair-cases.js";
 import {haltChamberCases} from "./games/march-halt-chamber-replays.js";
 import {unpackMarchCaptureReport} from "./captures/march-capture-report.js";
 import {expandMarchGames} from "./march-game-library.js";
-import {currentMarchGames} from "./games/march-current-games.js";
 
 // The main machine viewer never imports the evidence library or its worker.
 export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
   const url=new URL(location.href),mode=el("collection"),games=el("game"),trials=el("trial");
   let ticket=0,worker=null,rows=[],library=null,points=[],captures=null,four=null,fourCaptures=null,guardedCaptures=null,exits=null,outside=null;
-  let standard=null,current=null,bishopDefense=null,crossingRooks=null,clockGames=null,varied=null,variedCaptures=null;
+  let standard=null,bishopDefense=null,crossingRooks=null,clockGames=null,varied=null,variedCaptures=null;
   const localChoices=new Map();
   const nextMenu=el("second-reply"),nextControls=el("second-controls");
   let lastNextPosition=null;
@@ -17,17 +16,17 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
   const moveId=m=>m.from.join()+"_"+m.to.join();
   let archivedGames=null,liveSeeds=null,lastLiveTrial=null,archiveRead=0;
   const localMode=()=>mode.value==="clock"||mode.value==="rook";
+  async function fourStateReport(name,field="fourStateEvidenceSha256"){
+    const report=await json("./data/"+name+".json");
+    if(report[field]!==four.runtime.fullEvidenceSha256)throw Error("The four-state reports are from different publications. Reload the page.");
+    return report;
+  }
   function crossingGames(){
-    return crossingRooks??Promise.all([import("./games/march-crossing-rook-replays.js"),json("./data/march-crossing-rooks.json")])
+    return crossingRooks??Promise.all([import("./games/march-crossing-rook-replays.js"),fourStateReport("march-crossing-rooks")])
       .then(([{crossingRookGames},wire])=>crossingRooks=crossingRookGames(four,wire));
   }
   function physicalGames(){
     return standard??=json("./data/victory-march-games.json").then(expandMarchGames).catch(error=>{standard=null;throw error;});
-  }
-  function currentPhysicalGames(){
-    return current??=Promise.all([physicalGames(),json("./data/march-current-games.json")])
-      .then(([base,update])=>({library:currentMarchGames(base,update),changed:new Set(Object.keys(update.games))}))
-      .catch(error=>{current=null;throw error;});
   }
   const extraLibraries=new Map(),extraReports=new Map();
   const dropdown=(node,items)=>node.replaceChildren(...items.map(([label,key])=>new Option(label,String(key))));
@@ -41,6 +40,12 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
     if(current.href!==location.href)history.replaceState(null,"",current);
   }
   function status(reason){el("status").textContent=reason;}
+  function unavailable(field) {
+    field.selectedIndex=-1;
+    el("run-trial").disabled=true;
+    clearReplay();
+    status("This replay link is unavailable. Choose a game from the current collection.");
+  }
   function linkedPly(initial,fallback){
     const value=initial&&url.searchParams.get("ply");
     return typeof value==="string"&&/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))?Number(value):fallback;
@@ -171,16 +176,8 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
     if(!probe)return;
     link("case",probe.id);
     if(probe.record?.liveFourState){
-      const seed=probe.record,display=result=>{
-        const branch=probe.recordedVariation?result.recorded:result.branch;
-        if(!branch){status(result.recordedError??"The recorded continuation could not be verified.");return;}
-        let detail=branch.detail;
-        if(!probe.recordedVariation&&branch.matchesRecordedMoves===false){
-          detail+=" The live continuation differs from the recorded game.";
-          if(seed.hasRecordedVariation)detail+=" Choose Recorded continuation to inspect its original moves.";
-        }
-        selectGame(library,detail===branch.detail?branch:{...branch,detail},linkedPly(initial,branch.critical?.ply));
-      };
+      const seed=probe.record,display=({branch})=>
+        selectGame(library,branch,linkedPly(initial,branch.critical?.ply));
       if(lastLiveTrial?.branch.id===seed.id){display(lastLiveTrial);return;}
       status("Playing this four-state game from its recorded critical-pawn capture…");
       reviewWorker(new URL("./games/march-four-live-worker.js",import.meta.url),
@@ -218,8 +215,10 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
         }
         const wanted=initial?url.searchParams.get("case"):null;
         const i=wanted&&choices.findIndex(c=>localCaseId(c)===wanted);
+        trials.disabled=false;
+        if(wanted && wanted!=="original" && i<0)return unavailable(trials);
         if(Number.isInteger(i)&&i>=0)trials.selectedIndex=i+1;
-        trials.disabled=false;selectLocal(initial);
+        selectLocal(initial);
       };
       const cached=localChoices.get(row.key);
       if(cached)show(cached);
@@ -256,15 +255,22 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
       }
       dropdown(trials,points.map((p,i)=>[`Ply ${p.ply} · ${p.gate?"guarded entrance, successive captures":p.chain?"successive captures":"single capture"} · ${p.outcome??"run in viewer"}`,i]));
       const wanted=initial?url.searchParams.get("case"):null;
-      if(wanted){const index=points.findIndex(p=>p.ply+(p.chain?"-chain":"")===wanted);if(index>=0)trials.selectedIndex=index;}
+      if(wanted){
+        const index=points.findIndex(p=>p.ply+(p.chain?"-chain":"")===wanted);
+        if(index<0)return unavailable(trials);
+        trials.selectedIndex=index;
+      }
       selectPoint();return;
     }
     if(row.choices){
-      const wanted=initial?(url.searchParams.get("case")??(row.referencePlies&&url.searchParams.has("ply")?"original":null)):null;
+      const wanted=initial?url.searchParams.get("case"):null;
       dropdown(trials,row.choices.map((p,i)=>[p.label,i]));trials.disabled=!row.choices.length;
-      const index=row.choices.findIndex(p=>p.id===wanted);if(index>=0)trials.selectedIndex=index;
+      const index=row.choices.findIndex(p=>p.id===wanted);
+      if(wanted && index<0)return unavailable(trials);
+      if(index>=0)trials.selectedIndex=index;
       return selectFourTest(initial);
     }
+    if(initial && url.searchParams.has("case") && url.searchParams.get("case")!=="current")return unavailable(games);
     link("case",null);
     if(row.record){
       return selectGame(library,row.record,linkedPly(initial,row.inventory?.criticalPly??row.record.challengePly));
@@ -292,7 +298,7 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
         const expanded=four??await mod.expandFourStateMarch(await json("./data/march-four-interiors.json"));
         if(version!==ticket)return;four=expanded;library=four;
         if(kind==="clock"){
-          clockGames??=(await import("./games/march-four-alternatives.js")).clockReviewGames(four,await json("./data/march-halt-clock.json"));
+          clockGames??=(await import("./games/march-four-alternatives.js")).clockReviewGames(four,await fourStateReport("march-halt-clock"));
           if(version!==ticket)return;
           rows=clockGames.map(record=>({key:record.id,record,label:record.title}));
         }else if(kind==="rook"){
@@ -300,12 +306,11 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
           if(version!==ticket)return;
           rows=items.map(({record})=>({key:record.id,record,label:record.title}));
         }else if(kind==="four-captures"){
-          [fourCaptures,guardedCaptures]=await Promise.all([fourCaptures??json("./data/four-state-capture-tests.json").then(unpackMarchCaptureReport),
-            guardedCaptures??json("./data/four-state-guarded-capture-tests.json").catch(()=>null)]);
+          [fourCaptures,guardedCaptures]=await Promise.all([fourCaptures??fourStateReport("four-state-capture-tests","physicalEvidenceSha256").then(unpackMarchCaptureReport),
+            guardedCaptures??fourStateReport("four-state-guarded-capture-tests","physicalEvidenceSha256")]);
           if(version!==ticket)return;
           const byGame=new Map(fourCaptures.inventory.map(r=>[r.game,r]));
-          const guarded=guardedCaptures?.physicalEvidenceSha256===four.runtime.fullEvidenceSha256?
-            new Map(guardedCaptures.inventory.map(r=>[r.game,r.points.map(p=>({...p,gate:r.gate}))])):new Map();
+          const guarded=new Map(guardedCaptures.inventory.map(r=>[r.game,r.points.map(p=>({...p,gate:r.gate}))]));
           rows=four.games.map(record=>{
             const inventory=byGame.get(record.id);
             const supplement=(guarded.get(record.id)??[]).filter(p=>!inventory?.points.some(q=>p.ply===q.ply&&Boolean(p.chain)===Boolean(q.chain)));
@@ -320,7 +325,7 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
           }
           if(version!==ticket)return;
           const exact=new Map(archivedGames?.map(g=>[g.id,g]));
-          const physical=[...four.games,...liveSeeds.map(seed=>seed.hasRecordedVariation?seed:exact.get(seed.id)??seed)];
+          const physical=[...four.games,...liveSeeds.map(seed=>exact.get(seed.id)??seed)];
           const byId=new Map(physical.map(g=>[g.id,g])),probes=new Map((four.trials??[]).map(g=>[g.id,g]));
           el("four-archive").disabled=false;
           const filename="four-interiors-"+four.runtime.fullEvidenceSha256+".json";
@@ -345,7 +350,7 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
             return {label:"Deviation at ply "+(g.prefix+1)+" · "+g.outcome,id,record:g,ply:g.prefix+g.moves.length};
           };
           [bishopDefense,crossingRooks]=await Promise.all([
-            bishopDefense??json("./data/march-bishop-defense.json"),
+            bishopDefense??fourStateReport("march-bishop-defense"),
             crossingGames()
           ]);
           if(version!==ticket)return;
@@ -374,8 +379,6 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
               if(game && !choices.some(c=>c.record===game))choices.push({id:game.id,record:game,
                 ply:game.liveFourState?game.critical?.ply:game.prefix+game.moves.length,
                 label:({register:"Register assault",bishop:"Bishop wait",king:"King wait"}[game.style]??"Passive defense")+" at ply "+(game.prefix+1)+" · "+(game.liveFourState?"Play full game":game.outcome)});
-              if(game?.hasRecordedVariation)choices.push({id:game.id+"-recorded",record:exact.get(game.id)??game,
-                recordedVariation:true,ply:game.critical.ply,label:"Recorded continuation at ply "+(game.prefix+1)});
             }
             for(const p of r.probes??[])if(probes.has(p.trialId))choices.push(trialChoice(p.trialId));
             const related=byId.get(r.relatedGameId)??probes.get(r.relatedGameId);
@@ -407,18 +410,17 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
         rows=[...groups.values()].map(r=>({...r,label:r.label+" ("+r.choices.length+" fixtures)"}));
       }else if(["raids","raid-captures","gate","gate-captures","sacrifices","sacrifice-captures"].includes(kind)){
         const key=kind.startsWith("gate")?"gate":kind.startsWith("sacrif")?"sacrifice":"raid";
-        const libraryKey=kind==="sacrifices"?"current-sacrifice":key;
-        if(!extraLibraries.has(libraryKey)){
+        if(!extraLibraries.has(key)){
           const loaded=key==="gate"?await (await import("./captures/march-gate-witness.js")).loadMarchGateWitness()
             :key==="sacrifice"?(await import("./captures/march-sacrifice-games.js")).sacrificeReviewLibrary(
-              await physicalGames(),await json("./data/march-opening-sacrifices.json"),kind==="sacrifices"?await json("./data/march-current-sacrifices.json"):undefined)
+              await physicalGames(),await json("./data/march-opening-sacrifices.json"))
             :await (await import("./captures/march-raid-replays.js")).fetchMarchRaidReplays(await physicalGames());
-          extraLibraries.set(libraryKey,loaded);
+          extraLibraries.set(key,loaded);
         }
         if(version!==ticket)return;
         if(captureMode()&&!extraReports.has(key))extraReports.set(key,unpackMarchCaptureReport(await json("./data/"+key+"-capture-tests.json")));
         if(version!==ticket)return;
-        library=extraLibraries.get(libraryKey);
+        library=extraLibraries.get(key);
         rows=library.games.map(record=>{
           const inventory=captureMode()?extraReports.get(key).inventory.find(r=>r.game===record.id):null;
           return {key:record.id,record,inventory,label:inventory?record.title+" ("+inventory.points.length+" tests)":record.title};
@@ -429,21 +431,17 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
             variedCaptures??json("./data/varied-capture-tests.json").then(unpackMarchCaptureReport)]);
           if(version!==ticket)return;
         }
-        const [physical,latest]=await Promise.all([physicalGames(),kind==="games"?currentPhysicalGames():null]);
+        const physical=await physicalGames();
         varied??=(await import("./games/march-varied-blocks.js")).expandVariedBlocks(physical,await json("./data/march-varied-blocks.json"));
         if(version!==ticket)return;
-        library=latest?.library??physical;
-        rows=library.games.flatMap((record,i)=>{
+        library=physical;
+        rows=library.games.flatMap(record=>{
           const inventory=captures?.inventory.find(r=>r.game===record.id);
           const row={key:record.id,record,inventory,label:kind==="captures"?record.title+" ("+(inventory?.points.length??0)+" tests)":record.title};
           const alternatives=varied.games.filter(g=>g.base===record.id);
-          const changed=latest?.changed.has(record.id);
-          if(!changed&&!alternatives.length)return [row];
+          if(!alternatives.length)return [row];
           if(kind==="games"){
-            const original=physical.games[i];
-            row.referencePlies=changed;
-            row.choices=[...(changed?[{id:"current",record,label:"Current strategy",ply:record.challengePly}]:[]),
-              {id:"original",record:original,label:changed?"Archived reference game":"Original game",ply:original.challengePly},...alternatives.map(g=>({
+            row.choices=[{id:"current",record,label:"Main game",ply:record.challengePly},...alternatives.map(g=>({
               id:g.id,record:g,label:g.variantLabel,ply:g.challengePly
             }))];
             return [row];
@@ -457,6 +455,7 @@ export async function setupMarchLibrary({el,json,selectGame,clearReplay}){
       const wanted=initial?url.searchParams.get("game"):null;
       dropdown(games,rows.map(r=>[r.label,r.key]));games.disabled=!rows.length;
       const index=rows.findIndex(r=>r.key===wanted||r.record?.id===wanted);
+      if(wanted && index<0)return unavailable(games);
       if(index>=0)games.selectedIndex=index;
       await selectRow(initial);
     }catch(e){if(version===ticket)status("Could not load this collection. "+e.message);}

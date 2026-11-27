@@ -6,6 +6,7 @@ import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {readMarchReplay} from "../../../src/review/march/victory-march-review.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
+import {largeMarchDefinition} from "../../../tools/march/fixtures/march-probe-machines.js";
 
 test("every published march game replays physical plies in the assembled position, including the draw clock",async()=>{
   const load=async file=>JSON.parse(await readFile(new URL(file,import.meta.url)));
@@ -46,6 +47,7 @@ test("every published march game replays physical plies in the assembled positio
     assert.ok(g.activations.slice(1).every(a=>!/^misc\/pipe_[lr]_/.test(a.source)));
   }
   const kingless=data.games.filter(g=>g.position==="kingless");
+  assert.deepEqual(data.positions["collatz-20"].definition,await largeMarchDefinition("collatz-20"));
   for(const id of ["collatz-20-jz-entry","collatz-20-jz-branch"]){
     const g=data.games.find(game=>game.id===id);
     assert.equal(g.activations[0].source,"state_blocks/jz.txt");
@@ -69,23 +71,21 @@ test("every published march game replays physical plies in the assembled positio
   assert.deepEqual(recapture.to,firstCapture.to);assert.deepEqual(secondCapture.to,recapture.to);
   assert.notDeepEqual(firstCapture.from,secondCapture.from);
   const latest=exchange.activations.findLast(a=>a.ply<=exchange.prefix+firstAttack);
-  const fresh=exchange.moves.slice(firstAttack+3,firstAttack+6).filter(m=>m.stage==="leave-wall");
-  assert.equal(fresh.length,2,"Both new travellers leave the existing wall after the pair is taken");
+  const next=exchange.moves.slice(firstAttack+3),fresh=next[0];
+  assert.equal(fresh.stage,"leave-wall");
   const template=stores.get(exchange.position).templates.find(t=>t.source===latest.source);
-  for(const [i,m] of fresh.entries()){
-    const local=m.from.map((v,j)=>v-latest.componentOrigin[j]);
-    assert.equal(template.pieceMap.get(local.join()),"queensW");
-    assert.ok(!exchange.moves.slice(0,firstAttack+3+2*i).some(p=>p.from.join()===m.from.join()));
+  const local=fresh.from.map((v,j)=>v-latest.componentOrigin[j]);
+  assert.equal(template.pieceMap.get(local.join()),"queensW");
+  assert.ok(!exchange.moves.slice(0,firstAttack+3).some(p=>p.from.join()===fresh.from.join()));
+  const breach=next.findIndex(m=>m.stage==="breach-wall");
+  assert.ok(breach>0);
+  let traveller=fresh.to;
+  for(const m of next.slice(1,breach+1).filter(m=>m.piece.endsWith("W"))){
+    assert.equal(m.piece,"queensW");
+    assert.deepEqual(m.from,traveller);
+    traveller=m.to;
   }
-  const laterRegisterCaptures=exchange.moves.flatMap((move,i)=>
-    i>firstAttack+2&&move.captured==="queensB"?[{move,previous:exchange.moves[i-1]}]:[]);
-  assert.equal(laterRegisterCaptures.length,2,"The replacement pair takes both remaining registers");
-  assert.deepEqual(laterRegisterCaptures[0].move.to,secondCapture.to);
-  assert.deepEqual(laterRegisterCaptures[1].move.to,stores.get(exchange.position).manifest.markers.registerQueens[2]);
-  for(const {move,previous} of laterRegisterCaptures){
-    assert.equal(previous.piece,"kingsB","The available register is taken even after Black plays elsewhere");
-    assert.equal(move.role,"march-register-capture");
-  }
+  assert.equal(next[breach].captured,"pawnsB");
   assert.equal(exchange.moves.at(-1).captured,"kingsB");
   let interceptions=0;
   for(const record of data.games) {

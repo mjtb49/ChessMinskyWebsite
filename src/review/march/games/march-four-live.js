@@ -18,16 +18,8 @@ export function fourStateReplaySeeds(four,wire){
           throw Error("Invalid four-state replay seed for "+id+".");
         included.add(id);
         const title=records.get(area.gameId)?.title??area.interior;
-        let recordedTail;
-        if(wire.recordedTails?.[id]){
-          const [start,donorId,donorStart]=wire.recordedTails[id],donor=records.get(donorId);
-          if(!donor||donor.position!==position||![start,donorStart].every(n=>Number.isSafeInteger(n)&&n>=0)||
-            start+donor.moves.length-donorStart!==recordedPlies)throw Error("Invalid four-state recorded continuation.");
-          recordedTail={start,donorId,moves:donor.moves.slice(donorStart)};
-        }
         seeds.push({id,position,title,style,prefix,critical:trial.critical,moves:trial.moves,activations:[],
           activationPly:null,liveFourState:true,outcome:"Ready to play",recordedPlies,recordedMoveSha256,
-          ...(recordedTail?{hasRecordedVariation:true,recordedTail}:{}),
           whiteIterations:four.limits.whiteIterations,blackInput:four.limits.blackInput,gamePlies:four.limits.gamePlies});
       }
     }
@@ -48,18 +40,4 @@ export async function matchesFourStateRecord(moves,seed){
 export async function playFourStateSeed(store,position,seed,options){
   const {playFourStateContinuation}=await import("./march-four-continuation.js");
   return playFourStateContinuation(store,position,seed,options);
-}
-
-export async function recordedFourStateVariation(store,position,seed,branch){
-  const tail=seed.recordedTail;
-  if(!tail)return null;
-  const moves=[...branch.moves.slice(0,tail.start),...tail.moves];
-  if(!await matchesFourStateRecord(moves,seed))throw Error("Could not verify the archived four-state continuation.");
-  const recorded={...branch,liveFourState:false,recordedVariation:true,matchesRecordedMoves:true,moves,
-    outcome:"White captured the king",detail:"The original continuation matches the archived physical moves."};
-  const [{readMarchReplay},{SparseGame},{fourStateActivations}]=await Promise.all([
-    import("../march-physical-replay.js"),import("../../../chess/game.js"),import("./march-four-continuation.js")]);
-  const game=new SparseGame(store);await readMarchReplay(store,position,recorded,game);
-  const activations=await fourStateActivations(game);
-  return {...recorded,activations,activationPly:activations[0]?.ply??null};
 }

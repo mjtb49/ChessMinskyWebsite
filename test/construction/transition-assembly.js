@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadPieceLibrary } from "../../tools/construction/build-chess-machines.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
-import { loadMachine } from "../../tools/construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../../tools/construction/node-machine-data.js";
 
 const library = await loadPieceLibrary();
 
 test("updated component flags retain connected state, transition, and wall paths", async () => {
   for (const name of ["inc_state", "jzdec_state", "black_state", "white_state", "four_state_machine"]) {
-    const machine = await loadMachine(new URL(`../../data/machines/${name}.json`, import.meta.url));
+    const machine = await loadMachine(bundledMachineUrl(name));
     const builder = new StateMachineBuilder(machine, library, { log() {} })
       .build({ pipeMode: PipeMode.BUILD, fiftyMoveRule: true, debugMode: true });
     assert.deepEqual(builder.debugPaths(), { pathEntrance: 0, pathExit: 0, wall: 0 });
@@ -20,7 +20,7 @@ test("updated component flags retain connected state, transition, and wall paths
 });
 
 test("transition seams allow matching boundary pawns and still reject conflicting pieces", async () => {
-  const machine = await loadMachine(new URL("../../data/machines/collatz_true.json", import.meta.url));
+  const machine = await loadMachine(bundledMachineUrl("collatz_true"));
   const builder = new StateMachineBuilder(machine, library, { log() {} });
   builder.pipeMode = PipeMode.COUNT;
   builder.debugMode = true;
@@ -49,7 +49,7 @@ test("transition seams allow matching boundary pawns and still reject conflictin
 });
 
 test("shared transition pawns count and serialize once in built, counted, and streaming positions", async () => {
-  const machine = await loadMachine(new URL("../../data/machines/four_state_machine.json", import.meta.url));
+  const machine = await loadMachine(bundledMachineUrl("four_state_machine"));
   for (const fiftyMoveRule of [false, true]) {
     const build = (pipeMode, retainParts = true) => new StateMachineBuilder(machine, library, { log() {}, retainParts })
       .build({ pipeMode, fiftyMoveRule });

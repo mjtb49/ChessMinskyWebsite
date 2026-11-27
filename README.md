@@ -11,6 +11,8 @@ Interactive companion to *A Counter Machine in Infinite Chess with Finitely Many
 | [White guardians](https://mjtb49.github.io/ChessMinskyWebsite/white-guardian-review.html) | Inspect capture restrictions and the defenders of a square. |
 | [Victory march](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html) | Follow a queen release through to a king capture or the first bishop lock. |
 
+The [machine catalogue](data/machines/README.md) explains each program, from the single-instruction examples to the Collatz games and universal machines.
+
 ## Run locally
 
 With Node.js 20 or later, run `npm run web` and open [localhost:4173](http://127.0.0.1:4173/). The checkout includes the playable positions and review evidence. No package installation is required.

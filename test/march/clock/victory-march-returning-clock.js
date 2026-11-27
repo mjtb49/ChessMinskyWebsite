@@ -5,11 +5,11 @@ import {expandFourStateMarch} from "../../../src/review/march/games/march-four-i
 import {SparseGame} from "../../../src/chess/game.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 
 for(const [prefixNumber,origin] of [[497,[21,54]],[499,[34,53]]])
 test(`a register raid at four-state ply ${prefixNumber} interrupts the clock-gate release and White captures the king`,async()=>{
-  const {store,id}=await fourStateBoard(true),game=new SparseGame(store),strategy=new WhiteStrategy(store);
+  const {store,id}=await publishedFourStateBoard(true),game=new SparseGame(store),strategy=new WhiteStrategy(store);
   const library=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url))));
   const example=library.games.find(g=>g.id===id+"-ply-"+prefixNumber+"-register");
   assert.ok(example);

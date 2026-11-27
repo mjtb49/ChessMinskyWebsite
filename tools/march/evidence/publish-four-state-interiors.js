@@ -2,7 +2,7 @@ import {readFile,writeFile,mkdir,readdir} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {fourStateBoard,fourStateInteriors,collectionFingerprint} from "../probes/probe-four-state-interiors.js";
+import {fourStateBoard,fourStateDefinitionHash,fourStateInteriors,collectionFingerprint} from "../probes/probe-four-state-interiors.js";
 import {awayClockReleaseStart,clockRouteStart} from "../fixtures/march-clock-arrival.js";
 import {writeFourStateSeeds} from "../fixtures/four-state-live-seeds.js";
 
@@ -22,7 +22,7 @@ export function packFourStateMarch(positions,games,trials=[]) {
   }
   const compactPositions=Object.fromEntries(Object.entries(positions).map(([k,p])=>[k,{...p,mainline:p.mainline.map(pack)}]));
   return {format:"four-state-interior-march/v1",roles,stages,dictionary,fingerprints,positions:compactPositions,
-    games:games.map(({moves,fingerprint,prefixFingerprint,...record})=>({...record,
+    games:games.map(({moves,fingerprint,prefixFingerprint,definitionSha256,...record})=>({...record,
       ...(fingerprint?{fingerprint:index(fingerprints,fingerprint)}:{}),
       ...(prefixFingerprint?{prefixFingerprint:index(fingerprints,prefixFingerprint)}:{}),moves:moves.map(pack)})),
     trials:trials.map(({moves,...record})=>({...record,moves:moves.map(pack)}))};
@@ -65,10 +65,16 @@ function transitExample(row,fixture,mainline,games){
 const winner=game=>game?.outcome==="White captured the king"&&!game.invariantFailure;
 const upperLockExample=g=>g?.moves.some(m=>m.stage==="bishop-lock-assault"&&m.to[0]===242&&m.to[1]===84);
 
-export async function collectFourState({gameSets,scanSets}) {
+export async function collectFourState({gameSets,scanSets,linkedGames=new Set()}) {
   const positions={},games=[],inventory=[],summary={},trials=[],unassigned={};
-  for(const clocked of [false,true]){
-    const fixture=await fourStateBoard(clocked),{id}=fixture,scanned=scanSets[id],records=gameSets[id];
+  for(const id of ["four-state-machine","four-state-machine-fifty"]){
+    const scanned=scanSets[id],records=gameSets[id],{definition}=scanned.position;
+    const fixture=await fourStateBoard(definition.fiftyMoveRule);
+    const definitionHash=fourStateDefinitionHash(definition);
+    if(definitionHash!==fourStateDefinitionHash(fixture.definition))
+      throw Error("The four-state publication must use the current bundled machine.");
+    if(records.some(g=>g.definitionSha256!==definitionHash))
+      throw Error("Every long game needs a physical replay on the selected four-state board: "+id);
     const coverage=fourStateInteriors(fixture),byArea=new Map();
     const trialId=a=>id+"-probe-"+a.prefix;
     if(scanned.attempts.length!==scanned.blackTurns||scanned.attempts.some((a,n)=>!a.moves?.length||a.prefix!==2*n+1))
@@ -129,6 +135,13 @@ export async function collectFourState({gameSets,scanSets}) {
       for(const trial of records)if(trial.critical.areas.includes(row.id)&&!winner(trial)&&!failures.has(trial.style)){
         failures.set(trial.style,trial);kept.add(trial);
       }
+      // Preserve direct links to a measured game when it has been replayed
+      // successfully on the replacement board, even if the default changed.
+      for(const trial of records){
+        if(linkedGames.has(trial.id)&&trial.critical.areas.includes(row.id)&&!kept.has(trial)){
+          kept.add(trial);additional.push(trial);
+        }
+      }
       const status=game?(winner(game)?"king-captured":"unfinished"):
         ["transitions/bishop_lock.txt","transitions/crossing.txt","transitions/horizontal_white_input_connector.txt"].includes(row.source)?"pass-through":"no-witness";
       inventory.push({...row,gameId:game?.id??null,status,blackTurns:hits.length,
@@ -147,6 +160,8 @@ export async function collectFourState({gameSets,scanSets}) {
     const quiet=[...kept].filter(g=>winner(g)&&g.activationPly).flatMap(g=>
       g.moves.slice(g.activationPly-g.prefix-1).map(m=>m.halfmoveClock));
     summary[id]={mainLinePlies:scanned.position.mainline.length,blackTurns:scanned.blackTurns,interiors:rows.length,
+      longTrials:records.length,winningTrials:records.filter(winner).length,
+      policies:Object.fromEntries(["king","bishop","register"].map(style=>[style,records.filter(g=>g.style===style).length])),
       games:kept.size,maximumWinningMarchQuietPlies:Math.max(0,...quiet),
       criticalCapture:rows.filter(r=>r.gameId).length,kingCaptured:rows.filter(r=>r.status==="king-captured").length,
       passiveKingCaptured:rows.filter(r=>r.passiveStatus==="king-captured").length,
@@ -179,13 +194,14 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   const sources=sourceArg?new Set(sourceArg.slice(10).split(",")):null;
   for(const id of ["four-state-machine","four-state-machine-fifty"]){
     scanSets[id]=prior?.scanSets[id]??await read(id+"-scan.json");gameSets[id]=[];
+    const definitionSha256=fourStateDefinitionHash(scanSets[id].position.definition);
     if(prior){
-      const fixture=await fourStateBoard(id.endsWith("-fifty"));
+      const fixture=await fourStateBoard(id.endsWith("-fifty"),scanSets[id].position.definition);
       for(const g of prior.gameSets[id]){
         const start=releaseRoutes?awayClockReleaseStart(fixture.store,g):clockRouteStart(fixture.store,scanSets[id].position,g);
         if(start===null){gameSets[id].push(g);continue;}
         const suffix=g.style==="king"?"":"-"+g.style,updated=await read(id+"-case-"+g.prefix+suffix+".json");
-        if(updated.id!==g.id||updated.fingerprint!==fingerprint||JSON.stringify(updated.critical)!==JSON.stringify(g.critical))
+        if(updated.id!==g.id||updated.fingerprint!==fingerprint||updated.definitionSha256!==definitionSha256||JSON.stringify(updated.critical)!==JSON.stringify(g.critical))
           throw Error("A current physical clock route is required for "+g.id+".");
         if(JSON.stringify(updated.moves.slice(0,start-g.prefix))!==JSON.stringify(g.moves.slice(0,start-g.prefix)))
           throw Error("The earlier verified four-state prefix changed for "+g.id+".");
@@ -196,11 +212,16 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     }else if(process.argv.includes("--cases")){
       const names=(await readdir(scratch)).filter(n=>n.startsWith(id+"-case-")&&n.endsWith(".json"));
       gameSets[id]=(await Promise.all(names.map(read)))
+        .filter(g=>g.definitionSha256===definitionSha256)
         .filter(g=>sources?sources.has(g.fingerprint):process.argv.includes("--recorded-sources")||g.fingerprint===fingerprint)
         .sort((a,b)=>a.prefix-b.prefix);
     }else{
       const targets=files.length?files.filter(f=>f.startsWith(id+"-games")):[id+"-games.json"];
-      for(const name of targets){const batch=await read(name);gameSets[id].push(...batch.games);}
+      for(const name of targets){
+        const batch=await read(name);
+        if(fourStateDefinitionHash(batch.position.definition)!==definitionSha256)throw Error("The game batch and discovery scan use different machine definitions: "+name);
+        gameSets[id].push(...batch.games);
+      }
     }
   }
   // Physical studies may be collected in parallel while the responder is
@@ -210,12 +231,26 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     ...Object.values(gameSets).flat().map(g=>g.fingerprint)])].sort();
   if(process.argv.includes("--publish")&&!refreshClock&&!process.argv.includes("--recorded-sources")&&snapshots.some(s=>s!==fingerprint))
     throw Error("Rerun the four-state games and Black-turn inventory on the current responder before publishing.");
-  const compact=await collectFourState({gameSets,scanSets});
+  let linkedGames=new Set();
+  if(process.argv.includes("--repeat")){
+    const previous=JSON.parse(await readFile(new URL("src/data/march-four-interiors.json",root)));
+    const seeds=JSON.parse(await readFile(new URL("src/data/march-four-seeds.json",root)));
+    if(seeds.evidenceSha256!==previous.runtime.fullEvidenceSha256)throw Error("The published schedule and seed index differ.");
+    linkedGames=new Set(previous.games.map(g=>g.id));
+    const planned=new Set(linkedGames);
+    for(const [id,styles] of Object.entries(seeds.positions))
+      for(const [style,rows] of Object.entries(styles))
+        for(const [prefix] of rows)planned.add(id+"-ply-"+prefix+(style==="king"?"":"-"+style));
+    const measured=new Set(Object.values(gameSets).flat().map(g=>g.id));
+    for(const id of planned)if(!measured.has(id))throw Error("Missing a current physical replay for "+id);
+  }
+  const compact=await collectFourState({gameSets,scanSets,linkedGames});
   const hash=body=>createHash("sha256").update(body).digest("hex");
   const full=JSON.stringify({gameSets,scanSets,...(priorDigest?{prefixEvidenceSha256:priorDigest}:{})})+"\n",digest=hash(full);
   const archive=new URL("audit-results/victory-march/",root);
   await mkdir(archive,{recursive:true});await writeFile(new URL("four-interiors-"+digest+".json",archive),full);
   compact.runtime={node:process.versions.node,collectorSha256:fingerprint,sourceFingerprints:snapshots,
+    definitionSha256:Object.fromEntries(Object.entries(scanSets).map(([id,s])=>[id,fourStateDefinitionHash(s.position.definition)])),
     discoveryFingerprints:Object.fromEntries(Object.entries(scanSets).map(([id,s])=>[id,s.fingerprint])),
     ...(priorDigest?{prefixEvidenceSha256:priorDigest}:{}),fullEvidenceSha256:digest};
   compact.limits={mainLinePlies:650,criticalCapturePlies:32,gamePlies:560,whiteIterations:2,blackInput:7};

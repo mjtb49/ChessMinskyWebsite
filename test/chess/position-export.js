@@ -4,7 +4,7 @@ import test from "node:test";
 import { PositionStore } from "../../src/chess/position-store.js";
 import { SparseGame } from "../../src/chess/game.js";
 import { loadPieceLibrary } from "../../tools/construction/build-chess-machines.js";
-import { loadMachine } from "../../tools/construction/node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "../../tools/construction/node-machine-data.js";
 import { StateMachineBuilder } from "../../src/construction/machine-builder.js";
 import {
   canCopyPosition,
@@ -45,7 +45,7 @@ for (const [id, machineName] of cases) {
       " ",
     );
     // The generator reference fixtures retain their original rule settings.
-    const machine = await loadMachine(new URL(`../../data/machines/${machineName}.json`, import.meta.url));
+    const machine = await loadMachine(bundledMachineUrl(machineName));
     const builder = new StateMachineBuilder(machine, library, { log() {} })
       .build({ fiftyMoveRule: store.manifest.fiftyMoveRule });
     const reference = builder.toNaviaryString({ onWarning() {} }).split(" ");
@@ -160,8 +160,8 @@ test("export skips a billion blocked anchors and loads only declared chunks in h
   assert.equal(fetchMock.mock.callCount(), 1);
 });
 
-test("the 2.7-million-piece export has the complete expected piece count in bounded batches", async (t) => {
-  const store = await loadStore("collatz-false", t);
+test("the Collatz true preset exports its full position in bounded batches", async (t) => {
+  const store = await loadStore("collatz", t);
   const parts = await positionClipboardParts(store, new SparseGame(store).snapshot());
   let count = 0;
   for (let index = 1; index < parts.length; index += 1) {
@@ -171,6 +171,13 @@ test("the 2.7-million-piece export has the complete expected piece count in boun
   }
   assert.equal(count, store.manifest.pieceCount);
   assert.equal(new Blob(parts, { type: "text/plain" }).type, "text/plain");
+});
+
+test("the 18-state Collatz false preset exceeds the clipboard limit before loading any chunks", async t => {
+  const store = await loadStore("collatz-false", t);
+  assert.equal(canCopyPosition(store.manifest), false);
+  await assert.rejects(positionClipboardParts(store, new SparseGame(store).snapshot()), /below 3,000,000/);
+  assert.equal(store.chunkCache.size, 0);
 });
 
 test("game moves use exact coordinate syntax and bounded batches", async () => {

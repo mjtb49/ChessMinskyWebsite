@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
@@ -17,7 +17,7 @@ async function blackWait(game){
 }
 
 async function playedFormation(){
-  const {store,id}=await fourStateBoard(true);
+  const {store,id}=await publishedFourStateBoard(true);
   const library=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url))));
   const challenges=m=>same(m.from,lead)&&same(m.to,entrance)&&m.piece==="queensW";
   const record=library.games.find(g=>g.position===id&&g.moves.some(challenges));

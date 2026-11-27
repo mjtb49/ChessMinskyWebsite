@@ -276,11 +276,18 @@ async function exerciseOffLineMoves({call,evaluate}) {
   const activeState=()=>evaluate('document.querySelector("#program-list .active b")?.textContent');
   assert.deepEqual(await stateCard(),["Z1","INC(R1, Z1)"]);
   assert.deepEqual(await evaluate('[...document.querySelectorAll("#abstract-registers small")].map(label=>label.textContent)'),["R1","R2","R3"]);
+  await evaluate(`(()=>{const field=document.getElementById("machine-select");field.value="collatz-false";field.dispatchEvent(new Event("change"));})()`);
+  await wait('document.querySelectorAll("#program-list button").length===18 && document.getElementById("abstract-state").textContent==="Z9"');
+  assert.deepEqual(await stateCard(),["Z9","WHITE(Z17)"]);
+  const collatzProgram=await evaluate('Object.fromEntries([...document.querySelectorAll("#program-list button")].map(b=>[b.firstElementChild.textContent,b.lastElementChild.textContent]))');
+  assert.equal(collatzProgram["Z17:"],"JZDEC(R1, Z18, Z8)");
+  assert.equal(collatzProgram["Z8:"],"INC(R3, Z17)");
+  assert.equal(collatzProgram["Z18:"],"BLACK(Z3)");
   await evaluate(`(()=>{const field=document.getElementById("machine-select");field.value="four-state-machine";field.dispatchEvent(new Event("change"));})()`);
   await wait('document.getElementById("next-move-message").textContent.includes("(506, 87)") && !document.getElementById("line-next").disabled');
   const rows=await evaluate('[...document.querySelectorAll("#program-list button")].map(b=>[b.firstElementChild.textContent,b.lastElementChild.textContent])');
   assert.deepEqual(rows,[
-    ["Z1:","HALT"],["Z2:","WHITE(R2, Z3)"],
+    ["Z1:","HALT"],["Z2:","WHITE(Z3)"],
     ["Z3:","JZDEC(R3, Z1, Z4)"],["Z4:","BLACK(Z2)"],
   ]);
   assert.deepEqual(await stateCard(),["Z3",rows[2][1]]);
@@ -808,18 +815,28 @@ async function smoke({open,evaluate,call,built}) {
         new URL(location.href).searchParams.get("case")==="four-state-machine-ply-1-register";
     })()`),"The full archive should restore the additional physical register game at its saved ply.");
   }
-  const clockPocket="four-state-machine-fifty/transitions/diagonal_turn_r.txt@285,272/interior-1";
-  await open("victory-march-review.html?collection=four&game="+clockPocket+"&case=four-state-machine-fifty-ply-391-recorded&ply=471");
+  const pocketId="four-state-machine-fifty/transitions/diagonal_turn_r.txt@285,272/interior-1";
+  for (const query of [
+    "?collection=four&game="+pocketId+"&case=four-state-machine-fifty-ply-391-recorded&ply=471",
+    "?game=register-raid&case=original&ply=200",
+  ]) {
+    await open("victory-march-review.html"+query);
+    assert.ok(await evaluate(`(async()=>{
+      const el=id=>document.getElementById(id),start=performance.now();
+      while(!el("status")?.textContent.includes("link is unavailable")){
+        if(performance.now()-start>45000)return false;
+        await new Promise(resolve=>setTimeout(resolve,40));
+      }
+      return el("end").disabled && !el("outcome").textContent && !el("game").disabled;
+    })()`),"A removed continuation must leave the board empty and the current games selectable.");
+  }
   assert.ok(await evaluate(`(async()=>{
-    const start=performance.now(),el=id=>document.getElementById(id);
-    while(el("slider")?.value!=="471"||el("end").disabled){if(performance.now()-start>55000)return false;await new Promise(r=>setTimeout(r,40));}
-    if(el("slider").max!=="595"||!el("trial").selectedOptions[0]?.text.includes("Recorded continuation"))return false;
-    const current=Array.from(el("trial").options).find(o=>o.text.includes("ply 392")&&o.text.includes("Play full game"));
-    if(!current)return false;
-    el("trial").value=current.value;el("trial").dispatchEvent(new Event("change"));
-    while(el("slider").max!=="569"||el("end").disabled){if(performance.now()-start>55000)return false;await new Promise(r=>setTimeout(r,40));}
-    el("end").click();return el("outcome").textContent==="White captured the king";
-  })()`),"The recorded and live continuations should each reach their own physical king capture.");
+    const el=id=>document.getElementById(id),start=performance.now();
+    const games=el("game");games.value="register-raid";games.dispatchEvent(new Event("change"));
+    while(el("end").disabled){if(performance.now()-start>45000)return false;await new Promise(resolve=>setTimeout(resolve,40));}
+    return el("outcome").textContent==="White captured the king";
+  })()`),"The reader can select the current game after opening a retired link.");
+
 }
 
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

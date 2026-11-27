@@ -8,16 +8,17 @@ import {WhiteStrategy} from "../../src/strategy/white/white-strategy.js";
 import {marchMoveAllowed,marchStateQueenBishopCapture} from "../../src/march/victory-march.js";
 import {pendingMarchDefense} from "../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../src/march/victory-march-state.js";
-import {fourStateBoard} from "../march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../march/probes/probe-four-state-interiors.js";
 
 const json=async name=>JSON.parse(await readFile(new URL("../../src/data/"+name,import.meta.url)));
 const [data,record]=await Promise.all([json("march-four-interiors.json"),json("march-bishop-defense.json")]);
-const moves=[...expandFourStateMarch(data).positions[record.position].mainline.slice(0,record.prefix),...record.moves];
+assert.equal(record.fourStateEvidenceSha256,data.runtime.fullEvidenceSha256,"Regenerate the entrance bishop replay on the current four-state machine.");
+const position=expandFourStateMarch(data).positions[record.position];
+const moves=[...position.mainline.slice(0,record.prefix),...record.moves];
 
-// Executed in a fresh browser tab with the same lazy store, scheduling and
-// exposure worker as the main viewer. Preparation is outside the timer.
-async function browserInterception(history){
-  const json=async path=>(await fetch(path)).json(),base="./data/positions/four-state-machine";
+// Use the stock viewer's lazy placement store and exposure worker.
+async function browserInterception({history,id}){
+  const json=async path=>(await fetch(path)).json(),base="./data/positions/"+id;
   const [{PositionStore},{expandViewerTemplate},{SparseGame},{MachinePlayback},{ProgrammedPlay,yieldViewerControl},{WhiteStrategy},manifest,packed]=await Promise.all([
     import("./chess/position-store.js"),import("./chess/template-rows.js"),import("./chess/game.js"),import("./playback/machine-line.js"),import("./playback/programmed-play.js"),
     import("./strategy/white/white-strategy.js"),json(base+"/manifest.json"),json("./data/viewer-templates.json")]);
@@ -46,12 +47,15 @@ if(process.argv.includes("--browser")){
   const {withBrowser}=await import("../web/check-browser-guis.js");
   await withBrowser(async({open,evaluate})=>{
     await open("index.html");
-    console.log(await evaluate("("+browserInterception.toString()+")("+JSON.stringify(moves.slice(0,record.challengePly))+")"));
+    const input={history:moves.slice(0,record.challengePly),id:record.position};
+    const result=await evaluate("("+browserInterception.toString()+")("+JSON.stringify(input)+")");
+    assert.deepEqual([result.from,result.to],[moves[record.challengePly].from,moves[record.challengePly].to]);
+    console.log(result);
   });
 }else await nodeTimings();
 
 async function nodeTimings(){
-  const {store}=await fourStateBoard(false);
+  const {store}=await publishedFourStateBoard(position.definition.fiftyMoveRule);
   const game=new SparseGame(store),policy=new WhiteStrategy(store),invariants=await policy.worldInvariants();
   const playback=await MachinePlayback.attach(game);
   const player=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>policy});
@@ -77,8 +81,11 @@ async function nodeTimings(){
       }
       const played=i<record.challengePly?await player.move(m.from,m.to):await player.move();
       assert.ok(played.ok,played.message);
+      const actual=game.history.at(-1);
+      assert.deepEqual([actual.from,actual.to],[m.from,m.to],`Recorded move at ply ${i+1}`);
       if(m.piece==="queensW"&&m.from.join()===stateQueen.join())stateQueen=m.to;
     }
+    assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
   }finally{policy.dispose();}
 
   function summary(samples){

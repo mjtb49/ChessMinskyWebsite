@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -91,7 +92,7 @@ test("entrance correction revokes all ten entrance arrangements, preserving the 
 
 test("live capture lookup cannot reuse a legacy signature or packaged overlay during reapproval",async()=>{
   const pieces=JSON.parse(await readFile(new URL("../../src/data/builder-pieces.json",import.meta.url),"utf8"));
-  const definition=JSON.parse(await readFile(new URL("../../data/machines/inc_state.json",import.meta.url),"utf8"));
+  const definition=JSON.parse(await readFile(bundledMachineUrl("inc_state"),"utf8"));
   const p=await createCustomPosition({...definition,fiftyMoveRule:true},"campaign-test",pieces);
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks)),strategy=new MachineStrategy(game.store,raw);
   strategy.useOverlay(JSON.parse(await readFile(new URL("../../src/data/reviews/capture-overlay.json",import.meta.url),"utf8")));

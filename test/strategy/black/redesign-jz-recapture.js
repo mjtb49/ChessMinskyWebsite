@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -88,7 +89,7 @@ test("the latest JZ export preserves pawn markings and approves all 141 current 
 });
 
 async function fixture(value,name) {
-  const definition=JSON.parse(await readFile(new URL("../../../data/machines/jzdec_state.json",import.meta.url)));
+  const definition=JSON.parse(await readFile(bundledMachineUrl("jzdec_state")));
   definition.registers[0][1]=value;
   const p=await createCustomPosition({...definition,fiftyMoveRule:false},"jz-recapture",pieces);
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks)),playback=await MachinePlayback.attach(game);

@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -24,7 +25,7 @@ async function capturable(game,to) {
 }
 
 async function initialFixture(fiftyMoveRule=false) {
-  const definition=JSON.parse(await readFile(new URL("../../../data/machines/inc_state.json",import.meta.url)));
+  const definition=JSON.parse(await readFile(bundledMachineUrl("inc_state")));
   const position=await createCustomPosition({...definition,fiftyMoveRule},"gate waits",pieces);
   const game=new SparseGame(new PositionStore(position.manifest,position.templates,"",position.chunks));
   const playback=await MachinePlayback.attach(game),opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,reviews));
@@ -106,7 +107,7 @@ for(const right of [false,true]) {
 for(const [name,value,minimum,fiftyMoveRule=false] of [["inc_state",0,11],["jzdec_state",0,14],
   ["jzdec_state",1,15],["black_state",0,15],["white_state",0,11],["inc_state",0,17,true]]) {
   test(`${name} R0=${value}${fiftyMoveRule?" with clock delays":""}: each unpassed instruction gate gives Black the next lock, not a bishop restoration`,async()=>{
-    const definition=JSON.parse(await readFile(new URL(`../../../data/machines/${name}.json`,import.meta.url)));
+    const definition=JSON.parse(await readFile(bundledMachineUrl(name)));
     definition.registers[0][1]=value;
     const position=await createCustomPosition({...definition,fiftyMoveRule},"gate waits",pieces);
     const game=new SparseGame(new PositionStore(position.manifest,position.templates,"",position.chunks));

@@ -1,9 +1,8 @@
 import {expandMarchGames} from "../march-game-library.js";
-import {currentMarchGames} from "../games/march-current-games.js";
 import {PositionStore} from "../../../chess/position-store.js";
 
-export function expandMarchSacrifices(standard,wire,update){
-  const reference=expandMarchGames(wire),data=update?currentMarchGames(reference,update):reference;
+export function expandMarchSacrifices(standard,wire){
+  const data=expandMarchGames(wire);
   if(data.standardRuntime!==standard.runtime.sha256)throw Error("The register sacrifices use a different physical source.");
   const games=data.games.map(record=>{
     if(!record.base)return {...record,moves:record.moves.map(m=>m.role==="Register shuttle"?
@@ -27,8 +26,8 @@ export async function stockBlackSacrificeStore(){
   return new PositionStore(manifest,templates,new URL(path,import.meta.url).href);
 }
 
-export function sacrificeReviewLibrary(standard,wire,update){
-  const library=expandMarchSacrifices(standard,wire,update);
+export function sacrificeReviewLibrary(standard,wire){
+  const library=expandMarchSacrifices(standard,wire);
   let stock;
   return {...library,async preparedReplay(record){
     if(record.position!=="small-black-io")return null;

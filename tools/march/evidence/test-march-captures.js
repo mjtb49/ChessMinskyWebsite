@@ -11,7 +11,7 @@ import {captureBranchPoints,runCaptureBranch,captureBranchBudget} from "../../..
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {packMarchCaptureReport,unpackMarchCaptureReport} from "../../../src/review/march/captures/march-capture-report.js";
 import {capturePrefixHash,addCapturePly} from "../fixtures/march-capture-prefix.js";
-import {readMarchGameSource,readSacrificeTrialSource} from "../fixtures/march-game-source.js";
+import {readMarchGameSource} from "../fixtures/march-game-source.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
 
 const root=new URL("../../../",import.meta.url),sha=data=>createHash("sha256").update(data).digest("hex");
@@ -22,20 +22,10 @@ const four=args.includes("--four"),raids=args.includes("--raids"),gates=args.inc
 const guarded=args.includes("--guarded"),sacrifices=args.includes("--sacrifices"),varied=args.includes("--varied");
 if([four,raids,gates,sacrifices,varied].filter(Boolean).length>1)throw Error("Choose one capture collection.");
 if(guarded&&!four)throw Error("The guarded entrance samples require --four.");
-// One physical interception for each guarded receiving pocket represented
-// across both four-state constructions. These are additional three-register
-// trials, distinct from the automatic chain at each game's first breach.
-const guardedSamples=new Map([
-  ["four-state-machine-ply-209",431],["four-state-machine-fifty-ply-477",621],
-  ["four-state-machine-ply-315",425],["four-state-machine-fifty-ply-143",291],
-  ["four-state-machine-ply-101",157],["four-state-machine-fifty-ply-181",335],
-  ["four-state-machine-ply-37",175],["four-state-machine-fifty-ply-229",367],
-  ["four-state-machine-ply-65",287]
-]);
 const standard=four?"src/data/march-four-interiors.json":raids?"src/data/march-raid-branches.json":gates?"src/data/march-stock-gate.json":
   sacrifices?"src/data/march-opening-sacrifices.json":varied?"src/data/march-varied-blocks.json":baseGames;
-const physicalBytes=name=>name===baseGames||standard===baseGames?readMarchGameSource(new URL(name,root)):
-  name==="src/data/march-opening-sacrifices.json"?readSacrificeTrialSource(new URL(name,root)):read(name);
+const physicalBytes=name=>name===baseGames||standard===baseGames||sacrifices
+  ?readMarchGameSource(new URL(name,root)):read(name);
 const source=arg("source",standard),input=isMainThread?await physicalBytes(source):Buffer.from(workerData.input),wire=JSON.parse(input);
 const gateSource="src/data/march-gate-witness.json",gateInput=gates?await read(gateSource):null;
 const stockRoot=sacrifices?"src/data/positions/small-black-io/":"src/data/positions/small-dec/",gateManifest=gates||sacrifices?await json(stockRoot+"manifest.json"):null;
@@ -127,6 +117,8 @@ if(!isMainThread){
 }else{
   const workers=Number(arg("workers","4")),only=arg("only",null),plyFilter=Number(arg("ply","0"));
   if(!Number.isSafeInteger(workers)||workers<1||workers>32)throw Error("Choose 1 to 32 workers.");
+  const sampleLimit=Number(arg("sample", "0"));
+  if(!Number.isSafeInteger(sampleLimit)||sampleLimit<0)throw Error("A sample size must be a nonnegative integer.");
   const available=args.includes("--publish-available")||args.includes("--available");
   const publish=args.includes("--publish")||args.includes("--publish-available");
   const retest=args.includes("--retest-unresolved"),finish=args.includes("--finish-pending");
@@ -167,25 +159,35 @@ if(!isMainThread){
   const dir=fileURLToPath(new URL("audit-results/march-capture-branches/"+runtime.node+"/"+runtime.sha256+"/",root));
   await mkdir(dir,{recursive:true});
   const inventory=[],jobs=new Map(),results=new Map();
-  const records=collection.games.filter(g=>(!guarded||guardedSamples.has(g.id))&&(!only||only===g.id));
-  if(guarded&&!only)assert.equal(records.length,guardedSamples.size,"Each guarded entrance needs its original four-state game.");
+  const guardedPockets=new Set();
+  const records=guarded?collection.games:collection.games.filter(g=>!only||only===g.id);
   for(const record of records){
     const position=collection.positions[record.position],store=await storeFor(record.position);
-    const base=await pointsFor(store,position,record),row={game:record.id,points:[],eligible:base.points.length};inventory.push(row);
+    const base=await pointsFor(store,position,record),row={game:record.id,points:[],eligible:base.points.length};
     const prefix=capturePrefixHash(position,record,gates);
     // Before the first different Black move the corresponding original game
     // supplies the physical position and its ordinary capture forks.
     const selected=new Set(base.points.filter(p=>!varied||p>record.startPly));
     if(varied)row.eligible=selected.size;
     const breach=[...selected].find(p=>base.moves[p-1].stage==="breach-wall")??selected.values().next().value;
-    const sample=guardedSamples.get(record.id);
+    let sample;
     if(guarded){
-      assert.ok(selected.has(sample)&&sample!==breach,"The supplementary capture must be eligible and distinct from the ordinary chain.");
-      const m=base.moves[sample-1];
-      assert.ok(m.marchGate&&m.piece==="queensW"&&m.captured==="pawnsB","A moving queen captured a pawn at the sampled gate.");
-      const [,id,x,y,interior]=m.marchGate;
-      row.gate={source:store.templates[id].source,origin:[x,y],interior,square:m.to};
+      // Pick a physical gate distinct from the first breach. Cover each receiving
+      // component interior on each board once and keep one chain per source game.
+      for(const ply of selected){
+        const m=base.moves[ply-1];
+        if(ply===breach||!m.marchGate||m.piece!=="queensW"||m.captured!=="pawnsB")continue;
+        const [,id,x,y,interior]=m.marchGate,source=store.templates[id].source;
+        const pocket=JSON.stringify([record.position,source,x,y,interior]);
+        if(guardedPockets.has(pocket))continue;
+        guardedPockets.add(pocket);
+        row.gate={source,origin:[x,y],interior,square:m.to};
+        sample=ply;
+        break;
+      }
+      if(sample===undefined || only&&only!==record.id)continue;
     }
+    inventory.push(row);
     for(let i=0;i<base.moves.length;i++){
       const m=base.moves[i],ply=i+1;
       addCapturePly(prefix,m);
@@ -278,6 +280,17 @@ if(!isMainThread){
     const shared=job=>Number(job.ply<=starts.get(job.game));
     queue.sort((a,b)=>shared(a)-shared(b));
   }
+  if(sampleLimit && queue.length>sampleLimit){
+    // Take equally spaced physical prefixes across the ordered inventory.
+    // Include guarded or chained play when the corresponding cases exist.
+    const selected=[];
+    const chained=queue.filter(job=>job.chain),single=queue.filter(job=>!job.chain);
+    const take=(items,n)=>{for(let i=0;i<n;i++)selected.push(items[Math.floor((i+0.5)*items.length/n)]);};
+    const chainCount=Math.min(chained.length, Math.max(sampleLimit-single.length, Math.ceil(sampleLimit/2)));
+    take(chained,chainCount);
+    take(single,sampleLimit-chainCount);
+    queue.splice(0,queue.length,...selected);
+  }
   console.log(jobs.size+" distinct branches, "+queue.length+" to run.");
   let cursor=0;
   async function work(){
@@ -320,7 +333,8 @@ if(!isMainThread){
     ...(clockBytes?{resumedClock:{auditSha256:sha(clockBytes),previousPhysicalSha256:baseline.sourceSha256,
       matchingBranchKeys:[...jobs.values()].filter(job=>job.resume).length,
       method:"Replay the verified original physical prefix and any recorded register interceptions. Recompute from before the first HALT lock contact."}}:{}),
-    ...(guarded?{study:"guarded-entrance-chains",maxRegisters:3,physicalEvidenceSha256:wire.runtime.fullEvidenceSha256}:{}),
+    ...(four?{physicalEvidenceSha256:wire.runtime.fullEvidenceSha256}:{}),
+    ...(guarded?{study:"guarded-entrance-chains",maxRegisters:3}:{}),
     ...(baseline?{previousReportSha256:sha(previous)}:{}),maxPlies:captureBranchBudget,outcomes,distinct:jobs.size,
     executed,pending:inventory.reduce((n,g)=>n+g.points.length,0)-executed,inventory};
   await mkdir(new URL(".tmp/",root),{recursive:true});

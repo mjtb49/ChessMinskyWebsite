@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
@@ -9,13 +8,19 @@ import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {expandMarchGames} from "../../../src/review/march/march-game-library.js";
-import {currentMarchGames} from "../../../src/review/march/games/march-current-games.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
-import {makeMarchUpdate} from "../../../tools/march/evidence/publish-standard-games.js";
 
 const json = async name => JSON.parse(await readFile(new URL("../../../src/data/" + name + ".json", import.meta.url)));
-const digest = value => createHash("sha256").update(JSON.stringify(value) + "\n").digest("hex");
+test("the gallery uses the catalogue's current names and four-state WHITE register", async () => {
+  const current=expandMarchGames(await json("victory-march-games"));
+  assert.equal(current.positions["nice-5"].definition.name,"Example Machine 1");
+  for(const game of current.games.filter(g=>g.position==="nice-5"))
+    assert.match(game.title,/^Example Machine 1 /);
+  const four=await json("march-four-interiors");
+  for(const {definition} of Object.values(four.positions))
+    assert.equal(definition.states.find(s=>s.instruction[0]==="readwhite").instruction[1],"0");
+});
 
 async function registerOffers(board) {
   const offers = [];
@@ -39,11 +44,8 @@ async function registerOffers(board) {
 }
 
 test("all 30 current games replay and take permitted register offers before quiet march moves", async () => {
-  const [packed, update, pieces] = await Promise.all(["victory-march-games", "march-current-games", "builder-pieces"].map(json));
-  const reference = expandMarchGames(packed), current = currentMarchGames(reference, update);
-  assert.equal(digest(reference), update.referenceSha256);
-  assert.equal(digest(current), update.fullSha256);
-  assert.deepEqual(JSON.parse(JSON.stringify(makeMarchUpdate(reference, current))), update);
+  const [packed,pieces]=await Promise.all(["victory-march-games","builder-pieces"].map(json));
+  const current=expandMarchGames(packed);
   assert.equal(current.games.length, 30);
   assert.equal(current.games.filter(g => g.outcome === "White captured the king").length, 28);
   assert.equal(current.games.filter(g => g.outcome === "Bishop-lock pawn captured").length, 2);

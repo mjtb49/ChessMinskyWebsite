@@ -14,12 +14,12 @@ import {marchSideFaces} from "../../../src/march/routes/victory-march-edge.js";
 import {marchWallSector,usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {capturePrefixHash,addCapturePly} from "../fixtures/march-capture-prefix.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
-import {readMarchGameSource,readSacrificeTrialSource} from "../fixtures/march-game-source.js";
+import {readMarchGameSource} from "../fixtures/march-game-source.js";
 
 const root=new URL("../../../",import.meta.url),read=name=>readFile(new URL(name,root));
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
-const data=name=>name==="victory-march-games"?readMarchGameSource(new URL("src/data/"+name+".json",root)):
-  name==="march-opening-sacrifices"?readSacrificeTrialSource(new URL("src/data/"+name+".json",root)):read("src/data/"+name+".json");
+const data=name=>["victory-march-games","march-opening-sacrifices"].includes(name)
+  ?readMarchGameSource(new URL("src/data/"+name+".json",root)):read("src/data/"+name+".json");
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 const all=["standard","raids","gates","four","guarded","sacrifices","varied"];
 let catalog;

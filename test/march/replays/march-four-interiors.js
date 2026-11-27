@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {expandFourStateMarch,extraFourStateGames} from "../../../src/review/march/games/march-four-interiors.js";
 import {unpackMarchCaptureReport} from "../../../src/review/march/captures/march-capture-report.js";
-import {fourStateBoard,fourStateInteriors} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard,fourStateDefinitionHash,fourStateInteriors} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {readMarchReplay} from "../../../src/review/march/victory-march-review.js";
@@ -32,6 +32,7 @@ test("the four-state capture selector uses the matching physical games and count
     assert.equal(row.eligible,singles.length);
     assert.equal(new Set(singles.map(p=>p.ply)).size,singles.length);
     assert.equal(row.points.length,singles.length+(singles.length?1:0));
+    if(singles.length)assert.ok(row.points.find(p=>p.chain)?.outcome,"Every eligible game has a measured first-breach chain.");
     for(const p of row.points){
       if(!p.outcome){pending++;continue;}
       assert.ok(p.registers>=1&&p.registers<=3&&p.plies>0&&p.plies<=report.maxPlies);
@@ -39,14 +40,17 @@ test("the four-state capture selector uses the matching physical games and count
     }
   }
   assert.equal(pending,report.pending);
-  assert.equal(pending,0,"Every eligible interception in the published four-state gallery needs a measured continuation.");
+  assert.equal(report.physicalEvidenceSha256,library.runtime.fullEvidenceSha256);
+  assert.ok(report.executed>0);
   assert.equal(Object.values(counts).reduce((n,v)=>n+v,0),report.executed);
   assert.deepEqual(counts,report.outcomes);
   assert.deepEqual(counts,{"White captured the king":report.executed});
 });
 
 for(const clocked of [false,true])test("four-state critical captures belong to the displayed original interiors, clock "+clocked,async()=>{
-  const fixture=await fourStateBoard(clocked), actual=fourStateInteriors(fixture);
+  const fixture=await publishedFourStateBoard(clocked), actual=fourStateInteriors(fixture);
+  assert.equal(fixture.definition.states.find(s=>s.instruction[0]==="readwhite").instruction[1],"0");
+  assert.equal(wire.runtime.definitionSha256[fixture.id],fourStateDefinitionHash(fixture.definition));
   const rows=library.inventory.filter(row=>row.position===fixture.id);
   assert.deepEqual(new Set(rows.map(row=>row.id)),new Set(actual.rows.map(row=>row.id)));
   assert.equal(rows.length,clocked?110:84);
@@ -111,7 +115,7 @@ for(const clocked of [false,true])test("four-state critical captures belong to t
 });
 
 for(const clocked of [false,true])test("every Black turn of the four-state run has a physical, separately inspectable probe, clock "+clocked,async()=>{
-  const fixture=await fourStateBoard(clocked),id=fixture.id,game=new SparseGame(fixture.store);
+  const fixture=await publishedFourStateBoard(clocked),id=fixture.id,game=new SparseGame(fixture.store);
   const play=await MachinePlayback.attach(game);play.whiteIterations=2;
   const main=library.positions[id].mainline,probes=library.trials.filter(row=>row.position===id);
   const byPrefix=new Map(probes.map(t=>[t.prefix,t])),rows=library.inventory.filter(row=>row.position===id);

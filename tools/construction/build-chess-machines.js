@@ -2,11 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPieceLibrary } from "../../src/construction/machine-pieces.js";
-import { loadMachine } from "./node-machine-data.js";
+import { bundledMachineUrl, loadMachine } from "./node-machine-data.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const MACHINE_DIR = path.join(ROOT, "data", "machines");
 const PIECE_DIR = path.join(ROOT, "data", "components");
 
 export async function loadPieceLibrary() {
@@ -23,7 +22,7 @@ export async function exportMachine(pieceLibrary, machineFile, name, {
   outputDirectory = path.join(ROOT, "chess_machines"),
 } = {}) {
   console.log(`Building ${name}`);
-  const machine = await loadMachine(path.join(MACHINE_DIR, `${machineFile}.json`));
+  const machine = await loadMachine(bundledMachineUrl(machineFile));
   const builder = new StateMachineBuilder(machine, pieceLibrary).build({ debugMode, pipeMode, fiftyMoveRule });
   console.log(`Done Building ${name}`);
   await mkdir(outputDirectory, { recursive: true });
@@ -44,8 +43,9 @@ const CASES = Object.freeze([
   { machine: "jzdec_state", name: "small_example_dec", fiftyMoveRule: true },
   { machine: "black_state", name: "small_example_black_io", fiftyMoveRule: true },
   { machine: "white_state", name: "small_example_white_io", fiftyMoveRule: true },
-  { machine: "nice_machine", name: "nice_machine" },
-  { machine: "nice_machine_small", name: "nice_machine_small" },
+  { machine: "example_machine_1", name: "example_machine_1" },
+  { machine: "example_machine_2", name: "example_machine_2" },
+  { machine: "example_machine_3", name: "example_machine_3" },
   { machine: "collatz_true", name: "white_wins_iff_collatz_true", fiftyMoveRule: true },
   { machine: "collatz_false", name: "white_wins_iff_collatz_false" },
   { machine: "number_game", name: "number_game" },
@@ -69,7 +69,7 @@ async function main() {
 
   if (!only || only.has("game_simulator")) {
     console.log("Building game_simulator");
-    const source = await loadMachine(path.join(MACHINE_DIR, "halting_game_simulator.json"));
+    const source = await loadMachine(bundledMachineUrl("halting_game_simulator"));
     const reduced = source.makeChessCompatibleMRegisters();
     const builder = new StateMachineBuilder(reduced, pieceLibrary).build({
       pipeMode: PipeMode.COUNT,

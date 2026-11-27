@@ -33,12 +33,16 @@ test("the capture inventory includes every eligible single interruption in every
     assert.equal(row.eligible,points.length);
     assert.deepEqual(row.points.filter(p=>!p.chain).map(p=>p.ply),points);
     for(const p of row.points){
-      assert.ok(points.includes(p.ply)&&p.registers>=1&&p.registers<=3&&p.plies>0&&p.plies<=report.maxPlies);
+      assert.ok(points.includes(p.ply));
+      assert.ok(p.outcome);
+      assert.ok(p.registers>=1&&p.registers<=3&&p.plies>0&&p.plies<=report.maxPlies);
       counts[p.outcome]=(counts[p.outcome]??0)+1;
       if(!["White captured the king","Bishop-lock pawn captured"].includes(p.outcome))assert.ok(p.reason);
     }
   }
   assert.deepEqual(counts,report.outcomes);
+  assert.equal(report.pending,0);
+  assert.equal(report.executed,Object.values(counts).reduce((sum,n)=>sum+n,0));
 });
 
 test("synthetic captures debit a real register and are confined to a labelled test replay",async()=>{

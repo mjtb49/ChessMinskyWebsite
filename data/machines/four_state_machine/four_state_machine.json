@@ -1,5 +1,5 @@
 {
-  "name": "NICE_MACHINE_SMALL",
+  "name": "Four-state machine",
   "states": [
     {
       "name": "0",
@@ -7,7 +7,7 @@
     },
     {
       "name": "1",
-      "instruction": ["readwhite", "1", ["2"]]
+      "instruction": ["readwhite", "0", ["2"]]
     },
     {
       "name": "2",
@@ -18,11 +18,11 @@
       "instruction": ["readblack", ["1"]]
     }
   ],
-  "start": "1",
+  "start": "2",
   "registers": [
     ["0", 0],
     ["1", 0],
-    ["2", 0]
+    ["2", 1]
   ],
   "defaultInputRegister": "0"
 }

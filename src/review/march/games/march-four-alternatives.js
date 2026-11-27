@@ -34,7 +34,7 @@ export function expandFourAlternatives(four,wire){
 }
 
 export function clockReviewGames(four,wire){
-  return expandFourAlternatives(four,wire).map(({alternative:g,record})=>({...record,id:g.id,start:g.start,clock:g.clock,defense:g.style,
+  return expandFourAlternatives(four,wire).map(({alternative:g,record})=>({...record,id:g.id,start:g.start,clock:g.clock,fifthMark:g.fifthMark,defense:g.style,
     challengePly:g.challengePly,seedCount:wire.reviewSeeds?.[g.id]??g.seedCount,title:g.title??(g.style==="recapture"?"Both clock pawns recapture the offered queens":"Both clock bishops hold their gates"),
     detail:g.detail??(g.title?"The first release took place in this clock. After the lock is breached, White uses the existing opening and returns through the five marked squares.":
       g.style==="recapture"?"The two original guard pawns each take a released queen. A surviving queen crosses square 5 and captures the Black king.":

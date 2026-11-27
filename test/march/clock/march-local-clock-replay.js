@@ -9,12 +9,12 @@ import {clockBishopCases} from "../../../src/review/march/games/march-clock-pair
 import {haltChamberCases} from "../../../src/review/march/games/march-halt-chamber-replays.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
 import {checkClockMarks} from "../../../tools/march/evidence/check-halt-clock-path.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 
 const read=async file=>JSON.parse(await readFile(new URL("../../../src/data/"+file,import.meta.url)));
 const four=expandFourStateMarch(await read("march-four-interiors.json"));
 const games=clockReviewGames(four,await read("march-halt-clock.json"));
-const {store}=await fourStateBoard(true);
+const {store}=await publishedFourStateBoard(true);
 
 test("the HALT chamber menu starts at mark five and its original rook can repeatedly interpose",async()=>{
   for(const record of games){
@@ -87,7 +87,7 @@ test("a named bishop pair offers each surviving local defender and the king from
 });
 
 test("the crossing reviewer follows the original patrolling rook and plays a selected legal alternative",async()=>{
-  const {store:plain}=await fourStateBoard(false);
+  const {store:plain}=await publishedFourStateBoard(false);
   const [{record}]=crossingRookGames(four,await read("march-crossing-rooks.json")).filter(g=>g.record.id.endsWith("-rook-patrol"));
   const position=four.positions[record.position],choices=await localReviewChoices(plain,position,record);
   assert.ok(choices.every(c=>["rooksB","kingsB"].includes(c.move.piece)));

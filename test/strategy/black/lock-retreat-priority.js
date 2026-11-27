@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -13,7 +14,7 @@ const lockMove=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
 const queen=game=>game.history.findLast(m=>m.piece==="queensW")?.to??game.store.manifest.markers.whiteQueenStart;
 
 async function fixture(name,value=0,fiftyMoveRule=true) {
-  const definition=JSON.parse(await readFile(new URL(`../../../data/machines/${name}.json`,import.meta.url)));
+  const definition=JSON.parse(await readFile(bundledMachineUrl(name)));
   definition.registers[0][1]=value;
   const p=await createCustomPosition({...definition,fiftyMoveRule},"retreat priority",pieces);
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));

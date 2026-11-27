@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {SparseGame} from "../../../src/chess/game.js";
@@ -12,7 +12,7 @@ import {checkClockMarks} from "../../../tools/march/evidence/check-halt-clock-pa
 
 const library=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url))));
 const record=library.games.find(g=>g.id==="four-state-machine-fifty-ply-493");
-const {store}=await fourStateBoard(true),at=([x,y])=>[18+x,36+y],square=(p,q)=>p.join()===q.join();
+const {store}=await publishedFourStateBoard(true),at=([x,y])=>[18+x,36+y],square=(p,q)=>p.join()===q.join();
 const moves=[...library.positions[record.position].mainline.slice(0,record.prefix),...record.moves];
 const flank=moves.findIndex((m,i)=>i>record.activationPly&&m.piece==="queensW"&&m.captured==="pawnsB"&&[21,23].includes(m.to[0])&&m.to[1]===76);
 assert.ok(flank>record.prefix);

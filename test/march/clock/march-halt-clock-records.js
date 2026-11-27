@@ -3,10 +3,10 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {clockArrival} from "../../../tools/march/fixtures/march-clock-arrival.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 
 const wire=JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url)));
-const four=expandFourStateMarch(wire),{store}=await fourStateBoard(true);
+const four=expandFourStateMarch(wire),{store}=await publishedFourStateBoard(true);
 
 // Read the physical coordinates, independently of the stage labels. A visit
 // to the fifth square counts only if that queen can then be followed across

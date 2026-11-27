@@ -11,7 +11,7 @@ import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
-import {collectionFingerprint,fourStateBoard} from "./probe-four-state-interiors.js";
+import {collectionFingerprint,publishedFourStateBoard} from "./probe-four-state-interiors.js";
 
 const root=new URL("../../../",import.meta.url);
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -22,7 +22,7 @@ export async function haltClockFixture(deviation=189){
   const data=expandFourStateMarch(JSON.parse(await readFile(new URL("src/data/march-four-interiors.json",root))));
   const record=data.games.find(g=>g.id===`four-state-machine-fifty-ply-${deviation}`);
   assert.ok(record,"No saved four-state game for that deviation");
-  const {store}=await fourStateBoard(true),base=new SparseGame(store);
+  const {store}=await publishedFourStateBoard(true),base=new SparseGame(store);
   const moves=[...data.positions[record.position].mainline.slice(0,record.prefix),...record.moves];
   const arrival=clockArrival(store,moves,record.activationPly);
   assert.ok(arrival?.flank,"The selected game must physically breach the HALT lock");
@@ -253,7 +253,7 @@ async function publishClockExamples(){
       if(style==="recapture")assert.equal(recaptures.length,2,"Both original guard pawns must physically recapture");
       const preopened=seedCount===24,title=preopened?"Previously opened clock · deviation at ply "+deviation.toString().split("-")[0]+
         (deviation.toString().endsWith("-register")?" with a register raid":" with a king wait"):undefined;
-      four=f.data;games.push({base:f.record.id,id:"halt-clock-"+(preopened?deviation:style),start,clock:f.arrival.clock,style,seedCount,title,challengePly:recaptures[0]??marks.visited[0],
+      four=f.data;games.push({base:f.record.id,id:"halt-clock-"+(preopened?deviation:style),start,clock:f.arrival.clock,style,seedCount,title,fifthMark:marks.visited[4],challengePly:recaptures[0]??marks.visited[0],
         activations:await clockReplayActivations(board),outcome:"White captured the king",moves});
     }finally{f.policy.dispose();}
   }
@@ -269,18 +269,21 @@ async function publishClockExamples(){
         m.piece==="pawnsB"&&m.captured==="queensW"?"Clock pawn recapture":"Local clock reply");
       moves.push({...m,role,halfmoveClock:board.halfmoves});
     }
-    assert.equal(board.outcome?.winner,"W");assert.ok(checkClockMarks(f.store,board.history,f.record.activationPly).exit);
+    assert.equal(board.outcome?.winner,"W");
+    const marks=checkClockMarks(f.store,board.history,f.record.activationPly);
+    assert.ok(marks.exit&&marks.visited.length===5);
     games.push({base:f.record.id,id:"halt-clock-opposite-gates",start:f.base.history.length,clock:f.arrival.clock,
-      style:"wait",seedCount:0,title:"Upper bishop recloses while the lower gate attacks",challengePly:f.base.history.length+1,
+      style:"wait",seedCount:0,title:"Upper bishop recloses while the lower gate attacks",challengePly:f.base.history.length+1,fifthMark:marks.visited[4],
       detail:"Black moves both guard pawns and all three bishops. The upper guard takes a released queen and White recaptures. If you choose a different Black move, Black waits with the king on subsequent turns.",
       activations:await clockReplayActivations(board),outcome:"White captured the king",moves});
   }finally{f.policy.dispose();}
   const dir=new URL("audit-results/victory-march/halt-clock/",root);await mkdir(dir,{recursive:true});
-  const dest=new URL("src/data/march-halt-clock.json",root),full=JSON.stringify(games)+"\n",fullSha256=sha(full);
+  const fourStateEvidenceSha256=four.runtime.fullEvidenceSha256;
+  const dest=new URL("src/data/march-halt-clock.json",root),full=JSON.stringify({fourStateEvidenceSha256,games})+"\n",fullSha256=sha(full);
   const prior=await readFile(dest).catch(e=>{if(e.code!=="ENOENT")throw e;});
   if(prior)await writeFile(new URL(sha(prior)+".json",dir),prior);
   await writeFile(new URL(fullSha256+".json",dir),full);
-  await writeFile(dest,JSON.stringify({...packFourAlternatives(four,games),fullSha256,reviewSeeds:{"halt-clock-recapture":48}})+"\n");
+  await writeFile(dest,JSON.stringify({...packFourAlternatives(four,games),fullSha256,fourStateEvidenceSha256,reviewSeeds:{"halt-clock-recapture":48}})+"\n");
   console.log(fullSha256);
 }
 
@@ -325,7 +328,7 @@ if(process.argv.includes("--publish")&&process.argv[1]&&pathToFileURL(process.ar
       }
       result=await surveyClock(f,options,referenceMoves);
     }
-    const row={game:f.record.id,contact:f.arrival.flank,clock:f.arrival.clock,node:process.version,runtime,collector,options,...result};
+    const row={game:f.record.id,contact:f.arrival.flank,clock:f.arrival.clock,node:process.version,runtime,collector,fourStateEvidenceSha256:f.data.runtime.fullEvidenceSha256,options,...result};
     const bytes=JSON.stringify(row)+"\n",dir=new URL("audit-results/victory-march/halt-clock/",root);
     await mkdir(dir,{recursive:true});await writeFile(new URL(sha(bytes)+".json",dir),bytes);
     console.log(JSON.stringify({sha256:sha(bytes),stats:row.stats,failures:row.failures.length,

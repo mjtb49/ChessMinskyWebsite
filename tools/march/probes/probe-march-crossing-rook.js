@@ -11,14 +11,14 @@ import {componentName} from "../../../src/ui/component-names.js";
 import {crossingRookGames,packCrossingRookGames} from "../../../src/review/march/games/march-crossing-rook-replays.js";
 import {localReviewBranch,localReviewChoices} from "../../../src/review/march/march-local-defense-review.js";
 import {createHash} from "node:crypto";
-import {collectionFingerprint,fourStateBoard} from "./probe-four-state-interiors.js";
+import {collectionFingerprint,publishedFourStateBoard} from "./probe-four-state-interiors.js";
 
 const root=new URL("../../../",import.meta.url),same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 const source="transitions/crossing.txt";
 export async function crossingRookFixture(clocked){
   const library=expandFourStateMarch(JSON.parse(await readFile(new URL("src/data/march-four-interiors.json",root))));
   const id=clocked?"four-state-machine-fifty-ply-189":"four-state-machine-ply-153",record=library.games.find(g=>g.id===id);
-  const {store}=await fourStateBoard(clocked),first=record.activations.find(a=>a.source===source);
+  const {store}=await publishedFourStateBoard(clocked),first=record.activations.find(a=>a.source===source);
   const moves=[...library.positions[record.position].mainline.slice(0,record.prefix),...record.moves];
   const at=([x,y])=>[x+first.componentOrigin[0],y+first.componentOrigin[1]],local=([x,y])=>[x-first.componentOrigin[0],y-first.componentOrigin[1]];
   const original=at([22,23]),king=store.manifest.kings.black[0],away=[king[0],king[1]-1];
@@ -147,7 +147,7 @@ async function main(){
     const four=expandFourStateMarch(await read("march-four-interiors")),source=await read("march-crossing-rooks");
     const record=crossingRookGames(four,source).find(g=>g.record.id===options["review-choices"])?.record;
     assert.ok(record,"Supply a crossing game ID with --review-choices");
-    const position=four.positions[record.position],{store}=await fourStateBoard(position.definition.fiftyMoveRule);
+    const position=four.positions[record.position],{store}=await publishedFourStateBoard(position.definition.fiftyMoveRule);
     const choices=await localReviewChoices(store,position,record),from=Number(options.from??0),count=Number(options.count??choices.length);
     assert.ok([from,count].every(n=>Number.isSafeInteger(n)&&n>=0)&&from<choices.length,"Invalid range of crossing replies");
     const trials=[];
@@ -184,10 +184,11 @@ async function main(){
       try{const game=await playRookLine(f,start,line);assert.equal(game.outcome,"White captured the king",game.detail);games.push({...game,...details});}
       finally{f.policy.dispose();}
     }
-    const sha=b=>createHash("sha256").update(b).digest("hex"),full=JSON.stringify(games)+"\n",fullSha256=sha(full);
+    const fourStateEvidenceSha256=four.runtime.fullEvidenceSha256;
+    const sha=b=>createHash("sha256").update(b).digest("hex"),full=JSON.stringify({fourStateEvidenceSha256,games})+"\n",fullSha256=sha(full);
     await writeFile(new URL(fullSha256+".json",dir),full);
     assert.equal(await collectionFingerprint(),runtime.sha256,"The strategy changed while the crossing games were being played");
-    const compact={...packCrossingRookGames(four,games),fullSha256,runtime,fourStateEvidenceSha256:four.runtime.fullEvidenceSha256};
+    const compact={...packCrossingRookGames(four,games),fullSha256,runtime,fourStateEvidenceSha256};
     const dest=new URL("src/data/march-crossing-rooks.json",root);
     const prior=await readFile(dest).catch(e=>{if(e.code!=="ENOENT")throw e;});
     if(prior)await writeFile(new URL(sha(prior)+".json",dir),prior);

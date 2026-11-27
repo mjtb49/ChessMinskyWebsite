@@ -5,7 +5,7 @@ import {SparseGame} from "../../../src/chess/game.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
-import {fourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {marchLockSideClosed} from "../../../src/march/routes/victory-march-lock.js";
 import {marchDestination} from "../../../src/march/routes/victory-march-destination.js";
 
@@ -14,7 +14,7 @@ test("a queen in a closed transition triangle can breach a neighbouring gate, as
   const example=library.games.find(g=>g.position==="four-state-machine-fifty"&&g.style==="king"&&
     g.moves.some(m=>m.stage==="gate-wall")&&g.moves.some(m=>m.stage==="assemble-lock")&&g.moves.some(m=>m.stage==="bishop-lock-assault"));
   assert.ok(example,"The four-state collection includes the physical transition triangle and upper lock assault.");
-  const {store}=await fourStateBoard(true),board=new SparseGame(store);
+  const {store}=await publishedFourStateBoard(true),board=new SparseGame(store);
   const playback=await MachinePlayback.attach(board),strategy=new WhiteStrategy(store);
   const stages=new Set(["gate-wall","assemble-lock","bishop-lock-assault"]);
   try{
@@ -62,7 +62,7 @@ test("taking both flank pawns closes the objective for a fresh three-queen assau
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
   const game=lib.games.find(g=>g.id==="four-state-machine-fifty-ply-97");
   assert.equal(game?.outcome,"White captured the king");
-  const {store}=await fourStateBoard(true),board=new SparseGame(store);
+  const {store}=await publishedFourStateBoard(true),board=new SparseGame(store);
   const flanks=new Map(),cleared=new Set();
   for(const lock of marchDestination(store).locks){
     const [x,y]=lock;
@@ -84,7 +84,7 @@ test("taking both flank pawns closes the objective for a fresh three-queen assau
 test("a traveller under the WHITE entrance wall can activate its diagonal queen and reach HALT",async()=>{
   const fixture=JSON.parse(await readFile(new URL("../../fixtures/four-white-entrance-flank.json",import.meta.url),"utf8"));
   const lib=expandFourStateMarch(JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url),"utf8")));
-  const {store,id}=await fourStateBoard(false),board=new SparseGame(store);
+  const {store,id}=await publishedFourStateBoard(false),board=new SparseGame(store);
   const playback=await MachinePlayback.attach(board),strategy=new WhiteStrategy(store);
   const line=lib.positions[id].mainline.slice(0,fixture.mainlinePlies);
   const entry=fixture.moves.map(([x,y,u,v])=>({from:[x,y],to:[u,v]}));

@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../tools/construction/node-machine-data.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -16,14 +17,14 @@ import { machineFromData, StateMachineBuilder } from "../../src/construction/ind
 const root = new URL("../../", import.meta.url);
 const json = async (path) => JSON.parse(await readFile(new URL(path, root), "utf8"));
 const pieces = await json("src/data/builder-pieces.json");
-const example = { ...await json("data/machines/inc_state.json"), fiftyMoveRule: true };
+const example = { ...await json(bundledMachineUrl("inc_state")), fiftyMoveRule: true };
 const storeFor = ({ manifest, templates, chunks }) => new PositionStore(manifest, templates, "./", chunks);
 
 for (const [id, file, label, fiftyMoveRule] of [["small-inc", "inc_state", "INC state", true], ["small-dec", "jzdec_state", "JZDEC state", true],
   ["small-white-io", "white_state", "WHITE state", true], ["small-black-io", "black_state", "BLACK state", true],
   ["four-state-machine", "four_state_machine", "Four-state machine", false], ["four-state-machine-fifty", "four_state_machine", "Four-state machine", true]]) {
   test(`browser-built ${id} exactly matches the bundled example geometry and chunks`, async () => {
-    const definition = { ...await json(`data/machines/${file}.json`), fiftyMoveRule };
+    const definition = { ...await json(bundledMachineUrl(file)), fiftyMoveRule };
     const { manifest, templates, chunks } = await createCustomPosition(definition, "custom-test", pieces);
     const bundled = await json(`src/data/positions/${id}/manifest.json`);
     const catalog = (await json("src/data/positions.json")).positions.find((entry) => entry.id === id);

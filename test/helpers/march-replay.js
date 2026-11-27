@@ -10,16 +10,20 @@ export const reportedMarchFixtures = {
   "reported-four-state-clock": {preset: "four-state-machine-fifty", fixture: "four-state-clock-register-march.txt"},
 };
 
-export async function replayReportedMarch({preset, fixture}, plies) {
+async function presetStore(preset) {
   const position = new URL("positions/" + preset + "/", data);
-  const [manifest, { templates }, history] = await Promise.all([
+  const [manifest, { templates }] = await Promise.all([
     json(new URL("manifest.json", position)),
     json(new URL("templates.json", data)),
-    readFile(new URL("../fixtures/" + fixture, import.meta.url), "utf8"),
   ]);
   const chunks = await Promise.all(Object.entries(manifest.chunks).map(async ([id, chunk]) =>
     [id, await json(new URL(chunk.file, position))]));
-  const game = new SparseGame(new PositionStore(manifest, templates, "", Object.fromEntries(chunks)));
+  return new PositionStore(manifest, templates, "", Object.fromEntries(chunks));
+}
+
+export async function replayReportedMarch({preset, fixture}, plies, store) {
+  const game = new SparseGame(store ?? await presetStore(preset));
+  const history = await readFile(new URL("../fixtures/" + fixture, import.meta.url), "utf8");
   const moves = history.trim().split("|");
   if (plies !== undefined && (!Number.isInteger(plies) || plies < 0 || plies > moves.length)) {
     throw new RangeError(`Expected a prefix of 0 through ${moves.length} plies, received ${plies}`);
@@ -33,4 +37,4 @@ export async function replayReportedMarch({preset, fixture}, plies) {
 }
 
 export const replayJzdecMarch = plies => replayReportedMarch(reportedMarchFixtures["reported-jzdec"], plies);
-export const replayFourStateRegisterMarch = plies => replayReportedMarch(reportedMarchFixtures["reported-four-state-clock"], plies);
+export const replayFourStateRegisterMarch = (plies, store) => replayReportedMarch(reportedMarchFixtures["reported-four-state-clock"], plies, store);

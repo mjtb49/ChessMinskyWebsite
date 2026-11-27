@@ -5,19 +5,19 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used **113,963
+A cold visit to Small INC through its first playable preview used **113,884
 gzip bytes** in the Pages build. The browser starts fetching the viewer and
-machine playback modules from the document head. On November 26, 2026, Chrome
+machine playback modules from the document head. On November 27, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 438,220 | 113,963 |
+| Open Small INC and wait for the first preview | 31 | 437,909 | 113,884 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 23 | 2,618,024 | 289,086 |
-| Switch to the four-state preset and play its first move | 16 | 177,739 | 51,946 |
+| Enable reviewed capture squares after that move | 23 | 2,618,024 | 289,071 |
+| Switch to the four-state preset and play its first move | 16 | 177,809 | 51,943 |
 
 The local preview server supports conditional requests for previously
 downloaded files. An unchanged, cached representation receives HTTP 304.
@@ -76,7 +76,7 @@ framing and browser cache metadata are outside the measurement.
 
 ### Published placement chunks
 
-The ten presets contain 2,619,499 ordered placements. Many consecutive
+The ten presets contain 2,623,296 ordered placements. Many consecutive
 placements use the same template along a file, rank or diagonal. During the
 Pages build, a group with consecutive IDs and a regular coordinate step can
 be stored as its first placement, count and stride. Each packed chunk must
@@ -85,10 +85,10 @@ The build verifies every packed alternative before writing its URL to the
 published manifest.
 
 Across all presets, 285 chunks qualify. Downloading every placement chunk
-once with gzip would take 999,743 bytes using the published selection,
-compared with 14,202,159 bytes using the original arrays. A visitor only
+once with gzip would take 1,000,488 bytes using the published selection,
+compared with 14,221,847 bytes using the original arrays. A visitor only
 loads the chunks required by the selected machine and viewport. The artifact
-ships the original chunk URLs as well, adding 3,446,761 uncompressed bytes
+ships the original chunk URLs as well, adding 3,449,393 uncompressed bytes
 for the packed alternatives. Existing consumers can continue reading
 `chunk.file`. A browser whose packed asset is unavailable retries that URL.
 Custom machines continue using their in-memory arrays.
@@ -184,20 +184,7 @@ verification. The capture checker uses the target's spatial chunks and
 the sole defender's guard square in the clock template before loading
 the exchange rules.
 
-In the 139-ply four-state entrance replay, Node 22.14.0 took a median of
-0.007 ms over 270 warm checks with no target and 1.98 ms over ten warm checks
-of the permitted interception, including its safety checks. The 28 full White
-decisions during the march had a median of 14.8 ms and a 95th percentile of
-102.5 ms. Those include other captures, confinement and route selection.
-The first decision included board setup and took 337 ms in Node. Three fresh
-Chrome sessions measured the same first interception while local audits were
-running. The decision took 558–591 ms. The viewer posts an ordinary browser
-task between batches of strategy work. Its longest gap in an 8 ms page timer
-was 43–50 ms per run. The maximum round trip for a real pointer input event
-ranged from 42 to 61 ms per run.
-Run `node tools/diagnostics/benchmark-march-bishop.js` to repeat the measurement or add
-`--browser` to time the first interception and an 8 ms timer in headless Chrome.
-[Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Replay the position](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
+Run `node tools/diagnostics/benchmark-march-bishop.js` to time the entrance-bishop interception on the current four-state program. The benchmark checks the prescribed physical moves through king capture. Add `--browser` for Chromium's first decision and the longest gap on an 8 ms page timer. [Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Play the bishop defense](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 At a breached HALT clock, White may need to check whether a bishop can take
 the shielding pawn and whether a guardian can recapture. Guardians considering
@@ -231,7 +218,8 @@ turns reuse the verified geometry and check the squares changed by play.
 
 A trial board copies the sparse state for a verified prefix of the same
 move objects. The responder checks subsequent plies and editor overrides
-against that board. In the 20-state Collatz game `collatz-20-jz-entry`, the
+against that board. In a measurement of `collatz-20-jz-entry` made with the
+earlier four-state prelude, the
 upper-wall decision at ply 157 took 295 underlying square reads and four
 neighborhood safety checks. In a Node measurement it took 234 ms, with a
 maximum gap of 79 ms in an 8 ms timer. Timings vary with host load.

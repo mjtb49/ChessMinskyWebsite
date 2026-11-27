@@ -1,3 +1,4 @@
+import { bundledMachineUrl } from "../../../tools/construction/node-machine-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -10,7 +11,7 @@ import {MachineStrategy,ReviewedBlackOpponent} from "../../../src/strategy/black
 const pieces=JSON.parse(await readFile(new URL("../../../src/data/builder-pieces.json",import.meta.url)));
 const reviews=await readFile(new URL("../../../src/data/reviews/component-reviews.json",import.meta.url),"utf8");
 async function fixture(name="inc_state") {
-  const definition=JSON.parse(await readFile(new URL(`../../../data/machines/${name}.json`,import.meta.url)));
+  const definition=JSON.parse(await readFile(bundledMachineUrl(name)));
   const p=await createCustomPosition({...definition,fiftyMoveRule:true},"audit-test",pieces);
   const game=new SparseGame(new PositionStore(p.manifest,p.templates,"",p.chunks));
   const playback=await MachinePlayback.attach(game);

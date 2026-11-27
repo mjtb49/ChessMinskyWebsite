@@ -2,7 +2,8 @@
 
 This command studies how the live White responder continues after successive
 physical Black moves in an assembled position. It forks the 170-ply JZDEC
-transcript, the 228-ply clocked four-state transcript and games in the victory march review. The default roots include a
+transcript, the 228-ply transcript on the clocked four-state preset
+(`WHITE` writes to R1), and games in the victory march review. The default roots include a
 pawn interception, two local bishops, register interpositions, clock gates,
 crossings, both input blocks and a kingless lock.
 
@@ -18,11 +19,11 @@ node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stage
 
 - A root is a Black turn after activation. The tool replays the physical
   source moves, including captures, and verifies the published games' piece
-  identities and halfmove clocks. The default `--library=current`
-  reconstructs the same current games as the viewer and verifies their
-  publication digests. Use `--library=reference` to replay the immutable
-  records used in older physical probes. The supplied author transcripts are
-  independent of this selection. `--game=all` selects both author fixtures
+  identities and halfmove clocks. Gallery runs read the same
+  [physical game collection](../src/data/victory-march-games.json) as the
+  viewer and record the SHA-256 of the file they used. Each author transcript
+  loads the current preset, with its manifest, placement chunks and original
+  coordinates. `--game=all` selects both author fixtures
   and every published game with a recorded march. `--ply=all` selects every
   available Black turn from activation to the end of the respective record.
   `--ply=stages` picks the first occurrence of each White stage and captured
@@ -203,7 +204,7 @@ leaf includes actual coordinates, piece, capture, halfmove clock, available
 march stage and termination reason. A changed runtime during collection
 requires repeating that shard. The raw branch trees stay in ignored storage.
 
-For example, follow the reference at ply 165 of `reported-jzdec` to see the
+For example, follow the recorded moves at ply 165 of `reported-jzdec` to see the
 local pawn capture the visiting queen at (185,-1308), White recapture, and
 the bishop move from (192,-1303) to (191,-1304). On a different fork, an
 exterior register can capture a pawn at (−242,−1366) and then a rook at
@@ -214,9 +215,24 @@ and completed wait tails give no claim about the remaining branches.
 
 ## Measured campaign
 
-The 2026-11-26 run used Node v22.14.0 and responder/checker SHA-256 `af6cd962bf706bc72522fd3303e880dae233b8cc4fc042d9f1879c65e89b352a`. All 39 shard files and their settings are listed in `audit-results/victory-march/counterplay/campaign-989f9180c24f3d1813197bd77298b241c92af8dee757b45dae39fdfd3c5bd521.json`. The suffix is the SHA-256 of the index itself. Each shard also fingerprints its inputs.
+The tables from **Representative roots** through **Action and pocket inventory**
+describe the **November 26, 2026 gallery**. They
+include a 20-state Collatz fixture built with the previous four-state prelude.
+The current fixture uses the corrected 18-state program and a two-state
+prelude. The short reruns below identify their input boards separately.
+The November 26 run used Node v22.14.0 and responder/checker SHA-256
+`af6cd962bf706bc72522fd3303e880dae233b8cc4fc042d9f1879c65e89b352a`.
+Its 39 shard files and settings are listed in
+`audit-results/victory-march/counterplay/campaign-989f9180c24f3d1813197bd77298b241c92af8dee757b45dae39fdfd3c5bd521.json`.
+The suffix is the SHA-256 of the index. Each shard fingerprints its inputs.
 
-The standard campaign selected one of the available Black turns in each of 29 current gallery games with an activation, plus the author transcript. The current game update's input SHA-256 was `287ef13538eb08d9431c44c19175927d470bd161313b44faadcd2b76ab54f38e`. These 30 roots came from 2,765 eligible source turns. The separate HALT chamber game ends before activating a march. Run the standard campaign with `--library=current --game=all --depth=2 --width=1 --tail=3`. Radius 2 and contact scope apply unless stated below.
+That campaign selected one Black turn in each of 29 gallery games with an
+activation and one turn from the JZDEC author transcript. The gallery update's
+input SHA-256 was `287ef13538eb08d9431c44c19175927d470bd161313b44faadcd2b76ab54f38e`.
+Those 30 roots came from 2,765 eligible turns. The separate HALT chamber
+game ends before activating a march. On the current gallery,
+`--game=all --depth=2 --width=1 --tail=3` selects both author transcripts as well. Radius
+2 and contact scope apply unless stated below.
 
 Across all runs, 177 visited Black forks generated 5,447 distinct choices at those nodes. The checker played 554 of them and left 4,893 untried. Counts are occurrences across runs. Shared physical choices within each node count once. Including wait tails, it checked 3,089 actual Black plies and 3,089 actual White plies. The 416 leaves included 28 White king captures, 20 lock-pawn captures and 368 continuations observed up to their bound. No examined leaf stalled, repeated its physical position, exhausted its vacancy budget, or failed an actual-ply check.
 
@@ -239,8 +255,8 @@ Across all runs, 177 visited Black forks generated 5,447 distinct choices at tho
 | jzdec-bottom | 57 | 12/252 | 9 | 0 | 0 |
 | kingless-crossing | 51 | 10/24 | 7 | 0 | 0 |
 | kingless-entrance | 99 | 16/81 | 5 | 0 | 7 |
-| nice-5-logic | 51 | 10/24 | 7 | 0 | 0 |
-| nice-5-roof | 51 | 10/25 | 7 | 0 | 0 |
+| [Example Machine 1 · logic-block descent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-logic) | 51 | 10/24 | 7 | 0 | 0 |
+| [Example Machine 1 · roof ascent](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?game=nice-5-roof) | 51 | 10/25 | 7 | 0 | 0 |
 | number-9-register | 213 | 26/172 | 20 | 0 | 0 |
 | open-exit | 111 | 16/54 | 12 | 0 | 0 |
 | pair-exchange | 57 | 17/320 | 13 | 0 | 0 |
@@ -315,9 +331,34 @@ Each entry in the right column gives played / eligible local actions for Interio
 | `transitions/transition_exit_l.txt` | 0/30 |
 | `transitions/transition_exit_r.txt` | 24/109 |
 
+## Current 20-state Collatz fixture
+
+The November 27 runs start at the first native queen activation in each of
+the three published 20-state games. All three boards use the corrected
+18-state Collatz program with its two-state test prelude. At depth 2 the
+checker selected one Black move per available family, then continued each
+branch through three physical Black waits and White replies. All 31 branches
+reached the continuation bound. The checker verified 135 physical plies per
+side across the three runs.
+
+| Game | After ply | Selected / eligible at visited nodes | Branches | Plies per side | Full trace SHA-256 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `collatz-20-crossing` | 51 | 10/24 | 7 | 31 | `2ffb577db79c1b30c68d1c40ccbae773adb7d33d1c82fb1e49b5ab76a6deab8a` |
+| `collatz-20-jz-entry` | 135 | 16/301 | 12 | 52 | `0e955a8439b6fd5a37395ea774abc2f8a16419971beeb1bc813ab5ac3618e3e2` |
+| `collatz-20-jz-branch` | 137 | 16/306 | 12 | 52 | `f3a78ea12fe013e2f1bf1fd578dc092f36c6460880bb8530fa3be4e292d29b0c` |
+
+These runs used contact radius 2, Node 22.14.0, gallery SHA-256
+`b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8` and
+checker SHA-256 `2dfec65f1737796dd33e350f90684bf344b8a342055f13036f4ab5c6ba1c9b9e`.
+The longer November 26 Collatz campaign above used a different fixture.
+
+```sh
+node tools/march/probes/probe-march-counterplay.js --game=collatz-20-crossing,collatz-20-jz-entry,collatz-20-jz-branch --depth=2 --width=1 --tail=3
+```
+
 ## All first replies at the reported JZDEC gate
 
-Three additional probes replayed the author's exact transcript up to White's
+Three November 27 probes replayed the author's exact JZDEC transcript up to White's
 arrival capture, her escort's pawn recapture and the native guardian's bishop
 capture. At each position, every eligible first Black move in contact scope
 was played. Each branch then used five physical Black waits with fresh White
@@ -327,25 +368,27 @@ These three probes are separate from the campaign index above.
 
 | After White ply | Local choices, Interiors 1 through 6 | Distinct first moves played / eligible | Plies per side | Full trace SHA-256 |
 | ---: | --- | ---: | ---: | --- |
-| 165 | 10, 10, 10, 10, 10, 11 | 66/66 | 396 | `bb8068c23ffcced3d27c4cb1c31990d1635cc96dce49bfa7d1ab549ba586880e` |
-| 167 | 10, 10, 10, 10, 10, 10 | 65/65 | 390 | `8d326e81a7f119a07dccbd79b413e0c0d26ad7b16e4e1159f4f24a81da24e48c` |
-| 169 | 10, 10, 10, 10, 10, 1 | 56/56 | 336 | `3a867d7a4a30f0d46d209d8bf618bb344be62e926f345b03312000919f7cffe1` |
+| 165 | 10, 10, 10, 10, 10, 11 | 66/66 | 396 | `eaa768834013d3738f9a97a7a6a17f48390b7f181b13a91e54ad020a574fadd4` |
+| 167 | 10, 10, 10, 10, 10, 10 | 65/65 | 390 | `4784d39c4fc33f98b332852e8749edf3820b2b02a29abdaf76abc0d48412e8b1` |
+| 169 | 10, 10, 10, 10, 10, 1 | 56/56 | 336 | `a45f844f1cb5e397207091efc4517991a891d0cbcdf6c18c22bcaea8d2055d03` |
 
 Each root included four register candidates and the physical wait. The
 recorded Black move coincided with an enumerated choice. After ply 169,
 the recorded register wait allowed the queen on `(185,-1308)` to move up
 to `(185,-1307)`. After the next wait the wall pawn advanced into her vacancy.
-The archived traces are `audit-results/victory-march/counterplay/reported-jzdec-<ply>-<SHA-256>.json`.
-The seed SHA-256 was `325deb92bea40f8d9baf467b47abb35decc245a4803cbbc31eacee83049a52bc`.
-The Node 22.14.0 harness fingerprint was `af6cd962bf706bc72522fd3303e880dae233b8cc4fc042d9f1879c65e89b352a`.
+The full traces are `audit-results/victory-march/counterplay/reported-jzdec-<ply>-<SHA-256>.json`.
+The transcript, templates and current preset yielded seed SHA-256
+`dd86abbe1919a35f856575c52826c4f7972cc40b9117f42a7031de3389b1f6fe`.
+The Node 22.14.0 checker fingerprint was `2dfec65f1737796dd33e350f90684bf344b8a342055f13036f4ab5c6ba1c9b9e`.
 
 ```sh
-node tools/march/probes/probe-march-counterplay.js --library=reference --game=reported-jzdec --ply=165,167,169 --scope=contact --radius=2 --depth=1 --width=all --tail=5
+node tools/march/probes/probe-march-counterplay.js --game=reported-jzdec --ply=165,167,169 --scope=contact --radius=2 --depth=1 --width=all --tail=5
 ```
 
 ## Register offers to travelling queens
 
-The clocked four-state transcript ends on a Black register offer. From
+On November 27 the checker replayed the clocked four-state transcript on
+the current R1 board. The transcript ends on a Black register offer. From
 the preceding position, every one of the 104 generated Black moves received
 a physical White reply and three further Black waits with fresh replies.
 A second run challenged three consecutive Black turns, sampling one move
@@ -356,14 +399,16 @@ the checker verified 1,322 actual plies by each side.
 
 | Game and starting ply | Depth / width / waits | Selected / eligible choices across visited nodes | Branches | Plies per side | Full trace SHA-256 |
 | --- | --- | ---: | ---: | ---: | --- |
-| Clocked four-state, 227 | 1 / all / 3 | 104 / 104 | 104 | 416 | `3b9db456b190b700454a28abad819146d777a342b11f92d17d65d511a0aa4ea0` |
-| Clocked four-state, 227 | 3 / 1 / 5 | 135 / 2,323 | 103 | 650 | `8d731ecc12cbf03351913c29d8e6e5bb772c70e011a4552d675a18f04073015e` |
-| Small JZDEC, 165 | 2 / 1 / 5 | 21 / 351 | 17 | 106 | `88437be83029c7ff94c8db80fdcde80505a79d4945f5d264b99eaf44b31894c3` |
-| Nine-state Number, 213 | 2 / 1 / 5 | 30 / 211 | 24 | 150 | `478f03307febc2b1134560dfe44560ec2b0dfaae8da836d248d8ca64a2b2a24a` |
+| Clocked four-state, 227 | 1 / all / 3 | 104 / 104 | 104 | 416 | `493bf2eded622b5a6779ee788609a7123918d894138e5c1af1664751227cdc37` |
+| Clocked four-state, 227 | 3 / 1 / 5 | 135 / 2,323 | 103 | 650 | `4fdf0dea74d5adfc23aec7e4ffeda8b0180df3ad6335d906acdba7f76e93966c` |
+| Small JZDEC, 165 | 2 / 1 / 5 | 21 / 351 | 17 | 106 | `adf7d270ba6d98eff533e68cdea9ec5afbf78f1e900fe96847ccb1acd05b83cb` |
+| Nine-state Number, 213 | 2 / 1 / 5 | 30 / 211 | 24 | 150 | `667ba976210afeebf03d3f0d4bde9b375b9c4c31a45e1b3d7cf8e862b8dae58c` |
 
 All four runs used Node 22.14.0, contact scope, radius 2 and
-`--offers=travellers`. The harness fingerprint was
-`274a887211ea0a610d491a58069b3d9e8533b611ae502a614651810a5427a6d1`.
+`--offers=travellers`. The checker fingerprint at the start and end of each
+run was `2dfec65f1737796dd33e350f90684bf344b8a342055f13036f4ab5c6ba1c9b9e`.
+The nine-state Number case used gallery SHA-256
+`b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`.
 The traces in `audit-results/victory-march/counterplay/` list every selected
 and unselected candidate at each visited node. Other exterior preparations,
 unchosen combinations and play beyond the stated tails remain outside
@@ -373,11 +418,17 @@ interceptions to the king. [End-to-end games](../test/march/replays/four-state-c
 ```sh
 node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --offers=travellers --depth=1 --width=all --tail=3
 node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --offers=travellers --depth=3 --width=1 --tail=5
-node tools/march/probes/probe-march-counterplay.js --library=reference --game=reported-jzdec --ply=165 --offers=travellers --depth=2 --width=1 --tail=5
-node tools/march/probes/probe-march-counterplay.js --library=reference --game=number-9-register --ply=213 --offers=travellers --depth=2 --width=1 --tail=5
+node tools/march/probes/probe-march-counterplay.js --game=reported-jzdec --ply=165 --offers=travellers --depth=2 --width=1 --tail=5
+node tools/march/probes/probe-march-counterplay.js --game=number-9-register --ply=213 --offers=travellers --depth=2 --width=1 --tail=5
 ```
 
-Eight additional current-gallery roots cover a crossing, a clock gate, both input-block bypasses and a kingless entrance. Each run sampled two Black turns at width 1, then allowed three physical waits. Of the 80 branches, seven reached the original lock pawn and 73 reached the continuation bound. Across these runs the checker played 341 plies per side. They used the same harness, contact radius and traveller-offer settings.
+Eight earlier runs on the November 26 gallery covered a crossing, a clock
+gate, both input-block bypasses and a kingless entrance. Each sampled two Black
+turns at width 1, then allowed three physical waits. Of the 80 branches, seven
+reached the original lock pawn and 73 reached the continuation bound. The
+checker played 341 plies per side. The runs used contact radius 2,
+`--offers=travellers` and checker SHA-256
+`274a887211ea0a610d491a58069b3d9e8533b611ae502a614651810a5427a6d1`.
 
 | Source and starting ply | Selected / eligible | Lock pawn | Bound | Plies per side | Full trace SHA-256 |
 | --- | ---: | ---: | ---: | ---: | --- |
