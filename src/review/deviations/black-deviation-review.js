@@ -387,7 +387,7 @@ export function setupBlackDeviationReview({document:doc=globalThis.document,
   function prepareExposure(){
     if(!replay||!selected)return;
     if(exposureBoard!==replay.board){exposureBoard=replay.board;exposureView=analyzeExposedView(exposedViewTemplate(selected.template),{board:replay.board,regions:reviewRegions(selected.template,selected.registerQueenAudit),history:replay.moves.slice(0,replay.step)},analyzeExposed);}
-    $("deviation-exposed-note").textContent=exposedSquareNote(exposureView)+" This overlay uses current geometry; saved witness criteria remain those of the report.";
+    $("deviation-exposed-note").textContent=exposedSquareNote(exposureView)+" The remaining defender count follows the displayed position. Saved witnesses use the criteria recorded in the report.";
   }
   const make=(tag,text)=>{const element=doc.createElement(tag);element.textContent=text;return element;};
   async function showJzFollowup(){

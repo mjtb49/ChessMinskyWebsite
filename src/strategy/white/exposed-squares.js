@@ -1,7 +1,7 @@
 import {compileReleaseInvariants,pieceMobilityOffsets,mobilityDestinations} from "../../analysis/components/release-invariants.js";
 import {trackReleaseInvariantActors} from "../../analysis/components/release-actor-tracking.js";
 
-export const EXPOSED_SQUARE_VERSION=2;
+export const EXPOSED_SQUARE_VERSION=3;
 export const EXPOSED_DEFENDER_COUNT=5;
 const axes=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const knightSteps=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
@@ -13,6 +13,13 @@ const templateCache=new WeakMap();
 const safetyBaselines=new WeakMap();
 const boardOf=template=>new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
 const black=piece=>typeof piece==="string"&&piece.endsWith("B");
+
+// Black pawns capture one rank down. One or two attacking pawns raise
+// the original same-square requirement by one, regardless of occupancy.
+function originalDefenderCount(board,[x,y]){
+  const pawnAttack=board.get(`${x-1},${y+1}`)==="pawnsB" || board.get(`${x+1},${y+1}`)==="pawnsB";
+  return pawnAttack?EXPOSED_DEFENDER_COUNT+1:EXPOSED_DEFENDER_COUNT;
+}
 
 function firstBlackMove(board,from,piece){
   if(piece==="pawnsB"){
@@ -199,8 +206,9 @@ export function safeSequentialDefenderChain(board,target,{count=EXPOSED_DEFENDER
     const result=solve(count);selected={square:[...target],requiredDefenders:count,complete:result.defenders.length===count,...result,
       defenders:result.defenders.map((defender,index)=>({...defender,index:index+1}))};
   }
+  const required=count===5?"five":count===6?"six":String(count);
   const result={...selected,geometricDefenderCount:geometric.defenders.length,
-    ...(selected.complete?{}:{reason:geometric.complete?"no-five-safe-defender-chain":"fewer-than-five-sequential-defenders"}),
+    ...(selected.complete?{}:{reason:geometric.complete?`no-${required}-safe-defender-chain`:`fewer-than-${required}-sequential-defenders`}),
     safety:{preservesOriginalBlackImmobility:true,checksBlackReply:true,excludesRegisterQueenReplies:true,
       geometricChainRejected:!greedySafe,selectedPrefixesSafe:true,
       ...(rejectedSafety?{rejectedCapture,...(rejectedSafety.reply?{reply:rejectedSafety.reply}:{}),
@@ -322,8 +330,11 @@ export function excludesExposure(template){
   return (template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
 }
 
-export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},defenderCount=EXPOSED_DEFENDER_COUNT,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
-  const currentBoardSupplied=board!==null;board??=boardOf(template);
+export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},defenderCount=null,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
+  const currentBoardSupplied=board!==null;
+  let originalBoard;
+  const originalOccupancy=()=>originalBoard??=boardOf(template);
+  board??=originalOccupancy();
   const excluded=excludesExposure(template);
   const emptyAccess={exposed:new Set(),safeReachable:new Set(),attacked:new Set(),safeCaptureCandidates:new Set(),accessEdges:[]};
   // Exposure belongs to the component's original geometry. The live board
@@ -333,16 +344,18 @@ export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:
   const access=excluded?emptyAccess:exposedDomain?{exposed:new Set(exposedDomain),safeReachable:original.safeReachable,
     attacked:original.attacked,safeCaptureCandidates:original.safeCaptureCandidates,accessEdges:original.accessEdges,
     exposureWitnesses:original.exposureWitnesses,approachCaptures:original.approachCaptures,approachClosure:original.approachClosure}
-    :captureInclusiveAccess(template,boardOf(template),bounds);
+    :captureInclusiveAccess(template,originalOccupancy(),bounds);
   const defenses=new Map(),defendedByPiece=new Map(),categories={defended:new Set(),vulnerable:new Set(),unsafe:new Set()};
   const safetyContext=createDefenderSafetyContext(template,{board,history,baseline,actorLocations});
   for(const square of access.exposed){
-    const current=safeSequentialDefenderChain(board,point(square),{count:defenderCount,bounds,context:safetyContext});
+    const target=point(square),count=defenderCount??original?.defenses.get(square)?.requiredDefenders??originalDefenderCount(originalOccupancy(),target);
+    const current=safeSequentialDefenderChain(board,target,{count,bounds,context:safetyContext});
     const chain=preserveOriginalUnsafe(current,original?original.unsafe.has(square):current.classification==="unsafe");
     defenses.set(square,chain);categories[chain.classification].add(square);
     if(chain.classification!=="unsafe")for(const defender of chain.defenders){const at=key(defender.from),targets=defendedByPiece.get(at)??new Set();targets.add(square);defendedByPiece.set(at,targets);}
   }
-  return {version:EXPOSED_SQUARE_VERSION,source:template.source??"",bounds,excluded,requiredDefenders:defenderCount,exposureDomain:exposedDomain?"supplied-original-template":"original-template",approachMode:"safe-white-captures-with-pinned-final-defender",
+  return {version:EXPOSED_SQUARE_VERSION,source:template.source??"",bounds,excluded,requiredDefenders:defenderCount??EXPOSED_DEFENDER_COUNT,
+    requiredPawnThreatenedDefenders:defenderCount??EXPOSED_DEFENDER_COUNT+1,exposureDomain:exposedDomain?"supplied-original-template":"original-template",approachMode:"safe-white-captures-with-pinned-final-defender",
     defenseSafety:{preserveOriginalBlackImmobility:true,checkBlackBlockerReplies:true,excludeRegisterQueenReplies:true},
     ...access,defenses,defendedByPiece,...categories,classificationCounts:Object.fromEntries(Object.entries(categories).map(([classification,squares])=>[classification,squares.size]))};
 }
@@ -355,7 +368,7 @@ export function orderedExposedCapturers(capturers,originalDefenders=[]){
     ||a.distance-b.distance||a.from[1]-b.from[1]||a.from[0]-b.from[0]||a.piece.localeCompare(b.piece));
 }
 
-// Five defenders classify ORIGINAL geometry only. Runtime captures depend on
+// The original defender requirement classifies initial geometry. Runtime captures depend on
 // their actual safety now; a later hypothetical shortage cannot prohibit a safe
 // first capture. A resource-limited chain is separate, informational evidence.
 export function exposedDefenseAt(template,target,{board=null,bounds=null,history=[],baseline=null,actorLocations=null,context=null,remainingQueenBudget=null,original=null}={}){
@@ -363,7 +376,7 @@ export function exposedDefenseAt(template,target,{board=null,bounds=null,history
   original??=cachedExposedSquares(template);
   const square=key(target),initial=original.defenses.get(square),originalClassification=initial?.classification??null;
   const common={square:[...target],originallyExposed:Boolean(initial),originalClassification,classification:originalClassification,
-    originalDefenders:initial?.defenders??[],requiredOriginalDefenders:EXPOSED_DEFENDER_COUNT,unsafeInOriginalPosition:originalClassification==="unsafe",
+    originalDefenders:initial?.defenders??[],requiredOriginalDefenders:initial?.requiredDefenders??null,unsafeInOriginalPosition:originalClassification==="unsafe",
     remainingQueenBudget,currentCaptureUnsafe:null,safeCapturers:[],captureChecks:[],practicalChain:null,practicalDefendersSufficient:null};
   if(board===null)return initial?{...initial,...common}:null;
   if(remainingQueenBudget===0&&board.get(square)==="queensB")throw new Error("A queen on the target must be included in the remaining physical queen budget");

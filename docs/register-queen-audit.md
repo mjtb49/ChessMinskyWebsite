@@ -19,8 +19,7 @@ The physical resource is the manuscript's **three Black register queens**.
 Queens can coexist, block rays, attack different targets, capture undefended
 White pieces, retreat and be sacrificed. Occupancy changes after every move.
 Previously used queens are not replaced; capturing a defender with another
-queen spends one of the remaining physical queens. This is not just a test of
-five successive captures on one target.
+queen spends one of the remaining physical queens.
 
 The baseline is the original component template. Original Black pawns with no
 legal move at that baseline become eligible whenever later changes give them a
@@ -34,9 +33,10 @@ White first makes any legal capture of Black's king, ending the game immediately
 Among nonterminal responses, a queen on a defended or vulnerable
 exposed target is captured with highest priority, checking all surviving register
 queens, with the queen that just moved considered first. **White never captures
-a queen on an originally unsafe exposed target.** The original five-defender
-classification never changes when a defender moves or is consumed. At a current
-target, White considers each actual legal capture and its immediate effect on
+a queen on an originally unsafe exposed target.** The original classification
+requires six safe successive defenders for green on a square initially
+attacked by a Black pawn and five elsewhere. That requirement stays fixed
+throughout play. On each turn, White considers each actual legal capture and its immediate effect on
 original Black immobility, including the relevant next Black blocker move.
 If every actual capture is unsafe, White leaves that queen alone. A hypothetical
 unsafe fifth capture or a shortage of later defenders does not forbid a safe
@@ -260,6 +260,10 @@ node tools/audits/compile-register-queen-audit.js --source state_blocks/jz.txt -
 ```
 
 ## Current results, November 20, 2026
+
+The saved search used five initial defenders on every exposed square. The
+current five-or-six rule reproduced every White response in its 139 retained
+witnesses. The counts below describe the original search. [Replay verification](audit-storage.md#original-exposed-square-designations)
 
 Of the 30 original component roots checked under White capture policy 15, **5 closed by a structural certificate, 0 had a failure and 25 remained budget-inconclusive.** There were 140,497 pending positions and 28,666 finite-exterior context stops.
 

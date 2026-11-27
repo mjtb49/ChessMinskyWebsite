@@ -1,9 +1,11 @@
 # Exposed squares and register-queen defense
 
 Register queens are separated from automated local-piece deviation searches.
-Exposure categories guide White's capture policy; a square having fewer than
-five defenders is not an audit failure. Five safe successive defenders define
-the green category only. The separate [register-queen combination audit](register-queen-audit.md)
+An exposed square needs **six successive White defenders** for the green
+designation if a Black pawn attacks it diagonally in the original component
+position. Every other exposed square needs **five**. Two Black pawns attacking
+the same square still require six. The threshold stays fixed if a pawn moves
+or is captured. The separate [register-queen combination audit](register-queen-audit.md)
 checks actual attacks and newly enabled local pawns while originally mobile
 interior actors remain frozen.
 
@@ -30,15 +32,14 @@ original immobility and a newly enabled Black pawn reply, including at distant
 exterior targets and across component boundaries. A regression rejects a queen
 capture from `(3,1)` to `(15,1)` outside a width-10 synthetic component because
 it permits Black pawn `(3,2)` to advance and free rook `(3,3)`. This move-level
-guard does not extend the complete five-defender classification to every square
+guard does not extend the complete exposure classification to every square
 in the infinite plane. The GUI leaves those distant squares unclassified;
 original unsafe squares inside the declared inventory retain their capture ban.
 
 For one target, defender 1 captures the first arriving queen. The next queen
-captures that defender on the same target; defender 2 then captures her. Repeat
-through defender 5. Each previous defender's original square is empty and that
-defender is gone. A defender is not reused. These are successive legal captures
-onto the **same target**, not a chain of captures onto different vacated squares.
+captures that defender on the same target, then defender 2 captures her.
+Repeat up to that target's requirement. Each capture removes the previous
+defender and leaves its original square empty. Count each defender once.
 Every designated capture must preserve the zero mobility of original immobile
 Black non-pawns. It must also leave no local Black blocker able to move away
 and free one of those pieces on the next turn. This includes a Black pawn
@@ -55,9 +56,9 @@ The programmed White response instead captures the first advancing pawn with
 rook `(11,49)` and preserves the blockade. A regression checks that response;
 it does not certify every possible longer pawn cascade.
 
-The chosen chain minimizes total Manhattan distance among safe chains of five;
-when five are unavailable, it finds the longest safe chain, with the same
-distance preference. Deterministic coordinate order breaks ties. If the nearest
+The search chooses the longest safe chain up to the target's requirement.
+Among equally long chains it minimizes total Manhattan distance.
+Deterministic coordinate order breaks ties. If the nearest
 geometric chain is unsafe, the search tries other defender orders. The three
 categories compare the geometric sequence with the safe sequence in the
 **original component position**:
@@ -67,17 +68,17 @@ capture, which ends the game immediately.
 
 | Category | Definition and White response |
 | --- | --- |
-| **Defended**, green | Five distinct safe successive defenders can capture on the same target. A full safe alternative qualifies even if the nearest geometric sequence was rejected. Capture an arriving Black queen immediately. |
-| **Vulnerable**, red | Fewer than five geometric defenders are available, and a safe sequence can use all of them. The shortage is geometric, not caused by the immobility check. Capture an arriving Black queen immediately with an available safe defender. |
-| **Unsafe**, purple | Immobility safety reduces the available geometric sequence, and no full five-defender safe alternative exists. This includes an unsafe sequence that had fewer than five geometric defenders. White must never capture a Black queen on this square. |
+| **Defended**, green | The safe chain reaches the target's original requirement of five or six distinct defenders. A full safe alternative qualifies even if the nearest geometric sequence was rejected. Capture an arriving Black queen immediately. |
+| **Vulnerable**, red | There are fewer geometric defenders than required, and a safe sequence can use all of them. Capture an arriving Black queen immediately with an available safe defender. |
+| **Unsafe**, purple | Immobility safety shortens the available geometric chain and no safe order meets the requirement. This also applies when the geometric chain itself is short. White must never capture a Black queen here. |
 
 An original unsafe designation is permanent: later captures, displacements or
 newly available defenders do not lift the prohibition. A safe prefix at such a
 target is diagnostic; its pieces are not designated capturers. The hypothetical
 Black reply that rejects a defender is not a played audit witness.
 
-Five is a category definition, not a failure threshold. Moving, capturing or using a defender may leave four, three or fewer
-defenders without changing the original classification. When a queen actually
+Moving, capturing or using a defender can reduce the remaining count without
+changing the original classification or causing an audit failure. When a queen actually
 arrives, check the available White captures: reject an individual capture if it
 frees an original immobile non-pawn immediately or through the next relevant
 Black blocker reply. If another safe actual capture exists, take it. A problem
@@ -90,10 +91,8 @@ is the unused reserve plus the admitted queens still alive, including the queen
 on the target. A chain for that remaining number is informative, not a new
 failure threshold.
 
-The immobility check rejects the following original targets. The two BLACK-input
-targets have five geometric defenders; JZ's target has four. Each has zero safe
-first defenders, and the unsafe classification is independent of whether the
-geometric chain reached five:
+The following original targets are unsafe because every first capture permits
+a Black pawn reply that frees a bishop.
 
 | Exposed target | Rejected White capture | Black reply that frees bishop `(37,43)` |
 | --- | --- | --- |
@@ -113,6 +112,10 @@ The author's four BLACK-input inspection examples are:
 | `(38,41)` | Defended: five safe successive defenders. |
 | `(35,49)` | Vulnerable. All geometric defenders can capture safely in succession, and fewer than five exist. |
 | `(31,43)` | Not exposed: the White-control and permitted outside-access requirements are not both met. |
+
+Two squares illustrate the six-defender rule. BLACK Input `(35,78)` has six
+safe successive defenders and is green. INC State Bottom `(30,34)` has five,
+all safely usable, so it is red.
 
 BLACK-input `(45,55)` has the chain:
 
@@ -136,8 +139,7 @@ target to inspect the rejected-capture reason; it has no numbered designated
 defenders. The underlying exposed domain is tied to the component geometry;
 an invading queen does not erase her target's outline. Current defender
 availability is recomputed when the position changes and shown separately from
-the original category. A reduction from five to four keeps the original green
-designation. Camera movement reuses the cached analysis.
+the original category. Camera movement reuses the cached analysis.
 
 In interactive play, a legal physical capture of a Black king comes first and
 ends the game immediately, regardless of ordinary guardian eligibility or
@@ -194,8 +196,7 @@ archive is preserved without a rerun.
 The separate `npm run audit:register` collection restores register-queen attack
 testing in its own inventory. It checks immediate interior entry, any gained
 move by an original immobile Black non-pawn, and enabled pawns reaching the
-bottom edge, rather than treating five same-target defenders as sufficient
-evidence for every combination of outside attacks.
+bottom edge after actual moves.
 The register search retains queen turns with actual component contact, captures
 or relevant blocker effects. Other exterior turns are excluded only after their
 actual Black and White plies pass the immediate checks. The first relevant queen
@@ -207,7 +208,7 @@ contact/radius exclusions and horizon-safe branches are separate from genuine
 node, edge and frontier budget work. Closure establishes this declared model,
 not an infinite-exterior proof or a change to live capture priority.
 
-Five static defenders, finite continuation closure and a complete assembled-game
+Static defender counts, finite continuation closure and a complete assembled-game
 proof are different claims. In particular, these checks do not prove that
 arbitrary interleavings of White wall changes across pockets commute. Actual criterion failures and unresolved continuation inventories are recorded in the
 generated audit reports and their results documents.

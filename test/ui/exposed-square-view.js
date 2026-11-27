@@ -32,7 +32,7 @@ test("unsafe geometric defender chains have a separate purple category and no pr
     safety:{geometricChainRejected:true,reply:{from:[5,4],to:[5,3]},violations:[{kind:"initially-immobile-black-piece-mobile"}]}},
     view=exposedSquareView({exposed:new Set(["4,4"]),defenses:new Map([["4,4",record]])});
   assert.equal(view.layers[0].squares.length,0);assert.deepEqual(view.layers[1].squares,[]);assert.deepEqual(view.layers[2].squares,[[4,4]]);
-  assert.match(exposedSquareNote(view),/0 vulnerable; 1 unsafe.*Purple: originally unsafe; White must never capture a Black queen/);
+  assert.match(exposedSquareNote(view),/0 vulnerable; 1 unsafe.*purple marks unsafe squares.*White must never capture a Black queen/);
   assert.match(exposedDefenseSafetyNote(record),/would free an originally immobile Black piece.*Hypothetical Black reply.*\(5,4\) to \(5,3\).*has not been played/);
   assert.match(exposedDefenseSafetyNote({...record,complete:true}),/uses a safe alternative/);
   const restored={...record,classification:"unsafe",unsafeInOriginalPosition:true,currentClassification:"defended",complete:true,defenders:Array.from({length:5},()=>({from:[1,1],piece:"queensW"}))};
@@ -91,12 +91,12 @@ test("the real broad analyzer distinguishes no safe current capture from a later
 test("the actual BLACK component shows all four author-designated categories with exact counts",()=>{
   const {templates}=JSON.parse(readFileSync(new URL("../../src/data/templates.json",import.meta.url))),template=templates.find(item=>item.source==="state_blocks/black_input_gate.txt"),
     analysis=cachedExposedSquares(template),view=exposedSquareView(analysis),red=new Set(view.layers[1].squares.map(at=>at.join(","))),green=new Set(view.layers[0].squares.map(at=>at.join(","))),purple=new Set(view.layers[2].squares.map(at=>at.join(",")));
-  for(const at of ["39,41","39,42"]){assert.ok(purple.has(at));assert.ok(!red.has(at));assert.equal(analysis.defenses.get(at).geometricDefenderCount,5);
+  for(const at of ["39,41","39,42"]){assert.ok(purple.has(at));assert.ok(!red.has(at));assert.equal(analysis.defenses.get(at).geometricDefenderCount,6);
     assert.match(exposedDefenseSafetyNote(analysis.defenses.get(at)),/would free an originally immobile Black piece/);}
   assert.ok(green.has("45,55"));assert.deepEqual(analysis.defenses.get("45,55").defenders.map(item=>item.from),[[44,54],[43,53],[42,52],[41,51],[40,50]]);
   assert.ok(green.has("38,41"));assert.ok(red.has("35,49"));assert.equal(analysis.exposed.has("31,43"),false);
   assert.deepEqual(view.layers.map(layer=>layer.squares.length),[609,56,2]);
-  assert.match(exposedSquareLabel(view,[39,42]),/^unsafe exposed square; White must not capture a Black queen here$/);
+  assert.match(exposedSquareLabel(view,[39,42]),/^unsafe exposed square; White must not capture a Black queen here.*Six defenders are required because a Black pawn attacks this square in the original position/);
   assert.match(exposedSquareLabel(view,[38,41]),/^defended exposed square/);assert.match(exposedSquareLabel(view,[35,49]),/^vulnerable exposed square/);
   assert.match(exposedSquareLabel(view,[31,43]),/^not exposed; White control, outside access or component eligibility is absent$/);
   assert.equal(exposedSquareLabel(view,[1000,43]),"outside the exposure inventory; no designation is claimed");

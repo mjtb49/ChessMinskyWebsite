@@ -5,8 +5,8 @@ export function originalExposureForPlay(template) {
   // The responder needs each original classification and designated square
   // in order. It computes every current capturer from the live sparse board.
   const original=new Map();
-  for(const [square,{classification,defenders}] of defenses)
-    original.set(square,{classification,defenders:defenders.map(({from})=>({from}))});
+  for(const [square,{classification,requiredDefenders,defenders}] of defenses)
+    original.set(square,{classification,requiredDefenders,defenders:defenders.map(({from})=>({from}))});
   return {bounds,defenses:original};
 }
 

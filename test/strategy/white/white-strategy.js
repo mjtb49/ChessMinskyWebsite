@@ -162,8 +162,8 @@ test("ordinary guardian lookup agrees with independent chess legality across blo
     [5,3,"bishopsW"],[4,6,"knightsW"],[1,7,"kingsW"],[5,5,"queensW"]];
   const t=template(pieces),policy=compileWhiteCapturePolicy(t);
   for(let x=-1;x<=8;x++)for(let y=-1;y<=8;y++) {
-    // A rook exercises ordinary guardian ranking; exposed register queens now
-    // use their separate ordered five-defender policy.
+    // A rook exercises ordinary guardian ranking. Register queens use the
+    // exposed target's designated defender order.
     const position=board(pieces),to=[x,y];position.set(to.join(),"rooksB");
     if((x+y)%3===0)position.delete("3,1");
     const expected=policy.actors.find(actor=>position.get(actor.origin.join())===actor.piece

@@ -258,11 +258,13 @@ square lets a Black pawn push there and free a surviving, originally blockaded
 Black non-pawn. Try the next eligible capturer on the same target. Apply the
 component's existing HALT immobility exemptions.
 
-Keep the three original-position categories distinct: defended means five safe successive
-same-target defenders; vulnerable means fewer geometric defenders with a safe
-sequence using all of them; unsafe means immobility safety reduces the available
-geometric sequence and no full safe five-defender alternative exists. Unsafe
-also applies to shortened chains with fewer than five geometric defenders.
+Set the initial same-target defender requirement to six where a Black pawn
+attacks the exposed square in the original position and five elsewhere.
+Defended means a safe successive chain meets that square's requirement.
+Vulnerable means fewer geometric defenders with a safe sequence using all of
+them. Unsafe means immobility safety shortens the available geometric sequence
+and no safe alternative meets the requirement. This includes geometric chains
+already below the requirement.
 Show defended green, vulnerable red and unsafe purple. A diagnostic safe prefix
 on an unsafe target is not a prescribed capture sequence. In BLACK Input,
 `(39,42)` is unsafe, `(38,41)` defended, `(35,49)` vulnerable and `(31,43)` not

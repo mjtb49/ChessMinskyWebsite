@@ -474,7 +474,7 @@ test("the reviewer caches all three exposed categories through camera changes an
   for(let n=0;n<100;n++)f.element("deviation-board").listeners.wheel({deltaY:1,preventDefault(){}});
   assert.equal(calls,1);f.ui.next();assert.equal(calls,2,"A different displayed position refreshes defender availability");
   assert.deepEqual(history,f.ui.replay.moves.slice(0,1),"Original actor tracking receives exactly the displayed history prefix");
-  assert.match(f.element("deviation-exposed-note").textContent,/current geometry.*saved witness criteria/);
+  assert.match(f.element("deviation-exposed-note").textContent,/remaining defender count follows the displayed position.*Saved witnesses use the criteria recorded in the report/);
 });
 
 test("the reviewer distinguishes rerun source evidence, retained rows and separately checked runtime changes",async t=>{

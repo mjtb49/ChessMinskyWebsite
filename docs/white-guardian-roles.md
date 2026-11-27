@@ -121,14 +121,15 @@ the release chooser so a ready queen endpoint can take priority over it.
 
 ## Guardian order
 
-Exposed squares use a separate ordered five-defender chain chosen by total
-Manhattan distance. Its defenders use physical chess attacks, including pieces
-excluded from ordinary guardian ranks. Prior defenders are removed in sequence;
-all captures are onto the same exposed square. Five safe captures classify a
-target as **defended** in the original component. With fewer geometric defenders, a sequence that can use
+An exposed target needs six successive White defenders when a Black pawn
+attacks it in the original position and five otherwise. Each defender uses a
+physical chess attack, including pieces excluded from ordinary guardian ranks.
+All captures land on the same square and remove the previous defender. The
+safe sequence with the lowest total Manhattan distance that meets the target's
+requirement classifies it as **defended**. With fewer geometric defenders, a sequence that can use
 all of them safely is **vulnerable**. If immobility checks shorten the available
 geometric sequence and no full safe alternative exists, it is **unsafe**. This
-last rule also applies when fewer than five geometric defenders existed.
+last rule also applies when the geometric chain was already short.
 Each safe capture preserves original Black non-pawn immobility immediately
 and after a relevant local blocker reply, including a pawn vacating a bishop's
 or rook's blocking square. Unsafe prefixes are diagnostics, not assigned captures.
@@ -160,7 +161,7 @@ passes the world move-level safeguard: it may neither free an original immobile
 non-pawn immediately nor enable a Black pawn reply that does so. That safeguard
 also checks distant targets and neighboring components, including ordinary and
 injected release captures. It does not classify every distant target's complete
-five-defender sequence. The GUI labels squares beyond its inventory as
+defender sequence. The GUI labels squares beyond its inventory as
 unclassified, not as safe or not exposed. Original unsafe designations within
 the inventory remain binding; see [exposure scope](exposed-squares.md).
 
@@ -479,7 +480,7 @@ component source and translated exception coordinates.
 
 | View | Meaning |
 | --- | --- |
-| Exposed defense | Original geometry: green means five safe successive defenders, red fewer geometric defenders all safely usable, purple unsafe and never a Black-queen capture target. Select a target for its original definition and current remaining defenders; a reduced count is not a new failure. Unsafe targets show the rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
+| Exposed defense | Green requires six safe successive defenders on a square initially attacked by a Black pawn, five elsewhere. Red has fewer geometric defenders, all safely usable. Purple marks an unsafe target where White must leave a Black queen. Select a target to see its original definition, current remaining defenders or rejected-capture diagnostic. Select a White piece for its exposed-target assignments. |
 | White capture restrictions | Orange dashed outlines on fixed destinations where a nonterminal White capture allows a trapped Black piece to move, immediately or through a pawn recapture and successive pushes. Includes empty squares. |
 | Current | Immediate geometric defense, stopping at the first blocker. |
 | Wall support | Direct defense in green and reserve support in blue, looking through friendly blockers to the first Black piece. The listed blockers must disappear before reserve support becomes a legal response. |

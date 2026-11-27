@@ -115,12 +115,17 @@ test("sandbox queen capture of an occupied White square returns its legal White 
   assert.deepEqual(result.turn.white.from,[1,1]);assert.equal(result.turn.white.captured,"queensB");
 });
 
-test("exposed priority survives policy copies and worker structured cloning",()=>{
-  const template={source:"test/exposed-copy",width:10,height:10,pieces:[[4,4,"pawnsW"]]},policy=compileWhiteCapturePolicy(template);
-  const board=boardOf(template),last={side:"B",piece:"queensB",from:[9,5],to:[5,5]};board.set("5,5","queensB");
+test("a copied policy keeps the sixth designated square ahead of a nearer fallback",()=>{
+  const queens=Array.from({length:6},(_,i)=>[i,i,"queensW"]);
+  const original={source:"test/exposed-copy",width:10,height:10,pieces:[...queens,[7,7,"pawnsB"],[8,5,"rooksW"]]};
+  // The first five designated squares are vacant in this phase. The rook
+  // has moved next to the target and can now capture there too.
+  const phase={...original,pieces:[[0,0,"queensW"],[7,6,"pawnsB"],[6,5,"rooksW"]],exposureTemplate:original};
+  const policy=compileWhiteCapturePolicy(phase),board=boardOf(phase);
+  const last={side:"B",piece:"queensB",from:[6,9],to:[6,6]};board.set("6,6","queensB");
   for(const copy of [{...policy},structuredClone(policy)]){
-    const reply=chooseWhiteCapture(board,last,copy,{history:[last]});
-    assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.from,[4,4]);
+    const reply=chooseWhiteCapture(board,last,copy,{history:[last],remainingQueenBudget:1});
+    assert.equal(reply.exposedQueenPriority,true);assert.deepEqual(reply.from,[0,0]);
   }
 });
 

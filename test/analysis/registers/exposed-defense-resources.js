@@ -1,8 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cachedExposedSquares,exposedDefenseAt,safeSequentialDefenderChain,createDefenderSafetyContext} from "../../../src/strategy/white/exposed-squares.js";
+import {analyzeExposedSquares,cachedExposedSquares,exposedDefenseAt,safeSequentialDefenderChain,createDefenderSafetyContext} from "../../../src/strategy/white/exposed-squares.js";
 const boardOf=template=>new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));
 const templateOf=pieces=>({source:"test/defender-resources.txt",width:12,height:11,pieces});
+
+test("either original Black pawn diagonal raises the defender requirement once",()=>{
+  const queens=[1,2,3,4,5].map(n=>[n,n,"queensW"]);
+  for(const [pawns,required] of [
+    [[],5],[[[5,7]],6],[[[7,7]],6],[[[5,7],[7,7]],6],[[[6,7],[7,5]],5],
+  ]){
+    const template=templateOf([...queens,...pawns.map(square=>[...square,"pawnsB"])]);
+    const chain=cachedExposedSquares(template).defenses.get("6,6");
+    assert.equal(chain.requiredDefenders,required,JSON.stringify(pawns));
+    assert.equal(chain.geometricDefenderCount,5);
+    assert.equal(chain.defenders.length,5);
+    assert.equal(chain.classification,required===6?"vulnerable":"defended");
+  }
+});
+
+test("moving a pawn away from or onto an attack preserves the original threshold and the live queen budget",()=>{
+  for(const [from,to,required] of [[[7,7],[7,6],6],[[7,8],[7,7],5]]){
+    const target=[6,6],template=templateOf([...Array.from({length:5},(_,i)=>[i+1,i+1,"queensW"]),[...from,"pawnsB"]]);
+    const board=boardOf(template),original=cachedExposedSquares(template);
+    board.delete(from.join());board.set(to.join(),"pawnsB");board.set(target.join(),"queensB");
+    const history=[{side:"B",piece:"pawnsB",from,to,captured:null}];
+    const live=analyzeExposedSquares(template,{board,history,exposed:original.exposed});
+    assert.equal(live.defenses.get(target.join()).requiredDefenders,required);
+    const response=exposedDefenseAt(template,target,{board,history,remainingQueenBudget:2});
+    assert.equal(response.requiredOriginalDefenders,required);
+    assert.equal(response.originalClassification,required===6?"vulnerable":"defended");
+    assert.equal(response.safeCapturers.length,1);
+    assert.equal(response.practicalChain.requiredDefenders,2);
+    assert.ok(response.practicalChain.complete);
+  }
+});
 
 test("a consumed queen leaves four original defenders without changing the five-defender classification",()=>{
   const template=templateOf([1,2,3,4,5].map(n=>[n,n,"queensW"])),target=[6,6],board=boardOf(template);

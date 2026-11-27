@@ -173,11 +173,13 @@ original mobile gate bishop alone, except on the author's JZ capture square
 `(52,43)`. See the
 [template coordinates and rules](white-guardian-roles.md#capture-restriction-diagnostics).
 
-Five safe successive same-target defenders in the original geometry designate a green **defended**
-square. Fewer geometric defenders, all safely usable in sequence, designate a
-red **vulnerable** square. An immobility check that shortens the available
+For the viewer's green **defended** designation, the author requires six
+safe successive same-target defenders if a Black pawn attacks the square in
+the original geometry, and five otherwise. Fewer geometric defenders, all
+safely usable in sequence, designate a red **vulnerable** square.
+An immobility check that shortens the available
 geometric sequence without a full safe alternative designates a purple
-**unsafe** square, including when fewer than five geometric defenders existed.
+**unsafe** square, including when the geometric chain was already short.
 White must never capture a Black queen on an unsafe square, and an original
 unsafe designation persists after later board changes. The safety check
 includes a local pawn reply that could vacate a blocking square and free an

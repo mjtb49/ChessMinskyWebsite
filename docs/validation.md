@@ -84,7 +84,21 @@ on a fixed restriction or give White an exposed capture that would leave
 her traveller unguarded. In each case White takes the other available
 register. [March capture tests](../test/march/safety/victory-march-safety.js)
 
-The original exposure calculation records each direction already traversed on a fixed board. An independent comparison across all 56 templates matched every original classification, defender sequence and witness route, including their order. In the same Node 22.14.0 process, classification across the catalogue took 16.7 seconds with this traversal and 80.5 seconds when each reachable square rescanned its complete rays. All 52 exposure, worker and capture-policy regressions passed. A separate comparison matched the march planner’s cached roof geometry against a downward scan at all 137,115 tested coordinates across the logic and register component templates. [Exposure calculation](../src/strategy/white/exposed-squares.js) · [March roof geometry](../src/march/victory-march-interiors.js)
+Of the 15,551 exposed squares in the 56 shipped templates, 312 start under
+Black pawn attack. Of these, 143 have six safe successive defenders, 166 are
+vulnerable and three are unsafe. Raising the requirement from five to six
+changes ten squares from defended to vulnerable. All other original categories
+and the order of the first five or fewer designated defenders match the
+previous calculation. Across all templates the totals are 13,252 defended,
+2,296 vulnerable and three unsafe. [Exposed-square definitions and examples](exposed-squares.md)
+
+The exposure calculation records directions already traversed on a fixed board.
+With the earlier five-defender rule, this took 16.7 seconds across all templates
+against 80.5 seconds for rescanning complete rays in the same Node 22.14.0
+process. Both traversals produced identical classifications and ordered witness
+routes. A separate comparison matched the march planner’s cached roof geometry
+against a downward scan at all 137,115 tested coordinates across the logic
+and register component templates. [Exposure calculation](../src/strategy/white/exposed-squares.js) · [March roof geometry](../src/march/victory-march-interiors.js)
 
 Four two-HALT branch tests check that the game stays live after a lock pawn
 is captured and ends on the first king capture, with the other king still
@@ -211,7 +225,7 @@ register audit freezes the originally mobile local king.
 
 ## Reproduce implementation checks
 
-All 2,302 implementation tests passed on Node.js 22.14.0 with zero skips,
+All 2,307 implementation tests passed on Node.js 22.14.0 with zero skips,
 including the author's exact JZDEC replay, the main viewer's one-vacancy
 continuation and the two-register interceptions on both perimeter walls.
 In the 39-ply JZDEC register replay the viewer offers the physical queen

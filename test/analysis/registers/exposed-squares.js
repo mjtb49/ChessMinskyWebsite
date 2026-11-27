@@ -180,6 +180,24 @@ test("a defender must not unblock the Black pawn that holds an original immobile
   assert.equal(chain.totalManhattanDistance,30);
 });
 
+test("a pawn-threatened target with five safe defenders needs a safe sixth alternative",()=>{
+  const template=rookFixture();
+  template.width=11;
+  template.pieces.push([5,7,"pawnsB"]); // Attacks the White pawn already on (4,6).
+  const unsafe=cachedExposedSquares(template).defenses.get("4,6");
+  assert.equal(unsafe.requiredDefenders,6);
+  assert.equal(unsafe.geometricDefenderCount,6);
+  assert.equal(unsafe.defenders.length,5);
+  assert.equal(unsafe.classification,"unsafe");
+  assert.deepEqual(unsafe.safety.rejectedCapture.from,[3,5]);
+
+  const deeper={...template,pieces:[...template.pieces,[10,0,"queensW"]]};
+  const alternative=cachedExposedSquares(deeper).defenses.get("4,6");
+  assert.ok(alternative.safety.geometricChainRejected);
+  assert.equal(alternative.classification,"defended");
+  assert.deepEqual(alternative.defenders.map(actor=>actor.from),[[5,5],[6,4],[7,3],[8,2],[9,1],[10,0]]);
+});
+
 test("geometric five-deep coverage is unsafe when no five safe captures preserve the blockade",()=>{
   const template=rookFixture();template.pieces=template.pieces.filter(([x,y])=>x!==9||y!==1);
   const board=boardOf(template);board.set("4,6","queensB");
@@ -214,13 +232,13 @@ test("an originally unsafe target stays forbidden after a changed board supplies
   }
 });
 
-test("BLACK's two geometric five-defender holes are unsafe when their pawn recapture frees the original bishop",()=>{
+test("BLACK's two geometric six-defender holes are unsafe when their pawn recapture frees the original bishop",()=>{
   const analysis=cachedExposedSquares(black),baseline=compileReleaseInvariants(black);
   for(const square of [[39,41],[39,42]]){
     const chain=analysis.defenses.get(key(square));
-    assert.equal(chain.geometricDefenderCount,5);assert.equal(chain.complete,false);assert.equal(chain.defenders.length,0);
+    assert.equal(chain.requiredDefenders,6);assert.equal(chain.geometricDefenderCount,6);assert.equal(chain.complete,false);assert.equal(chain.defenders.length,0);
     assert.equal(chain.classification,"unsafe");assert.equal(chain.unsafeInOriginalPosition,true);
-    assert.equal(chain.reason,"no-five-safe-defender-chain");
+    assert.equal(chain.reason,"no-six-safe-defender-chain");
     assert.deepEqual(chain.safety.violations[0].origin,[37,43]);assert.deepEqual(chain.safety.reply.from,[38,42]);
     const board=boardOf(black);board.set(key(square),"queensB");
     const capture={...chain.safety.rejectedCapture,side:"W"},after=boardMove(board,capture.from,capture.to).board;

@@ -306,9 +306,9 @@ The search rim and camera viewport do not redefine that rectangle.
 | Display | Meaning |
 | --- | --- |
 | Distinct colored fills: **Interiors** | Disjoint areas used to enumerate setups, assign original actors and check confinement. The review tools show the same square ownership and area labels as the audits. |
-| Green outline: **Defended exposed** | White-controlled, externally accessible square with five safe ordered successive defenders. |
-| Red outline: **Vulnerable exposed** | Fewer than five geometric defenders are available, and all can participate in a safe successive same-target capture sequence. Capture an arriving Black queen immediately. |
-| Purple outline: **Unsafe exposed** | Original Black immobility checks shorten the available geometric sequence, with no full safe five-defender alternative. White must never capture a Black queen here; an original unsafe designation survives later changes. |
+| Green outline: **Defended exposed** | An exposed square with six safe successive defenders if originally attacked by a Black pawn, or five otherwise. |
+| Red outline: **Vulnerable exposed** | Fewer geometric defenders are available than the square requires, and all can safely capture in succession. Capture an arriving Black queen immediately. |
+| Purple outline: **Unsafe exposed** | Original Black immobility checks shorten the geometric sequence and no safe alternative meets the requirement. White must never capture a Black queen here, including after later moves. |
 | **Not exposed** | White control, permitted outside access or component eligibility is absent. Top state caps permit only southern approaches; transition components are excluded. |
 | Blue: **Entrance rays / squares** | Union of finite authored entrance corridors/thresholds and semi-infinite external vertical entry rays. |
 | Green: **Allowed transit** | Authored free register-queen diagonal through Pipe-L/Pipe-R crossings; it is not a new blue entrance. |

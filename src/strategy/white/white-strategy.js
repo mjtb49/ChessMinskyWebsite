@@ -702,8 +702,7 @@ export class WhiteStrategy {
         if(checked.cancelled)return checked;
         unsafe??=checked;
       }
-      // An unsafe available capture does not prohibit another target or invent
-      // a requirement to retain five defenders after each actual move.
+      // An unsafe capture on this target still leaves other targets to check.
       if(unsafe)continue;
       }
     }

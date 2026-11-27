@@ -6,7 +6,7 @@ import {reviewOptionLabel} from "../../ui/review-labels.js";
 import {createCaptureRestrictionInspector} from "../../ui/capture-restriction-view.js";
 import {interiorAreaLayers,interiorAreaLabelAt,interiorArrangementLabel,renderRegionLegend,paintCheckerboard,forEachVisibleRegionRun} from "../../ui/interior-area-view.js";
 import {analyzeExposedSquares} from "../../strategy/white/exposed-squares.js";
-import {analyzeExposedView,exposedSquareView,paintExposedSquares,exposedSquareNote,exposedDefenseSafetyNote,exposedDefenseCategory,designatedExposedDefenders,exposedSquareLabel,exposedSquareInInventory,originalExposedDefense,EXPOSED_CATEGORY_DEFINITIONS} from "../../ui/exposed-square-view.js";
+import {analyzeExposedView,exposedSquareView,paintExposedSquares,exposedSquareNote,exposedDefenseSafetyNote,exposedDefenseCategory,designatedExposedDefenders,exposedSquareLabel,exposedSquareInInventory,originalExposedDefense,exposedRequirementNote,EXPOSED_CATEGORY_DEFINITIONS} from "../../ui/exposed-square-view.js";
 
 const key=at=>at.join(","),coordinate=at=>`(${at[0]}, ${at[1]})`;
 const pieceLabel=actor=>`${guardianPieceName(actor.piece)} ${coordinate(actor.origin)}${actor.enabled?"":" · excluded"}`;
@@ -163,10 +163,11 @@ export function setupWhiteGuardianReview({document:doc=globalThis.document,loadI
     $("target-list").replaceChildren();$("target-note").textContent="";
     if(!model?.target){$("target").textContent="Click a target square to list its guardians in capture priority order.";return;}
     if(model.mode==="exposed"){
-      const record=model.exposure?.defenses.get(key(model.target)),exposed=model.exposure?.exposed.has(key(model.target)),category=exposedDefenseCategory(originalExposedDefense(exposureView,model.target));
+      const record=model.exposure?.defenses.get(key(model.target)),exposed=model.exposure?.exposed.has(key(model.target));
+      const original=originalExposedDefense(exposureView,model.target),category=exposedDefenseCategory(original);
       const inInventory=exposedSquareInInventory(exposureView,model.target);
-      $("target").textContent=exposed?`Exposed target ${coordinate(model.target)} · original classification: ${category==="defended"?"defended; five safe successive defenders":category==="unsafe"?"unsafe; Black-queen captures forbidden":"vulnerable; fewer than five safe defenders"}. Current remaining safe successive defenders: ${record?.defenders?.length??0}.`:inInventory?`${coordinate(model.target)} is not an exposed square in the original component geometry.`:`${coordinate(model.target)} is outside the exposure inventory; no designation is claimed.`;
-      if(exposed&&category!=="unsafe")for(let index=0;index<5;index++){
+      $("target").textContent=exposed?`Exposed target ${coordinate(model.target)} · original classification: ${category}${category==="unsafe"?"; Black-queen captures forbidden":""}. ${exposedRequirementNote(original)} Current remaining safe successive defenders: ${record?.defenders?.length??0}.`:inInventory?`${coordinate(model.target)} is not an exposed square in the original component geometry.`:`${coordinate(model.target)} is outside the exposure inventory; no designation is claimed.`;
+      if(exposed&&category!=="unsafe")for(let index=0;index<(original?.requiredDefenders??5);index++){
         const defender=designatedExposedDefenders(record)[index],li=doc.createElement("li");
         if(defender){const button=doc.createElement("button");button.textContent=`${guardianPieceName(defender.piece)} ${coordinate(defender.from)}`;
           button.onclick=()=>{const actor=model.actorAt.get(key(defender.from));if(actor!==undefined)model.selectActor(actor);render();focus(defender.from);};li.append(button);}

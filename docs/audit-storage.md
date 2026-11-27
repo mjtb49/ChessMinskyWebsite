@@ -441,6 +441,34 @@ SHA-256 appear in the [queen-release results](white-queen-release-results.md).
 A full `audit:release:check` recomputes every start using the installed runtime.
 [Release publication](../src/data/white-queen-release-audit.json)
 
+## Original exposed-square designations
+
+The viewer computes designations from the original component templates. On
+2026-11-27, 312 of the 15,551 exposed squares in 56 templates required six
+defenders. Compared with a uniform requirement of five, ten squares became
+vulnerable and 143 gained a sixth safe defender. Every previous defender
+sequence remained a prefix of the new one. [Definitions and examples](exposed-squares.md)
+
+The current register responder reproduced all 672 White decisions in the
+139 published register witnesses, including 226 register captures. All 1,361
+stored plies passed the physical replay checks. The standard march responder
+also selected the recorded move at all 32 register captures in the 30-game
+gallery. The 1,599,703 Black turns in the register inventory retain their
+original runtime and search bounds. [Register audit](register-queen-audit.md)
+
+In a fresh checkout, run `node --test test/analysis/registers/exposed-squares.js`
+for the classification regressions. For a census, pass each entry in
+`src/data/templates.json` to `analyzeExposedSquares(template)` and count the
+`requiredDefenders` and `classification` fields in its `defenses` map. Pass
+`{defenderCount: 5}` as the second argument to reproduce the uniform threshold.
+To repeat the census and retained register replay check with the local evidence, run
+`node audit-results/exposed-squares/verify-original-defenses.mjs`
+(SHA-256 `a2903c2e33366e14e420ac188191851723651a4d7c24295c68242f3f4ef2322f`).
+The per-template counts, pawn-attacked targets, ordered defenders and replay
+totals are stored in
+`audit-results/exposed-squares/251be16b048fc1833330967559b4d5ee02688887d017a7d8b452a9145183bf37.json`.
+The filename is the SHA-256 of the file contents.
+
 ## Reproduce a collection
 
 ```powershell

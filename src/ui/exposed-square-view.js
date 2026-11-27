@@ -2,8 +2,7 @@ import {forEachVisibleRegionRun} from "./interior-area-view.js";
 import {analyzeExposedSquares,cachedExposedSquares} from "../strategy/white/exposed-squares.js";
 
 export const EXPOSED_DEFENDED_COLOR="#279b6088",EXPOSED_VULNERABLE_COLOR="#e34f5988",EXPOSED_UNSAFE_COLOR="#9b59d088";
-// Classification is authoritative even if a later position admits five safe
-// captures: an originally unsafe square remains a forbidden capture target.
+// An originally unsafe square remains forbidden even if later defenders suffice.
 export function exposedDefenseCategory(record) {
   if(["defended","vulnerable","unsafe"].includes(record?.classification))return record.classification;
   if(record?.unsafeInOriginalPosition)return "unsafe";
@@ -11,7 +10,10 @@ export function exposedDefenseCategory(record) {
   return (record?.defenders?.length??0)<(record?.geometricDefenderCount??0)?"unsafe":"vulnerable";
 }
 export const designatedExposedDefenders=record=>exposedDefenseCategory(record)==="unsafe"||record?.currentCaptureUnsafe?[]:record?.defenders??[];
-export const EXPOSED_CATEGORY_DEFINITIONS="Original classification is shown within the component and its one-square halo; no designation is claimed beyond that inventory. Exposed: White controls the square and an outside Black queen can reach it by the permitted safe approach, including captures of undefended White pieces. Top state caps use southern approaches only; transitions are excluded. Defended: five distinct safe successive defenders capture on the same target in the original position. Vulnerable: fewer than five geometric defenders are originally available, and every available capture can be safe. Unsafe: immobility safety shortens the original geometric sequence and no full safe alternative exists. White must never capture a Black queen there. Not exposed within the inventory: White control, outside access or component eligibility is absent. Safety includes the next local Black pawn reply: a defender must not let a pawn vacate and free an originally immobile Black non-pawn. After play, remaining defenders are counted separately: a reduction from five to four is not a failure and does not change the original classification.";
+export const EXPOSED_CATEGORY_DEFINITIONS="Original classification is shown within the component and its one-square halo; no designation is claimed beyond that inventory. Exposed: White controls the square and an outside Black queen can reach it by the permitted safe approach, including captures of undefended White pieces. Top state caps use southern approaches only; transitions are excluded. A defended square needs six distinct defenders if a Black pawn attacks it in the original position, and five otherwise. They must be able to capture safely in succession on the same square. A vulnerable square has fewer geometric defenders than required, and a safe sequence uses all of them. Unsafe: immobility safety shortens the original geometric sequence and no full safe alternative exists. White must never capture a Black queen there. Not exposed within the inventory: White control, outside access or component eligibility is absent. Safety includes the next local Black pawn reply: a defender must not let a pawn vacate and free an originally immobile Black non-pawn. Later defender losses leave the original classification unchanged.";
+export const exposedRequirementNote=record=>record?.requiredDefenders===6?
+  "Six defenders are required because a Black pawn attacks this square in the original position.":
+  "Five defenders are required because no Black pawn attacks this square in the original position.";
 export function exposedSquareInInventory(view,at){
   const bounds=view?.analysis?.bounds;return !bounds||at[0]>=bounds.minX&&at[0]<=bounds.maxX&&at[1]>=bounds.minY&&at[1]<=bounds.maxY;
 }
@@ -35,7 +37,7 @@ export function exposedSquareView(analysis,{originalAnalysis=analysis}={}) {
       // Reuse that existing result; no target analyses run during drawing.
       const currentCaptureUnsafe=record.currentCaptureUnsafe??Boolean(record.safety?.selectedPrefixesSafe
         &&record.defenders?.length===0&&(record.geometricDefenderCount??0)>0);
-      const displayed={...record,classification,originalClassification:classification,
+      const displayed={...record,classification,originalClassification:classification,requiredDefenders:original?.requiredDefenders??record.requiredDefenders??5,
         currentChainClassification:record.classification,unsafeInOriginalPosition:classification==="unsafe",currentCaptureUnsafe};
       defenses.set(at,displayed);
       for(const defender of designatedExposedDefenders(displayed)){const key=defender.from.join(","),targets=defendedByPiece.get(key)??new Set();targets.add(at);defendedByPiece.set(key,targets);}
@@ -64,7 +66,7 @@ export function exposedSquareNote(view) {
   const analysis=view?.originalAnalysis??view?.analysis;if(!analysis)return "Exposed-square defense is not loaded.";
   if(analysis.excluded)return "This component is excluded from exposed-square defense. "+EXPOSED_CATEGORY_DEFINITIONS;
   const total=analysis.exposed?.size??analysis.defenses?.size??0,defended=view.layers[0].squares.length,vulnerable=view.layers[1].squares.length,unsafe=view.layers[2].squares.length;
-  return `Original geometry: ${total} exposed squares: ${defended} defended by five safe successive captures; ${vulnerable} vulnerable; ${unsafe} unsafe. Green: originally five safe defenders. Red: originally fewer than five defenders, with no unsafe capture in the available sequence. Purple: originally unsafe; White must never capture a Black queen on these squares. A king capture comes first. On a defended or vulnerable square, White captures an arriving Black queen when the square permits capture and a safe defender is available.`+
+  return `Original geometry: ${total} exposed squares: ${defended} defended; ${vulnerable} vulnerable; ${unsafe} unsafe. Green marks defended squares, red marks vulnerable squares, and purple marks unsafe squares. White must never capture a Black queen on a purple square. A king capture comes first. On a defended or vulnerable square, White captures an arriving Black queen when the square permits capture and a safe defender is available.`+
     " "+EXPOSED_CATEGORY_DEFINITIONS;
 }
 export function exposedDefenseSafetyNote(record){
@@ -83,8 +85,8 @@ export function exposedSquareLabel(view,at){
   if(!view?.analysis)return "";
   if(!exposedSquareInInventory(view,at))return "outside the exposure inventory; no designation is claimed";
   const key=at.join(",");if(!view.analysis.exposed?.has(key))return "not exposed; White control, outside access or component eligibility is absent";
-  const category=exposedDefenseCategory(originalExposedDefense(view,at)),current=view.analysis.defenses?.get(key);
+  const original=originalExposedDefense(view,at),category=exposedDefenseCategory(original),current=view.analysis.defenses?.get(key);
   const remaining=view.analysis!==view.originalAnalysis?`; ${current?.defenders?.length??0} safe successive defenders remain in this position (count alone is not a failure)`+
     (current?.currentCaptureUnsafe?"; every actual capture is unsafe in this position":""):"";
-  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when the square permits capture and a safe capturer is available`)+remaining;
+  return (category==="unsafe"?"unsafe exposed square; White must not capture a Black queen here":`${category} exposed square in the original geometry; capture an arriving Black queen when the square permits capture and a safe capturer is available`)+remaining+". "+exposedRequirementNote(original);
 }

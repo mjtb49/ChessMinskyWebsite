@@ -419,6 +419,8 @@ ordinary confinement inventory still projects each original interior and
 continues checking after liberation. [Release results](white-queen-release-results.md)
 
 Exposed-square categories describe the original position and guide captures.
+Green requires six safe successive White defenders on a square attacked by
+a Black pawn in the original position and five on other exposed squares.
 In the two WHITE-input transition entrances, (39,42) belongs to Interior 2.
 The four horizontal entrance squares run from (40,42) through (43,42).
 BLACK Input has separate geometry and its own White capture restriction on (39,42).
