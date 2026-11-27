@@ -245,12 +245,12 @@ entry states. Every visited state and all three retained counters agreed.
 [Example Machine 3](../data/machines/example_machine_3/README.md)
 
 Collatz False was checked against an independent arithmetic calculation for
-each of 32 positive White inputs and each Black budget from 0 through 32.
+each of 32 positive White inputs, with Black choosing to check between 0 and 32 terms.
 The physical preset with White input 2 reached Black's prompt with registers
-`(0, 0, 2)`. Budgets 0 and 5 ended in White capturing the king. With budget
-6 the state queen entered the repeating state twice. The 20-state fixture's
+`(0, 0, 2)`. Checking 0 or 5 terms ended in White capturing the king.
+With 6 terms the state queen entered the repeating state twice. The 20-state fixture's
 three physical counterplay games also replayed through all 1,207 plies.
-[Collatz False worked example and tests](../data/machines/collatz_false/README.md)
+[Collatz False replay tests](../test/playback/collatz-false.js)
 
 All 2,336 implementation tests passed on Node.js 22.14.0 with zero skips.
 These include the author's exact four-state and JZDEC positions, the main

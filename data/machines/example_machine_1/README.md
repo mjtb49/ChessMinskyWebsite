@@ -1,23 +1,11 @@
 # Example Machine 1
 
-This example puts each of the five instruction types in its own state.
-R1 decides whether the machine halts, R2 accumulates White's choices,
-and R3 counts the visits to the increment state. Execution starts at Z2
-with registers `(0, 0, 0)`. [Machine definition](example_machine_1.json)
+This example uses all five instruction types to show how a register test decides whether Black gets another turn.
 
-| State (JSON key) | Action |
-| --- | --- |
-| Z2 (`"1"`), start | Add one to R3 and go to Z3. |
-| Z3 (`"2"`) | Let White add a positive integer to R2 and go to Z4. |
-| Z4 (`"3"`) | If R1 is zero, go to Z1. Otherwise subtract one from R1 and go to Z5. |
-| Z5 (`"4"`) | Let Black replace R1 with a nonnegative integer and go back to Z2. |
-| Z1 (`"0"`) | Halt. |
+**Chess pieces** · 290,119 without the fifty-move rule, 301,942 with it.
 
-With the supplied start, White's first input is the only choice. For
-example, choosing 3 gives `(0, 3, 1)` at Z4. R1 is still zero, so the
-machine enters HALT before Black has a turn.
+Z2 increments R3, then Z3 lets White add to R2. The WHITE instruction names R2 explicitly, while Black uses the default input register R1. [Input registers](../README.md#input-registers)
 
-Starting a copy with R1 positive instead reaches Z5. A zero there makes
-the machine halt at its next test. Black can keep the loop going by
-choosing a positive value on every visit. The construction's unclocked
-reference position has 290,119 pieces.
+Z4 tests R1. An empty R1 leads to HALT at Z1. A positive R1 is decremented and sends play to Z5, where Black replaces R1 before the loop repeats. All registers start empty, so the supplied run halts after White’s first choice.
+
+[Machine definition](example_machine_1.json)

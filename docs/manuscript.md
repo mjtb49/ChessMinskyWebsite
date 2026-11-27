@@ -42,6 +42,7 @@ game in the theorem.
 
 | Topic / searchable TeX label | Implementation |
 | --- | --- |
+| Appendix B, *Minsky Machine Algorithms*, Proposition B1 (`prop:minsky_shift_algo`) | The proposition uses a scratchpad for repeated doubling and tripling. The [three-register compiler](../data/machines/README.md#simulating-many-registers-with-three) uses multiplication and divisibility by distinct primes to update the encoded counters. |
 | Global logic and local requirements: `sec:global-logic`, `def:local-requirements` | `src/strategy/white/white-strategy.js`, `src/strategy/black/machine-strategy.js`, both deviation guides |
 | White liberation after Black deviations; gate, critical crossing and JZ/BLACK analysis | `src/strategy/release/white-queen-release.js`, `src/strategy/white/white-continuation.js`, `src/analysis/search/white-queen-release-audit.js` |
 | Victory march, vulnerability, assembly and the bishop-lock lemma | [Implemented routes and assembled examples](victory-march.md). A pair may move sideways or diagonally to reach an open file to the next horizontal wall, bypassing crossings and the JZ and BLACK input blocks pictured in Figures C8–C9. The route excludes travel through logic-block and register-block vertical pipes. The author's kingless variant ends the march on a physical capture of an original lock pawn. |
@@ -67,9 +68,8 @@ The Abstract machine panel follows the instruction signatures in
 as Z1, Z2, and so on. The paper defines White input on the first register, R1.
 The four-state preset follows that convention and displays `Z2: WHITE(Z3)`.
 Collatz False also reads White's positive input on R1. It transfers that
-value to R3 before asking Black for the inspection budget on R1.
-The first inspected candidate is White's input plus one.
-[Collatz False program and worked example](../data/machines/collatz_false/README.md)
+value to R3 before Black names how many terms to check. The first term
+is White's input plus one. [Collatz False](../data/machines/collatz_false/README.md)
 The viewer names the register explicitly when a machine uses another one.
 In Example Machine 2 the corresponding instruction is `WHITE(R2, Z3)`.
 

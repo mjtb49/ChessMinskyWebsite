@@ -1,13 +1,9 @@
 # JZDEC state
 
-This one-state machine counts R1 down to zero and then keeps testing it.
-Both branches return to Z1. A positive value loses one on the way back.
-Zero returns unchanged. R2 and R3 stay at zero throughout.
+This machine demonstrates a conditional decrement that counts R1 down to zero.
 
-All three registers start at zero, so the supplied position takes the zero
-branch on every visit. To see both branches, start a copy with R1 set to 2.
-The first two visits take the nonzero branch, yielding 1 and then 0. The
-third takes the zero branch. The machine runs forever in both examples.
+**Chess pieces** · 94,115 without the fifty-move rule, 97,454 with it.
 
-The viewer's **JZDEC state** preset has 97,454 pieces with the fifty-move
-rule. Z1 is the state with key `"0"`. [Machine definition](jzdec_state.json)
+Z1 tests R1. If it is positive, Z1 subtracts one. If it is zero, it stays zero. Both branches return to Z1. The supplied register starts at zero, so the machine keeps taking the zero branch.
+
+[Machine definition](jzdec_state.json)
