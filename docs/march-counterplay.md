@@ -17,7 +17,7 @@ node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stage
 
 ## Sustained counterplay
 
-Run the six recovery games from the initial machine position. Only Black's
+Run the seven recovery games from the initial machine position. Only Black's
 deviations are scripted. White uses the same programmed action as the viewer
 on every turn. The probe checks the board after each march ply and requires
 a physical king capture or the capture of an original lock pawn on a kingless
@@ -46,7 +46,7 @@ The results inventory includes the separate register, local-pressure and
 physical-wait campaigns, with exact counts for the original pockets.
 [Results and trace hashes](march-pressure-results.md)
 
-The six from-start regressions exercise different continuations to the
+The seven from-start regressions exercise different continuations to the
 physical endpoint. Ply numbers count from the initial machine position.
 
 | Game | Black's intervention | White's endpoint |
@@ -57,6 +57,7 @@ physical endpoint. Ply numbers count from the initial machine position.
 | `halt-cap-approach` | A remote bishop takes a pawn on the two-HALT board. The next activated HALT wall faces the exterior. | King captured, ply 403 |
 | `four-state-bishops` | Bishops take pawns in two different BLACK-input pockets. | King captured, ply 393 |
 | `number-lock-approach` | Twelve distant interventions leave a roof queen 860 ranks above a lock. | King captured, ply 593 |
+| `side-wall-rank-recapture` | An adjacent rank opens the side-wall pawn face diagonally. Another register takes a native queen inside that wall and a queen from the open rank recaptures. | The lower wall pawn advances on ply 157. White captures the king on ply 247. |
 
 ## Model
 
@@ -601,3 +602,105 @@ Append one or more game IDs to either lookahead command to select their roots. F
 After the receiving-wall and clock repairs, a second frozen run reproduced all 35 original traces. Every candidate, selected move, preview reply, halfmove clock and branch outcome matched. The comparison used lookahead runtime `682e61005b602dd620c9b6877d3b50f12be92139226ac102bf5ab88073196dd8` and branching checker `571c3ab1d380c82f36a4f04a758483444b6fe9a019cda6c63b18f863245c1008`.
 
 Three roots initially stopped after four waits. The same frozen checker replayed all 112 of their six-turn prefixes exactly, including the alternatives at each of the two challenged Black turns. Extending the waits to 260 added 10,284 actual plies per side. The 21 `black-pipe-side` branches reached the king in 86–196 Black turns from the root. The 27 Collatz branches took 85–175 turns and the 64 clocked four-state branches took 64–90. Their highest quiet clocks were 57, 75 and 31, respectively. The tables count each branch once through its endpoint.
+
+## Register forks and chamber defenses
+
+Black can spend a tempo setting up an attack from outside the machine. This
+probe takes all immediately legal register captures and tries the intersections
+of queen lines from each register to every original or moved White king still
+on the board, the state queen, and surviving White pieces at their arrivals
+in the last 12 plies. Both segments must be physically clear for the proposed
+two-move attack. Black can also move original actors in components touching
+White's last move, the HALT chambers and clock gates on the HALT files.
+Only physical moves are played. Each preview checks the actual Black ply,
+White's programmed reply and the resulting position.
+
+The relay policy favors registers on two of each three turns. The chamber
+policy favors local actors on two of each three. The shelter policy alternates
+these priorities, ranks quiet king moves last, and tries to retain its
+registers unless one can take a White queen or king. All three reject an
+immediate White king capture or kingless milestone whenever an enumerated
+alternative survives. A chosen register can still sacrifice itself. The
+turn budget is 160 challenges followed by up to 220 physical waits. One
+continuation per policy is selected from each root. Other preparation
+targets, move orderings and longer combinations remain untested.
+
+On the five-state logic board, a register moved from (−175,−2726) to
+(163,−2388) on ply 148, attacking two White queens along the file. One
+took it immediately. The next register moved to (163,−2268), attacking
+both queens again, and the same White queen took that register too.
+
+In the kingless JZDEC shelter line from ply 125, one register took two
+White pawns at (−242,−1366) and (−323,−1366). Black then played five
+successive bishop captures in different bottom-cap pockets. White made
+five guardian recaptures, sent two queens out of the wall, and took the
+original lock pawn on (21,65) on ply 263.
+
+The exploration also exposed a missing reply in the five-state roof game.
+A queen from the adjacent rank had already opened (1075,−1476) and crossed
+it. White followed that travelling queen until she took the receiving pawn
+on (1073,−2716). A second register then took a native queen inside the side
+wall. Its recapture newly activated the very rank whose pawn face was already
+open. White now reconstructs the actual opening and its surviving visitors
+from the earlier capture. Under the normal viewer controls, White resumed
+the pawn advance on ply 157 and captured the king on ply 247 against
+subsequent physical waits. [From-start regression](../test/march/routes/victory-march-perimeter-diagonal.js)
+
+Run `node tools/march/probes/probe-march-register-forks.js` from the checkout.
+Optional game IDs restrict the run to those games.
+
+On the frozen November 29 source, 42 of 48 lines ended in physical king
+capture and all six kingless lines in the original lock-pawn milestone.
+The 16 roots produced 16,874 eligible move occurrences, including 4,060
+register moves. The policies played out 2,662 Black/White previews. Of those,
+322 ended in king capture, 46 in a lock-pawn milestone, and 2,294 after one
+nonterminal White response. They selected 1,359 continuations, playing
+1,359 plies per side, with a maximum quiet clock of 27. These counts overlap
+the previewed siblings. Every line finished before the challenge limit.
+
+Black selected 1,002 local moves, 195 physical waits and 162 register moves
+(36 by R1, 71 by R2 and 55 by R3). The registers took 72 White pawns,
+12 rooks and 21 queens. Sixty-two selected register moves threatened a
+tracked target on the next turn and four threatened multiple targets.
+These are threats before White's reply.
+
+| Game | First root and turns, relay / chamber / shelter | Second root and turns, same policies | Endpoint |
+| --- | --- | --- | --- |
+| clock-gate | 131 · 21/19/18 | 163 · 20/16/16 | King |
+| collatz-13-exterior | 143 · 26/59/23 | 191 · 26/59/23 | King |
+| nice-5-logic | 147 · 23/26/23 | 211 · 15/15/14 | King |
+| nice-5-roof | 131 · 26/59/23 | 163 · 23/23/23 | King |
+| reported-four-state-clock | 191 · 24/40/23 | 223 · 24/29/23 | King |
+| reported-jzdec | 125 · 41/33/69 | 151 · 41/33/68 | Original lock pawn |
+| two-halts-left | 127 · 32/26/24 | 159 · 32/23/23 | King |
+| two-halts-right | 143 · 25/25/22 | 175 · 21/21/18 | King |
+
+The following counts give eligible / previewed / played local moves for
+each original pocket in title order. Other templates contributed zero.
+Register moves and independent waits are accounted for above.
+
+| Template | Interior 1 through N |
+| --- | --- |
+| `misc/inc_state_middle.txt` | 32/0/0, 32/0/0, 32/0/0, 32/0/0 |
+| `state_caps/black_input_state_bottom.txt` | 80/0/0, 80/0/0, 80/0/0 |
+| `state_caps/halt_state_top.txt` | 2586/716/520 |
+| `state_caps/inc_state_bottom.txt` | 112/1/1, 103/1/1 |
+| `state_caps/jzdec_state_bottom.txt` | 448/10/10, 373/9/9, 378/8/8, 328/9/9, 260/9/9, 184/9/9 |
+| `transitions/bishop_lock.txt` | 88/0/0 |
+| `transitions/fifty_move_rule_gate.txt` | 1813/148/148, 2448/148/148, 2816/118/118 |
+| `transitions/transition_entrance_r.txt` | 48/48/8 |
+| `transitions/transition_exit_r.txt` | 32/4/4 |
+
+Node 22.14.0 ran this campaign. The full trace index contains the
+game-source hashes, runtime fingerprint and the SHA-256 of each line.
+[Evidence location and original failure](audit-storage.md#late-register-forks)
+
+A second frozen run after the construction, playback and responder changes
+matched all 48 traces, including the candidate lists, preview moves,
+selected replies, clocks and outcomes. On Windows x64 with an Intel
+Core i7-1370P (20 logical processors), V8 12.4.254.21-node.22 and four
+parallel probe processes, the rerun took 401.25 seconds elapsed. Individual
+continuation checks took 3.41–114.68 seconds under concurrent test load.
+These timings include the offline search and repeated safety checks. The
+five-state recovery and four-state register-offer games also passed through
+the live viewer controls after the final playback caching change.

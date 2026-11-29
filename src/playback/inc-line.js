@@ -360,20 +360,22 @@ function onRay(ray, point) {
   );
 }
 
-// The outside route uses the lower horizontal and left vertical corridors. Resolve exactly,
-// preserving the R1 within-value residue, rather than assigning a labelled value.
+export function instructionRegisterRay(instance, type) {
+  const group = instance.manifest.registerRays[type];
+  if (!group) return null;
+  if (type === "R" || type === "C") return group[group.length - 1 - instance.line.registerIndex];
+  if (["JA", "JB", "S"].includes(type)) return group.find(ray => ray[5] === instance.state?.[0]);
+  return group[0];
+}
+
+// The outside route uses the lower horizontal and left vertical corridors.
 export function registerDestination(
   instance,
   from,
   type,
   horizontal = ["B", "C", "JB", "S"].includes(type),
 ) {
-  const rays = instance.manifest.registerRays;
-  const ray = ["R", "C"].includes(type)
-    ? rays[type]?.[rays[type].length - 1 - instance.line.registerIndex]
-    : ["JA", "JB"].includes(type)
-      ? rays[type]?.find((ray) => ray[5] === instance.state[0])
-      : rays[type]?.[0];
+  const ray = instructionRegisterRay(instance,type);
   if (!ray) throw new Error(`The ${type} diagonal is unavailable.`);
   const axis = horizontal ? 1 : 0,
     other = 1 - axis;

@@ -14,7 +14,7 @@ import {CapturePreview} from "../../../src/review/components/capture-preview.js"
 import {captureOverlayKey,CAPTURE_OVERLAY_FORMAT,compactCaptureClasses} from "../../../src/viewer/capture-overlay-cache.js";
 import {applicableDefenseRules,leakSquares,bishopThreatRules,mainLineDefenseRules} from "../../../src/strategy/black/main-line-defense.js";
 import {registerWaitCandidates} from "../../../src/strategy/black/register-wait.js";
-import {blackInputReservedOffsets,blackInputBlockedOffsets} from "../../../src/playback/instruction-lines.js";
+import {blackInputReservedOffsets,blackInputBlockedOffsets,blackInputDestination,isBlackInputSquare,instructionLines} from "../../../src/playback/instruction-lines.js";
 const raw=await readFile(new URL("../../../src/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const pieces=JSON.parse(await readFile(new URL("../../../src/data/builder-pieces.json",import.meta.url)));
 async function fixture(name="inc_state",fiftyMoveRule=true,withHalt=false,registerValue=0) {
@@ -148,6 +148,20 @@ test("a quiet enclosed White king move is a pass while the state queen is still 
   assert.match(reply.reason,/Close.*bishop lock/);assert.equal((await opponent.play(game,reply)).ok,true);
   assert.equal((await game.move([start[0],start[1]+1],[start[0],start[1]+2])).ok,true);
   assert.equal(await opponent.harmlessWhiteMove(game),false,"Leaving the two-square waiting cell is not an automatic pass");
+});
+
+test("another White queen in an edited machine has no prescribed reply outside a certificate",async()=>{
+  const {game,playback,opponent}=await fixture("inc_state");
+  const before=game.snapshot(),from=[-4000,3000],to=[-3999,3000];
+  const edited=game.snapshot();edited.dynamic.set(from.join(),"queensW");game.restore(edited);
+  assert.ok((await game.move(from,to)).ok);
+  assert.deepEqual(machineSnapshot(game.store.manifest,game.history).positions[0],game.store.manifest.markers.whiteQueenStart);
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,false);assert.match(reply.reason,/not covered/);
+  game.undo();game.restore(before);
+  const queen=game.store.manifest.markers.whiteQueenStart;
+  assert.ok((await game.move(queen,[queen[0],queen[1]+1])).ok);
+  assert.ok((await opponent.propose(game,playback)).ok);
 });
 
 test("clock, king and tracked ignorable-pawn passes preserve a live pawn certificate across Undo",async()=>{
@@ -299,6 +313,78 @@ test("BLACK still prepares S then X after an earlier quiet deviation and lock cl
   assert.equal((await game.move(offCue,fork)).ok,true);
   const enter=await opponent.propose(game,playback);assert.equal(enter.ok,true,enter.reason);
   assert.deepEqual(enter.to,instance.square("X"));assert.equal((await opponent.play(game,enter)).ok,true);
+});
+
+test("a paused BLACK instruction accepts a chosen or manually matched S square exactly once",async()=>{
+  const {game,playback,opponent}=await fixture("black_state",true);
+  for(let n=0;n<100 && playback.choices[0]?.edge.to!=="9";n++)assert.ok((await playback.next()).ok);
+  const forcing=playback.choices[0];assert.equal(forcing.edge.to,"9");
+  const intermediate=forcing.from.map((n,i)=>n+Math.sign(forcing.to[i]-n));
+  assert.ok((await game.move(forcing.from,intermediate)).ok);
+  const lock=await opponent.propose(game,playback);assert.match(lock.reason,/bishop lock/);
+  assert.ok((await opponent.play(game,lock)).ok);
+  assert.ok((await game.move(intermediate,forcing.to)).ok);
+  const before=game.snapshot(),request=await opponent.propose(game,playback);
+  assert.ok(playback.paused);assert.equal(request.input,true);assert.equal(request.ok,false);
+  for(const input of [null,{value:""},{value:"-1"},{value:1.5},{value:"9007199254740991"},
+    {value:1,squareOffset:blackInputReservedOffsets(game.store.manifest)[0]}, {to:request.blackInput.from}])
+    assert.equal((await opponent.resolveInput(game,request,input)).ok,false,JSON.stringify(input));
+  const selected=await opponent.resolveInput(game,request,{value:"13",squareOffset:3});
+  assert.equal(selected.ok,true,selected.reason);
+  assert.deepEqual(await opponent.resolveInput(game,request,{to:selected.to}),selected);
+  assert.deepEqual(game.snapshot(),before);
+  assert.equal((await opponent.resolveInput(game,request,{to:selected.to},{isCurrent:()=>false})).cancelled,true);
+  const blocked=game.snapshot();blocked.dynamic.set(selected.to.join(),"pawnsB");game.restore(blocked);
+  assert.equal((await opponent.resolveInput(game,request,{to:selected.to})).cancelled,true);
+  const afterEdit=await opponent.propose(game,playback);
+  assert.match((await opponent.resolveInput(game,afterEdit,{to:selected.to})).reason,/empty destination/);
+  game.restore(before);
+  const fresh=await opponent.propose(game,playback),move=await opponent.resolveInput(game,fresh,{to:selected.to});
+  assert.ok((await opponent.play(game,move)).ok);
+  const pawn=clockPawnPosition(game.store.manifest,game.history);
+  assert.ok((await game.move(pawn,[pawn[0],pawn[1]+1])).ok);
+  const later=await opponent.propose(game,playback);
+  assert.equal(later.input,undefined,"Staying on the cue cannot request Black's input twice");
+  assert.ok(later.ok,later.reason);assert.ok((await opponent.play(game,later)).ok);
+  game.undo();game.undo();game.undo();
+  assert.deepEqual((await opponent.propose(game,playback)).blackInput.from,request.blackInput.from);
+});
+
+test("two BLACK instructions take input, guard X and return to R1 on each state's own S diagonal",async()=>{
+  const definition={name:"Two BLACK inputs",registers:[["0",0],["1",0],["2",0]],start:"first",fiftyMoveRule:false,
+    states:[{name:"first",instruction:["readblack",["second"]]},{name:"second",instruction:["readblack",["first"]]}]};
+  const p=await createCustomPosition(definition,"two-inputs",pieces),store=new PositionStore(p.manifest,p.templates,"",p.chunks);
+  const instances=instructionLines(p.manifest,p.templates).filter(i=>i.line.id==="black-input-traversal");
+  const strategy=new MachineStrategy(store,raw);
+  const values=[13,7];
+  for(const instance of instances) {
+    const state=instance.state[0],other=instances.find(i=>i!==instance),xSquare=instance.square("X");
+    const ownRay=p.manifest.registerRays.S.find(ray=>ray[5]===state);
+    assert.deepEqual(ownRay.slice(0,2),xSquare);
+    const base=blackInputDestination(instance,0),selected={value:values[state],squareOffset:3};
+    const landing=blackInputDestination(instance,selected);
+    assert.ok(p.manifest.markers.inputSquares.some(mark=>mark.join()===base.join()));
+    assert.deepEqual(landing,base.map((n,i)=>n+(40*values[state]+3)*ownRay[2+i]));
+    assert.ok(isBlackInputSquare(instance,landing));assert.equal(isBlackInputSquare(other,landing),false);
+    const game=new SparseGame(store),line=await MachinePlayback.attach(game),opponent=new ReviewedBlackOpponent(strategy);
+    for(let ply=0;ply<180;ply++) {
+      const edge=line.choices[0]?.edge;
+      if(line.active.instance===instance && edge?.to==="9")break;
+      const move=await line.next(null,line.needsInput?{value:13,squareOffset:3}:null);assert.ok(move.ok,move.message);
+      if(edge?.to?.ray==="R")assert.equal(machineSnapshot(p.manifest,game.history).registers[0],13);
+    }
+    const forcing=line.choices[0];assert.equal(line.active.instance,instance);assert.equal(forcing.edge.to,"9");
+    const intermediate=forcing.from.map((n,i)=>n+Math.sign(forcing.to[i]-n));
+    assert.ok((await game.move(forcing.from,intermediate)).ok);
+    const lock=await opponent.propose(game,line);assert.ok(lock.ok,lock.reason);assert.ok((await opponent.play(game,lock)).ok);
+    assert.ok((await game.move(intermediate,forcing.to)).ok);
+    const request=await opponent.propose(game,line);assert.ok(request.blackInput,request.reason);
+    assert.deepEqual(request.blackInput.from,xSquare);
+    const foreign=blackInputDestination(other,selected);
+    assert.equal((await opponent.resolveInput(game,request,{to:foreign})).ok,false);
+    const response=await opponent.resolveInput(game,request,selected);assert.equal(response.ok,true,response.reason);
+    assert.deepEqual(response.to,landing);assert.ok((await opponent.play(game,response)).ok);
+  }
 });
 
 for(const value of [0,1])test(`JZDEC's dual-gate defense follows the recorded ${value?"nonzero":"zero"} branch, not the other legal bishop`,async()=>{

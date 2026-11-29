@@ -16,6 +16,18 @@ machine. The reviewer checks each played move, its clock and the reported endpoi
 The [sustained counterplay tests](march-counterplay.md#sustained-counterplay)
 also exercise repeated register sacrifices, attacks in distant pockets and
 compulsory captures that interrupt an open wall or a marked clock passage.
+In a further 48 games Black staged register forks, attacked marching pieces
+and defended the HALT chambers. White captured a king in all 42 HALT games
+and the original lock pawn in the other six. Black took 21 White queens.
+The probe checked 2,662 prospective Black moves and White replies. [Register forks and chamber defenses](march-counterplay.md#register-forks-and-chamber-defenses)
+
+Before activation, 9,926 of 9,928 continuations from 34 saved positions
+reached a physical queen move. Two reached the same BLACK-input context
+boundary. From the machine's initial position, White captured the register
+left on X and later the HALT king. The reciprocal White-deviation campaign
+checked 160 Black responses and their reproducibility after Undo across all
+ten presets. [Release probes and bounds](release-frontier-probes.md), [White deviations](white-deviations.md#physical-checks-across-the-ten-presets)
+
 In the November 29 branching sweep, Black chose two consecutive challenges
 before waiting. White reached 247 physical king captures and 16 original
 lock-pawn milestones. Another 24 games let Black preview White's reply
@@ -267,7 +279,9 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On November 29 all 2,375 implementation tests passed on Node.js 22.14.0 with zero skips.
+On November 29 all 2,393 implementation tests passed on Node.js 22.14.0
+with zero skips, including manifest reconstruction, fallback and cancellation
+on the two largest presets. [Manifest tests](../test/tooling/pages-viewer-manifest.js)
 These include the author's exact four-state and JZDEC positions, the main
 viewer's one-vacancy continuation, and successive register interceptions on
 both perimeter walls and the way to the transition roof.

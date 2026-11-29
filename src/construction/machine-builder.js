@@ -717,8 +717,9 @@ export class StateMachineBuilder {
             segment(blackInput.getPath("pathExit", S)[1], middleTop),
           ] : [segment(topStart, middleTop)];
           const bottomPipe = segment(middleBottom, bottomStop);
-          const intersection = topPipes.map((pipe) =>
-            pipe.intersectionPoint(this.registerDiagonals.get(instruction)[0])).find((point) => point !== null) ?? null;
+          const diagonals = this.registerDiagonals.get(instruction);
+          const diagonal = blackInput ? diagonals.find(ray => this.registerDiagonalStates.get(ray) === index) : diagonals[0];
+          const intersection = topPipes.map((pipe) => pipe.intersectionPoint(diagonal)).find((point) => point !== null) ?? null;
           if (intersection !== null) this.addPiece(leak.get(directionKey(NW)).makeWithMarkAtPoint(...intersection), false,
             { states: [index], diagonals: [instruction] });
           for (let x = 0; x < this.numRegisters; x += 1) if (x !== register) {

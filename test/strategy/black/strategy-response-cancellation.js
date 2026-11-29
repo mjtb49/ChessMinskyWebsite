@@ -5,6 +5,17 @@ import {SparseGame} from "../../../src/chess/game.js";
 import {ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
 
 const deferred=()=>{let resolve;return {promise:new Promise(done=>{resolve=done;}),resolve:value=>resolve(value)};};
+
+test("retiring a Black decision during playback preparation skips the obsolete policy",async()=>{
+  const game=blackGame(),opponent=new ReviewedBlackOpponent({}),started=deferred(),finished=deferred();
+  let current=true;
+  const line={async prepare(){started.resolve();await finished.promise;},sync(){assert.fail("A retired input decision must not select a defense");}};
+  const pending=opponent.propose(game,line,{isCurrent:()=>current});
+  await started.promise;
+  current=false;finished.resolve();
+  const result=await pending;
+  assert.equal(result.cancelled,true);assert.equal(result.ok,false);assert.equal(game.history.length,0);
+});
 function blackGame() {
   const game=new SparseGame({manifest:{bounds:{minX:0,minY:0,maxX:10,maxY:10},kings:{white:[],black:[]}},
     staticPieceAt:async(x,y)=>x===0 && y===0?"queensB":null});

@@ -317,18 +317,32 @@ export class ComponentPlayback {
   // Reconcile manual main-line moves and ordinary Undo with the tutorial cursor.
   // A different legal move pauses the tutorial; it is not declared illegal.
   sync() {
-    this.actors = structuredClone(this.initialActors);
-    this.node = this.instance.line.start;
-    this.steps = 0;
-    this.lastEdge = null;
-    this.paused = null;
-    this.deviation = null;
-    this.selectedBranch = null;
-    if (this.game.history.length < this.baseLength || (this.baseLength && this.game.history[this.baseLength - 1] !== this.baseTail)) {
+    const {history} = this.game;
+    const hasEntry = history.length >= this.baseLength &&
+      (!this.baseLength || history[this.baseLength - 1] === this.baseTail);
+    // Played move objects identify the surviving branch after Undo. A redraw
+    // or the next move can reuse every accepted edge on that branch.
+    if (!this.actors || !hasEntry || (this.steps && history[this.baseLength + this.steps - 1] !== this.matchedTail)) {
+      this.actors = structuredClone(this.initialActors);
+      this.node = this.instance.line.start;
+      this.steps = 0;
+      this.matchedTail = null;
+      this.lastEdge = null;
+      this.deviation = null;
+      this.selectedBranch = null;
+    }
+    if (!hasEntry) {
       this.paused = "The game was rewound before this line's entry. Attach again.";
       return;
     }
-    for (const move of this.game.history.slice(this.baseLength)) {
+    if (this.deviation && history[this.deviation.index] === this.deviation.move) {
+      this.paused = deviationText(this);
+      return;
+    }
+    this.paused = null;
+    this.deviation = null;
+    for (let index = this.baseLength + this.steps; index < history.length; index++) {
+      const move = history[index];
       const edge = this.instance.line.nodes[this.node].edges.find((candidate) => {
         const expected = this.resolve(candidate);
         if (candidate.to?.input) {
@@ -343,16 +357,19 @@ export class ComponentPlayback {
         this.deviation={move,index:this.baseLength+this.steps,node:this.node,expected:this.instance.line.nodes[this.node].edges};
         this.paused=deviationText(this); return;
       }
-      this.actors[edge.actor] = [...move.to];
+      // Speculative routes start with the same cursor. Advancing one route
+      // must leave the other route's actor locations at their common prefix.
+      this.actors = {...this.actors, [edge.actor]: [...move.to]};
       if (edge.branch) this.selectedBranch = edge.branch;
       this.node = edge.next;
       this.lastEdge = edge;
+      this.matchedTail = move;
       this.steps += 1;
     }
   }
 
   get choices() { return this.paused || this.game.outcome ? [] : this.instance.line.nodes[this.node].edges.map((edge) => this.resolve(edge)); }
-  get complete() { return !this.paused && this.choices.length === 0; }
+  get complete() { return !this.paused && (Boolean(this.game.outcome) || this.instance.line.nodes[this.node].edges.length === 0); }
   get explanation() { return outcomeText(this.game.outcome) ?? this.paused ?? this.instance.line.nodes[this.node].text ?? this.choices[0]?.edge.text; }
 
   get needsInput() { return !this.paused && !this.game.outcome && this.instance.line.nodes[this.node].edges.some(edge=>edge.to?.input); }

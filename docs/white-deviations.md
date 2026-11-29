@@ -84,6 +84,24 @@ lock is already closed, the critical pawn is defended and R1 has no legal
 same-value wait, this kingless preset has exhausted its prescribed Black
 moves. The viewer leaves this position open for manual play.
 
+When the state queen threatens the original R1 queen on X after a deviation,
+Black can still choose a numerical input. Submit a nonnegative value and an
+allowed S-square offset, or move R1 to the corresponding empty S square.
+The responder checks the path, R1's safety and the critical defenses on the
+resulting board. A later waiting move by White on the same cue keeps the
+chosen input. Undoing the retreat reopens the choice.
+
+Each BLACK state has its own S diagonal through its own X. The register
+approach, defended leaks, numbered S squares, permitted manual landings and
+return to R1 follow the current instruction's diagonal. This also applies
+when an editor machine visits several BLACK inputs in succession.
+
+For a physical example, play 36 recorded plies in Small BLACK I/O. Move
+White's queen from `(114,-70)` to `(115,-71)`. After Black closes the lock
+on `(22,61)`, play `(115,-71)` to `(118,-74)`. Black can now move R1 from
+`(122,-70)` to `(1515,-1463)` for value 13 and offset 3, or to
+`(995,-943)` for value 0 and the same offset.
+
 ## Deviation types and required handling
 
 | White action | Black's obligation |
@@ -159,6 +177,38 @@ HALT or a Black king: they preserve the encoded value and named guarding
 diagonal, avoid reserved R2/R3 and applicable JB-barrier residues, retain
 critical/leak defenses, and do not expose R1 to the state queen. A captured HALT
 king does not create permission to substitute this resource.
+
+Custom positions can omit their king index. Both terminal captures and
+enclosed king waits locate their original kings from placed pieces in that
+case. A live Black king added in the editor also rules out an R1 wait.
+
+## Physical checks across the ten presets
+
+On 29 November 2026, two legal White deviations were played in each of eight
+lines per preset. Lines began after 0, 8, 26 or 52 recorded plies. The White
+moves included 40 short queen advances, 11 queen retreats, 87 clock-pawn
+pushes and 22 king shuttles. All 160 Black replies were legal. Rewinding
+each reply invalidated the old proposal and selected the same physical move
+and reason again. Black played 80 bishop moves, 48 king moves and 32 register
+queen moves. No line stopped on a missing response.
+
+| Preset | Two-deviation lines | Black replies | Reproduced after Undo |
+| --- | ---: | ---: | ---: |
+| Small INC | 8 | 16 | 16 |
+| Small JZDEC | 8 | 16 | 16 |
+| Small BLACK I/O | 8 | 16 | 16 |
+| Small WHITE I/O | 8 | 16 | 16 |
+| Four-state, clock off | 8 | 16 | 16 |
+| Four-state, clock on | 8 | 16 | 16 |
+| Collatz True | 8 | 16 | 16 |
+| Collatz False | 8 | 16 | 16 |
+| Universal | 8 | 16 | 16 |
+| Halting Game Simulator | 8 | 16 | 16 |
+
+These sampled two-reply lines establish local response and Undo behavior.
+They end before a game result. The signed capture certificates and the
+separate numerical-input, register-defense and terminal-priority tests cover
+different obligations. [Physical probe evidence](audit-storage.md#white-deviation-physical-replies)
 
 ## Local review and approval
 

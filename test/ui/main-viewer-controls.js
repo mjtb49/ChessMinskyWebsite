@@ -6,6 +6,10 @@ import {ProgrammedPlay,conciseProgrammedReason} from "../../src/playback/program
 import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction} from "../../src/playback/playback-controls.js";
 import {boardCameraShortcut,zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
 import {SparseGame} from "../../src/chess/game.js";
+import {PositionStore} from "../../src/chess/position-store.js";
+import {findWhiteKingCapture} from "../../src/chess/king-squares.js";
+import {MachinePlayback} from "../../src/playback/machine-line.js";
+import {MachineStrategy, ReviewedBlackOpponent} from "../../src/strategy/black/machine-strategy.js";
 import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,MoveAnimation,queenMoveTour,runQueenMoveTour} from "../../src/ui/move-visuals.js";
 
 const source=(await readFile(new URL("../../src/viewer/app.js",import.meta.url),"utf8"))
@@ -32,7 +36,7 @@ function fixture(){
   vm.createContext(scope);
   vm.runInContext(source+`\nthis.api={programmedPlay,playbackControls,updatePlaybackUi,refreshProgrammedAction,showProgrammedStop,drawComponentPlayback,disposeWhiteResponder,whiteOpponents,stepNextMove,get busy(){return lineUiBusy;},
     setPosition(g,p){game=g;store=g.store;componentPlayback=p;},setBusy(value){lineUiBusy=value;}};`,scope);
-  const game={turn:"W",positionVersion:0,history:[],outcome:null,store:{manifest:{id:"fixture",states:[],tutorial:false},
+  const game={turn:"W",positionVersion:0,history:[],outcome:null,store:{manifest:{id:"fixture",states:[],tutorial:false,kings:{white:[]}},
     pinBounds(){},originChunkKeys:()=>[],chunkCache:new Map(),evict(){}}};
   const playback={paused:null,complete:false,baseLength:0,steps:0,choices:[{from:[2,3],to:[4,5],piece:"queensW",edge:{id:"go",text:"State queen travels"}}],sync(){},prepare(){},
     async next(){game.history.push({piece:"queensW",from:[2,3],to:[4,5]});game.turn="B";game.positionVersion++;this.paused="Black deviation";return {ok:true};}};
@@ -615,6 +619,76 @@ test("actual viewer checkbox and Play/Pause handlers agree for partial automatic
   assert.equal(white.checked,true);assert.equal(black.checked,false);assert.match(play.textContent,/Play/);
   play.onclick();assert.equal(white.checked,true);assert.equal(black.checked,true);assert.match(play.textContent,/Pause/);
   play.onclick();assert.equal(white.checked,false);assert.equal(black.checked,false);assert.match(play.textContent,/Play/);
+});
+
+for (const [turn,outcome] of [["B","king-capture"],["W","king-capture"],["B","fifty-move"]]) {
+  test(`a pending ${turn} input gives the preview and Move button to ${outcome}`,async()=>{
+    const f=fixture(), program=f.api.programmedPlay;
+    const kings={white:[[10,8]],black:[[8,8]]};
+    const board=[[10,8,"kingsW"],[8,8,"kingsB"]];
+    if(outcome==="king-capture")board.push([turn==="B"?10:8,14,"rooks"+turn]);
+    const manifest={...f.game.store.manifest,kings,chunkSize:64,chunks:{"0,0":{}},lines:[],
+      maxComponentWidth:20,maxComponentHeight:20,fiftyMoveRule:true};
+    const game=new SparseGame(new PositionStore(manifest,[{width:20,height:20,pieces:board}],"",{"0,0":[[0,0,0,0]]}));
+    game.turn=turn;game.halfmoves=99;
+    f.playback.needsWhiteInput=turn==="W";f.playback.needsInput=turn==="B";
+    f.playback.next=f.playback.confirmWhiteInput=()=>assert.fail("The input must yield to the terminal move");
+    f.api.setPosition(game,f.playback);
+    program.whiteFor=()=>({proposeKingCapture:async game=>({ok:true,...await findWhiteKingCapture(game)}),
+      play:(game,proposal,options)=>game.move(proposal.from,proposal.to,options)});
+    vm.runInContext("updateGameUi=updatePlaybackUi; refreshLandmarkAttackRays=async()=>{}; showMoveAnimation=async()=>{};",f.scope);
+    const action=await program.refresh();
+    assert.equal(action.endsGame,true,action.reason);
+    assert.equal(f.node("#line-input-controls").hidden,true);
+    assert.equal(f.node("#line-next").disabled,false);
+    assert.match(f.node("#line-next").textContent,/Move/);
+    assert.equal((await f.api.stepNextMove()).ok,true);
+    assert.deepEqual(game.history.at(-1).to,action.to);
+    assert.equal(game.outcome.reason,outcome);
+    game.undo();program.invalidate();
+    assert.equal((await program.refresh()).endsGame,true);
+  });
+}
+
+test("Small BLACK input accepts a reviewed defensive move through the panel or the board after White departs",async t=>{
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  const root=new URL("../../src/data/positions/small-black-io/",import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
+  const {templates}=JSON.parse(await readFile(new URL("../../src/data/templates.json",import.meta.url)));
+  const reviews=await readFile(new URL("../../src/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
+  const game=new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
+  const playback=await MachinePlayback.attach(game), f=fixture(), program=f.api.programmedPlay;
+  program.blackFor=()=>opponent;
+  const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,reviews));
+  program.whiteFor=()=>({proposeKingCapture:async()=>null});
+  f.api.setPosition(game,playback);
+  vm.runInContext("currentStateIndex=()=>null; updateGameUi=updatePlaybackUi; refreshLandmarkAttackRays=async()=>{}; showMoveAnimation=async()=>{};",f.scope);
+  for(let i=0;i<36;i++)assert.ok((await playback.next()).ok);
+  assert.ok((await program.move([114,-70],[115,-71])).ok);
+  assert.ok((await program.move()).ok);
+  assert.ok((await program.move([115,-71],[118,-74])).ok);
+  const x=[122,-70],s=[1515,-1463];
+  const prompt=await program.refresh();assert.ok(prompt.blackInput,prompt.reason);
+  assert.equal(f.node("#line-input-controls").hidden,false);
+  assert.equal(f.node("#line-submit-input").disabled,false);
+  assert.match(f.node("#line-next").textContent,/Submit input/);
+  assert.equal((await program.move()).ok,false,"automatic play waits for a choice");
+  f.node("#line-input").value="-1";
+  assert.equal((await f.api.stepNextMove()).ok,false);
+  assert.equal(game.history.length,39);
+  assert.match(f.node("#main-line-status em").textContent,/nonnegative/);
+  f.node("#line-input").value="13";f.node("#input-square-offset").value="3";
+  assert.equal((await f.api.stepNextMove()).ok,true);
+  assert.deepEqual(game.history.at(-1).to,s);
+  assert.equal(program.records.get(game.history.at(-1)).kind,"response");
+  assert.equal(program.evaluate().kind,"strategy");
+  game.undo();program.invalidate();await program.refresh();
+  assert.ok((await program.move(x,s)).ok);
+  assert.equal(program.records.get(game.history.at(-1)).matches,true);
+  assert.equal(opponent.playedMoves.has(game.history.at(-1)),true);
+  game.undo();program.invalidate();await program.refresh();
+  assert.ok((await program.move(x,[122,-69])).ok);
+  assert.equal(program.evaluate().bothDeviated,true);
 });
 
 test("actual viewer preview and bottom next-move text use the same cached response",async()=>{

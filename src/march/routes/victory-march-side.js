@@ -5,23 +5,39 @@ import {continueOutside} from "./victory-march-exterior.js";
 const equal=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 const blocked=reason=>({ok:false,reason});
 
+function openedFace(game,activation){
+  const {part,ply,origin}=activation,move=game.history[ply],landing=move.to;
+  const step=Math.sign(landing[0]-origin[0]);
+  if(!step||move.captured!=="queensB")return null;
+  const faces=game.store.templates[part[1]].pieces.filter(([,y,piece])=>y===0&&piece==="pawnsW").map(([x])=>part[2]+x);
+  const face=step<0?Math.min(...faces):Math.max(...faces);
+  if((landing[0]-face)*step<0)return null;
+  const dy=Math.sign(landing[1]-origin[1]);
+  const hole=[face,origin[1]+dy*Math.abs(face-origin[0])];
+  return {step,hole,inner:[face-step,hole[1]-dy],landing,ply};
+}
+
 // A register incursion can activate a vertical wall strip one rank high.
 // The capture itself opens the pawn face. Clear it and send a second native
 // queen through that same opening, keeping their identities across replies.
 export async function marchFromSideWall(game,march,options) {
-  const {part,ply,origin}=march, {store}=game;
-  const tpl=store.templates[part[1]], activation=game.history[ply], landing=activation.to;
-  const step=Math.sign(landing[0]-origin[0]);
-  const faces=tpl.pieces.filter(([,y,piece])=>y===0 && piece==="pawnsW").map(([x])=>part[2]+x);
-  const face=step<0?Math.min(...faces):Math.max(...faces);
-  if (!step || activation.captured!=="queensB" || (landing[0]-face)*step<0)
-    return blocked("The activating queen did not cross a pawn face of the side wall.");
+  const {part}=march,{store}=game;
+  let opening=openedFace(game,march);
+  if(!opening){
+    // A diagonal recapture from an adjoining one-rank strip can open this
+    // rank's pawn face. A later register capture inside this strip activates
+    // it without crossing the face again. Keep its existing physical sortie.
+    for(const previous of (march.activations??[]).slice(0,-1).reverse()){
+      if(previous.part[1]!==part[1]||previous.part[2]!==part[2])continue;
+      const prior=openedFace(game,previous);
+      if(prior?.hole[1]===part[3]){opening=prior;break;}
+    }
+  }
+  if(!opening)return blocked("The activated side-wall strip has no recorded pawn-face opening.");
+  const {step,hole,inner,landing,ply}=opening;
   // A register can intercept a visitor beyond the perimeter strip. The new
   // queen passes through the face on her way to the recapture. Use the
   // crossed square for replacements and the actual landing for the survivor.
-  const dy=Math.sign(landing[1]-origin[1]);
-  const hole=[face,origin[1]+dy*Math.abs(face-origin[0])];
-  const inner=[face-step,hole[1]-dy];
   const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[landing],marchTravelState(game,march).guardians);
   async function tryMove(from,to,travel,reason) {
     const move={from,to,piece:"queensW",captured:null};

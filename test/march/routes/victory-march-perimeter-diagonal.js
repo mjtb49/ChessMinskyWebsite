@@ -6,8 +6,19 @@ import {originalMarchSquare,victoryMarchState} from "../../../src/march/victory-
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {replayJzdecMarch} from "../../helpers/march-replay.js";
+import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
 
 const registerA=[1185,-1370],registerB=[-323,-1369];
+
+test("a native recapture inside an adjacent side-wall rank keeps the physical sortie through that rank",async()=>{
+  const result=await replayRecovery("side-wall-rank-recapture",true);
+  assert.equal(result.outcome,"White captured the king",result.detail);
+  assert.equal(result.firstChangedWhitePly,undefined);
+  const moves=result.moves.split("|");
+  assert.equal(moves[142],"1076,-1477>1075,-1476","An adjacent rank opens the face diagonally");
+  assert.equal(moves[154],"1076,-1476>1076,-1475","The new native queen recaptures inside the perimeter");
+  assert.equal(moves[156],"1073,-2717>1073,-2716","The opening's surviving visitor already cleared the receiving pawn file");
+});
 
 async function openPerimeter({target,staging,step,source}){
   const game=await replayJzdecMarch(165),strategy=new WhiteStrategy(game.store);

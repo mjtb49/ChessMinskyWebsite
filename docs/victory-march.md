@@ -48,6 +48,15 @@ of a HALT cap can also precede access to its king. White then uses the
 ordinary wall opening and approaches a HALT entrance from outside.
 [Recovery games](march-counterplay.md#sustained-counterplay)
 
+A vertical perimeter wall consists of one-rank strips. A diagonal
+register recapture from the strip above or below can open a different
+strip's pawn face. If that strip later activates on a capture inside the
+wall, White can continue through its earlier opening. The actual crossing
+identifies the face and the surviving visitors. On the five-state board
+the visitor cleared the lower wall's pawn file before a register took
+another queen at (1076,-1475). After the recapture White used the cleared
+file and eventually reached the king. [Side-wall regression](../test/march/routes/victory-march-perimeter-diagonal.js)
+
 An earlier traveller can stand immediately below the new pair's departure
 file. White checks whether parking that particular queen will open a protected
 route to a receiving pawn on the same file. The two-HALT regression plays all

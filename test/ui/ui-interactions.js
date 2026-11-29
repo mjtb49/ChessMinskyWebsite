@@ -23,6 +23,7 @@ function loadFunctions(scope,names) {
   scope.lineRequest??=0;
   scope.lastMoveHighlight??=null;
   scope.programmedPlay??=new ProgrammedPlay({getGame:()=>scope.game,getPlayback:()=>scope.componentPlayback,
+    getPrompt:()=>playbackInputPrompt(scope.componentPlayback),
     blackFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})}),
     whiteFor:()=>({propose:async()=>({ok:false,reason:"No fixture response"})})});
   scope.refreshProgrammedAction??=async()=>{if(!scope.positionLoading&&!scope.lineUiBusy&&!scope.renderHold)return scope.programmedPlay.refresh();};
@@ -220,9 +221,9 @@ test("starting a position load cancels a pending manual move without releasing t
 
 test("a failed position load releases obsolete move holds and animation instead of freezing the old board",async()=>{
   const ui=board();ui.renderHold=true;ui.lineUiBusy=true;ui.moveAnimation={};
-  Object.assign(ui,{positionLoadController:null,AbortController,customMachines:[],machineSelect:{value:"old"},
+  Object.assign(ui,{positionLoadController:null,AbortController,catalog:[],customMachines:[],machineSelect:{value:"old"},
     finishMoveAnimation(){ui.moveAnimation=null;},fetch:async()=>{throw new Error("Manifest unavailable");}});
-  ui.store.manifest.id="old";loadFunctions(ui,["loadPosition"]);
+  ui.store.manifest.id="old";loadFunctions(ui,["readData","readExampleManifest","loadPosition"]);
   await assert.rejects(ui.loadPosition("missing"),/Manifest unavailable/);
   assert.equal(ui.positionLoading,false);assert.equal(ui.lineUiBusy,false);assert.equal(ui.renderHold,false);
   assert.equal(ui.moveAnimation,null);assert.equal(ui.machineSelect.value,"old");

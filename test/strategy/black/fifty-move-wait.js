@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
+import {proposeBlackTerminal,canWaitWithRegister} from "../../../src/strategy/black/terminal.js";
 
 function fixture(extra=[],enabled=true) {
   const pieces=[[8,8,"kingsB"],...extra],chunks={},metadata={};
@@ -64,4 +65,45 @@ test("an immediate king capture still takes priority over a draw",async()=>{
   const response=await opponent.propose(game,null);assert.deepEqual(response.to,[9,8]);
   assert.equal((await opponent.play(game,response)).ok,true);
   assert.deepEqual(game.outcome,{result:"win",winner:"B",reason:"king-capture"});
+});
+
+test("an unindexed enclosure supplies the same draw and king shuttles as the published index",async()=>{
+  const {game,opponent}=fixture([[17,3,"kingsW"],[5,5,"bishopsB"]]);
+  delete game.store.manifest.kings;
+  delete game.store.manifest.bounds;
+  game.turn="W";game.halfmoves=98;
+  assert.ok((await game.move([17,3],[17,4])).ok);
+  assert.equal(await opponent.harmlessWhiteMove(game),true);
+  assert.equal(await canWaitWithRegister(game),false);
+  opponent.nextLock=async()=>({from:[4,4],to:[5,5]});
+  assert.deepEqual((await opponent.wait(game,null)).from,[8,8]);
+  const terminal=await proposeBlackTerminal(game);
+  assert.deepEqual(terminal,await opponent.propose(game,null));
+  assert.deepEqual([terminal.from,terminal.to],[[8,8],[8,9]]);
+  assert.ok((await opponent.play(game,terminal)).ok);
+  assert.equal(game.outcome.reason,"fifty-move");
+});
+
+test("a sparsely added or removed original Black king cannot authorize a register wait",async()=>{
+  const {game}=fixture();
+  game.store.manifest.markers={registerQueens:[[1,1]]};
+  game.store.manifest.registerRays={};
+  game.store.manifest.kings.black=[];
+  game.dynamic.set("4,4","kingsB");
+  assert.equal(await canWaitWithRegister(game),false);
+  game.dynamic.delete("4,4");
+  assert.equal(await canWaitWithRegister(game),true);
+  delete game.store.manifest.kings;
+  game.removed.add("8,8");
+  assert.equal(await canWaitWithRegister(game),false);
+});
+
+test("a king outside its original waiting cell cannot claim a terminal shuttle on reentry",async()=>{
+  const {game,opponent}=fixture();
+  game.halfmoves=0;
+  assert.ok((await game.move([8,8],[8,9])).ok);
+  game.turn="B";
+  assert.ok((await game.move([8,9],[8,10])).ok);
+  game.turn="B";game.halfmoves=99;
+  assert.equal(await opponent.immediateFiftyMoveDraw(game),null);
 });

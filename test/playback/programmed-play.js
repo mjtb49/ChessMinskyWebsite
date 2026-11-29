@@ -192,6 +192,27 @@ test("pausing a dispatched response cancels its deferred legality commit",async(
   assert.equal(c.automaticEnabled,false);
 });
 
+test("changing the input cancels an in-flight defensive S-square choice from the form or board",async()=>{
+  for(const manual of [false,true]){
+    const {game,controller}=fixture();
+    await controller.move([0,0],[7,0]);
+    let begin,finish;
+    const started=new Promise(resolve=>{begin=resolve;}),gate=new Promise(resolve=>{finish=resolve;});
+    controller.blackFor=()=>({
+      propose:()=>({ok:false,input:true,blackInput:{from:[3,1]}}),
+      async resolveInput(){begin();await gate;return {ok:true,from:[3,1],to:[5,3]};},
+      play(){assert.fail("The superseded input has no physical reply");}
+    });
+    controller.invalidate();await controller.refresh();
+    const move=manual?controller.move([3,1],[5,3]):controller.move(null,null,{submitBlackInput:true});
+    await started;
+    controller.invalidate();finish();
+    assert.equal((await move).cancelled,true);
+    assert.equal(game.history.length,1);
+    assert.ok((await controller.refresh()).blackInput);
+  }
+});
+
 for(const throws of [false,true])test(`a failed programmed dispatch ${throws?"exception":"result"} stays stopped instead of retrying automatically`,async()=>{
   const f=fixture(),c=f.controller;await c.move([0,0],[7,0]);let attempts=0;
   c.blackFor=()=>({propose:async()=>({ok:true,from:[3,1],to:[4,1]}),

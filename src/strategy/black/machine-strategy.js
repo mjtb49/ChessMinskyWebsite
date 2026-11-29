@@ -9,10 +9,12 @@ import {configurationGuardContext,externalGuard,registerGuardRays} from "../../r
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame} from "../../chess/game.js";
-import {originalKingSquares} from "../../chess/king-squares.js";
+import {findBlackKingCapture,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
+import {canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {machineSnapshot} from "../../playback/abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
+import {blackInputDestination,isBlackInputSquare} from "../../playback/instruction-lines.js";
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
 import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../../viewer/capture-overlay-cache.js";
@@ -676,35 +678,7 @@ export class MachineStrategy {
 // certificates rather than applying a continuation to a different history.
 export class ReviewedBlackOpponent {
   constructor(strategy) {this.strategy=strategy;this.certificates=[];this.lock=null;this.anchor=null;this.playedMoves=new WeakSet();}
-  async captureKing(game,isCurrent=()=>true) {
-    const targets=new Map();
-    for(const start of await originalKingSquares(game.store,"W")){
-      const at=trackedActor({start,actor:{piece:"kingsW"}},game);
-      if(at)targets.set(key(at),at);
-    }
-    for(const [square,piece] of game.dynamic)if(piece==="kingsW"&&!targets.has(square))
-      targets.set(square,point(square));
-    for(const to of targets.values()) {
-      if(!isCurrent())return null;
-      if(await game.pieceAt(...to)!=="kingsW")continue;
-      // Knights are the only attackers not found by the nearest piece along
-      // a queen axis. Query eight nearby squares and eight sparse rays, never
-      // enumerate the machine or its pieces. Completed rays remain cached.
-      for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) {
-        const from=[to[0]+dx,to[1]+dy];
-        if(await game.pieceAt(...from)==="knightsB" && isCurrent())
-          return {ok:true,from,to,reason:"Capture White's king."};
-      }
-      for(const ray of await game.slidingRayLimits(to,"queensW")) {
-        if(!ray.capture || !Number.isFinite(ray.distance))continue;
-        const from=ray.blockerSquare,piece=await game.pieceAt(...from);
-        if(piece?.endsWith("B") && await game.validatePattern(piece,from,to,"kingsW") && isCurrent())
-          return {ok:true,from,to,reason:"Capture White's king."};
-      }
-      if(!isCurrent())return null;
-    }
-    return null;
-  }
+  captureKing(game,isCurrent=()=>true) {return findBlackKingCapture(game,isCurrent);}
   async nextLock(game,playback) {
     const index=playback?.deviation?.index;
     const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
@@ -786,44 +760,11 @@ export class ReviewedBlackOpponent {
       return {ok:true,...lock,reason:`Close the next bishop lock: (${lock.from}) → (${lock.to}).`};
     if(await game.pieceAt(...lock.to)!=="bishopsB") return stop("The expected bishop lock is neither open nor verifiably closed.");
     const king=await this.kingWait(game);if(king)return king;
-    if(!(game.store.manifest.kings.black??[]).length
-      && !(game.store.manifest.states??[]).some(state=>state[6]?.[0]==="halt"))return this.waitWithRegister(game);
+    if(await canWaitWithRegister(game))return this.waitWithRegister(game);
     return stop("No concrete enclosed-king waiting move is available.");
   }
-  async kingWait(game) {
-    for(const start of game.store.manifest.kings?.black??[]) {
-      const at=trackedActor({start,actor:{piece:"kingsB"}},game);
-      if(!at || await game.pieceAt(...at)!=="kingsB") continue;
-      for(const dy of [1,-1]) {
-        const to=[at[0],at[1]+dy];
-        // Only the original two-square king enclosure, never free king play.
-        if(to[0]!==start[0] || Math.abs(to[1]-start[1])>1 || await game.pieceAt(...to)) continue;
-        return {ok:true,from:at,to,reason:"The next lock is closed; wait with the black king."};
-      }
-    }
-    return null;
-  }
-  async immediateFiftyMoveDraw(game,isCurrent=()=>true) {
-    if(game.store.manifest.fiftyMoveRule!==true || game.halfmoves<99 || game.turn!=="B" || game.outcome)return null;
-    // A terminal draw needs no continued pawn defense or next-lock decision.
-    // Use only the existing waiting resources and verify the actual outcome.
-    const candidates=[],king=await this.kingWait(game);
-    if(king)candidates.push(king);
-    else if(!(game.store.manifest.kings?.black??[]).length
-      && !(game.store.manifest.states??[]).some(state=>state[6]?.[0]==="halt")
-      && game.store.manifest.markers?.registerQueens?.length)
-      candidates.push(...registerWaitCandidates(game.store.manifest,game.history));
-    for(const candidate of candidates) {
-      if(!isCurrent())return null;
-      const {from,to}=candidate,piece=await game.pieceAt(...from);
-      if(!["kingsB","queensB"].includes(piece) || await game.pieceAt(...to))continue;
-      const probe=cloneGame(game,{rays:true});
-      const result=await probe.move(from,to);
-      if(result.ok && probe.outcome?.reason==="fifty-move" && isCurrent())
-        return {ok:true,from,to,reason:"Play a waiting move to draw immediately by the 50-move rule."};
-    }
-    return null;
-  }
+  kingWait(game) {return enclosedBlackKingWait(game);}
+  immediateFiftyMoveDraw(game,isCurrent=()=>true) {return immediateBlackDraw(game,isCurrent);}
   async waitWithRegister(game) {
     const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
     for(const candidate of registerWaitCandidates(game.store.manifest,game.history)) {
@@ -863,12 +804,8 @@ export class ReviewedBlackOpponent {
     // enclosure are intrinsic passes. Captures/escaped kings are not exempt.
     if(move.piece==="pawnsW" && !move.captured && same(move.from,clockPawnPosition(manifest,history))
       && same(move.to,[move.from[0],move.from[1]+1]))return true;
-    if(move.piece==="kingsW" && !move.captured)for(const start of manifest.kings?.white??[]) {
-      let at=start;
-      for(const m of history) {
-        if(same(m.to,at) && m.captured)at=null;
-        if(same(m.from,at))at=m.piece==="kingsW" ? m.to : null;
-      }
+    if(move.piece==="kingsW" && !move.captured)for(const start of await originalKingSquares(game.store,"W")) {
+      const at=trackedKingSquare(start,"kingsW",history);
       if(same(move.from,at) && move.from[0]===start[0] && move.to[0]===start[0]
         && Math.abs(move.from[1]-start[1])<=1 && Math.abs(move.to[1]-start[1])<=1)return true;
     }
@@ -1056,7 +993,12 @@ export class ReviewedBlackOpponent {
     for(const rule of [...bishops,...registers])selected.set(JSON.stringify([rule.from,rule.to]),rule);
     for(const rule of selected.values()) {
       if(!isCurrent())return stop("Position changed.");
-      if(rule.needsInput)return stop("The prescribed defense requires Black's numerical input. No register value was chosen automatically.");
+      if(rule.needsInput) {
+        if(!same(rule.from,rule.instance.square("X")) || await game.pieceAt(...rule.from)!=="queensB")
+          return stop("The original input queen is unavailable on X.");
+        return {ok:false,input:true,reason:"The prescribed defense requires Black's numerical input. Choose a value and S-square offset.",
+          blackInput:{game,instance:rule.instance,from:rule.from},version:game.positionVersion};
+      }
       if(!rule.to || same(rule.from,rule.to))continue;
       const probe=cloneGame(game,{rays:true});
       if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe))continue;
@@ -1064,6 +1006,31 @@ export class ReviewedBlackOpponent {
     }
     if(targets.length || registers.length || !await this.guarded(game))return stop("The threatened critical square has no applicable live main-line response. No alternative defender or destination was searched for.");
     return null;
+  }
+  async resolveInput(game,proposal,input,{isCurrent=()=>true}={}) {
+    const request=proposal?.blackInput;
+    const current=()=>isCurrent() && request?.game===game && game.positionVersion===proposal.version && game.turn==="B" && !game.outcome;
+    const retry=reason=>({ok:false,input:true,reason});
+    if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
+    const {instance,from}=request;
+    let to=input?.to;
+    if(to===undefined) {
+      try {to=blackInputDestination(instance,input);}
+      catch(error){return retry(error.message);}
+    }
+    if(!Array.isArray(to) || to.length!==2 || !to.every(Number.isSafeInteger) || !isBlackInputSquare(instance,to))
+      return retry("Choose a permitted outward S square for the input queen.");
+    if(await game.pieceAt(...from)!=="queensB" || await game.pieceAt(...to))
+      return retry("The input queen needs an empty destination on S.");
+    const probe=cloneGame(game,{rays:true});
+    const moved=await probe.move(from,to,{isCurrent:current});
+    if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
+    if(!moved.ok)return retry(moved.message);
+    const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+    if(queen && await probe.validatePattern("queensW",queen,to,"queensB") || !await this.guarded(probe))
+      return retry("That input move would expose the register queen or leave a critical square undefended.");
+    if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
+    return {ok:true,from,to:[...to],version:proposal.version,reason:"Move the input queen from X onto the selected S square."};
   }
   async concreteMove(game,node,context,playback) {
     if(node.move.kind==="wait") return this.wait(game,playback);
@@ -1247,21 +1214,20 @@ export class ReviewedBlackOpponent {
     };
     return walk(cloneGame(game),1);
   }
-  async propose(game,playback) {
-    const version=game.positionVersion,current=()=>game.positionVersion===version;
-    const stamped=result=>({...result,version});
+  async propose(game,playback,{isCurrent=()=>true}={}) {
+    const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version;
+    const stamped=result=>current()?{...result,version}:{ok:false,cancelled:true,reason:"Position changed.",version};
     if(game.turn!=="B" || game.outcome) return stamped(stop("Black must be to move in an unfinished game."));
-    const kingCapture=await this.captureKing(game,current);
+    const terminal=await proposeBlackTerminal(game,{isCurrent:current});
     if(!current())return stamped(stop("Position changed."));
-    if(kingCapture)return stamped(kingCapture);
-    const draw=await this.immediateFiftyMoveDraw(game,current);
+    if(terminal)return terminal;
+    await playback?.prepare?.();
     if(!current())return stamped(stop("Position changed."));
-    if(draw)return stamped(draw);
-    await playback?.prepare?.();playback?.sync();
+    playback?.sync();
     this.defensePlayback=playback;
     this.defenseRules=mainLineDefenseRules(playback);
     if(playback && !playback.paused && !playback.complete) {
-      if(playback.needsInput)return stamped(stop("Black input needs a value and S-square offset. Enter them in the input controls and submit the move."));
+      if(playback.needsInput)return stamped({...stop("Black input needs a value and S-square offset. Enter them in the input controls and submit the move."),input:true});
       const choices=playback.choices;
       if(choices?.length && (choices.length===1 || choices.every(m=>m.edge.equivalent))) {
         const move=choices[0];
@@ -1348,7 +1314,8 @@ export class ReviewedBlackOpponent {
     // this check, recompute all queen threats on the resulting board, including
     // discovered attacks, before considering a lock closure or waiting move.
     // Non-ignorable released pieces instead require a certificate.
-    if(last?.piece!=="queensW" && !await this.harmlessWhiteMove(game,current))
+    const stateQueenMoved=last?.piece==="queensW" && same(last.to,queen);
+    if(!stateQueenMoved && !await this.harmlessWhiteMove(game,current))
       return stamped(stop("This White piece is not covered by an active refutation or an ignorable-pawn approval."));
     const fifty=await this.defendFifty(game,queen,current);
     if(fifty)return stamped(fifty);

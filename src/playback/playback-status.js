@@ -13,7 +13,11 @@ export function deviationText(playback) {
   if (!deviation) return playback.paused;
   const { move, index } = deviation;
   const player = move.piece.endsWith("W") ? "White" : "Black";
-  const response=player==="Black"?playback.game?.history.slice(index+1).findLast(move=>move.whiteResponse)?.whiteResponse:null;
+  let response;
+  const history=playback.game?.history;
+  if(player==="Black"&&history){
+    for(let i=history.length-1;i>index;i--)if(history[i].whiteResponse){response=history[i].whiteResponse;break;}
+  }
   if(response) {
     const start=`Black deviated from the main line at half-move ${index+1}.`;
     if(response.marchMilestone)return `${start} White captured a pawn belonging to the first transition bishop lock. The programmed march is complete.`;

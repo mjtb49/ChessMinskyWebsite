@@ -1,5 +1,5 @@
 import {machineSnapshot} from "../../playback/abstract-machine.js";
-import {registerDestination} from "../../playback/inc-line.js";
+import {instructionRegisterRay,registerDestination} from "../../playback/inc-line.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const aligned=(a,b)=>a && b && !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]));
@@ -103,9 +103,7 @@ export function registerDefenseDestination(rule,from) {
 }
 
 function guardingRay(rule) {
-  const type=rule.edge.to?.ray,rays=rule.instance.manifest.registerRays;
-  return ["R","C"].includes(type)?rays[type]?.[rays[type].length-1-rule.instance.line.registerIndex]
-    : ["JA","JB"].includes(type)?rays[type]?.find(r=>r[5]===rule.instance.state[0]):rays[type]?.[0];
+  return instructionRegisterRay(rule.instance,rule.edge.to?.ray);
 }
 
 function onRay(point,ray) {
@@ -181,6 +179,9 @@ export async function registerThreatRules(game,rules,queen,leaks) {
   for(const rule of rules) {
     if(rule.actor.piece!=="queensB")continue;
     const from=trackedActor(rule,game,snapshot);if(!from)continue;
+    // The input is a retreat by the queen on X. White can stay on the
+    // numbered cue through later clock moves after Black has chosen the value.
+    if(rule.edge.to?.input && !same(from,rule.instance.square("X")))continue;
     const to=registerDefenseDestination(rule,from);
     let required=false,leak=null;
     const type=rule.edge.to?.ray;

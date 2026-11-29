@@ -98,6 +98,37 @@ test("attachment rejects wrong turn, wrong actor, changed gate, and blocked entr
   }
 });
 
+test("repeated synchronization reuses a matched gate prefix and recognizes a replacement at the same ply", async t => {
+  const {game,playback} = await createGateDemo(templates);
+  for(let step=0;step<3;step++)assert.ok((await playback.next()).ok);
+  const before = playback.actors.stateQueen;
+  const resolve = t.mock.method(playback,"resolve");
+  for(let frame=0;frame<5;frame++){playback.sync(); assert.equal(playback.complete,false);}
+  assert.equal(resolve.mock.callCount(),0);
+  const move = playback.choices[0];
+  assert.ok((await game.move(move.from,move.to)).ok);
+  const priorCalls = resolve.mock.callCount();
+  playback.sync();
+  assert.equal(resolve.mock.callCount(),priorCalls+1);
+  assert.ok(playback.complete);
+  game.undo();
+  const earlier=game.history.at(-1);game.undo();
+  assert.deepEqual(earlier.to,before);
+  const elsewhere=[earlier.from[0],earlier.from[1]-10];
+  assert.ok(game.recordedMove(earlier.from,elsewhere,earlier.piece).ok);
+  playback.sync();
+  assert.equal(playback.deviation.move,game.history.at(-1));
+  assert.equal(playback.deviation.index,2);
+  const checked = resolve.mock.callCount();
+  playback.sync();
+  assert.equal(resolve.mock.callCount(),checked);
+  game.undo();
+  assert.ok((await game.move(earlier.from,earlier.to)).ok);
+  playback.sync();
+  assert.equal(playback.paused,null);
+  assert.deepEqual(playback.actors.stateQueen,before);
+});
+
 test("playback cannot rewind the game's history before attachment", async () => {
   const { game, playback } = await createGateDemo(templates);
   const from = playback.actors.stateQueen;

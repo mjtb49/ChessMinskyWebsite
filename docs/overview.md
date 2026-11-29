@@ -75,7 +75,7 @@ npm run build:pages
 node tools/web/serve.js --built --project-path
 ```
 
-Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages the existing runtime data and creates compact transfer representations of the spatial chunks. Manuscripts, raw audit evidence, development tools and tests stay in the checkout.
+Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks and smaller viewer manifests for Universal and the Halting Game Simulator. It verifies that each compact representation expands to the full original data. Manuscripts, raw audit evidence, development tools and tests stay in the checkout.
 
 Compact positions store translated component instances, repeated pipe rays,
 register rays, bounds and semantic markers. The browser inspects local geometry
@@ -106,7 +106,8 @@ component geometry. See the measured
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
 | `npm run probe:march:counterplay` | Exercise successive Black attacks and White replies on the assembled board. The [counterplay workflow](march-counterplay.md) describes the finite move inventory, bounds and replayable failure reports. |
-| `node tools/march/probes/probe-march-pressure.js` | Attack the march from distant interiors and with register queens across 16 recorded positions. Replay the six from-start regressions with `node tools/march/probes/probe-march-recovery.js`. [Bounds and results](march-counterplay.md#sustained-counterplay) |
+| `node tools/march/probes/probe-march-pressure.js` | Attack the march from distant interiors and with register queens across 16 recorded positions. Replay the seven from-start regressions with `node tools/march/probes/probe-march-recovery.js`. [Bounds and results](march-counterplay.md#sustained-counterplay) |
+| `node tools/march/probes/probe-march-register-forks.js` | Stage register queens for a second attack while Black plays the clock and HALT chambers. Check both plies of each candidate actually previewed. [Late register and chamber attacks](march-counterplay.md#register-forks-and-chamber-defenses) |
 | `npm run probe:march:release-counterplay -- --cases=all --tail=1` | Fork the live march immediately after each of the 895 saved physical queen activations. The seeds ship with the reviewer. |
 | `node tools/march/evidence/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
 | `node tools/march/probes/probe-march-gate-witness.js` | Play the defended handoff at (51, −1356) on the stock Small JZDEC board from the visiting pair's prepared arrival. |
@@ -285,6 +286,13 @@ BLACK input assigns a nonnegative value to R1 and requires a permitted S-square
 offset; the interface excludes offsets reserved for R2/R3 and applicable JZDEC
 barriers. Neither opponent invents the user's input. Register moves are real
 algebraic chess moves, not register assignments or teleports.
+
+After White deviates, a threat to the original Black input queen on X can
+still require a numerical reply. Submit the value and offset in the input
+panel or move that queen to a permitted S square on the board. Both paths
+check the landing and the remaining critical-square defenses. An immediate
+king capture, or Black's available terminal clock wait, takes priority over
+an input prompt.
 
 The viewer uses king-capture victory and, when enabled, an automatic draw at
 100 halfmoves without a pawn move or capture. It does not enforce check. HALT's

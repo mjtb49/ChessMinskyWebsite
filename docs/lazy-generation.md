@@ -5,7 +5,7 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used **112,766
+A cold visit to Small INC through its first playable preview used **113,733
 gzip bytes** in the Pages build. The browser starts fetching the viewer and
 machine playback modules from the document head. On November 29, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
@@ -14,9 +14,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 436,525 | 112,766 |
+| Open Small INC and wait for the first preview | 30 | 439,755 | 113,733 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 28 | 845,059 | 143,840 |
+| Enable reviewed capture squares after that move | 29 | 848,909 | 145,138 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -63,11 +63,11 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the final November 29 run under concurrent test load,
-switching took 66–432 ms. Eight first moves showed the next decision within
-36 ms. Collatz false took 55 ms and the 521-state Halting Game Simulator took
-95 ms. These measurements include browser rendering, local transfers and
-the following preview as well as move calculation.
+where required. In the November 29 run, switching took 31–156 ms. Eight
+first moves and their next previews took 16–17 ms. Universal took 26 ms
+and the 521-state Halting Game Simulator took 37 ms. Each switch fetched
+one manifest. These local measurements include browser rendering,
+transfers and the following preview as well as move calculation.
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip
@@ -92,6 +92,41 @@ Chromium's Resource Timing entries report compressed and decoded sizes.
 The local server uses gzip level 6. Browser size affects the visible chunks.
 GitHub Pages can negotiate a different transfer encoding. Headers, TLS
 framing and browser cache metadata are outside the measurement.
+
+Playback reuses the component cursor through the last matching physical
+move. Undoing that move rebuilds the cursor from the surviving history.
+When the viewer explores a future line, its next move gets a separate
+actor map. On Node 22.14, 2,000 synchronization calls at ply 36 of Small
+BLACK input dropped from 58,000 edge resolutions to zero and from 64 ms to
+5 ms on this host. At the first White deviation on ply 37 the same calls
+went from 61 ms to 4 ms. These times cover history synchronization alone.
+[Cursor regression](../test/playback/component-lines.js), [speculative replay tests](../test/strategy/white/white-mainline-continuation.js)
+
+### Large machine manifests
+
+The Pages build publishes a compact manifest for each machine that saves at
+least 4,096 gzip bytes. The viewer expands its component, generated-line and
+state tables in their original order. Each build decodes the published JSON
+and compares every field with the canonical manifest. A missing or invalid
+compact asset falls back to `manifest.json`. A cancelled load stays cancelled.
+
+| Preset | Canonical JSON | Compact JSON | Canonical gzip | Compact gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Universal Minsky Machine | 764,897 B | 339,537 B | 128,995 B | 18,011 B |
+| Halting Game Simulator | 998,292 B | 427,133 B | 165,019 B | 23,025 B |
+
+The decoder loads on the first compact-manifest request and costs 1,359 gzip
+bytes. The two published filenames add 50 gzip bytes to the shared position
+catalog. The eight smaller presets, including Small INC, fetch their ordinary
+manifest directly. The source catalog also uses the ordinary URLs.
+
+On November 29, 2026, Node 22.14.0 parsed and expanded the Universal manifest
+in 17.52 ms and the Simulator manifest in 37.14 ms. Parsing their canonical
+JSON took 31.84 ms and 55.96 ms. These are medians of 20 warm samples per
+representation after four warmups, measured under concurrent test load.
+They exclude network, decompression and display time. Run
+`node --test test/tooling/pages-viewer-manifest.js` for the round-trip and
+fetch checks.
 
 ### Published placement chunks
 
@@ -229,11 +264,14 @@ the sole defender's guard square in the clock template before loading
 the exchange rules.
 
 On November 29, Node 22.14.0 replayed the four-state bishop line to king
-capture. Across 28 White march decisions the median was 11 ms and the 95th
-percentile was 83 ms. The first live interception took 237 ms. In Chrome
-158 under concurrent test load the first interception took 384 ms and the
-longest gap on an 8 ms page timer was 37 ms. These figures describe this
-line and host. Other machines and cold strategy setup have different costs.
+capture. Across 28 White march decisions the median was 6 ms and the 95th
+percentile was 42 ms. The first live interception took 176 ms. A separate
+cold Black-response check on the 521-state Halting Game Simulator took
+236 ms to select the bishop that closed the next lock after White's opening
+deviation. Run `node tools/diagnostics/profile-black-response.js game-simulator 0`
+to replay it. These figures describe the sampled positions and host.
+Chromium selected the same cold White interception in 166 ms. An 8 ms
+page timer fired ten times during that decision, with a longest gap of 27 ms.
 
 Run `node tools/diagnostics/benchmark-march-bishop.js` to time the entrance-bishop interception on the current four-state program. The benchmark checks the prescribed physical moves through king capture. Add `--browser` for Chromium's first decision and the longest gap on an 8 ms page timer. [Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Play the bishop defense](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 

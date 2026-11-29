@@ -29,11 +29,15 @@ test("release board metadata conservatively bounds every occupant independently 
   const root=new ReleasePositionMap([["-2,7","queensW"],["4,-1","knightsW"]],{trackOccupancy:true});
   const branch=root.fork(),expected={minX:-2,maxX:4,minY:-1,maxY:7};
   assert.deepEqual(root.occupiedBounds,expected);assert.equal(root.blackKingAbsent,true);
+  assert.equal(root.blackQueenAbsent,true);
+  branch.set("-2,7","queensB");assert.equal(branch.fork().blackQueenAbsent,false);assert.equal(root.blackQueenAbsent,true);
   branch.set("-8,12","kingsB");assert.equal(branch.blackKingAbsent,false);
   assert.deepEqual(branch.occupiedBounds,{...expected,minX:-8,maxY:12});
   branch.delete("-8,12");assert.deepEqual(root.occupiedBounds,expected);assert.equal(root.blackKingAbsent,true);
   branch.clear();branch.set("99,55","pawnsB");
   assert.deepEqual(branch.occupiedBounds,{minX:99,maxX:99,minY:55,maxY:55});assert.equal(branch.blackKingAbsent,true);
+  assert.equal(branch.blackQueenAbsent,true);
+  assert.equal(new ReleasePositionMap([["0,0","queensB"]],{trackOccupancy:true}).blackQueenAbsent,false);
   assert.equal(new ReleasePositionMap([["0,0","kingsB"]],{trackOccupancy:true}).blackKingAbsent,false);
   assert.equal(new ReleasePositionMap().occupiedBounds,undefined);
 });

@@ -126,7 +126,9 @@ counts are shown separately. Options without representative examples are
 omitted. An example's occurrence count is not a count of distinct bugs.
 [Standard results](black-deviation-results.md) and
 [queen-release results](white-queen-release-results.md) contain the saved totals
-and remaining limitations.
+and remaining limitations. Further tests from every retained JZ and BLACK-input
+frontier example follow actual White responses through a wall queen's first move.
+[Before the victory march](release-frontier-probes.md)
 
 **White capture restrictions** shows fixed blockade squares with orange dashed
 outlines. These include empty squares where a Black pawn could recapture and

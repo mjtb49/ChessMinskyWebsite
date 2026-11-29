@@ -39,21 +39,61 @@ export async function originalKingSquares(store, side) {
 export const whiteCapturePriority = ["queensW","pawnsW","rooksW","bishopsW","knightsW","kingsW"];
 export const knightOffsets = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 
+export function trackedKingSquare(start, piece, history) {
+  let at = start;
+  for (const move of history) {
+    if (!at) break;
+    if (move.from?.[0] === at[0] && move.from[1] === at[1] && move.piece === piece) at = move.to;
+    else if (move.to?.[0] === at[0] && move.to[1] === at[1] && move.captured) at = null;
+  }
+  return at;
+}
+
+async function kingTargets(game, side, preserveOriginalOrder = false) {
+  const piece = "kings" + side, targets = new Map();
+  function add(at) {
+    if (Array.isArray(at) && at.length === 2 && at.every(Number.isSafeInteger)) targets.set(at.join(), at);
+  }
+  for (const origin of await originalKingSquares(game.store, side)) {
+    // Black checks moved kings in their original order. White sorts current
+    // targets by rank and file and can skip replaying the king's history.
+    if (preserveOriginalOrder && game.history.length) add(trackedKingSquare(origin, piece, game.history));
+    if (!game.removed?.has(origin.join())) add(origin);
+  }
+  for (const [at, occupant] of game.dynamic ?? []) if (occupant === piece) add(at.split(",").map(Number));
+  return [...targets.values()];
+}
+
+export async function findBlackKingCapture(game, isCurrent = () => true) {
+  if (game.turn !== "B" || game.outcome || !isCurrent()) return null;
+  const version = game.positionVersion;
+  const current = () => isCurrent() && game.positionVersion === version;
+  for (const to of await kingTargets(game, "W", true)) {
+    if (!current()) return null;
+    if (await game.pieceAt(...to) !== "kingsW") continue;
+    for (const [dx, dy] of knightOffsets) {
+      const from = [to[0] + dx, to[1] + dy];
+      if (from.every(Number.isSafeInteger) && await game.pieceAt(...from) === "knightsB" && current())
+        return {ok:true, from, to, piece:"knightsB", captured:"kingsW", reason:"Capture White's king."};
+    }
+    for (const ray of await game.slidingRayLimits(to, "queensW")) {
+      if (!ray.capture || !Number.isFinite(ray.distance)) continue;
+      const from = ray.blockerSquare, piece = await game.pieceAt(...from);
+      if (piece?.endsWith("B") && await game.validatePattern(piece, from, to, "kingsW") && current())
+        return {ok:true, from, to, piece, captured:"kingsW", reason:"Capture White's king."};
+    }
+  }
+  return null;
+}
+
 // Query the board around each actual king, including sparse relocations.
 // This also lets recorded playback check for a win before loading the march.
 export async function findWhiteKingCapture(game, isCurrent = () => true) {
   if (game.turn !== "W" || game.outcome) return null;
   const version = game.positionVersion;
   const current = () => isCurrent() && game.positionVersion === version;
-  const targets = new Map();
-  function add(at) {
-    if (Array.isArray(at) && at.length === 2 && at.every(Number.isSafeInteger)) targets.set(at.join(), at);
-  }
-  for (const origin of await originalKingSquares(game.store, "B")) {
-    if (!game.removed?.has(origin.join())) add(origin);
-  }
-  for (const [at, piece] of game.dynamic ?? []) if (piece === "kingsB") add(at.split(",").map(Number));
-  for (const to of [...targets.values()].sort((a, b) => a[1]-b[1] || a[0]-b[0])) {
+  const targets = await kingTargets(game, "B");
+  for (const to of targets.sort((a, b) => a[1]-b[1] || a[0]-b[0])) {
     if (!current()) return null;
     if (await game.pieceAt(...to) !== "kingsB") continue;
     const nearby = [];

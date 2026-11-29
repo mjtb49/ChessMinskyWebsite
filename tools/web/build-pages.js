@@ -3,7 +3,10 @@ import { copyFile, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from "no
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
+import { expandViewerManifest } from "../../src/chess/viewer-manifest.js";
+import { packViewerManifest } from "./pack-viewer-manifest.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
 import {reviewAssets} from "./review-assets.js";
 
@@ -46,7 +49,9 @@ export function packPlacements(placements) {
 async function optimizePositions() {
   const catalog = JSON.parse(await readFile(path.join(output, "data/positions.json"), "utf8"));
   let rawWire = 0, fastWire = 0, added = 0, count = 0, tuples = 0;
-  for (const { id } of catalog.positions) {
+  let manifestWire = 0, compactWire = 0, compactCount = 0;
+  for (const entry of catalog.positions) {
+    const {id} = entry;
     const folder = path.join(output, "data/positions", id);
     const manifestPath = path.join(folder, "manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -69,8 +74,23 @@ async function optimizePositions() {
       added += Buffer.byteLength(packed);
       fastWire += packedBytes;
     }
-    await writeFile(manifestPath, JSON.stringify(manifest));
+    const ordinary = JSON.stringify(manifest);
+    await writeFile(manifestPath, ordinary);
+    const originalBytes = gzipSync(ordinary).length;
+    if (originalBytes < 4096) continue;
+    const compact = packViewerManifest(manifest);
+    if (!compact) continue;
+    const body = JSON.stringify(compact), bytes = gzipSync(body).length;
+    // Cover the lazily loaded decoder, its request and the catalog filename.
+    if (originalBytes-bytes < 4096) continue;
+    assert.deepEqual(expandViewerManifest(JSON.parse(body),id),manifest,id);
+    const hash = createHash("sha256").update(body).digest("hex").slice(0,16);
+    entry.viewerManifest = "manifest.viewer-"+hash+".json";
+    await writeFile(path.join(folder,entry.viewerManifest),body);
+    manifestWire += originalBytes; compactWire += bytes; compactCount++;
   }
+  await writeFile(path.join(output,"data/positions.json"),JSON.stringify(catalog));
+  console.log(`${compactCount} compact viewer manifests with gzip: ${manifestWire} → ${compactWire} bytes.`);
   console.log(`${tuples.toLocaleString("en-US")} placements, ${count} optimized chunks. ` +
     `All chunk bodies with gzip: ${rawWire} → ${fastWire} bytes. Packed alternatives add ${added} raw bytes.`);
 }

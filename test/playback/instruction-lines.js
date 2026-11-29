@@ -161,6 +161,11 @@ test("BLACK input validates choices without modifying history and Undo permits a
 test("BLACK can select unreserved S squares labelled n, including interval endpoints",async t=>{
   const store=await source(t,"small-black-io"),d=await createInstructionDemo(store,0,[7,2,3]);
   const guide=registerGuidesFor(store.manifest)[0],ray=store.manifest.registerRays.S[0],base=store.manifest.markers.inputSquares[0];
+  const instance=d.playback.instance;
+  assert.deepEqual(blackInputDestination(instance,0),blackInputDestination(instance,{value:"0"}));
+  assert.deepEqual(blackInputDestination(instance,0),blackInputDestination(instance,{value:0,squareOffset:null}));
+  for(const value of [null,true,false,{},[],1.2," ",Infinity,-1])assert.throws(()=>blackInputDestination(instance,{value}),/nonnegative exact integer/);
+  for(const squareOffset of ["",true,false,{},[],1.2,"0.0"])assert.throws(()=>blackInputDestination(instance,{value:0,squareOffset}),/offset/);
   for(const value of [0,117623871])for(let offset=0;offset<guide.spacing;offset++){
     if(blackInputReservedOffsets(store.manifest).includes(offset)){
       assert.throws(()=>blackInputDestination(d.playback.instance,{value,squareOffset:offset}),/reserved/);continue;

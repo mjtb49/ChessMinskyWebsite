@@ -34,6 +34,11 @@ responder checks the priorities below before choosing a [victory march move](vic
 The capture dispatcher uses this order. It skips an unavailable capture and
 tries the next eligible guardian or target.
 
+The finite reviewer checks the current board for Black register queens on
+every White turn. A register present in the selected setup can already occupy
+a defended or vulnerable square. Its capture takes priority after a pass or
+an unrelated Black move, including when that move creates a local pawn obligation.
+
 No response may capture a Black queen on an unsafe exposed square. This is a
 target prohibition across all capture paths, including ordinary guardians,
 state-queen captures and HALT fallbacks. An original unsafe designation remains

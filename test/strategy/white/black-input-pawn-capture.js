@@ -36,6 +36,28 @@ test("both real BLACK-input pawn targets have mandatory guardian captures",async
   assert.equal(forced.authoredCaptureException,"black-input-pawn-recapture");assert.deepEqual(forced.from,[36,77]);assert.deepEqual(forced.to,[35,78]);
 });
 
+test("a register already in the setup has exposed-square priority after a Black pass or unrelated pawn move",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  const real=templates.find(t=>t.source===source);
+  for(const target of [[38,41],[35,49],[39,42]]){
+    const session=new BlackDeviationSession({template:real,arrangement:{id:"resident",setup:[[key(target),"queensB"]]},queenBudget:1});
+    for(const pass of [true,false]){
+      const result=pass?session.pass():session.play([35,80],[35,79]);
+      assert.ok(result.ok,result.message);
+      const chosen=result.turn.white;
+      if(key(target)==="39,42"){
+        if(pass)assert.equal(chosen.kind,"pass");
+        else assert.equal(chosen.authoredCaptureException,"black-input-pawn-recapture-79");
+        assert.equal(session.board.get(key(target)),"queensB");
+      }else{
+        assert.equal(chosen.role,"exposed-register-queen-capture");assert.deepEqual(chosen.to,target);
+        assert.equal(chosen.captured,"queensB");
+      }
+      session.undo();
+    }
+  }
+});
+
 test("pawn78 priority is target-based, skips state queens, and does not include bishops or other squares",()=>{
   for(const from of [[35,79],[36,79]]){
     const t={...template,pieces:[[...from,"pawnsB"],[36,77,"pawnsW"],[8,8,"queensW"],[5,5,"bishopsB"],...(from[0]===36?[[35,78,"pawnsW"]]:[])]};

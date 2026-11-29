@@ -2,11 +2,18 @@
 
 These tests play the programmed White response on the assembled board after each physical Black move. A HALT game finishes when White takes a Black king. A kingless game reaches its milestone when White takes the first original transition-lock pawn. Each campaign has its own starting positions and move-selection rule. Some campaigns share positions or trajectories.
 
-The 895 release cases restore the reviewer's prescribed piece placements, side to move and move prefix. They test what happens if the corresponding band has been released. The six from-start games also check that the scripted Black deviations and programmed White moves reach the situation from the initial machine position.
+The 895 release cases restore the reviewer's prescribed piece placements, side to move and move prefix. They test what happens if the corresponding band has been released. The seven from-start games also check that the scripted Black deviations and programmed White moves reach the situation from the initial machine position.
 
 Before the repairs, White lost the programmed reply in 46 of 895 eight-turn release lines, seven of 31 longer pawn-pressure lines, four of 64 register lines, one of 24 contact games and seven of 48 remote-pressure lines. The starting positions overlap. In the release campaigns a challenge turn permits a physical wait if there is no eligible local actor move.
 
 ## Outcomes
+
+Three late-game policies on eight recorded games played 48 continuations.
+Black staged register attacks on White kings and recently moved pieces
+while local pieces defended the clock and HALT chambers. White captured
+42 kings and took the original transition-lock pawn in all six kingless
+lines. A previously missing reply in a one-rank perimeter strip is covered
+by the from-start five-state regression. [Register and local move counts by pocket, limits and replays](march-counterplay.md#register-forks-and-chamber-defenses)
 
 ### Pawn pressure through the state walls
 
@@ -36,7 +43,7 @@ Sustained pressure exposed two ways for a BLACK-input handoff to stall. A guardi
 | four-state-machine-fifty-ply-189 clock defenses, up to 135 turns | 64 | 64 | 0 | 0 | 2,094 |
 | four-state-machine-fifty-ply-505-register clock defenses, up to 130 turns | 16 | 16 | 0 | 0 | 488 |
 
-The eight-turn campaign stops after the eighth physical White reply. Its 895 bounded positions remain open. The separate long replays of all 46 positions where the earlier policy stopped ended in king captures. These comprised 32 transition exits, turns or mergers and 14 ordinary or START clock exits. All seven earlier stops in the 31-template pawn-priority campaign also reached the king. The six from-start replays exercise related failures through the normal viewer controls. [Moves, endpoints and reproduction commands](march-counterplay.md#sustained-counterplay)
+The eight-turn campaign stops after the eighth physical White reply. Its 895 bounded positions remain open. The separate long replays of all 46 positions where the earlier policy stopped ended in king captures. These comprised 32 transition exits, turns or mergers and 14 ordinary or START clock exits. All seven earlier stops in the 31-template pawn-priority campaign also reached the king. The from-start replays exercise related failures through the normal viewer controls. [Moves, endpoints and reproduction commands](march-counterplay.md#sustained-counterplay)
 
 The continuous-pressure games played 756 Black turns. Black chose 730 moves by original local actors and 26 register moves. Nine choices also matched the available physical wait. Fifty of the 64 register games include at least three consecutive register turns, and 34 use all three registers in succession. Across those games the registers take 15 White queens. The 64 runs yield 60 distinct continuations.
 

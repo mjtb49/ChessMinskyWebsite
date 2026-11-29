@@ -7,7 +7,7 @@ import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCap
 import {legacyComponentReferences} from "../../construction/component-sources.js";
 import {SparseGame} from "../../chess/game.js";
 import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
-import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
+import {cachedExposedSquares,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
 import {victoryMarchState} from "../../march/victory-march-state.js";
 import {firstMarchLockCapture,marchLockCapture,lockCaptureReason} from "../../march/routes/victory-march-destination.js";
@@ -480,14 +480,12 @@ export function chooseWhiteCapture(board,lastMove,policy,{history=[],excludedOri
   if(!abstractPass&&(!lastMove || !black(lastMove.piece) || !square(lastMove.to)))return stop("A recorded Black move is required.");
   const exposureTemplate=exposureTemplates.get(policy)??policy.exposureGeometry,defenses=new Map();
   const targetDefense=to=>{const at=key(to);if(!defenses.has(at))defenses.set(at,registerQueenTargetDefense(board,to,policy,{history,remainingQueenBudget}));return defenses.get(at);};
-  // A local board with a certified absence can skip both the original
-  // geometry and the move-history scan. Other callers retain the full check.
-  const hasQueenIdentity=board.blackQueenAbsent!==true&&(lastMove?.piece==="queensB"||
-    history.some(move=>move.piece==="queensB")||exposureTemplate?.pieces.some(([, ,piece])=>piece==="queensB"));
-  const queens=(hasQueenIdentity?[...board]:[]).filter(([,piece])=>piece==="queensB").map(([at])=>at.split(",").map(Number))
-    .sort((a,b)=>Number(same(b,lastMove?.to))-Number(same(a,lastMove?.to))||a[1]-b[1]||a[0]-b[0]);
+  // Setup may already contain a deployed register with no recorded queen move.
+  const queens=[];
+  if(board.blackQueenAbsent!==true)for(const [at,piece] of board)if(piece==="queensB")queens.push(at.split(",").map(Number));
+  queens.sort((a,b)=>Number(same(b,lastMove?.to))-Number(same(a,lastMove?.to))||a[1]-b[1]||a[0]-b[0]);
   for(const target of queens) {
-      if(policy.staticCaptureSquares[key(target)])continue;
+      if(policy.staticCaptureSquares[key(target)]||!exposureTemplate||!originallyExposedSquare(exposureTemplate,target))continue;
       const defense=targetDefense(target);
       if(defense?.originallyExposed&&!defense.unsafeInOriginalPosition&&!defense.currentCaptureUnsafe) {
         const candidates=defense.safeCapturers.map(actor=>({from:actor.from,piece:actor.piece,origin:originalOriginAt(actor.from,actor.piece,history)}));

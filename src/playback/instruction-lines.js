@@ -1,4 +1,4 @@
-import { incrementLines, registerDestination, validateRegisterEntry } from "./inc-line.js";
+import { incrementLines, instructionRegisterRay, registerDestination, validateRegisterEntry } from "./inc-line.js";
 import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
 import { valueAtCoordinate } from "../ui/guide-math.js";
 
@@ -228,16 +228,19 @@ export function blackInputBlockedOffsets(manifest) {
 
 // A lazily computed S square preserves the original within-value R1 residue
 // for legacy scalar calls, unless the caller explicitly selects another one.
+function inputInteger(value) {
+  if(typeof value==="number")return value;
+  return typeof value==="string" && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+}
 export function blackInputDestination(instance,value) {
-  let squareOffset=null;
+  let squareOffset;
   if(value && typeof value==="object")({value,squareOffset}=value);
-  if (typeof value === "string" && !/^\d+$/.test(value.trim())) throw new Error("Black input must be a nonnegative exact integer.");
-  value=Number(value);
+  value=inputInteger(value);
   if (!Number.isSafeInteger(value) || value<0) throw new Error("Black input must be a nonnegative exact integer.");
   const guide=registerGuidesFor(instance.manifest)[0];
   const start=instance.manifest.markers.registerQueens[0];
   const t=(start[1]-guide.base[1])/guide.ray[3];
-  const residue=squareOffset===null || squareOffset===undefined ? ((t%guide.spacing)+guide.spacing)%guide.spacing : Number(squareOffset);
+  const residue=squareOffset==null ? ((t%guide.spacing)+guide.spacing)%guide.spacing : inputInteger(squareOffset);
   if(!Number.isSafeInteger(residue) || residue<0 || residue>=guide.spacing)throw new Error(`Choose an S-square offset from 0 to ${guide.spacing-1}.`);
   if(blackInputReservedOffsets(instance.manifest).includes(residue))
     throw new Error("This S-square offset is reserved for R2/R3. Choose another offset.");
@@ -249,7 +252,7 @@ export function blackInputDestination(instance,value) {
 }
 
 export function isBlackInputSquare(instance,point) {
-  const ray=instance.manifest.registerRays.S?.[0];
+  const ray=instructionRegisterRay(instance,"S");
   const t=ray && (point[0]-ray[0])/ray[2];
   if (!Number.isSafeInteger(t) || t<=0 || point[1]!==ray[1]+t*ray[3]) return false;
   try {

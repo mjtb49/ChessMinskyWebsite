@@ -11,12 +11,12 @@ export function conciseProgrammedReason(reason="") {
   return text.length>220?`${text.slice(0,217).trimEnd()}…`:text;
 }
 
-function mayHaveBlackKing(game) {
+function mayHaveKing(game, side) {
   // Older/custom stores can lack an index. Their full physical scan still
   // runs, as does the scan for an edited or newly placed king in a sparse game.
-  if (game.store?.manifest?.kings?.black?.length !== 0) return true;
-  for (const piece of game.dynamic?.values() ?? []) if (piece === "kingsB") return true;
-  return game.history.some(move => move.piece === "kingsB");
+  if (game.store?.manifest?.kings?.[side === "B" ? "black" : "white"]?.length !== 0) return true;
+  for (const piece of game.dynamic?.values() ?? []) if (piece === "kings"+side) return true;
+  return false;
 }
 
 // One position-scoped decision feeds the preview, manual matching and playback.
@@ -67,18 +67,27 @@ export class ProgrammedPlay {
       try {
         const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
         if(!current())return null;
-        const prompt=this.getPrompt();
-        let kingAction=null;
-        if(!game.outcome&&game.turn==="W"&&mayHaveBlackKing(game)) {
+        const onLine=playback&&!playback.paused&&!playback.complete;
+        let terminalMove=null;
+        if(!game.outcome&&game.turn==="W"&&mayHaveKing(game,"B")) {
           const opponent=await this.whiteFor(game,{kingCaptureOnly:true,isCurrent:current});if(!current())return null;
           const proposal=await opponent?.proposeKingCapture?.(game,{isCurrent:current});if(!current())return null;
-          if(proposal?.ok)kingAction={...proposal,kind:"response",opponent,
+          if(proposal?.ok)terminalMove={...proposal,kind:"response",endsGame:true,opponent,
             execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
+        } else if(!game.outcome&&game.turn==="B"&&onLine&&game.store?.manifest&&
+            (mayHaveKing(game,"W")||(game.halfmoves>=99&&game.store.manifest.fiftyMoveRule===true))) {
+          const {proposeBlackTerminal}=await import("../strategy/black/terminal.js");
+          if(!current())return null;
+          const proposal=await proposeBlackTerminal(game,{isCurrent:current});
+          if(!current())return null;
+          if(proposal?.ok)terminalMove={...proposal,kind:"response",endsGame:true,
+            execute:({isCurrent=current}={})=>game.move(proposal.from,proposal.to,{isCurrent})};
         }
+        const prompt=!terminalMove&&this.getPrompt();
         if(game.outcome)action={ok:false,terminal:true,reason:"The game has ended."};
-        else if(kingAction)action=kingAction;
+        else if(terminalMove)action=terminalMove;
         else if(prompt)action={ok:false,input:true,reason:prompt.message??prompt.title};
-        else if(playback&&!playback.paused&&!playback.complete) {
+        else if(onLine) {
           const choices=playback.choices??[],choice=playback.automaticWhiteChoice?.()??this.getChoice();
           const move=choices.find(candidate=>candidate.edge.id===choice)??((choices.length===1||choices.every(m=>m.edge.equivalent))?choices[0]:null);
           action=move?{...move,ok:true,kind:"mainline",reason:move.edge.text,
@@ -100,7 +109,7 @@ export class ProgrammedPlay {
           else {
             const opponent=await (game.turn==="B"?this.blackFor(game):this.whiteFor(game));
             if(!current())return null;
-            const proposal=game.turn==="B"?await opponent.propose(game,playback):await opponent.propose(game,{playback,isCurrent:current});
+            const proposal=game.turn==="B"?await opponent.propose(game,playback,{isCurrent:current}):await opponent.propose(game,{playback,isCurrent:current});
             action={...proposal,kind:"response",opponent,reason:proposal?.reason??"No supported response is available.",
               execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
           }
@@ -116,7 +125,7 @@ export class ProgrammedPlay {
       if (this.decision === checking) this.decision = {phase: "idle"};
     }
   }
-  async move(from=null,to=null) {
+  async move(from=null,to=null,{submitBlackInput=false}={}) {
     const manual=from!==null,game=this.getGame();
     let action;
     if(manual&&this.pending&&!this.current()) {
@@ -129,22 +138,31 @@ export class ProgrammedPlay {
     action??=await this.refresh();
     const current=()=>execution===this.execution&&this.current(action);
     if(!current())return {ok:false,cancelled:true,message:"The position changed."};
-    const matching=!manual||sameProgrammedMove({from,to},action);
-    if(!manual&&!action.ok)return {...action,message:action.reason};
-    let result;
-    try {result=matching&&action.ok?await action.execute({isCurrent:current}):await game.move(from,to,{isCurrent:current});}
+    let selected=action,matching=false,result;
+    const historyIndex=game.history.length;
+    try {
+      if(action.blackInput && (manual ? same(from,action.blackInput.from) : submitBlackInput)) {
+        selected=await action.opponent.resolveInput(game,action,manual?{to}:this.getInput(),{isCurrent:current});
+        if(!current()||selected.cancelled)return {ok:false,cancelled:true,message:"The input position changed."};
+      }
+      if(!manual&&!selected.ok)return {...selected,message:selected.reason};
+      matching=selected.ok&&(!manual||sameProgrammedMove({from,to},selected));
+      if(!matching)result=await game.move(from,to,{isCurrent:current});
+      else if(selected===action)result=await action.execute({isCurrent:current});
+      else result=await action.opponent.play(game,selected,{isCurrent:current});
+    }
     catch(error){result={ok:false,message:error.message};}
     if(!result.ok&&!result.cancelled&&matching&&action.ok&&current()) {
       this.action={...action,...result,ok:false,reason:result.reason??result.message??"The programmed move could not be played."};
       this.onChange();
     }
     if(result.ok&&this.getGame()===game){
-      const played=game.history.at(-1);
+      const played=game.history[historyIndex];
       const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
       const acceptedMainline=Boolean(playback&&!playback.paused&&action.kind!=="response");
-      if(this.getGame()!==game||!game.history.includes(played))return {...result,cancelled:true};
-      const playedKind=matching&&action.ok?action.kind:acceptedMainline?"mainline":"manual";
-      this.records.set(played,{side:action.side,matches:(matching&&action.ok)||acceptedMainline,verified:action.ok===true,kind:playedKind,reason:action.reason});
+      if(this.getGame()!==game||!played||game.history[historyIndex]!==played)return {...result,cancelled:true};
+      const playedKind=matching?action.kind:acceptedMainline?"mainline":"manual";
+      this.records.set(played,{side:action.side,matches:matching||acceptedMainline,verified:Boolean(action.ok||action.blackInput),kind:playedKind,reason:selected.reason});
       this.invalidate();
     }
     return result;
@@ -170,6 +188,8 @@ export class ProgrammedPlay {
     if(bothDeviated||unverifiedReply||unsupported)return {kind:"unknown",title:"Unknown — manual play",bothDeviated,unverifiedReply,firstDeviator:first.side,
       reason:bothDeviated?"The responding side also departed from its exact programmed reply.":unverifiedReply?
         "The responding side played before its programmed reply was verified.":this.action.reason};
+    if(!ignoreAction&&this.current()&&this.action.blackInput)return {kind:"input",title:"Waiting for Black input",
+      firstDeviator:first.side,reason:this.action.reason};
     if(!ignoreAction&&game.turn!==first.side&&(!this.current()||!this.action.ok))
       return {kind:"checking",title:"Checking the programmed response",firstDeviator:first.side,
         reason:"The position has changed; no strategy evaluation is claimed until the response is checked."};

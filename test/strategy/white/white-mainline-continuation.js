@@ -26,11 +26,12 @@ function fixture(extra=[]) {
 test("White fallback follows recorded destinations without replacing the actual Black deviation",async()=>{
   const {game,playback}=fixture();await playback.next();
   assert.equal((await game.move([10,10],[9,10])).ok,true);playback.sync();
-  const snapshot=game.snapshot(),history=[...game.history],node=playback.node;
+  const snapshot=game.snapshot(),history=[...game.history],node=playback.node,actors=structuredClone(playback.actors);
   const move=await whiteMainLineContinuation(game,playback);
   assert.equal(move.ok,true,move.reason);assert.deepEqual(move.from,[2,2]);assert.deepEqual(move.to,[3,3]);
   assert.equal(move.role,"main-line-continuation");assert.deepEqual(game.snapshot(),snapshot);
   assert.deepEqual(game.history,history);assert.equal(playback.node,node);assert.ok(playback.paused);
+  assert.deepEqual(playback.actors,actors);
   assert.equal(await game.pieceAt(9,10),"rooksB");assert.equal(await game.pieceAt(10,9),null);
 });
 

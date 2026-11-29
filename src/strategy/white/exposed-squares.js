@@ -9,6 +9,7 @@ const knightSteps=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 const key=point=>`${point[0]},${point[1]}`;
 const point=value=>value.split(",").map(Number);
 const inside=([x,y],bounds)=>x>=bounds.minX&&x<=bounds.maxX&&y>=bounds.minY&&y<=bounds.maxY;
+const exposureBounds=template=>({minX:-1,minY:-1,maxX:template.width,maxY:template.height});
 const white=piece=>typeof piece==="string"&&piece.endsWith("W");
 const templateCache=new WeakMap();
 const safetyBaselines=new WeakMap();
@@ -331,7 +332,7 @@ export function excludesExposure(template){
   return (template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
 }
 
-export function analyzeExposedSquares(template,{board=null,bounds={minX:-1,minY:-1,maxX:template.width,maxY:template.height},defenderCount=null,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
+export function analyzeExposedSquares(template,{board=null,bounds=exposureBounds(template),defenderCount=null,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
   const currentBoardSupplied=board!==null;
   let originalBoard;
   const originalOccupancy=()=>originalBoard??=boardOf(template);
@@ -407,5 +408,10 @@ export function exposedDefenseAt(template,target,{board=null,bounds=null,history
 export function cachedExposedSquares(template){
   if(!templateCache.has(template))templateCache.set(template,analyzeExposedSquares(template));
   return templateCache.get(template);
+}
+
+// Sandbox register queens can start far outside the local exposure domain.
+export function originallyExposedSquare(template,target){
+  return inside(target,exposureBounds(template))&&cachedExposedSquares(template).defenses.has(key(target));
 }
 

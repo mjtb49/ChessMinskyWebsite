@@ -443,6 +443,27 @@ async function exerciseOffLineMoves({call,evaluate}) {
   await click("undo");await next(4);
   await checkHistory([1,2,3,4],false);
   assert.equal(await evaluate('document.getElementById("next-move-message").textContent'),dummy);
+
+  // The live input form must also work after the state queen leaves the
+  // recorded line. Approach X in two moves, with Black closing the lock.
+  await evaluate('(()=>{const picker=document.getElementById("machine-select");picker.value="small-black-io";picker.dispatchEvent(new Event("change"));})()');
+  await next(0);
+  for(let ply=1;ply<=36;ply++){await click("line-next");await next(ply);}
+  async function playQueen(from,to){
+    await evaluate('document.querySelector(\'[data-landmark="0"]\').click()');
+    const view=await probe(from,to);
+    assert.deepEqual(view.visible,[true,true]);
+    for(const [left,top,right,bottom] of view.cells)await clickBoard({x:(left+right)/2,y:(top+bottom)/2});
+  }
+  await playQueen([114,-70],[115,-71]);
+  await next(37);await click("line-next");await next(38);
+  await playQueen([115,-71],[118,-74]);
+  await wait('document.getElementById("move-count").textContent==="39" && !document.getElementById("line-input-controls").hidden && !document.getElementById("line-submit-input").disabled');
+  await evaluate('(()=>{const value=document.getElementById("line-input"),offset=document.getElementById("input-square-offset");value.value="13";value.dispatchEvent(new Event("input"));offset.value="3";offset.dispatchEvent(new Event("change"));})()');
+  await wait('!document.getElementById("line-submit-input").disabled');
+  await click("line-submit-input");await next(40);
+  assert.match(await evaluate('document.querySelector("#move-list li:last-child").textContent'),/1515,\s*-1463/);
+  assert.equal(await evaluate('document.querySelector("#main-line-status strong").textContent'),"Black can force a draw");
 }
 
 async function exerciseMarchCollection(kind){

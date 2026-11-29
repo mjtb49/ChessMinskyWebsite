@@ -1841,6 +1841,9 @@ function updatePlaybackUi() {
       Number.isSafeInteger(Number(whiteIterations.value))
         ? Number(whiteIterations.value)
         : null;
+  const action = programmedPlay?.current() ? programmedPlay.action : null;
+  const needsBlackInput = (componentPlayback?.needsInput || action?.blackInput) && !action?.endsGame;
+  const needsWhiteInput = componentPlayback?.needsWhiteInput && !action?.endsGame;
   const choices = componentPlayback?.choices ?? [];
   const branching =
     choices.length > 1 && !choices.every((move) => move.edge.equivalent);
@@ -1865,9 +1868,9 @@ function updatePlaybackUi() {
     );
   }
   lineChoiceControls.hidden =
-    !branching || Boolean(componentPlayback?.automaticWhiteChoice?.());
+    !branching || Boolean(action?.endsGame || componentPlayback?.automaticWhiteChoice?.());
   lineChoice.disabled = busy;
-  lineInputControls.hidden = !componentPlayback?.needsInput;
+  lineInputControls.hidden = !needsBlackInput;
   lineInput.disabled = busy;
   inputSquareOffset.disabled = busy;
   const spacing = store
@@ -1905,7 +1908,7 @@ function updatePlaybackUi() {
   document.querySelector('label[for="input-square-offset"]').textContent =
     `Square within the S value interval (0–${spacing - 1})`;
   whiteInputControls.hidden =
-    !componentPlayback?.machine ||
+    Boolean(action?.endsGame) || !componentPlayback?.machine ||
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
     (!componentPlayback.needsWhiteInput &&
@@ -1917,15 +1920,16 @@ function updatePlaybackUi() {
   whiteIterations.readOnly = Boolean(
     componentPlayback?.requireWhiteInput && !componentPlayback.needsWhiteInput,
   );
-  confirmWhiteButton.hidden = !componentPlayback?.needsWhiteInput;
+  confirmWhiteButton.hidden = !needsWhiteInput;
   confirmWhiteButton.textContent = componentPlayback?.whiteInputMovePending
     ? "Confirm input & next move"
     : "Confirm input";
   confirmWhiteButton.disabled =
     busy ||
-    !componentPlayback?.needsWhiteInput ||
+    !needsWhiteInput ||
     componentPlayback.whiteIterations === null;
-  const prompt = playbackInputPrompt(componentPlayback, {
+  const prompt = action?.blackInput ? {field:"line-input",message:action.reason}
+    : !action?.endsGame && playbackInputPrompt(componentPlayback, {
     choice: lineChoice.value,
     whiteIterationsVisible: !whiteInputControls.hidden,
   });
@@ -1938,13 +1942,9 @@ function updatePlaybackUi() {
       "needs-input",
       Boolean(prompt && controls.querySelector(`#${prompt.field}`)),
     );
-  confirmInputButton.disabled =
-    busy ||
-    !componentPlayback?.needsInput ||
-    Boolean(componentPlayback.paused) ||
-    componentPlayback.complete;
+  confirmInputButton.disabled = busy || !needsBlackInput;
   nextLineButton.textContent =
-    componentPlayback?.needsInput || componentPlayback?.needsWhiteInput
+    needsBlackInput || needsWhiteInput
       ? "Submit input →"
       : "Move →";
   playButton.textContent = programmedPlay?.bothAutomatic ? "❚❚ Pause" : "▶ Play";
@@ -1958,15 +1958,15 @@ function updatePlaybackUi() {
     game.history.length <= componentPlayback.baseLength ||
     Boolean(componentPlayback.paused && !componentPlayback.deviation);
   nextLineButton.disabled = navigationBusy || !game || Boolean(game.outcome) ||
-    (!componentPlayback?.needsInput && !componentPlayback?.needsWhiteInput &&
+    (!needsBlackInput && !needsWhiteInput &&
       (!programmedPlay?.current() || !programmedPlay.action.ok));
   nextStateButton.disabled =
     navigationBusy ||
     !componentPlayback?.machine ||
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
-    componentPlayback.needsInput ||
-    componentPlayback.needsWhiteInput;
+    needsBlackInput ||
+    needsWhiteInput;
   previousStateButton.disabled =
     navigationBusy || !componentPlayback?.machine || !componentPlayback.steps;
   machineSelect.disabled = busy || !catalog.length;
@@ -1989,7 +1989,6 @@ function updatePlaybackUi() {
     resetButton.disabled = busy || !game.history.length;
   }
   const evaluation = programmedPlay?.evaluate() ?? {kind:"loading",title:"Preparing position",reason:"Loading the machine."};
-  const action = programmedPlay?.current() ? programmedPlay.action : null;
   mainLineStatus.querySelector("strong").textContent = evaluation.title;
   if (evaluation.kind === "mainline") {
     // Authored explanations include why the move is forced. Keep the full
@@ -2000,7 +1999,7 @@ function updatePlaybackUi() {
     const input = !action?.ok ? prompt?.message ?? prompt?.title ?? (action?.input ? action.reason : "") : "";
     mainLineStatus.querySelector("em").textContent = [...new Set([description, input, lineNotice].filter(Boolean))].join(" ");
   } else {
-    mainLineStatus.querySelector("em").textContent = conciseProgrammedReason(prompt?.message ?? prompt?.title ?? (lineNotice || evaluation.reason));
+    mainLineStatus.querySelector("em").textContent = conciseProgrammedReason(lineNotice || prompt?.message || prompt?.title || evaluation.reason);
   }
   nextMoveMessage.textContent = action?.ok
     ? `Next: ${game.turn==="W"?"White":"Black"}${action.kind==="dummy"?" dummy move":""} (${action.from.join(", ")}) → (${action.to.join(", ")})${action.captured ? " — capture" : ""}.`
@@ -2593,6 +2592,18 @@ function updatePositionControls() {
   });
 }
 
+async function readData(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error(`Could not load ${url}`);
+  return response.json();
+}
+
+async function readExampleManifest(entry, options) {
+  if (!entry.viewerManifest) return readData(`./data/positions/${entry.id}/manifest.json`, options);
+  const {readViewerManifest} = await import("../chess/viewer-manifest.js");
+  return readViewerManifest(entry, options);
+}
+
 async function loadPosition(id, builtPosition = null) {
   positionLoadController?.abort();
   lineRequest += 1;
@@ -2631,12 +2642,10 @@ async function loadPosition(id, builtPosition = null) {
         position.chunks,
       );
     } else {
-      const response = await fetch(`./data/positions/${id}/manifest.json`, {
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`Could not load position ${id}`);
+      const entry = catalog.find(position => position.id === id) ?? {id};
+      const manifest = await readExampleManifest(entry, {signal: controller.signal});
       nextStore = new PositionStore(
-        await response.json(),
+        manifest,
         builtinTemplates,
         `./data/positions/${id}`,
         null,
@@ -2928,19 +2937,26 @@ async function stepNextMove() {
   const playback=componentPlayback;
   lineUiBusy=true;lineNotice="";
   try {
-    if(playback?.needsWhiteInput){
+    // A legal king capture or immediate Black draw can supersede the input
+    // edge. Submit only when the decision for this position requests input.
+    const decision=await programmedPlay.refresh();
+    if(!current()||!programmedPlay.current(decision))return {ok:false,cancelled:true};
+    if(decision.input&&playback?.needsWhiteInput){
       const confirmation=playback.confirmWhiteInput(whiteIterations.value);
       programmedPlay.invalidate();
       if(!confirmation.ok||!confirmation.advance)return confirmation;
     }
     let result;
-    if(playback?.needsInput&&!playback.paused){
+    if(decision.blackInput){
+      result=await programmedPlay.move(null,null,{submitBlackInput:true});
+    } else if(decision.input&&playback?.needsInput&&!playback.paused){
       try {
-        result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value});
+        result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value},
+          {isCurrent:()=>current()&&programmedPlay.current(decision)});
       } catch(error) {
         result={ok:false,input:true,message:error.message};
       }
-      programmedPlay.invalidate();
+      if(current()&&programmedPlay.generation===decision.generation)programmedPlay.invalidate();
     } else result=await programmedPlay.move();
     if(!current())return {ok:false,cancelled:true,message:"The position changed."};
     if(!result?.ok){lineNotice=result?.message??"No move is available.";showProgrammedStop(result);updateGameUi();return result;}
@@ -3334,18 +3350,13 @@ confirmDeleteButton.onclick = async () => {
   updatePlaybackUi();
   try {
     // Prepare the replacement before deleting, so a fetch failure leaves the saved position intact.
-    const fallback = catalog[0].id;
-    const response = await fetch(`./data/positions/${fallback}/manifest.json`);
-    if (!response.ok)
-      throw new Error(
-        "Could not open the example position. Try deleting again.",
-      );
-    const manifest = await response.json();
+    const fallback = catalog[0];
+    const manifest = await readExampleManifest(fallback);
     const {deleteCustomMachine, readCustomMachines} = await import("./custom-machines.js");
     deleteCustomMachine(localStorage, pendingDeleteId);
     customMachines = readCustomMachines(localStorage);
     populateMachinePicker();
-    await loadPosition(fallback, { manifest, templates: builtinTemplates });
+    await loadPosition(fallback.id, { manifest, templates: builtinTemplates });
     deletePositionDialog.close();
     pendingDeleteId = null;
   } catch (error) {
@@ -3367,16 +3378,11 @@ async function start() {
     machinePanelToggle.setAttribute("aria-expanded", "false");
     machinePanelToggle.setAttribute("aria-label", "Expand abstract machine");
   }
-  async function readData(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load ${url}`);
-    return response.json();
-  }
   const catalogRequest = readData("./data/positions.json").then(data => data.positions);
   const [packed, positions, firstManifest] = await Promise.all([
     readData("./data/viewer-templates.json"),
     catalogRequest,
-    catalogRequest.then(([first]) => readData(`./data/positions/${first.id}/manifest.json`)),
+    catalogRequest.then(([first]) => readExampleManifest(first)),
     loadPieceImages(),
   ]);
   templates = packed.map(expandViewerTemplate);

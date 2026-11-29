@@ -5,12 +5,13 @@ export class ReleasePositionMap {
   constructor(entries=[],{trackOccupancy=false}={}){
     this.base=new Map(entries);this.hidden=new Set();this.overrides=new Map();this.added=new Map();this.count=this.base.size;
     if(trackOccupancy){
-      this.blackKingAbsent=true;this.occupiedBounds=null;
+      this.blackKingAbsent=true;this.blackQueenAbsent=true;this.occupiedBounds=null;
       for(const [key,piece]of this.base)this.includeOccupant(key,piece);
     }
   }
   includeOccupant(key,piece){
     if(piece==="kingsB")this.blackKingAbsent=false;
+    if(piece==="queensB")this.blackQueenAbsent=false;
     const comma=key.indexOf(","),x=Number(key.slice(0,comma)),y=Number(key.slice(comma+1)),b=this.occupiedBounds;
     if(!b)this.occupiedBounds={minX:x,maxX:x,minY:y,maxY:y};
     else if(x<b.minX||x>b.maxX||y<b.minY||y>b.maxY)
@@ -35,7 +36,7 @@ export class ReleasePositionMap {
   }
   clear(){
     this.hidden=new Set(this.base.keys());this.overrides.clear();this.added.clear();this.count=0;
-    if(this.blackKingAbsent!==undefined){this.blackKingAbsent=true;this.occupiedBounds=null;}
+    if(this.blackKingAbsent!==undefined){this.blackKingAbsent=true;this.blackQueenAbsent=true;this.occupiedBounds=null;}
   }
   *entries(){
     for(const [key,value]of this.base)if(!this.hidden.has(key))yield [key,this.overrides.has(key)?this.overrides.get(key):value];
@@ -48,9 +49,11 @@ export class ReleasePositionMap {
   fork(){
     const next=Object.create(ReleasePositionMap.prototype);
     next.base=this.base;next.hidden=new Set(this.hidden);next.overrides=new Map(this.overrides);next.added=new Map(this.added);next.count=this.count;
-    // Deletions may leave a larger envelope or a conservative king scan.
+    // Deletions may leave a larger envelope or a conservative king or register scan.
     // Adding an occupant replaces the envelope only in the affected fork.
-    if(this.blackKingAbsent!==undefined){next.blackKingAbsent=this.blackKingAbsent;next.occupiedBounds=this.occupiedBounds;}
+    if(this.blackKingAbsent!==undefined){
+      next.blackKingAbsent=this.blackKingAbsent;next.blackQueenAbsent=this.blackQueenAbsent;next.occupiedBounds=this.occupiedBounds;
+    }
     return next;
   }
 }

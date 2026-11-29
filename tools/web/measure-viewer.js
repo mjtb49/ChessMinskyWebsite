@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 // Run inside Chromium so the tally includes preloads, dynamic imports and
 // just those placement chunks the initial viewport or next action requires.
 async function measure() {
+  performance.setResourceTimingBufferSize(4000);
   const el = id => document.getElementById(id);
   async function waitFor(ready) {
     const deadline = performance.now() + 30000;
@@ -49,7 +50,7 @@ async function measure() {
   return samples;
 }
 
-async function switchAndPlay({id,pieceCount}) {
+async function switchAndPlay({id,pieceCount,viewerManifest}) {
   const el = key => document.getElementById(key);
   const next = el("line-next");
   function actionButton() {
@@ -74,7 +75,14 @@ async function switchAndPlay({id,pieceCount}) {
   const firstPreview=performance.now();
   actionButton().click();
   await ready(1);
-  return {openMs:Math.round(firstPreview-start), moveAndReplyMs:Math.round(performance.now()-firstPreview)};
+  const moveAndReplyMs=Math.round(performance.now()-firstPreview);
+  const folder=new URL("./data/positions/"+id+"/",location.href);
+  const expected=new URL(viewerManifest??"manifest.json",folder).href;
+  const canonical=new URL("manifest.json",folder).href;
+  const manifests=performance.getEntriesByType("resource").filter(entry=>entry.startTime>=start
+    && (entry.name===expected||entry.name===canonical));
+  if(manifests.length!==1||manifests[0].name!==expected)throw Error("Unexpected manifest transfer for "+id);
+  return {openMs:Math.round(firstPreview-start),moveAndReplyMs,manifestGzip:manifests[0].encodedBodySize};
 }
 
 await withBrowser(async ({ call, evaluate, open }) => {
@@ -83,7 +91,8 @@ await withBrowser(async ({ call, evaluate, open }) => {
   console.log((await call("Browser.getVersion")).product);
   console.table(await evaluate(`(${measure})()`));
   if (process.argv.includes("--all-presets")) {
-    const {positions} = JSON.parse(await readFile(new URL("../../src/data/positions.json", import.meta.url)));
+    const folder=process.argv.includes("--built")?"build":"src";
+    const {positions} = JSON.parse(await readFile(new URL("../../"+folder+"/data/positions.json", import.meta.url)));
     const times = {};
     for (const position of positions) times[position.id] = await evaluate(`(${switchAndPlay})(${JSON.stringify(position)})`);
     console.table(times);

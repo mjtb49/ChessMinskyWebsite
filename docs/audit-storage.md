@@ -5,6 +5,45 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Before the victory march
+
+The 36 trace files for the 9,928 JZ and BLACK-input continuations are listed in
+`audit-results/pre-march-frontiers/ee7f9560d2973db0b3331023a64757e9367d0ccc27aeeacdbcb663071a22c069.json`.
+The index and each trace use their content SHA-256 as their filename. Each
+line records both actual moves or the abstract Black pass, subsequent candidate
+counts and the endpoint. Node v22.14.0 used the frozen source tree
+`.tmp/release-frontiers-1129-c86a31d3c899/`, runtime SHA-256
+`c86a31d3c89942e166c36c7972123330163463fb7ac3b754f79d0782977851e5`.
+The full release inventory had SHA-256
+`a7e98a958aa3fd2b5df374cb834f0ef5dcbeede2c9469f15f94fc4131729b8b6`.
+Replaying the complete campaign before and after the resident-register
+correction gave identical move histories for these register-free positions.
+[Outcomes and counts by pocket](release-frontier-probes.md)
+
+A fresh checkout can run the saved representatives in the compact publication.
+To reproduce the full campaign, use the archived release inventory and the two
+sources shown below. For the individual second-reply trace files, add
+`--index=N` to the corresponding `--fork=2` command for each saved position
+(JZ indices 0–19 and BLACK-input indices 0–13).
+
+```powershell
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/jz.txt --report=compact --fork=2 --turns=14 --index=0
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/jz.txt --report=full --fork=1 --turns=14
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/jz.txt --report=full --fork=2 --turns=14
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/black_input_gate.txt --report=full --fork=1 --turns=14
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/black_input_gate.txt --report=full --fork=2 --turns=14
+node tools/diagnostics/probe-release-prompt.js
+```
+
+The last command plays the assembled BLACK-input → HALT game from the opening,
+with a 400-ply limit. Its 317-ply trace is in the same evidence directory under
+`d6a3153a4dade4f1fe280452d48689a388e1c5ddb792b5460090b497b368079b.json`.
+The Node version matches the frontier run. Its runtime SHA-256 is
+`c65bd92280c892538fdd205450b5c371143a3d6bac6acca589a6637f0929ec69`
+and its source tree is `.tmp/release-prompt-1129-c65bd92280c8/`.
+
+## March evidence
+
 The sustained-counterplay probes store each local release or remote-pressure
 trace in ignored storage. The compact report lists the per-template and
 per-pocket counts, trace inventory hashes, runtime fingerprints, limits and
@@ -506,6 +545,32 @@ The initial source index `6ee2739a9c59d3dae98c4daac707ab60e51daff91a8f8b245af2c4
 | `transitions/transition_exit_r.txt` | 6 | 222 | `78c86d4b8ad2601f621a8a32c678ebde4c67ab6f09b0a2ec1d088e851a836a30` |
 | `transitions/transition_exit_start_with_white_input.txt` | 6 | 844 | `2d5a8e6f74c2e64d8b9a088eadd3b9b70d9e5f3882b1967d2c1ffbfa37357406` |
 
+## Late register forks
+
+The 48 frozen November 29 late-game register and chamber traces are under
+`audit-results/victory-march/register-forks/d1dbd033ec71cd8d2fde837e7cb1ccc71cbbcff1c58aeb4de4a8d060e1339653/`.
+The directory name is the physical probe/runtime fingerprint. The trace
+inventory `inventory-5a6bb8194a0f79ac7ec447d8c08eada283190093404ce2612087b4a02cf6613d.json`
+has the SHA-256 in its filename. It includes individual trace and source
+hashes, per-root outcomes and original-pocket counts. The frozen working
+copy is in `.tmp/nov29-register-fork-march/node_modules/frozen/`.
+
+After the accompanying construction, playback and responder changes, the
+48 complete traces were reproduced at runtime
+`31e906c6355d029a19833dd2e81c8ec0d25de20a716a007b5e34701ab8e4b63c`.
+Its sibling directory under `audit-results/victory-march/register-forks/`
+contains all traces, four timing records and
+`comparison-8d0b19d2a1f2274c074c3ec83a194fffacef7e972bf057606e19d7bec5f1dbf2.json`.
+The comparison SHA-256 is in the filename. Its inventory pairs each trace
+with the first run and records the hashes of the four timing files.
+
+The first physical failure is retained under the same parent directory at
+`3e728900ceb7dea7313268498112b63c8b5ffff0193f4b8c937036f909b688bb/nice-5-roof-131-chamber-94884eafcc32792611c1cefb29d4f9bd54547dc8e0b70ebc4eff51ed252b6306.json`.
+Run `node tools/march/probes/probe-march-recovery.js side-wall-rank-recapture`
+for the corrected from-start response, or
+`node tools/march/probes/probe-march-register-forks.js` for the full campaign.
+[Bounds and outcomes](march-counterplay.md#register-forks-and-chamber-defenses)
+
 ## Enforce size limits
 
 The agent preparing a commit checks the working tree, stages the intended
@@ -537,3 +602,15 @@ The post-repair comparison retained 35 traces in `audit-results/victory-march/re
 The BLACK-input release-16 handoff also has a full trace in `audit-results/victory-march/counterplay/releases/293393a53c0e8526c46944193b5d416d85b523e56d686699af4b1bbfda9250b7.json` with SHA-256 matching the filename. Run `node tools/march/probes/probe-march-release-counterplay.js --seed=41:release-16:before-capture:first-non-state-queen-move --policy=pawns --depth=100 --tail=220`. The inventory hash is `9634bed2d9bc3694cb5c93c6aa2a7f97950cee4c8826c165b5cc20cd019e9857`. [Receiving-wall outcome](march-counterplay.md#a-replacement-on-the-receiving-wall)
 
 The November 29 campaign retained its 35 complete traces and index in ignored `audit-results/victory-march/register-lookahead-campaign/`. The index SHA-256 is `e98788e57da64b281b4c958d3d9c0156fbaeae016dfdfec966a7da08bdd60366`. Each trace is named with its SHA-256, seed, bounds and runtime are recorded inside, and the index includes per-root and per-pocket inventories. The frozen source tree is in `.tmp/march-register-lookahead-20261129/node_modules/frozen/`. The two probes write new traces under `audit-results/victory-march/register-lookahead/` and `audit-results/victory-march/counterplay/`, respectively. [Bounds, outcomes and reproduction commands](march-counterplay.md#black-chooses-after-previewing-whites-reply)
+
+## White-deviation physical replies
+
+The ten-preset probe used Node 22.14.0. Its three result shards and the runnable input files are in `audit-results/white-deviations/2026-11-29/physical-replies/`. SHA-256 of `index.json` is `0debda9399bd15f3affa464d84b80f2a290c9e8af099bb9de87cc6fb47631f2e`. The 535-file `runtime-files.json` has SHA-256 `5ff72dd2fcd3e152b2f57cf269285b52ff888bfa7792b73d643cc3b0bafdd869`. Each line contains the White departures, actual Black moves, captured material and decision reasons. The replay checked the whole position before each Black decision, physically played that move, undid it and repeated it. All three frozen output files matched the worktree replay byte for byte. [Per-machine bounds and counts](white-deviations.md#physical-checks-across-the-ten-presets)
+
+From the archive's `runtime/` directory, run these three commands to reproduce the shards in its `.tmp/` directory.
+
+```powershell
+node .tmp/nov29-black-response-probes.mjs small-inc small-dec small-white-io small-black-io
+node .tmp/nov29-black-response-probes.mjs four-state-machine four-state-machine-fifty collatz collatz-false
+node .tmp/nov29-black-response-probes.mjs universal game-simulator
+```
