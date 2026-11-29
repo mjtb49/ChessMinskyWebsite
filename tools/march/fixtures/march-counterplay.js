@@ -13,7 +13,7 @@ const same = (a,b) => a && b && a[0] === b[0] && a[1] === b[1];
 const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const moveKey = m => m.from + ">" + m.to;
 
-function interiorActors(template) {
+export function interiorActors(template) {
   if (!templates.has(template)) {
     const boundary = compileBlackComponentBoundary(template);
     const partition = compileBlackInteriorPartition({boundary,regions:deviationRegions(template)});
@@ -191,7 +191,7 @@ export async function choicesAfterWhite(game,reference,{radius,width,scope,offer
   if (scope==="all") {
     for (const p of game.store.manifest.overview.components) add([null,...p]);
   } else {
-    add(march.part);
+    add(march?.part);
     for (const [x,y] of [last.from,last.to]) {
       for (const p of await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y})) {
         const t=game.store.templates[p[1]];

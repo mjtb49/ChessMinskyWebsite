@@ -383,6 +383,10 @@ test("two BLACK instructions take input, guard X and return to R1 on each state'
     const foreign=blackInputDestination(other,selected);
     assert.equal((await opponent.resolveInput(game,request,{to:foreign})).ok,false);
     const response=await opponent.resolveInput(game,request,selected);assert.equal(response.ok,true,response.reason);
+    const fork=new SparseGame(store);
+    for(const move of game.history)assert.ok(fork.recordedMove(move.from,move.to,move.piece,move.captured).ok);
+    assert.equal(fork.positionVersion,game.positionVersion);
+    assert.equal((await opponent.play(fork,{...response})).ok,false,"A resolved numerical reply belongs to its own board");
     assert.deepEqual(response.to,landing);assert.ok((await opponent.play(game,response)).ok);
   }
 });

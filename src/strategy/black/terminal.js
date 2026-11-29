@@ -1,6 +1,10 @@
 import {SparseGame} from "../../chess/game.js";
 import {findBlackKingCapture, originalKingSquares, trackedKingSquare} from "../../chess/king-squares.js";
 
+// The viewer can spread a proposal into its action. Preserve its originating
+// board through that copy without including a game in the serialized move.
+export const blackProposalGame = Symbol("Black proposal game");
+
 export async function enclosedBlackKingWait(game) {
   for (const start of await originalKingSquares(game.store, "B")) {
     const at = trackedKingSquare(start, "kingsB", game.history);
@@ -51,5 +55,5 @@ export async function proposeBlackTerminal(game, {isCurrent = () => true} = {}) 
   const version = game.positionVersion;
   const current = () => isCurrent() && game.positionVersion === version;
   const result = await findBlackKingCapture(game, current) ?? await immediateBlackDraw(game, current);
-  return result && current() ? {...result, version} : null;
+  return result && current() ? {...result, version, [blackProposalGame]:game} : null;
 }

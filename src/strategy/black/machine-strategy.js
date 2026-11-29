@@ -10,7 +10,7 @@ import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./p
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame} from "../../chess/game.js";
 import {findBlackKingCapture,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
-import {canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
+import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {machineSnapshot} from "../../playback/abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
@@ -18,13 +18,13 @@ import {blackInputDestination,isBlackInputSquare} from "../../playback/instructi
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
 import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../../viewer/capture-overlay-cache.js";
-import {mainLineDefenseRules,applicableDefenseRules,bishopThreatRules,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
+import {mainLineDefenseRules,prepareMainLineDefenseRules,applicableDefenseRules,bishopThreatRules,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "../../review/components/connector-review-context.js";
 import {componentName} from "../../ui/component-names.js";
 
 const key=p=>p.slice(0,2).join(","),point=k=>k.split(",").map(Number);
-const same=(a,b)=>a && b && key(a)===key(b);
+const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const inside=(p,b)=>p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.maxY;
 const shift=(p,o)=>[p[0]+o[0],p[1]+o[1]];
 const boundsAt=(b,o)=>({minX:b.minX+o[0],maxX:b.maxX+o[0],minY:b.minY+o[1],maxY:b.maxY+o[1]});
@@ -677,7 +677,7 @@ export class MachineStrategy {
 // position version and executed only via SparseGame.move. Undo/branching clears
 // certificates rather than applying a continuation to a different history.
 export class ReviewedBlackOpponent {
-  constructor(strategy) {this.strategy=strategy;this.certificates=[];this.lock=null;this.anchor=null;this.playedMoves=new WeakSet();}
+  constructor(strategy,{yieldControl=null}={}) {this.strategy=strategy;this.yieldControl=yieldControl;this.certificates=[];this.lock=null;this.anchor=null;this.playedMoves=new WeakSet();}
   captureKing(game,isCurrent=()=>true) {return findBlackKingCapture(game,isCurrent);}
   async nextLock(game,playback) {
     const index=playback?.deviation?.index;
@@ -835,13 +835,25 @@ export class ReviewedBlackOpponent {
       if(piece==="kingsB")kings.push(to);
       if(piece==="pawnsB")targets.push(to);
     }
-    const rules=this.defenseRules??[],critical=new Set(rules.map(r=>r.instance.defenseTargets?.registerPawn).filter(Boolean).map(key));
-    for(const r of await bishopThreatRules(game,rules,queen,targets,{identify:true}))critical.add(key(r.target));
+    if(!targets.length)return kings;
+    const rules=this.defenseRules??[];
+    if(this.registerPawnRules!==rules) {
+      // A component names the same original pawn on many authored edges.
+      const squares=new Set();
+      for(const {instance} of rules) {
+        const pawn=instance.defenseTargets?.registerPawn;
+        if(pawn)squares.add(pawn);
+      }
+      this.registerPawnTargets=new Set(Array.from(squares,key));
+      this.registerPawnRules=rules;
+    }
+    const bishops=await bishopThreatRules(game,rules,queen,targets,{identify:true});
     const result=[...kings];
     // Only pawns referenced by the main line need a reactive defense. Other
     // pawns are harmless or have the author's approved static recapture; a
     // missing green mark for them is not a new guard obligation.
-    for(const p of targets)if(critical.has(key(p)) || await this.fiftyRule(game,p,{requireContext:false}))result.push(p);
+    for(const p of targets)if(this.registerPawnTargets.has(key(p)) || bishops.some(rule=>same(rule.target,p))
+      || await this.fiftyRule(game,p,{requireContext:false}))result.push(p);
     return result;
   }
   async pawnGuarded(game,to,isCurrent=()=>true) {
@@ -976,10 +988,14 @@ export class ReviewedBlackOpponent {
     if(!registers.length) {
       const fiftyGate=await this.closeFiftyGate(game,isCurrent);if(fiftyGate)return fiftyGate;
       const seen=new Set();
-      for(const rule of rules) {
+      // A return to an original bishop square requires an actual departure.
+      const bishopMoved=game.history.some(move=>move.piece==="bishopsB");
+      for(const rule of bishopMoved?rules:[]) {
         if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start))continue;
-        const from=trackedActor(rule,game),to=rule.start,signature=JSON.stringify([from,to]);
-        if(!from || same(from,to) || seen.has(signature))continue;seen.add(signature);
+        const from=trackedActor(rule,game),to=rule.start;
+        if(!from || same(from,to))continue;
+        const signature=JSON.stringify([from,to]);
+        if(seen.has(signature))continue;seen.add(signature);
         if(!gateRestorationReady(game,rule))continue;
         if(!rules.some(r=>same(r.start,rule.start) && same(r.to,from)))continue;
         if(await game.pieceAt(...from)!=="bishopsB" || await game.pieceAt(...to))continue;
@@ -1030,7 +1046,7 @@ export class ReviewedBlackOpponent {
     if(queen && await probe.validatePattern("queensW",queen,to,"queensB") || !await this.guarded(probe))
       return retry("That input move would expose the register queen or leave a critical square undefended.");
     if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
-    return {ok:true,from,to:[...to],version:proposal.version,reason:"Move the input queen from X onto the selected S square."};
+    return {ok:true,from,to:[...to],version:proposal.version,[blackProposalGame]:game,reason:"Move the input queen from X onto the selected S square."};
   }
   async concreteMove(game,node,context,playback) {
     if(node.move.kind==="wait") return this.wait(game,playback);
@@ -1216,7 +1232,7 @@ export class ReviewedBlackOpponent {
   }
   async propose(game,playback,{isCurrent=()=>true}={}) {
     const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version;
-    const stamped=result=>current()?{...result,version}:{ok:false,cancelled:true,reason:"Position changed.",version};
+    const stamped=result=>current()?{...result,version,[blackProposalGame]:game}:{ok:false,cancelled:true,reason:"Position changed.",version};
     if(game.turn!=="B" || game.outcome) return stamped(stop("Black must be to move in an unfinished game."));
     const terminal=await proposeBlackTerminal(game,{isCurrent:current});
     if(!current())return stamped(stop("Position changed."));
@@ -1224,8 +1240,10 @@ export class ReviewedBlackOpponent {
     await playback?.prepare?.();
     if(!current())return stamped(stop("Position changed."));
     playback?.sync();
+    const rules=this.yieldControl?await prepareMainLineDefenseRules(playback,this.yieldControl,current):mainLineDefenseRules(playback);
+    if(!current())return stamped(stop("Position changed."));
     this.defensePlayback=playback;
-    this.defenseRules=mainLineDefenseRules(playback);
+    this.defenseRules=rules;
     if(playback && !playback.paused && !playback.complete) {
       if(playback.needsInput)return stamped({...stop("Black input needs a value and S-square offset. Enter them in the input controls and submit the move."),input:true});
       const choices=playback.choices;
@@ -1325,7 +1343,8 @@ export class ReviewedBlackOpponent {
   }
   async play(game,proposal,{isCurrent=()=>true}={}) {
     if(!isCurrent())return {ok:false,cancelled:true,message:"Opponent response cancelled."};
-    if(!proposal.ok || proposal.version!==game.positionVersion || game.turn!=="B" || (this.strategy.store && game.store!==this.strategy.store)) return {ok:false,message:"Opponent proposal is stale or unsupported."};
+    if(!proposal?.ok || proposal.version!==game.positionVersion || (proposal[blackProposalGame] && proposal[blackProposalGame]!==game)
+      || game.turn!=="B" || (this.strategy.store && game.store!==this.strategy.store)) return {ok:false,message:"Opponent proposal is stale or unsupported."};
     // Ignore the main-line legality toggle: opponent moves are always checked.
     const result=await game.move(proposal.from,proposal.to,{isCurrent});
     if(result.ok) {

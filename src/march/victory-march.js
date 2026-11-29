@@ -2,6 +2,7 @@ import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors
 import {originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
+import {clockPawnPosition} from "../chess/clock-pawn.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
 import {marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
@@ -61,6 +62,29 @@ function inPart(store,at,part) {
   if(!part)return false;
   const t=store.templates[part[1]];
   return at[0]>=part[2] && at[0]<part[2]+t.width && at[1]>=part[3] && at[1]<part[3]+t.height;
+}
+
+async function* freedClockPawns(game,march,isCurrent){
+  const opened=[march.part,...(march.activations??[]).map(a=>a.part)],previous=[];
+  const owns=(part,[x,y])=>part && game.store.templates[part[1]].pieceMap.get([x-part[2],y-part[3]].join())==="pawnsW";
+  for(const [square,piece] of game.dynamic){
+    if(piece!=="pawnsW")continue;
+    const from=square.split(",").map(Number),origin=originalSquare(game,from,piece);
+    if(!origin||same(from,origin))continue;
+    if(owns(march.part,origin))yield from;
+    else if(opened.some(part=>owns(part,origin)))previous.push(from);
+  }
+  yield* previous;
+  if(game.halfmoves<98)return;
+  // An opened wall also liberates stationary pawns. A newly available push
+  // has an actual vacancy directly ahead that was occupied in the layout.
+  for(const square of game.removed){
+    if(!isCurrent())return;
+    if(game.dynamic.has(square))continue;
+    const to=square.split(",").map(Number),from=[to[0],to[1]-1];
+    if(opened.some(part=>owns(part,from)) && !game.dynamic.has(from.join()) &&
+        await game.pieceAt(...from)==="pawnsW" && await game.store.staticPieceAt(...to))yield from;
+  }
 }
 
 const wallOwners=new WeakMap();
@@ -601,9 +625,8 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     // A second capture can consume the last survivor. The wall still has
     // its vacancy and can release a replacement pair when no recapture exists.
   }
-  const clock=game.store.manifest.markers?.clockPawnStart;
-  if(game.halfmoves>=96 && clock) {
-    const from=originalLocation(game,clock,"pawnsW");
+  if(game.halfmoves>=96) {
+    const from=clockPawnPosition(game.store.manifest,game.history);
     if(from && await game.pieceAt(...from)==="pawnsW") {
       const move={from,to:[from[0],from[1]+1],piece:"pawnsW",captured:null};
       if(await accept(move))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",reason:"Advance the outside clock pawn before the next pair of quiet moves."};
@@ -697,21 +720,19 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(game.halfmoves>=96 && !result?.move?.captured && result?.move?.piece!=="pawnsW") {
-    // Clockless constructions still follow the requested quiet-move bound.
-    // Prefer an already liberated pawn in the latest wall. Keep the intact
-    // wall and its intended hole available for the next physical turn.
-    for(const [square,piece] of game.dynamic) {
-      if(piece!=="pawnsW")continue;
-      const from=square.split(",").map(Number);
-      const origin=originalSquare(game,from,piece);
-      if(!origin || same(from,origin) || !inPart(game.store,origin,march.part))continue;
+    // A register can capture or block the outside pawn. Previously opened
+    // walls still supply a freed pawn after the marching pair changes blocks.
+    for await(const from of freedClockPawns(game,march,isCurrent)) {
+      const piece="pawnsW";
       const move={from,to:[from[0],from[1]+1],piece,captured:null};
       if(await accept(move))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",
-        reason:"Push the freed pawn in the active wall to reset the halfmove clock."};
+        reason:"Push a freed pawn in an opened wall to reset the halfmove clock."};
     }
   }
   if(!result?.ok && recoverLock && isCurrent())result=await recoverLock(true)??result;
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
+  if(!result?.ok && game.halfmoves>=98)return {ok:false,clockResetUnavailable:true,
+    reason:"The victory march found no safe pawn move or capture to reset the halfmove clock before a draw."};
   if(!result?.ok)return result??stop("No checked route from the current wall to the transition locks is available.");
   return {ok:true,...result.move,role:"victory-march",marchStage:result.stage,marchTravel:Boolean(result.travelling),...(result.localGate?{marchGate:result.localGate}:{}),reason:result.reason};
 }

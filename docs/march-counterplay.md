@@ -7,6 +7,14 @@ transcript, the 228-ply transcript on the clocked four-state preset
 pawn interception, two local bishops, register interpositions, clock gates,
 crossings, both input blocks and a kingless lock.
 
+The [direct-defense games](march-final-defenses.md) branch from activation,
+the middle of the march and the approach to its endpoint. Black can use
+pieces from anywhere on the assembled board to interrupt White's intended move.
+
+For games played from the initial position, the [opening register
+relays](march-opening-relays.md) cover every direct register capture at three
+points in the recorded program, followed by further register and local attacks.
+
 ```sh
 node tools/march/probes/probe-march-counterplay.js
 node tools/march/probes/probe-march-counterplay.js --game=reported-jzdec --ply=165 --depth=2 --width=1 --tail=3
@@ -704,3 +712,26 @@ continuation checks took 3.41–114.68 seconds under concurrent test load.
 These timings include the offline search and repeated safety checks. The
 five-state recovery and four-state register-offer games also passed through
 the live viewer controls after the final playback caching change.
+
+## Attacks on the clock pawn
+
+The clock-denial probe plays three Black policies from each root. One tries to capture the original exterior pawn, another holds its next push square, and the third also sends available registers toward the push squares of other moved White pawns. All three include immediate register captures of a White king, a one-move interposition on White's intended queen leg and a physical wait. For the pawn targets, each surviving register may move directly or stage on a legal intersection of two queen rays. The probe ranks these candidates deterministically and plays one at each Black turn. It continues for 24 attacking turns and up to 250 physical waits, checking each Black landing and programmed White reply.
+
+Eight recorded games supply an activation root and a later Black turn near their longest quiet stretch. Two conditional Interior 1 releases supply additional roots at actual clocks 60, 84 and 94. The latter start from the saved WHITE-input left entrance and exit releases. Their prefixes replay up to 100 pawn-priority challenges and subsequent physical waits, including every programmed White reply.
+
+The WHITE-input exit previously stopped on the attacks starting at plies 222 and 232. In the latter, Black's register goes from `(-175,-2374)` through `(-2924,375)` to `(906,375)`, blocking the clock pawn. Black's following king wait reached 99 quiet halfmoves. White could safely push the already freed pawn on `(461,99)` in an earlier wall, but the responder searched only the latest wall. The revised search includes both. In the entrance, White can push its current wall pawn on `(333,71)` when the register holds the exterior push square. Focused regressions also retain a newly freed stationary reserve after Black captures or blocks the first one. [Clock reserves](victory-march.md#clock-reserves-after-a-wall-opens)
+
+| Starting game or conditional Interior 1 release | Root plies | Games | Candidate moves across attacking turns | Physical plies after root | Highest clock | Outcome |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| BLACK-input bypass | 31, 125 | 6 | 351 | 1,652 | 41 | King |
+| Collatz 20, JZ branch | 137, 273 | 6 | 398 | 1,616 | 71 | King |
+| JZ bypass | 31, 159 | 6 | 363 | 1,598 | 71 | King |
+| Kingless crossing | 51, 85 | 6 | 898 | 916 | 49 | Lock pawn |
+| Nice 5, roof | 51, 85 | 6 | 343 | 1,486 | 49 | King |
+| Number 9, register | 31, 151 | 6 | 336 | 1,586 | 71 | King |
+| WHITE-input left transition entrance | 109, 133, 143 | 9 | 531 | 1,488 | 97 | King |
+| WHITE-input transition exit | 198, 222, 232 | 9 | 544 | 1,846 | 97 | King |
+| Two HALTs, left branch | 111, 151 | 6 | 363 | 504 | 15 | King |
+| Two HALTs, right branch | 111, 151 | 6 | 363 | 504 | 15 | King |
+
+All 66 policy runs reached the intended endpoint, with 60 physical king captures and six original lock-pawn captures. They produced 63 distinct physical continuations when grouped by game and root. Black captured the exterior pawn in 22 runs and occupied its push square in the other 44. Twelve runs used a clock-pawn response. The peak was 97 and no run reached its continuation bound. The probe played 1,584 attacking turns and 5,014 subsequent waits. None of the selected register moves blocked a second pawn or interposed on the march. The remaining candidate moves and unrestricted outside play remain unsearched. [Reproduction and full traces](audit-storage.md#victory-march-clock-denial)

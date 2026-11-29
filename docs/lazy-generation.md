@@ -6,7 +6,9 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used **113,733
-gzip bytes** in the Pages build. The browser starts fetching the viewer and
+gzip bytes** in the original transfer measurement below. The later
+first-reply measurement recorded **113,829 gzip bytes** before departure
+on Small INC. The browser starts fetching the viewer and
 machine playback modules from the document head. On November 29, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
@@ -146,6 +148,63 @@ ships the original chunk URLs as well, adding 3,449,393 uncompressed bytes
 for the packed alternatives. Existing consumers can continue reading
 `chunk.file`. A browser whose packed asset is unavailable retries that URL.
 Custom machines continue using their in-memory arrays.
+
+## First programmed replies after a deviation
+
+On November 29, Chrome 158 played the actual first programmed White and
+Black replies on three built-in machines. White departed with the original
+state queen from the initial position. In the other branch, Black moved a
+register queen after the first recorded White ply. Each row used three
+fresh browser profiles. The first decision includes loading the responder.
+The next column is the median of nine recalculations after invalidating the
+viewer decision on the same board. Every resulting move was legal.
+
+| Preset | Responder | First decision median | Recalculation median | Additional gzip body bytes for the first reply |
+| --- | --- | ---: | ---: | ---: |
+| Small INC | Black | 165 ms | 9 ms | 85,509 |
+| Small INC | White | 342 ms | 14 ms | 142,534 |
+| Four-state | Black | 132 ms | 5 ms | 82,918 |
+| Four-state | White | 455 ms | 44 ms | 140,590 |
+| Halting Game Simulator | Black | 338 ms | 20 ms | 88,695 |
+| Halting Game Simulator | White | 396 ms | 21 ms | 161,402 |
+
+Each profile also requested the current preview 1,000 times. Median
+per-call averages ranged from 0.4 to 1.8 microseconds. The local server counted
+response bodies from the physical departure through selection, including
+worker requests. All 54 recalculations transferred zero bytes. The Windows
+host was finishing repository checks. The three cold Game Simulator results
+were 409, 338 and 235 ms for Black and 448, 388 and 396 ms for White.
+Chrome reported zero main-thread tasks of at least 50 ms during those first
+Black calculations and a longest task of 52 ms for White. These samples
+cover the selected opening departures. The separate
+march benchmarks below exercise later capture and route decisions.
+
+After the test, construction and browser-smoke jobs finished, six further
+fresh Game Simulator profiles measured cold Black replies of 189, 179 and
+178 ms and cold White replies of 222, 309 and 404 ms. Median warm
+recalculations were 10 ms for Black and 13 ms for White. All six selected
+the same moves as the earlier profiles and transferred the same first-use
+response bodies.
+
+The Game Simulator supplies 32,335 authored defense rules. Black collects
+the original register-pawn targets once per rule set and checks the
+current threats each turn. An empty bishop-threat list requires no scan,
+and an original bishop can require a return to its starting square only
+after a physical departure. [Benchmark archive](audit-storage.md#browser-timings-for-the-first-programmed-replies)
+
+On the same Game Simulator board, the previous and optimized selectors
+alternated for eight pairs in each of three Chrome profiles. All 24 pairs
+chose the same bishop, destination and reason. Median warmed calculation
+fell from 92.85 to 26.75 ms.
+
+The viewer also yields to input while building the original defense index.
+It publishes the index after the last rule and abandons a partial index if
+the position changes. On the same board, three fresh index builds per mode
+produced the same 32,335 rules. The median longest gap in an 8 ms page
+timer fell from 90 to 25.5 ms for indexing alone and from 143.2 to 40.5 ms
+for the full selector with a cold index. The latter selected the same
+physical move in all six trials. Its median total duration was 143.2 ms
+with synchronous indexing and 139.1 ms with cooperative indexing.
 
 ## Export and custom builds
 

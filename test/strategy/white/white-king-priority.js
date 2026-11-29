@@ -41,6 +41,42 @@ test("king priority retains geometry and blocker legality",()=>{
   for(const t of [template([[1,1,"pawnsW"],[2,0,"kingsB"]]),template([[0,0,"rooksW"],[0,2,"pawnsW"],[0,4,"kingsB"]]),template([[0,0,"bishopsW"],[0,4,"kingsB"]])])assert.equal(chooseWhiteKingCapture(board(t)),null);
 });
 
+test("a fork cannot play or consume another history's White response",async()=>{
+  const {store,strategy}=live(template([[0,0,"kingsB"],[10,0,"rooksW"],[7,8,"rooksB"]]));
+  for(const [first,second] of [
+    [[[0,0],[1,0]],[[0,0],[0,1]]],
+    [[[7,8],[8,8]],[[7,8],[6,8]]],
+  ]) {
+    const game=new SparseGame(store),fork=new SparseGame(store);
+    game.turn=fork.turn="B";
+    assert.ok((await game.move(...first)).ok);
+    assert.ok((await fork.move(...second)).ok);
+    assert.equal(game.positionVersion,fork.positionVersion);
+    const proposal=await strategy.proposeKingCapture(game);
+    assert.equal((await strategy.play(fork,proposal)).ok,false);
+    assert.equal(fork.history.length,1);
+    assert.ok((await strategy.play(game,proposal)).win);
+  }
+});
+
+test("cancelling White invalidates both a ready response and one awaiting its landing check",async()=>{
+  const {game,strategy}=live(template([[0,0,"kingsB"],[10,0,"rooksW"]]));
+  const ready=await strategy.proposeKingCapture(game);
+  strategy.cancel();
+  assert.equal((await strategy.play(game,ready)).ok,false);
+  const proposal=await strategy.proposeKingCapture(game);
+  const lookup=game.pieceAt.bind(game);
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  game.pieceAt=async(x,y)=>{await gate;return lookup(x,y);};
+  const pending=strategy.play(game,proposal);
+  strategy.cancel();release();
+  assert.equal((await pending).ok,false);
+  assert.equal(game.history.length,0);
+  const current=await strategy.proposeKingCapture(game);
+  assert.ok((await strategy.play(game,current)).win);
+});
+
 test("king capture precedes exposed-register and mandatory-pawn captures",()=>{
   const t=template([[0,0,"queensW"],[0,4,"kingsB"],[5,1,"pawnsW"],[6,2,"queensB"],[8,1,"pawnsW"],[9,2,"pawnsB"]]);
   const policy={...compileWhiteCapturePolicy(t),captureExceptions:[{id:"mandatory-test",to:[9,2],targets:["pawnsB"],pieces:["pawnsW"]}]};

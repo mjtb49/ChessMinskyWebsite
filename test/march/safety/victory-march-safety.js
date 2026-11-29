@@ -277,6 +277,40 @@ test("a pawn resets the clock before Black can obtain the hundredth quiet halfmo
   assert.equal(f.game.halfmoves,0);
 });
 
+for(const denial of ["available","blocked","captured","exhausted"])test("earlier opened wall clock reserve: "+denial,async()=>{
+  const extras=[[14,10,"pawnsW"],[17,11,"bishopsW"]];
+  if(denial!=="exhausted")extras.push([17,10,"pawnsW"]);
+  const f=position([[0,1,"queensW"]],[[14,20]],extras),game=f.game;
+  f.march.activations=[{part:[1,1,0,0]},{part:f.march.part}];
+  for(const [from,to] of [
+    [[14,10],[14,11]],[[14,20],[14,19]],[[17,11],[18,12]],
+    [[14,19],denial==="available"?[14,18]:denial==="captured"?[14,11]:[14,12]],
+  ])assert.ok((await game.move(from,to)).ok);
+  game.halfmoves=99;
+  const reply=await proposeVictoryMarch(game,f.march,{invariants:await f.policy.worldInvariants()});
+  if(denial==="exhausted"){
+    assert.equal(reply.ok,false);
+    assert.equal(reply.clockResetUnavailable,true,reply.reason);
+  }else{
+    assert.ok(reply.ok,reply.reason);
+    assert.equal(reply.marchStage,"clock-pawn");
+    assert.deepEqual(reply.from,denial==="available"?[14,11]:[17,10]);
+    assert.ok((await game.move(reply.from,reply.to)).ok);
+    assert.equal(game.halfmoves,0);
+  }
+  f.policy.dispose();
+});
+
+test("an overlapping component keeps ownership of its pawn at the clock deadline",async()=>{
+  const f=position([[0,1,"queensW"]],[[14,20]],[[1,2,"pawnsW"]]);
+  assert.ok((await f.game.move([1,2],[1,3])).ok);
+  assert.ok((await f.game.move([14,20],[14,19])).ok);
+  f.game.halfmoves=99;
+  const response=await proposeVictoryMarch(f.game,f.march,{invariants:await f.policy.worldInvariants()});
+  assert.equal(response.clockResetUnavailable,true,response.reason);
+  f.policy.dispose();
+});
+
 test("even a quiet march cannot occupy a fixed pawn recapture restriction",async()=>{
   const f=position([[0,1,"queensW"]],[],[[6,2,"rooksB"],[6,3,"pawnsB"],[6,1,"pawnsB"],[7,2,"pawnsB"],[5,2,"pawnsB"]]);
   const rules=await f.policy.worldInvariants(),move=queenMove([0,1],[4,1]);

@@ -16,6 +16,18 @@ The machine program, chess game, playback controls and audits each have a differ
 
 One `ProgrammedPlay` decision supplies the yellow preview, Move, exact manual comparison and the next automatic move. Each decision captures the game object, board version and invalidation generation. A separate execution ticket protects an asynchronous commit. The two automatic-side selections are independent user preferences. [Decision owner](../src/playback/programmed-play.js)
 
+Each strategy also binds a selected physical reply to the game that produced
+it. Two forks can share a store, version number and even the same occupants
+on the move's endpoints. Trying a proposal on the other fork leaves the
+original proposal available. Cancelling the White selector retires its ready
+and in-flight replies. [White fork and cancellation tests](../test/strategy/white/white-king-priority.js) · [Black fork test](../test/strategy/white/black-king-capture.js) · [Numerical replies](../test/strategy/black/machine-strategy.js)
+
+Forty sampled late-game lines across the ten presets exercised both choices
+of first deviator. On each of 200 responder turns, a different legal move
+put both players into manual play. Undo restored the same prescribed move
+and reason, and manually matching it kept the first-deviator policy available.
+[Bounds, input choices, examples and replay commands](audit-storage.md#mixed-deviations-and-rewinds-on-the-ten-presets)
+
 The recorded line checks for an immediate king capture and, on Black's turn with the clock at 99, a verified drawing wait before displaying an input prompt. After White deviates, a prescribed X-to-S reply can still request Black's value and offset. The input panel and a manual queen move validate the same destination on the current board and record the same Black response. Changing the input retires the pending decision. [Black responder](../src/strategy/black/machine-strategy.js), [viewer input tests](../test/ui/main-viewer-controls.js)
 
 On Black's dummy turn, the selector tries the live kings before other pieces.

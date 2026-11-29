@@ -125,7 +125,7 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
     if (status(board)) { finish(status(board),trace); return false; }
     const reply = await strategy.propose(board);
     if (!reply.ok || reply.priorInvariantFailure) {
-      const outcome=reply.invariantFailure||reply.priorInvariantFailure?"Safety failure":
+      const outcome=reply.invariantFailure||reply.priorInvariantFailure?"Safety failure":reply.clockResetUnavailable?"No safe clock reset":
         /of 40 White moves/.test(reply.reason)?"Vacancy budget exhausted":"Missing White reply";
       finish(outcome,trace,reply.priorInvariantFailure??reply);
       return false;

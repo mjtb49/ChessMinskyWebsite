@@ -10,12 +10,10 @@ const visitBranches=new WeakMap();
 
 // This is an index of authored responses, not a legal-move generator. In
 // particular, no destinations are taken from the review's bishop arrangements.
-export function mainLineDefenseRules(playback) {
-  if(!playback)return [];
-  if(cache.has(playback))return cache.get(playback);
+function* authoredDefenseRules(playback) {
   const instances=new Set([playback.active?.instance,
     ...[playback.instructions,playback.parts,playback.routes].flatMap(map=>[...(map?.values()??[])].flat())].filter(Boolean));
-  const rules=[],seen=new Set();
+  const seen=new Set();
   for(const instance of instances) {
     if(instance.binding?.id?.startsWith("fifty-"))continue; // explicit reactive clock rules
     const {line}=instance;
@@ -30,11 +28,34 @@ export function mainLineDefenseRules(playback) {
         const start=actor.start ? instance.square(actor.start) : null;
         const to=typeof edge.to==="string" ? instance.square(edge.to) : null;
         const signature=JSON.stringify([cue,start,to??edge.to,line.registerIndex,instance.state?.[0],line.branch]);
-        if(!seen.has(signature)) {seen.add(signature);rules.push({instance,edge,actor,cue,start,to});}
+        if(!seen.has(signature)) {seen.add(signature);yield {instance,edge,actor,cue,start,to};}
       }
     }
   }
-  cache.set(playback,rules);return rules;
+}
+
+export function mainLineDefenseRules(playback) {
+  if(!playback)return [];
+  if(!cache.has(playback))cache.set(playback,Array.from(authoredDefenseRules(playback)));
+  return cache.get(playback);
+}
+
+export async function prepareMainLineDefenseRules(playback,yieldControl,isCurrent) {
+  if(!isCurrent())return null;
+  if(!playback||cache.has(playback))return mainLineDefenseRules(playback);
+  const rules=[];
+  let nextYield=0;
+  for(const rule of authoredDefenseRules(playback)) {
+    rules.push(rule);
+    if(performance.now()<nextYield)continue;
+    await yieldControl();
+    if(!isCurrent())return null;
+    if(cache.has(playback))return cache.get(playback);
+    nextYield=performance.now()+12;
+  }
+  if(!isCurrent())return null;
+  cache.set(playback,rules);
+  return rules;
 }
 
 export function trackedActor(rule,game,snapshot=null) {
@@ -127,6 +148,7 @@ export function leakSquares(store) {
 // approval remains a separate, stricter check in MachineStrategy.
 export async function bishopThreatRules(game,rules,queen,targets,{identify=false}={}) {
   const result=[];
+  if(!targets.length)return result;
   let index=bishopPairings.get(game.store);
   if(!index){index=new WeakMap();bishopPairings.set(game.store,index);}
   for(const rule of rules) {

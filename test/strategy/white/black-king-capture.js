@@ -50,6 +50,20 @@ test("the actual moved king is targeted; cancellation and terminal games do not 
   assert.equal((await opponent.propose(game,null)).ok,false);
 });
 
+test("a Black king-capture proposal belongs to the history on which it was selected",async()=>{
+  const {game,opponent}=fixture([[10,0,"rooksB"]]);
+  const fork=new SparseGame(game.store);
+  game.turn="W";
+  assert.ok((await game.move([0,0],[1,0])).ok);
+  assert.ok((await fork.move([0,0],[0,1])).ok);
+  assert.equal(game.positionVersion,fork.positionVersion);
+  const proposal=await opponent.propose(game,null);
+  assert.deepEqual(proposal.to,[1,0]);
+  assert.equal((await opponent.play(fork,proposal)).ok,false);
+  assert.equal(fork.history.length,1);
+  assert.ok((await opponent.play(game,proposal)).win);
+});
+
 test("Black can capture an unindexed or newly placed White king on its actual square",async()=>{
   const limit=Number.MAX_SAFE_INTEGER;
   const {game,opponent}=fixture([[0,3,"rooksB"]]);

@@ -7,6 +7,15 @@ and automatic White play use the same proposal. Undo restores the preceding
 activation. An unavailable route gives a reason and the viewer switches to
 manual play. [Replay the assembled test games](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html)
 
+In the November 29 counterplay runs, White captured a Black king in 719
+cases and reached an original transition lock pawn in all 124 kingless
+cases. The 843 cases include shared opening histories, physical forks
+from recorded games and conditional near-draw positions. The results
+cover the Black choices and horizons given in the three reports.
+[Opening register attacks](march-opening-relays.md) ·
+[Direct defenses](march-final-defenses.md) ·
+[Clock-pawn blockades](march-counterplay.md#attacks-on-the-clock-pawn)
+
 ## From a vacancy to HALT
 
 In the unclocked four-state entrance game, the first wall queen moves on ply 83.
@@ -503,3 +512,7 @@ node tools/march/evidence/test-march-captures.js --only=critical-crossing --ply=
 ```
 
 Full continuations remain in ignored local evidence. The main machine viewer loads its own strategy independently of all review collections. [Audit storage](audit-storage.md)
+
+## Clock reserves after a wall opens
+
+From 96 quiet halfmoves, a legal push by the original exterior clock pawn can reset the counter. White tracks the pawn through earlier pushes and captures, including on bundled machines that use its legacy placement. If the pawn is gone or blocked and the proposed march step is quiet, White first tries a previously moved pawn belonging to the active wall, then one from an earlier opened wall. At 98 or 99, a pawn still on its original square can also push into a formerly occupied square cleared during the game. Each push goes through the normal march safety checks. When the march finds no checked reset before the deadline, it reports the clock obstruction. [Clock-denial games](march-counterplay.md#attacks-on-the-clock-pawn)

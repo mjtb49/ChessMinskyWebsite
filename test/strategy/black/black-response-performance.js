@@ -5,7 +5,44 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {MachineStrategy,ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
-import {registerThreatRules,trackedActor} from "../../../src/strategy/black/main-line-defense.js";
+import {mainLineDefenseRules,prepareMainLineDefenseRules,registerThreatRules,trackedActor} from "../../../src/strategy/black/main-line-defense.js";
+
+test("interactive defense indexing can cancel without publishing a prefix and preserves synchronous order",async()=>{
+  const instance={line:{actors:{guard:{piece:"bishopsB",start:"0"}},nodes:{
+    a:{edges:[{actor:"stateQueen",to:"1",next:"b"}]},b:{edges:[{actor:"guard",to:"2"}]},
+    c:{edges:[{actor:"stateQueen",to:"3",next:"d"}]},d:{edges:[{actor:"guard",to:"4"}]},
+  }},square:name=>[Number(name),0]};
+  const live={active:{instance}},reference={active:{instance}};
+  let current=true,yields=0;
+  assert.equal(await prepareMainLineDefenseRules(live,()=>{current=false;},()=>current),null);
+  const rules=await prepareMainLineDefenseRules(live,()=>{yields++;},()=>true);
+  assert.ok(yields>0);
+  assert.deepEqual(rules.map(rule=>rule.cue),[[1,0],[3,0]]);
+  assert.deepEqual(rules,mainLineDefenseRules(reference));
+  assert.equal(mainLineDefenseRules(live),rules);
+  assert.equal(await prepareMainLineDefenseRules(live,()=>assert.fail("A completed index is reused"),()=>true),rules);
+  const shared={active:{instance}};
+  let completed;
+  const interactive=await prepareMainLineDefenseRules(shared,()=>{completed=mainLineDefenseRules(shared);},()=>true);
+  assert.equal(interactive,completed);
+});
+
+test("register-pawn indexing retains only original targets and rechecks actual threats",async()=>{
+  const opponent=new ReviewedBlackOpponent({}),queen=[0,0];
+  let targets=[[2,0],[0,3]],reads=0;
+  const game={store:{},slidingRayLimits:async()=>targets.map(blockerSquare=>({capture:true,distance:1,blockerSquare})),
+    pieceAt:async()=>"pawnsB"};
+  const rule=point=>({actor:{piece:"queensB"},instance:{get defenseTargets(){reads++;return {registerPawn:point};}}});
+  opponent.fiftyRule=async()=>null;
+  opponent.defenseRules=[rule([2,0])];
+  assert.deepEqual(await opponent.criticalThreats(game,queen),[[2,0]]);
+  targets=[[0,3]];
+  assert.deepEqual(await opponent.criticalThreats(game,queen),[]);
+  assert.equal(reads,1);
+  opponent.defenseRules=[rule([0,3])];
+  assert.deepEqual(await opponent.criticalThreats(game,queen),[[0,3]]);
+  assert.equal(reads,2);
+});
 
 test("unaligned register cues do not load distant board squares",async()=>{
   const manifest={markers:{whiteQueenStart:[0,0],registerQueens:[[100,100]],registerSquaresByRegister:[]},registerRays:{R:[]},states:[]};

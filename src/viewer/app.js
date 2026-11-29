@@ -3417,7 +3417,7 @@ const programmedPlay=new ProgrammedPlay({
     const {loadReviewedStrategy} = await import("../strategy/black/reviewed-strategy-loader.js");
     const {ReviewedBlackOpponent, MachineStrategy, approvals} = await loadReviewedStrategy();
     if(!blackOpponents.has(activeGame.store))
-      blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,approvals)));
+      blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,approvals),{yieldControl:yieldViewerControl}));
     return blackOpponents.get(activeGame.store);
   },
   whiteFor:async (activeGame,{kingCaptureOnly=false,isCurrent=()=>true}={})=>{

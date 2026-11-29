@@ -6,6 +6,7 @@ import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopSta
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "../../construction/component-sources.js";
 import {SparseGame} from "../../chess/game.js";
+import {clockPawnStart} from "../../chess/clock-pawn.js";
 import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
 import {cachedExposedSquares,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
@@ -561,10 +562,10 @@ const checkedPosition=Symbol("checked White position");
 export class WhiteStrategy {
   constructor(store,policies=null,{yieldControl=null,useExposureWorker=false}={}) {
     this.store=store;this.suppliedPolicies=policies;this.policyIndex=null;this.fingerprints=new WeakMap();this.yieldControl=yieldControl;
-    this.proposals=new WeakSet();this.captureExceptionParts=new Map();this.captureExceptionQueries=new Map();
+    this.proposals=new WeakMap();this.captureExceptionParts=new Map();this.captureExceptionQueries=new Map();
     this.useExposureWorker=useExposureWorker;this.generation=0;
   }
-  cancel(){this.generation++;this.continuation?.cancel();this.worldRules?.exposureCache?.cancel();}
+  cancel(){this.generation++;this.proposals=new WeakMap();this.continuation?.cancel();this.worldRules?.exposureCache?.cancel();}
   dispose(){this.generation++;this.disposed=true;this.continuation?.dispose();this.worldRules?.exposureCache?.dispose();}
   async preparePolicies() {
     if(this.policyIndex)return;
@@ -744,13 +745,14 @@ export class WhiteStrategy {
     if(!current())return stop("Position changed.");
     if(!result.ok){const settled=await invariants.inspect(game,{isCurrent:current,allowPendingKingCapture:false});return settled.ok?result:settled;}
     const checked=await invariants.inspect(game,{move:result,isCurrent:current});if(!checked.ok)return checked;
+    if(!current())return stop("Position changed.");
     const stateStart=this.store.manifest.markers?.whiteQueenStart;
     const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
     const endpoint=!march&&result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
     const milestone=(march?.part || endpoint) && marchLockCapture(game,result);
     const proposal={...result,version,endpoint,...(milestone?{marchMilestone:milestone}:{})};
     for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
-    Object.freeze(proposal);this.proposals.add(proposal);return proposal;
+    Object.freeze(proposal);this.proposals.set(proposal,game);return proposal;
   }
   async proposeKingCapture(game,{isCurrent=()=>true}={}) {
     const version=game.positionVersion,generation=this.generation;
@@ -769,7 +771,7 @@ export class WhiteStrategy {
     if(!current())return null;
     const proposal={...result,version,endpoint:false,...(priorFailure?{priorInvariantFailure:priorFailure}:{} )};
     for(const name of ["from","to","actorOrigin"])if(proposal[name])Object.freeze(proposal[name]);
-    Object.freeze(proposal);this.proposals.add(proposal);return proposal;
+    Object.freeze(proposal);this.proposals.set(proposal,game);return proposal;
   }
   async canRecaptureClockBishop(board,target,from,march,options){
     const {isCurrent,checkpoint,invariants}=options;
@@ -798,10 +800,11 @@ export class WhiteStrategy {
       const existing=await invariants.inspect(game,{isCurrent:current});if(!existing.ok)return {...existing,version};
     }
     const stamped=result=>{
+      if(!current())return {...stop("Position changed."),version};
       const proposal={...result,version};
       if(proposal.ok) {
         for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);
-        Object.freeze(proposal);this.proposals.add(proposal);
+        Object.freeze(proposal);this.proposals.set(proposal,game);
       }
       return proposal;
     };
@@ -867,7 +870,7 @@ export class WhiteStrategy {
     // An earlier register move can remain capturable while Black plays elsewhere.
     // Keep required captures first, then try every surviving register before marching.
     if(marching)for(const at of registers)if(marchRegisters.has(key(at))&&!targets.some(to=>same(to,at)))targets.push(at);
-    const excluded=[stateStart,game.store.manifest.markers?.clockPawnStart].filter(Boolean);
+    const excluded=[stateStart,clockPawnStart(game.store.manifest)].filter(Boolean);
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
       if(checkpoint)await checkpoint();
@@ -979,18 +982,19 @@ export class WhiteStrategy {
       :"No surviving prescribed White guardian has an available capture."));
   }
   async play(game,proposal,{isCurrent=()=>true}={}) {
-    if(!proposal?.ok || !this.proposals.has(proposal) || !isCurrent() || game.store!==this.store
-      || proposal.version!==game.positionVersion || game.turn!=="W" || game.outcome)
+    const generation=this.generation;
+    const current=()=>!this.disposed && generation===this.generation && isCurrent() && proposal.version===game.positionVersion;
+    if(!proposal?.ok || this.proposals.get(proposal)!==game || !current() || game.store!==this.store
+      || game.turn!=="W" || game.outcome)
       return {ok:false,message:"White response is stale, cancelled, or unsupported."};
     this.proposals.delete(proposal);
     if(await game.pieceAt(...proposal.from)!==proposal.piece || await game.pieceAt(...proposal.to)!==proposal.captured)
       return {ok:false,message:"The prescribed White capture is no longer available."};
     if(proposal.captured!=="kingsB") {
-      const invariants=await this.worldInvariants(),checked=await invariants.inspect(game,{move:proposal,
-        isCurrent:()=>isCurrent()&&proposal.version===game.positionVersion});
+      const invariants=await this.worldInvariants(),checked=await invariants.inspect(game,{move:proposal,isCurrent:current});
       if(!checked.ok)return {...checked,message:checked.reason};
     }
-    const result=await game.move(proposal.from,proposal.to,{isCurrent:()=>isCurrent() && proposal.version===game.positionVersion});
+    const result=await game.move(proposal.from,proposal.to,{isCurrent:current});
     if(result.ok) {
       game.history.at(-1).whiteResponse={role:proposal.role??"guardian-capture",endpoint:proposal.endpoint===true,
         ...(proposal.marchMilestone?{marchMilestone:structuredClone(proposal.marchMilestone)}:{}),

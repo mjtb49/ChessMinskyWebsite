@@ -5,6 +5,27 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Opening register relays
+
+The 304 opening-relay cases have full physical traces, original machine
+definitions, every candidate inventory and runnable snapshots in ignored
+`audit-results/victory-march/opening-relay-campaign/`. The first complete
+index, `index.json`, has SHA-256
+`8940775fac53db5a7e4297556d2d54c2714e6bd38022e60f623d6cca51c634af`.
+Each trace filename ends in its full content SHA-256. The index records
+the runtime, physical game hash, first deviation ply, outcome and relative
+path for each case. [Bounds and reproduction commands](march-opening-relays.md)
+
+After the clock-pawn changes, all 304 complete run records matched their
+first-run records. The comparison and final evidence paths are in
+`final-index.json`, SHA-256
+`6bb8a687bcdce42e61518166f7e3eb795218dd664136278fbd67ef33e035e28f`.
+The frozen responder and input files are in `runtime-final/`, with probe
+dependency fingerprint
+`e2abe1214dc3261335315eec3da5a1d8a638bcef03c8f99e1337a6a587d55682`.
+From the campaign directory run `node index-games.mjs --final` to verify
+the trace hashes and compare all candidate lists and physical histories.
+
 ## Before the victory march
 
 The 36 trace files for the 9,928 JZ and BLACK-input continuations are listed in
@@ -614,3 +635,131 @@ node .tmp/nov29-black-response-probes.mjs small-inc small-dec small-white-io sma
 node .tmp/nov29-black-response-probes.mjs four-state-machine four-state-machine-fifty collatz collatz-false
 node .tmp/nov29-black-response-probes.mjs universal game-simulator
 ```
+
+## Mixed deviations and rewinds on the ten presets
+
+The November 29 run used Node 22.14.0 on Windows. Every preset supplied
+four main-line prefixes of 65, 112, 157 and 194 legal plies. Black departed
+first at the odd lengths and White at the even lengths. Each preset produced
+44 retained physical plies after the prefixes and 20 further physical
+responder departures that were undone. The prescribed move and reason
+matched on all 200 rewinds. All 40 lines completed five response cycles,
+with zero unsupported replies or unavailable waits.
+
+Replaying all ten result files after optimizing Black's register-pawn and
+bishop checks reproduced the frozen files byte for byte, including each
+move, capture, reason and responder departure.
+
+| Preset | WHITE counts confirmed | BLACK inputs played | Reserved offsets rejected and retried |
+| --- | ---: | ---: | ---: |
+| Collatz False | 4 | 0 | 0 |
+| Collatz True | 0 | 4 | 1 |
+| Four-state with clock | 0 | 2 | 0 |
+| Four-state without clock | 1 | 3 | 0 |
+| Halting Game Simulator | 4 | 0 | 0 |
+| Small BLACK I/O | 0 | 6 | 1 |
+| Small JZDEC | 0 | 0 | 0 |
+| Small INC | 0 | 0 | 0 |
+| Small WHITE I/O | 4 | 0 | 0 |
+| Universal | 0 | 0 | 0 |
+| Total | 13 | 15 | 2 |
+
+In Small BLACK I/O after 65 plies, Black moved a register queen from
+`(-476,-1269)` to `(-476,-1274)`. White's queen on `(8,-401)` had a
+programmed pawn capture on `(5,-404)`. Moving it only to `(7,-402)`
+put both players into manual play. Undo restored the capture. In Small
+WHITE I/O after 112 plies, White moved its queen from `(136,40)` to
+`(136,34)`. Moving a register queen instead of the prescribed Black
+bishop from `(23,70)` to `(22,69)` also entered manual play. The subsequent
+cycles alternated prescribed dummy moves and further departures by the
+first deviator. These five-cycle replays check adherence and physical
+responses up to the stated horizon.
+
+The full traces, runner and source tree are in
+`audit-results/white-deviations/2026-11-29/branch-rewinds/`. The SHA-256
+of `index.json` is `7278f9ae3d7ca4616b39c53534ac78431c290f331347045d97fc2b7d8d4c9636`.
+It records the source commit and SHA-256 for each runtime override and
+preset result. Run the following commands from the archive's `runtime/`
+directory.
+
+```powershell
+node .tmp/deviation-branch-rewinds.mjs small-inc small-dec small-black-io small-white-io four-state-machine
+node .tmp/deviation-branch-rewinds.mjs four-state-machine-fifty game-simulator collatz-false collatz universal
+```
+
+## Browser timings for the first programmed replies
+
+The main-viewer benchmark used Node 22.14.0 and Chrome 158.0.8127.88 on
+Windows with the final Pages build served locally under a repository
+subpath. It played 18 first physical replies across Small INC, Four-state
+and the Halting Game Simulator. Six more fresh profiles repeated the
+largest machine after the other validation jobs finished. Black closed
+the original bishop lock on the opening state-queen departure. White
+continued the appropriate local pawn release after the first register
+departure. The server measured completed response bodies across the page
+and its workers. Warm recalculations reused the same board.
+[Per-machine results, bounds and timing definitions](lazy-generation.md#first-programmed-replies-after-a-deviation)
+
+Two controlled comparisons used the same Game Simulator position. In the
+first, 24 alternating pairs compared the old and optimized Black calculations
+after warming the responders. In the second, three pairs built fresh defense
+indexes and selected the same move with the synchronous and cooperative
+paths. The ordered-rule comparison with the previous implementation checked
+59,735 rules in ten presets, including 32,335 for the Game Simulator and
+25,202 for Universal. The index records the remaining preset counts.
+
+The full results, previous Black responder, runnable browser probe and
+frozen build are in ignored
+`audit-results/viewer/first-replies-2026-11-29/cooperative-final/`.
+The SHA-256 of `index.json` is
+`4e315c90c4338f4fffb53be893ff360676d055f58bbf902e271fb195e3cfd280`.
+The index identifies the runtime manifest and all four result files by
+SHA-256. Run these from the archive's `runtime/` directory. Each sample
+uses its own temporary browser profile.
+
+```powershell
+node .tmp/viewer-first-reply-bench.mjs --label=opening
+node .tmp/viewer-first-reply-bench.mjs --label=quiet game-simulator:B game-simulator:W
+node .tmp/viewer-first-reply-bench.mjs --paired --label=paired game-simulator:B
+node .tmp/viewer-first-reply-bench.mjs --cooperative --label=sliced game-simulator:B
+```
+
+## Direct defenses against the march
+
+The [direct-defense report](march-final-defenses.md) gives the two reproduction
+commands and per-game results. Each writes the complete candidate lists and
+physical continuations under `audit-results/victory-march/final-defenses/<runtime>/`.
+The frozen runtime for the reported results is
+`a4b9423864f49081c6886b3cc147d66b0f5148ff37156527fa6e617a991ad3a9`.
+Its source and game inputs are preserved at
+`.tmp/final-defense-runtimes/node_modules/<runtime>/`.
+
+| Local evidence in the runtime's results directory | SHA-256 |
+| --- | --- |
+| `index.json`, 109 roots near the ending | `f3d77788045d082bdcc48c1f01191c4b5adc441acdb8ab3538b9892d8dc07635` |
+| `index-activation.json`, 16 activation or midpoint roots | `5fd0a364969ecc5f7a52df2cdbcd34cfbbbd82151b39c75d13398b8e361bdbb0` |
+| `comparison.json`, both runs of all 125 roots | `bc71038eff3254d9c475aaca6c0d01fe7225a81289686a9c9c1cdabc2b837bb5` |
+
+The independent reruns matched every candidate list, physical reply, clock and
+ending. The 109-root and 16-root runs took 193 and 326 seconds respectively,
+each using four Node 22.14.0 processes on Windows x64 (Intel Core i7-1370P).
+Full traces are named with their game ID, root ply and SHA-256.
+
+
+## Victory march clock denial
+
+Run the clock-denial probe from the repository root. With no game argument it plays all ten starting games or conditional releases. The shorter command reconstructs the two high-clock conditional releases from the shipped seeds and the live responder.
+
+```sh
+node tools/march/probes/probe-march-clock-denial.js
+node tools/march/probes/probe-march-clock-denial.js release-entrance release-exit
+node --test test/march/clock/victory-march-clock-denial.js test/march/safety/victory-march-safety.js
+```
+
+Full candidates, moves, halfmove clocks and outcomes are stored under `audit-results/victory-march/clock-denial/<runtime>/`. Per-game filenames include the starting ply, profile and SHA-256 of the trace. Timing files also record the Node version, platform, processor and elapsed time for each continuation.
+
+The final campaign used Node v22.14.0 on Windows x64 with an Intel Core i7-1370P. The retained source snapshot is in `.tmp/clock-denial-frozen/node_modules/ccad2050b4bef3f44dd2471bc058e02492be748446a28dbd5491361f7513b143/`. Each probe checks the physical responder and probe source fingerprint on startup and completion.
+
+The inventory of 66 verified trace hashes is `campaign-3b70aa6756891d05ceba8f383b59f1ce425f2ee989c6d748645d7b6b6cadb93d.json` in the matching runtime directory. The ten offline case runs took 382.86 seconds elapsed with up to seven processes. The corrected exit blockade from ply 232 ends in a physical king capture after 198 plies, under trace hash `2161716a89487400ad535eeb1ba954c2d4cc33e6633c624c15dcaaec5065c19b`. The kingless crossing from ply 85 reaches its lock pawn after 136 plies under `87d7278d1bf07b86b6004bdd95de3df09235acbe7f6a529725af0b9823000504`.
+
+The pre-fix WHITE-input exit witnesses remain in the runtime directory `6cfcbafe78e52b343d571cd4ccb55543f28a8e3bb59ab34449ca41730e274e00`. The blockade from ply 222 has SHA-256 `d8e5f98f905ca644961c326690f7031613202950cef115d58d0f9d9607da89a0`. The blockade from ply 232 has SHA-256 `3eb245ecac5e5deee22d3fbaf25e21235bdc35d5cf92d231f8c9ffd4887a17e2`. Both traces stop at 99 quiet halfmoves before White can play the missed reserve push. [Results and search bounds](march-counterplay.md#attacks-on-the-clock-pawn)
