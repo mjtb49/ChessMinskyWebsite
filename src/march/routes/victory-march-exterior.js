@@ -55,6 +55,11 @@ function inExterior(a,b,roof,floor) {
     || Math.max(a[0],b[0])<roof.left || Math.min(a[0],b[0])>roof.right;
 }
 
+export function outsideBottomOpening(store,hole,at){
+  const roof=roofGeometry(store);
+  return roof && (same(at,hole)||inExterior(at,at,roof,hole[1]));
+}
+
 // Finite waypoints provide places for two queens to turn a corner while
 // retaining an actual guard ray. Edges can span the full height of a machine.
 async function escortRoute(game, pair, hole, target, roof, options) {

@@ -5,6 +5,30 @@ import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const stop=reason=>({ok:false,reason});
 
+// The queen's marked exits from the BLACK-input block are the same for
+// every input. If Black played another move at X, read those fixed marks
+// directly: no register moved to S and there is no numerical value to bind.
+function afterDeclinedInput(session,history){
+  const {line}=session.instance,input=session.choices;
+  if(input.length!==1||!input[0].edge.to?.input)return null;
+  let node=input[0].edge.next,from=session.actors.stateQueen;
+  const edgeAt=()=>line.nodes[node]?.edges.length===1?line.nodes[node].edges[0]:null;
+  for(const move of history){
+    const edge=edgeAt();
+    if(!edge)return null;
+    if(move.piece.endsWith("B")){
+      if(line.actors[edge.actor].piece.endsWith("B"))node=edge.next;
+    }else if(same(move.from,from)){
+      if(edge.actor!=="stateQueen"||typeof edge.to!=="string"||move.piece!=="queensW"||
+          !same(move.to,session.instance.square(edge.to)))return null;
+      from=move.to;node=edge.next;
+    }
+  }
+  const edge=edgeAt();
+  return edge?.actor==="stateQueen"&&typeof edge.to==="string"?
+    {piece:"queensW",from,to:session.instance.square(edge.to)}:null;
+}
+
 // The route copy supplies authored destinations only. Its counterfactual Black
 // moves never touch the live game, and every proposed White move is rechecked
 // against the actual position. Rebuild from the deviation anchor so Undo and
@@ -18,7 +42,8 @@ export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>tru
   const route=forkAtDeviation(game,playback);
   if(!route)return stop("The deviation's starting position is unavailable.");
   const shadow=route.game;
-  for(const actual of game.history.slice(deviation.index)) {
+  const history=game.history.slice(deviation.index);
+  for(const [index,actual] of history.entries()) {
     if(!isCurrent())return stop("Position changed.");
     if(route.machine)await route.prepare();else route.sync();
     if(route.paused || route.complete)return stop("The recorded continuation has reached its local endpoint.");
@@ -27,7 +52,10 @@ export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>tru
       // Captures or pawn clearance by White can consume extra turns without
       // advancing the recorded state-queen route.
       if(shadow.turn!=="B")continue;
-      if(route.needsInput)return stop("The recorded continuation needs an explicit Black input.");
+      if(route.needsInput){
+        const choice=afterDeclinedInput(route.machine?route.active:route,history.slice(index+1));
+        return choice?checkedChoice(game,choice,isCurrent):stop("No further input-independent White move is recorded.");
+      }
       if(choices.length!==1 && !choices.every(c=>c.edge.equivalent))
         return stop("The recorded Black response is ambiguous.");
       shadow.halfmoves=0;
@@ -50,6 +78,10 @@ export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>tru
   const choices=route.choices.filter(c=>c.piece.endsWith("W"));
   const choice=selected?choices.find(c=>c.edge.id===selected):choices.length===1?choices[0]:null;
   if(!choice || route.needsWhiteInput)return stop("The recorded White continuation needs a branch or input choice.");
+  return checkedChoice(game,choice,isCurrent);
+}
+
+async function checkedChoice(game,choice,isCurrent){
   const captured=await game.pieceAt(...choice.to);
   if(!isCurrent())return stop("Position changed.");
   if(await game.pieceAt(...choice.from)!==choice.piece || captured?.endsWith("W")

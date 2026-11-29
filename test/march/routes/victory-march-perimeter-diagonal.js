@@ -7,8 +7,143 @@ import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {replayJzdecMarch} from "../../helpers/march-replay.js";
 import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
+import {loadGames,replayGame} from "../../../tools/march/probes/probe-march-counterplay.js";
+import {captureBranchBoard} from "../../../src/review/march/captures/march-capture-branch.js";
 
 const registerA=[1185,-1370],registerB=[-323,-1369];
+const upperRaids=[
+  [registerA,[-238,-1370]], [[-242,-1368],[-242,-1366]], [[-242,-1366],[-24,-1148]],
+  [[-238,-1370],[-25,-1157]], [registerB,[-323,-1366]], [[-323,-1366],[-25,-1068]],
+];
+
+async function upperRaidOrWait(game,turn){
+  const wait=upperRaids[turn]?null:await proposeDeviatorWait(game);
+  const [from,to]=upperRaids[turn]??[wait.from,wait.to];
+  const black=await game.move(from,to);
+  assert.ok(black.ok,black.message);
+}
+
+test("register raids can release a pair through the upper face of the outer perimeter",async t=>{
+  const game=await replayJzdecMarch(147),white=new WhiteStrategy(game.store);
+  t.after(()=>white.dispose());
+  const exits=[],registerCaptures=[];
+  let exterior=false;
+  for(let turn=0;turn<60;turn++){
+    await upperRaidOrWait(game,turn);
+    const reply=await white.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    assert.ok(!reply.priorInvariantFailure,reply.priorInvariantFailure?.reason);
+    if(reply.captured==="queensB")registerCaptures.push(reply.to);
+    if(reply.marchStage==="leave-upper-wall")exits.push(reply.from);
+    if(reply.marchStage==="exterior"){
+      assert.equal(exits.length,2);
+      exterior=true;
+    }
+    assert.ok((await white.play(game,reply)).ok);
+    if(reply.marchMilestone){
+      assert.equal(reply.captured,"pawnsB");
+      assert.equal(exterior,true);
+      assert.deepEqual(registerCaptures,[[-24,-1148],[-25,-1157],[-25,-1068]]);
+      return;
+    }
+  }
+  assert.fail("The upper-face pair did not reach a lock pawn");
+});
+
+test("replacement queens follow their own side of a perimeter roof after the first visitor is captured",async t=>{
+  const game=await replayJzdecMarch(147),white=new WhiteStrategy(game.store);
+  t.after(()=>white.dispose());
+  for(let turn=0;game.history.length<163;turn++){
+    await upperRaidOrWait(game,turn);
+    const reply=await white.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    assert.ok((await white.play(game,reply)).ok);
+  }
+  await upperRaidOrWait(game,8);
+  // Exercise the other legal launch at the same prepared rook vacancy.
+  // A physical Black pawn takes this visitor before her escort departs.
+  for(const [from,to] of [[[-24,-1155],[-21,-1152]],[[194,36],[193,37]],
+    [[-21,-1152],[-20,-1151]],[[-19,-1150],[-20,-1151]]]){
+    const move=await game.move(from,to);
+    assert.ok(move.ok,move.message);
+  }
+  assert.equal(game.history.at(-1).captured,"queensW");
+  let departures=0,exterior=false;
+  for(let turn=0;turn<45;turn++){
+    const reply=await white.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    assert.ok(!reply.priorInvariantFailure);
+    if(departures===2 && !exterior)assert.equal(reply.marchStage,"exterior",reply.reason);
+    if(reply.marchStage==="leave-upper-wall"){
+      assert.ok(reply.to[0]<reply.from[0],"The replacements used the left-hand diagonal");
+      departures++;
+    }
+    if(reply.marchStage==="exterior")exterior=true;
+    assert.ok((await white.play(game,reply)).ok);
+    if(reply.marchMilestone){
+      assert.equal(departures,2);
+      assert.equal(exterior,true);
+      assert.deepEqual(reply.marchMilestone.pawnOrigin,[21,65]);
+      t.diagnostic(`The left replacement escort reached the lock pawn on ply ${reply.marchMilestone.ply}.`);
+      return;
+    }
+    if(turn===0){
+      // The intercepting pawn leaves its capture square while the new
+      // lead departs. White can then follow the replacements uninterrupted.
+      const push=await game.move([-20,-1151],[-20,-1152]);
+      assert.ok(push.ok,push.message);
+    }else await upperRaidOrWait(game,upperRaids.length);
+  }
+  assert.fail("The replacement escort did not reach the lock");
+});
+
+for(const {id,start,attacks,recapture,stage="leave-side-wall"} of [
+  {id:"reported-jzdec",start:147,attacks:[
+    [[-323,-1369],[-245,-1369]], [[-242,-1368],[-242,-1366]],
+    [[-242,-1366],[-24,-1148]], [[-245,-1369],[-24,-1148]]],recapture:[-24,-1148]},
+  {id:"black-input-bypass",start:135,attacks:[
+    [[-94,-1072],[-255,-1072]], [[-256,-1074],[-256,-1071]],
+    [[-255,-1072],[-24,-841]], [[-256,-1071],[-25,-840]]],recapture:[-25,-840]},
+  {id:"reported-jzdec",start:147,attacks:[
+    [[-242,-1368],[-244,-1366]], [[-323,-1369],[-323,-1366]],
+    [[-244,-1366],[-25,-1147]], [[-323,-1366],[-25,-1068]]],recapture:[-25,-1068],stage:"exterior"},
+  {id:"nice-5-logic",start:147,attacks:[
+    [[-296,-2727],[-296,-2603]], [[-175,-2726],[-175,-2724]],
+    [[-175,-2724],[-24,-2573]], [[-296,-2603],[-25,-2603]]],recapture:[-25,-2603],stage:"exterior"},
+]){
+  test(`the perimeter escort recovers after capturing a register at ${recapture} in ${id}`,async()=>{
+    const {game:base}=await replayGame(id,(await loadGames()).library);
+    const game=captureBranchBoard(base,start),strategy=new WhiteStrategy(game.store);
+    try{
+      for(const [from,to] of attacks){
+        const attack=await game.move(from,to);
+        assert.ok(attack.ok,attack.message);
+        const reply=await strategy.propose(game);
+        assert.ok(reply.ok,reply.reason);
+        const played=await strategy.play(game,reply);
+        assert.ok(played.ok,played.message);
+      }
+      assert.deepEqual(game.history.at(-1).to,recapture);
+      assert.equal(game.history.at(-1).captured,"queensB");
+      const active=await victoryMarchState(game);
+      assert.equal(game.store.templates[active.part[1]].source,"misc/wall_hole_r.txt");
+      for(let turn=0;turn<10;turn++){
+        const wait=await proposeDeviatorWait(game);
+        assert.ok(wait.ok,wait.reason);
+        assert.ok((await game.move(wait.from,wait.to)).ok);
+        const reply=await strategy.propose(game);
+        assert.ok(reply.ok,reply.reason);
+        assert.ok(!reply.priorInvariantFailure);
+        assert.ok((await strategy.play(game,reply)).ok);
+        if(reply.marchStage===stage){
+          assert.ok(marchTravellingSquares(game,active).some(at=>at.join()===reply.to.join()));
+          return;
+        }
+      }
+      assert.fail("No native queen departed through the recovered opening");
+    }finally{strategy.dispose();}
+  });
+}
 
 test("a native recapture inside an adjacent side-wall rank keeps the physical sortie through that rank",async()=>{
   const result=await replayRecovery("side-wall-rank-recapture",true);

@@ -139,10 +139,43 @@ function representatives(sweep){
   return new Set(ranked.slice(0,10).map(([,id])=>id));
 }
 
-const ids=process.argv.slice(2);
+// Sample different second challenges once their actual responses are known.
+// Each surviving first prefix contributes at most one long continuation.
+function alternateTails(report,previous){
+  const usedPrefixes=new Set(),usedFamilies=new Set(),tails=new Map();
+  const choices=report.leaves.filter(l=>l.outcome==="Continuation bound"&&l.moves.length===4)
+    .filter(({moves:[first,,second]})=>key(second)!==previous.get(key(first)));
+  const family=({moves:[,,m,w]})=>[
+    m.offeredTo?.length?"offer":m.interposition?"interposition":m.families.includes("local")?m.component+"/"+m.interior:m.families[0],
+    m.piece,m.captured??"quiet",w.captured??w.stage??w.piece
+  ].join(" ");
+  const rank=({moves:[,,m]})=>m.captured==="queensW"?0:m.interposition?1:m.offeredTo?.length?2:m.captured?3:4;
+  choices.sort((a,b)=>rank(a)-rank(b)||family(a).localeCompare(family(b),"en"));
+  for(const leaf of choices){
+    const [first,,second]=leaf.moves,id=key(first),group=family(leaf);
+    if(usedPrefixes.has(id)||usedFamilies.has(group))continue;
+    usedPrefixes.add(id);usedFamilies.add(group);tails.set(id,key(second));
+    if(tails.size===4)break;
+  }
+  return tails;
+}
+
+function followupChallenges(eligible,trace){
+  const [,,second,white]=trace;
+  const rank=m=>m.captured==="kingsW"?0:m.captured&&same(m.to,white.to)?1:m.captured==="queensW"?2:
+    m.offeredTo?.length?3:m.interposition?4:m.captured?5:6;
+  const ranked=eligible.slice().sort((a,b)=>rank(a)-rank(b)||key(a).localeCompare(key(b),"en"));
+  // Try to pursue with the surviving actor and to switch to an independent
+  // actor. White's physical reply may have removed the first option.
+  return [ranked.find(m=>same(m.from,second.to)),ranked.find(m=>!same(m.from,second.to))].filter(Boolean);
+}
+
+const allSeconds=process.argv.includes("--all-seconds");
+const ids=process.argv.slice(2).filter(s=>s!=="--all-seconds");
 if(!ids.length)ids.push(...Object.keys(cases));
 const runtime=await physicalProbeFingerprint(import.meta.url),{library,inputs}=await loadGames();
-const out=new URL("../../../audit-results/victory-march/clock-forks/"+runtime+"/",import.meta.url);
+const campaign=allSeconds?"clock-second-replies":"clock-forks";
+const out=new URL("../../../audit-results/victory-march/"+campaign+"/"+runtime+"/",import.meta.url);
 await mkdir(out,{recursive:true});
 for(const id of ids){
   if(!Object.hasOwn(cases,id))throw Error("Unknown game "+id);
@@ -155,30 +188,51 @@ for(const id of ids){
         captureBranchBoard(seed.game,cases[id]);
       if(!release)base.halfmoves=threshold;
       const start=base.history.length,observations=[];
+      const settings={...baseSettings,checkBlackKingCapture:allSeconds};
       const wait=await proposeDeviatorWait(base),first=await inventory(base,wait,policy);
       const checked=checkingPolicy(policy,observations);
-      const sweep=await checkRoot(base,base.history,start,{...baseSettings,depth:1,tail:0},checked,
+      const sweep=await checkRoot(base,base.history,start,{...settings,depth:1,tail:0},checked,
         ()=>({eligible:first,selected:first}));
       const picked=representatives(sweep);
-      const continuations=await checkRoot(base,base.history,start,{...baseSettings,depth:2,tail:220},checked,
+      const previous=new Map(),secondByFirst=new Map();
+      const continuations=await checkRoot(base,base.history,start,{...settings,depth:2,tail:allSeconds?0:220},checked,
         async(board,ref,options,leg,nextWait,trace)=>{
           if(!trace.length)return {eligible:first,selected:first.filter(m=>picked.has(key(m)))};
           const eligible=await inventory(board,nextWait,policy),last=board.history.at(-1);
           const score=m=>m.captured==="kingsW"?9:same(m.to,last.to)&&m.captured?8:m.offeredTo?.length?7:m.interposition?6:
             m.captured==="queensW"?5:m.captured?4:m.families.includes("local")?2:1;
           const ranked=eligible.slice().sort((a,b)=>score(b)-score(a)||key(a).localeCompare(key(b),"en"));
-          return {eligible,selected:ranked.slice(0,1)};
+          if(allSeconds&&ranked.length){
+            previous.set(key(trace[0]),key(ranked[0]));
+            secondByFirst.set(key(trace[0]),eligible);
+          }
+          return {eligible,selected:allSeconds?eligible:ranked.slice(0,1)};
         });
+      let alternate;
+      if(allSeconds){
+        const tails=alternateTails(continuations,previous);
+        if(tails.size)alternate=await checkRoot(base,base.history,start,{...settings,depth:3,tail:220},checked,
+          async(board,ref,options,leg,nextWait,trace)=>{
+            if(!trace.length)return {eligible:first,selected:first.filter(m=>tails.has(key(m)))};
+            if(trace.length===2){
+              const id=key(trace[0]),eligible=secondByFirst.get(id);
+              return {eligible,selected:eligible.filter(m=>key(m)===tails.get(id))};
+            }
+            const eligible=await inventory(board,nextWait,policy);
+            return {eligible,selected:followupChallenges(eligible,trace)};
+          });
+      }
       const data=JSON.stringify({id,prep,start,threshold,runtime,inputs,seedSha256:seed.seedSha256,
         prepMoves:release?base.history.slice(seed.starts[prep==="open"?2:1]).map(describe):[],
-        node:process.version,observations,sweep,continuations});
+        node:process.version,observations,sweep,continuations,...(allSeconds?{previous:Object.fromEntries(previous),alternate}: {})});
       const sha=hash(data);
       try{await writeFile(new URL([id,prep,sha].join("-")+".json",out),data,{flag:"wx"});}
       catch(error){if(error.code!=="EEXIST")throw error;}
       console.log(JSON.stringify({id,prep,sha,eligible:first.length,sweep:sweep.outcomes,tail:continuations.outcomes,due:observations.length}));
       const endpoints=["White king capture","Bishop-lock pawn capture"];
       if(sweep.leaves.some(l=>![...endpoints,"Continuation bound"].includes(l.outcome))||
-        continuations.leaves.some(l=>!endpoints.includes(l.outcome)))process.exitCode=1;
+        continuations.leaves.some(l=>!endpoints.includes(l.outcome)&&!(allSeconds&&l.outcome==="Continuation bound"))||
+        alternate?.leaves.some(l=>!endpoints.includes(l.outcome)))process.exitCode=1;
     }
   }finally{policy.dispose();}
 }

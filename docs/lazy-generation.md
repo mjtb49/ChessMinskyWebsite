@@ -5,10 +5,8 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used **113,733
-gzip bytes** in the original transfer measurement below. The later
-first-reply measurement recorded **113,829 gzip bytes** before departure
-on Small INC. The browser starts fetching the viewer and
+A cold visit to Small INC through its first playable preview used
+**113,829 gzip bytes**. The browser starts fetching the viewer and
 machine playback modules from the document head. On November 29, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
@@ -16,9 +14,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 439,755 | 113,733 |
+| Open Small INC and wait for the first preview | 31 | 439,889 | 113,829 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 848,909 | 145,138 |
+| Enable reviewed capture squares after that move | 29 | 850,807 | 145,730 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -65,9 +63,9 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the November 29 run, switching took 31–156 ms. Eight
-first moves and their next previews took 16–17 ms. Universal took 26 ms
-and the 521-state Halting Game Simulator took 37 ms. Each switch fetched
+where required. In the November 29 repeat, switching took 30–123 ms. First
+moves and their next previews took 14–46 ms across all ten presets.
+Universal took 14 ms and the 521-state Halting Game Simulator took 46 ms. Each switch fetched
 one manifest. These local measurements include browser rendering,
 transfers and the following preview as well as move calculation.
 
@@ -178,6 +176,15 @@ Chrome reported zero main-thread tasks of at least 50 ms during those first
 Black calculations and a longest task of 52 ms for White. These samples
 cover the selected opening departures. The separate
 march benchmarks below exercise later capture and route decisions.
+
+In a clocked BLACK-input game, Black used a second register to defend the
+queen on X. Three fresh Node 22.14.0 processes each replayed all 123 White
+responses through king capture. Across the 369 decisions, median selection
+time was 4.9 ms and the 95th percentile was 25 ms. The cold first
+response took 317–337 ms. Each selection used the viewer's programmed
+action and was compared with the saved move. These timings exclude browser
+rendering and network transfer.
+[Timing samples and replay](audit-storage.md#physical-forks-at-the-black-input-prompt)
 
 After the test, construction and browser-smoke jobs finished, six further
 fresh Game Simulator profiles measured cold Black replies of 189, 179 and

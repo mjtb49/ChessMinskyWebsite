@@ -8,7 +8,7 @@ import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {releasePressure} from "../../../tools/march/fixtures/release-pressure.js";
-import {checkRoot} from "../../../tools/march/probes/probe-march-counterplay.js";
+import {checkRoot,loadGames,replayGame} from "../../../tools/march/probes/probe-march-counterplay.js";
 import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
 
 const data=new URL("../../../src/data/",import.meta.url);
@@ -76,6 +76,34 @@ test("a queen from an earlier band clears the shared pipe by joining the upper l
 test("a traveller descends from a distant roof to the bishop lock after Black attacks in the Number game",async()=>{
   const result=await replayRecovery("number-lock-approach");
   assert.equal(result.outcome,"White captured the king",JSON.stringify(result));
+});
+
+test("a visitor can finish the kingless march after a distant bishop reactivates a wall",async()=>{
+  const {game,moves}=await replayGame("kingless-crossing",(await loadGames()).library);
+  const paths=[
+    [[132,-1004],[135,-1007],[136,-1006],[134,-1004],[133,-1005],[132,-1004],[131,-1005],[128,-1008],[129,-1007],[130,-1006],[133,-1003]],
+    [[131,-1003],[131,-1004],[131,-1005]],
+    [[44,-1004],[43,-1005],[44,-1004],[41,-1007],[42,-1006],[40,-1008]],
+    [[138,-1008],[139,-1009]], [[43,-1003],[43,-1004],[43,-1005]],
+    [[40,-1008],[42,-1006],[41,-1007],[40,-1008],[41,-1007],[42,-1006],[40,-1008],[42,-1006],[40,-1008]],
+  ];
+  const attacks=paths.flatMap(path=>path.slice(1).map((to,i)=>({from:path[i],to})));
+  const policy=new WhiteStrategy(game.store);
+  try{
+    const report=await checkRoot(game,moves,175,{depth:attacks.length,tail:0,localOnly:true},policy,
+      async(board,_reference,_settings,_leg,_wait,trace)=>{
+        const m=attacks[trace.length/2];
+        const selected=[{...m,piece:await board.pieceAt(...m.from),families:["local bishop and pawn line"]}];
+        return {eligible:selected,selected};
+      });
+    const [line]=report.leaves;
+    assert.equal(line.outcome,"Bishop-lock pawn capture",JSON.stringify(line.detail));
+    const visitor=line.moves.findIndex(m=>m.piece==="queensW"&&String(m.to)==="4,82");
+    assert.ok(visitor>=0);
+    assert.ok(line.moves.slice(visitor+1,-1).some(m=>m.captured==="queensB"));
+    assert.deepEqual(line.moves.at(-1).from,[4,82]);
+    assert.deepEqual(line.moves.at(-1).to,[21,65]);
+  }finally{policy.dispose();}
 });
 
 test("a traveller clears the opened lock for a later transition entrance band after sustained pawn attacks",async()=>{

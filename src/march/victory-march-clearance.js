@@ -1,5 +1,7 @@
 import {SparseGame} from "../chess/game.js";
 import {marchExteriorFloors,marchTravellingSquares} from "./routes/victory-march-route.js";
+import {bottomWall} from "./routes/victory-march-descent.js";
+import {outsideBottomOpening} from "./routes/victory-march-exterior.js";
 import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
 import {queenBends} from "../strategy/black/queen-bends.js";
 
@@ -65,6 +67,29 @@ export async function rejoinMarchEscort(game,pairs,recovery) {
         if(!next?.ok)continue;
         if(isCurrent())return {ok:true,move,travelling:true,stage:"rejoin-escort",
           reason:"Restore the travelling queens’ guard so the active wall can continue."};
+      }
+    }
+  }
+  // Two successive register captures can carry a visitor beyond every
+  // clear ray to her partner. A queen from an earlier sortie can shelter
+  // her while her original partner collects a replacement at the opening.
+  const march=recovery.march;
+  if(!pairs.length||!march?.part||!bottomWall(game.store.templates[march.part[1]].source))return null;
+  const visitors=marchTravellingSquares(game,march);
+  for(const pair of pairs)for(const [index,from] of pair.entries()){
+    const partner=pair[1-index];
+    if(partner[1]!==march.part[3]+1 || outsideBottomOpening(game.store,partner,from))continue;
+    for(const guard of visitors){
+      if(pair.some(at=>same(at,guard)))continue;
+      for(const to of queenBends(from,guard)){
+        if(checkpoint)await checkpoint();
+        if(!isCurrent())return null;
+        if(await game.pieceAt(...to)||!await game.validatePattern("queensW",from,to,null))continue;
+        const move={from,to,piece:"queensW",captured:null},after=afterClearance(game,move);
+        if(!await after.validatePattern("queensW",to,guard,"queensW")||!await acceptOn(game,move,{travelling:true}))continue;
+        const onward=await nextOn(after);
+        if(onward?.stage==="leave-wall" && same(partner,onward.move.from) && isCurrent())return {ok:true,move,travelling:true,
+          stage:"rejoin-escort",reason:"Return to a guarded square while the exterior escort continues through its opening."};
       }
     }
   }

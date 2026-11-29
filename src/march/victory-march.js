@@ -683,7 +683,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
     accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,exchange:await marchExchangeState(board,march)
   });
-  const recovery={accept,acceptOn,nextOn,isCurrent,checkpoint};
+  const recovery={march,accept,acceptOn,nextOn,isCurrent,checkpoint};
   const retiredSplit=exchange.separatedPairs.some(([at])=>
     marchTravelState(game,march).travellers.get(at.join())?.releasePly!==march.ply);
   let result=endgame;
@@ -762,6 +762,10 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(!result?.ok && recoverLock && isCurrent())result=await recoverLock(true)??result;
+  if(!result?.ok && isCurrent() && march.activations?.length>1 && !marchDestination(game.store).halts.length){
+    const {finishReachableLock}=await import("./routes/victory-march-transition-path.js");
+    result=await finishReachableLock(game,march,{accept,inside:transitionInterior,isCurrent})??result;
+  }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(!result?.ok)return result??stop("No checked route from the current wall to the transition locks is available.");
   return {ok:true,...result.move,role:"victory-march",marchStage:result.stage,marchTravel:Boolean(result.travelling),...(result.localGate?{marchGate:result.localGate}:{}),reason:result.reason};

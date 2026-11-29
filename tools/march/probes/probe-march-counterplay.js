@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
+import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {forkMarchGame,marchHistoryFailure,pendingMarchDefense} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
@@ -149,6 +150,16 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
     if (whiteViolation) { finish("Safety failure",trace,whiteViolation); return false; }
     if (playedWhite.marchMilestone || status(board)) {
       finish(playedWhite.marchMilestone?"Bishop-lock pawn capture":status(board),trace); return false;
+    }
+    if (settings.checkBlackKingCapture) {
+      const win = await findBlackKingCapture(board);
+      if (win) {
+        const capture = await board.move(win.from,win.to);
+        if (!capture.ok || status(board)!=="Black king capture") throw Error("Invalid Black king-capture witness");
+        report.actualBlackPlies++;
+        trace.push({...describe(win),clock:board.halfmoves});
+        finish("Black king capture",trace); return false;
+      }
     }
     const march=await victoryMarchState(board);
     if (lateFirstVacancy(board,march,moves,start)) {

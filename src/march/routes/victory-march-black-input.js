@@ -23,6 +23,14 @@ export async function blackInputUpperHandoff(game,march,hole,pair,options) {
     const sites=[[34,74],[34,79],[34,77],[35,78],[35,79],[36,80]].map(([u,v])=>at(u,v));
     const route={...options,allowedSegment:async(from,to)=>!crossesMarchInterior(game.store,from,to,options.localGate)&&!await usesForbiddenMarchPipe(game,from,to)};
     let move=await findEscortedMove(game,pair,sites,blocker==="pawnsB"?approach:target,route);
+    if(!move){
+      // A White pawn that captured before activation can still occupy one of
+      // the staging files. Test the remaining intersections between this
+      // opening and the receiving wall, with the same guard and pipe checks.
+      const pocket=[];
+      for(let v=hole[1];v<=target[1];v++)for(let u=hole[0];u<=target[0];u++)pocket.push([u,v]);
+      move=await findEscortedMove(game,pair,pocket,blocker==="pawnsB"?approach:target,route);
+    }
     const blockingPawn=at(34,79);
     if(!move&&await game.pieceAt(...blockingPawn)==="pawnsB"&&
       game.history.some(m=>m.piece==="pawnsB"&&m.captured==="queensW"&&same(m.to,blockingPawn)))

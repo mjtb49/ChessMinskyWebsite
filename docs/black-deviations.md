@@ -397,6 +397,13 @@ original arrangement.
 
 ### Black replies during White queen release
 
+On the assembled BLACK-input board, the second register can defend the
+queen on X while the White state queen follows the fixed exit marks. A
+register sacrifice can instead lead to a guardian recapture, clearance and
+a physical wall-queen move. The input-prompt probes play those choices
+through the assembled board, including a pawn that threatens the protected
+entrance on the first activation. [Physical input-prompt games](release-frontier-probes.md#black-deviates-at-the-input-prompt)
+
 The release audit searches each authored setup once. Every local Black actor
 can move before the tracked White state queen first captures a Black pawn.
 That capture commits the branch to the pawn's original interior. On every

@@ -40,3 +40,24 @@ Each cell gives first replies / second replies. The headings identify the pocket
 In the before-capture positions of BLACK-input release-12 and release-14, B(15,15)–(17,17) left the sandbox at the input prompt. The two saved prefixes meet at the same machine position. In a clocked BLACK-input → HALT machine with initially zero registers, Black deviated from the opening on ply 38 with B(23,33)–(27,29), leaving its register queen on X. White's state queen immediately captured it on local (35,48). With Black subsequently shuttling its HALT king, the first wall queen moved on ply 49. White physically captured the king on ply 317. The full-board probe checked the construction invariants after each nonterminal deviation or response.
 
 These experiments cover the saved representatives and one continuation policy after the forks. The original inventory still has 343,893 queued positions across those 12 setups. Later Black replies remain unenumerated. [Bounds, runtime and reproduction commands](audit-storage.md#before-the-victory-march)
+
+## Black deviates at the input prompt
+
+On an assembled BLACK-input → HALT machine with all three registers at zero, Black reached the input prompt after 37 plies with the fifty-move rule and after 29 without it. Each layout supplied 109 physical choices. Three were legal numerical inputs (0, 1 and 13) that playback accepted on the main line. All 106 deviations on each layout led to a physical wall-queen move within ten White turns.
+
+| Original Black actor | Deviations per layout |
+| --- | ---: |
+| Input-block actors, Interiors 1 through 7 respectively | 6, 10, 8, 8, 6, 8, 3 |
+| R1, the queen on X | 51 |
+| R2 | 3 |
+| R3 | 3 |
+
+The inventory includes every reachable destination of the X queen inside its block, all finite local moves in the seven pockets and each register's first reachable capture on every ray. It also samples moves near X, bends from the other registers toward X, and four further ray distances for R1. After the fork, a local actor or register takes the original state queen whenever available. Otherwise Black plays its physical programmed wait. A second, 16-turn release probe also lets Black take White's last mover. It reached the same 106 releases and three accepted inputs per layout, including Black's immediate pawn recapture in the input pipe.
+
+The full games followed the state-queen attack policy for up to 240 Black turns after the prompt. All 212 deviations ended with White physically capturing the king. The six accepted inputs across the two layouts ended the probe at the input choice. The clocked forks played 29,701 plies in total, with a longest line of 382. The bare forks played 21,645 plies, with a longest line of 306. The clock peaked at 71 in the clocked games. Every nonterminal position after White's response was checked for an immediate Black king capture. Other combinations of later Black moves remain open. [Full traces and reproduction commands](audit-storage.md#physical-forks-at-the-black-input-prompt)
+
+Three positions illustrate how Black can disrupt White's response.
+
+- **Defend X with R2 or R3.** White can take the next fixed exit mark on the recorded route. The register on X remains on its actual square. Later, a marching queen can capture first its defender and then the queen on X. In the clocked R2 line, this separated the escort across the machine. An earlier traveller guarded the returning queen while her original partner collected a fresh escort from the bottom wall. White took the third register and the HALT king.
+- **Take the state queen on 9.** Its guardian pawn recaptured, a rook moved into the pawn's vacancy, and a native queen followed. The responder now tracks that physical recapture even when the state queen was lost before a release plan was recorded.
+- **Offer R1 on local (35,71).** The designated pawn recaptured there. Black could immediately retake with its pawn on (34,72), or wait and leave that pawn threatening the protected entrance. White checks the whole activation board and intercepts the threat before moving a wall queen. The original roof pawn has then moved or been captured. White uses its actual vacancy, moving the friendly pawn once more when it blocks the departure. The first queen left by the upper face three or four White turns after activation. Both Black choices led to king capture with and without the clock.

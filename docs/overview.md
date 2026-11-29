@@ -297,6 +297,12 @@ check the landing and the remaining critical-square defenses. An immediate
 king capture, or Black's available terminal clock wait, takes priority over
 an input prompt.
 
+When Black deviates at the input prompt, White can follow the fixed exit
+marks while a second register guards X. If Black takes the state queen,
+White can use the recapturing guardian's vacancy. Before the first wall
+queen moves, White checks the assembled position for an original actor
+that could reach a forbidden entrance. [Input-prompt games](release-frontier-probes.md#black-deviates-at-the-input-prompt)
+
 The viewer uses king-capture victory and, when enabled, an automatic draw at
 100 halfmoves without a pawn move or capture. It does not enforce check. HALT's
 recorded continuation ends by capturing the king. These conventions are distinct

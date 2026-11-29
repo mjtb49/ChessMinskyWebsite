@@ -1,20 +1,15 @@
-import {approachLowerWall,trackMarchVisitors,marchTravelState} from "./victory-march-route.js";
+import {approachLowerWall,trackMarchVisitors,marchTravelState,nativeMarchQueen} from "./victory-march-route.js";
 import {allRegistersGone,loneTravellerOptions} from "../victory-march-escort.js";
 import {continueOutside} from "./victory-march-exterior.js";
+import {outwardWallFace,perimeterPawnFace} from "./victory-march-edge.js";
 
 const equal=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 const blocked=reason=>({ok:false,reason});
 
 function openedFace(game,activation){
-  const {part,ply,origin}=activation,move=game.history[ply],landing=move.to;
-  const step=Math.sign(landing[0]-origin[0]);
-  if(!step||move.captured!=="queensB")return null;
-  const faces=game.store.templates[part[1]].pieces.filter(([,y,piece])=>y===0&&piece==="pawnsW").map(([x])=>part[2]+x);
-  const face=step<0?Math.min(...faces):Math.max(...faces);
-  if((landing[0]-face)*step<0)return null;
-  const dy=Math.sign(landing[1]-origin[1]);
-  const hole=[face,origin[1]+dy*Math.abs(face-origin[0])];
-  return {step,hole,inner:[face-step,hole[1]-dy],landing,ply};
+  const {part,ply}=activation,move=game.history[ply];
+  const face=perimeterPawnFace(game.store.templates[part[1]],part,move);
+  return face && {step:face.d,hole:[face.x,face.y],inner:face.inner,landing:move.to,ply};
 }
 
 // A register incursion can activate a vertical wall strip one rank high.
@@ -38,7 +33,9 @@ export async function marchFromSideWall(game,march,options) {
   // A register can intercept a visitor beyond the perimeter strip. The new
   // queen passes through the face on her way to the recapture. Use the
   // crossed square for replacements and the actual landing for the survivor.
-  const pair=trackMarchVisitors(game.history.slice(ply+1),m=>equal(m.from,inner)&&equal(m.to,hole),options.exchange,[landing],marchTravelState(game,march).guardians);
+  const joins=(m,i)=>equal(m.to,hole) && (equal(m.from,inner) ||
+    (m.from[0]-hole[0])*step<0 && nativeMarchQueen(game,march,m.from,ply+1+i));
+  const pair=trackMarchVisitors(game.history.slice(ply+1),joins,options.exchange,[landing],marchTravelState(game,march).guardians);
   async function tryMove(from,to,travel,reason) {
     const move={from,to,piece:"queensW",captured:null};
     if (await options.accept(move,{travelling:travel})) return {ok:true,move,stage:"side-wall",travelling:travel,reason};
@@ -49,8 +46,10 @@ export async function marchFromSideWall(game,march,options) {
     const soloAvailable=pair.length===1 && allRegistersGone(game);
     if(soloAvailable)options=loneTravellerOptions(game,options);
     if (pair.some(p=>equal(p,hole))) {
-      const r=await tryMove(hole,[hole[0]+step,hole[1]],true,"Clear the side-wall opening while another wall queen guards it.");
-      if (r) return r;
+      for(const dy of [0,1,-1]){
+        const r=await tryMove(hole,[hole[0]+step,hole[1]+dy],true,"Clear the side-wall opening while another wall queen guards it.");
+        if(r)return r;
+      }
     } else if (!await game.pieceAt(...inner)) {
       const r=await tryMove([inner[0]-step,inner[1]],inner,false,"Slide a second queen along the activated wall strip to the breach.");
       if (r) return r;
@@ -58,12 +57,21 @@ export async function marchFromSideWall(game,march,options) {
       const r=await tryMove(inner,hole,true,"Bring the second queen to the breach beside her escort.");
       if (r) return r;
     }
+    // A diagonal row of guardians can occupy the next file behind the
+    // vacancy. Another native queen can guard the lead through the same hole.
+    if(!await game.pieceAt(...hole)){
+      const rays=await game.slidingRayLimits(hole,"queensB",{captureType:"queensW"});
+      for(const {dx,capture,blockerSquare:from} of rays){
+        if(dx!==-step || !capture || !nativeMarchQueen(game,march,from))continue;
+        const r=await tryMove(from,hole,true,"Bring a native queen through the open side pawn file to join the escort.");
+        if(r)return r;
+      }
+    }
     if(!soloAvailable)return blocked("The side-wall breach has no safe second queen ready to join the escort.");
   }
   const walls=store.manifest.overview?.walls?.filter(w=>w[0]==="v")??[];
   if (!walls.length) return blocked("The side-wall breach needs the assembled perimeter.");
-  const left=part[2]===Math.min(...walls.map(w=>w[2]));
-  if (left===(step<0))
+  if(outwardWallFace(store,part,step))
     return continueOutside(game,march,{...options,hole,travellers:pair,sideExit:step});
 
   return approachLowerWall(game,march,hole,pair,game.history.slice(ply+1),options);

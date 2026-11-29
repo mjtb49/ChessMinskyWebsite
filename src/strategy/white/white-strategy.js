@@ -745,11 +745,30 @@ export class WhiteStrategy {
     }
     if(!current())return stop("Position changed.");
     if(!result.ok){const settled=await invariants.inspect(game,{isCurrent:current,allowPendingKingCapture:false});return settled.ok?result:settled;}
-    const checked=await invariants.inspect(game,{move:result,isCurrent:current});if(!checked.ok)return checked;
-    if(!current())return stop("Position changed.");
     const stateStart=this.store.manifest.markers?.whiteQueenStart;
     const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
-    const endpoint=!march&&result.piece==="queensW"&&Boolean(stateStart)&&!same(result.from,stateQueen);
+    const activates=move=>!march&&move.piece==="queensW"&&Boolean(stateStart)&&!same(move.from,stateQueen);
+    let afterCandidate;
+    if(activates(result)){
+      // The first wall-queen move starts the assembled confinement audit.
+      // Changes before activation can matter well outside this queen's rays.
+      const {marchConfinementCheck}=await import("../../march/victory-march-history.js");
+      const confinement=marchConfinementCheck(invariants,{checkpoint});
+      afterCandidate=(board,changed,history,ready)=>confinement(board,[],history,ready);
+    }
+    const inspect=move=>invariants.inspect(game,{move,isCurrent:current,afterCandidate});
+    const checked=await inspect(result);
+    if(!checked.ok){
+      const violation=checked.analysis?.violations?.[0];
+      if(!afterCandidate||!violation?.kind?.startsWith("march-black-")||!violation.from)return checked;
+      const interception=await this.proposeCapture(game,{isCurrent:current,checkpoint,
+        accept:async candidate=>(await inspect(candidate)).ok,
+        [checkedPosition]:{game,version,invariants,requiredTarget:violation.from}});
+      if(!interception.ok)return checked;
+      result={...interception,reason:"Capture the local actor before it can use the opening into the march route."};
+    }
+    if(!current())return stop("Position changed.");
+    const endpoint=activates(result);
     const milestone=(march?.part || endpoint) && marchLockCapture(game,result);
     const proposal={...result,version,endpoint,...(milestone?{marchMilestone:milestone}:{})};
     for(const name of ["from","to","actorOrigin","component"])if(proposal[name])Object.freeze(proposal[name]);

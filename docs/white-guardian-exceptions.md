@@ -181,6 +181,22 @@ the two original pawn squares, their present occupants, the vacancy on ah44
 and the remaining physical continuation. The replay starts at the supplied
 position. It adds no earlier capture to the history.
 
+At square 9 a second register can guard the queen on X along S. After this
+Black deviation White follows each safe fixed exit mark in the current
+instruction. The live Black registers stay on their actual squares and the
+responder assigns no numerical input. If Black instead takes the state queen
+on 9, the designated pawn recaptures. The resulting vacancy lets the next
+pawn advance, releasing an original wall queen even if White had no saved
+release sequence when the state queen was lost.
+
+Before the first wall queen moves, the assembled responder checks the
+prospective activation board for confinement, including entrances away from
+that queen. A register sacrifice on local `(35,71)` lets the guardian pawn
+recapture. If Black waits, that pawn next takes the original Black pawn on
+`(34,72)`, which could enter the protected pipe. If Black immediately takes
+the guardian on `(35,71)`, the wall queen recaptures the original Black pawn
+there. Both branches start the march with the entrance secured.
+
 In the incoming and h27 chambers, an intervening bishop or guard-pawn move
 can obstruct the ordinary clearance. The two hands use the same fixed
 alternative squares there. After the s12 and u12 captures, White can use a

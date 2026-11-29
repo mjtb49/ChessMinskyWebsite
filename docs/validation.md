@@ -28,6 +28,27 @@ left on X and later the HALT king. The reciprocal White-deviation campaign
 checked 160 Black responses and their reproducibility after Undo across all
 ten presets. [Release probes and bounds](release-frontier-probes.md), [White deviations](white-deviations.md#physical-checks-across-the-ten-presets)
 
+After the input-response changes, the compact pending examples again
+produced a physical queen move on all 169 tested JZ first-reply lines
+and all 184 BLACK-input second-reply lines. The five-preset assembled
+checks reproduced the 66 deferred gate guards and 56 boundary moves
+that were illegal in the assembled geometry.
+
+At the BLACK-input prompt, all 106 tested departures in each of the
+clocked and bare machines led to a physical king capture. The two sets
+of full games played 51,346 plies including six accepted input controls.
+The short release runs reproduced the opening moves of every full game.
+[BLACK-input games and continuation policy](release-frontier-probes.md#black-deviates-at-the-input-prompt)
+
+The next clock campaign played all 4,221 enumerated second Black moves
+after 50 surviving first choices. Of these, 4,131 were still open at the
+two-turn bound. All 39 selected third attacks reached a physical endpoint.
+Separately, 189 coordinated register attacks exposed 37 missing White
+replies in the earlier responder. With the revised perimeter routing,
+142 ended in king capture and 47 in a kingless lock-pawn capture.
+Repeated moves of one local Black actor produced 64 king captures and
+24 kingless milestones in 88 seeded games. [Clock forks](march-counterplay.md#all-second-replies-at-the-clock-fork) · [Register attacks](march-opening-relays.md#coordinated-register-attacks-after-march-activation) · [Local pursuit](march-pressure-results.md#repeated-moves-by-one-local-black-actor)
+
 In the November 29 branching sweep, Black chose two consecutive challenges
 before waiting. White reached 247 physical king captures and 16 original
 lock-pawn milestones. Another 24 games let Black preview White's reply

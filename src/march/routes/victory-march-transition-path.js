@@ -4,11 +4,29 @@ import {SparseGame} from "../../chess/game.js";
 import {marchLockSideClosed} from "./victory-march-lock.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {piecesInBounds} from "../../chess/position-store.js";
-import {activeMarchHalt,marchDestination} from "./victory-march-destination.js";
+import {activeMarchHalt,marchDestination,marchLockCapture} from "./victory-march-destination.js";
 
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const kingSteps=directions,knightSteps=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+
+// The last release may be outside an already breached roof. On a kingless
+// machine, an earlier visitor inside can still take an original lock pawn,
+// including one that has changed squares since the roof opened.
+export async function finishReachableLock(game,march,{accept,inside,isCurrent}) {
+  for(const from of marchTravellingSquares(game,march)){
+    if(!isCurrent())return null;
+    if(!inside(game.store,from))continue;
+    for(const ray of await game.slidingRayLimits(from,"queensW",{captureType:"pawnsB"})){
+      if(!ray.capture)continue;
+      const move={from,to:ray.blockerSquare,piece:"queensW",captured:"pawnsB"};
+      if(!marchLockCapture(game,move) || (await whitePieceAttackersAfter(game,move)).length)continue;
+      if(await accept(move,{travelling:true,inTransition:true}))return {ok:true,move,stage:"bishop-lock",travelling:true,
+        reason:"Capture an original bishop-lock pawn with the queen already inside the transition area."};
+    }
+  }
+  return null;
+}
 
 // A later band can still be cut off after a visitor clears an open lock.
 // Follow the physical visitor through her previous landings so she can

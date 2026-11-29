@@ -128,3 +128,43 @@ foreach ($layout in 'example-3','two-inputs','ring') {
   }
 }
 ```
+
+## Coordinated register attacks after march activation
+
+Black can move one register quietly to cover a White piece that a different register already attacks. If White takes the attacking register, the first may be able to take the defender. Across 189 distinct games, this sequence previously left White without a programmed reply in 37. With the perimeter repairs, White captured a Black king in 142 and an original bishop-lock pawn in all 47 kingless games. The highest halfmove clock in these branches was 42.
+
+The probe starts from nine recorded physical positions. For each direct White victim on the eight rays of a surviving register, it tries the other registers as helpers. It enumerates the integer intersections of nonparallel queen lines from the helper and victim. A plan requires an empty staging square, a legal quiet move there and clear attack and support rays on the resulting board. There is no distance cutoff. One root had no valid plan. Across the eight others, 178 distinct staging moves supplied 189 choices of helper, landing, attacker and victim.
+
+White uses the live responder. On the next 19 Black turns a physical capture of a White king has priority, followed by taking back on a square where White just captured a register. On its first opportunity Black then tries the planned attack. Other register captures favor the most valuable piece, then the square nearest White's preceding landing. Black uses a physical wait when it has no capture, and for at most 240 further Black turns. The probe checks both actual plies, the vacancy budget and opportunities for a traveller to capture a register. Alternative later choices and unrestricted exterior moves remain unsearched.
+
+| Recorded board | Starting ply | Quiet staging moves | Games | Previously missing replies | Final endpoint | Total branch plies |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| BLACK-input bypass | 135 | 26 | 27 | 7 | 27 kings | 4,236 |
+| Clock gate | 133 | 25 | 32 | 0 | 32 kings | 2,940 |
+| 13-state Collatz exterior | 145 | 26 | 27 | 7 | 27 kings | 4,212 |
+| Kingless crossing | 119 | 28 | 28 | 5 | 28 lock pawns | 2,054 |
+| Nice-5 logic | 147 | 7 | 7 | 6 | 7 kings | 1,036 |
+| Reported four-state clock | 193 | 21 | 22 | 5 | 22 kings | 3,554 |
+| Reported JZDEC | 147 | 19 | 19 | 7 | 19 lock pawns | 1,464 |
+| Three-register lower wall | 149 | 0 | 0 | 0 | No preparation | 0 |
+| Two HALTs, left | 137 | 26 | 27 | 0 | 27 kings | 3,790 |
+
+All 189 intended second attacks were played. Across the 23,286 post-root plies, Black examined 3,304 subsequent direct register captures and played 789. They took 577 pawns, 138 rooks and 74 queens. In 95 cases Black took back on White's last register-capture square. With the initial quiet staging moves included, R1 played 284 attack moves, R2 played 340 and R3 played 354. Complete replays after the BLACK-input upper-wall and perimeter exit corrections reproduced every candidate, move and clock value, including all 27 games from the BLACK-input bypass.
+
+The 10,665 physical waits comprised 572 by R1, 15 by R2, 9,041 by HALT State Top Interior 1, 494 by Bishop Lock Interior 1, 30 by Left Transition Entrance Interior 1, 414 by INC State Top Interior 3, 22 by INC State Top Interior 4 and 77 by JZDEC State Top Interior 6. Other pockets contributed zero waits. The only chosen attacks in this campaign came from original registers.
+
+The original responder stalled at an open perimeter with no horizontal floor in 30 lines. In seven others the pair had left through the upper face, where the responder looked for a nearby lower wall even though the queens had already reached the exterior. White now uses the actual native queens at the breach, follows a side hole across an adjoining rank, and takes the exterior route when the pair leaves the outer perimeter.
+
+- In reported JZDEC preparation 2, Black captured the front White queen on the end rook's square. White's native replacement left from that same square with a second queen and reached the lock pawn at (21,65) on ply 215.
+- In reported JZDEC preparation 12, a register took the side pawn on (−25,−1147). A rook blocked the straight approach for the second queen. White cleared the lead diagonally to (−26,−1148) and took the escort through the original hole from (−24,−1146). The lock pawn fell on ply 211.
+- In Nice-5 preparation 6, a queen from the top rank of the diagonal wall recaptured on a side pawn belonging to the adjoining strip. White used the opening on (−25,−2603) and captured the king on (25,18) on ply 299.
+- In reported JZDEC preparation 4, both queens left by the upper face. From the outside of the left perimeter they reached the kingless lock on ply 217.
+
+A separate physical regression from reported JZDEC exercises both diagonals at the same roof. White's first queen took a manually selected right-hand exit and advanced within reach of a Black pawn. The pawn captured her on (−20,−1151), then pushed as the first replacement departed. Both programmed replacements used the left exit. On ply 177 the previous responder sent them toward an interior wall using the captured queen's direction. They eventually reached the original lock pawn on (21,65) on ply 249. White now follows the exterior route immediately and takes that pawn on ply 223. The manually selected White moves make this an additional route test outside the 189 Black-initiated lines. [Perimeter regression](../test/march/routes/victory-march-perimeter-diagonal.js) · [Trace provenance](audit-storage.md#coordinated-register-attacks-after-march-activation)
+
+Use the first command for all preparations. Omitting the option picks one preparation per ordered pair of registers at each root. The second command selects one zero-based preparation from the recorded inventory.
+
+```sh
+node tools/march/probes/probe-march-register-batteries.js --all
+node tools/march/probes/probe-march-register-batteries.js --plan=12 reported-jzdec
+```

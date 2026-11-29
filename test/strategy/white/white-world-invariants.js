@@ -165,18 +165,32 @@ test("world gate-bishop capture checks include distant register defenders outsid
   game.dynamic.set("500,4","pawnsW");assert.equal((await rules.inspect(game,{move})).ok,true,"Actual intervening blockers are respected.");
 });
 
-test("an original wall queen can take a mutually guarded gate bishop across two placed components",async()=>{
+test("a wall queen can take a mutually guarded gate bishop across components when the surviving bishop stays confined",async t=>{
   const template={source:"test/paired-gate",width:5,height:5,gateBishopGroups:[[[4,2]]],
     pieces:[[4,2,"bishopsB"],[3,0,"queensW"]]};
-  const placements=[[0,0,0,0],[1,0,5,7]],manifest={bounds:{minX:0,minY:0,maxX:12,maxY:12},chunkSize:32,
-    chunks:{"0,0":{file:"memory"}},maxComponentWidth:5,maxComponentHeight:5,lines:[],states:[],
+  // The two placements overlap. The remaining bishop can retake on (3,3)
+  // inside its own component. Its other three diagonal rays end at pawns.
+  const far={source:"test/paired-gate-receiver",width:12,height:12,gateBishopGroups:[[[8,8]]],
+    pieces:[[8,8,"bishopsB"],[7,6,"queensW"],[9,9,"pawnsB"],[7,9,"pawnsB"],[9,7,"pawnsB"]]};
+  const manifest={bounds:{minX:0,minY:0,maxX:12,maxY:12},chunkSize:32,
+    chunks:{"0,0":{file:"memory"}},maxComponentWidth:12,maxComponentHeight:12,lines:[],states:[],
     kings:{white:[],black:[]},markers:{whiteQueenStart:[8,7]},fiftyMoveRule:false};
-  const store=new PositionStore(manifest,[template],"",{"0,0":placements}),game=new SparseGame(store);
-  game.turn="B";assert.ok((await game.move([4,2],[3,3])).ok);
-  const strategy=new WhiteStrategy(store),reply=await strategy.propose(game);
-  assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.from,[3,0]);assert.deepEqual(reply.to,[3,3]);
-  assert.equal(reply.piece,"queensW");assert.equal(reply.captured,"bishopsB");
-  assert.ok((await strategy.play(game,reply)).ok);
+  for(const confined of [true,false]){
+    const placements=[[0,0,0,0],confined?[1,1,1,1]:[1,0,5,7]];
+    const store=new PositionStore(manifest,[template,far],"",{"0,0":placements}),game=new SparseGame(store);
+    game.turn="B";assert.ok((await game.move([4,2],[3,3])).ok);
+    const strategy=new WhiteStrategy(store);t.after(()=>strategy.dispose());
+    const capture=await strategy.proposeCapture(game);
+    assert.ok(capture.ok,capture.reason);assert.deepEqual(capture.from,[3,0]);assert.deepEqual(capture.to,[3,3]);
+    const reply=await strategy.propose(game);
+    if(!confined){
+      assert.equal(reply.ok,false);assert.match(reply.reason,/outside its original component/);
+      continue;
+    }
+    assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.from,capture.from);assert.deepEqual(reply.to,capture.to);
+    assert.equal(reply.piece,"queensW");assert.equal(reply.captured,"bishopsB");
+    assert.ok((await strategy.play(game,reply)).ok);
+  }
 });
 
 test("a tracked state queen and a queen exposing the bishop diagonal must both decline the capture",async()=>{

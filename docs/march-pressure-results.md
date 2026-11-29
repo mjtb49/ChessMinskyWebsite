@@ -332,3 +332,41 @@ On the clocked four-state machine, Black can move the chamber rook or king while
 At ply 189, seed 1010, Black brings the HALT rook down, pushes a clock pawn and walks the king from (25,18) to (25,17). White's pawn on (26,16) captures it immediately. The former route checker treated an earlier quiet queen move as a reason to require the full five-mark exit. It incorrectly rejected 49 of the joint games. The checker now records terminal captures before the exit and retains any prior clearance or premature-exit error. The remaining 125 games traversed all five marks and the bottom pipe. [Physical regression](../test/march/clock/march-halt-clock-paths.js) · [Seeded probes and evidence](audit-storage.md#seeded-clock-and-chamber-defense)
 
 At ply 189, a further defender examined 143 actual Black/White replies on 16 Black turns. After a fixed two-move lower-gate opening, it selected the candidate that delayed White most by its clock, exchange and gate criteria. White captured the king. At ply 493, the two-gate probe followed five first replies at the two breaches and played 20 different continuations to king capture in 419 White turns in total, with a maximum of 42 per branch. Both probes allowed 100 White turns per continuation. [Probe commands and evidence](audit-storage.md#seeded-clock-and-chamber-defense)
+
+## Repeated moves by one local Black actor
+
+Black can keep moving a distant bishop after White leaves its component. In the repeating INC game, a bishop from Interior 2 of the INC bottom captured a pawn at (133,−1003) while White's earlier queen waited inside the transition area. Its guardian recaptured and activated a new band. The new pair left through the bottom and one queen captured a register at (−220,−1021). White then stopped because the roof section had already been used. The previous visitor at (4,82) still had a safe capture of the original lock pawn at (21,65). When the latest band has exhausted its route on a kingless machine, White now checks the actual pawn captures of travellers already inside. It checks pawn identity, attacks on the queen and the existing march restrictions. This branch now reaches the milestone on White's 28th move after the root. [Physical regression](../test/march/routes/march-transition-recovery.js)
+
+Each seed selects one move per challenged turn. At the root and after each nonterminal White reply, Black checks whether any piece on the board can physically take a White king. For local play Black prioritizes captures of a queen, then follows its previous actor even if White has left the component. When that actor has no move, another actor from the same original pocket has priority. New destinations take priority over revisits. Even seeds then prefer quiet moves and odd seeds prefer captures. The probe considers actors near White's last move and in the latest activation as well as the last Black actor's placement. It uses a physical wait when those components offer no local move and throughout the tail. The checker verifies actual plies, march restrictions, available traveller captures of register queens and final captures. The table gives consecutive challenge and wait budgets in Black turns.
+
+| Gallery game | Starting plies | Challenges + waits | Seeds per start | King | Lock pawn | Local Black moves | Actual plies | Highest quiet clock |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BLACK-input bypass | 111, 255 | 48 + 190 | 4 | 8 | 0 | 144 | 1,126 | 36 |
+| Collatz 20, JZ entry | 161, 365, 405 | 48 + 215 | 4 | 12 | 0 | 282 | 1,962 | 71 |
+| JZDEC bottom | 119, 173 | 48 + 140 | 4 | 8 | 0 | 158 | 404 | 15 |
+| Repeating INC, crossing | 155, 175, 181 | 40 + 130 | 8 | 0 | 24 | 253 | 1,538 | 25 |
+| Nice 5, roof | 163, 239 | 48 + 170 | 4 | 8 | 0 | 110 | 936 | 29 |
+| Number 9, register | 151, 221, 299 | 48 + 175 | 4 | 12 | 0 | 191 | 1,652 | 71 |
+| Two HALTs, right | 149, 177 | 48 + 140 | 4 | 8 | 0 | 100 | 226 | 15 |
+| Unclocked exit | 91, 99 | 48 + 130 | 4 | 8 | 0 | 50 | 112 | 5 |
+| **Total** | **19 roots** | | | **64** | **24** | **1,288** | **7,956** | **71** |
+
+All 88 seeds reached their assigned physical endpoint, with 83 distinct root-and-move sequences. White kept its kings safe from immediate capture on all 3,978 Black turns. The 21,334 candidate instances included 20,340 legal local moves and 994 fallback waits. Black made 2,690 physical waits across the challenge and tail turns. Of its 1,288 local moves, 209 were captures, including 51 pawn captures of White queens. One actor moved on 24 consecutive Black turns. These lines stayed below the 92-ply reset threshold. Other available moves and arbitrary register deployments remain outside this sample. [Clock-fork probes](march-counterplay.md#counterplay-on-the-turn-a-reset-comes-due)
+
+After the upper-wall routing correction, a scan of all 88 histories found 552 original band activations across the gallery prefixes and continuations. Neither perimeter wall-hole template activated. All 12 histories with an upper-wall departure elsewhere came from the three Collatz 20 roots. Replaying them reproduced the same candidates, moves and clocks over 1,962 plies and all 12 king captures. [Scan and replay evidence](audit-storage.md#repeated-local-actor-probes)
+
+The entries below give eligible local moves, selected moves and captures for each original pocket, in that order. Multiple placements of the same template are combined.
+
+| Component | Interior 1 | Interior 2 | Interior 3 | Interior 4 | Interior 5 | Interior 6 | Interior 7 | Interior 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bishop lock | 377/139/0 | | | | | | | |
+| Fifty-move-rule gate | 2,562/181/28 | 2,058/80/22 | 2,754/94/18 | | | | | |
+| HALT state top | 263/68/0 | | | | | | | |
+| INC state bottom | 2,008/211/45 | 1,928/209/35 | | | | | | |
+| BLACK-input state bottom | 379/35/4 | 407/23/4 | 463/27/8 | | | | | |
+| Right transition entrance | 178/14/2 | | | | | | | |
+| Right transition exit | 285/60/13 | | | | | | | |
+| JZ | 650/24/4 | 486/13/3 | 928/20/5 | 508/15/3 | 2,520/54/5 | 969/13/3 | 198/4/4 | 138/2/2 |
+| JZDEC state middle | 48/0/0 | 41/2/1 | 48/0/0 | 48/0/0 | 48/0/0 | 48/0/0 | | |
+
+In the nine-state Number game from ply 151, seed 22, Black pawns in the two INC-bottom pockets took White queens on (667,−6322) and (579,−6322). White captured the king after 228 plies. From ply 161 in the Collatz JZ entry, a pawn in Interior 3 took a queen on (4737,−5316) and the game reached king capture after 438 plies. With two HALT chambers, seed 23 from ply 149 walked the right chamber's king to (113,17), where White took it immediately. [Full traces and replay commands](audit-storage.md#repeated-local-actor-probes)

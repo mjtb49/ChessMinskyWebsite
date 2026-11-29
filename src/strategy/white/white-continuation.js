@@ -21,12 +21,12 @@ function interiorGeometry(template){
   }
   return templateInteriors.get(template);
 }
-function tracked(origin,history,piece="queensW") {
+function tracked(origin,history,piece="queensW",onCapture) {
   let at=origin;
   for(const move of history) {
     if(!at)break;
     if(same(move.from,at))at=move.piece===piece?move.to:null;
-    else if(same(move.to,at)&&move.captured)at=null;
+    else if(same(move.to,at)&&move.captured){onCapture?.(move);at=null;}
   }
   return at;
 }
@@ -227,7 +227,8 @@ export class WhiteContinuation {
     if(guardianCapture?.exposedQueenPriority)return guardianCapture;
     const origin=this.store.manifest.markers?.whiteQueenStart;
     if(!origin)return stop("No tracked state queen is available for a release continuation.");
-    const queen=tracked(origin,game.history);
+    let loss;
+    const queen=tracked(origin,game.history,"queensW",move=>{loss=move;});
     if(committed===undefined)committed=await committedJzPlacement(game);
     if(!isCurrent())return stop("Position changed.");
     const inCommittedPart=part=>part&&part[1]===committed[1]&&part[2]===committed[2]&&part[3]===committed[3];
@@ -250,11 +251,12 @@ export class WhiteContinuation {
       return t&&point&&point[0]>=part[2]&&point[0]<part[2]+t.width&&point[1]>=part[3]&&point[1]<part[3]+t.height;
     };
     if(committed)parts.push(committed);else if(previous?.component)parts.push(previous.component);
-    const discover=queen&&!guardianCapture&&!committed;
-    if(discover)parts.push(...(await this.store.componentsFor({minX:queen[0],maxX:queen[0],minY:queen[1],maxY:queen[1]})).filter(part=>contains(part,queen)));
+    const anchor=queen??loss?.to;
+    const discover=anchor&&!guardianCapture&&!committed;
+    if(discover)parts.push(...(await this.store.componentsFor({minX:anchor[0],maxX:anchor[0],minY:anchor[1],maxY:anchor[1]})).filter(part=>contains(part,anchor)));
     // A threat may reach into the next component while the state queen is
     // still in a pipe. Inspect only the first occupied square on each ray.
-    if(discover)for(const ray of await game.slidingRayLimits(queen,"queensW")) {
+    if(discover&&queen)for(const ray of await game.slidingRayLimits(queen,"queensW")) {
       if(!isCurrent())return stop("Position changed.");
       if(!ray.capture||!Number.isFinite(ray.distance))continue;
       const to=ray.blockerSquare;
@@ -266,7 +268,7 @@ export class WhiteContinuation {
     }
     // Only aligned, actually reachable leak centres are considered. Their
     // remote pipe prefix is checked on the sparse live board, not a local crop.
-    if(discover)for(const leak of this.leaks??=leakSquares(this.store)) {
+    if(discover&&queen)for(const leak of this.leaks??=leakSquares(this.store)) {
       if(!isCurrent())return stop("Position changed.");
       if(queen[0]!==leak.point[0] || same(queen,leak.point))continue;
       if(await game.pieceAt(...leak.point)===null&&await game.validatePattern("queensW",queen,leak.point,null)) {
@@ -286,7 +288,7 @@ export class WhiteContinuation {
       // A local endpoint can preempt a nonqueen recapture only inside this
       // active release fixture. A response elsewhere keeps its world priority.
       if(guardianCapture&&(!committed&&!continuing||!inside(guardianCapture.from,crop)||!inside(guardianCapture.to,crop)))return guardianCapture;
-      if(!committed&&!continuing&&!inside(queen,crop)&&!reachable.has(signature))continue;
+      if(!committed&&!continuing&&!inside(anchor,crop)&&!reachable.has(signature))continue;
       const repeat=await this.repeatGateGeometry(game,part,queen),bounds=repeat?.bounds??crop;
       const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
       if(visible.truncated){diagnostic="The local release fixture exceeds its piece budget.";continue;}

@@ -780,3 +780,45 @@ The triples below give first moves played, second moves enumerated, and second m
 | WHITE-input transition exit | 12/96/0, 12/96/0 |
 
 Two frozen runs matched across all eight roots, including every candidate, selected reply, clock and endpoint. [Runtime, evidence and reproduction](audit-storage.md#counterplay-on-the-clock-reset-turn)
+
+### All second replies at the clock fork
+
+The follow-up played all 4,221 enumerated second Black moves after the 50 surviving first representatives, including the 4,171 previously unplayed choices. The first move lists, all 625 first-response results and the second inventories matched the retained campaign. White reset all 501 first turns starting at 93. The highest clock anywhere in the follow-up was 93. After every nonterminal White reply the probe also looked for a physical capture of any White king, including on branches that stopped at the search bound.
+
+| Board | Second moves | Kings on second reply | Lock pawns on second reply | Two-turn bounds | Third moves played / candidates | Endpoints after third challenge |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Clock gate | 397 | 1 | 0 | 396 | 6 / 209 | 6 kings |
+| Kingless crossing | 147 | 0 | 72 | 75 | 6 / 144 | 6 lock pawns |
+| WHITE-input entrance, pawn blocked | 712 | 8 | 0 | 704 | 4 / 278 | 4 kings |
+| WHITE-input entrance, pawn free | 494 | 6 | 0 | 488 | 7 / 284 | 7 kings |
+| WHITE-input exit, pawn blocked | 520 | 1 | 0 | 519 | 4 / 230 | 4 kings |
+| WHITE-input exit, pawn free | 343 | 1 | 0 | 342 | 6 / 220 | 6 kings |
+| Reported four-state game | 1,608 | 1 | 0 | 1,607 | 6 / 652 | 6 kings |
+| Two HALTs, right branch | 0 | 0 | 0 | 0 | 0 / 0 | All six first representatives captured a king |
+| Total | 4,221 | 18 | 72 | 4,131 | 39 / 2,017 | 33 kings and 6 lock pawns |
+
+The second layer comprised 3,425 local actor moves, 791 register moves and five additional waits. These included 352 offers to travellers, 12 interpositions and captures of four White queens, 484 pawns, ten rooks and one bishop. First and second inventories cover the component and register geometry defined above. They omit other first prefixes and unrestricted exterior play.
+
+The final upper-wall policy repeated all first and second responses and all due clock decisions. Eight longer WHITE-input exit games (five free, three blocked) later left through a roof pawn's existing vacancy on `(335,72)`. The other 31 continuations repeated every physical move. All 39 reached the same endpoint at the same ply.
+
+For each board the probe retained up to four previously unplayed second choices from different surviving first prefixes and different attack/response families. It preferred captures of White queens, interpositions, offers and other captures. On the third turn it chose the strongest available continuation by the second actor and the strongest by a different actor. It ranked king captures, captures of the last White mover, other queen captures, offers, interpositions and other captures in that order. The 28 prefixes admitted 11 same-actor continuations and 28 switches. Black then played up to 220 physical waits. All 39 lines reached an endpoint. Another 1,978 third candidates remain unplayed. All three depths together played 7,396 plies per color.
+
+In the blocked exit White pushed the freed wall pawn from `(461,99)` to `(461,100)`. Black immediately took the exterior pawn on `(906,374)` and attacked a second pawn with another register. White captured the Black king 198 plies from the fork. In the clock gate the same Black register took a pawn and then a rook. White captured that register on `(-24,-1016)` and took the king on ply 20. In the kingless crossing White took two consecutive register offers on `(75,-726)` and `(-1516,193)`, then reached the original lock pawn on ply eight.
+
+Each triple below gives the second moves played, third moves enumerated and third moves played for one original pocket. Template placements are combined. No other template contributed a local candidate.
+
+| Template | Interior 1 through N, in order |
+| --- | --- |
+| Bishop lock | 87/49/0 |
+| Fifty-move gate | 340/178/0, 424/207/3, 318/168/0 |
+| Fifty-move gate start | 393/203/1, 350/200/0, 480/264/0 |
+| HALT top | 80/38/0 |
+| INC bottom | 10/10/0, 10/10/0 |
+| JZDEC bottom | 69/18/1, 71/21/0, 80/30/0, 80/30/0, 80/30/0, 80/30/0 |
+| Leaking right crossing | 1/1/0 |
+| Right transition entrance | 1/0/0 |
+| Right WHITE-input transition entrance | 99/44/0, 72/32/0 |
+| Right WHITE-input transition exit | 54/24/0, 54/24/0 |
+| WHITE-input transition exit | 96/48/0, 96/48/0 |
+
+Full move sequences, placement-specific counts and the frozen runtime are retained locally. [Reproduction and trace hashes](audit-storage.md#all-second-replies-at-the-clock-fork)

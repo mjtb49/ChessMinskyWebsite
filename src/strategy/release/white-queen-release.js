@@ -1484,12 +1484,13 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
       }
     }
   }
-  if(active&&!current){
-    // In the critical crossing the manuscript expressly permits a capture of
-    // the state queen on the side file: a guarding pawn recaptures and vacates
-    // a wall square. Preserve that release obligation after the state queen's
-    // death instead of silently replacing her with another queen identity.
-    const opening={...continuation.opening,prefix:[]};
+  const guardianAfterLoss=!current&&!active&&origin&&!tracked(origin,"queensW",history)&&
+    history.findLast(move=>white(move.piece)&&move.piece!=="queensW"&&black(move.captured));
+  if(!current&&(active||guardianAfterLoss)){
+    // A guardian recapture can open a wall even when Black took the state
+    // queen before she began a release sequence (for example on input 9).
+    const opening=active?{...continuation.opening,prefix:[]}:
+      {kind:"guardian-clearance",from:guardianAfterLoss.from,to:guardianAfterLoss.to,prefix:[]};
     const plan=clearancePlan(board,opening,{...normalized,...historicalClearance(template,history)},limits);
     if(plan)return result(plan.sequence[0],{...releaseRecord(template,origin,opening,plan,limits),stateQueenCaptured:true});
     if(options.fixedRoutes)return stopped("The state queen was captured and no programmed guardian clearance applies to the remaining position.",{status:"no-local-candidate",limits});

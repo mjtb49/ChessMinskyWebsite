@@ -66,6 +66,10 @@ the visitor cleared the lower wall's pawn file before a register took
 another queen at (1076,-1475). After the recapture White used the cleared
 file and eventually reached the king. [Side-wall regression](../test/march/routes/victory-march-perimeter-diagonal.js)
 
+At a perimeter roof with two diagonal exits, White follows the exit used by
+the surviving traveller. If Black captures the first queen and the replacement
+pair leaves on the opposite side, their own crossing determines the route.
+
 An earlier traveller can stand immediately below the new pair's departure
 file. White checks whether parking that particular queen will open a protected
 route to a receiving pawn on the same file. The two-HALT regression plays all
@@ -108,7 +112,7 @@ White captures the king on ply 275. [Two-bishop regression](../test/march/safety
 | Outside the machine | After exiting the bottom, take the pair around a side to an isolated roof pawn near HALT. Check for register entry before proposing each opening. |
 | Transition area | A single queen can approach a bishop lock from the side. A closed pipe can require three aligned queens to challenge a defended pawn with a recapture available. The upper and lower assaults have different landing and support squares. |
 | Several HALT states | Aim for the nearest HALT file, choosing the left one in a tie. Immediately take any physically capturable Black king. |
-| No Black king or HALT destination | Stop the march after the first physical capture of an original Black bishop-lock pawn. Record its starting square, capture square and ply. The board remains available for manual play. |
+| No Black king or HALT destination | Stop the march after the first physical capture of an original Black bishop-lock pawn. If a later release cannot advance, a tracked queen already inside the transition area can take a safely reachable original lock pawn on its current square. Record its starting square, capture square and ply. The board remains available for manual play. |
 
 A queen that captures a pawn through a transition wall's floor can land in
 a pocket with no route to a bishop lock. White can finish moving the original
@@ -278,6 +282,19 @@ Each branch checks White's actual reply and the local pieces' confinement. A fir
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
 
+The roof can also be open before the march starts. When R1 leaves X for
+`(35,71)`, the local White guardian captures it there. If Black waits, that
+pawn captures the Black pawn on `(34,72)` to secure the entrance. Once the
+opening at `(32,70)` is ready, White checks the queen's diagonal on the
+projected board, then advances the pawn to `(34,73)`. If the Black pawn
+instead takes the guardian immediately, the original roof pawn has left its
+square and the pair can use the empty diagonal directly. When the usual
+staging squares are obstructed, White searches the space between the opening
+and the receiving wall. Both queens remain guarded and respect the vertical
+pipe restriction on every move. In these four clocked and unclocked games the
+first upper departure took three or four White moves after activation, and
+White physically captured the Black king in every game. [Full roof replays](audit-storage.md#black-input-roof-after-a-register-sacrifice)
+
 Black can also clear the receiving file himself. In the Interior 1 and
 Interior 6 tests, his pawns take the White rooks on `(37,78)` and `(38,79)`.
 When the marching pair reaches the gate, White advances the pawn from
@@ -290,8 +307,9 @@ over the march.
 
 All 102 BLACK-input release positions reached a physical White king capture
 when Black played eight local turns with capture priority, then waited for
-up to 292 turns. The largest halfmove clock across the 29,968 played plies
-was 67. [Conditional release probe](../tools/march/probes/probe-march-release-counterplay.js)
+up to 292 turns. With the upper-wall policy above, these games took 252 to
+360 plies and the highest clock across all 29,962 plies was 67.
+[Conditional release records](audit-storage.md#black-input-roof-after-a-register-sacrifice)
 
 The reviewer reconstructs each starting board and verifies every recorded move, capture and halfmove clock. The table gives the first native-queen move and final ply for each of the 30 standard games. A physical variation starts from a distinct Black move on the same current board. [Publication and reproduction](audit-storage.md)
 
@@ -339,6 +357,14 @@ the same rule to a second or third offer before resuming the journey. The
 capture still has to preserve the blockade, the roof and local confinement,
 respect unsafe targets and avoid the forbidden pipes. King capture and
 immediate confinement duties retain priority.
+
+Two consecutive register captures can take a queen from below the bottom
+wall back into the logic block. If the pair has no clear reunion square,
+White can park the returning queen under the guard of an earlier traveller.
+The exterior partner clears the existing opening only after checking that a
+fresh native queen can follow. In the clocked BLACK-input game this
+happened after the second register defended X. White took all three
+registers and then the HALT king. [Input-prompt games](release-frontier-probes.md#black-deviates-at-the-input-prompt)
 
 On the current R1 board the reported 228-ply clocked four-state game gives White the capture `(864,-2287) × (-27,-2287)` on ply 229.
 
