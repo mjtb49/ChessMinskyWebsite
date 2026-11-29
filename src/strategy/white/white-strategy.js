@@ -10,7 +10,7 @@ import {clockPawnStart} from "../../chess/clock-pawn.js";
 import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
 import {cachedExposedSquares,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
-import {victoryMarchState} from "../../march/victory-march-state.js";
+import {MARCH_CLOCK_RESET_HALFMOVES,victoryMarchState} from "../../march/victory-march-state.js";
 import {firstMarchLockCapture,marchLockCapture,lockCaptureReason} from "../../march/routes/victory-march-destination.js";
 export const WHITE_CAPTURE_POLICY_VERSION = 15;
 const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
@@ -708,8 +708,8 @@ export class WhiteStrategy {
       defense=pendingMarchDefense(game);
     }
     const options={invariants,isCurrent:current,checkpoint};
-    const accept=strategy?(move=>(!defense||move.captured===defense.piece&&same(move.to,defense.target))
-      &&strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true})):null;
+    const accept=strategy?((move,context)=>(!defense||move.captured===defense.piece&&same(move.to,defense.target))
+      &&strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true,...context})):null;
     const activatesBlock=strategy?(from=>strategy.activatesMarchBlock(game,from,march)):null;
     const lockReply=defense?.move;
     if(lockReply && !await accept(lockReply))return stop("The required immediate recapture of the bishop-lock pawn is unavailable.");
@@ -727,12 +727,13 @@ export class WhiteStrategy {
     const routeStart=this.store.manifest.markers?.whiteQueenStart;
     const optionalCapture=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.captured!=="kingsB";
     const committed=!march&&optionalCapture?await committedJzPlacement(game):undefined;
-    if(march&&!result.ok) {
+    const quietReset=strategy&&game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES&&result.ok&&!result.captured&&result.piece!=="pawnsW";
+    if(march&&(!result.ok||quietReset)) {
       if(defense)return {ok:false,invariantFailure:true,status:"march-confinement-violation",
         reason:defense.violation.reason+" White has no permitted immediate capture.",
         analysis:{stage:"march-confinement",recordedPly:game.history.length,violations:[defense.violation]}};
       const clockGuardReply=(board,target,from)=>this.canRecaptureClockBishop(board,target,from,march,options);
-      result=strategy?await strategy.proposeVictoryMarch(game,march,{...options,clockGuardReply})
+      result=strategy?await strategy.proposeVictoryMarch(game,march,{...options,clockGuardReply,quietContinuation:quietReset?result:null})
         :stop("The moved White queen has no original component in this position.");
     } else if(!march&&(!capture.ok||checkEndpoint||committed) && routeStart && game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
@@ -868,8 +869,11 @@ export class WhiteStrategy {
     const targets=[...mandatoryTargets,...haltThreats.filter(at=>!mandatoryKeys.has(key(at)))];
     if(!required&&allowedTargets.has(last.piece) && await game.pieceAt(...last.to)===last.piece && !targets.some(p=>same(p,last.to)))targets.push(last.to);
     // An earlier register move can remain capturable while Black plays elsewhere.
-    // Keep required captures first, then try every surviving register before marching.
     if(marching)for(const at of registers)if(marchRegisters.has(key(at))&&!targets.some(to=>same(to,at)))targets.push(at);
+    // A permitted register capture both removes the register and resets the
+    // clock. Keep each group's existing target order and defender checks.
+    if(marchRegisters?.size&&game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES)
+      targets.sort((a,b)=>Number(marchRegisters.has(key(b)))-Number(marchRegisters.has(key(a))));
     const excluded=[stateStart,clockPawnStart(game.store.manifest)].filter(Boolean);
     let missingPolicy=false,rejectedCapture=null;
     for(const to of targets) {
@@ -943,7 +947,32 @@ export class WhiteStrategy {
       candidates.sort((a,b)=>priorities.indexOf(a.actor.piece)-priorities.indexOf(b.actor.piece)
         ||Number(Boolean(a.newBlock))-Number(Boolean(b.newBlock))||a.origin[1]-b.origin[1]||a.origin[0]-b.origin[0]);
       const captured=await game.pieceAt(...to);
-      for(const {from,origin,actorIndex,actor,policy,part} of candidates) {
+      const hit=register&&game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES?
+        standingRegisterInterception(this.store.manifest.markers,game.history,to):-1;
+      const march=hit>=0?await victoryMarchState(game,current):null;
+      const interception=march?.part&&hit>(march.activations?.[0]?.ply??march.ply);
+      // At an interception, preserve the normal guardian order within each
+      // group. The state queen and a physical escort can also take before
+      // the non-queen defenders, including after unrelated Black moves.
+      const firstOther=interception?candidates.findIndex(c=>c.actor.piece!=="queensW"):-1;
+      const extraQueensAt=firstOther<0?candidates.length:firstOther;
+      for(let i=0;i<=candidates.length;i++){
+        if(register&&i===extraQueensAt){
+          if(stateQueen&&nearby.has(key(stateQueen))&&await game.pieceAt(...stateQueen)==="queensW"
+            &&await game.validatePattern("queensW",stateQueen,to,"queensB")){
+            const candidate={ok:true,from:[...stateQueen],to:[...to],piece:"queensW",captured:"queensB",actorOrigin:[...stateStart],
+              role:"march-register-capture",reason:"Take the Black register queen with the state queen before continuing the victory march."};
+            if((await invariants.inspect(game,{move:candidate,isCurrent:current})).ok&&(!accept||await accept(candidate)))return stamped(candidate);
+          }
+          if(interception){
+            const {marchEscortRecapture,marchMoveAllowed}=await import("../../march/victory-march.js");
+            const permitted=accept??((move,context)=>marchMoveAllowed(game,move,march,{invariants,isCurrent:current,checkpoint,...context}));
+            const recapture=await marchEscortRecapture(game,march,to,permitted);
+            if(recapture)return stamped(recapture);
+          }
+        }
+        if(i===candidates.length)break;
+        const {from,origin,actorIndex,actor,policy,part}=candidates[i];
         if(!allowedTargets.has(captured) || !await game.validatePattern(actor.piece,from,to,captured))continue;
         if(!current())return stamped(stop("Position changed."));
         const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
@@ -960,14 +989,6 @@ export class WhiteStrategy {
           if(checked.analysis?.violations?.every(violation=>["unsafe-exposed-queen-capture","unsafe-register-queen-capture-reply"].includes(violation.kind)))continue;
           rejectedCapture??=checked;continue;}
         if(!accept||await accept(candidate))return stamped(candidate);
-      }
-      // The state queen has no ordinary wall-guardian identity. She may still
-      // take an available register during the march under the same safeguards.
-      if(register&&stateQueen&&nearby.has(key(stateQueen))&&await game.pieceAt(...stateQueen)==="queensW"
-        &&await game.validatePattern("queensW",stateQueen,to,"queensB")){
-        const candidate={ok:true,from:[...stateQueen],to:[...to],piece:"queensW",captured:"queensB",actorOrigin:[...stateStart],
-          role:"march-register-capture",reason:"Take the Black register queen with the state queen before continuing the victory march."};
-        if((await invariants.inspect(game,{move:candidate,isCurrent:current})).ok&&(!accept||await accept(candidate)))return stamped(candidate);
       }
     }
     if(!current())return stamped(stop("Position changed."));

@@ -73,6 +73,13 @@ one of them in reply. The actual move must preserve the blockade and
 confinement and obey the original capture restrictions.
 [Victory march](victory-march.md#black-blocks-or-captures-an-escort)
 
+On an active march turn beginning at 92 or more quiet halfmoves, White takes
+a king first and a permitted original register before any other capture or
+pawn move. An immediate confinement obligation still limits the permitted
+targets. If the ordinary programmed move would already reset the clock, White
+keeps it after checking these priorities and the safety of all White kings.
+[Reset rule and reserve pawns](victory-march.md#clock-reserves-after-a-wall-opens)
+
 Target priority is separate from guardian priority: an available king capture
 beats every nonterminal response. Authored captures on `(13,24)`
 and BLACK-input `(35,79)` / `(35,78)` use

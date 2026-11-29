@@ -109,7 +109,7 @@ move, clock and endpoint.
 A subsequent refinement checks the original component ownership of a
 reserve pawn when White needs a clock reset. The highest clock before
 any of the 18,663 White turns after march activation was 67. The reserve
-search starts at 96. [Evidence and snapshots](audit-storage.md#opening-register-relays)
+search now starts at 92. [Evidence and snapshots](audit-storage.md#opening-register-relays)
 
 ## Reproduction
 

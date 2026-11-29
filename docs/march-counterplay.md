@@ -717,9 +717,9 @@ the live viewer controls after the final playback caching change.
 
 The clock-denial probe plays three Black policies from each root. One tries to capture the original exterior pawn, another holds its next push square, and the third also sends available registers toward the push squares of other moved White pawns. All three include immediate register captures of a White king, a one-move interposition on White's intended queen leg and a physical wait. For the pawn targets, each surviving register may move directly or stage on a legal intersection of two queen rays. The probe ranks these candidates deterministically and plays one at each Black turn. It continues for 24 attacking turns and up to 250 physical waits, checking each Black landing and programmed White reply.
 
-Eight recorded games supply an activation root and a later Black turn near their longest quiet stretch. Two conditional Interior 1 releases supply additional roots at actual clocks 60, 84 and 94. The latter start from the saved WHITE-input left entrance and exit releases. Their prefixes replay up to 100 pawn-priority challenges and subsequent physical waits, including every programmed White reply.
+Eight recorded games supply an activation root and a later Black turn near their longest quiet stretch. Two conditional Interior 1 releases supply additional Black turns at actual clocks 60, 84 and 90. The last starting point gives a register two moves to occupy the exterior pawn's push square before White first has a reset due. The conditional games start from the saved WHITE-input left entrance and exit releases. Their prefixes replay up to 100 pawn-priority challenges and subsequent physical waits, including every programmed White reply.
 
-The WHITE-input exit previously stopped on the attacks starting at plies 222 and 232. In the latter, Black's register goes from `(-175,-2374)` through `(-2924,375)` to `(906,375)`, blocking the clock pawn. Black's following king wait reached 99 quiet halfmoves. White could safely push the already freed pawn on `(461,99)` in an earlier wall, but the responder searched only the latest wall. The revised search includes both. In the entrance, White can push its current wall pawn on `(333,71)` when the register holds the exterior push square. Focused regressions also retain a newly freed stationary reserve after Black captures or blocks the first one. [Clock reserves](victory-march.md#clock-reserves-after-a-wall-opens)
+The clock check covers the actual White turns after each attack and throughout the wait tail. In these games White has a safe reset on the first turn starting at or above 92 quiet halfmoves. With the exterior pawn blocked, White pushes the current wall pawn from `(333,71)` to `(333,72)` in the entrance or the earlier wall pawn from `(461,99)` to `(461,100)` in the exit. In the blockades from the clock-60 roots these moves occur on plies 143 and 232 respectively. Both branches go on to physical king capture. [Clock reserves](victory-march.md#clock-reserves-after-a-wall-opens)
 
 | Starting game or conditional Interior 1 release | Root plies | Games | Candidate moves across attacking turns | Physical plies after root | Highest clock | Outcome |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -729,9 +729,54 @@ The WHITE-input exit previously stopped on the attacks starting at plies 222 and
 | Kingless crossing | 51, 85 | 6 | 898 | 916 | 49 | Lock pawn |
 | Nice 5, roof | 51, 85 | 6 | 343 | 1,486 | 49 | King |
 | Number 9, register | 31, 151 | 6 | 336 | 1,586 | 71 | King |
-| WHITE-input left transition entrance | 109, 133, 143 | 9 | 531 | 1,488 | 97 | King |
-| WHITE-input transition exit | 198, 222, 232 | 9 | 544 | 1,846 | 97 | King |
+| WHITE-input left transition entrance | 109, 133, 139 | 9 | 529 | 1,472 | 93 | King |
+| WHITE-input transition exit | 198, 222, 228 | 9 | 547 | 1,830 | 93 | King |
 | Two HALTs, left branch | 111, 151 | 6 | 363 | 504 | 15 | King |
 | Two HALTs, right branch | 111, 151 | 6 | 363 | 504 | 15 | King |
 
-All 66 policy runs reached the intended endpoint, with 60 physical king captures and six original lock-pawn captures. They produced 63 distinct physical continuations when grouped by game and root. Black captured the exterior pawn in 22 runs and occupied its push square in the other 44. Twelve runs used a clock-pawn response. The peak was 97 and no run reached its continuation bound. The probe played 1,584 attacking turns and 5,014 subsequent waits. None of the selected register moves blocked a second pawn or interposed on the march. The remaining candidate moves and unrestricted outside play remain unsearched. [Reproduction and full traces](audit-storage.md#victory-march-clock-denial)
+All 66 policy runs reached their intended endpoint, with 60 physical king captures and six original lock-pawn captures. They produced 63 distinct physical continuations when grouped by game and root. Black captured the exterior pawn in 22 runs and occupied its push square in the other 44. In the 12 runs where a reset came due, the clock stood at 91 before the preceding White move, reached 92 on that move and reached 93 on Black's reply. White reset it to zero immediately in all 12. The highest clock from the physical roots onward was 93. These figures cover only active march play.
+
+The probe played 1,584 attacking turns and 4,998 subsequent waits, or 13,164 plies across both colors. No run reached its continuation bound. The selected register moves included 52 by R1, 44 by R2 and 56 by R3. None successfully blocked a second reserve or interposed on the march. The other legal choices and unrestricted outside play remain open. [Reproduction and full traces](audit-storage.md#victory-march-clock-denial)
+
+## Counterplay on the turn a reset comes due
+
+The clock-fork probe asks whether Black can exploit the moment when a quiet march step would give way to a pawn push. Four conditional WHITE-input release histories reach the deadline through actual moves. In each entrance and exit, Black either leaves the exterior pawn free or occupies its push square with an original register. Four more cases replay a recorded board and history and set only the Black-turn clock to 92. A quiet first Black move then gives White a clock of 93. A Black capture or pawn move resets the clock by itself.
+
+At each root the probe plays every physical move it enumerates. It includes local actors in the active component, components touching the previous White move, and the nearest placement of each bishop-lock, HALT, fifty-move gate and WHITE-input entrance or exit template on that board. Register candidates include legal captures, arrivals within two squares of the previous White endpoints or the exterior pawn and its push square, interpositions on a projected queen leg, and intersections of a register ray with a traveller's ray. Black can also play a physical wait. For each due White turn, the probe computes the ordinary programmed move on a copy with clock zero and checks for a physical king capture on the actual board.
+
+For longer lines the probe keeps at most ten distinct combinations of first attack and response per root. Black then prefers capturing a king or the last White mover, offering a register, interposing, or capturing another White piece. After that second challenge it plays up to 220 physical waits. The trace checks safety after each physical ply, including after Black recaptures. The one-response sweep covers every enumerated first action. Deeper play samples these branches and uses one second action per surviving representative.
+
+| Starting board | Black-turn ply | First actions played | First White turns due | Second choices played / enumerated | Continuations reaching endpoint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Clock gate, conditioned | 167 | 63 | 48 | 7 / 397 | 7 kings |
+| Kingless crossing, conditioned | 193 | 45 | 37 | 4 / 147 | 8 lock pawns |
+| WHITE-input entrance, pawn blocked | 141 | 85 | 68 | 9 / 712 | 10 kings |
+| WHITE-input entrance, pawn free | 141 | 71 | 54 | 7 / 494 | 8 kings |
+| WHITE-input exit, pawn blocked | 230 | 72 | 59 | 8 / 520 | 8 kings |
+| WHITE-input exit, pawn free | 230 | 58 | 45 | 6 / 343 | 6 kings |
+| Reported four-state game, conditioned | 227 | 187 | 160 | 9 / 1,608 | 9 kings |
+| Two HALTs, right branch, conditioned | 213 | 44 | 30 | 0 / 0 | 6 kings |
+
+Of 625 first Black moves, 506 were local actor moves, 117 were register moves, and two were additional waits. The register moves included 43 offers to travellers and one interposition. Black reset the clock itself in 124 branches. In the other 501, White reset from 93 to zero immediately. White kept all 32 ordinary-policy king captures, 45 register captures and 76 other captures. It replaced 348 quiet moves with pawn pushes. In the four releases whose clocks advanced through physical play, those due replies were two king captures, two register captures and 222 pawn pushes. The highest clock after any physical ply was 93.
+
+In the blocked exit a register on `(906,375)` could retreat to `(904,373)`, opening the exterior push square but allowing the White pawn on `(903,372)` to capture the register. If Black held the blockade and waited with its king, White pushed the reserve `(461,99) → (461,100)`. In the clock-gate fork, Black moved a bishop from `(28,50)` to `(32,46)`. White kept the planned queen capture of the bishop at `(30,62)`, Black's pawn recaptured there, and the second White queen took that pawn. This line ended in king capture after 20 plies.
+
+The 62 longer continuations ended in 54 physical king captures and eight original lock-pawn captures. Twelve were already decided on the first White turn. Of 4,221 enumerated second moves, the 50 played moves comprised four captures of a White queen, 32 captures of a White pawn, two captures of a White rook and 12 register offers. These categories use the probe's selection order for overlapping moves. Both searches together played 4,325 plies per color. The first-response sweep itself ended at 46 king captures, 36 lock-pawn captures and 543 one-response bounds. The second layer left 4,171 enumerated choices unplayed.
+
+The triples below give first moves played, second moves enumerated, and second moves played for each original local pocket. Counts combine repeated placements of the named template. All other templates contributed zero. The single candidate in the leaking right crossing arose on the ordinary adjacent board during this march probe.
+
+| Template | Interior 1 through N, in order |
+| --- | --- |
+| Bishop lock | 14/87/0 |
+| Fifty-move gate | 49/340/0, 61/424/4, 48/318/0 |
+| Fifty-move gate start | 64/393/0, 60/350/0, 72/480/0 |
+| HALT top | 12/80/0 |
+| INC bottom | 0/10/0, 0/10/0 |
+| JZDEC bottom | 10/69/0, 10/71/0, 10/80/0, 10/80/0, 10/80/0, 10/80/0 |
+| Leaking right crossing | 0/1/0 |
+| Right transition entrance | 11/1/1 |
+| Right WHITE-input transition entrance | 11/99/0, 8/72/0 |
+| Right WHITE-input transition exit | 6/54/0, 6/54/0 |
+| WHITE-input transition exit | 12/96/0, 12/96/0 |
+
+Two frozen runs matched across all eight roots, including every candidate, selected reply, clock and endpoint. [Runtime, evidence and reproduction](audit-storage.md#counterplay-on-the-clock-reset-turn)

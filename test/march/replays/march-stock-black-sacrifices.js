@@ -8,6 +8,7 @@ import {playStockBlackSacrifice,smallBlackSacrificePrefix,stockBlackSacrificeCas
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {ProgrammedPlay,sameProgrammedMove} from "../../../src/playback/programmed-play.js";
 import {standingRegisterInterception,WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
+import {assertRecordedMarchClock} from "../../helpers/march-recorded-clock.js";
 
 const json=async path=>JSON.parse(await readFile(new URL("../../../src/data/"+path,import.meta.url)));
 const dir="positions/small-black-io/",[manifest,{templates}]=await Promise.all([json(dir+"manifest.json"),json("templates.json")]);
@@ -81,7 +82,8 @@ for(const scenario of stockBlackSacrificeCases){
     assert.equal(wait.role,"Black wait");
     assert.ok(!shuttleSquares.has(wait.from.join()),"Black selects a surviving piece for its next wait");
     assert.equal(replay.moves.at(-1).captured,"pawnsB");
-    assert.ok(replay.moves.every(m=>m.halfmoveClock<100));
+    assert.ok(replay.moves.slice(0,record.activationPly-1).every(m=>m.halfmoveClock<100));
+    assertRecordedMarchClock(replay.moves,record.activationPly);
     assert.ok(record.activations.some(a=>a.source.endsWith("_state_bottom.txt")));
   });
 }

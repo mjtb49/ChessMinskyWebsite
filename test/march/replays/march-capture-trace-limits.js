@@ -30,6 +30,8 @@ test("a later king capture on an unclocked board cannot hide a previous 100-ply 
   await audit();
   assert.deepEqual(issues.map(w=>[w.type,w.ply]),[["forbiddenPipe",3],["quietClock",100],["unobservedOver40",103]]);
   assert.equal(stats.boards.unclocked.maxClock,102);
+  assert.equal(stats.boards.unclocked.dueWhiteTurns,6);
+  assert.equal(stats.boards.unclocked.deferredWhiteTurns,5);
 });
 
 test("an opening on White turn 41 certifies 40 vacancy moves, a later opening needs review",async()=>{

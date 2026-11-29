@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {marchExchangeState,marchMoveAllowed,proposeVictoryMarch} from "../../../src/march/victory-march.js";
 import {findEscortedMove} from "../../../src/march/victory-march-escort.js";
 import {clearMarchObstruction} from "../../../src/march/victory-march-clearance.js";
+import {forkMarchGame} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 
 const remoteLock={source:"transitions/bishop_lock.txt",width:8,height:18,pieces:[[3,4,"pawnsB"],[5,4,"pawnsB"]]};
@@ -56,6 +58,70 @@ test("a safe physical recapture is available even when no third White queen guar
     assert.equal(reply.marchStage,"escort-recapture");
     assert.deepEqual(reply.to,move.to);
     assert.equal(reply.captured,"queensB");
+  }
+});
+
+test("a physical escort outside the guardian list takes a standing register before a rook at 92",async()=>{
+  const arrival=[14,1],register=[14,11],rook=[21,8],knight=[25,4],escort=[0,1];
+  const {game,policy}=position([[2,1,"queensW"]],[register],[
+    [...knight,"knightsW"],[...rook,"rooksB"],[21,12,"queensW"]]);
+  // The editor can supply a physical escort without an original guardian role.
+  const setup=game.snapshot();setup.dynamic.set(escort.join(),"queensW");game.restore(setup);
+  try{
+    assert.ok((await game.move([2,1],arrival)).ok);
+    assert.ok((await game.move(register,arrival)).ok);
+    const march=await victoryMarchState(game),rules=await policy.worldInvariants();
+    assert.ok((await marchExchangeState(game,march)).pending.has(arrival.join()));
+    assert.ok((await rules.queenTargetDefenses(game,arrival)).every(context=>!context.originallyExposed));
+    for(let turn=0;turn<46;turn++){
+      const back=turn%2;
+      assert.ok((await game.move(back?[27,5]:knight,back?knight:[27,5])).ok);
+      assert.ok((await game.move(back?[21,9]:rook,back?rook:[21,9])).ok);
+      if(turn===0){
+        const ordinary=await policy.propose(game);
+        assert.deepEqual(ordinary.to,[21,9]);assert.equal(ordinary.captured,"rooksB");
+      }
+    }
+    assert.equal(game.halfmoves,92);
+    const reply=await policy.propose(game);
+    assert.ok(reply.ok,reply.reason);
+    assert.deepEqual(reply.from,escort);assert.deepEqual(reply.to,arrival);
+    assert.equal(reply.marchStage,"escort-recapture");
+    assert.ok((await policy.play(game,reply)).ok);assert.equal(game.halfmoves,0);
+  }finally{policy.dispose();}
+});
+
+test("a standing ordinary register retains its preferred queen ahead of other physical defenders",async()=>{
+  const arrival=[14,3],register=[14,11],left=[0,3],right=[27,3];
+  for(const kind of ["guardians","state queen","unregistered escort"]){
+    const wall=[[2,3,"queensW"]],extras=[[13,1,"pawnsW"],[22,8,"knightsB"]];
+    if(kind==="guardians")wall.push([...left,"queensW"]);
+    const rightOrigin=[27,4];
+    if(kind!=="unregistered escort")extras.push([...rightOrigin,"queensW"]);
+    const {game,policy}=position(wall,[register],extras);
+    if(kind==="state queen")game.store.manifest.markers.whiteQueenStart=rightOrigin;
+    if(kind!=="guardians"){
+      const setup=game.snapshot();setup.dynamic.set(left.join(),"queensW");game.restore(setup);
+    }
+    try{
+      assert.ok((await game.move([13,1],[13,2])).ok);
+      assert.ok((await game.move([22,8],[24,9])).ok);
+      if(kind!=="unregistered escort"){
+        assert.ok((await game.move(rightOrigin,right)).ok);
+        assert.ok((await game.move([24,9],[22,8])).ok);
+      }
+      assert.ok((await game.move([2,3],arrival)).ok);
+      assert.ok((await game.move(register,arrival)).ok);
+      const rules=await policy.worldInvariants();
+      assert.ok((await rules.queenTargetDefenses(game,arrival)).every(context=>!context.originallyExposed));
+      assert.ok(await game.validatePattern("pawnsW",[13,2],arrival,"queensB"));
+      if(kind==="guardians")assert.deepEqual((await policy.propose(game)).from,left);
+      game.halfmoves=92;
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.to,arrival);
+      assert.deepEqual(reply.from,kind==="state queen"?right:left);
+      assert.ok((await policy.play(game,reply)).ok);assert.equal(game.halfmoves,0);
+    }finally{policy.dispose();}
   }
 });
 
@@ -264,17 +330,23 @@ test("escort protection cannot rely on a recapture across a forbidden pipe",asyn
   assert.equal(await marchMoveAllowed(f.game,move,f.march,{invariants:await f.policy.worldInvariants(),travelling:true}),false);
 });
 
-test("a pawn resets the clock before Black can obtain the hundredth quiet halfmove",async()=>{
+test("the outside pawn resets on the first White turn at or above 92 quiet halfmoves",async()=>{
   const f=position([[0,1,"queensW"],[2,2,"pawnsW"]]);
   const invariants=await f.policy.worldInvariants();
   f.game.store.manifest.markers.clockPawnStart=[2,2];
-  f.game.halfmoves=98;
-  assert.equal(await marchMoveAllowed(f.game,queenMove([0,1],[1,2]),f.march,{invariants}),false);
-  const reply=await proposeVictoryMarch(f.game,f.march,{invariants});
-  assert.ok(reply.ok,reply.reason);
-  assert.equal(reply.marchStage,"clock-pawn");
-  assert.ok((await f.game.move(reply.from,reply.to)).ok);
-  assert.equal(f.game.halfmoves,0);
+  f.game.halfmoves=91;
+  assert.notEqual((await proposeVictoryMarch(f.game,f.march,{invariants})).marchStage,"clock-pawn");
+  for(const incoming of [92,93,98,99]){
+    f.game.halfmoves=incoming;
+    assert.equal(await marchMoveAllowed(f.game,queenMove([0,1],[1,2]),f.march,{invariants}),incoming<98);
+    const reply=await proposeVictoryMarch(f.game,f.march,{invariants});
+    assert.ok(reply.ok,reply.reason);
+    assert.equal(reply.marchStage,"clock-pawn");
+    assert.ok((await f.game.move(reply.from,reply.to)).ok);
+    assert.equal(f.game.halfmoves,0);
+    assert.ok(f.game.undo());
+  }
+  f.policy.dispose();
 });
 
 for(const denial of ["available","blocked","captured","exhausted"])test("earlier opened wall clock reserve: "+denial,async()=>{
@@ -286,7 +358,7 @@ for(const denial of ["available","blocked","captured","exhausted"])test("earlier
     [[14,10],[14,11]],[[14,20],[14,19]],[[17,11],[18,12]],
     [[14,19],denial==="available"?[14,18]:denial==="captured"?[14,11]:[14,12]],
   ])assert.ok((await game.move(from,to)).ok);
-  game.halfmoves=99;
+  game.halfmoves=denial==="exhausted"?98:92;
   const reply=await proposeVictoryMarch(game,f.march,{invariants:await f.policy.worldInvariants()});
   if(denial==="exhausted"){
     assert.equal(reply.ok,false);
@@ -301,6 +373,65 @@ for(const denial of ["available","blocked","captured","exhausted"])test("earlier
   f.policy.dispose();
 });
 
+for(const [name,slider,origin,attack,king] of [
+  ["register queen","queensB",[18,9],[18,10],[10,10]],
+  ["bishop","bishopsB",[19,15],[18,14],[10,6]],
+])test(`a ${name} pin cannot turn the clock-pawn reset into a capture of White's second king`,async()=>{
+  const pawn=[14,10],reserve=[3,2],extras=[...[[7,23],king].map(at=>[...at,"kingsW"]),
+    [...pawn,"pawnsW"],[28,25,"knightsB"]];
+  if(slider!=="queensB")extras.push([...origin,slider]);
+  const {game,policy}=position([[0,1,"queensW"],[3,1,"pawnsW"]],slider==="queensB"?[origin]:[],extras);
+  game.store.manifest.markers.clockPawnStart=pawn;
+  game.store.manifest.kings.white=[[7,23],king];
+  try{
+    for(const [from,to] of [[[3,1],reserve],[[28,25],[26,24]],[[0,1],[0,2]],[origin,attack]])
+      assert.ok((await game.move(from,to)).ok);
+    for(const clock of [92,99]){
+      game.halfmoves=clock;
+      assert.ok((await game.move(pawn,[14,11])).ok);
+      const winningReply=await findBlackKingCapture(game);
+      assert.deepEqual(winningReply?.from,attack);
+      assert.deepEqual(winningReply?.to,king);
+      assert.ok((await game.move(attack,king)).ok);
+      assert.deepEqual(game.outcome,{result:"win",winner:"B",reason:"king-capture"});
+      assert.ok(game.undo());assert.ok(game.undo());
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual(reply.from,reserve);
+      assert.ok((await policy.play(game,reply)).ok);
+      assert.equal(game.halfmoves,0);
+      assert.equal(await findBlackKingCapture(game),null);
+      assert.ok(game.undo());
+    }
+  }finally{policy.dispose();}
+});
+
+test("a register offer cannot draw the only blocker off a king's diagonal at the reset threshold",async()=>{
+  const register=[6,2],guard=[2,2],alternate=[6,5],king=[0,0],bishop=[4,4];
+  for(const hasAlternate of [false,true]){
+    const extras=[[...king,"kingsW"],[...bishop,"bishopsB"],[18,8,"knightsB"]];
+    if(hasAlternate)extras.push([...alternate,"queensW"]);
+    const {game,policy}=position([[1,1,"queensW"],[3,1,"pawnsW"]],[register],extras);
+    game.store.manifest.kings.white=[king];
+    game.store.manifest.markers.clockPawnStart=[3,1];
+    try{
+      assert.ok((await game.move([1,1],guard)).ok);
+      assert.ok((await game.move([18,8],[20,9])).ok);
+      game.halfmoves=93;
+      assert.ok((await game.move(guard,register)).ok);
+      assert.deepEqual((await findBlackKingCapture(game))?.from,bishop);
+      assert.ok(game.undo());
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual(reply.from,hasAlternate?alternate:[3,1]);
+      if(hasAlternate)assert.deepEqual(reply.to,register);
+      assert.ok((await policy.play(game,reply)).ok);
+      assert.equal(game.halfmoves,0);
+      assert.equal(await findBlackKingCapture(game),null);
+    }finally{policy.dispose();}
+  }
+});
+
 test("an overlapping component keeps ownership of its pawn at the clock deadline",async()=>{
   const f=position([[0,1,"queensW"]],[[14,20]],[[1,2,"pawnsW"]]);
   assert.ok((await f.game.move([1,2],[1,3])).ok);
@@ -309,6 +440,30 @@ test("an overlapping component keeps ownership of its pawn at the clock deadline
   const response=await proposeVictoryMarch(f.game,f.march,{invariants:await f.policy.worldInvariants()});
   assert.equal(response.clockResetUnavailable,true,response.reason);
   f.policy.dispose();
+});
+
+test("the HALT state queen's quiet approach uses the march clock reserve as soon as it is due",async()=>{
+  for(const [clock,blocked,expected] of [[91,false,"halt-continuation"],[92,false,"clock-pawn"],[93,true,"halt-continuation"]]){
+    const extras=[[24,16,"queensW"],[25,19,"kingsB"],[18,8,"knightsB"],[20,1,"pawnsW"]];
+    if(blocked)extras.push([20,2,"pawnsB"]);
+    const {game,policy}=position([[0,1,"queensW"]],[],extras),manifest=game.store.manifest;
+    game.store.templates[1].source="state_caps/halt_state_top.txt";
+    manifest.overview.components.push([1,0,0]);
+    manifest.markers.whiteQueenStart=[24,16];
+    manifest.markers.clockPawnStart=[20,1];
+    manifest.kings.black=[[25,19]];
+    manifest.fiftyMoveRule=true;
+    try{
+      assert.ok((await game.move([0,1],[0,2])).ok);
+      assert.ok((await game.move([18,8],[20,9])).ok);
+      game.halfmoves=clock;
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.equal(reply.marchStage??reply.role,expected,reply.reason);
+      assert.ok((await policy.play(game,reply)).ok);
+      assert.equal(game.halfmoves,expected==="clock-pawn"?0:clock+1);
+    }finally{policy.dispose();}
+  }
 });
 
 test("even a quiet march cannot occupy a fixed pawn recapture restriction",async()=>{
@@ -391,7 +546,7 @@ test("the live march takes a mutually defended register after Black moves elsewh
     assert.ok(await game.validatePattern("queensB",registers[1-i],at,"queensW"));
     assert.ok((await rules.queenTargetDefenses(game,at)).every(context=>!context.originallyExposed));
   }
-  game.halfmoves=98;
+  game.halfmoves=92;
   const first=await policy.propose(game);
   assert.equal(first.role,"march-register-capture",first.reason);
   assert.deepEqual(first.from,[1,2]);assert.deepEqual(first.to,registers[0]);
@@ -413,6 +568,55 @@ test("the state queen can take a previously moved register during the march",asy
   assert.equal(reply.role,"march-register-capture",reply.reason);
   assert.deepEqual(reply.from,[1,3]);assert.deepEqual(reply.to,[9,3]);
   assert.ok((await policy.play(game,reply)).ok);
+});
+
+test("a reset turn prefers a standing ordinary register to a local capture and the outside pawn",async()=>{
+  const register=[6,2],rook=[1,6],king=[4,3];
+  for(const [clock,target] of [[91,rook],[92,register],[93,register],[99,register],[92,king]]){
+    const extras=[[3,4,"queensW"],[13,6,"rooksB"]];
+    if(target===king)extras.push([...king,"kingsB"]);
+    const {game,policy}=position([[0,1,"queensW"],[3,1,"pawnsW"]],[register],extras);
+    if(target===king)game.store.manifest.kings.black=[king];
+    game.store.manifest.markers.clockPawnStart=[3,1];
+    try{
+      assert.ok((await game.move([0,1],[1,2])).ok);
+      assert.ok((await game.move([13,6],rook)).ok);
+      game.halfmoves=clock;
+      const rules=await policy.worldInvariants();
+      assert.ok((await rules.queenTargetDefenses(game,register)).every(context=>!context.originallyExposed));
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual(reply.to,target);
+      assert.ok((await policy.play(game,reply)).ok);
+      assert.equal(game.halfmoves,0);
+      if(target===king)assert.equal(game.outcome?.winner,"W");
+    }finally{policy.dispose();}
+  }
+});
+
+test("a reset turn takes the register before a standing authored capture, then fulfills the remaining obligation",async()=>{
+  const register=[6,2],entrance=[13,24];
+  for(const clock of [91,92]){
+    const {game,policy}=position([[0,1,"queensW"],[3,1,"pawnsW"]],[register],[
+      [12,23,"pawnsW"],[...entrance,"pawnsB"],[18,8,"knightsB"]]);
+    game.store.templates[1].source="transitions/transition_entrance_l.txt";
+    game.store.manifest.markers.clockPawnStart=[3,1];
+    try{
+      assert.ok((await game.move([0,1],[1,2])).ok);
+      assert.ok((await game.move([18,8],[20,9])).ok);
+      game.halfmoves=clock;
+      const reply=await policy.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual(reply.to,clock<92?entrance:register);
+      assert.ok((await policy.play(game,reply)).ok);
+      if(clock===92){
+        assert.ok((await game.move([20,9],[18,8])).ok);
+        const due=await policy.propose(game);
+        assert.equal(due.authoredCaptureException,"transition-entrance-recapture");
+        assert.deepEqual(due.to,entrance);
+      }
+    }finally{policy.dispose();}
+  }
 });
 
 test("a safe exposed-register capture keeps priority even when it temporarily leaves the queen without an escort",async()=>{
@@ -443,8 +647,14 @@ test("the march skips a register on a fixed recapture restriction and takes anot
   const rules=await policy.worldInvariants();
   assert.equal((await rules.staticCaptureRestriction(registers[0])).kind,"pawn-recapture");
   assert.ok(await game.validatePattern("queensW",[1,1],registers[0],"queensB"));
-  const reply=await policy.propose(game);
-  assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.to,safeTarget);
-  assert.ok((await policy.play(game,reply)).ok);
-  assert.equal(await game.pieceAt(...registers[0]),"queensB");
+  for(const clock of [game.halfmoves,92,99]){
+    const branch=forkMarchGame(game);
+    branch.halfmoves=clock;
+    const reply=await policy.propose(branch);
+    assert.ok(reply.ok,reply.reason);assert.deepEqual(reply.to,safeTarget);
+    assert.ok((await policy.play(branch,reply)).ok);
+    assert.equal(branch.halfmoves,0);
+    assert.equal(await branch.pieceAt(...registers[0]),"queensB");
+  }
+  policy.dispose();
 });

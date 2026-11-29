@@ -35,10 +35,20 @@ before committing to an attack. All 20 HALT games reached a king capture
 and all four kingless games reached the milestone. The shorter and longer
 lookahead games share starting positions. [Policies, bounds and results](march-counterplay.md#black-chooses-after-previewing-whites-reply)
 
-The final release sweep played every one of the 895 conditional starts across
-31 templates and 102 pocket or uncommitted groups. White captured a Black king
-in all 895 games after a total of 224,664 plies. The highest quiet clock was 97
-and the longest continuation took 476 plies. [Selection policies, limits and results by template](march-pressure-results.md#release-positions)
+All 895 conditional release games across 31 templates and 102 pocket or
+uncommitted groups replayed to a physical Black king capture. The replays took
+224,660 plies, the longest took 476 and the highest quiet clock was 93. Both
+games that reached the reset threshold reset on White's first opportunity.
+At all 112,330 actual Black turns, the board contained a White king. Testing
+each position for an immediate king capture found none.
+[Selection policies, limits and results by template](march-pressure-results.md#release-positions)
+
+Across 625 first Black moves in eight clock-pressure positions, 501 left
+White's clock due. All 501 replies reset it on that turn. Of 62 selected
+continuations, 54 reached a king and eight reached the kingless lock-pawn
+milestone. A separate comparison on 700 positions checked that safe captures
+and ordinary pawn pushes keep their priority at the deadline.
+[Black's choices at the reset](march-counterplay.md#counterplay-on-the-turn-a-reset-comes-due) · [Paired clock comparisons](march-pressure-results.md#does-clock-pressure-displace-an-existing-capture-or-pawn-move)
 
 The critical-crossing and state-top games go directly to a horizontal wall.
 The JZDEC and BLACK input replays record which cap, divider and bottom bands

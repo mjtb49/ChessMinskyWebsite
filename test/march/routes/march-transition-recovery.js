@@ -4,6 +4,7 @@ import test from "node:test";
 import {expandExitSeeds} from "../../../src/review/march/departures/march-exit-seeds.js";
 import {restoreReleasePrefix} from "../../../src/review/march/departures/march-first-exit-replay.js";
 import {checkedTransitionPath} from "../../../src/march/routes/victory-march-transition-path.js";
+import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {releasePressure} from "../../../tools/march/fixtures/release-pressure.js";
@@ -89,6 +90,12 @@ test("a traveller clears the opened lock for a later transition entrance band af
     const crossing=moves.findIndex((m,i)=>i>clear&&m.stage==="bishop-lock"&&m.from[0]>331&&m.to[0]<329&&m.to[1]===48);
     assert.ok(crossing>clear,"A queen from the later band must be able to cross the now-open sixth rank");
     assert.equal(moves.at(-1).captured,"kingsB");
+    const due=moves.filter((m,i)=>m.piece.endsWith("W") && moves[i-1]?.clock>=MARCH_CLOCK_RESET_HALFMOVES);
+    if(source==="transition_exit_with_white_input")assert.ok(due.length,"This pressure game must exercise the reset");
+    for(const move of due){
+      assert.ok(move.piece==="pawnsW" || move.captured);
+      assert.equal(move.clock,0);
+    }
   }
 });
 

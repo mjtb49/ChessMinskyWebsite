@@ -3,6 +3,7 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {cpus} from "node:os";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {clockPawnTarget} from "../../../src/playback/machine-line.js";
+import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {interpositionSquares} from "../fixtures/march-counterplay.js";
@@ -104,13 +105,27 @@ for(const id of ids){
     for(const start of starts??roots(moves,activationPly))for(const profile of ["capture","block","reserve"]){
       const observations=[],before=performance.now();
       const report=await checkRoot(game,moves,start,settings,strategy,policy(profile,observations));
-      const data=JSON.stringify({id,start,profile,settings,inputs,runtime,seedSha256,seedId,observations,report});
+      // Every root is an active Black turn. Check both attacking turns and
+      // the wait tail, using the clock after Black's actual move. These
+      // particular fixtures have sufficient safe resets at the threshold.
+      const due=[];
+      for(const leaf of report.leaves)for(let i=1;i<leaf.moves.length;i+=2){
+        const clock=leaf.moves[i-1].clock,white=leaf.moves[i];
+        if(clock>=MARCH_CLOCK_RESET_HALFMOVES)due.push({ply:start+i+1,clock,from:white.from,to:white.to,
+          piece:white.piece,captured:white.captured??null,after:white.clock});
+      }
+      const data=JSON.stringify({id,start,profile,settings,inputs,runtime,seedSha256,seedId,
+        resetAt:MARCH_CLOCK_RESET_HALFMOVES,due,observations,report});
       const digest=hash(data);
       await writeFile(new URL([id,start,profile,digest].join("-")+".json",dir),data,{flag:"wx"}).catch(e=>{if(e.code!=="EEXIST")throw e;});
       const peak=Math.max(...observations.map(o=>o.clock),...report.leaves.flatMap(l=>l.moves.map(m=>m.clock)));
       timings.push({id,start,profile,ms:Math.round(performance.now()-before)});
       console.log(id,start,profile,JSON.stringify(report.outcomes),"peak",peak,digest);
       if(report.leaves.some(l=>!["White king capture","Bishop-lock pawn capture"].includes(l.outcome)))process.exitCode=1;
+      if(due.some(reply=>reply.after!==0)){
+        console.error(id,start,profile,"missed known clock reset",due.filter(reply=>reply.after!==0));
+        process.exitCode=1;
+      }
     }
   }finally{strategy.dispose();}
 }

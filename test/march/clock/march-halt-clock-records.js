@@ -4,6 +4,7 @@ import test from "node:test";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {clockArrival} from "../../../tools/march/fixtures/march-clock-arrival.js";
 import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
+import {assertRecordedMarchClock} from "../../helpers/march-recorded-clock.js";
 
 const wire=JSON.parse(await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url)));
 const four=expandFourStateMarch(wire),{store}=await publishedFourStateBoard(true);
@@ -33,6 +34,6 @@ test("the four-state START release and diagonal crossing finish through square 5
     const exitPly=exitThroughFive(moves,arrival.flank,arrival.clock);
     assert.ok(exitPly,`${id} omitted square 5 or the downward pipe after breaking the HALT lock`);
     assert.equal(moves.at(-1).captured,"kingsB");
-    assert.ok(moves.slice(arrival.flank-1).every(m=>m.halfmoveClock<100));
+    assertRecordedMarchClock(moves,g.activationPly);
   }
 });

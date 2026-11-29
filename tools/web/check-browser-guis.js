@@ -52,7 +52,7 @@ export async function withBrowser(run, { built = false } = {}) {
     const tabs = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
     socket = new WebSocket(tabs.find(tab => tab.type === "page").webSocketDebuggerUrl);
     await once(socket, "open");
-    const requests=new Map(), errors=[];
+    const requests=new Map(), parsedDocuments=new Set(), errors=[];
     let sequence=0;
     socket.addEventListener("message", ({data}) => {
       const event=JSON.parse(data), pending=requests.get(event.id);
@@ -65,6 +65,8 @@ export async function withBrowser(run, { built = false } = {}) {
         const detail=event.params.exceptionDetails;
         errors.push(detail.exception?.description ?? detail.text);
       }
+      if(event.method==="Page.lifecycleEvent" && event.params.name==="DOMContentLoaded")
+        parsedDocuments.add(event.params.loaderId);
       if (event.method==="Network.responseReceived") {
         const {status,url}=event.params.response;
         if (url.startsWith(origin+"/") && status>=400) errors.push(status+" "+url);
@@ -84,9 +86,18 @@ export async function withBrowser(run, { built = false } = {}) {
       return result.result.value;
     }
     async function open(page) {
-      await call("Page.navigate",{url:origin+basePath+page});
+      const {loaderId,errorText}=await call("Page.navigate",{url:origin+basePath+page});
+      if(errorText)throw new Error(`Cannot open ${page}: ${errorText}`);
+      // Page.navigate can finish while the new document still has no controls.
+      // A same-document navigation has no new loader and preserves the DOM.
+      const deadline=Date.now()+60000;
+      while(loaderId && !parsedDocuments.delete(loaderId)){
+        if(Date.now()>=deadline)throw new Error(`Timed out waiting for the document at ${page}`);
+        await delay(25);
+      }
     }
     await call("Runtime.enable"); await call("Page.enable"); await call("Network.enable");
+    await call("Page.setLifecycleEventsEnabled",{enabled:true});
     await call("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:profile});
     await run({call,evaluate,open,origin,profile,errors,built});
     assert.deepEqual(errors,[], "Browser errors or missing resources");

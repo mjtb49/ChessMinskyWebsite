@@ -3,6 +3,7 @@
 const ownerByMove = new WeakMap();
 const progressByGame = new WeakMap();
 const sameSquare = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+export const MARCH_CLOCK_RESET_HALFMOVES = 92;
 
 // Only a queen's first physical move can activate her original band. A
 // shuffle can leave another queen, or the same returning queen, on this square.

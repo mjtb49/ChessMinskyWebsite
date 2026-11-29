@@ -89,7 +89,9 @@ and the corresponding replay sources are also preserved locally in
 
 The seven bottom-corner raids use their named games up to the first bottom-wall activation. Each raid continues to king capture within 260 plies. Run `node tools/march/probes/probe-march-raid-branches.js --publish` to collect the physical games and `node tools/march/evidence/test-march-captures.js --raids --workers=4 --publish` for interceptions. [Raid publication](../src/data/march-raid-branches.json)
 
-The separate Small JZDEC gate replay starts from a conditional arrival of two existing middle-wall queens. Reproduce it with `node tools/march/probes/probe-march-gate-witness.js --publish`. On ply 96, the gate pawn captures the White queen at `(51,-1356)`. Her escort recaptures, and White takes the first transition lock pawn on ply 173. The collector checks original actor confinement after every physical ply. Its 32,434-byte served record has SHA-256 `4bfe6831aa1f45bf938b71904e124584d7eb0c055b0b2c64819fc37b80dfb6b1`.
+The recorded Small JZDEC gate witness starts from a conditional arrival of two existing middle-wall queens. On ply 96, the gate pawn captures the White queen at `(51,-1356)`. Her escort recaptures, and White takes the first transition lock pawn on ply 173. The 32,434-byte served record has SHA-256 `4bfe6831aa1f45bf938b71904e124584d7eb0c055b0b2c64819fc37b80dfb6b1`. The gate capture reviewer uses this recorded prefix for its published branches.
+
+To play the same setup with the current responder, run `node tools/march/probes/probe-march-gate-witness.js`. At the ordinary clock of 3 on ply 13, White now shifts the vacancy from `(28,-1320)` to `(28,-1319)`. The physical gate interception and escort recapture still occur on plies 96 and 97. White takes the same original lock pawn on `(21,65)` on ply 181. The current full replay is `audit-results/victory-march/b6592b996f6595900dd273dada0dd4961d9706911aa713ce0285f2da4f46577f.json`. The collector checks original actor confinement after every physical ply.
 
 The second Small JZDEC game runs from the original board through a physical pawn interception at (139, −1356) to the first lock capture on ply 267. Reproduce it with `node tools/march/probes/probe-march-stock-gate.js --publish`. The verified 30,352-byte publication has SHA-256 `56c0c4d89d43a073f275e689669454ea7105a93abeb9277a4347fa1c08dba10b`. [Small JZDEC gate games](victory-march.md#the-defended-small-jzdec-gate)
 
@@ -438,12 +440,11 @@ replies. The filenames identify the SHA-256 of the exact JSON bytes.
 
 The November 29 campaign starts from every case in `src/data/march-first-exit-seeds.json`, SHA-256 `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`. The indexes preserve the conditional setup, original pocket, selected physical Black moves, programmed White replies, clocks and endpoint. Full traces are in ignored `audit-results/victory-march/counterplay/releases/`. The component and pocket counts are also available in the [tracked release table](march-pressure-results.md#release-positions).
 
-Node 22.14.0 replayed all 31 templates on the same frozen responder, SHA-256
-`bf0e501bd59ee4555df738353f06126cc0d92548b86ddba75f54d327018db756`.
-Its source snapshot is `.tmp/march-release-1129-bf0e501bd59e/`. The combined
-index in the releases directory is `all-895-e0d8c3fa56328c5a69ea32940b3280f5cb84e4c2f4853e36b418eb063d9bfe19.json`.
-The filename contains its SHA-256. Verification matched all 895 IDs and
-original pockets to the shipped seeds, checked every trace digest and found a physical Black-king capture at the end of every line. All moves, clocks and selected Black choices matched the preceding per-template campaigns indexed in `all-895-e535f28123928db3687d451a00cc09b7108a0a2110fa6e5dbd5fa74f93f3e6a7.json`.
+The 92-ply reset index is `all-895-5364b945399496b546fd775859d5f68efba3e39afddd3c01c5557ce2530d5712.json`. Node 22.14.0 replayed every physical move and verified the piece, capture, clock and terminal king against the game engine. The replay counts for each template are in `physical-92-9fbcefde7ce5b6462b42b5f48dce0669d265a100db4b4b7e6d5f0938850118c2.json`. Both filenames contain the SHA-256 of their JSON bytes. The full index also gives the number of resets due, missed resets, physical plies and endpoints per original pocket.
+
+The previous index `all-895-e0d8c3fa56328c5a69ea32940b3280f5cb84e4c2f4853e36b418eb063d9bfe19.json` preserves all original traces on frozen responder `bf0e501bd59ee4555df738353f06126cc0d92548b86ddba75f54d327018db756`. Two templates had reached the new clock threshold. All 18 left WHITE-input entrance and 15 WHITE-input exit starts were freshly selected on frozen responder `b9b41b3d9fb8e54279bb9a33eb54bb701ea6e1d93a36c8fb46ef2927468a0f14`, saved under `.tmp/release-reset-92/node_modules/` by its hash. These two runs changed one continuation each. The remaining 29 template inventories retain their original selection and were physically replayed with the new responder's board engine.
+
+To repeat the physical check from the saved evidence, copy `5dfe158d491db3d25e5af580100e0899b90bca18b134ffdfa8f5d0292ccf89fa.mjs.source` from the releases directory to `.tmp/reset92-physical.mjs` and run `node .tmp/reset92-physical.mjs`. The per-pocket verification and index writer is saved alongside it as `ce6cfe529449140551dd11f072d344391f21e25f83bf214ccfd4711e191f28b0.mjs.source`. Run a `.tmp/` copy with the current left entrance, exit and 102-pocket inventory hashes as its three arguments.
 
 To reproduce the 31 component inventories, run the following from the repository root in PowerShell. It selects all indexed releases once. Before the physical waits, Black uses capture priority in JZ and pawn priority in the other templates.
 
@@ -459,6 +460,22 @@ foreach ($source in $sources) {
   if ($LASTEXITCODE -ne 0) { throw "Release probe failed for $source" }
 }
 ```
+
+## Clock resets and White king safety
+
+The release check restored every original setup from the 895-case inventory above, played its 224,660 recorded plies, and searched for a physical capture of any White king at each of the 112,330 Black turns. Every position contained a White king. Black had no immediate winning capture, and both clock-due White turns reset to zero. The full per-template counts and input inventory hashes are in `audit-results/victory-march/counterplay/releases/royal-check-a376ba96a5a5b5f57e9377574e15ddb78c89270a09c7e35f29ae276adbee6572.json`.
+
+The conditional pin collection uses two White kings, one wall reserve and one exterior clock pawn. Black stages a slider on a ray through the exterior pawn towards the second king. It tests eight directions, two compatible Black piece types per direction, attacker distances 3 and 6, king distances 4 and 7, and presence or absence of a second blocker two squares toward the attacker. Four independent White turns per board start at clocks 92, 93, 98 and 99. The 128 boards and 512 responses are saved in the same directory as `royal-pins-a5c330770e49adfc53246aa4485532fb166070b894593f17c86be287bdbba2c4.json`. These are constructed tactical positions. The independent game replays above use recorded release positions.
+
+| Attack line | Positions | Positions where the exterior push loses a king | Exterior pushes | Reserve pushes | Register captures | Other captures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| File | 32 | 0 | 128 | 0 | 0 | 0 |
+| Rank | 32 | 16 | 64 | 64 | 0 | 0 |
+| Diagonal | 64 | 32 | 96 | 128 | 16 | 16 |
+
+Both checks used Node v22.14.0. Their reports include the release probe's source fingerprint and the pin report records each physical response. Copy `bc1fcb40ec3754133267b47251eba4fab2bdcb35a24ad04200a2e0c4857a2cbb.mjs.source` and `354ef4173ba6435f6bb4fafcfcf71f269c180b7eb6322a2b7583d1a5774ee005.mjs.source` from the releases directory into `.tmp/` with the names `reset-priority-royal.mjs` and `reset-priority-pin-sweep.mjs`. Run each with `node`. The tracked regressions also test a register sacrifice that pins one possible capturer, with and without an alternate defender. [March safety tests](../test/march/safety/victory-march-safety.js)
+
+On the left entrance and exit positions where the clock actually reached 93, the warm median for `WhiteStrategy.propose` was 192 ms and 179 ms respectively. With the same boards at clock zero, the medians were 204 ms and 188 ms. Each measurement used ten calls following the first proposal on the fork. Node 22.14.0 ran on Windows x64 with a Core i7-1370P alongside the repository tests. These timings measure strategy calculation on the two positions. The timing record is `reset-timings-94534a0a2e439e458db7dd1d8c101fc74d93188077af8ed68eec6451df215964.json`. Copy `5c4fccb71d9ae82f92009788ec72c466cd52c3f97175b0ab07fda4dd7f892689.mjs.source` from the releases directory to `.tmp/reset-priority-warm.mjs` and run it with `node` to repeat the measurements.
 
 ## Pawn pressure through the state walls
 
@@ -515,9 +532,33 @@ node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --resist=lo
 node tools/march/probes/probe-halt-clock-defenses.js --deviation=493 --cross-gates --turns=100
 ```
 
+## March reviewer clock coverage
+
+The Node v22.14.0 inventory checked 4,324 recorded lines, including the full continuations for all seven capture collections and the 145 optional four-state games. Across 489,242 White decisions after native activation, the largest incoming clock was 81. The 445 lines ending before activation contribute zero eligible turns. No published gallery move required a replacement for the 92-ply target.
+
+| Recorded games | Lines | White march turns | Highest incoming clock |
+| --- | ---: | ---: | ---: |
+| Stock, raid, gate, four-state, sacrifice, varied, bishop, clock and rook gallery, including the first-deviation and optional records | 866 | 32,110 | 81 |
+| Single and chained register captures | 3,353 | 455,861 | 81 |
+| Outside activations | 105 | 1,271 | 77 |
+
+The inventory is `audit-results/victory-march/clock92-gallery/e1e8175e8d845090687aaba872553108ea1138108aa04ca7b01df8bb5d6640de.json`. It includes per-collection counts, source digests and a digest covering every retained capture trace. To repeat this read-only scan, copy `229bab3a5d5f5a19efe4f6d53a6e553b9472a74b3cbaccd52e6a866d5050c6d0.mjs.source` from the same directory to `.tmp/clock92-gallery.mjs` and run `node .tmp/clock92-gallery.mjs`.
+
+Running `node tools/march/probes/probe-march-outside-entries.js` with the 92-ply selector physically reproduced all 105 outside activations. The full move and clock archive matched its published SHA-256 `6ceab824ee5a47b1bb54239ba1ed2cda4481e5748001141f00aa9f8125a9ca8b`.
+
+The first-departure worker also physically replayed all 895 release seeds. Every departure matched its published endpoint. The 25,865 plies included 12,485 post-activation White turns, with a highest incoming clock of 83. The per-game trace digests and source hashes are in `40b31ec097f1e791085fa1d52f4c7f7e84479da000633c3a049894a36efe1923.json` in the same directory. To repeat, copy `59a237e2b67482cdf79ee980666c4f056c66a32e648b411e834d5ff51f9ca3e2.mjs.source` to `.tmp/clock92-first-exit.mjs` and run `node .tmp/clock92-first-exit.mjs`.
+
+## Ordinary moves under clock pressure
+
+Run `node tools/march/probes/probe-march-reset-priorities.js` for all six collections. The ordinary reply uses the actual clock, which peaked at 71 in the sample. The independent physical forks use clocks 91, 92, 93, 98 and 99. Each checks the played move, resulting clock, originally unsafe register exposures, fixed restrictions and any immediate Black king capture after a due reply. The one conditional Small JZDEC witness uses its published two-queen starting board. [Per-collection results and bounds](march-pressure-results.md#does-clock-pressure-displace-an-existing-capture-or-pawn-move)
+
+Node v22.14.0 read the six frozen collection sources at probe fingerprint `d28564b003ae2a595dd296aa075edd05ef12902a511802403c3925ee2425d820`. The full index is `audit-results/victory-march/clock-priorities/ae47113c081d78a6f299a4400f536257f1da6e017f7dbe2b2dc7af6fdb568131.json`. Each collection's full JSON is in the same directory under its SHA-256 and contains each source game digest, sampled prefix, actual clock, ordinary proposal and all five physical replies. The earlier `b4a29b96a8fc` run produced the same physical choices in all 3,500 forks. The register recapture role label changed on 19 sampled positions.
+
+To repeat the defender-order check, add `--standing-interceptions` to the command. On Node v22.14.0, fingerprint `8e28d5363884167192705555389d13bf8d6561063770cbe27ba569965d1bbe0f` screened all 700 rows for each surviving register's original capture, including captures before march activation. Its index is `800f1784309417571decdd1dee176c6ba89b7f79df4e5306cac75eb90b0a6cf8.json` in the same directory. All 29 admitted rows retained their ordinary response and all five fork moves. The final defender policy changed the role label on 76 forks.
+
 ## Longer conditional release probes
 
-The 102-pocket, transition-exit and JZ campaigns used Node v22.14.0 and a frozen physical responder and probe fingerprint of `f6ac031016dc141eba8dcc2241ceeabbd68571d1209b8f357afa4384dd1567a3`. Each inventory and its full per-start evidence are stored under `audit-results/victory-march/counterplay/releases/<sha256>.json`. The files contain the original seed, selected and omitted physical candidates, both sides' played moves, clocks, endpoints and search limits. [Results](march-pressure-results.md#sustained-attacks-from-conditional-releases)
+All campaigns used Node v22.14.0. The 102-pocket and WHITE-input exit replays used the 92-ply responder `b9b41b3d9fb8e54279bb9a33eb54bb701ea6e1d93a36c8fb46ef2927468a0f14`. The ordinary transition exit and JZ inventories used `f6ac031016dc141eba8dcc2241ceeabbd68571d1209b8f357afa4384dd1567a3`. Each inventory and its full per-start evidence are stored under `audit-results/victory-march/counterplay/releases/<sha256>.json`. The files contain the original seed, selected and omitted physical candidates, both sides' played moves, clocks, endpoints and search limits. [Results](march-pressure-results.md#sustained-attacks-from-conditional-releases)
 
 ```sh
 node tools/march/probes/probe-march-release-counterplay.js --cases=pockets --policy=pawns --depth=100 --tail=220
@@ -528,22 +569,22 @@ node tools/march/probes/probe-march-release-counterplay.js --cases=all --source=
 
 | Release inventory | Full evidence SHA-256 |
 | --- | --- |
-| One representative from each of the 102 original pockets or uncommitted setups | `7a775efe32a344b2ae3447b05adadaf83f5c1533d4544f41053a0fab03aed07d` |
+| One representative from each of the 102 original pockets or uncommitted setups, 92-ply reset target | `72bf7eb1d66993f7afda7e37e6ff0e9ff44d089262f766e8ea6fa551f3c32873` |
 | Ordinary transition exit | `28e28461335ab76b5f011bb94311c4af03f41bd0c5e11735119997824543d992` |
-| WHITE-input transition exit | `225228a6c6e2d8c193ec1bc077460560aeebaabc248e0b6c6026e0d4b98f4cf6` |
+| WHITE-input transition exit, 92-ply reset target | `714915a2cfd4ea7a5b07980e36e1ab027c2413bee46e45af870bd879b844d843` |
 | All 176 JZ releases, one CLI shard per seed | `7fdf3c13624b128bafc32a29b54a32f48c39983b9c9cde3a2bc63f975f286964` |
 
-The exploratory 102-pocket inventory at `71c750b0faba61cbebe3e54bf00c19b29b9ebf8695f59a35b7234cd72ff1ff28` retains the four missing-reply witnesses from the earlier responder. Its beginning and ending fingerprints differ because the working tree changed during that run. The final campaign reassembled the positions on a frozen tree.
+The 102-pocket verification is `pockets-92-1cccac77568f0e30c23573468db6afdf9df0c7cb16cdb47a82d1280e8d1c8f23.json`. The previous index `7a775efe32a344b2ae3447b05adadaf83f5c1533d4544f41053a0fab03aed07d` preserves the earlier clock decisions. The exploratory index `71c750b0faba61cbebe3e54bf00c19b29b9ebf8695f59a35b7234cd72ff1ff28` retains the four missing-reply witnesses. Its beginning and ending fingerprints differ because the working tree changed during that run. Subsequent campaigns reassembled the positions on frozen trees.
 
 The JZ index records each `--seed=ID` invocation of the all-cases command, its start and end fingerprint, trace digest and endpoint. Its longest trace is `2bdc468f20f5c35fe613a7d1466cefa6fa4828f4adefd3aa902f56ab088927df`. The previous 176-case run also reached king capture in every game, but its import graph changed during collection. Its inventory is `a40f79ce5d6e5f132186d815eb8677f3726a50c3e015fc2e65d73e37b0933b95`.
 
-Three additional release runs completed on the earlier stable fingerprint `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7`. Six pawn-priority challenges and four waits left all 102 pocket representatives at the continuation bound after 2,040 plies (`0fdd5d618ed201305956988c0b417c43fb91cc6ef3ce19d9df4943ec8222b126`). With 90 pawn-priority turns followed by up to 240 waits, all nine JZ pocket or uncommitted representatives reached the king in 3,326 plies (`c34c8a785699b83f3dc4acd07521c4ae6fca710c058a9e2c78fe93295c7ca45b`). All 36 ordinary clock releases reached the king with 90 pawn-priority turns followed by up to 200 waits in 4,112 plies (`aaaf981cbcabaeb0a2fe5476d9b27892585fc46633988a888996fb2b4609f77f`).
+Three additional release runs completed on the earlier stable fingerprint `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7`. Six pawn-priority challenges and four waits left all 102 pocket representatives at the continuation bound after 2,040 plies, with a highest clock of 22 (`0fdd5d618ed201305956988c0b417c43fb91cc6ef3ce19d9df4943ec8222b126`). With 90 pawn-priority turns followed by up to 240 waits, all nine JZ pocket or uncommitted representatives reached the king in 3,326 plies, with a highest clock of 75 (`c34c8a785699b83f3dc4acd07521c4ae6fca710c058a9e2c78fe93295c7ca45b`). All 36 ordinary clock releases reached the king with 90 pawn-priority turns followed by up to 200 waits in 4,112 plies, with a highest clock of 31 (`aaaf981cbcabaeb0a2fe5476d9b27892585fc46633988a888996fb2b4609f77f`).
 
 ### Eighteen additional release templates
 
-Use the all-cases transition-exit command above with each source below. The probes used ordinary assembled geometry, 100 pawn-priority Black turns and up to 220 physical waits. Across 205 distinct releases, White captured the king in every game, playing 25,808 plies in total. The longest game used 344 plies and the highest quiet clock was 97.
+Use the all-cases transition-exit command above with each source below. The probes used ordinary assembled geometry, 100 pawn-priority Black turns and up to 220 physical waits. Across 205 distinct releases, White captured the king in every game, playing 25,808 plies in total. The longest game used 344 plies and the highest quiet clock was 93.
 
-The initial source index `6ee2739a9c59d3dae98c4daac707ab60e51daff91a8f8b245af2c42798a2ffd7` retains the five stops in the two mirrored WHITE-input entrances on the frozen `f6ac031016dc` responder. After the lock recovery change, all 36 releases in those two templates were repeated on frozen fingerprint `feeeb142d05320a66c776ba6735aee728704c4da0972574f7eb03c1ee6036d91`. The repaired entrance index is `6183078dda03d8334701ef62a8dbd68f9ba113588789df3b9a288aea9564ac9b`. The merged 18-source index is `2e4a847c2383670160cc37facb63926b188676d0a473dc7f7886417036a5e0c2`. It includes original pocket totals, runtime, initial and repaired witness digests, and the move-by-move comparison. The 16 other rows retain the initial responder's results.
+The 18-source index is `9715e876aae1db6fa4aa446cd7551580890c64cda1331c3f941f0d6aec4f4eb6`. It records each source's runtime, original pocket counts, witnesses and previous index. The left WHITE-input entrance and the separate WHITE-input exit above were replayed on Node v22.14.0 at fingerprint `b9b41b3d9fb8e54279bb9a33eb54bb701ea6e1d93a36c8fb46ef2927468a0f14`. The other 17 sources never reached the new target in the retained games. The right WHITE-input entrance uses the repaired lock responder `feeeb142d05320a66c776ba6735aee728704c4da0972574f7eb03c1ee6036d91`. The remaining 16 use `f6ac031016dc141eba8dcc2241ceeabbd68571d1209b8f357afa4384dd1567a3`. The previous index retains the five original lock-recovery witnesses and both earlier entrance inventories.
 
 | Source | King captures | Actual plies | Inventory SHA-256 |
 | --- | ---: | ---: | --- |
@@ -556,7 +597,7 @@ The initial source index `6ee2739a9c59d3dae98c4daac707ab60e51daff91a8f8b245af2c4
 | `transitions/diagonal_turn_r.txt` | 6 | 408 | `7037fdf58a3d46bf0234bf7b9c2ff5c866f7420349dbca01041dae657a991514` |
 | `transitions/fifty_move_rule_gate_start.txt` | 29 | 2,782 | `ed524dd0cc22aae6939622163b16bdc9d0dc560841374e10ab02b6931972a9fc` |
 | `transitions/fifty_move_rule_gate.txt` | 36 | 4,112 | `c34039346f7c4ffe0d235e0c25c53b2848ee15096f690294004853381cae0ec1` |
-| `transitions/transition_entrance_l_with_white_input.txt` | 18 | 2,162 | `f8999a877eb98f7e5e652f284ae8e993bd4c5be181ec49396be9eed7bb454f9e` |
+| `transitions/transition_entrance_l_with_white_input.txt` | 18 | 2,162 | `e29b964a9359ba53b11352d13dda399ae842312459935c00a4d79cc0a73c3cef` |
 | `transitions/transition_entrance_l.txt` | 6 | 334 | `be77068b7af5154a95545d54775b54467fee60f80d81547bd3ca267057755dae` |
 | `transitions/transition_entrance_r_with_white_input.txt` | 18 | 1,908 | `0fdb1d10f2948ce2c09e90e7f938ce197b05a635283c64840fa5f30d931b8f23` |
 | `transitions/transition_entrance_r.txt` | 6 | 328 | `f05de77b2763beb4ed05e323ef9d8b4734cf5054ddbdef911a93679ada3ba907` |
@@ -756,10 +797,28 @@ node tools/march/probes/probe-march-clock-denial.js release-entrance release-exi
 node --test test/march/clock/victory-march-clock-denial.js test/march/safety/victory-march-safety.js
 ```
 
-Full candidates, moves, halfmove clocks and outcomes are stored under `audit-results/victory-march/clock-denial/<runtime>/`. Per-game filenames include the starting ply, profile and SHA-256 of the trace. Timing files also record the Node version, platform, processor and elapsed time for each continuation.
+Full candidates, moves, clocks and outcomes are stored under `audit-results/victory-march/clock-denial/<runtime>/`. Per-game filenames include the starting ply, profile and SHA-256 of the trace. Each trace records every White turn starting at or above the 92-halfmove threshold, its actual move and the resulting clock. Timing files also record the Node version, platform, processor and elapsed time for each continuation.
 
-The final campaign used Node v22.14.0 on Windows x64 with an Intel Core i7-1370P. The retained source snapshot is in `.tmp/clock-denial-frozen/node_modules/ccad2050b4bef3f44dd2471bc058e02492be748446a28dbd5491361f7513b143/`. Each probe checks the physical responder and probe source fingerprint on startup and completion.
+The campaign with king and register priority at the 92-halfmove threshold used Node v22.14.0 on Windows x64 with an Intel Core i7-1370P. The retained source snapshot is in `.tmp/clock-denial-frozen/node_modules/fb7b3450f4a2575135f841014663c346518466374783ac61839f6d11f88e12b3/`. Each probe checks the physical responder and probe source fingerprint on startup and completion.
 
-The inventory of 66 verified trace hashes is `campaign-3b70aa6756891d05ceba8f383b59f1ce425f2ee989c6d748645d7b6b6cadb93d.json` in the matching runtime directory. The ten offline case runs took 382.86 seconds elapsed with up to seven processes. The corrected exit blockade from ply 232 ends in a physical king capture after 198 plies, under trace hash `2161716a89487400ad535eeb1ba954c2d4cc33e6633c624c15dcaaec5065c19b`. The kingless crossing from ply 85 reaches its lock pawn after 136 plies under `87d7278d1bf07b86b6004bdd95de3df09235acbe7f6a529725af0b9823000504`.
+The inventory of 66 verified trace hashes is `campaign-4f20a11e6268a797ca38ca4819ab0dee7297905173bcb5d5793619579b422ad9.json` in the matching runtime directory. The ten offline cases took 545.94 seconds elapsed with four processes. The exit blockade from ply 228 provokes a reserve push at ply 232 and ends in a physical king capture after 198 plies. Its trace SHA-256 is `ca9328ec96a3ef959e5374309d509f23e5286968185add8527d3b8a4af347107`. The kingless crossing reserve profile from ply 85 reaches its lock pawn after 136 plies under `a1aa31339fd77a6503595a7e41d9aaf011307b3db70feb8c93cc90dd950c6296`.
+
+The earlier 92-halfmove inventory under runtime `705064895f0f5f9ef2efaacd1c7aa3f8246a9009ff9cb0ef051eeef2e866d54c` has SHA-256 `8d88d643f4fb35fa74ab5063a2589a04b593c545ebdb95a0720697044b0a3ae0`. The intermediate register-priority run under `50ec1675dd35f2e8f0c553b574b3fad5946c1497bb0b0711c145e59e7dee1bcf` has inventory `bed878262c1446c2062c4f06376f42e1716dec4db1817c6c1e0bf70e6f4db46b`. All three runs returned the same physical moves and clocks across 66 reports.
+
+The superseded 96-halfmove campaign remains in its original runtime directory `ccad2050b4bef3f44dd2471bc058e02492be748446a28dbd5491361f7513b143`, with inventory SHA-256 `3b70aa6756891d05ceba8f383b59f1ce425f2ee989c6d748645d7b6b6cadb93d`.
 
 The pre-fix WHITE-input exit witnesses remain in the runtime directory `6cfcbafe78e52b343d571cd4ccb55543f28a8e3bb59ab34449ca41730e274e00`. The blockade from ply 222 has SHA-256 `d8e5f98f905ca644961c326690f7031613202950cef115d58d0f9d9607da89a0`. The blockade from ply 232 has SHA-256 `3eb245ecac5e5deee22d3fbaf25e21235bdc35d5cf92d231f8c9ffd4887a17e2`. Both traces stop at 99 quiet halfmoves before White can play the missed reserve push. [Results and search bounds](march-counterplay.md#attacks-on-the-clock-pawn)
+
+## Counterplay on the clock reset turn
+
+Run the first command for all eight clock-fork roots, or select games with positional arguments. These tests reconstruct their starting boards from shipped material. The four clock-conditioned roots carry a `conditioned` tag in their traces. The four physical deadline roots record every preparation move. [Per-board and per-pocket results](march-counterplay.md#counterplay-on-the-turn-a-reset-comes-due)
+
+```sh
+node tools/march/probes/probe-march-clock-forks.js
+node tools/march/probes/probe-march-clock-forks.js release-entrance release-exit
+node tools/march/probes/probe-march-clock-forks.js reported-four-state-clock clock-gate two-halts-right kingless-crossing
+```
+
+The eight full records are in `audit-results/victory-march/clock-forks/e9d2d1f1036a53fae11a9761deca58a10b563aef62fc322cad2d22e167ddac6e/`. Their index has SHA-256 `9ed94a40d51548678a79849de0841b0cbf7e563d423ad209237c202486f7ce17`. It includes the input files and hashes and each report's content-addressed filename. The blocked exit trace has SHA-256 `4aa6da44132a77e745fc42cc3a33cf67ffbf780132d7547429949e9802edf4c6`. The reported four-state trace has SHA-256 `528b3b2f7254683755e8624c3be5ab672176dd99c530c07a1c8feafa409ef900`. Four Node v22.14.0 processes on Windows x64 ran the offline checks in 793.00 seconds under concurrent test load. Frozen source and data are in `.tmp/clock-forks-frozen/node_modules/<runtime>/`.
+
+The preceding full run under `b6451ffc501acc977335574ac333dcafc086b2c665a17621de2b0b473daf8301` has index SHA-256 `dcb84eab300d66aeddfa98fc351f96b1992109a8fe936b279278b33c15d596c4`. All eight candidate lists, observations, move traces and endpoints matched. The final defender-order adjustment was checked separately on every due decision in the eight fork roots and the 66 clock-denial lines. All 532 fork observations (501 distinct) and 12 denial observations repeated the original physical moves. None had a pending traveller interception. The verification source is `.tmp/replay-due-clock.mjs` within the final frozen runtime `601facbf17fb6cd203cadeafd2090368831e7fc6cbf05796561e082399e94ffb`. From there run `node .tmp/replay-due-clock.mjs <absolute trace directory>` against either full set. The five comparison reports, per-pocket inventory, verifier hash and counts are in the eight-root result directory under `defender-order-replay/`. Its `index.json` has SHA-256 `57a0301fc52168f8087c48349122f45f86904282f9b2720a4024736a5d84b28a`.

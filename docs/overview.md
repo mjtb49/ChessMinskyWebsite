@@ -29,7 +29,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
 | [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, register sacrifices on machines up to 20 states, and playable local defenses by the transition rook and HALT clock pieces. |
 | [March counterplay](march-counterplay.md) | Fork physical Black replies from a recorded march, including interior moves, exterior register captures and interpositions. Inspect White's subsequent moves and the resulting board. |
-| [Attacks on the clock pawn](march-counterplay.md#attacks-on-the-clock-pawn) | Capture or blockade the exterior pawn and target alternate resets near the fifty-move deadline. |
+| [Attacks on the clock pawn](march-counterplay.md#attacks-on-the-clock-pawn) | From 92 quiet halfmoves, White prioritizes physical king and permitted register captures. Black tries to capture, blockade or pin the pawn White would otherwise use. |
 | [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |

@@ -9,6 +9,7 @@ import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {readMarchReplay} from "../../../src/review/march/victory-march-review.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
+import {assertRecordedMarchClock} from "../../helpers/march-recorded-clock.js";
 
 const bytes=await readFile(new URL("../../../src/data/march-four-interiors.json",import.meta.url));
 const wire=JSON.parse(bytes);
@@ -108,8 +109,7 @@ for(const clocked of [false,true])test("four-state critical captures belong to t
     }
     if(game.activationPly){
       assert.ok(game.activationPly>firstCapture.ply,game.id);
-      if(game.outcome==="White captured the king")assert.ok(game.moves.slice(game.activationPly-game.prefix-1)
-        .every(move=>move.halfmoveClock<100),game.id+" resets before 100 quiet halfmoves throughout its march");
+      assertRecordedMarchClock(replay.moves,game.activationPly);
     }
   }
 });

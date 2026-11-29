@@ -7,6 +7,7 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {readMarchReplay} from "../../../src/review/march/victory-march-review.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {largeMarchDefinition} from "../../../tools/march/fixtures/march-probe-machines.js";
+import {assertRecordedMarchClock} from "../../helpers/march-recorded-clock.js";
 
 test("every published march game replays physical plies in the assembled position, including the draw clock",async()=>{
   const load=async file=>JSON.parse(await readFile(new URL(file,import.meta.url)));
@@ -96,7 +97,7 @@ test("every published march game replays physical plies in the assembled positio
     if(record.activationPly!==null){
       assert.equal(moves[record.activationPly-1].piece,"queensW");
       assert.equal(record.activations[0].ply,record.activationPly);
-      assert.ok(moves.slice(record.activationPly-1).every(m=>m.halfmoveClock<100));
+      assertRecordedMarchClock(moves,record.activationPly);
       for(const m of moves.slice(record.activationPly)) if(m.piece==="queensW")
         assert.equal(await usesForbiddenMarchPipe({store:stores.get(record.position)},m.from,m.to),false,`${record.id}: ${m.from} → ${m.to}`);
       for(const [i,m] of moves.entries()) if(i>=record.activationPly && m.role==="Register interception") {

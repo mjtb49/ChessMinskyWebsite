@@ -1,8 +1,9 @@
 import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
-import {originalMarchSquare as originalSquare} from "./victory-march-state.js";
+import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
 import {clockPawnPosition} from "../chess/clock-pawn.js";
+import {findBlackKingCapture} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
 import {marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
@@ -18,6 +19,9 @@ const aligned = (a,b) => !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math.abs(a
 const translated = (origin,at) => [origin[0]+at[0],origin[1]+at[1]];
 const pointBounds = ([x,y]) => ({minX:x,maxX:x,minY:y,maxY:y});
 const stop = reason => ({ok:false,reason});
+export {MARCH_CLOCK_RESET_HALFMOVES};
+// A quiet White move at 98 lets Black complete 100 before White plays again.
+const lastResetOpportunity = 98;
 
 function originalLocation(game,start,piece) {
   let at=start;
@@ -30,7 +34,7 @@ function originalLocation(game,start,piece) {
 
 function afterMove(game,move) {
   const after=new SparseGame(game.store);
-  after.restore(game.snapshot());
+  after.restore(game);
   after.applySparseMove(move.from,move.to,move.piece,move.captured);
   return after;
 }
@@ -75,7 +79,6 @@ async function* freedClockPawns(game,march,isCurrent){
     else if(opened.some(part=>owns(part,origin)))previous.push(from);
   }
   yield* previous;
-  if(game.halfmoves<98)return;
   // An opened wall also liberates stationary pawns. A newly available push
   // has an actual vacancy directly ahead that was occupied in the layout.
   for(const square of game.removed){
@@ -174,7 +177,7 @@ async function registerCaptureEscort(after,march,move,separatedPairs,survivors) 
 
 async function survivingEscortGuards(game,march,index,target) {
   const after=new SparseGame(game.store);
-  after.restore(game.history[index+1]?.before??game.snapshot());
+  after.restore(game.history[index+1]?.before??game);
   after.history=game.history.slice(0,index+1);
   const escorts=new Set(marchTravellingSquares(after,march).map(p=>p.join()));
   return (await physicalQueenDefenders(after,target)).some(p=>escorts.has(p.join()));
@@ -209,7 +212,7 @@ export async function marchExchangeState(game,march) {
     const queenTakesQueen=m.piece==="queensW" && m.captured==="queensB";
     if(separatedPairs.length || queenTakesQueen){
       const after=new SparseGame(game.store);
-      after.restore(game.history[i+1]?.before??game.snapshot());after.history=game.history.slice(0,i+1);
+      after.restore(game.history[i+1]?.before??game);after.history=game.history.slice(0,i+1);
       const remaining=[];
       let movedInPair=false;
       for(const pair of separatedPairs){
@@ -351,7 +354,14 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
     || !await game.validatePattern(move.piece,move.from,move.to,captured))return false;
   if(captured==="kingsB")return isCurrent();
   if(prescribedCapture && captured && !localGate)localGate=marchRecaptureGate(game,move.to,march);
-  if(!captured && move.piece!=="pawnsW" && game.halfmoves>=98)return false;
+  if(!captured && move.piece!=="pawnsW" && game.halfmoves>=lastResetOpportunity)return false;
+  // A register can pin a reserve pawn, or threaten a different king while
+  // offering a capture. Test Black's actual winning reply after the move.
+  if(game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES){
+    const after=afterMove(game,move);
+    after.turn="B";
+    if(await findBlackKingCapture(after,isCurrent) || !isCurrent())return false;
+  }
   if(move.piece==="queensW") {
     const pocket=march?.part && marchTravelState(game,march).guardians.get(move.from.join());
     if(pocket && !insideMarchPocket(game.store,pocket,move.to)){
@@ -424,6 +434,12 @@ function transitionGoals(store,chamber) {
 }
 
 const goalCache=new WeakMap();
+
+function marchGoals(store,march) {
+  const target=activeMarchHalt(store,march),key=target??store;
+  if(!goalCache.has(key))goalCache.set(key,transitionGoals(store,target));
+  return goalCache.get(key);
+}
 function transitionQueens(game,march) {
   const queens=[];
   const owns=(at,history,sector=null)=>{
@@ -446,10 +462,7 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   // A remote compulsory capture can change the latest activation while an
   // earlier queen is still advancing through the breached HALT clock.
   if(!queens.length&&!(march.activations??[march]).some(a=>game.store.templates[a.part[1]].source.startsWith("transitions/")))return null;
-  const target=activeMarchHalt(game.store,march);
-  const cacheKey=target??game.store;
-  let layout=goalCache.get(cacheKey);
-  if(layout===undefined){layout=transitionGoals(game.store,target);goalCache.set(cacheKey,layout);}
+  const layout=marchGoals(game.store,march);
   if(!layout)return null;
   const recent=new Set();
   for(let i=game.history.length-1;i>=march.ply;i--) {
@@ -594,7 +607,7 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   return approachTransitionGate(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn);
 }
 
-export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply}={}) {
+export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation}={}) {
   if(!march?.part)return stop("The released queen has no recorded construction component.");
   const destination=marchDestination(game.store);
   if(!destination.halts.length && !destination.locks.length)return stop("This machine has no transition bishop lock for the march to reach.");
@@ -607,30 +620,59 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent});
   };
   const accept=(move,context)=>acceptOn(game,move,context);
+  const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply};
+  const result=quietContinuation??await chooseMarchProgress(game,march,options);
+  if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
+  if(game.halfmoves<MARCH_CLOCK_RESET_HALFMOVES || result.captured || result.piece==="pawnsW")return result;
+
+  // A natural march capture or pawn step already resets the clock. Before
+  // spending a quiet turn, try the exterior pawn and then every opened wall.
+  const layout=marchGoals(game.store,march),contact=layout&&finalClockContact(game,march,layout);
+  const shield=contact && await (await import("./clock/victory-march-halt-clock.js")).haltClockResetShield(game,march,contact,options);
+  const push=async(from,reason)=>{
+    const move={from,to:[from[0],from[1]+1],piece:"pawnsW",captured:null};
+    if(await accept(move) && (!shield||await shield.safe(move)))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",reason};
+  };
+  const outside=clockPawnPosition(game.store.manifest,game.history);
+  if(outside){
+    const reset=await push(outside,"Advance the outside clock pawn to reset the halfmove clock.");
+    if(reset)return reset;
+  }
+  for await(const from of freedClockPawns(game,march,isCurrent)){
+    const reset=await push(from,"Push a freed pawn in an opened wall to reset the halfmove clock.");
+    if(reset)return reset;
+  }
+  if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
+  if(!result.ok && game.halfmoves>=lastResetOpportunity)return {ok:false,clockResetUnavailable:true,
+    reason:"The victory march found no safe pawn move or capture to reset the halfmove clock before a draw."};
+  return result;
+}
+
+export async function marchEscortRecapture(game,march,to,accept) {
+  const index=(await marchExchangeState(game,march)).pending.get(to.join());
+  if(index===undefined)return null;
+  const captured=await game.pieceAt(...to);
+  if(captured!==game.history[index].piece)return null;
+  const localGate=marchRecaptureGate(game,to,march,index),defenders=await physicalQueenDefenders(game,to);
+  const ordered=await Promise.all(defenders.map(async from=>({from,newBlock:await activatesMarchBlock(game,from,march)})));
+  for(const {from} of ordered.sort((a,b)=>Number(a.newBlock)-Number(b.newBlock))) {
+    if(same(originalSquare(game,from,"queensW"),game.store.manifest.markers?.whiteQueenStart))continue;
+    const move={from,to,piece:"queensW",captured};
+    if(await accept(move,{prescribedCapture:true,localGate}))return {ok:true,...move,role:"victory-march",marchStage:"escort-recapture",marchTravel:true,
+      ...(localGate?{marchGate:localGate}:{}),
+      reason:captured==="queensB"?"Recapture the register queen that intercepted the travelling queen.":
+        "Recapture the gate defender that took the travelling queen so the opening can be cleared."};
+  }
+  return null;
+}
+
+async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply}) {
   const exchange=await marchExchangeState(game,march);
   for(const key of [...exchange.pending.keys()].reverse()) {
-    const to=key.split(",").map(Number);
-    const captured=await game.pieceAt(...to);
-    if(captured!==game.history[exchange.pending.get(key)].piece)continue;
-    const defenders=await physicalQueenDefenders(game,to);
-    const ordered=await Promise.all(defenders.map(async from=>({from,newBlock:await activatesMarchBlock(game,from,march)})));
-    for(const {from} of ordered.sort((a,b)=>Number(a.newBlock)-Number(b.newBlock))) {
-      if(same(originalSquare(game,from,"queensW"),game.store.manifest.markers?.whiteQueenStart))continue;
-      const move={from,to,piece:"queensW",captured},localGate=marchRecaptureGate(game,to,march,exchange.pending.get(key));
-      if(await accept(move,{prescribedCapture:true,localGate}))return {ok:true,...move,role:"victory-march",marchStage:"escort-recapture",marchTravel:true,
-        ...(localGate?{marchGate:localGate}:{}),
-        reason:captured==="queensB"?"Recapture the register queen that intercepted the travelling queen.":
-          "Recapture the gate defender that took the travelling queen so the opening can be cleared."};
-    }
+    const recapture=await marchEscortRecapture(game,march,key.split(",").map(Number),accept);
+    if(recapture)return recapture;
     // A second capture can consume the last survivor. The wall still has
     // its vacancy and can release a replacement pair when no recapture exists.
-  }
-  if(game.halfmoves>=96) {
-    const from=clockPawnPosition(game.store.manifest,game.history);
-    if(from && await game.pieceAt(...from)==="pawnsW") {
-      const move={from,to:[from[0],from[1]+1],piece:"pawnsW",captured:null};
-      if(await accept(move))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",reason:"Advance the outside clock pawn before the next pair of quiet moves."};
-    }
   }
   const active=transitionQueens(game,march);
   const assault=committed=>choosePipeAssault(game,march,{...active,isCurrent,
@@ -719,20 +761,8 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     result=await recoverLock(false)??result;
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
-  if(game.halfmoves>=96 && !result?.move?.captured && result?.move?.piece!=="pawnsW") {
-    // A register can capture or block the outside pawn. Previously opened
-    // walls still supply a freed pawn after the marching pair changes blocks.
-    for await(const from of freedClockPawns(game,march,isCurrent)) {
-      const piece="pawnsW";
-      const move={from,to:[from[0],from[1]+1],piece,captured:null};
-      if(await accept(move))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",
-        reason:"Push a freed pawn in an opened wall to reset the halfmove clock."};
-    }
-  }
   if(!result?.ok && recoverLock && isCurrent())result=await recoverLock(true)??result;
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
-  if(!result?.ok && game.halfmoves>=98)return {ok:false,clockResetUnavailable:true,
-    reason:"The victory march found no safe pawn move or capture to reset the halfmove clock before a draw."};
   if(!result?.ok)return result??stop("No checked route from the current wall to the transition locks is available.");
   return {ok:true,...result.move,role:"victory-march",marchStage:result.stage,marchTravel:Boolean(result.travelling),...(result.localGate?{marchGate:result.localGate}:{}),reason:result.reason};
 }

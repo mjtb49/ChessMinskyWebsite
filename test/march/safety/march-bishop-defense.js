@@ -62,8 +62,14 @@ test("ignoring the threatened entrance is recorded, and Undo restores the mandat
     const ignored=await marchHistoryFailure(game,march,()=>true,invariants);
     assert.equal(ignored.status,"march-interception-missed");assert.equal(ignored.analysis.recordedPly,85);
     game.undo();
-    const restored=await white.propose(game);
-    assert.deepEqual([restored.from,restored.to],[[334,64],[331,64]]);
+    for(const clock of [game.halfmoves,92,99]){
+      const restored=forkMarchGame(game);
+      restored.halfmoves=clock;
+      const reply=await white.propose(restored);
+      assert.deepEqual([reply.from,reply.to],[[334,64],[331,64]]);
+      assert.ok((await white.play(restored,reply)).ok);
+      assert.equal(restored.halfmoves,0);
+    }
   }finally{white.dispose();}
 });
 

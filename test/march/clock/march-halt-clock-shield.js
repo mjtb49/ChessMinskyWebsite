@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {clockKingWait} from "../../../src/review/march/games/march-clock-branches.js";
 import {clockReviewGames} from "../../../src/review/march/games/march-four-alternatives.js";
 import {forkMarchGame} from "../../../src/march/victory-march-history.js";
+import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {checkClockMarks} from "../../../tools/march/evidence/check-halt-clock-path.js";
 import {haltClockFixture} from "../../../tools/march/probes/probe-halt-clock-defenses.js";
 
@@ -29,13 +30,15 @@ test("the marked HALT-clock route survives a bishop taking or declining either s
         const played=await g.move(m.from,m.to);assert.ok(played.ok,played.message);
         assert.equal(g.history.at(-1).captured,m.captured??null);
       }
-      for(const takes of [true,false])await t.test(gate.name+" at ply "+target+(takes?", bishop takes":", Black waits"),async()=>{
+      for(const response of ["bishop takes","Black waits","bishop takes after clock reset"])await t.test(gate.name+" at ply "+target+", "+response,async()=>{
         const board=forkMarchGame(g);
         const bishop=f.world(gate.bishop),strike=f.world(gate.strike),shield=f.world(gate.shield);
         assert.equal(await board.pieceAt(...shield),"pawnsW");
         assert.ok((await board.move(bishop,strike)).ok);
+        if(response==="bishop takes after clock reset")board.halfmoves=MARCH_CLOCK_RESET_HALFMOVES;
         await white(board);
-        if(takes){
+        if(response==="bishop takes after clock reset")assert.equal(board.halfmoves,0);
+        if(response!=="Black waits"){
           const black=await board.move(strike,shield);assert.ok(black.ok,black.message);
           assert.equal(board.history.at(-1).captured,"pawnsW");
           const reply=await white(board);

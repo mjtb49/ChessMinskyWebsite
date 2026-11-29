@@ -11,6 +11,7 @@ import {SparseGame} from "../../../src/chess/game.js";
 import {standingRegisterInterception,WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {expandMarchRaidBranches} from "../../../src/review/march/captures/march-raid-replays.js";
 import {marchSideFaces} from "../../../src/march/routes/victory-march-edge.js";
+import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {marchWallSector,usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {capturePrefixHash,addCapturePly} from "../fixtures/march-capture-prefix.js";
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
@@ -140,6 +141,10 @@ export async function auditTrace(store,moves,trial,stats,problem){
   let clock=0,marchQuiet=0,stateQueen=store.manifest.markers.whiteQueenStart,over=false;
   for(const [i,m] of moves.entries()){
     const reset=m.captured||m.piece.startsWith("pawns");
+    if(i>=first && m.piece.endsWith("W") && clock>=MARCH_CLOCK_RESET_HALFMOVES){
+      group.dueWhiteTurns++;
+      if(!reset)group.deferredWhiteTurns++;
+    }
     clock=reset?0:clock+1;
     assert.equal(clock,m.halfmoveClock,"Halfmove clock at ply "+(i+1));
     if(m.piece==="queensW" && same(m.from,stateQueen))stateQueen=m.to;
@@ -161,7 +166,8 @@ export async function auditTrace(store,moves,trial,stats,problem){
 }
 
 export function traceCounters(){
-  return {maxClock:0,maxMarchOnly:0,boards:{clocked:{traces:0,maxClock:0},unclocked:{traces:0,maxClock:0}},
+  const board=()=>({traces:0,maxClock:0,dueWhiteTurns:0,deferredWhiteTurns:0});
+  return {maxClock:0,maxMarchOnly:0,boards:{clocked:board(),unclocked:board()},
     checkedQueenMoves:0,stateQueenMoves:0,openAtActivation:0,createdOpening:0,nativeDeparture:0,noDirectEvidence:0,unobserved:{},
     maxObservedUpperBound:0};
 }

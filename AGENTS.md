@@ -179,8 +179,15 @@ pipe into HALT. A legal physical king capture always has priority.
 Without a Black king or HALT destination, march until White physically captures
 the first original Black pawn of a transition bishop lock. Track the pawn if it
 has moved. Record the milestone and leave the chess game open for manual play.
-Allow at most 40 White moves from activation to a usable vacancy. Reset the
-clock with a pawn move or capture before 100 quiet halfmoves. See the
+Allow at most 40 White moves from activation to a usable vacancy. From 92
+quiet halfmoves, take any physical Black king first, then a permitted original
+register queen ahead of other captures or pawn moves. Keep the next programmed
+capture or pawn move when it already resets the clock. Before playing a quiet
+continuation, check the outside clock pawn and the pawns freed in any previously
+opened wall. A nonterminal reset decision must leave every White king safe
+from an immediate physical capture. Recheck on
+each White turn if the reset is blocked. At 98 or 99, require a safe reset
+to continue the march. See the
 [march routes, limits and replay games](docs/victory-march.md).
 
 ### Register queens and exposed squares

@@ -19,7 +19,7 @@ for(const legacy of [false,true])test("Small JZDEC resets its "+(legacy?"legacy"
   }
   const last=game.history.slice(-2);
   let back=true;
-  while(game.halfmoves<96){
+  while(game.halfmoves<92){
     for(const move of last){
       const result=await game.move(back?move.to:move.from,back?move.from:move.to);
       assert.ok(result.ok,result.message);
@@ -28,6 +28,7 @@ for(const legacy of [false,true])test("Small JZDEC resets its "+(legacy?"legacy"
   }
   const policy=new WhiteStrategy(game.store);
   try{
+    assert.ok(game.halfmoves===92 || game.halfmoves===93,"the first White decision after the threshold");
     const proposal=await policy.propose(game);
     assert.ok(proposal.ok,proposal.reason);
     assert.equal(proposal.marchStage,"clock-pawn");

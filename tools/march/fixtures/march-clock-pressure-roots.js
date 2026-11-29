@@ -3,6 +3,7 @@ import {readFile} from "node:fs/promises";
 import {expandExitSeeds} from "../../../src/review/march/departures/march-exit-seeds.js";
 import {restoreReleasePrefix} from "../../../src/review/march/departures/march-first-exit-replay.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
+import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {releasePressure} from "./release-pressure.js";
@@ -26,11 +27,14 @@ export async function clockPressureRelease(id){
   const settings={localOnly:true,radius:0,scope:"contact",width:1};
   const choose=releasePressure(seedId,"pawns"),strategy=new WhiteStrategy(game.store);
   const trace=[],starts=[];
+  // The last root leaves Black two physical moves to stage and occupy the
+  // exterior pawn's push square before White's first reset opportunity.
+  const clockRoots=[60,MARCH_CLOCK_RESET_HALFMOVES-8,MARCH_CLOCK_RESET_HALFMOVES-2];
   try{
     // Rebuild the published pawn-pressure line using the live responder.
     // The branches begin near the actual deadline, not a synthetic clock.
     for(let turn=0;turn<320;turn++){
-      if(game.halfmoves>=[60,84,94][starts.length]){
+      if(game.halfmoves>=clockRoots[starts.length]){
         starts.push(game.history.length);
         if(starts.length===3)break;
       }

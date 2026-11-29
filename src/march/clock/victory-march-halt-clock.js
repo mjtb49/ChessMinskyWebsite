@@ -11,6 +11,28 @@ import {clockShieldDefense} from "./victory-march-clock-defense.js";
 const points=[[4,26],[22,26],[22,14],[18,14],[4,14]];
 const critical=[[[7,23]],[[17,21],[23,25]],[[23,13]],[[15,11]],[[7,11]]];
 const gateOrigins=[[8,22],[12,26],[30,18],[24,12],[14,10],[10,14]];
+
+function* livingGateBishops(game,clock,template) {
+  for(const origin of gateOrigins){
+    if(template.pieceMap.get(key(origin))!=="bishopsB")continue;
+    const start=[clock[0]+origin[0],clock[1]+origin[1]],to=liveSquare(start,game.history,"bishopsB");
+    if(to && to[0]>=clock[0] && to[0]<clock[0]+template.width && to[1]>=clock[1] && to[1]<clock[1]+template.height)
+      yield {origin,to};
+  }
+}
+
+const shieldGates=at=>[0,3].map(i=>({pawn:at(critical[i][0]),mark:at(points[i])}));
+
+// A clock reset can change a defender's ray or leave the existing shield
+// uncovered for a turn. Test the same bishop capture as the interior route.
+export async function haltClockResetShield(game,march,{clock},options) {
+  const placed=game.store.manifest.overview.components.find(([id,x,y])=>x===clock[0]&&y===clock[1]&&
+    game.store.templates[id].source.startsWith("transitions/fifty_move_rule_gate"));
+  if(!placed)return null;
+  const bishops=Array.from(livingGateBishops(game,clock,game.store.templates[placed[0]]),b=>b.to);
+  const at=([x,y])=>[clock[0]+x,clock[1]+y];
+  return clockShieldDefense(game,bishops,shieldGates(at),{...options,march});
+}
 // A guard holds both diagonals on the marked rank. The same original
 // bishop can return to the other diagonal after leaving its usual seat.
 function exchangeGate([x,y]){
@@ -227,16 +249,14 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     }
   }
   const targets=[],bishops=[];let localGateSurvives=false;
-  for(const origin of gateOrigins){
-    const p=at(origin);if(template.pieceMap.get(key(origin))!=="bishopsB")continue;
-    const to=liveSquare(p,game.history,"bishopsB");if(!to||!inClock(to))continue;
+  for(const {origin,to} of livingGateBishops(game,clock,template)){
     bishops.push(to);
     if(visited===0&&(same(origin,[8,22])||same(origin,[12,26]))||
         visited===3&&(same(origin,[14,10])||same(origin,[10,14])))localGateSurvives=true;
     if(!same(to,here)&&between(to,here,next)||await game.validatePattern("bishopsB",to,next,"queensW"))
       targets.push({to,stage:"halt-clock-bishop",reason:"Capture the bishop closing the interior clock gate."});
   }
-  shield=await clockShieldDefense(game,bishops,[0,3].map(i=>({pawn:at(critical[i][0]),mark:at(points[i])})),{...options,march});
+  shield=await clockShieldDefense(game,bishops,shieldGates(at),{...options,march});
   const helpersFirst=[...travellers].sort((a,b)=>Number(native.has(key(b)))-Number(native.has(key(a))));
   // A released lower helper can still be boxed behind the adjacent pawn.
   // This clearance serves both a guarded bishop exchange and a shield handoff.
