@@ -77,7 +77,7 @@ export async function whitePieceAttackersAfter(game,move) {
 export async function whitePieceAttackers(board,target,victim) {
   const targets=[];
   for(const ray of await board.slidingRayLimits(target,"queensW"))if(ray.capture&&Number.isFinite(ray.distance))
-    targets.push([target[0]+ray.dx*ray.distance,target[1]+ray.dy*ray.distance]);
+    targets.push(ray.blockerSquare);
   for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]])
     targets.push([target[0]+dx,target[1]+dy]);
   // Register queens can move beyond the finite manifest's drawing bounds.

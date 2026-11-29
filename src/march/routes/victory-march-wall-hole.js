@@ -47,8 +47,7 @@ export async function marchFromWallHole(game,march,options,offer){
     const rays=await game.slidingRayLimits(back,"queensB",{captureType:"queensW",maxDistance:Math.max(t.width,t.height)});
     const guards=rays.filter(r=>r.capture&&r.dy>=0).sort((a,b)=>
       a.distance-b.distance || b.dy-a.dy || Math.abs(a.dx)-Math.abs(b.dx) || d*(b.dx-a.dx));
-    for(const {dx,dy,distance} of guards){
-      const from=[back[0]+dx*distance,back[1]+dy*distance];
+    for(const {blockerSquare:from} of guards){
       if(!nativeMarchQueen(game,march,from) || pair.some(p=>same(p,from)))continue;
       const guard=await offer(game,from,back,options,"guard-side-wall","Place a native queen behind the register breach to guard the exit.");
       if(guard)return guard;

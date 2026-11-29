@@ -37,6 +37,25 @@ const cases = [
 ];
 const library = await loadPieceLibrary();
 
+for (const sign of [1,-1]) test("pipe offsets stay exact in lookup, rays, drawing and export near "+sign+" × MAX_SAFE_INTEGER", async () => {
+  const edge=sign*Number.MAX_SAFE_INTEGER, inside=edge-sign;
+  const bounds={minX:Math.min(edge,inside),maxX:Math.max(edge,inside),minY:0,maxY:20};
+  const templates=[{width:4,height:1,pieces:[[2,0,"bishopsB"],[2-sign,0,"pawnsW"]]},
+    {width:1,height:1,pieces:[]}];
+  const key=[Math.floor(edge/16),1].join();
+  const manifest={pieceCount:2,chunkSize:16,maxComponentWidth:4,maxComponentHeight:1,bounds,
+    chunks:{[key]:{}},markers:{},registerRays:{},lines:[[0,edge,12,-sign,0,0,2,0],[0,edge,16,-sign,0,0,2,0]]};
+  const store=new PositionStore(manifest,templates,"",{[key]:[[0,1,edge,16]]});
+  for (const [x,piece] of [[edge,"bishopsB"],[inside,"pawnsW"]]) {
+    assert.equal(await store.staticPieceAt(x,12),piece);
+    assert.equal(await store.staticPieceAt(x,16),null,"The empty fixed component masks the entire generated atom");
+    assert.deepEqual(await store.firstOccupiedOnSegment([x,0],[x,20]),{x,y:12,distance:12,piece});
+  }
+  assert.deepEqual(store.visiblePieces(bounds).pieces,[[edge,12,"bishopsB"],[inside,12,"pawnsW"]]);
+  const copied=await positionClipboardText(store,new SparseGame(store).snapshot());
+  assert.deepEqual(copied.split(" ")[3].split("|"),["b"+edge+",12","P"+inside+",12"]);
+});
+
 for (const [id, machineName] of cases) {
   test(`${id} clipboard export matches the materialized construction with its current rule setting`, async (t) => {
     const store = await loadStore(id, t);

@@ -257,7 +257,7 @@ export class WhiteContinuation {
     if(discover)for(const ray of await game.slidingRayLimits(queen,"queensW")) {
       if(!isCurrent())return stop("Position changed.");
       if(!ray.capture||!Number.isFinite(ray.distance))continue;
-      const to=[queen[0]+ray.dx*ray.distance,queen[1]+ray.dy*ray.distance];
+      const to=ray.blockerSquare;
       if(!["pawnsB","bishopsB","queensB"].includes(await game.pieceAt(...to)))continue;
       for(const part of await this.store.componentsFor({minX:to[0],maxX:to[0],minY:to[1],maxY:to[1]})) {
         if(!contains(part,to))continue;

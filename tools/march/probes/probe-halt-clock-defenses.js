@@ -12,6 +12,8 @@ import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {clockArrival} from "../fixtures/march-clock-arrival.js";
 import {collectionFingerprint,publishedFourStateBoard} from "./probe-four-state-interiors.js";
+import {haltChamber} from "../../../src/review/march/games/march-halt-chamber-replays.js";
+import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 
 const root=new URL("../../../",import.meta.url);
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -115,13 +117,43 @@ export async function surveyClock(f,{style="recapture",limit=100,from=0,count=In
   return {stats,reference,rows,failures};
 }
 
+// Let the king, its rook and its pawns play before White completes the clock,
+// interleaving their moves with the bishops and pawns of the clock itself.
+function combinedDefense(clock,chamber,seed){
+  const profile=["chamber","clock","switch","mixed"][seed%4],visits=new Map();
+  let turn=0;
+  return async game=>{
+    const candidates=[];
+    for(const [area,fixture] of [["clock",clock],["chamber",chamber]]){
+      for(const move of await localClockReplies(fixture,game))candidates.push({area,move});
+    }
+    const waiting=await proposeDeviatorWait(game);
+    const key=m=>m.from+">"+m.to;
+    if(waiting?.from&&!candidates.some(({move})=>key(move)===key(waiting)))candidates.push({area:"wait",move:waiting});
+    const preferred=profile==="switch"?(turn%2?"clock":"chamber"):profile;
+    const score=({area,move})=>{
+      const id=key(move);
+      const noise=parseInt(sha([seed,turn,id].join("/")).slice(0,8),16)/2**32;
+      return 85*noise+68*Number(preferred===area)+12*Number(move.piece==="pawnsB")+
+        180*Number(move.captured==="queensW")+1000*Number(move.captured==="kingsW")+
+        25*Number(!!move.captured)-45*Number(area==="wait")-35*(visits.get(id)??0);
+    };
+    const ranked=candidates.map(candidate=>({...candidate,score:score(candidate)})).sort((a,b)=>b.score-a.score);
+    assert.ok(ranked.length,"Black has no physical clock, chamber or waiting move");
+    const {area,move}=ranked[0],id=key(move);
+    visits.set(id,(visits.get(id)??0)+1);turn++;
+    return {...move,role:area+" defense"};
+  };
+}
+
 // Play sustained legal local resistance. Bias the sample toward a guard pawn
 // taking the offered queen, or a bishop repeatedly changing the same gate.
 // Every other original local move still has a chance to be selected.
-export async function surveyClockVariations(f,{firstSeed,seeds,limit}){
-  const stats={games:0,kingCaptures:0,fiveMarks:0,plies:0},failures=[],games=[];
+export async function surveyClockVariations(f,{firstSeed,seeds,limit,chamber=false}){
+  const stats={games:0,kingCaptures:0,fiveMarks:0,earlyKingCaptures:0,plies:0},failures=[],games=[];
+  const pocket=chamber&&haltChamber(f.store,[...f.data.positions[f.record.position].mainline.slice(0,f.record.prefix),...f.record.moves]);
   for(let seed=firstSeed;seed<firstSeed+seeds;seed++){
-    const board=fork(f.base),moves=[],choose=seededClockDefense(f,seed);
+    const board=fork(f.base),moves=[],choose=pocket?combinedDefense(f,pocket,seed):seededClockDefense(f,seed);
     stats.games++;
     try{
       for(let turn=0;turn<limit&&!board.outcome;turn++){
@@ -132,8 +164,9 @@ export async function surveyClockVariations(f,{firstSeed,seeds,limit}){
       assert.equal(board.outcome?.reason,"king-capture","Turn budget reached");
       assert.equal(board.outcome.winner,"W");stats.kingCaptures++;
       const marks=checkClockMarks(f.store,board.history,f.record.activationPly);
-      assert.ok(marks?.exit&&marks.visited.length===5,"The victory missed a marked square or the bottom pipe.");
-      stats.fiveMarks++;
+      assert.ok(marks?.ok,"Clock clearance or lower exit failed before the king capture.");
+      if(marks.exit)stats.fiveMarks++;
+      else stats.earlyKingCaptures++;
     }catch(error){failures.push({seed,reason:error.message});}
     games.push({seed,moves});stats.plies+=moves.length;
   }
@@ -190,8 +223,8 @@ export async function surveyResistingClock(f,{opening,limit=100}){
     choices.push(replies.length);moves.push(compact(black),white);
   }
   const marks=checkClockMarks(f.store,game.history,f.record.activationPly,f.arrival);
-  if(!marks.exit||marks.visited.length!==5||game.outcome?.winner!=="W"||game.history.at(-1).captured!=="kingsB")
-    return {moves,stats,choices,marks,failure:{reason:"Turn bound or incomplete marked king capture"}};
+  if(!marks.ok||game.outcome?.winner!=="W"||game.history.at(-1).captured!=="kingsB")
+    return {moves,stats,choices,marks,failure:{reason:"Turn bound or invalid clock route before the king capture"}};
   return {moves,stats,choices,marks};
 }
 
@@ -227,7 +260,7 @@ export async function surveyCrossGateReplies(f,limit=100){
           row.response=await playPair(f,line,second);
           row.continuation=await playClockLine(f,line,"recapture",limit-2);
           row.marks=checkClockMarks(f.store,line.history,f.record.activationPly);
-          assert.ok(row.marks?.exit&&row.marks.visited.length===5);
+          assert.ok(row.marks?.ok,"Clock clearance or lower exit failed before the king capture");
           assert.equal(line.outcome?.winner,"W");assert.equal(line.history.at(-1).captured,"kingsB");
           const turns=(line.history.length-board.history.length)/2;
           stats.kingCaptures++;stats.whiteTurns+=turns;stats.maxTurns=Math.max(stats.maxTurns,turns);
@@ -296,7 +329,7 @@ if(process.argv.includes("--publish")&&process.argv[1]&&pathToFileURL(process.ar
   const f=await haltClockFixture(deviation);
   const options=Object.hasOwn(args,"cross-gates")?{crossGates:true,limit:Number(args.turns??100)}:
     Object.hasOwn(args,"resist")?{opening:args.resist,limit:Number(args.turns??100)}:
-    Object.hasOwn(args,"seeds")?{firstSeed:Number(args.seed??1),seeds:Number(args.seeds),limit:Number(args.turns??125)}:{style:args.style??"recapture",from:Number(args.from??0),count:Number(args.count??100),
+    Object.hasOwn(args,"seeds")?{firstSeed:Number(args.seed??1),seeds:Number(args.seeds),limit:Number(args.turns??125),...(Object.hasOwn(args,"chamber")?{chamber:true}:{})}:{style:args.style??"recapture",from:Number(args.from??0),count:Number(args.count??100),
     limit:Number(args.turns??100),depth:Number(args.depth??1),nodeLimit:Number(args.nodes??10000),continueLines:Object.hasOwn(args,"continue"),verbose:Object.hasOwn(args,"verbose")};
   try{
     if("crossGates" in options)assert.ok(Number.isSafeInteger(options.limit)&&options.limit>=2);
@@ -308,7 +341,8 @@ if(process.argv.includes("--publish")&&process.argv[1]&&pathToFileURL(process.ar
       assert.ok([options.limit,options.depth,options.nodeLimit].every(n=>Number.isSafeInteger(n)&&n>0),"Turn, depth and node budgets must be positive integers");
     }
     const runtime=await collectionFingerprint();
-    const sources=["tools/march/probes/probe-halt-clock-defenses.js","src/review/march/games/march-clock-branches.js","tools/march/evidence/check-halt-clock-path.js"];
+    const sources=["tools/march/probes/probe-halt-clock-defenses.js","src/review/march/games/march-clock-branches.js","tools/march/evidence/check-halt-clock-path.js",
+      ...(options.chamber?["src/review/march/games/march-halt-chamber-replays.js","src/playback/deviator-wait.js"]:[])];
     const collector=Object.fromEntries(await Promise.all(sources.map(async path=>[path,sha(await readFile(new URL(path,root)))])));
     let result;
     if("crossGates" in options)result=await surveyCrossGateReplies(f,options.limit);

@@ -51,6 +51,13 @@ function lineIntersection(firstStart, firstDirection, secondStart, secondDirecti
   if (determinant === 0) return null;
   const offsetX = secondStart[0] - firstStart[0];
   const offsetY = secondStart[1] - firstStart[1];
+  if (Math.max(Math.abs(offsetX), Math.abs(offsetY)) > Number.MAX_SAFE_INTEGER / 2) {
+    const x = BigInt(secondStart[0]) - BigInt(firstStart[0]);
+    const y = BigInt(secondStart[1]) - BigInt(firstStart[1]);
+    const cross = dir => x * BigInt(dir[1]) - y * BigInt(dir[0]);
+    const a = cross(secondDirection), b = cross(firstDirection), det = BigInt(determinant);
+    return a % det === 0n && b % det === 0n ? [Number(a / det), Number(b / det)] : null;
+  }
   const firstDistance = (offsetX * secondDirection[1] - offsetY * secondDirection[0]) / determinant;
   const secondDistance = (offsetX * firstDirection[1] - offsetY * firstDirection[0]) / determinant;
   return Number.isInteger(firstDistance) && Number.isInteger(secondDistance)
@@ -68,6 +75,26 @@ function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
   return low <= high ? [low, high] : null;
 }
 
+// An offset pipe piece can begin beyond the supported coordinates and later
+// enter the board. Trim its exact interval before storing Number coordinates.
+function clippedPipeLocus(line, offsetX, offsetY, piece) {
+  const limit=BigInt(Number.MAX_SAFE_INTEGER), direction=[line[3],line[4]];
+  const original=[BigInt(line[1])+BigInt(offsetX),BigInt(line[2])+BigInt(offsetY)];
+  let first=0n,last=BigInt(line[5]);
+  for(let i=0;i<2;i++){
+    const start=original[i],step=direction[i];
+    if(!step){if(start < -limit || start > limit)return null; continue;}
+    const low=step>0?-limit-start:start-limit,high=step>0?limit-start:start+limit;
+    if(low>first)first=low;
+    if(high<last)last=high;
+  }
+  if(first>last)return null;
+  const start=original.map((n,i)=>Number(n+first*BigInt(direction[i])));
+  const end=Number(last-first), anchors=line.slice();
+  for(let i=0;i<2;i++)anchors[1+i]=Number(BigInt(line[1+i])+first*BigInt(direction[i]));
+  return {start,direction,end,piece,line:anchors};
+}
+
 export class PositionStore {
   constructor(manifest, templates, baseUrl, chunks = null, { reuseTemplateIndexes = false } = {}) {
     this.manifest = manifest;
@@ -79,6 +106,7 @@ export class PositionStore {
     this.componentTrees = new WeakMap();
     this.lineIndex = new Map();
     this.staticSquares = new Map();
+    this.sparseCoordinates = new Map();
     this.maxCachedChunks = 18;
     this.clock = 0;
     this.pinnedChunkKeys = new Set();
@@ -151,23 +179,62 @@ export class PositionStore {
   makeGeneratedPieceLoci() {
     if (this.generatedPieceLoci) return this.generatedPieceLoci;
     this.generatedPieceLoci = [];
+    this.lineLocusOffsets = [];
     for (const line of this.manifest.lines) {
+      this.lineLocusOffsets.push(this.generatedPieceLoci.length);
       const template = this.templates[line[0]];
       for (const [pieceX, pieceY, piece] of template.pieces) {
+        const offsetX=pieceX-line[6],offsetY=pieceY-line[7];
+        const x=line[1]+offsetX,y=line[2]+offsetY;
+        if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||
+          !Number.isSafeInteger(x+line[5]*line[3])||!Number.isSafeInteger(y+line[5]*line[4])){
+          const clipped=clippedPipeLocus(line,offsetX,offsetY,piece);
+          if(clipped)this.generatedPieceLoci.push(clipped);
+          continue;
+        }
         this.generatedPieceLoci.push({
-          start: [line[1] + pieceX - line[6], line[2] + pieceY - line[7]],
+          start: [x,y],
           direction: [line[3], line[4]], end: line[5], piece, line,
         });
       }
     }
+    this.lineLocusOffsets.push(this.generatedPieceLoci.length);
     return this.generatedPieceLoci;
+  }
+
+  segmentPieceLoci(from, to) {
+    const all = this.makeGeneratedPieceLoci();
+    if (this.manifest.lines.length < 256 || this.chunkKey(...from) !== this.chunkKey(...to)) return all;
+    // The short rays used by move selection usually stay in a single chunk.
+    // Its line index includes displaced pipe pieces and retains manifest order.
+    const indices = this.linesForBounds({minX:from[0], minY:from[1]});
+    this.chunkPieceLoci ??= new WeakMap();
+    let nearby = this.chunkPieceLoci.get(indices);
+    if (!nearby) {
+      nearby = [];
+      for (const i of indices) {
+        for (let j=this.lineLocusOffsets[i]; j<this.lineLocusOffsets[i+1]; j++) nearby.push(all[j]);
+      }
+      this.chunkPieceLoci.set(indices,nearby);
+    }
+    return nearby;
+  }
+
+  coordinatesOf(key) {
+    let point = this.sparseCoordinates.get(key);
+    if (!point) {
+      point = key.split(",").map(Number);
+      if (this.sparseCoordinates.size >= 8192) this.sparseCoordinates.clear();
+      this.sparseCoordinates.set(key,point);
+    }
+    return point;
   }
 
   // Many small crossings and wall sections share an origin chunk. Prune
   // contiguous batches, preserving placement order when rectangles overlap.
   // Include the generating anchors of pipe pieces displaced from their lines.
-  nearbyComponents(groups, from, direction, distance) {
-    const result=[],pad=this.lineReach;
+  componentCandidates(groups, intersects) {
+    const result=[];
     for(const group of groups){
       if(group.length<32){result.push(...group);continue;}
       let tree=this.componentTrees.get(group);
@@ -185,20 +252,37 @@ export class PositionStore {
           }else for(let i=start;i<end;i++){
             const [,id,x,y]=group[i],t=this.templates[id];
             minX=Math.min(minX,x);minY=Math.min(minY,y);
-            maxX=Math.max(maxX,x+t.width-1);maxY=Math.max(maxY,y+t.height-1);
+            maxX=Math.max(maxX,x+(t.width-1));maxY=Math.max(maxY,y+(t.height-1));
           }
           return {start,end,minX,minY,maxX,maxY,children};
         };
         tree=build(0,group.length);this.componentTrees.set(group,tree);
       }
       const visit=n=>{
-        if(!rayBoxRange(from,direction,0,distance,n.minX-pad,n.minY-pad,n.maxX+pad,n.maxY+pad))return;
+        if(!intersects(n))return;
         if(n.children){for(const child of n.children)visit(child);}
         else for(let i=n.start;i<n.end;i++)result.push(group[i]);
       };
       visit(tree);
     }
     return result;
+  }
+
+  nearbyComponents(groups, from, direction, distance) {
+    const pad=this.lineReach;
+    return this.componentCandidates(groups, n => rayBoxRange(from,direction,0,distance,
+      n.minX-pad,n.minY-pad,n.maxX+pad,n.maxY+pad));
+  }
+
+  componentsInBounds(groups, bounds) {
+    // A generated piece can fall in the viewport while its masked anchor
+    // lies just outside. Preserve those placements and their precedence.
+    const left=bounds.minX-this.lineReach, right=bounds.maxX+this.lineReach;
+    const bottom=bounds.minY-this.lineReach, top=bounds.maxY+this.lineReach;
+    const candidates=this.componentCandidates(groups, node => node.minX<=right && node.maxX>=left
+      && node.minY<=top && node.maxY>=bottom);
+    return candidates.filter(([,id,x,y]) => x<=right && y<=top
+      && x+(this.templates[id].width-1)>=left && y+(this.templates[id].height-1)>=bottom);
   }
 
   async firstOccupiedOnSegment(from, to, removed = new Set(), dynamic = new Map(), {checkpoint=null} = {}) {
@@ -208,6 +292,17 @@ export class PositionStore {
     const distance = Math.max(Math.abs(dx), Math.abs(dy));
     const direction = [Math.sign(dx), Math.sign(dy)];
     if (distance <= 1) return null;
+    // Both endpoints can be exact even when their displacement cannot be
+    // represented by a Number. Search short, exact segments in travel order.
+    // Their overlap includes the junction in the first open segment.
+    if (distance > Number.MAX_SAFE_INTEGER) {
+      const junction = from.map((n,i) => n + direction[i] * 2 ** 52);
+      const pastJunction = junction.map((n,i) => n + direction[i]);
+      const first = await this.firstOccupiedOnSegment(from, pastJunction, removed, dynamic, {checkpoint});
+      if (first) return first;
+      const next = await this.firstOccupiedOnSegment(junction, to, removed, dynamic, {checkpoint});
+      return next && {...next, distance: Math.max(Math.abs(next.x - from[0]), Math.abs(next.y - from[1]))};
+    }
 
     const quickDistance = Math.min(distance - 1, 8);
     for (let step = 1; step <= quickDistance; step += 1) {
@@ -233,7 +328,7 @@ export class PositionStore {
     };
 
     for (const [key, piece] of dynamic) {
-      const [x, y] = key.split(",").map(Number);
+      const [x, y] = this.coordinatesOf(key);
       const candidateDistance = distanceOnRay(from, direction, x, y);
       if (candidateDistance !== null && candidateDistance > 0 && candidateDistance < distance
         && (!nearest || candidateDistance < nearest.distance)) nearest = { x, y, piece, distance: candidateDistance };
@@ -249,7 +344,7 @@ export class PositionStore {
       // Once a blocker is known, pieces behind it cannot change the answer.
       // Keep the original traversal/tie order, but do not expand distant walls.
       const range = rayBoxRange(from, direction, quickDistance + 1, Math.min(distance, nearest?.distance ?? distance) - 1,
-        component[2], component[3], component[2] + template.width - 1, component[3] + template.height - 1);
+        component[2], component[3], component[2] + (template.width - 1), component[3] + (template.height - 1));
       if (!range) continue;
       // A dense wall only needs one file, rank or diagonal. For a sparse
       // template spanning a long distance its occupied squares are cheaper.
@@ -271,7 +366,7 @@ export class PositionStore {
       }
     }
 
-    for (const locus of this.makeGeneratedPieceLoci()) {
+    for (const locus of this.segmentPieceLoci(from,to)) {
       if(checkpoint && scanned++%128===0)await checkpoint();
       const crossing = lineIntersection(from, direction, locus.start, locus.direction);
       if (crossing) {
@@ -319,7 +414,8 @@ export class PositionStore {
     // crossed chunk merely to discover that the first blocker was local.
     let extent=Math.min(distance,32);
     while(extent>1) {
-      const blocker=await this.firstOccupiedOnSegment(from,from.map((n,i)=>n+extent*direction[i]),removed,dynamic,options);
+      const end=extent===distance ? to : from.map((n,i)=>n+extent*direction[i]);
+      const blocker=await this.firstOccupiedOnSegment(from,end,removed,dynamic,options);
       if(blocker || extent===distance)return blocker;
       extent=Math.min(distance,extent*8);
     }
@@ -338,7 +434,7 @@ export class PositionStore {
     // Other simultaneous ray queries may evict these chunks before we
     // resume. Use the arrays returned for this request.
     const groups = await this.ensureBounds(bounds);
-    return groups.flat();
+    return this.componentsInBounds(groups,bounds);
   }
 
   async pieceAt(x, y) {
@@ -414,12 +510,12 @@ export class PositionStore {
   }
 
   loadedComponents(bounds) {
-    const result = [];
+    const groups = [];
     for (const key of this.originChunkKeys(bounds)) {
       const cached = this.chunkCache.get(key);
-      if (cached) result.push(...cached.components);
+      if (cached) groups.push(cached.components);
     }
-    return result;
+    return this.componentsInBounds(groups,bounds);
   }
 
   componentContainsPoint(components, x, y) {
@@ -444,8 +540,42 @@ export class PositionStore {
     for (let index = 0; index < this.manifest.lines.length; index += 1) {
       if (rayRange(this.manifest.lines[index], chunkBounds)) indices.push(index);
     }
+    if (this.lineIndex.size >= 8192) this.lineIndex.clear();
     this.lineIndex.set(cacheKey, indices);
     return indices;
+  }
+
+  visibleLineIndices(bounds) {
+    const {lines,chunkSize:size} = this.manifest;
+    if (!lines.length) return [];
+    const left = floorDiv(bounds.minX,size), right = floorDiv(bounds.maxX,size);
+    const bottom = floorDiv(bounds.minY,size), top = floorDiv(bounds.maxY,size);
+    if ((right-left+1)*(top-bottom+1) <= Math.max(32,lines.length)) {
+      const indices = new Set();
+      for (let cx=left;cx<=right;cx++) for (let cy=bottom;cy<=top;cy++) {
+        for (const id of this.linesForBounds({minX:cx*size,minY:cy*size})) indices.add(id);
+      }
+      return indices;
+    }
+    // On a large view, find the first visited chunk of each finite line
+    // directly. Preserve x/y chunk traversal order and manifest tie order
+    // even when the draw limit cuts through a group of overlapping lines.
+    const pad = this.lineReach;
+    const view = {minX:left*size-pad,maxX:(right+1)*size-1+pad,
+      minY:bottom*size-pad,maxY:(top+1)*size-1+pad};
+    const hits = [];
+    for (const [id,line] of lines.entries()) {
+      const range = rayRange(line,view);
+      if (!range) continue;
+      const [,x,y,dx,dy] = line;
+      const firstX = x + dx * range[dx<0 ? 1 : 0];
+      const cx = Math.max(left,floorDiv(firstX-pad,size));
+      const column = rayRange(line,{...view,minX:cx*size-pad,maxX:(cx+1)*size-1+pad});
+      if (!column) continue;
+      const firstY = y + dy * column[dy<0 ? 1 : 0];
+      hits.push({id,cx,cy:Math.max(bottom,floorDiv(firstY-pad,size))});
+    }
+    return hits.sort((a,b)=>a.cx-b.cx || a.cy-b.cy || a.id-b.id).map(hit=>hit.id);
   }
 
   async staticPieceAt(x, y) {
@@ -495,7 +625,7 @@ export class PositionStore {
     const boundaryPawns = new Set();
     // Moved/restored pieces must not disappear behind a dense static draw limit.
     for (const [key,piece] of dynamic) {
-      const [x,y]=key.split(",").map(Number);
+      const [x,y]=this.coordinatesOf(key);
       if(x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY)result.push([x,y,piece]);
       if(result.length>=limit)return {pieces:result,truncated:true};
     }
@@ -520,14 +650,7 @@ export class PositionStore {
       }
     }
 
-    const lineIndices = new Set();
-    const chunkSize = this.manifest.chunkSize;
-    for (let cx = floorDiv(bounds.minX, chunkSize); cx <= floorDiv(bounds.maxX, chunkSize); cx += 1) {
-      for (let cy = floorDiv(bounds.minY, chunkSize); cy <= floorDiv(bounds.maxY, chunkSize); cy += 1) {
-        for (const index of this.linesForBounds({ minX: cx * chunkSize, minY: cy * chunkSize })) lineIndices.add(index);
-      }
-    }
-    for (const index of lineIndices) {
+    for (const index of this.visibleLineIndices(bounds)) {
       const line = this.manifest.lines[index];
       const template = this.templates[line[0]];
       const expanded = {
@@ -544,7 +667,7 @@ export class PositionStore {
       for (const [, id, x, y] of components) {
         const fixed = this.templates[id];
         const run = rayRange(line, {
-          minX: x, maxX: x + fixed.width - 1, minY: y, maxY: y + fixed.height - 1,
+          minX: x, maxX: x + (fixed.width - 1), minY: y, maxY: y + (fixed.height - 1),
         });
         if (run && run[0] <= range[1] && run[1] >= range[0]) maskedRuns.push(run);
       }
@@ -560,8 +683,8 @@ export class PositionStore {
         const anchorX = line[1] + distance * line[3];
         const anchorY = line[2] + distance * line[4];
         for (const [pieceX, pieceY, piece] of template.pieces) {
-          const x = anchorX + pieceX - line[6];
-          const y = anchorY + pieceY - line[7];
+          const x = anchorX + (pieceX - line[6]);
+          const y = anchorY + (pieceY - line[7]);
           if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
             && !(hasOverrides && overridden(x, y))) result.push([x, y, piece]);
           if (result.length >= limit) return { pieces: result, truncated: true };
@@ -575,8 +698,9 @@ export class PositionStore {
 // Analysis must use the chunks it requested even if another asynchronous
 // viewport or strategy query evicts them. Rendering can use the pinned view.
 export async function piecesInBounds(store, bounds, removed, dynamic, limit) {
-  const groups = await store.ensureBounds?.(bounds);
-  return store.visiblePieces(bounds, removed, dynamic, limit, groups?.flat());
+  const components = store.componentsFor ? await store.componentsFor(bounds)
+    : (await store.ensureBounds?.(bounds))?.flat();
+  return store.visiblePieces(bounds, removed, dynamic, limit, components);
 }
 
 export { keyOf, rayRange };

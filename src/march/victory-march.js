@@ -78,7 +78,7 @@ async function originalWall(store,from) {
 async function physicalQueenDefenders(board,at) {
   const found = [];
   for(const ray of await board.slidingRayLimits(at,"queensB",{captureType:"queensW"}))if(ray.capture) {
-    found.push([at[0]+ray.dx*ray.distance,at[1]+ray.dy*ray.distance]);
+    found.push(ray.blockerSquare);
   }
   return found;
 }
@@ -309,7 +309,7 @@ export async function marchStateQueenBishopCapture(game,from,{invariants,isCurre
   if(defense&&(defense.piece!=="bishopsB"||!aligned(from,defense.target)))return null;
   if(await game.pieceAt(...from)!=="queensW")return null;
   const targets=defense?[defense.target]:(await game.slidingRayLimits(from,"queensW",{captureType:"bishopsB"}))
-    .filter(ray=>ray.capture).map(ray=>[from[0]+ray.dx*ray.distance,from[1]+ray.dy*ray.distance]);
+    .filter(ray=>ray.capture).map(ray=>ray.blockerSquare);
   for(const to of targets){
     if(!isCurrent())return null;
     if(!await invariants.mobileGateBishop(to,game.history))continue;
@@ -688,6 +688,13 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     const {recoverCrossingVisitors}=await import("./routes/victory-march-crossing.js");
     result=await recoverCrossingVisitors(game,march,active,{accept,acceptOn,isCurrent,invariants,checkpoint})??result;
   }
+  let recoverLock;
+  if(!result?.ok && blockedOpening && isCurrent() && march.activations?.length>1){
+    const {resumeOpenedLock}=await import("./routes/victory-march-transition-path.js");
+    const context={accept,acceptOn,inside:transitionInterior,isCurrent,invariants,checkpoint};
+    recoverLock=followVisits=>resumeOpenedLock(game,march,context,followVisits);
+    result=await recoverLock(false)??result;
+  }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(game.halfmoves>=96 && !result?.move?.captured && result?.move?.piece!=="pawnsW") {
     // Clockless constructions still follow the requested quiet-move bound.
@@ -703,6 +710,8 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
         reason:"Push the freed pawn in the active wall to reset the halfmove clock."};
     }
   }
+  if(!result?.ok && recoverLock && isCurrent())result=await recoverLock(true)??result;
+  if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(!result?.ok)return result??stop("No checked route from the current wall to the transition locks is available.");
   return {ok:true,...result.move,role:"victory-march",marchStage:result.stage,marchTravel:Boolean(result.travelling),...(result.localGate?{marchGate:result.localGate}:{}),reason:result.reason};
 }

@@ -8,6 +8,14 @@ Before the repairs, White lost the programmed reply in 46 of 895 eight-turn rele
 
 ## Outcomes
 
+### Pawn pressure through the state walls
+
+All 484 indexed releases in the three upper caps, three middle bands, three bottom caps and the BLACK-input gate ended in a physical king capture. These games played 128,884 plies after release. Black chose 13,434 local attacks. The upper caps allowed 24 challenge turns plus up to 276 physical waits. The seven other templates allowed 100 challenge turns plus up to 220 waits. Black favoured captures of kings and queens, followed by local pawn moves, and used a physical wait when no local move was available. Each seed supplied one continuation. [Per-component and pocket counts](#release-positions) · [Reproduction commands and full traces](audit-storage.md#pawn-pressure-through-the-state-walls)
+
+Sustained pressure exposed two ways for a BLACK-input handoff to stall. A guardian taking a pawn on the marching queens' departure diagonal could commit the pair to the wrong opening. White now follows the captured actor and the guardian through their original pocket. In the second case a previously moved queen could fill the rook square that White had verified for a fresh native queen. White now checks the actual candidate's move history when choosing the queen. On the repaired responder all 102 BLACK-input starts reached a king after 312–476 plies from release, with a maximum quiet clock of 61. [Two physical handoff regressions](../test/march/routes/march-black-input-rook-handoff.js)
+
+### Other physical campaigns
+
 | Black policy and bounds | Runs | King | Lock pawn | At bound | Plies after start |
 | --- | --- | --- | --- | --- | --- |
 | All conditional releases, eight turns with capture priority | 895 | 0 | 0 | 895 | 14,320 |
@@ -38,43 +46,45 @@ Following one release from each non-clock pocket to the endpoint exposed three a
 
 ## Release positions
 
-Each row gives the number of physical release seeds tested for eight Black turns. The pocket counts use the original actor partition. “Before capture” identifies a setup recorded before the state queen fixes its pocket. The deep and control campaigns each use the middle indexed seed of every row.
+The long-pressure columns report the November 29 campaigns across all 31 templates. All 895 distinct release IDs ended in a physical king capture. These games played 224,664 plies after release, including 26,292 local Black challenges. The longest game took 476 plies from its release and the highest quiet clock was 97. The three upper caps used 24 pawn-priority challenge turns and up to 276 waits. JZ used 32 capture-priority turns and up to 220 waits. The other 27 templates used 100 pawn-priority turns and up to 220 waits. Every run checked the programmed reply to each physical Black move. Other choices of Black move at those positions remain open. [Full inventory and source versions](audit-storage.md#all-895-conditional-releases)
 
-| Release template | Starts | Starts by original pocket | Pawn-priority kings | Wait-control kings | Eight challenges then waits, kings |
-| --- | --- | --- | --- | --- | --- |
-| state_caps/inc_state_top.txt | 51 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), Interior 5 (6), before capture (13) | 1 | 1 | 6 |
-| state_caps/jzdec_state_top.txt | 71 | Interior 1 (6), Interior 2 (10), Interior 3 (6), Interior 4 (10), Interior 5 (6), Interior 6 (6), Interior 7 (10), before capture (17) | 1 | 1 | 8 |
-| state_caps/black_input_state_top.txt | 42 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), before capture (10) | 1 | 1 | 5 |
-| misc/inc_state_middle.txt | 28 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), before capture (4) | 1 | 1 | 5 |
-| misc/jzdec_state_middle.txt | 42 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), Interior 5 (6), Interior 6 (6), before capture (6) | 1 | 1 | 7 |
-| misc/black_input_state_middle.txt | 14 | Interior 1 (6), Interior 2 (6), before capture (2) | 1 | 1 | 3 |
-| state_caps/inc_state_bottom.txt | 16 | Interior 1 (6), Interior 2 (6), before capture (4) | 1 | 1 | 3 |
-| state_caps/jzdec_state_bottom.txt | 78 | Interior 1 (6), Interior 2 (6), Interior 3 (18), Interior 4 (14), Interior 5 (10), Interior 6 (6), before capture (18) | 1 | 1 | 7 |
-| state_caps/black_input_state_bottom.txt | 40 | Interior 1 (14), Interior 2 (10), Interior 3 (6), before capture (10) | 1 | 1 | 4 |
-| transitions/transition_entrance_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/transition_entrance_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/transition_entrance_r_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 |
-| transitions/transition_entrance_l_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 |
-| transitions/transition_exit.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
-| transitions/transition_exit_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/transition_exit_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/transition_exit_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
-| transitions/transition_exit_r_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 |
-| transitions/transition_exit_l_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/transition_exit_start_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/diagonal_turn_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/diagonal_turn_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/diagonal_merger_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| transitions/diagonal_merger_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 |
-| state_blocks/black_input_gate.txt | 102 | Interior 1 (17), Interior 2 (18), Interior 3 (10), Interior 4 (6), Interior 5 (10), Interior 6 (6), Interior 7 (7), before capture (28) | 1 | 1 | 8 |
-| state_blocks/jz.txt | 176 | Interior 1 (20), Interior 2 (20), Interior 3 (12), Interior 4 (12), Interior 5 (28), Interior 6 (12), Interior 7 (10), Interior 8 (10), before capture (52) | 1 | 1 | 9 |
-| state_blocks/gate_bottom_to_top.txt | 21 | Interior 1 (6), Interior 2 (10), before capture (5) | 1 | 1 | 3 |
-| misc/pipe_l_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 |
-| misc/pipe_r_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 |
-| transitions/fifty_move_rule_gate.txt | 36 | Interior 1 (12), Interior 2 (8), Interior 3 (8), before capture (8) | 1 | 1 | 36 |
-| transitions/fifty_move_rule_gate_start.txt | 29 | Interior 1 (12), Interior 2 (4), Interior 3 (6), before capture (7) | 1 | 1 | 29 |
+The earlier eight-turn campaigns used the same release seeds. The pocket counts use the original actor partition. “Before capture” identifies a setup recorded before the state queen fixes its pocket. The deep and control campaigns each use the middle indexed seed of every row.
 
-The last column uses every start in both clock templates. In each of the other rows it uses one start for each pocket listed, including the uncommitted setup where present. Each selected case reached a king. The expanded runs played every release in BLACK input and every transition entrance and exit. For those families, every start in the pocket column reached the king.
+| Release template | Starts | Starts by original pocket | Pawn-priority kings | Wait-control kings | Eight challenges then waits, kings | Long pressure, kings / plies | Highest quiet clock |
+| --- | --- | --- | --- | --- | --- | ---: | ---: |
+| state_caps/inc_state_top.txt | 51 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), Interior 5 (6), before capture (13) | 1 | 1 | 6 | 51 / 14,644 | 71 |
+| state_caps/jzdec_state_top.txt | 71 | Interior 1 (6), Interior 2 (10), Interior 3 (6), Interior 4 (10), Interior 5 (6), Interior 6 (6), Interior 7 (10), before capture (17) | 1 | 1 | 8 | 71 / 22,480 | 71 |
+| state_caps/black_input_state_top.txt | 42 | Interior 1 (6), Interior 2 (10), Interior 3 (10), Interior 4 (6), before capture (10) | 1 | 1 | 5 | 42 / 11,670 | 49 |
+| misc/inc_state_middle.txt | 28 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), before capture (4) | 1 | 1 | 5 | 28 / 6,672 | 39 |
+| misc/jzdec_state_middle.txt | 42 | Interior 1 (6), Interior 2 (6), Interior 3 (6), Interior 4 (6), Interior 5 (6), Interior 6 (6), before capture (6) | 1 | 1 | 7 | 42 / 12,296 | 39 |
+| misc/black_input_state_middle.txt | 14 | Interior 1 (6), Interior 2 (6), before capture (2) | 1 | 1 | 3 | 14 / 3,062 | 39 |
+| state_caps/inc_state_bottom.txt | 16 | Interior 1 (6), Interior 2 (6), before capture (4) | 1 | 1 | 3 | 16 / 2,452 | 19 |
+| state_caps/jzdec_state_bottom.txt | 78 | Interior 1 (6), Interior 2 (6), Interior 3 (18), Interior 4 (14), Interior 5 (10), Interior 6 (6), before capture (18) | 1 | 1 | 7 | 78 / 13,700 | 19 |
+| state_caps/black_input_state_bottom.txt | 40 | Interior 1 (14), Interior 2 (10), Interior 3 (6), before capture (10) | 1 | 1 | 4 | 40 / 6,510 | 19 |
+| transitions/transition_entrance_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 328 | 11 |
+| transitions/transition_entrance_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 334 | 11 |
+| transitions/transition_entrance_r_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 | 18 / 1,908 | 33 |
+| transitions/transition_entrance_l_with_white_input.txt | 18 | Interior 1 (6), Interior 2 (8), before capture (4) | 1 | 1 | 3 | 18 / 2,162 | 97 |
+| transitions/transition_exit.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 | 15 / 2,050 | 27 |
+| transitions/transition_exit_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 222 | 11 |
+| transitions/transition_exit_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 972 | 16 |
+| transitions/transition_exit_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 | 15 / 2,250 | 97 |
+| transitions/transition_exit_r_with_white_input.txt | 15 | Interior 1 (8), Interior 2 (7) | 1 | 1 | 2 | 15 / 2,058 | 27 |
+| transitions/transition_exit_l_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 668 | 16 |
+| transitions/transition_exit_start_with_white_input.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 844 | 29 |
+| transitions/diagonal_turn_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 404 | 11 |
+| transitions/diagonal_turn_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 408 | 11 |
+| transitions/diagonal_merger_l.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 352 | 11 |
+| transitions/diagonal_merger_r.txt | 6 | Interior 1 (6) | 1 | 1 | 1 | 6 / 984 | 16 |
+| state_blocks/black_input_gate.txt | 102 | Interior 1 (17), Interior 2 (18), Interior 3 (10), Interior 4 (6), Interior 5 (10), Interior 6 (6), Interior 7 (7), before capture (28) | 1 | 1 | 8 | 102 / 35,398 | 61 |
+| state_blocks/jz.txt | 176 | Interior 1 (20), Interior 2 (20), Interior 3 (12), Interior 4 (12), Interior 5 (28), Interior 6 (12), Interior 7 (10), Interior 8 (10), before capture (52) | 1 | 1 | 9 | 176 / 65,672 | 71 |
+| state_blocks/gate_bottom_to_top.txt | 21 | Interior 1 (6), Interior 2 (10), before capture (5) | 1 | 1 | 3 | 21 / 5,240 | 75 |
+| misc/pipe_l_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 | 4 / 1,330 | 49 |
+| misc/pipe_r_leak.txt | 4 | Interior 1 (2), before capture (2) | 1 | 1 | 2 | 4 / 700 | 49 |
+| transitions/fifty_move_rule_gate.txt | 36 | Interior 1 (12), Interior 2 (8), Interior 3 (8), before capture (8) | 1 | 1 | 36 | 36 / 4,112 | 31 |
+| transitions/fifty_move_rule_gate_start.txt | 29 | Interior 1 (12), Interior 2 (4), Interior 3 (6), before capture (7) | 1 | 1 | 29 | 29 / 2,782 | 31 |
+
+The eight-challenges-then-waits column uses every start in both clock templates. In each of the other rows it uses one start for each pocket listed, including the uncommitted setup where present. Each selected case reached a king. The expanded runs played every release in BLACK input and every transition entrance and exit. For those families, every start in the pocket column reached the king.
 
 Trying every BLACK-input gate release also exposed the reverse capture order. In ten positions Black had taken the receiving rook and White's recapturing queen still occupied its square when the boundary pawn advanced. White now clears that queen only after verifying that a fresh native queen can take her place on the resulting board. All ten lines reached the king. The other 92 retained every move, capture and halfmove-clock value. The highest quiet clock across all 102 final lines was 67. [Both rook-capture orders](../test/march/routes/march-black-input-rook-handoff.js)
 
@@ -221,7 +231,7 @@ The following inventory counts physical Black moves by original component and po
 
 ## Provenance and limits
 
-Node.js v22.14.0 ran the probes in the working tree based on commit `a99c7e755516486d955972a4909c195da098b0c5`. The builder input SHA-256 is `a27740212a042cdc97379b27de7e96553e6dc3dfc2fb4a5e1520aaacfaf143d3`, the physical game library is `b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`, and the conditional-release seed inventory is `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`. The two published probe runtimes are `89c0e5b6b9ca4ff7dfe412b2b25bf6696ecd9e8ddc33630226ea2fa851c0651b` (remote) and `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7` (release). The release and remote inventories below identify the exact per-game trace files.
+The earlier eight-turn and remote-pressure campaigns used Node.js v22.14.0 and a working tree based on commit `a99c7e755516486d955972a4909c195da098b0c5`. The builder input SHA-256 is `a27740212a042cdc97379b27de7e96553e6dc3dfc2fb4a5e1520aaacfaf143d3`, the physical game library is `b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`, and the conditional-release seed inventory is `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`. Their two probe runtimes are `89c0e5b6b9ca4ff7dfe412b2b25bf6696ecd9e8ddc33630226ea2fa851c0651b` (remote) and `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7` (release). The inventories below identify the full per-game traces.
 
 The eight-turn release inventory, the 94 end-to-end pocket representatives and the full BLACK-input, transition entrance/exit and clock release families all use the final release runtime. The 31 pawn-priority representatives and their wait controls used `4b36adbc0feeaeb9563202ead0e7e651f632fab49a40256e7dd5623f17eed763`. The separate retest of the 46 original failures used `6f077216bf468db160b8f0cfe267e5e4a308f6e3cfd578330d1e7864e89ded99`. The supplemental register, contact and whole-board summaries record their own inputs and runner versions.
 
@@ -256,3 +266,39 @@ node .tmp/march-continuous-pressure-final/play.mjs 0 2 4 5 9 15 21
 ```
 
 Only selected continuations were expanded. The results establish what the programmed strategy did in those games. Unexamined moves in component interiors, other exterior register placements and longer continuations remain outside these bounds.
+
+## Sustained attacks from conditional releases
+
+The longer pawn-priority probe gives captures of a king or queen highest priority, then favours local pawn moves over captures by other actors. It selects one physical move at each turn from the pockets near White's current move, using a physical wait when the local inventory is empty. Its 102 starting positions include one representative for each original pocket and each uncommitted setup listed in the release inventory above.
+
+All 102 games on the frozen responder reached king capture within 100 challenging turns and 220 subsequent waits. They used 21,328 actual plies. The longest continuation took 478 plies, and the highest quiet clock was 97. The exploratory run had stopped in two transition exits and two BLACK-input releases. The repaired BLACK-input lines reached the king after 322 plies from the Interior 5 release and 382 from the uncommitted release. Of the 98 previously completed lines, 84 retained every physical move, capture and clock value.
+
+Two transition-exit games stopped after a traveller captured both flank pawns but still occupied the sixth rank of the lock. A later activation gave the newest band the march. Its queens had no safe passage through the traveller. White now checks whether that queen can move along a verified route to a lock closer to HALT. At (331,48) she moved to (329,48) and then to (301,76). A queen from the latest band could then pass through the opening. The two games reached physical king capture 216 and 412 plies after release. [Original pockets, Black moves and physical regression](../test/march/routes/march-transition-recovery.js)
+
+The longer probe covered all 15 ordinary transition-exit releases and all 15 WHITE-input transition-exit releases. Each family had eight starts in Interior 1 and seven in Interior 2. All 30 games reached a king within 100 pawn-priority turns plus 220 waiting turns per game. The ordinary template used 2,050 actual plies with a maximum quiet clock of 27. The WHITE-input template used 2,250 plies with a maximum of 97. [Release evidence](audit-storage.md#longer-conditional-release-probes)
+
+The mirrored WHITE-input entrances exposed five more stops in Interior 2. In four games a native queen that had first left her wall by capturing a bishop still needed to help after clearing the lock at (331,48). Following her physical history let her continue from (301,76) and capture the pawns in the next lock. In the fifth game two lower locks shared a rank, with an open raised lock between them. White could reach the next lower lock by bending through rank 76. After these repairs all 36 releases in the two templates reached the king. Right-hand setups 5 and 6 took 232 and 214 plies. Left-hand setups 5, 6 and 7 took 196, 192 and 308. The other 31 games retained every move and clock value. [Source inventories and witnesses](audit-storage.md#eighteen-additional-release-templates)
+
+The independent JZ campaign ran all 176 release starts with capture priority for 32 Black turns and up to 220 physical waits. All reached king capture in a combined 65,672 plies. The starts comprised 20, 20, 12, 12, 28, 12, 10 and 10 games from Interiors 1 through 8 respectively, plus 52 uncommitted setups. In the longest game, the Interior 1 release from setup 26, Black bishops from Interiors 4 and 5 each captured a White pawn. White captured the king after 412 plies, with a maximum quiet clock of 71. These are conditional release positions. The bounds leave other combinations of local and remote Black moves open. [Physical traces and limits](audit-storage.md#longer-conditional-release-probes)
+
+## Pressure at the HALT clock and in its chamber
+
+On the clocked four-state machine, Black can move the chamber rook or king while White is still approaching the clock. The joint probe offers every legal move by an original actor in either component, plus the programmed physical wait. Four seeded policies favour the chamber, favour the clock, alternate between the two or give each equal weight. All favour material captures and reduce the priority of repeated moves. The clock-only control favours queen captures and switching the bishops, with the king shuttling for outside waits. Each seed plays one continuation from the physical capture of a flank pawn in the lock above HALT.
+
+| Deviation and Black policy | Seeds | White-turn limit | King captures after the lower exit | Earlier king captures | Actual plies | Highest quiet clock |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ply 189, clock | 5005–5064 | 125 | 60 | 0 | 2,058 | 17 |
+| Ply 493, clock | 3751–3810 | 125 | 60 | 0 | 1,896 | 17 |
+| Ply 189, clock and chamber | 1001–1036 | 120 | 0 | 36 | 470 | 10 |
+| Ply 493, clock and chamber | 4001–4036 | 120 | 5 | 31 | 592 | 13 |
+
+| Deviation and Black policy | Black moves from clock Interior 1 | Interior 2 | Interior 3 | HALT Interior 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Ply 189, clock | 251 | 246 | 312 | 220 |
+| Ply 493, clock | 260 | 201 | 286 | 201 |
+| Ply 189, clock and chamber | 55 | 49 | 48 | 83 |
+| Ply 493, clock and chamber | 61 | 62 | 65 | 108 |
+
+At ply 189, seed 1010, Black brings the HALT rook down, pushes a clock pawn and walks the king from (25,18) to (25,17). White's pawn on (26,16) captures it immediately. The former route checker treated an earlier quiet queen move as a reason to require the full five-mark exit. It incorrectly rejected 49 of the joint games. The checker now records terminal captures before the exit and retains any prior clearance or premature-exit error. The remaining 125 games traversed all five marks and the bottom pipe. [Physical regression](../test/march/clock/march-halt-clock-paths.js) · [Seeded probes and evidence](audit-storage.md#seeded-clock-and-chamber-defense)
+
+At ply 189, a further defender examined 143 actual Black/White replies on 16 Black turns. After a fixed two-move lower-gate opening, it selected the candidate that delayed White most by its clock, exchange and gate criteria. White captured the king. At ply 493, the two-gate probe followed five first replies at the two breaches and played 20 different continuations to king capture in 419 White turns in total, with a maximum of 42 per branch. Both probes allowed 100 White turns per continuation. [Probe commands and evidence](audit-storage.md#seeded-clock-and-chamber-defense)

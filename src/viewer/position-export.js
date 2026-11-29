@@ -47,7 +47,7 @@ export async function positionClipboardParts(store, snapshot, moves = null) {
   const components = groups.flat();
   const boxes = components.map(([, templateIndex, x, y]) => {
     const template = templates[templateIndex];
-    return [x, y, x + template.width - 1, y + template.height - 1];
+    return [x, y, x + (template.width - 1), y + (template.height - 1)];
   });
   const removed = new Set([...snapshot.removed, ...snapshot.dynamic.keys()]);
   const bounds = manifest.bounds;
@@ -115,9 +115,11 @@ export async function positionClipboardParts(store, snapshot, moves = null) {
     blocked.sort((a, b) => a[0] - b[0]);
     function emitRange(first, last) {
       for (let distance = first; distance <= last; distance += 1) {
-        const x = line[1] + distance * line[3] - line[6];
-        const y = line[2] + distance * line[4] - line[7];
-        for (const [pieceX, pieceY, code] of template.pieces) appendStatic(x + pieceX, y + pieceY, code);
+        const x = line[1] + distance * line[3];
+        const y = line[2] + distance * line[4];
+        for (const [pieceX, pieceY, code] of template.pieces) {
+          appendStatic(x + (pieceX - line[6]), y + (pieceY - line[7]), code);
+        }
       }
     }
     let next = range[0];

@@ -374,6 +374,138 @@ Its 31 template indexes cover 37,878 Black moves and 37,878 physical White
 replies. The filenames identify the SHA-256 of the exact JSON bytes.
 [Per-template results and input hashes](march-counterplay.md#conditional-release-results)
 
+## All 895 conditional releases
+
+The November 29 campaign starts from every case in `src/data/march-first-exit-seeds.json`, SHA-256 `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`. The indexes preserve the conditional setup, original pocket, selected physical Black moves, programmed White replies, clocks and endpoint. Full traces are in ignored `audit-results/victory-march/counterplay/releases/`. The component and pocket counts are also available in the [tracked release table](march-pressure-results.md#release-positions).
+
+Node 22.14.0 replayed all 31 templates on the same frozen responder, SHA-256
+`bf0e501bd59ee4555df738353f06126cc0d92548b86ddba75f54d327018db756`.
+Its source snapshot is `.tmp/march-release-1129-bf0e501bd59e/`. The combined
+index in the releases directory is `all-895-e0d8c3fa56328c5a69ea32940b3280f5cb84e4c2f4853e36b418eb063d9bfe19.json`.
+The filename contains its SHA-256. Verification matched all 895 IDs and
+original pockets to the shipped seeds, checked every trace digest and found a physical Black-king capture at the end of every line. All moves, clocks and selected Black choices matched the preceding per-template campaigns indexed in `all-895-e535f28123928db3687d451a00cc09b7108a0a2110fa6e5dbd5fa74f93f3e6a7.json`.
+
+To reproduce the 31 component inventories, run the following from the repository root in PowerShell. It selects all indexed releases once. Before the physical waits, Black uses capture priority in JZ and pawn priority in the other templates.
+
+```powershell
+$sources = node --input-type=module -e "import fs from 'node:fs'; import {expandExitSeeds} from './src/review/march/departures/march-exit-seeds.js'; const data=expandExitSeeds(JSON.parse(fs.readFileSync('src/data/march-first-exit-seeds.json'))); for (const s of new Set(data.cases.map(r=>r.source))) console.log(s);"
+foreach ($source in $sources) {
+  $policy = 'pawns'
+  $depth = 100
+  $tail = 220
+  if ($source -like '*_state_top.txt') { $depth = 24; $tail = 276 }
+  if ($source -eq 'state_blocks/jz.txt') { $policy = 'capture'; $depth = 32 }
+  node tools/march/probes/probe-march-release-counterplay.js --cases=all "--source=$source" "--policy=$policy" "--depth=$depth" "--tail=$tail"
+  if ($LASTEXITCODE -ne 0) { throw "Release probe failed for $source" }
+}
+```
+
+## Pawn pressure through the state walls
+
+The ten November 29 inventories used Node 22.14.0, frozen physical checker
+`f6ac031016dc141eba8dcc2241ceeabbd68571d1209b8f357afa4384dd1567a3` and
+release seeds with SHA-256 `311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`.
+The combined index is `audit-results/victory-march/counterplay/releases/campaign-3558cc39b63f48cf5c02bc43974f4619c0a2f7dcfbc5b2a1ea647ae4b8a22ab4.json`.
+Each component index identifies the full trace by SHA-256 for every conditional release, including its pocket, physical moves, clock and endpoint.
+
+| Component | Index SHA-256 |
+| --- | --- |
+| INC State Top | `611499fcd833f87ed16025b7a85eacd525ae828bb22cef8120796c4bf2bae266` |
+| JZDEC State Top | `27d51d9341cc1004b69273018a9d0ee7bbecc0edc7ec5aa24f80baff1116d114` |
+| BLACK Input State Top | `9816fd1b4a139e6dce8a995085a65b952390d0ab97a55aa7e92f20348354a39c` |
+| INC State Middle | `c8f8848539a9a22e7289ff6cba073a753ef294e2ec3c1d16f6f610bf666b9286` |
+| JZDEC State Middle | `20daf7407d6684eb079dae5c67051fb5ea3d0e733584da533d019c785c81881b` |
+| BLACK Input State Middle | `4e59e2ab3f02c0ef85b4149c4f29e35631957505b2835903d6dad006426b090d` |
+| INC State Bottom | `30789d03720bcd7df5cffbb708bf7ba4d8fc09fa90e13baaafca1e9cc3d8f03f` |
+| JZDEC State Bottom | `5de1a45baf1e2c137815d883e46b119ab3bce39c8729705ac5bc525e28274faa` |
+| BLACK Input State Bottom | `73fa3a13a31b68541d7380f707b6634ef4ddb03c1e912e2e6ed07a362a565855` |
+| BLACK Input Gate | `08d5695e05bee017aec3791771f43b7b5e0dd9a3196c0541c587f9bced336990` |
+
+```powershell
+foreach ($cap in 'inc','jzdec','black_input') {
+  node tools/march/probes/probe-march-release-counterplay.js --cases=all "--source=state_caps/${cap}_state_top.txt" --policy=pawns --depth=24 --tail=276
+  node tools/march/probes/probe-march-release-counterplay.js --cases=all "--source=misc/${cap}_state_middle.txt" --policy=pawns --depth=100 --tail=220
+  node tools/march/probes/probe-march-release-counterplay.js --cases=all "--source=state_caps/${cap}_state_bottom.txt" --policy=pawns --depth=100 --tail=220
+}
+node tools/march/probes/probe-march-release-counterplay.js --cases=all --source=state_blocks/black_input_gate.txt --policy=pawns --depth=100 --tail=220
+```
+
+## Seeded clock and chamber defense
+
+The compact [counterplay results](march-pressure-results.md#pressure-at-the-halt-clock-and-in-its-chamber) give the terminal counts, original actor interiors and clocks. The full JSON files under `audit-results/victory-march/halt-clock/` contain the physical moves for every seed, game prefix, options, runtime fingerprint and individual collector hashes. The campaign used Node v22.14.0 and a frozen four-state collection fingerprint of `84c6607eff7eb14244c17bdd11639d68d0e100faccfe155993b04e929abc89a6`.
+
+```sh
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --seed=5005 --seeds=60
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=493 --seed=3751 --seeds=60
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --seed=1001 --seeds=36 --turns=120 --chamber
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=493 --seed=4001 --seeds=36 --turns=120 --chamber
+```
+
+| Deviation | Clock-only evidence SHA-256 | Joint clock and chamber evidence SHA-256 |
+| --- | --- | --- |
+| Ply 189 | `9ed29c45fe1cf6915e966e31b5269143152738de74f50ac4afdc976c644c2d96` | `932b75a1bc8799dbe58b03334628cdc4058b25009b68ee258b1c6d548249f173` |
+| Ply 493 | `e1e25ab0e9e49114510c6ba2d7488b848e7704991a71de56848e1fdf82b5224b` | `5d70149c692043ad4236941f9b42b76c051b5678b4d143c676affc604abefd29` |
+
+Each digest is also its JSON filename.
+
+The two supplementary lookahead runs used four-state fingerprint `beab8798f55ecd7aaaabac391b6d29d7b052e6533584f1e3808804eaa7b5433a`. The lower-gate line is `13c26576acefeff784390e7b232d04738e93d5e44a376049111f07f6aafd1b6c` and the cross-gate continuations are `6f9f0fc7863d1a6d10de956f90e8f8535d0c1f15711acf98d2e18be6d260f635` in the same folder.
+
+```sh
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=189 --resist=lowerFirst --turns=100
+node tools/march/probes/probe-halt-clock-defenses.js --deviation=493 --cross-gates --turns=100
+```
+
+## Longer conditional release probes
+
+The 102-pocket, transition-exit and JZ campaigns used Node v22.14.0 and a frozen physical responder and probe fingerprint of `f6ac031016dc141eba8dcc2241ceeabbd68571d1209b8f357afa4384dd1567a3`. Each inventory and its full per-start evidence are stored under `audit-results/victory-march/counterplay/releases/<sha256>.json`. The files contain the original seed, selected and omitted physical candidates, both sides' played moves, clocks, endpoints and search limits. [Results](march-pressure-results.md#sustained-attacks-from-conditional-releases)
+
+```sh
+node tools/march/probes/probe-march-release-counterplay.js --cases=pockets --policy=pawns --depth=100 --tail=220
+node tools/march/probes/probe-march-release-counterplay.js --cases=all --source=transitions/transition_exit.txt --policy=pawns --depth=100 --tail=220
+node tools/march/probes/probe-march-release-counterplay.js --cases=all --source=transitions/transition_exit_with_white_input.txt --policy=pawns --depth=100 --tail=220
+node tools/march/probes/probe-march-release-counterplay.js --cases=all --source=state_blocks/jz.txt --policy=capture --depth=32 --tail=220
+```
+
+| Release inventory | Full evidence SHA-256 |
+| --- | --- |
+| One representative from each of the 102 original pockets or uncommitted setups | `7a775efe32a344b2ae3447b05adadaf83f5c1533d4544f41053a0fab03aed07d` |
+| Ordinary transition exit | `28e28461335ab76b5f011bb94311c4af03f41bd0c5e11735119997824543d992` |
+| WHITE-input transition exit | `225228a6c6e2d8c193ec1bc077460560aeebaabc248e0b6c6026e0d4b98f4cf6` |
+| All 176 JZ releases, one CLI shard per seed | `7fdf3c13624b128bafc32a29b54a32f48c39983b9c9cde3a2bc63f975f286964` |
+
+The exploratory 102-pocket inventory at `71c750b0faba61cbebe3e54bf00c19b29b9ebf8695f59a35b7234cd72ff1ff28` retains the four missing-reply witnesses from the earlier responder. Its beginning and ending fingerprints differ because the working tree changed during that run. The final campaign reassembled the positions on a frozen tree.
+
+The JZ index records each `--seed=ID` invocation of the all-cases command, its start and end fingerprint, trace digest and endpoint. Its longest trace is `2bdc468f20f5c35fe613a7d1466cefa6fa4828f4adefd3aa902f56ab088927df`. The previous 176-case run also reached king capture in every game, but its import graph changed during collection. Its inventory is `a40f79ce5d6e5f132186d815eb8677f3726a50c3e015fc2e65d73e37b0933b95`.
+
+Three additional release runs completed on the earlier stable fingerprint `5f643cd23ba5368d3392bd21933c48eb27c7b408808b41832deac4253c7e0cd7`. Six pawn-priority challenges and four waits left all 102 pocket representatives at the continuation bound after 2,040 plies (`0fdd5d618ed201305956988c0b417c43fb91cc6ef3ce19d9df4943ec8222b126`). With 90 pawn-priority turns followed by up to 240 waits, all nine JZ pocket or uncommitted representatives reached the king in 3,326 plies (`c34c8a785699b83f3dc4acd07521c4ae6fca710c058a9e2c78fe93295c7ca45b`). All 36 ordinary clock releases reached the king with 90 pawn-priority turns followed by up to 200 waits in 4,112 plies (`aaaf981cbcabaeb0a2fe5476d9b27892585fc46633988a888996fb2b4609f77f`).
+
+### Eighteen additional release templates
+
+Use the all-cases transition-exit command above with each source below. The probes used ordinary assembled geometry, 100 pawn-priority Black turns and up to 220 physical waits. Across 205 distinct releases, White captured the king in every game, playing 25,808 plies in total. The longest game used 344 plies and the highest quiet clock was 97.
+
+The initial source index `6ee2739a9c59d3dae98c4daac707ab60e51daff91a8f8b245af2c42798a2ffd7` retains the five stops in the two mirrored WHITE-input entrances on the frozen `f6ac031016dc` responder. After the lock recovery change, all 36 releases in those two templates were repeated on frozen fingerprint `feeeb142d05320a66c776ba6735aee728704c4da0972574f7eb03c1ee6036d91`. The repaired entrance index is `6183078dda03d8334701ef62a8dbd68f9ba113588789df3b9a288aea9564ac9b`. The merged 18-source index is `2e4a847c2383670160cc37facb63926b188676d0a473dc7f7886417036a5e0c2`. It includes original pocket totals, runtime, initial and repaired witness digests, and the move-by-move comparison. The 16 other rows retain the initial responder's results.
+
+| Source | King captures | Actual plies | Inventory SHA-256 |
+| --- | ---: | ---: | --- |
+| `misc/pipe_l_leak.txt` | 4 | 1,330 | `32635e9c75461a0d523bb20908128c7a82fc8d2a29cecf590e120b2664f74e61` |
+| `misc/pipe_r_leak.txt` | 4 | 700 | `3ff5161aa141147ccec19a5bb8b803bd09dd9463424f867d8a89afec5bdb5364` |
+| `state_blocks/gate_bottom_to_top.txt` | 21 | 5,240 | `8e683b51609124756222cd78b11e8c445e2a9123d9536aa16a2cb6574bd6b015` |
+| `transitions/diagonal_merger_l.txt` | 6 | 352 | `56d463cc2de6537f5943f27ec3533968d026a8214244a62ecdda699de27d15e6` |
+| `transitions/diagonal_merger_r.txt` | 6 | 984 | `b1b5394d977b76f35c6b7f96f089be1ca14dfe231493b51d8680b5b5acb71479` |
+| `transitions/diagonal_turn_l.txt` | 6 | 404 | `bd777fff83c143af0e1807553246921c1daa36bda505c2f1d91973d3ce18e781` |
+| `transitions/diagonal_turn_r.txt` | 6 | 408 | `7037fdf58a3d46bf0234bf7b9c2ff5c866f7420349dbca01041dae657a991514` |
+| `transitions/fifty_move_rule_gate_start.txt` | 29 | 2,782 | `ed524dd0cc22aae6939622163b16bdc9d0dc560841374e10ab02b6931972a9fc` |
+| `transitions/fifty_move_rule_gate.txt` | 36 | 4,112 | `c34039346f7c4ffe0d235e0c25c53b2848ee15096f690294004853381cae0ec1` |
+| `transitions/transition_entrance_l_with_white_input.txt` | 18 | 2,162 | `f8999a877eb98f7e5e652f284ae8e993bd4c5be181ec49396be9eed7bb454f9e` |
+| `transitions/transition_entrance_l.txt` | 6 | 334 | `be77068b7af5154a95545d54775b54467fee60f80d81547bd3ca267057755dae` |
+| `transitions/transition_entrance_r_with_white_input.txt` | 18 | 1,908 | `0fdb1d10f2948ce2c09e90e7f938ce197b05a635283c64840fa5f30d931b8f23` |
+| `transitions/transition_entrance_r.txt` | 6 | 328 | `f05de77b2763beb4ed05e323ef9d8b4734cf5054ddbdef911a93679ada3ba907` |
+| `transitions/transition_exit_l_with_white_input.txt` | 6 | 668 | `40be290c8a2efb733bc64ea4e90f92ef1f014e0a6494afb7b89b33c6ae469ca8` |
+| `transitions/transition_exit_l.txt` | 6 | 972 | `9a90b4291e2c7ded5c760c8e69f50c4c3ea0be1e452722334589d24fe5d56d33` |
+| `transitions/transition_exit_r_with_white_input.txt` | 15 | 2,058 | `07211c804dcd953d44373313a70153586690e61afefdfe70fff51623f453e0be` |
+| `transitions/transition_exit_r.txt` | 6 | 222 | `78c86d4b8ad2601f621a8a32c678ebde4c67ab6f09b0a2ec1d088e851a836a30` |
+| `transitions/transition_exit_start_with_white_input.txt` | 6 | 844 | `2d5a8e6f74c2e64d8b9a088eadd3b9b70d9e5f3882b1967d2c1ffbfa37357406` |
+
 ## Enforce size limits
 
 The agent preparing a commit checks the working tree, stages the intended
@@ -395,3 +527,13 @@ If an unpublished commit contains oversized results, amend it before pushing.
 A later deletion leaves its large blobs reachable in Git history. Inspect
 `origin/main..HEAD` before a push. Do not increase limits, discard essential
 policies or rewrite existing upstream history to evade this rule.
+
+## Register lookahead and branching campaign
+
+The eight continuation shards for the 112 six-turn branches are in `audit-results/victory-march/register-extended-tails/`. The index SHA-256 is `d3b5741e8bb07adcbbbf8df1ca50f6a58727f930f235d1093cee95e2aea7c25d`. It pairs each original trace with its extension hashes and records matched prefixes and additional plies. Use the branching command with the final table's bounds. For identical shards append `--first-offset=N --first-count=C`, using (N,C) = (0,3), (3,2) for `black-pipe-side`, (0,2), (2,2), (4,2) for Collatz and (0,3), (3,3), (6,3) for the clocked four-state game. [Full branch outcomes](march-counterplay.md#comparison-of-black-replies)
+
+The post-repair comparison retained 35 traces in `audit-results/victory-march/register-lookahead-final/` with index SHA-256 `28b315748a8aee0c718523293e7702fc1b76282e1a2e40d0ef3714c7b53e68de`. Each row identifies its trace, runtime, ply count, outcome and comparison with the first run. The source snapshot is `.tmp/march-release-1129-f6ac031016dc/`.
+
+The BLACK-input release-16 handoff also has a full trace in `audit-results/victory-march/counterplay/releases/293393a53c0e8526c46944193b5d416d85b523e56d686699af4b1bbfda9250b7.json` with SHA-256 matching the filename. Run `node tools/march/probes/probe-march-release-counterplay.js --seed=41:release-16:before-capture:first-non-state-queen-move --policy=pawns --depth=100 --tail=220`. The inventory hash is `9634bed2d9bc3694cb5c93c6aa2a7f97950cee4c8826c165b5cc20cd019e9857`. [Receiving-wall outcome](march-counterplay.md#a-replacement-on-the-receiving-wall)
+
+The November 29 campaign retained its 35 complete traces and index in ignored `audit-results/victory-march/register-lookahead-campaign/`. The index SHA-256 is `e98788e57da64b281b4c958d3d9c0156fbaeae016dfdfec966a7da08bdd60366`. Each trace is named with its SHA-256, seed, bounds and runtime are recorded inside, and the index includes per-root and per-pocket inventories. The frozen source tree is in `.tmp/march-register-lookahead-20261129/node_modules/frozen/`. The two probes write new traces under `audit-results/victory-march/register-lookahead/` and `audit-results/victory-march/counterplay/`, respectively. [Bounds, outcomes and reproduction commands](march-counterplay.md#black-chooses-after-previewing-whites-reply)

@@ -64,22 +64,38 @@ export async function localCandidates(game,parts) {
   return candidates;
 }
 
+const min = (a,b) => a < b ? a : b;
+const max = (a,b) => a > b ? a : b;
+const cross = (a,b) => a[0]*b[1]-a[1]*b[0];
+
+function registerRay(from,ray) {
+  const origin=from.map(BigInt), dir=[ray.dx,ray.dy].map(BigInt), axis=ray.dx?0:1;
+  const end=ray.blockerSquare
+    ? (BigInt(ray.blockerSquare[axis])-origin[axis])*dir[axis]-(ray.capture?0n:1n)
+    : Number.isFinite(ray.distance)?BigInt(ray.distance):2n*BigInt(Number.MAX_SAFE_INTEGER);
+  const square=n=>origin.map((v,i)=>Number(v+n*dir[i]));
+  return {origin,dir,end,square};
+}
+
 // Positive integral intersections of a register ray with a finite open
-// White move segment. Collinear overlaps include every legal interposition.
-export function interpositionDistances(from,ray,leg) {
-  if (!leg) return [];
-  const [a,b]=[leg.from,leg.to], length=distance(a,b);
-  if (length<2) return [];
-  const ux=ray.dx,uy=ray.dy,vx=(b[0]-a[0])/length,vy=(b[1]-a[1])/length;
-  const dx=a[0]-from[0],dy=a[1]-from[1],det=ux*vy-uy*vx;
+// White move segment. Collinear overlaps are emitted in travel order.
+export function* interpositionSquares(from,ray,leg) {
+  if (!leg) return;
+  const {origin,dir,end,square}=registerRay(from,ray), a=leg.from.map(BigInt), b=leg.to.map(BigInt);
+  const v=b.map((x,i)=>BigInt(Math.sign(Number(x-a[i]))));
+  const axis=v[0]?0:1, length=(b[axis]-a[axis])*v[axis];
+  if (length<2n) return;
+  const offset=a.map((x,i)=>x-origin[i]), det=cross(dir,v);
   if (det) {
-    const n=(dx*vy-dy*vx)/det, m=(dx*uy-dy*ux)/det;
-    return Number.isInteger(n) && Number.isInteger(m) && n>0 && n<=ray.distance && m>0 && m<length?[n]:[];
+    const u=cross(offset,v), w=cross(offset,dir);
+    if (u%det || w%det) return;
+    const n=u/det, m=w/det;
+    if (n>0n && n<=end && m>0n && m<length) yield square(n);
+  } else if (!cross(offset,dir)) {
+    const start=offset[axis]*dir[axis], last=(b[axis]-origin[axis])*dir[axis];
+    const high=min(end,max(start,last)-1n);
+    for (let n=max(1n,min(start,last)+1n);n<=high;n++) yield square(n);
   }
-  if (dx*uy!==dy*ux) return [];
-  const start=ux?dx*ux:dy*uy, end=start+length*(ux?vx*ux:vy*uy);
-  const lo=Math.max(1,Math.min(start,end)+1),hi=Math.min(ray.distance,Math.max(start,end)-1);
-  return Array.from({length:Math.max(0,hi-lo+1)},(_,i)=>lo+i);
 }
 
 export async function registerCandidates(game,targets,radius,leg,travellers) {
@@ -88,8 +104,8 @@ export async function registerCandidates(game,targets,radius,leg,travellers) {
   for (const [register,from] of registers.entries()) {
     if (!from) continue;
     for (const ray of await game.slidingRayLimits(from,"queensB")) {
-      const add = async (n,interposition=false) => {
-        const to = [from[0]+n*ray.dx,from[1]+n*ray.dy], key = from + ">" + to;
+      const add = async (to,interposition=false) => {
+        const key = from + ">" + to;
         if (moves.has(key)) {
           if (interposition) moves.get(key).interposition=true;
           return;
@@ -98,21 +114,25 @@ export async function registerCandidates(game,targets,radius,leg,travellers) {
         if (captured?.endsWith("B") || !await game.validatePattern("queensB",from,to,captured)) return;
         moves.set(key,{family:"register",register,from,to,piece:"queensB",captured,...(interposition?{interposition:true}:{})});
       };
-      if (ray.capture && Number.isFinite(ray.distance)) await add(ray.distance);
-      for (const n of interpositionDistances(from,ray,leg)) await add(n,true);
+      if (ray.capture) await add(ray.blockerSquare);
+      for (const to of interpositionSquares(from,ray,leg)) await add(to,true);
       // Intersect each ray with the small squares around the recent arrival
       // and vacancy. Never scan a long or infinite section of empty board.
+      const {origin,dir,end,square}=registerRay(from,ray), r=BigInt(radius);
       for (const target of targets) {
-        let lo = 1, hi = ray.distance;
-        for (const [i,d] of [ray.dx,ray.dy].entries()) {
-          const delta = target[i]-from[i];
-          if (!d && Math.abs(delta)>radius) { hi=0; break; }
+        let lo=1n,hi=end;
+        for (const [i,d] of dir.entries()) {
+          const delta=BigInt(target[i])-origin[i];
+          if (!d && (delta < -r || delta > r)) { hi=0n; break; }
           if (d) {
-            lo = Math.max(lo,delta*d-radius);
-            hi = Math.min(hi,delta*d+radius);
+            lo=max(lo,delta*d-r);
+            hi=min(hi,delta*d+r);
           }
         }
-        for (let n=lo;n<=hi;n++) await add(n);
+        for (let n=lo;n<=hi;n++) {
+          const to=square(n);
+          if(to.every(Number.isSafeInteger))await add(to);
+        }
       }
     }
     // Where the two rays run in different directions there is only one

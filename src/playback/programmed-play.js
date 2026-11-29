@@ -70,7 +70,7 @@ export class ProgrammedPlay {
         const prompt=this.getPrompt();
         let kingAction=null;
         if(!game.outcome&&game.turn==="W"&&mayHaveBlackKing(game)) {
-          const opponent=await this.whiteFor(game);if(!current())return null;
+          const opponent=await this.whiteFor(game,{kingCaptureOnly:true,isCurrent:current});if(!current())return null;
           const proposal=await opponent?.proposeKingCapture?.(game,{isCurrent:current});if(!current())return null;
           if(proposal?.ok)kingAction={...proposal,kind:"response",opponent,
             execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};

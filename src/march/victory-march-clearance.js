@@ -162,9 +162,8 @@ export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,i
       if(departing.length>=2){
         const escortKeys=new Set(departing.map(at=>at.join()));
         independentlyGuarded=false;
-        for(const {capture,dx,dy,distance} of await after.slidingRayLimits(to,"queensB")){
+        for(const {capture,blockerSquare:guard} of await after.slidingRayLimits(to,"queensB")){
           if(!capture)continue;
-          const guard=[to[0]+dx*distance,to[1]+dy*distance];
           if(!escortKeys.has(guard.join()) && await after.pieceAt(...guard)==="queensW"){
             independentlyGuarded=true;break;
           }

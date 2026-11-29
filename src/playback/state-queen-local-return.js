@@ -12,7 +12,11 @@ function* landings(from,ray,center){
   // that case intersect the ray at the far window using exact offsets.
   if(from.some((v,i)=>Math.abs(center[i]-v)>Number.MAX_SAFE_INTEGER-2*radius)){
     const r=BigInt(radius),dir=[ray.dx,ray.dy].map(BigInt);
-    let low=1n,high=Number.isFinite(ray.distance)?BigInt(ray.distance)-(ray.capture?1n:0n):null;
+    let low=1n,high=null;
+    if (ray.blockerSquare) {
+      const axis = ray.dx ? 0 : 1;
+      high = (BigInt(ray.blockerSquare[axis]) - BigInt(from[axis])) * dir[axis] - 1n;
+    }
     for(let i=0;i<2;i++){
       const d=BigInt(center[i])-BigInt(from[i]);
       if(!dir[i]){if(d < -r||d>r)return;}

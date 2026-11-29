@@ -14,14 +14,14 @@ const data=new URL("../../../src/data/",import.meta.url);
 const load=async name=>JSON.parse(await readFile(new URL(name+".json",data)));
 const seedData=load("march-first-exit-seeds").then(expandExitSeeds),materials=load("builder-pieces");
 
-async function playRelease(seeds,row) {
+async function playRelease(seeds,row,{depth=8,tail=152,pressure="capture"}={}) {
   const [board,marker,removed,dynamic]=seeds.starts[row.start];
   const built=await createCustomPosition(seeds.positions[board],"release-escape",await materials);
   const game=await restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
   const policy=new WhiteStrategy(game.store);
   try{
-    const options={depth:8,tail:152,width:1,radius:0,scope:"contact",localOnly:true};
-    const report=await checkRoot(game,game.history,game.history.length,options,policy,releasePressure(row.id,"capture"));
+    const options={depth,tail,width:1,radius:0,scope:"contact",localOnly:true};
+    const report=await checkRoot(game,game.history,game.history.length,options,policy,releasePressure(row.id,pressure));
     const [line]=report.leaves;
     assert.equal(line.outcome,"White king capture",row.id+": "+JSON.stringify(line.detail));
     return line.moves;
@@ -75,4 +75,43 @@ test("a queen from an earlier band clears the shared pipe by joining the upper l
 test("a traveller descends from a distant roof to the bishop lock after Black attacks in the Number game",async()=>{
   const result=await replayRecovery("number-lock-approach");
   assert.equal(result.outcome,"White captured the king",JSON.stringify(result));
+});
+
+test("a traveller clears the opened lock for a later transition entrance band after sustained pawn attacks",async()=>{
+  const seeds=await seedData;
+  for(const source of ["transition_exit","transition_exit_with_white_input"]){
+    const row=seeds.cases.find(r=>r.source==="transitions/"+source+".txt"&&r.id.includes(":release-2:")
+      &&r.id.endsWith("/interior-1:non-state-queen-liberated"));
+    assert.ok(row,source);
+    const moves=await playRelease(seeds,row,{depth:100,tail:220,pressure:"pawns"});
+    const clear=moves.findIndex(m=>m.stage==="bishop-lock"&&String(m.from)==="331,48"&&!m.captured);
+    assert.ok(clear>=0);
+    const crossing=moves.findIndex((m,i)=>i>clear&&m.stage==="bishop-lock"&&m.from[0]>331&&m.to[0]<329&&m.to[1]===48);
+    assert.ok(crossing>clear,"A queen from the later band must be able to cross the now-open sixth rank");
+    assert.equal(moves.at(-1).captured,"kingsB");
+  }
+});
+
+test("mirrored WHITE-input entrances use physical visitors and the staggered passages between locks",async()=>{
+  const seeds=await seedData;
+  for(const [source,setup,endpoint] of [
+    ["transition_entrance_r_with_white_input",5,"first-non-state-queen-move"],
+    ["transition_entrance_l_with_white_input",7,"non-state-queen-liberated"]
+  ]){
+    const row=seeds.cases.find(r=>r.source==="transitions/"+source+".txt"&&r.id.includes(":release-"+setup+":")&&
+      r.id.endsWith("/interior-2:"+endpoint));
+    assert.ok(row,source);
+    const moves=await playRelease(seeds,row,{depth:100,tail:220,pressure:"pawns"});
+    const clear=moves.findIndex(m=>m.stage==="bishop-lock"&&String(m.from)==="331,48"&&!m.captured);
+    assert.ok(clear>=0,source+" must clear the shared flank");
+    const bend=moves.findIndex((m,i)=>i>clear&&String(m.from)===String(moves[clear].to)&&m.to[1]>m.from[1]);
+    assert.ok(bend>clear,"The visitor must physically reach the raised passage");
+    if(setup===5){
+      const finish=moves.findIndex((m,i)=>i>bend&&String(m.from)===String(moves[bend].to)&&m.captured==="pawnsB");
+      assert.ok(finish>bend,"A visitor released by capture must continue after leaving the lock rank");
+    }else{
+      assert.ok(moves.slice(bend).some(m=>m.captured==="pawnsB"&&m.to[1]===48&&m.to[0]<240),
+        "White must reach the lower rank again beyond the staggered lock");
+    }
+  }
 });

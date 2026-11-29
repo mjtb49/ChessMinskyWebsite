@@ -1,4 +1,5 @@
 import { withBrowser } from "./check-browser-guis.js";
+import { readFile } from "node:fs/promises";
 
 // Run inside Chromium so the tally includes preloads, dynamic imports and
 // just those placement chunks the initial viewport or next action requires.
@@ -48,9 +49,43 @@ async function measure() {
   return samples;
 }
 
+async function switchAndPlay({id,pieceCount}) {
+  const el = key => document.getElementById(key);
+  const next = el("line-next");
+  function actionButton() {
+    if (!el("white-input-controls").hidden && !el("white-submit-input").disabled) return el("white-submit-input");
+    if (!el("line-input-controls").hidden && !el("line-submit-input").disabled) return el("line-submit-input");
+    return !next.disabled && !el("next-move-message").disabled ? next : null;
+  }
+  async function ready(ply) {
+    const deadline = performance.now()+45000;
+    while (el("piece-count").textContent.replace(/\D/g,"") !== String(pieceCount)
+      || el("move-count").textContent !== String(ply) || !actionButton()) {
+      if (performance.now()>deadline) throw new Error(id+" never became playable at ply "+ply);
+      await new Promise(requestAnimationFrame);
+    }
+  }
+  const picker = el("machine-select");
+  if (el("animate-moves").checked) el("animate-moves").click();
+  const start=performance.now();
+  picker.value=id;
+  picker.dispatchEvent(new Event("change"));
+  await ready(0);
+  const firstPreview=performance.now();
+  actionButton().click();
+  await ready(1);
+  return {openMs:Math.round(firstPreview-start), moveAndReplyMs:Math.round(performance.now()-firstPreview)};
+}
+
 await withBrowser(async ({ call, evaluate, open }) => {
   await call("Network.setCacheDisabled", { cacheDisabled: true });
   await open("");
   console.log((await call("Browser.getVersion")).product);
   console.table(await evaluate(`(${measure})()`));
+  if (process.argv.includes("--all-presets")) {
+    const {positions} = JSON.parse(await readFile(new URL("../../src/data/positions.json", import.meta.url)));
+    const times = {};
+    for (const position of positions) times[position.id] = await evaluate(`(${switchAndPlay})(${JSON.stringify(position)})`);
+    console.table(times);
+  }
 }, { built: process.argv.includes("--built") });

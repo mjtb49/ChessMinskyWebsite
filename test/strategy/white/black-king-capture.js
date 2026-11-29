@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
+import {findWhiteKingCapture} from "../../../src/chess/king-squares.js";
 import {ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
 
 function fixture(pieces) {
@@ -47,4 +48,33 @@ test("the actual moved king is targeted; cancellation and terminal games do not 
   const proposal=await opponent.propose(game,null);assert.deepEqual(proposal.to,[1,0]);
   assert.equal((await opponent.play(game,proposal)).ok,true);
   assert.equal((await opponent.propose(game,null)).ok,false);
+});
+
+test("Black can capture an unindexed or newly placed White king on its actual square",async()=>{
+  const limit=Number.MAX_SAFE_INTEGER;
+  const {game,opponent}=fixture([[0,3,"rooksB"]]);
+  delete game.store.manifest.kings;
+  assert.deepEqual((await opponent.captureKing(game)).to,[0,0]);
+  game.removed.add("0,0");
+  const king=[-limit,7],attacker=[limit-3,7];
+  game.dynamic.set(king.join(),"kingsW");
+  game.dynamic.set(attacker.join(),"rooksB");
+  const capture=await opponent.propose(game,null);
+  assert.deepEqual(capture.from,attacker);
+  assert.deepEqual(capture.to,king);
+  assert.equal((await opponent.play(game,capture)).win,true);
+});
+
+test("both sides can capture a placed king without a king index or drawing bounds",async()=>{
+  const {game,opponent}=fixture([[4,0,"rooksB"],[128,2,"kingsB"],[132,2,"rooksW"]]);
+  delete game.store.manifest.kings;
+  delete game.store.manifest.bounds;
+  const black=await opponent.propose(game,null);
+  assert.deepEqual([black.from,black.to],[[4,0],[0,0]]);
+  assert.equal((await opponent.play(game,black)).win,true);
+  assert.ok(game.undo());
+  game.turn="W";
+  const white=await findWhiteKingCapture(game);
+  assert.deepEqual([white.from,white.to],[[132,2],[128,2]]);
+  assert.equal((await game.move(white.from,white.to)).win,true);
 });

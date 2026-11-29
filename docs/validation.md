@@ -16,6 +16,18 @@ machine. The reviewer checks each played move, its clock and the reported endpoi
 The [sustained counterplay tests](march-counterplay.md#sustained-counterplay)
 also exercise repeated register sacrifices, attacks in distant pockets and
 compulsory captures that interrupt an open wall or a marked clock passage.
+In the November 29 branching sweep, Black chose two consecutive challenges
+before waiting. White reached 247 physical king captures and 16 original
+lock-pawn milestones. Another 24 games let Black preview White's reply
+before committing to an attack. All 20 HALT games reached a king capture
+and all four kingless games reached the milestone. The shorter and longer
+lookahead games share starting positions. [Policies, bounds and results](march-counterplay.md#black-chooses-after-previewing-whites-reply)
+
+The final release sweep played every one of the 895 conditional starts across
+31 templates and 102 pocket or uncommitted groups. White captured a Black king
+in all 895 games after a total of 224,664 plies. The highest quiet clock was 97
+and the longest continuation took 476 plies. [Selection policies, limits and results by template](march-pressure-results.md#release-positions)
+
 The critical-crossing and state-top games go directly to a horizontal wall.
 The JZDEC and BLACK input replays record which cap, divider and bottom bands
 released their own queens. Tests starting at the critical threats inside JZ
@@ -255,7 +267,7 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-All 2,336 implementation tests passed on Node.js 22.14.0 with zero skips.
+On November 29 all 2,375 implementation tests passed on Node.js 22.14.0 with zero skips.
 These include the author's exact four-state and JZDEC positions, the main
 viewer's one-vacancy continuation, and successive register interceptions on
 both perimeter walls and the way to the transition roof.
@@ -264,6 +276,10 @@ wait and displays its coordinates. Both four-state variants move
 the HALT king after a register deviation. Other regressions cover missing
 king indices, sparse replacements, unsafe king steps and the exact
 coordinate limit. [Dummy move replays](../test/playback/jzdec-register-wait.js)
+The full construction check reproduced the six frozen reference positions
+and the large machine counts. Chromium exercised all six built interfaces,
+all 13 march collections and the first programmed response on all ten stock
+presets. [Runtime and transfer measurements](lazy-generation.md)
 The public-link check covers
 the source tree and the built artifact under a project URL prefix. Chromium
 exercised all six GUIs, 13 march collections, replay deep links and clipboard

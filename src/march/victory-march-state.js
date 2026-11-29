@@ -4,6 +4,15 @@ const ownerByMove = new WeakMap();
 const progressByGame = new WeakMap();
 const sameSquare = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 
+// Only a queen's first physical move can activate her original band. A
+// shuffle can leave another queen, or the same returning queen, on this square.
+export function unmovedWallQueen(game,part,from) {
+  const square=[from[0]-part[2],from[1]-part[3]].join();
+  return game.store.templates[part[1]].pieceMap.get(square)==="queensW" &&
+    !sameSquare(from,game.store.manifest.markers?.whiteQueenStart) &&
+    !game.history.some(m=>sameSquare(m.from,from)||sameSquare(m.to,from));
+}
+
 // Walk back the physical piece, including manually replayed moves without
 // annotations. A deployed actor or a replacement has no earlier identity.
 export function originalMarchSquare(game, at, piece, end = game.history.length) {

@@ -23,15 +23,7 @@ import {
   stateTopCamera,
   stateLabel,
 } from "../playback/abstract-machine.js";
-import {
-  buildCustomMachine,
-  readCustomMachines,
-  saveCustomMachine,
-  updateCustomMachine,
-  deleteCustomMachine,
-  machineDefinitionFromManifest,
-  positionOptionLabel,
-} from "./custom-machines.js";
+import { CUSTOM_STORAGE_KEY, positionOptionLabel } from "./position-options.js";
 import {
   canCopyPosition,
   positionClipboardBlob,
@@ -60,7 +52,6 @@ import {
   playbackInputPrompt,
 } from "../playback/playback-controls.js";
 import { registerGuidesFor } from "../playback/abstract-machine.js";
-import { loadReviewedStrategy } from "../strategy/black/reviewed-strategy-loader.js";
 import { ProgrammedPlay, conciseProgrammedReason, yieldViewerControl } from "../playback/programmed-play.js";
 
 const canvas = document.querySelector("#board");
@@ -2627,6 +2618,7 @@ async function loadPosition(id, builtPosition = null) {
       );
     } else if (custom) {
       setStatus("Building saved position…");
+      const {buildCustomMachine} = await import("./custom-machines.js");
       const position = await buildCustomMachine(
         custom.definition,
         id,
@@ -3260,6 +3252,7 @@ function populateMachinePicker() {
 
 async function saveEditedPosition(record, position, { editing }) {
   try {
+    const {readCustomMachines, saveCustomMachine, updateCustomMachine} = await import("./custom-machines.js");
     if (editing) updateCustomMachine(localStorage, record);
     else saveCustomMachine(localStorage, record);
     customMachines = readCustomMachines(localStorage);
@@ -3273,7 +3266,7 @@ async function saveEditedPosition(record, position, { editing }) {
 }
 
 let positionEditor, openingEditor = false;
-async function openPositionEditor(options) {
+async function openPositionEditor(options, copiedManifest) {
   if (openingEditor) return;
   openingEditor = true;
   positionActions.open = false;
@@ -3283,6 +3276,10 @@ async function openPositionEditor(options) {
     if (!positionEditor) {
       const {setupPositionEditor} = await import("./position-editor.js");
       positionEditor = setupPositionEditor({onSave: saveEditedPosition});
+    }
+    if (copiedManifest) {
+      const {machineDefinitionFromManifest} = await import("./custom-machines.js");
+      options = {...options, definition:machineDefinitionFromManifest(copiedManifest)};
     }
     positionEditor.show(options);
   } catch (error) {
@@ -3296,11 +3293,7 @@ createPositionButton.onclick = () => openPositionEditor();
 duplicatePositionButton.onclick = () => {
   if (duplicatePositionButton.disabled) return;
   const custom = customMachines.find(({ id }) => id === store.manifest.id);
-  openPositionEditor({
-    definition:
-      custom?.definition ?? machineDefinitionFromManifest(store.manifest),
-    copy: true,
-  });
+  openPositionEditor({definition:custom?.definition, copy:true}, custom ? null : store.manifest);
 };
 editPositionButton.onclick = () => {
   const custom = customMachines.find(({ id }) => id === store?.manifest.id);
@@ -3348,6 +3341,7 @@ confirmDeleteButton.onclick = async () => {
         "Could not open the example position. Try deleting again.",
       );
     const manifest = await response.json();
+    const {deleteCustomMachine, readCustomMachines} = await import("./custom-machines.js");
     deleteCustomMachine(localStorage, pendingDeleteId);
     customMachines = readCustomMachines(localStorage);
     populateMachinePicker();
@@ -3390,7 +3384,10 @@ async function start() {
   builtinTemplates = templates;
   let storageError = null;
   try {
-    customMachines = readCustomMachines(localStorage);
+    if (localStorage.getItem(CUSTOM_STORAGE_KEY)) {
+      const {readCustomMachines} = await import("./custom-machines.js");
+      customMachines = readCustomMachines(localStorage);
+    }
   } catch (error) {
     storageError = error;
   }
@@ -3410,12 +3407,19 @@ const programmedPlay=new ProgrammedPlay({
   getInput:()=>({value:lineInput.value.trim(),squareOffset:inputSquareOffset.value}),
   getPrompt:()=>playbackInputPrompt(componentPlayback,{choice:lineChoice.value,whiteIterationsVisible:!whiteInputControls.hidden}),
   blackFor:async activeGame=>{
+    if(blackOpponents.has(activeGame.store))return blackOpponents.get(activeGame.store);
+    const {loadReviewedStrategy} = await import("../strategy/black/reviewed-strategy-loader.js");
     const {ReviewedBlackOpponent, MachineStrategy, approvals} = await loadReviewedStrategy();
     if(!blackOpponents.has(activeGame.store))
       blackOpponents.set(activeGame.store,new ReviewedBlackOpponent(new MachineStrategy(activeGame.store,approvals)));
     return blackOpponents.get(activeGame.store);
   },
-  whiteFor:async activeGame=>{
+  whiteFor:async (activeGame,{kingCaptureOnly=false,isCurrent=()=>true}={})=>{
+    if(whiteOpponents.has(activeGame.store))return whiteOpponents.get(activeGame.store);
+    if(kingCaptureOnly){
+      const {findWhiteKingCapture}=await import("../chess/king-squares.js");
+      if(!isCurrent() || !await findWhiteKingCapture(activeGame,isCurrent))return null;
+    }
     const {WhiteStrategy} = await import("../strategy/white/white-strategy.js");
     if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store,null,{
       yieldControl:yieldViewerControl,useExposureWorker:true

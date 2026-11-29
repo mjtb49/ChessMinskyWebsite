@@ -1,10 +1,31 @@
 import assert from "node:assert/strict";
 import {once} from "node:events";
+import {createHash} from "node:crypto";
 import {mkdtemp, realpath, rmdir, unlink, utimes, writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {createPreviewServer} from "../../tools/web/serve.js";
+
+test("the source server can load each complete approval independently at its published address", async () => {
+  const server = createPreviewServer(undefined, "/project/");
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}/project/data/reviews/`;
+    const {format,reviews} = await (await fetch(base+"component-redesign-reviews.json")).json();
+    const index = await (await fetch(base+"by-geometry/index.json")).json();
+    assert.equal(Object.keys(index).length,reviews.length);
+    for (const review of reviews) {
+      const file = index[review.fingerprint];
+      const body = await (await fetch(base+"by-geometry/"+file)).text();
+      assert.equal(file,createHash("sha256").update(body).digest("hex")+".json");
+      assert.deepEqual(JSON.parse(body),{format,reviews:[review]});
+    }
+  } finally {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+  }
+});
 
 test("the preview server revalidates warm responses and serves edits and encoding changes", async () => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "minsky-preview-")));

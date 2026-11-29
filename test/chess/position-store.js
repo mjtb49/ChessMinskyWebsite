@@ -35,6 +35,28 @@ test("sparse bounds at both integer extremes retain chunk order and handle pipe 
   assert.deepEqual(keys(-limit,limit),[-limit+",0","0,0",limit+",0"]);
 });
 
+test("large viewports visit finite pipes in the same order as individual padded chunks", () => {
+  const lines = [[0,36,24,-1,0,42,2,0],[0,-33,38,1,-1,64,0,0],
+    [0,4,-37,0,1,74,1,0],[0,51,51,-1,-1,99,0,0],[0,-43,-32,1,1,56,0,0]];
+  const store = new PositionStore({lines,chunks:{},chunkSize:8,maxComponentWidth:4,maxComponentHeight:1},
+    [{width:4,height:1,pieces:[[3,0,"pawnsW"]]}],"");
+  for (const bounds of [{minX:-42,maxX:36,minY:-31,maxY:36},{minX:-3,maxX:94,minY:-45,maxY:33},
+    {minX:13,maxX:18,minY:-159,maxY:163}]) {
+    const expected = new Set();
+    for (let x=Math.floor(bounds.minX/8); x<=Math.floor(bounds.maxX/8); x++) {
+      for (let y=Math.floor(bounds.minY/8); y<=Math.floor(bounds.maxY/8); y++) {
+        for (const index of store.linesForBounds({minX:x*8,minY:y*8})) expected.add(index);
+      }
+    }
+    assert.deepEqual([...store.visibleLineIndices(bounds)],[...expected]);
+  }
+  store.linesForBounds = () => assert.fail("A whole-board view must not enumerate empty chunks");
+  const far = Number.MAX_SAFE_INTEGER;
+  const drawn = store.visiblePieces({minX:-far,maxX:far,minY:-far,maxY:far},new Set(),new Map(),3);
+  assert.equal(drawn.truncated,true);
+  assert.equal(drawn.pieces.length,3);
+});
+
 test("cancelled visual ray searches stop scanning generated geometry",async()=>{
   const store=storeWith(),controller=new AbortController();let visited=0;
   store.staticPieceAt=async()=>null;
@@ -73,6 +95,31 @@ test("sparse segment queries intersect generated pipe loci algebraically", async
   const store = storeWith({ lines: [[0, 3, -5, 0, 1, 10, 0, 0, "pipe", 0]] });
   assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
     { x: 3, y: 0, piece: "pawnsB", distance: 3 });
+});
+
+test("a pipe piece can enter the supported board after its starting offset crosses either integer limit", async () => {
+  for (const sign of [-1,1]) {
+    const edge=sign*Number.MAX_SAFE_INTEGER;
+    const templates=[{width:9,height:1,pieces:[[4+sign*4,0,"pawnsW"]]}];
+    const lines=[[0,edge,12,-sign,0,25,4,0]];
+    const store=new PositionStore({chunkSize:16,maxComponentWidth:9,maxComponentHeight:1,chunks:{},lines},templates,"",{});
+    for(let i=0;i<26;i++){
+      const x=edge-sign*i,actual=await store.staticPieceAt(x,12),expected=i<=21?"pawnsW":null;
+      assert.equal(actual,expected);
+      const hit=await store.firstOccupiedOnSegment([x,0],[x,24]);
+      assert.deepEqual(hit,expected?{x,y:12,distance:12,piece:expected}:null);
+    }
+  }
+});
+
+test("local ray queries on a large machine include offset pipes across the chunk boundary", async () => {
+  const templates = [{width:3, height:1, pieces:[[0,0,"pawnsB"]]}];
+  const lines = Array.from({length:300}, (_,i) => [0,160+i*16,3,0,1,100,1,0]);
+  lines.push([0,16,10,0,1,2,1,0]);
+  const store = new PositionStore({chunkSize:16, maxComponentWidth:3, maxComponentHeight:1, chunks:{}, lines},templates,"",{});
+  assert.equal(store.segmentPieceLoci([15,0],[15,15]).length,1);
+  assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,15]),{x:15,y:10,piece:"pawnsB",distance:10});
+  assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,48]),{x:15,y:10,piece:"pawnsB",distance:10});
 });
 
 test("an emptied square on a collinear generated line reveals the next blocker", async () => {
@@ -204,6 +251,11 @@ test("dense chunk ray filters retain offset anchor masks and overlapping placeme
   assert.equal(await store.pieceAt(15,18),null);
   assert.equal(await store.pieceAt(15,19),"pawnsB");
   assert.equal(await store.pieceAt(15,22),"queensW");
+  const crop = {minX:15,maxX:15,minY:18,maxY:22};
+  const local = [components[16], components[32], components[80]];
+  assert.deepEqual(await store.componentsFor(crop), local, "Keep the adjacent anchor mask and both overlapping placements in order");
+  assert.deepEqual(store.loadedComponents(crop), local);
+  assert.deepEqual(store.visiblePieces(crop), store.visiblePieces(crop, undefined, undefined, undefined, components));
   for(const [removed,target,piece] of [[[] ,19,"pawnsB"],[["15,19"],22,"queensW"]]){
     assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,32],new Set(removed)),{x:15,y:target,piece,distance:target});
   }

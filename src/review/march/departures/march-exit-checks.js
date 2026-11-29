@@ -37,9 +37,8 @@ export async function canContinue(game,move,localGate=null){
 }
 
 export async function hasQueenGuard(game,square){
-  for(const {dx,dy,distance,capture} of await game.slidingRayLimits(square,"queensB")){
-    if(capture && Number.isFinite(distance) &&
-      await game.pieceAt(square[0]+dx*distance,square[1]+dy*distance)==="queensW")return true;
+  for(const ray of await game.slidingRayLimits(square,"queensB")){
+    if(ray.capture && await game.pieceAt(...ray.blockerSquare)==="queensW")return true;
   }
   return false;
 }

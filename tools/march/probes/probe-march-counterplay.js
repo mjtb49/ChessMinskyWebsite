@@ -5,7 +5,7 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {forkMarchGame,marchHistoryFailure,pendingMarchDefense} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {marchMoveAllowed} from "../../../src/march/victory-march.js";
-import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
+import {marchTravellingSquares,usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {captureBranchBoard,captureBranchPoints} from "../../../src/review/march/captures/march-capture-branch.js";
@@ -67,21 +67,32 @@ function familyCounts(table,move) {
   }
 }
 
-async function missedOfferedRegister(board,black,reply,invariants) {
-  if (!black.offeredTo?.length || reply.captured==="kingsB") return null;
-  if (reply.captured==="queensB" && (same(reply.to,black.to) ||
-      machineSnapshot(board.store.manifest,board.history).positions.slice(1).some(at=>same(at,reply.to)))) return null;
+async function missedOfferedRegister(board,black,reply,invariants,checkAll) {
+  if (reply.captured==="kingsB" || (!black.offeredTo?.length && (!checkAll || reply.captured))) return null;
+  const registers=machineSnapshot(board.store.manifest,board.history).positions.slice(1).filter(Boolean);
+  if (reply.captured==="queensB" && registers.some(at=>same(at,reply.to))) return null;
   const required = pendingMarchDefense(board);
   if (required && reply.captured===required.piece && same(reply.to,required.target)) return null;
-  const exposure = await invariants.queenTargetDefenses(board,black.to,{includeDefenderChain:false});
-  if (exposure.some(row=>row.incomplete || row.defense?.unsafeInOriginalPosition)) return null;
-  // An exposed register precedes an authored capture. Elsewhere a mandatory
-  // local target can interrupt the march, even when a traveller sees the offer.
-  if (!exposure.some(row=>row.originallyExposed) && await invariants.captureException(reply)) return null;
   const march = await victoryMarchState(board);
-  for (const from of black.offeredTo) {
-    const capture={from,to:black.to,piece:"queensW",captured:"queensB"};
-    if (await marchMoveAllowed(board,capture,march,{invariants,prescribedCapture:true})) return capture;
+  // A quiet reply can also miss a register that stayed put. Recompute
+  // traveller attacks after the actual Black move, including a physical wait.
+  const targets=checkAll && !reply.captured ? registers : [black.to];
+  const travellers=checkAll && !reply.captured ? marchTravellingSquares(board,march) : black.offeredTo;
+  for (const to of targets) {
+    const attackers=[];
+    for (const from of travellers) {
+      if (await board.validatePattern("queensW",from,to,"queensB")) attackers.push(from);
+    }
+    if (!attackers.length) continue;
+    const exposure = await invariants.queenTargetDefenses(board,to,{includeDefenderChain:false});
+    if (exposure.some(row=>row.incomplete || row.defense?.unsafeInOriginalPosition)) continue;
+    // An exposed register precedes an authored capture. Elsewhere a mandatory
+    // local target can interrupt the march, even when a traveller sees the offer.
+    if (reply.captured && !exposure.some(row=>row.originallyExposed) && await invariants.captureException(reply)) continue;
+    for (const from of attackers) {
+      const capture={from,to,piece:"queensW",captured:"queensB"};
+      if (await marchMoveAllowed(board,capture,march,{invariants,prescribedCapture:true})) return capture;
+    }
   }
   return null;
 }
@@ -119,7 +130,7 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
       finish(outcome,trace,reply.priorInvariantFailure??reply);
       return false;
     }
-    const capture=await missedOfferedRegister(board,black,reply,invariants);
+    const capture=await missedOfferedRegister(board,black,reply,invariants,settings.offers==="travellers");
     if (capture) {
       finish("Missed register capture",trace,{capture,proposed:describe(reply)});
       return false;

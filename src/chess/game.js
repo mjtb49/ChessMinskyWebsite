@@ -86,7 +86,11 @@ export class SparseGame {
     }
     if (kind === "knight") return (ax === 1 && ay === 2) || (ax === 2 && ay === 1);
     if (kind === "king") return Math.max(ax, ay) === 1;
-    const diagonal = ax === ay && ax > 0;
+    let diagonal = ax === ay && ax > 0;
+    if (diagonal && !Number.isSafeInteger(ax)) {
+      diagonal = (BigInt(to[0]) - BigInt(from[0])) * BigInt(Math.sign(dx))
+        === (BigInt(to[1]) - BigInt(from[1])) * BigInt(Math.sign(dy));
+    }
     const cardinal = (dx === 0) !== (dy === 0);
     if (kind === "bishop" && !diagonal) return false;
     if (kind === "rook" && !cardinal) return false;
@@ -95,7 +99,13 @@ export class SparseGame {
     if (this.store.firstOccupiedOnSegment) {
       const cacheKey = `${from[0]},${from[1]}:${Math.sign(dx)},${Math.sign(dy)}`;
       const cached = this.rayCache.get(cacheKey);
-      if (cached) return !cached.blocker || cached.blocker.distance >= distance;
+      if (cached) {
+        if (!cached.blocker) return true;
+        if (Number.isSafeInteger(distance)) return cached.blocker.distance >= distance;
+        // Adjacent squares can have the same rounded distance from the origin.
+        if (dx) return dx > 0 ? to[0] <= cached.blocker.x : to[0] >= cached.blocker.x;
+        return dy > 0 ? to[1] <= cached.blocker.y : to[1] >= cached.blocker.y;
+      }
       return !await this.store.firstOccupiedOnSegment(from, to, this.removed, this.dynamic);
     }
     const stepX = Math.sign(dx);
@@ -143,7 +153,10 @@ export class SparseGame {
     let bounds;
     const rayEnd=(dx,dy)=>{
       if(!bounds){
-        bounds={...this.store.manifest.bounds};
+        bounds=this.store.manifest.bounds ? {...this.store.manifest.bounds} : {
+          minX:Number.MIN_SAFE_INTEGER,minY:Number.MIN_SAFE_INTEGER,
+          maxX:Number.MAX_SAFE_INTEGER,maxY:Number.MAX_SAFE_INTEGER,
+        };
         for(const square of this.dynamic.keys()){
           const [x,y]=square.split(",").map(Number);
           bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);
@@ -156,7 +169,19 @@ export class SparseGame {
       if (dy > 0) axisDistances.push(bounds.maxY - from[1]);
       if (dy < 0) axisDistances.push(from[1] - bounds.minY);
       const extent = Math.min(Math.max(1, Math.min(...axisDistances) + 2),maxDistance+1);
-      return [from[0] + dx * extent, from[1] + dy * extent];
+      const end = [from[0] + dx * extent, from[1] + dy * extent];
+      if (extent < Number.MAX_SAFE_INTEGER - 2 && end.every(Number.isSafeInteger)) return end;
+      // Include the last occupied square. The exclusive endpoint may be
+      // one step outside the playable range (±2^53 is exactly representable).
+      const limit = BigInt(Number.MAX_SAFE_INTEGER);
+      let steps = Number.isFinite(maxDistance) ? BigInt(maxDistance) + 1n : 2n * limit + 1n;
+      for (const [origin, delta, min, max] of [[from[0],dx,bounds.minX,bounds.maxX],[from[1],dy,bounds.minY,bounds.maxY]]) {
+        if (!delta) continue;
+        const edge = delta > 0 ? Math.min(Number.MAX_SAFE_INTEGER,max) : Math.max(Number.MIN_SAFE_INTEGER,min);
+        const span = (BigInt(edge) - BigInt(origin)) * BigInt(delta) + 1n;
+        if (span < steps) steps = span > 0n ? span : 1n;
+      }
+      return from.map((n,i) => Number(BigInt(n) + BigInt(i ? dy : dx) * steps));
     };
     return Promise.all(directions.map(async ([dx, dy]) => {
       const cacheKey = `${from[0]},${from[1]}:${dx},${dy}`;
@@ -185,6 +210,7 @@ export class SparseGame {
       }
       const friendly = blocker && colorOf(blocker.piece) === colorOf(movingPiece);
       return { dx, dy, distance: Math.min(maxDistance,blocker ? blocker.distance - (friendly ? 1 : 0) : Infinity),
+        blockerSquare: blocker && blocker.distance<=maxDistance+1 ? [blocker.x,blocker.y] : null,
         capture: Boolean(blocker && !friendly && blocker.distance<=maxDistance && (!captureType||blocker.piece===captureType)),
         infinite: !blocker && !Number.isFinite(maxDistance) };
     }));

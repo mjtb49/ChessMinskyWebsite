@@ -15,6 +15,24 @@ const data=async file=>JSON.parse(await readFile(new URL("../../../src/data/"+fi
 const seeds=expandExitSeeds(await data("march-first-exit-seeds.json"));
 const pieces=await data("builder-pieces.json");
 
+test("a guardian recapturing through a release opening leaves the wall vacancy available",async t=>{
+  const id="41:release-4:state_blocks/black_input_gate.txt@0,0/interior-5:first-non-state-queen-move";
+  const row=seeds.cases.find(r=>r.id===id),[board,marker,removed,dynamic]=seeds.starts[row.start];
+  const built=await createCustomPosition(seeds.positions[board],"release-escape",pieces);
+  const game=await restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
+  const strategy=new WhiteStrategy(game.store);
+  t.after(()=>strategy.dispose());
+  const settings={depth:9,tail:0,width:1,radius:0,scope:"contact",localOnly:true};
+  const {leaves:[line]}=await checkRoot(game,game.history,game.history.length,settings,strategy,releasePressure(id,"pawns"));
+  assert.equal(line.outcome,"Continuation bound",JSON.stringify(line.detail));
+  const at=(x,y)=>[row.origin[0]+x,row.origin[1]+y];
+  assert.deepEqual(line.moves[15].from,at(12,91));
+  assert.deepEqual(line.moves[15].to,at(14,89));
+  assert.equal(line.moves[15].captured,"pawnsB");
+  assert.equal(line.moves[17].stage,"shift-vacancy");
+  assert.deepEqual(line.moves[17].to,line.moves[13].from);
+});
+
 test("a queen holding the receiving rook's square waits if no fresh native can follow safely",async()=>{
   const template={source:"test/roof",width:10,height:10,pieces:[
     [3,6,"pawnsB"],[3,5,"pawnsW"],[3,4,"rooksW"],[4,5,"rooksW"],[2,5,"pawnsB"],
@@ -46,18 +64,19 @@ test("a queen holding the receiving rook's square waits if no fresh native can f
   assert.equal(await check(()=>true),null);
 });
 
-for(const [id,park] of [
+for(const [id,park,depth=8,policy="capture"] of [
   ["41:release-1:state_blocks/black_input_gate.txt@0,0/interior-6:first-non-state-queen-move",false],
   ["41:release-22:state_blocks/black_input_gate.txt@0,0/interior-1:non-state-queen-liberated",false],
   ["41:release-1:state_blocks/black_input_gate.txt@0,0/interior-6:non-state-queen-liberated",true],
+  ["41:release-16:before-capture:first-non-state-queen-move",true,100,"pawns"],
 ]) test("BLACK input can reopen the receiving wall after losing both rooks in "+id,async t=>{
   const row=seeds.cases.find(r=>r.id===id),[board,marker,removed,dynamic]=seeds.starts[row.start];
   const built=await createCustomPosition(seeds.positions[board],"release-escape",pieces);
   const game=await restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
   const strategy=new WhiteStrategy(game.store);
   t.after(()=>strategy.dispose());
-  const options={depth:8,tail:292,width:1,radius:0,scope:"contact",localOnly:true};
-  const {leaves:[line]}=await checkRoot(game,game.history,game.history.length,options,strategy,releasePressure(id,"capture"));
+  const options={depth,tail:300-depth,width:1,radius:0,scope:"contact",localOnly:true};
+  const {leaves:[line]}=await checkRoot(game,game.history,game.history.length,options,strategy,releasePressure(id,policy));
   assert.equal(line.outcome,"White king capture",JSON.stringify(line.detail));
   const to=(m,x,y)=>m.to[0]===row.origin[0]+x&&m.to[1]===row.origin[1]+y;
   for(const [x,y] of [[37,78],[38,79]])assert.ok(line.moves.slice(0,16).some(m=>m.piece==="pawnsB"&&m.captured==="rooksW"&&to(m,x,y)));
@@ -74,4 +93,7 @@ for(const [id,park] of [
   assert.equal(native.piece,"queensW");
   assert.equal(native.stage,"activate-wall");
   assert.ok(to(native,37,78));
+  const earlier=line.moves.slice(0,line.moves.indexOf(native));
+  assert.ok(earlier.every(m=>m.from.join()!==native.from.join()&&m.to.join()!==native.from.join()),
+    "The handoff requires the first physical move of the queen on its original square.");
 });

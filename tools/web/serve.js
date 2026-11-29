@@ -1,10 +1,12 @@
 import { createReadStream } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
+import {reviewAssets} from "./review-assets.js";
 
 const ROOT = await realpath(fileURLToPath(new URL("../../src/", import.meta.url)));
 const HOST = "127.0.0.1";
@@ -45,6 +47,18 @@ function matchesValidator(header, tag) {
   });
 }
 
+let localReviews;
+function localReviewFiles(filename, version) {
+  if (localReviews?.version !== version) {
+    const files = readFile(filename).then(reviewAssets).catch(error => {
+      if (localReviews?.files === files) localReviews = undefined;
+      throw error;
+    });
+    localReviews = {version, files};
+  }
+  return localReviews.files;
+}
+
 async function serve(request, response, root, basePath) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.setHeader("Allow", "GET, HEAD");
@@ -71,7 +85,10 @@ async function serve(request, response, root, basePath) {
   pathname = "/" + pathname.slice(basePath.length);
 
   try {
-    let filename = path.resolve(root, `.${pathname}`);
+    // The development server derives the same files that the Pages build
+    // writes to disk. Edits to the canonical approvals retire the old index.
+    const reviewFile = root === ROOT && /^\/data\/reviews\/by-geometry\/(index\.json|[0-9a-f]{64}\.json)$/.exec(pathname)?.[1];
+    let filename = path.resolve(root, `.${reviewFile ? "/data/reviews/component-redesign-reviews.json" : pathname}`);
     if (!isInsideRoot(root, filename)) {
       reply(response, 403, "Forbidden");
       return;
@@ -99,7 +116,10 @@ async function serve(request, response, root, basePath) {
     const gzip = compressible && acceptsGzip(request.headers["accept-encoding"]);
     // These filenames stay stable across edits. Let the browser retain the
     // bytes but check the current file and representation before every reuse.
-    const tag = `"${info.ino}-${info.size}-${info.mtimeNs}-${info.ctimeNs}-${gzip ? "gzip" : "identity"}"`;
+    const version = `${info.ino}-${info.size}-${info.mtimeNs}-${info.ctimeNs}`;
+    const body = reviewFile ? (await localReviewFiles(filename, version)).get(reviewFile) : null;
+    if (reviewFile && !body) { reply(response, 404, "Not found"); return; }
+    const tag = `"${version}-${reviewFile || ""}-${gzip ? "gzip" : "identity"}"`;
     const validators = {
       "ETag": `W/${tag}`,
       "Cache-Control": "no-cache",
@@ -113,12 +133,13 @@ async function serve(request, response, root, basePath) {
     response.writeHead(200, {
       ...validators,
       "Content-Type": type,
-      ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": info.size.toString() }),
+      ...(gzip ? { "Content-Encoding": "gzip" } : { "Content-Length": (body?.length ?? info.size).toString() }),
       "X-Content-Type-Options": "nosniff",
     });
-    if (request.method === "HEAD") response.end();
-    else if (gzip) await pipeline(createReadStream(filename), createGzip(), response);
-    else await pipeline(createReadStream(filename), response);
+    if (request.method === "HEAD") { response.end(); return; }
+    const stream = body ? Readable.from([body]) : createReadStream(filename);
+    if (gzip) await pipeline(stream, createGzip(), response);
+    else await pipeline(stream, response);
   } catch (error) {
     if (response.headersSent || response.destroyed) {
       response.destroy();

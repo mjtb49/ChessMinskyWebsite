@@ -76,7 +76,7 @@ export async function verifiedHaltClockExchange(game,move,history,attackers,inva
         await marchConfinementViolation(board,changed,board.history,isCurrent))return false;
     }
     for(const ray of await arrival.slidingRayLimits(move.to,"queensB",{captureType:"queensW"}))if(ray.capture){
-      const from=[move.to[0]+ray.dx*ray.distance,move.to[1]+ray.dy*ray.distance],take={from,to:move.to,piece:"queensW",captured:"pawnsB"};
+      const from=ray.blockerSquare,take={from,to:move.to,piece:"queensW",captured:"pawnsB"};
       const [u,v]=local(from),other=original(from,"queensW",history);
       if(u<0||u>=t.width||v<0||v>=t.height||!other||same(other,game.store.manifest.markers?.whiteQueenStart))continue;
       const movedHere=t.pieceMap.get(key(local(other)))==="queensW"&&history.some(m=>m.piece==="queensW"&&same(m.from,other))||

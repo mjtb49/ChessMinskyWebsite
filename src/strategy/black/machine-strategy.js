@@ -9,6 +9,7 @@ import {configurationGuardContext,externalGuard,registerGuardRays} from "../../r
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame} from "../../chess/game.js";
+import {originalKingSquares} from "../../chess/king-squares.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {machineSnapshot} from "../../playback/abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
@@ -278,7 +279,7 @@ function classifyLocal(args,isCurrent) {
 export class MachineStrategy {
   constructor(store,raw,overlay=null) {
     this.store=store;
-    this.reviews=new Map(parseReviewBundle(raw).map(r=>[r.fingerprint,r]));
+    this.reviews=typeof raw?.get === "function" ? raw : new Map(parseReviewBundle(raw).map(r=>[r.fingerprint,r]));
     this.entries=[...additionalReviewEntries(store.templates),...reviewEntries(componentLineBindings,throughRouteBindings)];
     this.equivalentFifty=equivalentFiftyTemplates(store.templates);
     this.catalogues=new Map();this.recipes=null;
@@ -363,7 +364,7 @@ export class MachineStrategy {
         // The annotation is tied to the ORIGINAL geometry, not a live bishop
         // arrangement or capture certificate. Captures elsewhere, bishop
         // moves and a departed state queen cannot revoke a pawn's identity.
-        const review=this.reviews.get(await reviewFingerprint(cat));if(!review)continue;
+        const review=await this.reviews.get(await reviewFingerprint(cat));if(!review)continue;
         const worldOrigin=shift(placement.origin,cat.route?.sourceOffset??[0,0]);
         const local=origin.map((v,i)=>v-worldOrigin[i]);
         if(review.ignoredPawns.has(key(local))
@@ -387,7 +388,7 @@ export class MachineStrategy {
       if(!isCurrent()) return null;
       const cat=await this.catalogue(entry);
       if((cat.route?.repeat?.join()??"")!==(placement.repeat?.join()??"")) continue;
-      const review=this.reviews.get(await reviewFingerprint(cat));if(!review) continue;
+      const review=await this.reviews.get(await reviewFingerprint(cat));if(!review) continue;
       const offset=cat.route?.sourceOffset??[0,0],worldOrigin=shift(origin,offset);
       const local=p=>[p[0]-worldOrigin[0],p[1]-worldOrigin[1]],world=p=>shift(p,worldOrigin);
       const template=this.store.templates[placement.part[1]];
@@ -676,9 +677,16 @@ export class MachineStrategy {
 export class ReviewedBlackOpponent {
   constructor(strategy) {this.strategy=strategy;this.certificates=[];this.lock=null;this.anchor=null;this.playedMoves=new WeakSet();}
   async captureKing(game,isCurrent=()=>true) {
-    for(const start of game.store.manifest.kings?.white??[]) {
-      const to=trackedActor({start,actor:{piece:"kingsW"}},game);
-      if(!to || await game.pieceAt(...to)!=="kingsW")continue;
+    const targets=new Map();
+    for(const start of await originalKingSquares(game.store,"W")){
+      const at=trackedActor({start,actor:{piece:"kingsW"}},game);
+      if(at)targets.set(key(at),at);
+    }
+    for(const [square,piece] of game.dynamic)if(piece==="kingsW"&&!targets.has(square))
+      targets.set(square,point(square));
+    for(const to of targets.values()) {
+      if(!isCurrent())return null;
+      if(await game.pieceAt(...to)!=="kingsW")continue;
       // Knights are the only attackers not found by the nearest piece along
       // a queen axis. Query eight nearby squares and eight sparse rays, never
       // enumerate the machine or its pieces. Completed rays remain cached.
@@ -689,7 +697,7 @@ export class ReviewedBlackOpponent {
       }
       for(const ray of await game.slidingRayLimits(to,"queensW")) {
         if(!ray.capture || !Number.isFinite(ray.distance))continue;
-        const from=[to[0]+ray.dx*ray.distance,to[1]+ray.dy*ray.distance],piece=await game.pieceAt(...from);
+        const from=ray.blockerSquare,piece=await game.pieceAt(...from);
         if(piece?.endsWith("B") && await game.validatePattern(piece,from,to,"kingsW") && isCurrent())
           return {ok:true,from,to,reason:"Capture White's king."};
       }
@@ -885,7 +893,7 @@ export class ReviewedBlackOpponent {
     if(!queen)return [];
     const targets=[],kings=[];
     for(const ray of await game.slidingRayLimits(queen,"queensW")) if(ray.capture && Number.isFinite(ray.distance)) {
-      const to=[queen[0]+ray.dx*ray.distance,queen[1]+ray.dy*ray.distance];
+      const to=ray.blockerSquare;
       const piece=await game.pieceAt(...to);
       if(piece==="kingsB")kings.push(to);
       if(piece==="pawnsB")targets.push(to);
@@ -958,7 +966,7 @@ export class ReviewedBlackOpponent {
     if(!queen || game.store.manifest.fiftyMoveRule===false)return null;
     for(const ray of await game.slidingRayLimits(queen,"queensW")) {
       if(!ray.capture || !Number.isFinite(ray.distance))continue;
-      const pawn=[queen[0]+ray.dx*ray.distance,queen[1]+ray.dy*ray.distance];
+      const pawn=ray.blockerSquare;
       if(await game.pieceAt(...pawn)!=="pawnsB")continue;
       const rule=await this.fiftyRule(game,pawn);
       if(!rule || !isCurrent() || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;

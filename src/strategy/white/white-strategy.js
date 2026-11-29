@@ -6,7 +6,7 @@ import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopSta
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "../../construction/component-sources.js";
 import {SparseGame} from "../../chess/game.js";
-import {originalKingSquares} from "../../chess/king-squares.js";
+import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
 import {cachedExposedSquares,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
 import {victoryMarchState} from "../../march/victory-march-state.js";
@@ -21,9 +21,7 @@ const within = (p,b) => p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.
 const white = p => typeof p==="string" && p.endsWith("W");
 const black = p => typeof p==="string" && p.endsWith("B");
 const allowedTargets = new Set(["queensB","rooksB","bishopsB","pawnsB"]);
-const priorities = ["queensW","pawnsW","rooksW","bishopsW","knightsW","kingsW"];
 const axes = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-const steps = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 const shortSteps = piece => piece==="pawnsW"?[[-1,1],[1,1]]:piece==="knightsW"?steps:piece==="kingsW"?axes:null;
 const stop = reason => ({ok:false,reason});
 
@@ -42,7 +40,7 @@ async function worldHaltApproachQueens(game,approach,capture=null) {
   probe.applySparseMove(approach.from,approach.to,approach.piece,null);
   const result=[];
   for(const ray of await probe.slidingRayLimits(approach.to,"queensW",{captureType:"queensB"}))if(ray.capture) {
-    result.push([approach.to[0]+ray.dx*ray.distance,approach.to[1]+ray.dy*ray.distance]);
+    result.push(ray.blockerSquare);
   }
   return result;
 }
@@ -369,26 +367,9 @@ export function chooseWhiteKingCapture(board,options={}) {
 // assembled board. A moved or edited king is in the sparse overlay, even
 // after returning to an original king square.
 export async function chooseWhiteKingCaptureInGame(game,{isCurrent=()=>true}={}) {
-  if(game.turn!=="W"||game.outcome)return null;
-  const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version;
-  const history=game.history??[],targets=new Map(),add=at=>{if(square(at))targets.set(key(at),at);};
-  for(const origin of await originalKingSquares(game.store,"B"))if(!game.removed?.has(key(origin)))add(origin);
-  for(const [at,piece]of game.dynamic??[])if(piece==="kingsB")add(at.split(",").map(Number));
-  for(const to of [...targets.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0])) {
-    if(!current())return null;
-    if(await game.pieceAt(...to)!=="kingsB")continue;
-    const nearby=new Map();
-    for(const ray of await game.slidingRayLimits(to,"queensB"))if(ray.capture&&Number.isFinite(ray.distance)){
-      const from=[to[0]+ray.dx*ray.distance,to[1]+ray.dy*ray.distance];nearby.set(key(from),from);
-    }
-    // Every adjacent White piece is already its ray's first occupant.
-    for(const [dx,dy]of steps){const from=[to[0]+dx,to[1]+dy];nearby.set(key(from),from);}
-    const actors=[];for(const from of nearby.values()){const piece=await game.pieceAt(...from);if(white(piece))actors.push({from,piece});}
-    actors.sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)||a.from[1]-b.from[1]||a.from[0]-b.from[0]);
-    for(const {from,piece}of actors)if(await game.validatePattern(piece,from,to,"kingsB")&&current())
-      return kingCaptureResult(from,to,piece,{history,stateQueenOrigins:[game.store.manifest.markers?.whiteQueenStart].filter(Boolean)});
-  }
-  return null;
+  const move=await findWhiteKingCapture(game,isCurrent);
+  return move ? kingCaptureResult(move.from,move.to,move.piece,{history:game.history,
+    stateQueenOrigins:[game.store.manifest.markers?.whiteQueenStart].filter(Boolean)}) : null;
 }
 
 // Capturing an original trapped construction queen is a different obligation
@@ -672,7 +653,7 @@ export class WhiteStrategy {
       });
       const nearby=new Set();
       for(const ray of await game.slidingRayLimits(target,"queensB"))if(ray.capture&&Number.isFinite(ray.distance))
-        nearby.add(key([x+ray.dx*ray.distance,y+ray.dy*ray.distance]));
+        nearby.add(key(ray.blockerSquare));
       for(const [dx,dy] of steps)nearby.add(key([x+dx,y+dy]));
       const fallback=[];
       for(const at of nearby){const from=at.split(",").map(Number),piece=await game.pieceAt(...from);
@@ -913,7 +894,7 @@ export class WhiteStrategy {
       }
       const nearby=new Set();
       for(const ray of await game.slidingRayLimits(to,"queensB"))if(ray.capture && Number.isFinite(ray.distance))
-        nearby.add(key([to[0]+ray.dx*ray.distance,to[1]+ray.dy*ray.distance]));
+        nearby.add(key(ray.blockerSquare));
       for(const [dx,dy] of steps) {
         const at=[to[0]+dx,to[1]+dy];if(await game.pieceAt(...at)==="knightsW")nearby.add(key(at));
       }

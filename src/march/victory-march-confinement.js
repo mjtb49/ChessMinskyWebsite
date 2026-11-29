@@ -156,19 +156,74 @@ function finiteOccupant(store,nearby,x,y){
   return null;
 }
 
-function possiblePipeOccupant(store,x,y){
+const whitePipeIndexes=new WeakMap();
+
+// Fixed placements can expose a White pipe piece at a fringe square. Index
+// the finite segments occupied by those pieces by file, rank or diagonal.
+// Several distant pieces can be collinear without reaching the square.
+function indexWhitePipeSegments(store){
+  const maps=[new Map(),new Map(),new Map(),new Map()];
+  for(const [id,sx,sy,dx,dy,end,ax,ay] of store.manifest.lines??[]){
+    if(![-1,0,1].includes(dx)||![-1,0,1].includes(dy)||!Number.isSafeInteger(end)||end<0)return null;
+    for(const [px,py,piece] of store.templates[id].pieces){
+      if(!piece.endsWith("W"))continue;
+      const x=sx+(px-ax),y=sy+(py-ay),axis=dx===0?0:dy===0?1:dx===dy?2:3;
+      const lineKey=axis===0?x:axis===1?y:axis===2?y-x:y+x;
+      const start=axis===0?y:x,stop=start+end*(axis===0?dy:dx);
+      if(![x,y,lineKey,stop,x+end*dx,y+end*dy].every(Number.isSafeInteger))return null;
+      let ranges=maps[axis].get(lineKey);
+      if(!ranges){ranges=[];maps[axis].set(lineKey,ranges);}
+      ranges.push([Math.min(start,stop),Math.max(start,stop)]);
+    }
+  }
+  for(const map of maps)for(const [key,ranges] of map){
+    ranges.sort((a,b)=>a[0]-b[0]);
+    const merged=[];
+    for(const range of ranges){
+      const previous=merged.at(-1);
+      if(previous&&range[0]<=previous[1])previous[1]=Math.max(previous[1],range[1]);
+      else merged.push(range);
+    }
+    map.set(key,merged);
+  }
+  return maps;
+}
+
+function reaches(ranges,point){
+  if(!ranges)return false;
+  let lo=0,hi=ranges.length;
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2),[start,end]=ranges[mid];
+    if(point<start)hi=mid;
+    else if(point>end)lo=mid+1;
+    else return true;
+  }
+  return false;
+}
+
+export function possiblePipeOccupant(store,x,y){
+  if(!whitePipeIndexes.has(store))whitePipeIndexes.set(store,indexWhitePipeSegments(store));
+  const maps=whitePipeIndexes.get(store);
+  if(maps&&Number.isSafeInteger(y-x)&&Number.isSafeInteger(y+x)){
+    return reaches(maps[0].get(x),y)||reaches(maps[1].get(y),x)||
+      reaches(maps[2].get(y-x),x)||reaches(maps[3].get(y+x),x);
+  }
+  // Unusual custom directions or extreme coordinate arithmetic retain the
+  // original finite-line predicate.
   for(const i of store.linesForBounds({minX:x,maxX:x,minY:y,maxY:y})){
     const [t,sx,sy,dx,dy,end,ax,ay]=store.manifest.lines[i];
     for(const [px,py,piece] of store.templates[t].pieces)if(piece.endsWith("W")){
-      const u=x-px+ax-sx,v=y-py+ay-sy,n=Math.max(Math.abs(u),Math.abs(v));
+      const u=(x-(px-ax))-sx,v=(y-(py-ay))-sy,n=Math.max(Math.abs(u),Math.abs(v));
       if(n<=end && dx*n===u && dy*n===v)return true;
     }
   }
   return false;
 }
 
-async function setupAssembly(board,isCurrent,checkpoint){
-  const {store}=board,index=[],fringes=[],seenShapes=new Set(),reach=[0,0,0,0];
+export const minimumIndexedPlacements=100000;
+
+export async function buildMarchAssemblySetup(store,isCurrent=()=>true,checkpoint){
+  const index=[],fringes=[],seenShapes=new Set(),reach=[0,0,0,0];
   for(const [i,,,,,,ax,ay] of store.manifest.lines??[]){
     const shape=[i,ax,ay].join();if(seenShapes.has(shape))continue;seenShapes.add(shape);
     for(const [x,y,piece] of store.templates[i].pieces)if(piece.endsWith("W")){
@@ -311,7 +366,7 @@ export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>
   if(!v.occupied&&await marchConfinementViolation(probe,[v.origin,target],probe.history,isCurrent,{[lockBeingVerified]:v}))return null;
   const guards=[];
   for(const ray of await probe.slidingRayLimits(target,"queensB"))if(ray.capture&&Number.isFinite(ray.distance)){
-    const from=[target[0]+ray.dx*ray.distance,target[1]+ray.dy*ray.distance];
+    const from=ray.blockerSquare;
     const piece=await probe.pieceAt(...from);
     if(piece==="queensW"||piece===(ray.dx&&ray.dy?"bishopsW":"rooksW"))guards.push([from,piece]);
   }
@@ -406,7 +461,16 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
   if(pristine&&"initialViolation" in state)return state.initialViolation;
   if(setup){
     if(!state.setup){
-      const result=await setupAssembly(state.initial,isCurrent,options.checkpoint);
+      let indexed;
+      const count=Object.values(board.store.manifest.chunks??{}).reduce((n,c)=>n+(c.components??0),0);
+      if(count>=minimumIndexedPlacements&&globalThis.crypto?.subtle){
+        try{
+          const {readIndexedAssembly}=await import("./victory-march-assembly-index.js");
+          indexed=await readIndexedAssembly(board.store,marchSetupSignature,isCurrent,options.checkpoint);
+        }catch{ /* Rebuild when optional index data or its signature is unavailable. */ }
+      }
+      if(!isCurrent())return null;
+      const result=indexed??await buildMarchAssemblySetup(board.store,isCurrent,options.checkpoint);
       if(!result||!isCurrent())return null;
       state.setup=result;
     }
@@ -439,7 +503,7 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
       // even when the blocker belonged to an adjoining construction part.
       for(const ray of await board.slidingRayLimits(at,"queensW")){
         if(!ray.capture||!Number.isFinite(ray.distance))continue;
-        const from=[at[0]+ray.dx*ray.distance,at[1]+ray.dy*ray.distance],p=await board.pieceAt(...from);
+        const from=ray.blockerSquare,p=await board.pieceAt(...from);
         if(p==="queensB"||p===(ray.dx&&ray.dy?"bishopsB":"rooksB"))add(from,p);
       }
     }

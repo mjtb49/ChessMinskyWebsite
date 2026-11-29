@@ -27,6 +27,13 @@ Black turn at the published activation positions. [Bishop-defense regression](..
 
 After a native wall queen moves, White searches the latest activated band for an exterior opening. Black king captures and the existing obligatory captures retain priority. A register interception can leave one White recapturer. She can continue alone on safe squares. If Black captures her too, White finishes the breach with available pieces or sends another pair from the active wall. [Manuscript references](manuscript.md)
 
+A native guardian can start on a floor opening and move down its departure
+diagonal to recapture a Black actor in its original pocket. White tracks this
+capture separately from a traveller's departure when choosing the next route,
+including on replay. In BLACK input Interior 5 the guardian takes the pawn on
+local `(14,89)` from `(12,91)`. White then resumes moving the vacancy from
+`(37,73)` down the other file. [Physical regression](../test/march/routes/march-black-input-rook-handoff.js)
+
 An obligatory capture elsewhere can interrupt a handoff to a band visited
 earlier. At a roof, the White pawn advances and its rook follows. At a corner,
 the pawn column advances until a queen can leave sideways. When a fresh native
@@ -93,6 +100,17 @@ of ranks to a lock. The responder checks those routes on the current board.
 If another band activates while a previously released queen is on the lock
 file, that queen can take a place in the formation directly along the file.
 The queens from the newer band can then follow her into the pipe.
+An earlier traveller can also occupy the sixth rank of a lock whose two
+flanks are already open. If the current band has left its wall and exhausted
+its checked approaches, the traveller can clear that rank along a verified
+route to a closer lock toward HALT. The latest band can then cross the
+opening. Some native queens reach the lock after capturing a gate bishop
+without ever crossing a recorded wall opening. White follows an earlier
+visitor by her physical moves if the latest band still cannot continue after
+she clears the flank. Where a third lock lies between two locks on the same
+rank, the checked passage can bend through the intermediate lock's flank
+rank. Both transition-exit and mirrored WHITE-input entrance games exercise
+these routes under sustained local pawn pressure.
 [Transition recovery games](../test/march/routes/march-transition-recovery.js)
 
 **The vertical pipes in the logic and register blocks remain forbidden throughout the march.** Exterior routes take priority. If the exterior route cannot continue, White may open a shelf into one original local gate and cross that gate to activate the wall below. The exception identifies the placement and its original interior. Every move still passes the capture, immobility and confinement checks. In Small JZDEC, the receiving pawn on `(51,-1356)` stands beside the entrance and has a Black pawn defender on `(50,-1355)`. Inside the sealed transition area White can use vertical pipes. [Bishop-lock exchanges](../test/march/routes/victory-march-lock.js)

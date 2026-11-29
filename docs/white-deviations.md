@@ -21,7 +21,7 @@ skip the unresolved obligation and choose a lower-priority wait.
 
 | Rank | Condition and response |
 | ---: | --- |
-| 1 | Capture White's king if a legal capture exists. |
+| 1 | Capture a physically reachable White king, including a king in an unindexed position or one placed by an editor. |
 | 2 | With the 50-move rule enabled and at least 99 elapsed halfmoves, try an enclosed-king wait, or a permitted R1 residue wait in a machine without HALT/Black king. Play it only if a copied game confirms an immediate 50-move draw. |
 | 3 | If still on the attached main line, play its unique or explicitly equivalent recorded Black response. A numerical BLACK input stops for the user's value and offset. |
 | 4 | Require an attached line paused by a White deviation. A Black move differing from the programmed reply ends supported automatic continuation until Undo. Manually playing the exact programmed move uses the same dispatcher and preserves its continuation. |

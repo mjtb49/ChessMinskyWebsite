@@ -29,6 +29,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Queen-release results](white-queen-release-results.md) | Saved continuations through liberation or movement of an original non-state White queen, or capture of the Black king. |
 | [Victory march](victory-march.md) | Guarded descent, routes to HALT or the first transition bishop lock, register sacrifices on machines up to 20 states, and playable local defenses by the transition rook and HALT clock pieces. |
 | [March counterplay](march-counterplay.md) | Fork physical Black replies from a recorded march, including interior moves, exterior register captures and interpositions. Inspect White's subsequent moves and the resulting board. |
+| [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
@@ -81,7 +82,10 @@ register rays, bounds and semantic markers. The browser inspects local geometry
 and applies sparse history overrides; it does not expand every pipe quantum or
 register value. Construction still materializes some collision/intersection
 geometry. The main viewer expands each template on first use. The position
-editor and the green capture overlay load when opened. See the measured
+editor and the green capture overlay load when opened. The main viewer checks
+for physical king captures before loading the White deviation strategy.
+Black’s responder and the overlay share approvals loaded for the local
+component geometry. See the measured
 [download sizes and response times](lazy-generation.md).
 
 ## Build and maintain data
@@ -97,6 +101,8 @@ editor and the green capture overlay load when opened. See the measured
 | `npm run web:white-strategy` | Check White guardian roles, capture exceptions and static blockade-square counts across the browser catalog. |
 | `node tools/diagnostics/verify-exposed-defenses.js` | Count exposed squares by original pawn attacks and safe defenders, and replay the retained register witnesses. |
 | `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
+| `node tools/diagnostics/benchmark-march-setup.js --built` | Measure cold whole-board confinement setup, responsiveness and chunk transfer on the four-state machine, Universal and Halting Game Simulator after building Pages. |
+| `node tools/march/evidence/build-march-assembly-index.js --check` | Recompute all original joins on the two largest machines and compare them with the shipped assembly index. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
 | `npm run probe:march:counterplay` | Exercise successive Black attacks and White replies on the assembled board. The [counterplay workflow](march-counterplay.md) describes the finite move inventory, bounds and replayable failure reports. |

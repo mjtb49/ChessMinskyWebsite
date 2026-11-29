@@ -24,6 +24,10 @@ export function checkClockMarks(store,moves,activationPly,arrival=clockArrival(s
   if(!arrival)return null;
   const [x,y]=arrival.clock,first=Math.min(arrival.flank??Infinity,arrival.belowLock??Infinity,arrival.topPort??Infinity);
   const t=clockTemplate(store,arrival.clock),file=x+4,marks=[[4,26],[22,26],[22,14],[18,14],[4,14]].map(([u,v])=>[x+u,y+v]);
+  const chamber=store.manifest.overview.components.find(([i,u,v])=>u+22===file&&v<y&&
+    store.templates[i].source==="state_caps/halt_state_top.txt");
+  const inChamber=([u,v])=>chamber&&u>=chamber[1]&&v>=chamber[2]&&
+    u<chamber[1]+store.templates[chamber[0]].width&&v<chamber[2]+store.templates[chamber[0]].height;
   const positions=new Map(),admitted=new Set(),onExitFile=new Set();
   const gates=[[[4,26],[7,23],[5,25],[7,22]],[[18,14],[15,11],[17,13],[15,10]]].map(group=>
     group.map(([u,v])=>[x+u,y+v]));
@@ -31,7 +35,7 @@ export function checkClockMarks(store,moves,activationPly,arrival=clockArrival(s
   for(const [index,squares] of [[[8,22],[12,26]],[[14,10],[10,14]]].entries())for(const [u,v] of squares){
     if(t.pieceMap.get([u,v].join())==="bishopsB")bishopGate.set([x+u,y+v].join(),gates[index]);
   }
-  let stateQueen=store.manifest.markers.whiteQueenStart,exit=null,priorityOnly=true;
+  let stateQueen=store.manifest.markers.whiteQueenStart,exit=null,prematureExit=null;
   const visited=[],clearanceErrors=[];let clearance=null;
   for(const [i,m] of moves.entries()){
     const ply=i+1,from=m.from.join(),to=m.to.join(),origin=positions.get(from)??m.from;
@@ -44,7 +48,6 @@ export function checkClockMarks(store,moves,activationPly,arrival=clockArrival(s
     const state=m.piece==="queensW"&&same(m.from,stateQueen);
     if(state)stateQueen=m.to;
     else if(m.captured==="queensW"&&same(m.to,stateQueen))stateQueen=null;
-    if(ply>first&&m.piece.endsWith("W")&&(!m.captured||m.role==="victory-march"))priorityOnly=false;
     if(clearance){
       const {gate}=clearance;
       if(capturedGate===gate||m.captured==="kingsB"||m.captured==="queensW"&&same(m.to,clearance.at))clearance=null;
@@ -59,6 +62,12 @@ export function checkClockMarks(store,moves,activationPly,arrival=clockArrival(s
     positions.delete(from);positions.set(to,origin);
     if(ply<first||state)continue;
     const at=origin.join();
+    // A physical king capture can interrupt any stage of the clock. Check
+    // earlier bottom-pipe departures independently, even when another actor
+    // eventually takes the king from a different part of the board.
+    const crossesBottom=m.from[0]===file&&m.to[0]===file&&m.from[1]>=y&&m.to[1]<y;
+    const entersChamber=!inChamber(m.from)&&inChamber(m.to);
+    if(m.captured!=="kingsB"&&(crossesBottom&&!onExitFile.has(at)||!m.captured&&entersChamber&&!crossesBottom))prematureExit??=ply;
     if(!visited.length){
       if(m.from[0]===file&&m.from[1]>marks[0][1]&&same(m.to,marks[0])){
         visited.push(ply);admitted.add(at);
@@ -79,5 +88,6 @@ export function checkClockMarks(store,moves,activationPly,arrival=clockArrival(s
     }
   }
   const king=moves.at(-1)?.captured==="kingsB";
-  return {first,visited,exit,...(clearanceErrors.length?{clearanceErrors}:{}),ok:(!!exit||king&&priorityOnly)&&!clearanceErrors.length};
+  return {first,visited,exit,...(king&&!exit?{earlyKingCapture:true}:{}),...(prematureExit?{prematureExit}:{}),
+    ...(clearanceErrors.length?{clearanceErrors}:{}),ok:(!!exit||king)&&!prematureExit&&!clearanceErrors.length};
 }

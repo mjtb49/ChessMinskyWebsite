@@ -136,6 +136,29 @@ test("distant slider highlights enumerate exact visible squares across both inte
   }
 });
 
+test("remote sliders use exact landing and blocker squares before and after caching the ray", async () => {
+  const limit = Number.MAX_SAFE_INTEGER;
+  const store = new PositionStore({bounds:{minX:-8,minY:-8,maxX:8,maxY:8},
+    chunks:{},lines:[],chunkSize:16,maxComponentWidth:1,maxComponentHeight:1}, [], "");
+  for (const [dx,dy] of [[1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+    const game = new SparseGame(store), from = [-dx * limit,-dy * limit];
+    const beyond = [dx * (limit-2),dy * (limit-2)], blocker = [dx * (limit-3),dy * (limit-3)];
+    game.dynamic.set(from.join(), "queensW");
+    game.dynamic.set(blocker.join(), "kingsB");
+    if (dx && dy) {
+      assert.equal((await game.move(from,[beyond[0],beyond[1]-dy])).ok, false, "One square off the diagonal");
+    }
+    assert.equal((await game.move(from,beyond)).ok, false, "A fresh segment stops at the king");
+    const ray = (await game.slidingRayLimits(from,"queensW")).find(r => r.dx===dx && r.dy===dy);
+    assert.deepEqual(ray.blockerSquare, blocker);
+    assert.ok(ray.capture);
+    assert.equal((await game.move(from,beyond)).ok, false, "A cached segment stops at the same square");
+    assert.equal((await game.move(from,blocker)).win, true);
+    assert.ok(game.undo());
+    assert.equal(await game.pieceAt(...blocker), "kingsB");
+  }
+});
+
 test("offscreen sliding pieces retain visible destinations and respect unseen blockers",async()=>{
   const bounds={minX:5,maxX:8,minY:-2,maxY:2};
   for(const piece of ["queensW","rooksW"]) {

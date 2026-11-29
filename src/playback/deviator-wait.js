@@ -15,7 +15,7 @@ async function neighbours(board,at,side) {
   const contacts=[];
   for(const ray of await board.slidingRayLimits(at,"queens"+side)) {
     if(!Number.isFinite(ray.distance))continue;
-    const dir=[ray.dx,ray.dy],point=offset(at,dir,ray.distance+(ray.capture?0:1));
+    const dir=[ray.dx,ray.dy],point=ray.blockerSquare;
     contacts.push({dir,point,piece:await board.pieceAt(...point)});
   }
   return contacts;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {choicesAfterWhite,interpositionDistances,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
+import {choicesAfterWhite,interpositionSquares,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
 import {checkRoot} from "../../../tools/march/probes/probe-march-counterplay.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
@@ -9,12 +9,16 @@ import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
 
 test("register interpositions use integral interior squares and stop at the first blocker",()=>{
   const leg={from:[-3,5],to:[5,5]}, diagonal={dx:1,dy:1,distance:8};
-  assert.deepEqual(interpositionDistances([-5,0],diagonal,leg),[5]);
-  assert.deepEqual(interpositionDistances([-5,0],{...diagonal,distance:4},leg),[]);
-  assert.deepEqual(interpositionDistances([0,0],diagonal,leg),[]);
-  assert.deepEqual(interpositionDistances([0,0],diagonal,{from:[0,5],to:[5,0]}),[]);
-  assert.deepEqual(interpositionDistances([1,5],{dx:-1,dy:0,distance:2},leg),[1,2]);
-  assert.deepEqual(interpositionDistances([6,5],{dx:-1,dy:0,distance:Infinity},leg),[2,3,4,5,6,7,8]);
+  assert.deepEqual([...interpositionSquares([-5,0],diagonal,leg)],[[0,5]]);
+  assert.deepEqual([...interpositionSquares([-5,0],{...diagonal,distance:4},leg)],[]);
+  assert.deepEqual([...interpositionSquares([0,0],diagonal,leg)],[]);
+  assert.deepEqual([...interpositionSquares([0,0],diagonal,{from:[0,5],to:[5,0]})],[]);
+  assert.deepEqual([...interpositionSquares([1,5],{dx:-1,dy:0,distance:2},leg)],[[0,5],[-1,5]]);
+  assert.deepEqual([...interpositionSquares([6,5],{dx:-1,dy:0,distance:Infinity},leg)],
+    [4,3,2,1,0,-1,-2].map(x=>[x,5]));
+  const m=Number.MAX_SAFE_INTEGER, end={from:[m-5,0],to:[m,0]};
+  assert.deepEqual([...interpositionSquares([-m,0],{dx:1,dy:0,distance:2*m,capture:true,blockerSquare:[m-2,0]},end)],
+    [[m-4,0],[m-3,0],[m-2,0]]);
 });
 
 test("physical repetition keeps changed pieces, vacated squares and native activations distinct",()=>{
@@ -89,4 +93,26 @@ test("a legal wall-pawn capture cannot mask a missed traveller register offer",a
     assert.deepEqual(faulty.leaves[0].detail.capture.from,offer.offeredTo[0]);
     assert.equal(faulty.actualWhitePlies,0);
   } finally {policy.dispose();}
+});
+
+test("the probe checks a stationary register after a physical Black king wait",async t=>{
+  const game=await replayFourStateRegisterMarch(223), source=await replayFourStateRegisterMarch(227);
+  const target=[-26,-2287];
+  for (const [i,m] of source.history.slice(223).entries())
+    assert.ok((await game.move(m.from,i===0?target:m.to)).ok);
+  const wait={from:[25,19],to:[25,18],piece:"kingsB",families:["wait"]};
+  const settings={depth:1,tail:0,radius:2,width:1,scope:"contact",offers:"travellers",localOnly:true};
+  const strategy=new WhiteStrategy(game.store);
+  t.after(()=>strategy.dispose());
+  const run=policy=>checkRoot(game,game.history,227,settings,policy,()=>({eligible:[wait],selected:[wait]}));
+  const live=await run(strategy);
+  assert.equal(live.leaves[0].outcome,"Continuation bound");
+  assert.deepEqual(live.leaves[0].moves.at(-1).to,target);
+  const result=await run({
+    worldInvariants:()=>strategy.worldInvariants(),
+    propose:async()=>({ok:true,piece:"queensW",from:[864,-2287],to:[865,-2287],captured:null}),
+    play(){assert.fail("The missed register should be recorded before White plays.");}
+  });
+  assert.equal(result.leaves[0].outcome,"Missed register capture");
+  assert.deepEqual(result.leaves[0].detail.capture.to,target);
 });

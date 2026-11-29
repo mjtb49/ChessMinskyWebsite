@@ -97,7 +97,7 @@ export async function runCaptureBranch(base,record,ply,{limit=captureBranchBudge
         if(exposed){
           for(const ray of await game.slidingRayLimits(last.to,"queensW")){
             if(!ray.capture||!Number.isFinite(ray.distance))continue;
-            const from=[last.to[0]+ray.dx*ray.distance,last.to[1]+ray.dy*ray.distance],piece=await game.pieceAt(...from);
+            const from=ray.blockerSquare,piece=await game.pieceAt(...from);
             if(["bishopsB","pawnsB"].includes(piece)&&await game.validatePattern(piece,from,last.to,"queensW")){
               attack={from,to:last.to,role:"Gate interception",reason:"A local defender captures the visiting queen."};break;
             }

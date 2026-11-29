@@ -98,6 +98,12 @@ physical endpoint. Ply numbers count from the initial machine position.
   can still take a king or another register, meet an immediate confinement
   obligation, or take an authored target ahead of an ordinary register offer.
   An exposed register retains priority over that authored target.
+  Before a quiet White reply, including during the physical-wait tail,
+  the checker tests each current traveller against every surviving original
+  register. This catches a stationary register left on an open ray when
+  Black moved another piece. The four-state regression puts the register
+  on the ray before Black's king wait. The real responder takes the queen,
+  and the checker rejects a substitute quiet reply.
   Collinear rays still use the contact and
   interposition rules above.
 - The reference Black reply remains a control while the actual prefix matches
@@ -518,3 +524,80 @@ checker played 341 plies per side. The runs used contact radius 2,
 ```sh
 node tools/march/probes/probe-march-counterplay.js --game=jzdec-bottom,critical-crossing,transition,clock-gate,jz-bypass,black-input-bypass,unclocked-exit,kingless-entrance --offers=travellers --depth=2 --width=1 --tail=3
 ```
+
+## Black chooses after previewing White's reply
+
+### A replacement on the receiving wall
+
+In BLACK-input gate release 16, before the state queen's first pawn capture, Black captured both receiving rooks. The queen originally on (37,77) recaptured on (37,78). Another queen subsequently moved into (37,77). When White opened this wall again, choosing that replacement for (37,78) left the earlier band active and stopped the march. Both the projected clearance and the actual handoff now require an original queen making her first move. This identity check also applies when opening a stepped wall from the side.
+
+Against 100 pawn-priority challenge turns followed by up to 220 physical waits, White used the untouched queen on (38,77) and captured the Black king after 191 turns per side from activation. The same schedule reached the king for the alternate release-16 liberation fixture (190 turns), and for the first-move fixtures of releases 14 (159 turns) and 18 (190 turns). [Physical handoff regression](../test/march/routes/march-black-input-rook-handoff.js)
+
+### Comparison of Black replies
+
+On November 29, 2026 the probe challenged 12 recorded march positions with a Black player that compares physical moves after seeing the programmed White response. It samples one move from each contact, register, offer and control family, plus a reproducibly chosen additional register and local action where available. Each preview plays and checks both plies. Black chooses a failure or draw if available, avoids a White win or lock milestone, then ranks the remaining branches by material gain, disruption of the planned queen move, a capture and the quiet clock. Ties retain the first sampled move. The selected attack receives the live White reply again and play continues.
+
+Both campaigns used contact scope, register offers to travellers and radius 4. The first allows 12 challenge turns followed by up to 260 physical waits. The second allows 120 challenge turns followed by the same waits. All 12 longer runs reached their physical endpoint while Black was still choosing attacks. Across both campaigns Black considered 29,248 candidate occurrences, played out 4,136 previews and selected 767 continuations, including 84 register moves. Of the previews, 54 ended in king capture, six in a lock-pawn capture and 4,076 after one checked White reply. These previews overlap the 24 selected lines. Those lines played 1,428 plies per side and reached 20 king captures and four kingless lock-pawn milestones. No selected line stopped with an unsupported reply, draw or safety failure.
+
+| Starting game | Ply | Previews at 12 / 120 turns | Full continuation in Black turns, 12 / 120 | Endpoint in both |
+| --- | ---: | ---: | ---: | --- |
+| black-input-bypass | 135 | 72 / 436 | 113 / 73 | King |
+| collatz-20-jz-branch | 235 | 73 / 617 | 122 / 105 | King |
+| jz-bypass | 145 | 72 / 449 | 106 / 77 | King |
+| kingless-crossing | 119 | 65 / 261 | 47 / 46 | Original lock pawn |
+| number-9-register | 225 | 58 / 110 | 54 / 21 | King |
+| pair-exchange | 147 | 72 / 222 | 42 / 37 | King |
+| register-raid | 171 | 70 / 262 | 47 / 44 | King |
+| repeated-raids | 181 | 46 / 103 | 35 / 31 | King |
+| reported-four-state-clock | 227 | 70 / 236 | 62 / 41 | King |
+| reported-jzdec | 147 | 72 / 347 | 62 / 60 | Original lock pawn |
+| three-register-lower | 149 | 46 / 172 | 81 / 59 | King |
+| two-halts-left | 137 | 60 / 145 | 34 / 29 | King |
+
+In the clocked four-state game, Black took a White pawn on (862,396), then captured the escort on (864,398). The lead queen immediately recaptured the register there and went on to capture a king. On the 20-state Collatz board the 120-turn selector examined 617 physical replies and White reached the king after 105 Black turns.
+
+The separate branching sweep sampled two successive Black decisions. With the width and physical-wait tails shown below, it selected 320 of 2,820 candidate occurrences at visited nodes and checked 18,052 actual plies per side. All 263 continuations reached their physical endpoint. White captured 247 kings and 16 original lock pawns on kingless boards. Unselected Black moves, remote preparations and sustained alternatives to the subsequent waits remain open.
+
+| Game | Ply | Width / tail | Chosen / eligible | King | Lock pawn | Bound |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| black-pipe-side | 27 | 2 / 260 | 26 / 152 | 21 | 0 | 0 |
+| collatz-20-jz-branch | 137 | 2 / 260 | 33 / 373 | 27 | 0 | 0 |
+| collatz-20-jz-branch | 301 | 1 / 220 | 21 / 416 | 17 | 0 | 0 |
+| number-9-register | 251 | 2 / 180 | 50 / 221 | 42 | 0 | 0 |
+| pair-exchange | 159 | 1 / 220 | 17 / 98 | 13 | 0 | 0 |
+| register-raid | 203 | 2 / 180 | 42 / 180 | 35 | 0 | 0 |
+| repeated-raids | 203 | 2 / 180 | 17 / 111 | 13 | 0 | 0 |
+| reported-four-state-clock | 227 | 2 / 260 | 73 / 829 | 64 | 0 | 0 |
+| reported-jzdec | 153 | 1 / 170 | 20 / 340 | 0 | 16 | 0 |
+| three-register-logic | 51 | 1 / 240 | 10 / 61 | 7 | 0 | 0 |
+| two-halts-right | 111 | 1 / 240 | 11 / 39 | 8 | 0 | 0 |
+
+Local actor counts below follow each template's Interior 1 through N. Each entry in the middle column gives selected / eligible occurrences in the branching sweep. The last column gives continued / previewed / eligible occurrences under the lookahead policy. A dash denotes zero in every pocket of that template. Global register choices and controls are included in the game totals above.
+
+| Template | Branching per pocket | Lookahead per pocket |
+| --- | --- | --- |
+| `misc/inc_state_middle.txt` | 0/8, 0/8, 1/8, 1/8 | 0/14/296, 0/32/296, 0/13/296, 0/0/296 |
+| `misc/jzdec_state_middle.txt` | 0/8, 0/8, 0/8, 0/8, 0/8, 0/8 | – |
+| `misc/pipe_r_leak.txt` | – | 2/2/2 |
+| `state_blocks/jz.txt` | 0/45, 0/30, 0/50, 1/30, 4/112, 1/50, 4/4, 0/5 | – |
+| `state_caps/black_input_state_bottom.txt` | – | 0/24/650, 0/35/650, 2/71/652 |
+| `state_caps/black_input_state_top.txt` | 2/32, 3/25, 0/32, 3/25 | – |
+| `state_caps/halt_state_top.txt` | – | 20/25/80 |
+| `state_caps/inc_state_bottom.txt` | 1/10, 1/10 | 0/78/650, 0/43/650 |
+| `state_caps/jzdec_state_bottom.txt` | 0/180, 5/182, 7/171, 7/171, 3/180, 4/171 | 0/41/2020, 2/145/2022, 0/39/2020, 0/56/2020, 0/31/2020, 2/92/2022 |
+| `transitions/bishop_lock.txt` | 0/2 | 9/50/100 |
+| `transitions/fifty_move_rule_gate.txt` | 19/147, 20/174, 0/126 | 15/258/2218, 19/216/2044, 0/93/1716 |
+| `transitions/transition_entrance_r.txt` | – | 0/2/11 |
+| `transitions/transition_exit_r.txt` | 3/13 | 0/36/204 |
+
+```sh
+node tools/march/probes/probe-march-register-lookahead.js
+node tools/march/probes/probe-march-register-lookahead.js --turns=120
+node tools/march/probes/probe-march-counterplay.js --game=number-9-register --ply=251 --depth=2 --width=2 --tail=180 --offers=travellers --radius=4
+```
+
+Append one or more game IDs to either lookahead command to select their roots. For the branching sweep, substitute each row's game, ply, width and tail in the third command. Node 22.14.0 ran both campaigns on a frozen copy of the working tree. The lookahead runtime fingerprint was `51f832958025112af5cc0811a08ca0586ef9e3dac8b1e5a252fbc476876cc645` and the branching checker was `e9598d2d0f5d804ed0e34ec9643241c2578b8e239012a67eecdc7d4eb2d6b178`. The index and trace hashes are in [audit storage](audit-storage.md#register-lookahead-and-branching-campaign).
+
+After the receiving-wall and clock repairs, a second frozen run reproduced all 35 original traces. Every candidate, selected move, preview reply, halfmove clock and branch outcome matched. The comparison used lookahead runtime `682e61005b602dd620c9b6877d3b50f12be92139226ac102bf5ab88073196dd8` and branching checker `571c3ab1d380c82f36a4f04a758483444b6fe9a019cda6c63b18f863245c1008`.
+
+Three roots initially stopped after four waits. The same frozen checker replayed all 112 of their six-turn prefixes exactly, including the alternatives at each of the two challenged Black turns. Extending the waits to 260 added 10,284 actual plies per side. The 21 `black-pipe-side` branches reached the king in 86–196 Black turns from the root. The 27 Collatz branches took 85–175 turns and the 64 clocked four-state branches took 64–90. Their highest quiet clocks were 57, 75 and 31, respectively. The tables count each branch once through its endpoint.

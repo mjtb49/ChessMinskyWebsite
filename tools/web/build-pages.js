@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
+import {reviewAssets} from "./review-assets.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
@@ -98,6 +99,16 @@ async function checkFourStatePublication() {
   }
 }
 
+// The overlay and programmed responder usually inspect only a few geometries.
+// Keep the canonical bundle for imports and older clients, and publish each
+// complete approval at a URL that changes when its author revises the review.
+async function publishReviewIndex() {
+  const folder = path.join(output, "data/reviews/by-geometry");
+  const bundle = await readFile(path.join(output, "data/reviews/component-redesign-reviews.json"));
+  await mkdir(folder, {recursive: true});
+  for (const [filename, body] of reviewAssets(bundle)) await writeFile(path.join(folder, filename), body);
+}
+
 async function build() {
   // Check the evidence before replacing the previously built site.
   await lstat(path.join(source, "index.html"));
@@ -120,6 +131,7 @@ async function build() {
   await cp(source, output, { recursive: true });
   await copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(output, "THIRD_PARTY_NOTICES.md"));
   await optimizePositions();
+  await publishReviewIndex();
 
   console.log("GitHub Pages artifact is ready in build/");
 }

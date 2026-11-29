@@ -1,8 +1,9 @@
 import { machineSnapshot, stateLabel } from "../playback/abstract-machine.js";
+import { CUSTOM_STORAGE_KEY } from "./position-options.js";
+export { CUSTOM_STORAGE_KEY, positionOptionLabel } from "./position-options.js";
 
 export const MAX_STATES = 1024;
 export const MAX_REGISTER_VALUE = 1_000_000_000_000;
-export const CUSTOM_STORAGE_KEY = "minsky.custom-machines.v1";
 export const INSTRUCTIONS = [
   ["increment", "INC", "Add 1 to the register, then go to the next state."],
   ["jump if zero & decrement", "JZDEC", "If zero, take the zero branch. Otherwise subtract 1 and take the other branch."],
@@ -93,10 +94,6 @@ export function machineDefinitionFromManifest(manifest) {
     registers: machineSnapshot(manifest).registers.map((value, index) => [String(index), value]),
     fiftyMoveRule: manifest.fiftyMoveRule,
   });
-}
-
-export function positionOptionLabel(label, fiftyMoveRule) {
-  return `${fiftyMoveRule ? "✓ 50 on" : "— 50 off"} · ${label}`;
 }
 
 export function buildCustomMachine(definition, id, signal) {

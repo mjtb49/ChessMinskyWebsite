@@ -5,19 +5,19 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used **113,884
+A cold visit to Small INC through its first playable preview used **112,766
 gzip bytes** in the Pages build. The browser starts fetching the viewer and
-machine playback modules from the document head. On November 27, 2026, Chrome
+machine playback modules from the document head. On November 29, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 437,909 | 113,884 |
+| Open Small INC and wait for the first preview | 30 | 436,525 | 112,766 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 23 | 2,618,024 | 289,071 |
-| Switch to the four-state preset and play its first move | 16 | 177,809 | 51,943 |
+| Enable reviewed capture squares after that move | 28 | 845,059 | 143,840 |
+| Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
 downloaded files. An unchanged, cached representation receives HTTP 304.
@@ -32,10 +32,20 @@ their occupancy indexes on demand. Switching presets reuses the indexes for
 that shared catalogue. All 66,260 piece records round-trip in
 their original order. The exporter also generates the 1,183,436-byte
 expanded catalog used by the development interfaces. Clipboard serialization
-loads in its worker when requested. The viewer loads deviation strategies when
-play needs them, including White’s terminal-capture search whenever a Black
-king could be present. The green strategy overlay shares Black’s approval
-download with the programmed responder.
+loads in its worker when requested. On a machine with a Black king, the
+recorded line checks for a legal king capture with the sparse board. The full
+White strategy loads when there is a capture to play or a deviation needs
+a response. Custom-machine validation loads when a saved machine exists or
+the player uses the editor.
+
+Black’s responder and the green overlay share approved reviews by geometry.
+The Pages build publishes a small index and one content-addressed file per
+review. The source server (`npm run web`) serves the same representations
+from the canonical approval bundle, updating them after local edits. A plain
+static server pointing at `src/` can use the full bundle as a fallback.
+Each downloaded review goes through the same validation as a bundled import.
+In the previous build this overlay action required 289,071 gzip bytes, and
+the four-state switch required another 52,037.
 
 Repeated capture rows share one copy, and the tab can reuse the decoded catalogue on another machine. Other
 machines, panning into new chunks, and opening debugging tools have their own
@@ -48,7 +58,16 @@ A direct link to a gate game, a four-state interior, or a first-departure fixtur
 ```sh
 npm run build:pages
 node tools/web/measure-viewer.js --built
+node tools/web/measure-viewer.js --built --all-presets
 ```
+
+The optional all-presets check switches through each of the ten machines
+and plays its first move with animation off, accepting the displayed input
+where required. In the final November 29 run under concurrent test load,
+switching took 66–432 ms. Eight first moves showed the next decision within
+36 ms. Collatz false took 55 ms and the 521-state Halting Game Simulator took
+95 ms. These measurements include browser rendering, local transfers and
+the following preview as well as move calculation.
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip
@@ -140,7 +159,32 @@ empty squares. Long rays clip each dense template to the intersecting file,
 rank or diagonal. Sparse templates can be cheaper to scan by piece. Actual
 moves and Undo still consult the current board overrides first.
 
+The two ends of a legal move can be farther apart than JavaScript's largest
+exact integer. Long segments are split at exact squares. The capture selector
+uses the coordinates of the first occupied square found by the search. This
+also keeps adjacent destinations distinct when their distances round to the
+same number. [Move and capture checks](../test/chess/game.js)
+
+Area queries and rendering reuse the chunk's spatial index. They retain
+the placements that can mask a generated pipe anchor beyond the requested
+squares. In the 139-ply four-state bishop benchmark, including its repeated
+bishop checks, 518 such queries returned 5,656 placement records in total.
+Returning the full chunks passed 1,758,223 records to their callers. On machines
+with at least 256 generated lines, a ray segment inside one chunk reuses that
+chunk's original line order and displaced-piece bounds.
+On all ten presets a comparison at seven component centres per machine
+checked 420 drawings (three view widths, two draw limits and sparse overrides)
+and 280 ray queries. Every ordered drawing, truncation flag and first blocker
+matched the full candidate scans.
+
 ### Panning and zooming
+
+For a wide viewport the store intersects each finite generated line with the
+view and orders it by its first visible chunk. In a Node 22.14.0 check with
+two generated lines, a 16,384-square-wide view covered 65,536 chunks and drew
+215 pieces. Across five cold stores, median enumeration fell from 154.47 ms to
+0.48 ms. The chunk-order regression also compares clipped views with the
+smaller-window implementation. [Viewport regression](../test/chess/position-store.js)
 
 The main viewer coalesces camera input into the next animation frame. It
 reuses viewport dimensions, scaled piece images and position-dependent
@@ -184,6 +228,13 @@ verification. The capture checker uses the target's spatial chunks and
 the sole defender's guard square in the clock template before loading
 the exchange rules.
 
+On November 29, Node 22.14.0 replayed the four-state bishop line to king
+capture. Across 28 White march decisions the median was 11 ms and the 95th
+percentile was 83 ms. The first live interception took 237 ms. In Chrome
+158 under concurrent test load the first interception took 384 ms and the
+longest gap on an 8 ms page timer was 37 ms. These figures describe this
+line and host. Other machines and cold strategy setup have different costs.
+
 Run `node tools/diagnostics/benchmark-march-bishop.js` to time the entrance-bishop interception on the current four-state program. The benchmark checks the prescribed physical moves through king capture. Add `--browser` for Chromium's first decision and the longest gap on an 8 ms page timer. [Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Play the bishop defense](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 At a breached HALT clock, White may need to check whether a bishop can take
@@ -206,15 +257,36 @@ compute the original geometry directly. Generate the index with
 `node tools/march/evidence/build-march-setup-witnesses.js` and check it with `--check`.
 [Index generator](../tools/march/evidence/build-march-setup-witnesses.js)
 
-The first march on each board also reads its placement chunks. The Pages
-build requires 1,576 gzip bytes for the four-state machine's four chunks,
-499,060 for the Universal Minsky Machine's 126 chunks and 482,538 for the Halting Game Simulator's 174.
-Measured using the original chunk arrays, setup took 143 ms for 5,302
-four-state placements, 9.93 s for 1,092,170 Universal Minsky Machine placements and
-8.21 s for 1,458,648 Halting Game Simulator placements. These one-time local
-measurements include parsing and cooperative yields under concurrent test
-load. Fetching uncached chunks over a network can add time. Subsequent march
-turns reuse the verified geometry and check the squares changed by play.
+The first march on each board reads its placement chunks. On the two largest
+stock machines a 302-gzip-byte index supplies the candidate actor origins
+and contact squares from a complete scan of the original joins. Before using
+that index the viewer checks SHA-256 signatures of every template, generated
+line, chunk partition and ordered physical placement. The lock targets come
+from the actual decoded chunks. Source and packed chunk representations share
+the same signatures. A changed layout, missing index or unavailable WebCrypto
+falls back to the full join scan. That scan groups White pipe segments by
+file, rank and diagonal to find potential contacts at the edges of placed
+components. Both paths check sparse edits, actual moves and threatened actors
+on the live board. Subsequent march turns reuse the original geometry.
+
+| Machine | Physical placements | Chunk requests | Gzip chunk bytes | Cold Chrome setup | Longest gap on an 8 ms timer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four-state | 5,302 | 4 | 1,576 | 0.30 s | 99 ms |
+| Universal Minsky Machine | 1,092,170 | 126 | 499,060 | 1.49 s | 82 ms |
+| Halting Game Simulator | 1,458,648 | 174 | 482,538 | 1.55 s | 53 ms |
+
+The November 29 Chrome 158 measurement used a local gzip server with its
+browser cache disabled. Network latency and concurrent work affect these
+times. Under concurrent test load Node 22.14.0 took 1.69 s and 2.25 s on
+Universal and the Simulator. The original implementation took 36.35 s and
+26.28 s on this host. Forcing a fresh full join scan with the new segment
+lookup took 6.66 s and 3.14 s. The full scan matched every indexed candidate
+and all 1,948 and 2,520 lock targets on the respective machines.
+
+Run `node tools/march/evidence/build-march-assembly-index.js --check`
+to compare the original joins with the compact index. Omit `--check` to
+regenerate it after construction changes. Run `npm run build:pages` then
+`node tools/diagnostics/benchmark-march-setup.js --built` for cold browser timings.
 
 A trial board copies the sparse state for a verified prefix of the same
 move objects. The responder checks subsequent plies and editor overrides

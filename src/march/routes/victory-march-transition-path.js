@@ -1,13 +1,89 @@
-import {activateMarchWall,marchWallSector} from "./victory-march-route.js";
+import {activateMarchWall,marchTravellingSquares,marchWallSector,nativeMarchQueen} from "./victory-march-route.js";
 import {isMarchLockExchangeWitness,marchConfinementViolation} from "../victory-march-confinement.js";
 import {SparseGame} from "../../chess/game.js";
 import {marchLockSideClosed} from "./victory-march-lock.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {piecesInBounds} from "../../chess/position-store.js";
+import {activeMarchHalt,marchDestination} from "./victory-march-destination.js";
 
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const kingSteps=directions,knightSteps=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+
+// A later band can still be cut off after a visitor clears an open lock.
+// Follow the physical visitor through her previous landings so she can
+// finish the checked route. A replacement on her square has its own history.
+function* visitedLockFlanks(game,actors,locks,followVisits){
+  const flank=at=>locks.find(([x,y])=>at[1]===y+4&&Math.abs(at[0]-x-4)<=4);
+  for(const actor of actors){
+    const lock=flank(actor);
+    if(lock)yield {actor,opened:lock,previous:false};
+  }
+  if(!followVisits)return;
+  for(const actor of actors){
+    let at=actor;
+    const seen=new Set([flank(actor)]);
+    for(let i=game.history.length-1;i>=0;i--){
+      const move=game.history[i];
+      if(move.to?.[0]!==at[0]||move.to?.[1]!==at[1])continue;
+      if(move.piece!=="queensW"||!move.from||move.deploy)break;
+      at=move.from;
+      const lock=flank(at);
+      if(lock&&!seen.has(lock)){seen.add(lock);yield {actor,opened:lock,previous:true};}
+    }
+  }
+}
+
+// A capture elsewhere can activate a new wall while an earlier traveller
+// occupies the only open flank of a lock. Once the new band has exhausted
+// its exits, let that traveller clear the passage toward HALT. As soon as
+// she leaves the opening, the latest band can use the passage again.
+export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurrent,invariants,checkpoint},followVisits=false){
+  const halt=activeMarchHalt(game.store,march);
+  if(!halt)return null;
+  const {locks}=marchDestination(game.store),file=halt[0]+22;
+  // Some native queens first departed by taking a gate bishop. Such a
+  // physical traveller need never have crossed a recorded floor opening.
+  const tracked=marchTravellingSquares(game,march),known=new Set(tracked.map(at=>at.join()));
+  const actors=[...tracked];
+  if(followVisits)for(const [square,piece] of game.dynamic){
+    if(piece==="queensW"&&!known.has(square))actors.push(square.split(",").map(Number));
+  }
+  for(const {actor,opened,previous} of visitedLockFlanks(game,actors,locks,followVisits)){
+    if(await marchLockSideClosed(game,opened,false))continue;
+    if(!known.has(actor.join())&&!march.activations.some(band=>nativeMarchQueen(game,band,actor)))continue;
+    const remaining=locks.filter(([x])=>Math.abs(x+4-file)<Math.abs(opened[0]+4-file))
+      .sort((a,b)=>Math.abs(a[0]-opened[0])-Math.abs(b[0]-opened[0]));
+    const goals=[];
+    for(const [x,y] of remaining)for(const dx of [3,5]){
+      const to=[x+dx,y+4];
+      if(await game.pieceAt(...to)==="pawnsB")goals.push({to,lockFile:x,stage:"bishop-lock",reason:"Clear the opened lock and reach the next lock toward HALT."});
+    }
+    const ready=async(from,goal,via)=>{
+      const to=via??goal.to,captured=await game.pieceAt(...to),move={from,to,piece:"queensW",captured};
+      if(!await game.validatePattern(move.piece,from,to,captured)||(await whitePieceAttackersAfter(game,move)).length||
+          !await accept(move,{travelling:true,inTransition:true}))return null;
+      return {ok:true,move,stage:goal.stage,reason:goal.reason,travelling:true,inTransition:true};
+    };
+    const active={actors:[actor],owns:p=>p[0]===actor[0]&&p[1]===actor[1]};
+    const search=targets=>checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,false);
+    const alreadyTried=followVisits&&!previous&&known.has(actor.join());
+    let result=alreadyTried?null:await search(goals);
+    if(followVisits&&!result&&isCurrent()){
+      // Two locks on the same rank can have a raised lock between them.
+      // The short strip along their shared rank omits its open passage.
+      const staggered=[];
+      for(const goal of goals){
+        const low=Math.min(opened[0],goal.lockFile),high=Math.max(opened[0],goal.lockFile);
+        const between=locks.filter(([x,y])=>x>low&&x<high&&(y+4<Math.min(actor[1],goal.to[1])||y+4>Math.max(actor[1],goal.to[1])));
+        if(between.length)staggered.push({...goal,flankRanks:between.map(([,y])=>y+4)});
+      }
+      result=await search(staggered);
+    }
+    if(result||!isCurrent())return result;
+  }
+  return null;
+}
 
 // Before bringing three queens into a pipe, check the square where the
 // lead queen would challenge its pawn. The original lock pawn can be an
@@ -140,6 +216,13 @@ function* transitionSearchBoxes(template,part,actors,targets,includeSource){
     const strips=[];
     for(const root of actors){
       const box=boxFor(root,goal.to);
+      if(goal.flankRanks){
+        for(const y of goal.flankRanks){
+          box.minY=Math.min(box.minY,y-margin);
+          box.maxY=Math.max(box.maxY,y+margin);
+        }
+        if(cells(box)>reach*reach)continue;
+      }
       if(distance(root,goal.to)<=reach)nearby=nearby?merge(nearby,box):box;
       else if(cells(box)<=reach*reach)strips.push(box);
     }

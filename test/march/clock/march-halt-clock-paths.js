@@ -9,9 +9,36 @@ import {expandVariedBlocks} from "../../../src/review/march/games/march-varied-b
 import {checkClockMarks,postContactBishopMoves} from "../../../tools/march/evidence/check-halt-clock-path.js";
 import {clockArrival} from "../../../tools/march/fixtures/march-clock-arrival.js";
 import {marchTraceStore} from "../../../tools/march/evidence/check-march-capture-traces.js";
+import {haltClockFixture} from "../../../tools/march/probes/probe-halt-clock-defenses.js";
 
 const load=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name+".json",import.meta.url)));
 const standard=expandMarchGames(await load("victory-march-games"));
+
+test("the HALT pawn can end the game during a quiet clock approach",async()=>{
+  const f=await haltClockFixture(189),game=f.base;
+  try{
+    const start=game.history.length;
+    for(const [from,to] of [[[25,20],[25,19]],[[27,51],[27,50]],[[25,18],[25,17]]]){
+      const black=await game.move(from,to);
+      assert.ok(black.ok,black.message);
+      const reply=await f.policy.propose(game);
+      assert.ok(reply.ok&&!reply.priorInvariantFailure,reply.reason);
+      assert.ok((await f.policy.play(game,reply)).ok);
+    }
+    assert.equal(game.outcome?.winner,"W");
+    assert.ok(game.history.slice(start).some(m=>m.piece==="queensW"&&!m.captured));
+    assert.equal(game.history.at(-1).piece,"pawnsW");
+    const check=moves=>checkClockMarks(f.store,moves,f.record.activationPly,f.arrival);
+    assert.equal(check(game.history).exit,null);
+    assert.equal(check(game.history).earlyKingCapture,true);
+    assert.ok(check(game.history).ok);
+    // Corrupt the trace with a skipped lower exit. A later pawn win must
+    // leave the recorded route error visible.
+    const invalid=[...game.history.slice(0,-2),{from:f.world([4,26]),to:f.world([4,-1]),piece:"queensW"},...game.history.slice(-2)];
+    assert.equal(check(invalid).prematureExit,invalid.length-2);
+    assert.equal(check(invalid).ok,false);
+  }finally{f.policy.dispose();}
+});
 
 test("the clock defense inventory counts a local bishop only after physical contact",async()=>{
   const record=standard.games.find(g=>g.id==="clock-gate"),position=standard.positions[record.position];
