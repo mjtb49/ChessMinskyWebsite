@@ -16,6 +16,20 @@ machine. The reviewer checks each played move, its clock and the reported endpoi
 The [sustained counterplay tests](march-counterplay.md#sustained-counterplay)
 also exercise repeated register sacrifices, attacks in distant pockets and
 compulsory captures that interrupt an open wall or a marked clock passage.
+On the repeated-input and JB-barrier boards, all 908 tested Black departures
+at the input prompt or the later register return ended in king capture.
+The clock-fork follow-up played 2,017 third choices and 3,723 fourth
+choices from selected prefixes. All 56 selected longer continuations
+reached a king or a lock pawn. The chamber probes closed 12,682 late
+lines against moves of the native pieces in two or three HALT chambers.
+[Input and return games](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) · [Clock-fork limits](march-counterplay.md#third-and-fourth-attacks-after-a-clock-reset) · [HALT chamber defenses](march-halt-chambers.md)
+
+The six-clock sweep played 3,750 Black moves and White replies. White reset
+on all 2,004 turns where the clock called for it, including by keeping an
+already programmed capture. In the mixed local/register campaign, White
+captured a king in 287 of the 333 longer games and reached the original lock
+pawn in the other 46. [Clock thresholds](march-counterplay.md#clock-decisions-on-either-side-of-92) · [Mixed captures and search limits](march-mixed-captures.md)
+
 In a further 48 games Black staged register forks, attacked marching pieces
 and defended the HALT chambers. White captured a king in all 42 HALT games
 and the original lock pawn in the other six. Black took 21 White queens.
@@ -310,9 +324,11 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On November 29 all 2,393 implementation tests passed on Node.js 22.14.0
-with zero skips, including manifest reconstruction, fallback and cancellation
-on the two largest presets. [Manifest tests](../test/tooling/pages-viewer-manifest.js)
+On November 30 all 2,436 implementation tests passed on Node.js 22.14.0
+for Windows x64 with four test workers and zero skips or cancellations.
+The suite includes the clock deadline, all eight king rays, the pinned
+exterior traveller, and manifest reconstruction and cancellation on the
+two largest presets. [King-safety regressions](../test/march/safety/counterplay-probe.js) · [Manifest tests](../test/tooling/pages-viewer-manifest.js)
 These include the author's exact four-state and JZDEC positions, the main
 viewer's one-vacancy continuation, and successive register interceptions on
 both perimeter walls and the way to the transition roof.

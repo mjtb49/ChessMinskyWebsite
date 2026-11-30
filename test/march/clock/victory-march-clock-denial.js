@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {clockPawnPosition} from "../../../src/chess/clock-pawn.js";
+import {proposeVictoryMarch} from "../../../src/march/victory-march.js";
+import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
-import {replayJzdecMarch} from "../../helpers/march-replay.js";
+import {replayFourStateRegisterMarch,replayJzdecMarch} from "../../helpers/march-replay.js";
 
 for(const legacy of [false,true])test("Small JZDEC resets its "+(legacy?"legacy":"marked")+" outside pawn after physical quiet shuttles",async()=>{
   const game=await replayJzdecMarch(56),manifest=game.store.manifest;
@@ -35,5 +37,28 @@ for(const legacy of [false,true])test("Small JZDEC resets its "+(legacy?"legacy"
     assert.deepEqual(proposal.from,clockPawnPosition(manifest,game.history));
     assert.ok((await policy.play(game,proposal)).ok);
     assert.equal(game.halfmoves,0);
+  }finally{policy.dispose();}
+});
+
+test("the deadline checks the available pawn before enumerating alternative exterior routes",async()=>{
+  const game=await replayFourStateRegisterMarch(227),policy=new WhiteStrategy(game.store);
+  try{
+    assert.ok((await game.move([352,-2269],[348,-2273])).ok);
+    const invariants=await policy.worldInvariants(),march=await victoryMarchState(game);
+    let ordinaryChecks;
+    for(const clock of [92,98,99]){
+      game.halfmoves=clock;
+      let checks=0;
+      const checkpoint=()=>{
+        checks++;
+        if(ordinaryChecks)assert.ok(checks<=ordinaryChecks*2,"searched past the available ordinary reset");
+      };
+      const reply=await proposeVictoryMarch(game,march,{invariants,checkpoint});
+      assert.ok(reply.ok,reply.reason);
+      assert.equal(reply.marchStage,"clock-pawn");
+      assert.deepEqual(reply.from,[862,396]);
+      assert.deepEqual(reply.to,[862,397]);
+      ordinaryChecks??=checks;
+    }
   }finally{policy.dispose();}
 });

@@ -171,10 +171,13 @@ function followupChallenges(eligible,trace){
 }
 
 const allSeconds=process.argv.includes("--all-seconds");
-const ids=process.argv.slice(2).filter(s=>s!=="--all-seconds");
+const allThirds=process.argv.includes("--all-thirds");
+const clockLimits=process.argv.includes("--clock-limits");
+if([allSeconds,allThirds,clockLimits].filter(Boolean).length>1)throw Error("Choose one clock-fork campaign");
+const ids=process.argv.slice(2).filter(s=>!["--all-seconds","--all-thirds","--clock-limits"].includes(s));
 if(!ids.length)ids.push(...Object.keys(cases));
 const runtime=await physicalProbeFingerprint(import.meta.url),{library,inputs}=await loadGames();
-const campaign=allSeconds?"clock-second-replies":"clock-forks";
+const campaign=clockLimits?"clock-limits":allThirds?"clock-third-replies":allSeconds?"clock-second-replies":"clock-forks";
 const out=new URL("../../../audit-results/victory-march/"+campaign+"/"+runtime+"/",import.meta.url);
 await mkdir(out,{recursive:true});
 for(const id of ids){
@@ -188,9 +191,24 @@ for(const id of ids){
         captureBranchBoard(seed.game,cases[id]);
       if(!release)base.halfmoves=threshold;
       const start=base.history.length,observations=[];
-      const settings={...baseSettings,checkBlackKingCapture:allSeconds};
+      const settings={...baseSettings,checkBlackKingCapture:allSeconds||allThirds||clockLimits};
       const wait=await proposeDeviatorWait(base),first=await inventory(base,wait,policy);
       const checked=checkingPolicy(policy,observations);
+      if(allThirds||clockLimits){
+        const {probeClockFollowups,probeClockLimits}=await import("./clock-fork-followups.js");
+        const result=clockLimits?await probeClockLimits({base,first,settings,checked,threshold}):
+          await probeClockFollowups({id,prep,base,first,settings,checked,
+          enumerate:(board,wait)=>inventory(board,wait,policy),previousChoices:followupChallenges});
+        const bytes=JSON.stringify({id,prep,start,threshold,runtime,inputs,seedSha256:seed.seedSha256,
+          prepMoves:release?base.history.slice(seed.starts[prep==="open"?2:1]).map(describe):[],
+          node:process.version,settings,observations,...result});
+        const sha=hash(bytes);
+        await writeFile(new URL([id,prep,sha].join("-")+".json",out),bytes);
+        const summary=clockLimits?result.errors.length+" limit errors":
+          [result.thirds,result.fourths,result.tails].filter(Boolean).map(r=>r.outcomes);
+        console.log(id,prep,summary,sha);
+        continue;
+      }
       const sweep=await checkRoot(base,base.history,start,{...settings,depth:1,tail:0},checked,
         ()=>({eligible:first,selected:first}));
       const picked=representatives(sweep);

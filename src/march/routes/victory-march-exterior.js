@@ -84,7 +84,7 @@ async function escortRoute(game, pair, hole, target, roof, options) {
   return findEscortedMove(game,pair,points.values(),target,{...options,allowedSegment:outside});
 }
 
-export async function continueOutside(game, march, {hole,travellers,accept,isCurrent,sideExit=0,loneChecked=false,exchange,checkpoint}) {
+export async function continueOutside(game, march, {hole,travellers,accept,isCurrent,sideExit=0,loneChecked=false,exchange,checkpoint,blocksSoloRoute}) {
   const roof=roofGeometry(game.store);
   const {locks}=marchDestination(game.store),halt=nearestMarchHalt(game.store,hole[0]);
   const fail = reason=>({ok:false,reason});
@@ -104,7 +104,7 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
   if(!initial)return fail("The roof section beside the chosen lock cannot be located on this board.");
   const preferred=initial[2]+2*Math.floor((x-initial[2])/2)+1;
   if (!travellers.length || travellers.length===1 && !mayMarchSolo(game,travellers[0],exchange)) return fail("The exterior rendezvous needs two surviving escorts while a register queen remains.");
-  let options={accept,isCurrent,sideExit,inTransition:false,loneChecked,exchange,checkpoint};
+  let options={accept,isCurrent,sideExit,inTransition:false,loneChecked,exchange,checkpoint,blocksSoloRoute};
   if(travellers.length===1)options=loneTravellerOptions(game,options);
   const aboveRoof=travellers.some(at=>at[1]>=roof.top);
   for(let distance=0;distance<=roof.x2-roof.x1;distance+=2){
@@ -119,6 +119,7 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
         const opening=await activateMarchWall(game,part,target,travellers,{...options,march});
         if(opening?.ok)return opening;
       }
+      if(travellers.length===1&&await blocksSoloRoute?.(game,travellers[0],target))continue;
       if(await game.pieceAt(...target)!=="pawnsB")continue;
       const move=await escortRoute(game,travellers.slice(0,2),hole,target,roof,options);
       if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1

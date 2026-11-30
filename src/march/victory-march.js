@@ -1,11 +1,11 @@
 import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
 import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
-import {safeSoloLanding} from "./victory-march-escort.js";
+import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
 import {clockPawnPosition} from "../chess/clock-pawn.js";
-import {findBlackKingCapture} from "../chess/king-squares.js";
+import {findAttackOnWhiteKing} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
-import {marchConfinementCheck} from "./victory-march-history.js";
+import {forkMarchGame,marchConfinementCheck} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
 import {whitePieceAttackers,whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
 import {activateMarchWall,chooseMarchHole,chooseMarchHoles,chooseVictoryMarchRoute,returnedClockGate,marchTravellingSquares,marchTravelState,insideMarchPocket,marchWallSector,usesForbiddenMarchPipe,pipeCrossing,marchTransitComponent} from "./routes/victory-march-route.js";
@@ -37,6 +37,29 @@ function afterMove(game,move) {
   after.restore(game);
   after.applySparseMove(move.from,move.to,move.piece,move.captured);
   return after;
+}
+
+async function marchKingThreats(game,isCurrent,positions){
+  const previous=positions?.get(game);
+  if(previous && previous.version===game.positionVersion)return previous;
+  const version=game.positionVersion, screens=new Set();
+  const attack=await findAttackOnWhiteKing(game,isCurrent,screens);
+  const result={version,screens,attack};
+  if(isCurrent() && game.positionVersion===version)positions?.set(game,result);
+  return result;
+}
+
+export async function marchKingsSafeAfter(game,move,isCurrent,positions,onUncovered){
+  if(move.captured==="kingsB")return isCurrent();
+  const {attack,screens}=await marchKingThreats(game,isCurrent,positions);
+  // A move by another piece can uncover a new attack only by vacating
+  // the first friendly blocker on a ray from a king. A capture keeps the
+  // landing square occupied. Knights and pawns cannot gain distant attacks.
+  if(!attack && move.piece!=="kingsW" && !screens.has(move.from.join()))return isCurrent();
+  const after=afterMove(game,move);
+  const threat=await findAttackOnWhiteKing(after,isCurrent);
+  if(threat&&!attack&&isCurrent())onUncovered?.(threat);
+  return !threat && isCurrent();
 }
 
 // Stay strictly inside the side walls and below the roof. A queen at an
@@ -347,7 +370,7 @@ export async function marchStateQueenBishopCapture(game,from,{invariants,isCurre
   return null;
 }
 
-export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=>true,checkpoint,travelling=false,prescribedCapture=false,localGate=null}={}) {
+export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=>true,checkpoint,travelling=false,prescribedCapture=false,localGate=null,kingPositions,blockedTravellers}={}) {
   if(!isCurrent() || !move?.from || !move.to || !move.piece?.endsWith("W"))return false;
   const captured=await game.pieceAt(...move.to);
   if(await game.pieceAt(...move.from)!==move.piece || (move.captured??null)!==captured || captured?.endsWith("W")
@@ -355,12 +378,12 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
   if(captured==="kingsB")return isCurrent();
   if(prescribedCapture && captured && !localGate)localGate=marchRecaptureGate(game,move.to,march);
   if(!captured && move.piece!=="pawnsW" && game.halfmoves>=lastResetOpportunity)return false;
-  // A register can pin a reserve pawn, or threaten a different king while
-  // offering a capture. Test Black's actual winning reply after the move.
-  if(game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES){
-    const after=afterMove(game,move);
-    after.turn="B";
-    if(await findBlackKingCapture(after,isCurrent) || !isCurrent())return false;
+  let pin,pinKey;
+  const checkPin=blockedTravellers&&travelling&&move.piece==="queensW";
+  if(!await marchKingsSafeAfter(game,move,isCurrent,kingPositions,checkPin?attack=>{pin=attack;}:undefined)){
+    if(!pin)return false;
+    pinKey=[move.from,pin.from,pin.to].join(">");
+    if(blockedTravellers.has(pinKey))return false;
   }
   if(move.piece==="queensW") {
     const pocket=march?.part && marchTravelState(game,march).guardians.get(move.from.join());
@@ -398,7 +421,14 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
           await confinement(after,changed,history,isCurrent))return false;
     }
   }
-  return await protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement) && isCurrent();
+  if(!await protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement)||!isCurrent())return false;
+  // Retain a travelling queen's first otherwise admissible route step.
+  // This candidate still fails. Other programmed progress takes priority.
+  if(pin){
+    blockedTravellers.set(pinKey,{move,attack:pin,context:{travelling,localGate,prescribedCapture}});
+    return false;
+  }
+  return true;
 }
 
 function transitionGoals(store,chamber) {
@@ -607,21 +637,76 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   return approachTransitionGate(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn);
 }
 
-export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation}={}) {
+async function evadeMarchKingAttack(game,attack,accept,isCurrent){
+  const from=attack.to,steps=[];
+  for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
+    if(!dx&&!dy)continue;
+    const to=[from[0]+dx,from[1]+dy];
+    if(!to.every(Number.isSafeInteger))continue;
+    const captured=await game.pieceAt(...to);
+    if(!captured?.endsWith("W"))steps.push({from,to,piece:"kingsW",captured});
+  }
+  // Keep register priority among safe evasions, then remove the attacker.
+  const registers=liveMarchRegisters(game);
+  const register=m=>m.captured==="queensB"&&registers?.has(m.to.join());
+  steps.sort((a,b)=>Number(Boolean(register(b)))-Number(Boolean(register(a))) ||
+    Number(same(b.to,attack.from))-Number(same(a.to,attack.from)) ||
+    Number(Boolean(b.captured))-Number(Boolean(a.captured)));
+  for(const move of steps){
+    if(!isCurrent())return null;
+    if(await accept(move))return {ok:true,...move,role:"victory-march",marchStage:"king-evasion",
+      reason:"Move the attacked White king to a safe square."};
+  }
+  return null;
+}
+
+export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation,kingPositions=new WeakMap()}={}) {
   if(!march?.part)return stop("The released queen has no recorded construction component.");
   const destination=marchDestination(game.store);
   if(!destination.halts.length && !destination.locks.length)return stop("This machine has no transition bishop lock for the march to reach.");
   const milestone=firstMarchLockCapture(game,march);
   if(milestone)return {ok:false,marchMilestone:milestone,reason:lockCaptureReason(milestone)};
-  const acceptOn=async(board,move,context={})=>{
+  const acceptOn=async(board,move,context={},blockedTravellers)=>{
     if(checkpoint)await checkpoint();
     if(!isCurrent())return false;
     if(board!==game)invariants.inheritCheckedHistory(game,board);
-    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent});
+    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers});
   };
   const accept=(move,context)=>acceptOn(game,move,context);
   const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply};
-  const result=quietContinuation??await chooseMarchProgress(game,march,options);
+  async function progress(board){
+    const pins=new Map();
+    const check=(position,move,context)=>acceptOn(position,move,context,position===board?pins:undefined);
+    const acceptHere=(move,context)=>check(board,move,context);
+    const blocksSoloRoute=async(position,from,target)=>{
+      for(const {move,attack} of pins.values()){
+        if(!same(move.from,from)||same(attack.from,target)||distance(from,attack.to)!==1||
+            attack.from[0]-from[0]!==from[0]-attack.to[0]||attack.from[1]-from[1]!==from[1]-attack.to[1])continue;
+        // A clearance can change any of the three squares on its projected
+        // board. The physical pin must still exist there to rule out a route.
+        if(position===board||await position.pieceAt(...from)==="queensW"&&
+            await position.pieceAt(...attack.to)==="kingsW"&&await position.pieceAt(...attack.from)===attack.piece)return true;
+      }
+      return false;
+    };
+    let proposal=await chooseMarchProgress(board,march,{...options,accept:acceptHere,acceptOn:check,blocksSoloRoute});
+    if(!proposal.ok && isCurrent()){
+      const {attack}=await marchKingThreats(board,isCurrent,kingPositions);
+      if(attack)proposal=await evadeMarchKingAttack(board,attack,acceptHere,isCurrent)??proposal;
+      else if(pins.size){
+        const {freePinnedTraveller}=await import("./routes/victory-march-pin.js");
+        proposal=await freePinnedTraveller(board,pins.values(),{acceptOn,isCurrent})??proposal;
+      }
+    }
+    return proposal;
+  }
+  const deadline=game.halfmoves>=lastResetOpportunity;
+  // At the deadline, identify the ordinary move before ruling out quiet
+  // routes. Otherwise a long exterior march can try every square along
+  // the walls before noticing that the outside pawn can already reset.
+  const plan=deadline&&!quietContinuation?forkMarchGame(game):game;
+  if(plan!==game)plan.halfmoves=0;
+  const result=quietContinuation??await progress(plan);
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(game.halfmoves<MARCH_CLOCK_RESET_HALFMOVES || result.captured || result.piece==="pawnsW")return result;
 
@@ -643,9 +728,14 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     if(reset)return reset;
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
-  if(!result.ok && game.halfmoves>=lastResetOpportunity)return {ok:false,clockResetUnavailable:true,
+  if(!deadline)return result;
+  // When the reserves fail, rejecting quiet options can still reveal a
+  // different route capture, pawn advance or king capture of its attacker.
+  const alternative=await progress(game);
+  if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
+  if(alternative.ok && (alternative.captured||alternative.piece==="pawnsW"))return alternative;
+  return {ok:false,clockResetUnavailable:true,
     reason:"The victory march found no safe pawn move or capture to reset the halfmove clock before a draw."};
-  return result;
 }
 
 export async function marchEscortRecapture(game,march,to,accept) {
@@ -666,7 +756,7 @@ export async function marchEscortRecapture(game,march,to,accept) {
   return null;
 }
 
-async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply}) {
+async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply,blocksSoloRoute}) {
   const exchange=await marchExchangeState(game,march);
   for(const key of [...exchange.pending.keys()].reverse()) {
     const recapture=await marchEscortRecapture(game,march,key.split(",").map(Number),accept);
@@ -681,7 +771,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply);
   if(endgame?.clockExitBlocked||endgame?.haltClockBlocked)return endgame;
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
-    accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,exchange:await marchExchangeState(board,march)
+    accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,blocksSoloRoute,exchange:await marchExchangeState(board,march)
   });
   const recovery={march,accept,acceptOn,nextOn,isCurrent,checkpoint};
   const retiredSplit=exchange.separatedPairs.some(([at])=>
@@ -693,7 +783,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
     const {rejoinMarchEscort}=await import("./victory-march-clearance.js");
     result=await rejoinMarchEscort(game,exchange.separatedPairs,recovery);
   }
-  result??=isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint}):null;
+  result??=isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,blocksSoloRoute}):null;
   const blockedOpening=result?.noLockApproach;
   if(!result?.ok && isCurrent() && active.actors.length && game.store.templates[march.part[1]].source.startsWith("transitions/")){
     const {leaveTransitionGate}=await import("./routes/victory-march-gate-exit.js");
@@ -704,7 +794,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   // First use any formation ready to challenge the lock. Only a queen
   // still stranded in a pocket calls for more work on the wall vacancy.
   if(!result?.ok && blockedOpening && isCurrent()){
-    const onward=await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,resumeOpening:true});
+    const onward=await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,blocksSoloRoute,resumeOpening:true});
     if(onward?.ok)result=onward;
   }
   if(!result?.ok && isCurrent() && active.actors.length && march.activations?.length>1){
@@ -741,7 +831,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
       // blocker. If its first choice would repeat the previous pair of
       // steps, try the same legal route search with that first move omitted.
       const reverse=result.move;
-      const alternative=await chooseVictoryMarchRoute(game,march,{acceptOn,isCurrent,checkpoint,exchange,
+      const alternative=await chooseVictoryMarchRoute(game,march,{acceptOn,isCurrent,checkpoint,exchange,blocksSoloRoute,
         accept:(move,context)=>!(same(move.from,reverse.from)&&same(move.to,reverse.to)) && accept(move,context)});
       if(alternative?.ok)cleared=alternative;
     }

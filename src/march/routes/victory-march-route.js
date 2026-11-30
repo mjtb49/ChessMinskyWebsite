@@ -1243,10 +1243,10 @@ async function departureRoom(game,hole){
   return false;
 }
 
-export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent=()=>true,exchange,checkpoint,resumeOpening=false}={}) {
+export async function chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent=()=>true,exchange,checkpoint,blocksSoloRoute,resumeOpening=false}={}) {
   if (!march?.part || !Number.isInteger(march.ply) || !accept) return stop("The activated queen wall has no recorded owner or move policy.");
   const {part,ply}=march, template=game.store.templates[part[1]], faces=wallFaces(template);
-  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange,checkpoint,march,resumeOpening};
+  const options={accept,acceptOn,isCurrent,inTransition:insideTransition(game,march),exchange,checkpoint,blocksSoloRoute,march,resumeOpening};
   const edge=sideActivation(template,part,game.history[ply],game.history,0,ply);
 
   if(template.source==="misc/wall_vertical.txt") {

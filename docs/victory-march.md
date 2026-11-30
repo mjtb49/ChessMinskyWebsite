@@ -278,6 +278,8 @@ on (21,76), enters from that side, reaches square 5 and takes the king.
 
 Each branch checks White's actual reply and the local pieces' confinement. A first Black move can open or close possibilities for a second bishop or pawn. After the queen has reached HALT, the reader can also branch with the defending rook or king. The collection and its tests give the six starting games and their limits. [Clock evidence](audit-storage.md#local-black-replies-at-the-halt-clock) · [HALT chamber probe](../tools/march/probes/probe-halt-chamber.js)
 
+On machines with two or three HALTs, a separate search allowed all chambers to defend on every Black turn. White took a king in all 12,682 terminal continuations, including 2,631 in which a different king from the one White approached fell first. [Chamber switches and search limits](march-halt-chambers.md)
+
 ## Recorded games
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
@@ -540,6 +542,16 @@ node tools/march/evidence/test-march-captures.js --only=critical-crossing --ply=
 Full continuations remain in ignored local evidence. The main machine viewer loads its own strategy independently of all review collections. [Audit storage](audit-storage.md)
 
 ## Clock reserves after a wall opens
+
+White keeps every White king safe on the first wall-queen activation and throughout the march, at any clock. Moving the king or the first friendly blocker on one of its eight rays requires checking the resulting board. This also applies when capturing the first original lock pawn on a machine without a Black king, since the chess game stays open. If the capturer screens a White king, another eligible defender can take the pawn.
+
+If Black already attacks a White king, permitted register captures and the ordinary march replies can capture the attacker or cover the threat. If those fail, the attacked king can move or capture on a safe adjacent square subject to the same restrictions. A physical Black-king capture still wins immediately. On an edited kingless crossing, a rook took the queen screening White's king. The king captured the rook. When a Black knight guarded that rook, the king evaded to `(2,81)`. Both games then reached the original lock pawn on ply 203. [Physical king-safety regressions](../test/march/safety/counterplay-probe.js)
+
+A travelling queen can also be pinned to a White king that is currently safe. If ordinary progress fails, White checks the physical attacker uncovered by an otherwise admissible route step. The pinned queen can capture an added rook or bishop if her landing is safe from recapture. Original Black actors keep their existing capture rules. White can also move her king to an empty, safe square where the same queen step passes its checks. She reassesses the route after Black replies. On an edited HALT approach, the traveller on `(22,16)` captured an undefended rook on `(22,15)` and reached the king four White turns later against waits. In another edit two pawns guarded the pinning bishop on `(25,17)`. White stepped off its diagonal and the traveller reached `(25,15)`; the surviving bishop could still block the approach. [HALT pin regressions](../test/march/safety/counterplay-probe.js)
+
+If a lone exterior traveller is directly between an adjacent White king and its adjacent attacker, the only safe queen move is to capture that attacker. The exterior search can then skip routes through empty waypoints to other roof targets. It still checks the local wall pieces' moves, and checks the three occupied squares again after each proposed clearance. At ply 169 of the edited Small crossing this reduced physical segment queries from 1,203,116 to 6,025 for the same rook capture. The unedited control retained its original move and 2,606 segment queries. [Exterior pin regression](../test/march/safety/counterplay-probe.js)
+
+One move earlier in the same crossing, the ordinary waypoint from `(4,183)` to `(4,82)` would uncover a rook attack against an added White king on `(3,183)`. White instead shifts a second queen into range. When the rook takes the screening queen, that second queen recaptures and reaches the lock pawn on ply 199. [Replay and bounds for edited positions](audit-storage.md#screening-a-white-king-during-a-quiet-march)
 
 On a White march turn with **92 or more quiet halfmoves**, White takes a physically reachable Black king first, then a permitted original register queen. This includes a register that stayed put while Black offered another capture. If neither is available and the ordinary programmed move is a safe capture or pawn move, White plays it. Each of these moves resets the clock itself.
 

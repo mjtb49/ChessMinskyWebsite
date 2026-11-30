@@ -349,6 +349,27 @@ test("the outside pawn resets on the first White turn at or above 92 quiet halfm
   f.policy.dispose();
 });
 
+test("a quiet continuation at the deadline yields to a safe king capture of its attacker when no reserve pawn can move",async()=>{
+  const king=[1,6],rook=[1,7];
+  const {game,policy,march}=position([[0,1,"queensW"]],[],[[...king,"kingsW"],[...rook,"rooksB"]]);
+  game.store.manifest.kings.white=[king];
+  const quiet={ok:true,piece:"kingsW",from:king,to:[2,5],captured:null};
+  try{
+    const invariants=await policy.worldInvariants();
+    assert.ok(await marchMoveAllowed(game,quiet,march,{invariants}));
+    for(const clock of [98,99]){
+      game.halfmoves=clock;
+      const reply=await proposeVictoryMarch(game,march,{invariants,quietContinuation:quiet});
+      assert.ok(reply.ok,reply.reason);
+      assert.deepEqual([reply.from,reply.to,reply.captured],[king,rook,"rooksB"]);
+      assert.ok((await game.move(reply.from,reply.to)).ok);
+      assert.equal(game.halfmoves,0);
+      assert.equal(await findBlackKingCapture(game),null);
+      assert.ok(game.undo());
+    }
+  }finally{policy.dispose();}
+});
+
 for(const denial of ["available","blocked","captured","exhausted"])test("earlier opened wall clock reserve: "+denial,async()=>{
   const extras=[[14,10,"pawnsW"],[17,11,"bishopsW"]];
   if(denial!=="exhausted")extras.push([17,10,"pawnsW"]);
@@ -443,7 +464,7 @@ test("an overlapping component keeps ownership of its pawn at the clock deadline
 });
 
 test("the HALT state queen's quiet approach uses the march clock reserve as soon as it is due",async()=>{
-  for(const [clock,blocked,expected] of [[91,false,"halt-continuation"],[92,false,"clock-pawn"],[93,true,"halt-continuation"]]){
+  for(const [clock,blocked,expected] of [[91,false,"halt-continuation"],[92,false,"clock-pawn"],[93,true,"halt-continuation"],[98,false,"clock-pawn"],[99,true,null]]){
     const extras=[[24,16,"queensW"],[25,19,"kingsB"],[18,8,"knightsB"],[20,1,"pawnsW"]];
     if(blocked)extras.push([20,2,"pawnsB"]);
     const {game,policy}=position([[0,1,"queensW"]],[],extras),manifest=game.store.manifest;
@@ -458,6 +479,11 @@ test("the HALT state queen's quiet approach uses the march clock reserve as soon
       assert.ok((await game.move([18,8],[20,9])).ok);
       game.halfmoves=clock;
       const reply=await policy.propose(game);
+      if(expected===null){
+        assert.equal(reply.ok,false);
+        assert.equal(reply.clockResetUnavailable,true,reply.reason);
+        continue;
+      }
       assert.ok(reply.ok,reply.reason);
       assert.equal(reply.marchStage??reply.role,expected,reply.reason);
       assert.ok((await policy.play(game,reply)).ok);

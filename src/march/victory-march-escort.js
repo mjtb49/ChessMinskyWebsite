@@ -62,7 +62,7 @@ export function loneTravellerOptions(game,options) {
 // landing square. Search joint positions only at the caller's finite
 // waypoints. Guard rays are physical rays; a travel restriction applies to
 // the moving queen. Treat the stationary partner as an intervening blocker.
-export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint,exchange,localGate}) {
+export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint,exchange,localGate,blocksSoloRoute}) {
   const solo=pair.length===1;
   if (solo && !mayMarchSolo(game,pair[0],exchange) || !solo && pair.length!==2) return null;
   if(solo && !loneChecked)accept=loneTravellerOptions(game,{accept,exchange,localGate}).accept;
@@ -136,6 +136,9 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
     const [from,to]=candidate.map(id=>squares[id]);
     const move={from,to,piece:"queensW",captured:await game.pieceAt(...to)};
     if (await accept(move,{travelling:true}) && isCurrent()) return move;
+    // Intermediate waypoints are empty. With a king and its attacking slider
+    // immediately to either side, the queen can only capture that attacker.
+    if(solo&&await blocksSoloRoute?.(game,from,target))return null;
     rejected.add(candidate.join());
   }
   // Two surviving queens can end a register exchange so far apart that the

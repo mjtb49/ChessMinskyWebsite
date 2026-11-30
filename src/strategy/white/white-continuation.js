@@ -213,12 +213,12 @@ export class WhiteContinuation {
     }
     return {area,setup:{parts,blackActorOwners,pieces:original.pieces.map(local)}};
   }
-  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed}={}) {
+  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed,accept}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
     if(guardianCapture?.ok){
       const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history,{isCurrent});
       if(violation){
-        const alternative=await this.propose(game,{playback,isCurrent,committed});
+        const alternative=await this.propose(game,{playback,isCurrent,committed,accept});
         if(alternative.ok)return alternative;
         return {...alternative,guardianCaptureRejected:true,analysis:{...alternative.analysis,
           guardianRejection:rejectedWhiteCapture(violation,guardianCapture).analysis}};
@@ -332,6 +332,9 @@ export class WhiteContinuation {
         }
       }
       // Local plans are candidates, not certificates for remote interference.
+      if(accept&&!await accept({...result,from,to,captured})){
+        diagnostic="The proposed release move would expose a White king.";continue;
+      }
       return {...result,from,to,captured,component:[...part],role:"queen-release",
         reason:`${result.reason} Local candidate; full Black-response coverage is shown in the release reviewer.`};
     }
@@ -339,7 +342,8 @@ export class WhiteContinuation {
     if(previous)return stop(`${diagnostic} The active release cannot safely continue with a recorded move.`);
     const fallback=await whiteMainLineContinuation(game,playback,{isCurrent});
     if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history,{isCurrent});
-      if(violation)return rejectedWhiteCapture(violation,fallback);}
+      if(violation)return rejectedWhiteCapture(violation,fallback);
+      if(accept&&!await accept(fallback))return stop("The recorded continuation would expose a White king.");}
     return fallback.ok?fallback:stop(`${diagnostic} ${fallback.reason}`);
   }
 }

@@ -3,6 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {SparseGame} from "../../../src/chess/game.js";
+import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {waitingMove} from "../../../src/review/march/games/march-four-black.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
@@ -88,12 +89,14 @@ for(const [names,start,expected] of [
   const kings=manifest.kings.black.slice(),target=kings[names.indexOf(expected)];
   const sourceIndex=names.indexOf(start),sourceKing=kings[sourceIndex],cap=templates.find(t=>t.source==="state_caps/halt_state_top.txt");
   const king=cap.pieces.find(p=>p[2]==="kingsB"),ox=sourceKing[0]-king[0],oy=sourceKing[1]-king[1];
-  const emptyId=templates.length;
-  templates.push({...cap,id:emptyId,pieces:cap.pieces.filter(p=>p!==king),pieceCount:cap.pieceCount-1});
+  // The HALT king also screens the local White king from the rook behind it.
+  // A pawn in its place keeps that file blocked while removing the target.
+  const sourceCapId=templates.length;
+  templates.push({...cap,id:sourceCapId,pieces:cap.pieces.map(p=>p===king?[p[0],p[1],"pawnsB"]:p)});
   manifest.kings.black.splice(sourceIndex,1);
   const overview=manifest.overview.components.find(([id,x,y])=>id===cap.id&&x===ox&&y===oy);
   const placement=Object.values(chunks).flat().find(([,id,x,y])=>id===cap.id&&x===ox&&y===oy);
-  overview[0]=emptyId;placement[1]=emptyId;
+  overview[0]=sourceCapId;placement[1]=sourceCapId;
   const store=new PositionStore(manifest,templates,"",chunks),game=new SparseGame(store);
   const playback=await MachinePlayback.attach(game),strategy=new WhiteStrategy(store);
   const {locks}=marchDestination(store),visited=new Set();
@@ -101,6 +104,7 @@ for(const [names,start,expected] of [
     assert.ok((await playback.next()).ok);
     for(let n=0;n<220&&!game.outcome;n++){
       const black=game.turn==="B";
+      if(black)assert.equal(await findBlackKingCapture(game),null,"Black can capture a White king before the scheduled wait.");
       const move=black?await waitingMove(game,[]):await strategy.propose(game,{playback});
       assert.ok(black?move:move.ok,move?.reason);
       const result=black?await game.move(move.from,move.to):await strategy.play(game,move);

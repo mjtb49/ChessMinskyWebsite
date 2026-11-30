@@ -65,7 +65,11 @@ async function kingTargets(game, side, preserveOriginalOrder = false) {
 }
 
 export async function findBlackKingCapture(game, isCurrent = () => true) {
-  if (game.turn !== "B" || game.outcome || !isCurrent()) return null;
+  return game.turn === "B" ? findAttackOnWhiteKing(game, isCurrent) : null;
+}
+
+export async function findAttackOnWhiteKing(game, isCurrent = () => true, screeningSquares) {
+  if (game.outcome || !isCurrent()) return null;
   const version = game.positionVersion;
   const current = () => isCurrent() && game.positionVersion === version;
   for (const to of await kingTargets(game, "W", true)) {
@@ -77,6 +81,7 @@ export async function findBlackKingCapture(game, isCurrent = () => true) {
         return {ok:true, from, to, piece:"knightsB", captured:"kingsW", reason:"Capture White's king."};
     }
     for (const ray of await game.slidingRayLimits(to, "queensW")) {
+      if (!ray.capture && ray.blockerSquare) screeningSquares?.add(ray.blockerSquare.join());
       if (!ray.capture || !Number.isFinite(ray.distance)) continue;
       const from = ray.blockerSquare, piece = await game.pieceAt(...from);
       if (piece?.endsWith("B") && await game.validatePattern(piece, from, to, "kingsW") && current())

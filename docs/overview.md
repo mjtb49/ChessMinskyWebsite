@@ -31,6 +31,9 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [March counterplay](march-counterplay.md) | Fork physical Black replies from a recorded march, including interior moves, exterior register captures and interpositions. Inspect White's subsequent moves and the resulting board. |
 | [Attacks on the clock pawn](march-counterplay.md#attacks-on-the-clock-pawn) | From 92 quiet halfmoves, White prioritizes physical king and permitted register captures. Black tries to capture, blockade or pin the pawn White would otherwise use. |
 | [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
+| [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
+| [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
+| [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
@@ -346,6 +349,10 @@ Throughout the march the responder checks every surviving register queen
 before advancing. A permitted capture of a register takes priority over
 keeping the travelling queens in mutual guard. After Black replies, White
 continues with the pair, a survivor or replacements from the active wall.
+At activation and on each march decision, White protects every White king.
+A move by a king or by a piece screening it from a rook, bishop or queen
+is checked on the resulting board. A kingless lock-pawn milestone still
+leaves Black a physical turn.
 The pair prefers an exterior descent to the next horizontal wall. A boxed-in
 wall band may use a local gate. Vertical pipes in the logic and register
 blocks remain closed to the march. White checks Black's original actors on

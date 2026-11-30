@@ -7,9 +7,19 @@ transcript, the 228-ply transcript on the clocked four-state preset
 pawn interception, two local bishops, register interpositions, clock gates,
 crossings, both input blocks and a kingless lock.
 
+Before closing a kingless branch at its original lock pawn, the checker
+looks for a physical Black capture of any White king. It plays that capture
+if available, including when the search otherwise considers only local replies.
+At 100 quiet plies the checker records a draw on clocked boards. On boards
+without the fifty-move rule it reports the audit's quiet-move deadline.
+
 The [direct-defense games](march-final-defenses.md) branch from activation,
 the middle of the march and the approach to its endpoint. Black can use
 pieces from anywhere on the assembled board to interrupt White's intended move.
+
+The [mixed capture games](march-mixed-captures.md) fork local and register
+captures in both orders. They include every gallery position just before a
+Black pawn or register took a White queen after march activation.
 
 For games played from the initial position, the [opening register
 relays](march-opening-relays.md) cover every direct register capture at three
@@ -781,6 +791,21 @@ The triples below give first moves played, second moves enumerated, and second m
 
 Two frozen runs matched across all eight roots, including every candidate, selected reply, clock and endpoint. [Runtime, evidence and reproduction](audit-storage.md#counterplay-on-the-clock-reset-turn)
 
+After White gained protection against moving a piece that screens her king, the probe regenerated all 625 first moves at a pre-Black clock of 92. Every reply, clock and endpoint matched. Black reset the clock on 124 moves. White reset on the other 501. [Clock repeats and source fingerprints](audit-storage.md#third-and-fourth-clock-forks)
+
+### Clock decisions on either side of 92
+
+All 625 first Black moves in the eight boards above were replayed with six different pre-move clocks. This produced 3,750 Black/White move pairs and 7,500 physical plies. At every setting, 124 Black moves reset the clock to zero. White gave the same physical reply to those moves at all six settings. The other 501 Black moves were quiet.
+
+| Clock on White's turn after a quiet Black move | Positions at each clock | King captures | Register captures | Other captures | Quiet march moves | Pawn pushes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 or 91 | 501 | 32 | 45 | 76 | 348 | 0 |
+| 92, 93, 98 or 99 | 501 | 32 | 45 | 76 | 0 | 348 |
+
+White kept every programmed capture and reset immediately on all 2,004 turns at or above 92. At each of the six settings, the full first-response inventory ended at 46 king captures, 36 original lock-pawn captures and 543 one-response bounds. The clock was conditioned on the existing board before Black moved. The per-board and per-pocket first-move inventories above apply separately to each setting.
+
+On the four-state board after ply 227, Black's bishop moved from `(352,-2269)` to `(348,-2273)`. At 98 and 99 the previous responder spent 152 and 137 seconds searching alternative exterior routes before pushing the available pawn. White now checks the ordinary continuation and safe resets first. The same timed decisions took 344 and 226 ms under concurrent load. Route selection made 650 calls to its checkpoint at 92, 98 and 99. When the outside and opened-wall pawns cannot move, White still looks for a different legal capture or pawn move. The move selector declines to continue if it finds none. [Source snapshots, timings and blocked-reserve cases](audit-storage.md#third-and-fourth-clock-forks)
+
 ### All second replies at the clock fork
 
 The follow-up played all 4,221 enumerated second Black moves after the 50 surviving first representatives, including the 4,171 previously unplayed choices. The first move lists, all 625 first-response results and the second inventories matched the retained campaign. White reset all 501 first turns starting at 93. The highest clock anywhere in the follow-up was 93. After every nonterminal White reply the probe also looked for a physical capture of any White king, including on branches that stopped at the search bound.
@@ -801,7 +826,7 @@ The second layer comprised 3,425 local actor moves, 791 register moves and five 
 
 The final upper-wall policy repeated all first and second responses and all due clock decisions. Eight longer WHITE-input exit games (five free, three blocked) later left through a roof pawn's existing vacancy on `(335,72)`. The other 31 continuations repeated every physical move. All 39 reached the same endpoint at the same ply.
 
-For each board the probe retained up to four previously unplayed second choices from different surviving first prefixes and different attack/response families. It preferred captures of White queens, interpositions, offers and other captures. On the third turn it chose the strongest available continuation by the second actor and the strongest by a different actor. It ranked king captures, captures of the last White mover, other queen captures, offers, interpositions and other captures in that order. The 28 prefixes admitted 11 same-actor continuations and 28 switches. Black then played up to 220 physical waits. All 39 lines reached an endpoint. Another 1,978 third candidates remain unplayed. All three depths together played 7,396 plies per color.
+For each board the probe retained up to four previously unplayed second choices from different surviving first prefixes and different attack/response families. It preferred captures of White queens, interpositions, offers and other captures. On the third turn it chose the strongest available continuation by the second actor and the strongest by a different actor. It ranked king captures, captures of the last White mover, other queen captures, offers, interpositions and other captures in that order. The 28 prefixes admitted 11 same-actor continuations and 28 switches. Black then played up to 220 physical waits. All 39 lines reached an endpoint. All three depths together played 7,396 plies per color. The next campaign below played the remaining 1,978 third candidates.
 
 In the blocked exit White pushed the freed wall pawn from `(461,99)` to `(461,100)`. Black immediately took the exterior pawn on `(906,374)` and attacked a second pawn with another register. White captured the Black king 198 plies from the fork. In the clock gate the same Black register took a pawn and then a rook. White captured that register on `(-24,-1016)` and took the king on ply 20. In the kingless crossing White took two consecutive register offers on `(75,-726)` and `(-1516,193)`, then reached the original lock pawn on ply eight.
 
@@ -822,3 +847,42 @@ Each triple below gives the second moves played, third moves enumerated and thir
 | WHITE-input transition exit | 96/48/0, 96/48/0 |
 
 Full move sequences, placement-specific counts and the frozen runtime are retained locally. [Reproduction and trace hashes](audit-storage.md#all-second-replies-at-the-clock-fork)
+
+### Third and fourth attacks after a clock reset
+
+White answered all 2,017 third Black choices in the 28 retained two-challenge positions. For each position the probe then chose a previously unplayed surviving register move and a previously unplayed surviving local move. It preferred capturing the last White mover, capturing a queen, interposing, offering a register and other captures, in that order. It played all 3,723 fourth moves generated on those 56 boards. Each search checked both physical plies, including Black's ability to take a White king on the next turn. The quiet clock peaked at 93. No physical king capture by Black, missed White reply, draw or safety violation appeared.
+
+| Board | Third moves | King / lock pawn / open | Fourth moves | King / lock pawn / open | Endpoints after selected fourth moves |
+| --- | ---: | --- | ---: | --- | --- |
+| Clock gate | 209 | 0 / 0 / 209 | 382 | 0 / 0 / 382 | 8 kings |
+| Kingless crossing | 144 | 0 / 74 / 70 | 239 | 0 / 46 / 193 | 8 lock pawns |
+| WHITE-input entrance, pawn blocked | 278 | 3 / 0 / 275 | 522 | 6 / 0 / 516 | 8 kings |
+| WHITE-input entrance, pawn free | 284 | 3 / 0 / 281 | 534 | 6 / 0 / 528 | 8 kings |
+| WHITE-input exit, pawn blocked | 230 | 1 / 0 / 229 | 426 | 2 / 0 / 424 | 8 kings |
+| WHITE-input exit, pawn free | 220 | 1 / 0 / 219 | 406 | 2 / 0 / 404 | 8 kings |
+| Reported four-state game | 652 | 0 / 0 / 652 | 1,214 | 0 / 0 / 1,214 | 8 kings |
+| Two HALTs, right branch | 0 | 0 / 0 / 0 | 0 | 0 / 0 / 0 | Six earlier first replies already captured a king |
+| Total | 2,017 | 8 / 74 / 1,935 | 3,723 | 16 / 46 / 3,661 | 48 kings and 8 lock pawns |
+
+Of the 1,935 third prefixes still open, 56 received fourth challenges. Of the 3,661 fourth prefixes still open, 56 were followed with up to 220 physical Black waits. The resulting games included 54 fourth-turn switches of actor and two pursuits with the preceding actor. The longest continued for 282 plies from the original fork. Replayed prefixes and wait tails together took 9,766 plies per color. Coverage remains bounded by the first two sampled moves, the register-ray and local-pocket inventories, the selected prefixes and the waiting policy after turn four.
+
+- In the clock gate a Black pawn captured White's queen on `(30,62)` after a register raid and two bishop attacks. The second White queen recaptured from `(22,62)` and White took the king 24 plies from the fork.
+- In the kingless crossing a register took two pawns in succession, then crossed to `(−1432,193)`. White captured it from `(3,193)` and reached the lock pawn 78 plies from the fork.
+- On the free WHITE-input exit, three different gate bishops attacked on consecutive turns. A register then took a fourth pawn. White took the Black king on `(25,19)` after 282 plies.
+
+Black's third and fourth choices included 304 and 483 register moves respectively. R1 contributed 69/91, R2 108/159 and R3 127/233. There were 160/260 offers to travellers, four/four interpositions and four/seven captures of White queens. The inventory also contained 1,707/3,230 local moves and six/ten additional physical waits. Each pocket entry below counts third moves, fourth moves and the fourth moves selected for a wait tail. Other pockets contributed zero.
+
+| Template | Interior 1 through N, in order |
+| --- | --- |
+| Bishop lock | 49/105/0 |
+| Fifty-move gate | 178/362/0, 207/395/5, 168/336/0 |
+| Fifty-move gate start | 203/273/2, 200/382/0, 264/528/0 |
+| HALT top | 38/76/0 |
+| INC bottom | 10/20/0, 10/11/0 |
+| JZDEC bottom | 18/36/2, 21/42/0, 30/60/0, 30/60/0, 30/60/0, 30/60/0 |
+| Leaking right crossing | 1/4/0 |
+| Right WHITE-input transition entrance | 44/88/0, 32/64/0 |
+| Right WHITE-input transition exit | 24/28/0, 24/48/0 |
+| WHITE-input transition exit | 48/96/0, 48/96/0 |
+
+[Frozen inputs, timing and reproduction](audit-storage.md#third-and-fourth-clock-forks)

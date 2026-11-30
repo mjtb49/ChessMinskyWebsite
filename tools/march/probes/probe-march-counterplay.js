@@ -113,7 +113,8 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
   }
   function status(board) {
     if (board.outcome?.reason==="king-capture") return board.outcome.winner==="W"?"White king capture":"Black king capture";
-    if (board.outcome || board.halfmoves>=100) return "Draw";
+    if (board.outcome) return "Draw";
+    if (board.halfmoves>=100) return "Quiet-move deadline";
     return null;
   }
   async function pair(board,black,trace,seen) {
@@ -148,10 +149,10 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
     if (status(board)==="White king capture") { finish(status(board),trace); return false; }
     const whiteViolation = await violation(board);
     if (whiteViolation) { finish("Safety failure",trace,whiteViolation); return false; }
-    if (playedWhite.marchMilestone || status(board)) {
-      finish(playedWhite.marchMilestone?"Bishop-lock pawn capture":status(board),trace); return false;
-    }
-    if (settings.checkBlackKingCapture) {
+    if (status(board)) { finish(status(board),trace); return false; }
+    // The lock-pawn milestone leaves the chess game open. Even a search
+    // limited to local challenges must check Black's immediate winning reply.
+    if (settings.checkBlackKingCapture || playedWhite.marchMilestone) {
       const win = await findBlackKingCapture(board);
       if (win) {
         const capture = await board.move(win.from,win.to);
@@ -161,6 +162,7 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
         finish("Black king capture",trace); return false;
       }
     }
+    if (playedWhite.marchMilestone) { finish("Bishop-lock pawn capture",trace); return false; }
     const march=await victoryMarchState(board);
     if (lateFirstVacancy(board,march,moves,start)) {
       finish("Vacancy budget exceeded",trace,{activationPly:march.ply+1}); return false;

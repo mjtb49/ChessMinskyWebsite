@@ -707,9 +707,17 @@ export class WhiteStrategy {
       if(failure)return failure;
       defense=pendingMarchDefense(game);
     }
-    const options={invariants,isCurrent:current,checkpoint};
+    const kingPositions=new WeakMap();
+    const options={invariants,isCurrent:current,checkpoint,kingPositions};
+    const stateStart=this.store.manifest.markers?.whiteQueenStart;
+    const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
+    const activates=move=>!march&&move.piece==="queensW"&&Boolean(stateStart)&&!same(move.from,stateQueen);
+    const safeActivation=async move=>{
+      if(!activates(move)&&!kingPositions.has(game))return true;
+      return (await import("../../march/victory-march.js")).marchKingsSafeAfter(game,move,current,kingPositions);
+    };
     const accept=strategy?((move,context)=>(!defense||move.captured===defense.piece&&same(move.to,defense.target))
-      &&strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true,...context})):null;
+      &&strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true,...context})):safeActivation;
     const activatesBlock=strategy?(from=>strategy.activatesMarchBlock(game,from,march)):null;
     const lockReply=defense?.move;
     if(lockReply && !await accept(lockReply))return stop("The required immediate recapture of the bishop-lock pawn is unavailable.");
@@ -738,16 +746,18 @@ export class WhiteStrategy {
     } else if(!march&&(!capture.ok||checkEndpoint||committed) && routeStart && game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store,invariants);
-      result=await this.continuation.propose(game,{isCurrent:current,playback,committed,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
+      result=await this.continuation.propose(game,{isCurrent:current,playback,committed,accept:safeActivation,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
       if(!result.ok&&checkEndpoint&&!committed&&!result.jzDualGateCommitted&&!result.invariantFailure&&!result.guardianCaptureRejected&&result.status!=="unsafe-guardian-capture")result=capture;
       if(!result.ok && capture.deferred&&!result.jzDualGateCommitted)result={...result,deferred:true,
         reason:`${capture.reason} ${result.reason}`};
     }
     if(!current())return stop("Position changed.");
     if(!result.ok){const settled=await invariants.inspect(game,{isCurrent:current,allowPendingKingCapture:false});return settled.ok?result:settled;}
-    const stateStart=this.store.manifest.markers?.whiteQueenStart;
-    const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history);
-    const activates=move=>!march&&move.piece==="queensW"&&Boolean(stateStart)&&!same(move.from,stateQueen);
+    if(!march&&!await safeActivation(result)){
+      result=await this.proposeCapture(game,{isCurrent:current,checkpoint,accept:safeActivation,
+        [checkedPosition]:{game,version,invariants}});
+      if(!result.ok)return stop("The proposed release would expose a White king and no safe alternative capture is available.");
+    }
     let afterCandidate;
     if(activates(result)){
       // The first wall-queen move starts the assembled confinement audit.
@@ -762,7 +772,7 @@ export class WhiteStrategy {
       const violation=checked.analysis?.violations?.[0];
       if(!afterCandidate||!violation?.kind?.startsWith("march-black-")||!violation.from)return checked;
       const interception=await this.proposeCapture(game,{isCurrent:current,checkpoint,
-        accept:async candidate=>(await inspect(candidate)).ok,
+        accept:async candidate=>(await inspect(candidate)).ok&&await safeActivation(candidate),
         [checkedPosition]:{game,version,invariants,requiredTarget:violation.from}});
       if(!interception.ok)return checked;
       result={...interception,reason:"Capture the local actor before it can use the opening into the march route."};

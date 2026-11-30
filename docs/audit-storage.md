@@ -63,6 +63,68 @@ The Node version matches the frontier run. Its runtime SHA-256 is
 `c65bd92280c892538fdd205450b5c371143a3d6bac6acca589a6637f0929ec69`
 and its source tree is `.tmp/release-prompt-1129-c65bd92280c8/`.
 
+## BLACK-input departures on S and on the return
+
+The repeated-input and JB-barrier machines start with registers (11, 2, 5).
+From the repository root, run each command with both `clock` and `bare`,
+and with both `--setup=repeat` and `--setup=barrier`.
+
+```sh
+node tools/diagnostics/probe-black-input-replies.js clock 280 --setup=repeat --finish
+node tools/diagnostics/probe-black-input-replies.js clock 280 --setup=repeat --s-squares --finish
+node tools/diagnostics/probe-black-input-replies.js clock 300 --setup=repeat --return --finish
+```
+
+All full reports are content-addressed under `audit-results/black-input-variations/traces/`.
+Each report identifies its machine, root history, candidates, White replies,
+clock readings and endpoints. The original 95-file frozen runners are under
+`runtime/node_modules/<runtime>/` in the same archive. The prompt and S sweeps used
+`23150c7ef7eed24714a05befd3e83afcaab70feb9711a86fbb461c34f225a71d`,
+source inventory `85bce8e5de29ec4c0811ecfd667df038781bd5efae4514d9c2de6c9444cfc384`.
+The return sweep used `1575167a48287e537d0f8e9da4f1dc6a7d71c3ef1e7568c75beed181be4b9b09`,
+source inventory `c112d908f8d52c79a7e2ad76fcd3b2018be215b09809f7622253eb6c65da8eb2`.
+These runs used Node 22.14.0 on Windows x64 with an Intel Core i7-1370P.
+[Results, physical examples and bounds](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1)
+
+The comparison index `index-49bfe43b82d634de62dc4d3671a499a9c7a3a61d84cbb47787d21e69421aef84.json`
+records all twelve trace hashes, per-pocket outcomes, physical ply counts and
+overlap between inventories. For the independent 444 accepted games, use
+`accepted/index-bdba8ad8e97dedde69e04a3c0b06d4c5ad0c45d3bbd063f46119c40e1a118f9c.json`.
+From the snapshot `1078ddd554ebe734973e9ec0c9a0bd030304f6ff005c4667e5815ff159e99906`,
+run `node .tmp/check-accepted-s-games.mjs <input>` for each input hash in that index.
+All four resulting files matched the working-checkout replay byte for byte.
+The same snapshot, source inventory
+`9c6136d5402f4290cf6c99dbfc6ceede56e5ecc04f1e63405d39a0f4d17469f8`,
+also repeated all twelve deviation inventories after the lock-pawn safety
+change. Every opening, reply, physical move, clock and outcome matched across
+196,412 post-fork plies. The paired trace hashes are in
+`index-4e8b09630ca650829803e9d7941dbfecca556b117d3db96836da535d8a5c2977.json`.
+
+After the march began protecting pieces that screen White's king, all twelve
+input traces were independently replayed. Each board contained one White
+king. Across 98,436 Black moves and 97,068 nonterminal White moves, no
+completed move left that king under attack. The other 908 White moves ended
+the game by capturing a Black king. The scan checked every capture and
+clock, including at the control leaves.
+
+The responder also recomputed the longest winning line from each
+original local pocket or register category in each inventory. All 98 games
+reproduced the same White decisions, captures, clocks and king wins across
+23,792 plies. After the 98/99-ply clock handling, king-safety changes and
+exterior route pruning, the four responder replays and four physical scans
+reproduced the previous eight reports byte for byte. The final 96-file
+runtime is `3565a43ecdc89bff6be1b5ee61cde1c78d6acd76bf98f615674da5bba17e4993`,
+source inventory `184c8c61606f79d4a58c31094bc45e74ee60b911bd953abb1cf7dd20267cec4c`.
+The final index is
+`checks/screened-8f1b92184e73214f4359a86c7b3886017d9b039914f5c72d5ad705eb4c74b5c4.json`.
+The preceding pin and screening comparisons are retained in the same
+directory under index hashes `43acfb3bcfc926181e693970d81f19822b1664d87dcce7ad7f93845076c9b045`
+and `f1626573f836497a6783b221d5e921955b9d10a6c573eade2fd6887b76db4926`.
+Copy the archived `checks/scan-input-ply-threats.mjs` and
+`checks/replay-input-representatives.mjs` into the snapshot's `.tmp/`.
+From the checkout, run each script with the arguments `repeat clock`,
+`repeat bare`, `barrier clock` and `barrier bare` against the saved traces.
+
 ## Physical forks at the BLACK-input prompt
 
 The current probe starts at the actual opening, reconstructs the input prompt
@@ -256,6 +318,37 @@ node tools/march/probes/probe-halt-chamber.js
 ```
 
 [HALT clock publication](../src/data/march-halt-clock.json) · [Clock controls](victory-march.md#play-a-local-defense-at-the-halt-clock)
+
+## Switches between HALT chambers
+
+Both collectors ran on Windows x64 with Node 22.14.0 and an Intel Core i7-1370P. Each trace filename ends in its SHA-256. The runnable source snapshots under each collection's `runtime/node_modules/<runtime>/` include the input material. Full files stay in ignored storage. [Per-chamber counts, openings and examples](march-halt-chambers.md)
+
+The 24 chamber trees live under `audit-results/victory-march/halt-chamber-switches/2a9b9b18ff873a78bc572c1827a0097be25e2c95a4bf51ae14b5d5f5b972ea53/`. The index SHA-256 is `bc4b1516a899d364f592320aa2a11c18d637f7694a191ddb2741798e2633cd49`. The 90-file source inventory has SHA-256 `3ac11ea874ef90ef956965bdc95f7b61c6e121cfda560f5396aec8dc9d23a5ca`. The records store the full physical preparation, board fingerprint, parent of each fork, native Black move, programmed White response and both clocks. Black can use any HALT cap on every turn until White physically captures a king. The bound was eight Black turns and 12,000 expanded nodes per root.
+
+```sh
+node tools/march/probes/probe-halt-chamber-switches.js
+node tools/march/probes/probe-halt-chamber-switches.js --earlier=1 2-0-bare-rook 2-1-clock-shuttle 3-0-clock-rook 3-2-bare-shuttle
+```
+
+The clocked and bare shards ran concurrently in approximately 175 and 141 seconds respectively. Independent working-tree replays of the clocked two-HALT right-hand rook preparation and the earlier unclocked three-HALT right-hand shuttle reproduced all 1,950 Black/White pairs byte for byte. Their trace SHA-256 values are `712d1514beba2e5c10d088e54ccf2abf583568c40a589d48ed825b1ddd31f08f` and `c4881cafcbc29c359b9ad9548a450780545fe47a5c45996f14d8f89aa8f78a2b`.
+
+The separate control `node tools/march/probes/probe-halt-chamber.js --check-review` also reproduced all 84 selectable single-chamber endings in the existing six review games. Its full report is `audit-results/victory-march/halt-clock/93c4c8c3aa4e2c0fddf43d7208ebcda8de98da4f3822cf5a37ea9c40982166b4.json`.
+
+The two-gate trees are in `audit-results/victory-march/halt-gate-switches/ae90c6d9c89010b7b29fc242bdae9b004d9a4a4e5e34ebd4c06f0ee6a1d57bc3/`. The index SHA-256 is `c8909c14d4133f6d257efdcb74a4fc4c8ecf580d3538f4e5b7dbf3a7583d481a`, and the 99-file runtime inventory has SHA-256 `3b62657b75afeb0f5172ba2d5e0b79f5b58e83e1465821f7f4cd04e192001e3f`. Each of the four traces includes all eligible first and second moves at the corresponding root, every actual White response, both clock values and the 13 or 14 selected longer lines. Run `node tools/march/probes/probe-halt-gate-switches.js` for both gallery boards. An optional positional game name, `two-halts-left` or `two-halts-right`, selects one.
+
+After the check-evasion repair, a replay inspected each position immediately after Black moved and before White could respond. It found zero direct attacks on a White king over 2,288 chamber preparation plies by Black, 15,026 Black tree moves, 296 gate preparation plies by Black, 3,972 Black gate-tree moves and 980 Black moves in longer gate lines. The `audit-results/victory-march/halt-check-evasion/` directory contains report SHA-256 `b1ae8cc8fb686f25827ca223aa82fd9d94c3812d59060a28107f2755675dbc51` and its runner. Copy the runner into `.tmp/` and run `node .tmp/scan-final-halt-threat.mjs` to repeat the physical check.
+
+The complementary replay checks the actual board after White moves. It found zero winning Black replies on 2,312 chamber preparation moves, 2,344 nonterminal chamber-tree moves, 300 gate preparation moves, 3,972 gate-tree moves and 926 nonterminal longer gate moves. The remaining 12,736 White moves in the two trees and longer lines captured a Black king. The same directory contains report SHA-256 `585cde8b410775a2955b963a9e38faac9e24b587b005b1000a61e4159e4191a3` and the runner. Copy it into `.tmp/` and run `node .tmp/check-halt-after-white-kings.mjs` against the frozen chamber and gate traces.
+
+The opening control used the original two- and three-HALT machine definitions for every initial register branch, with the clock enabled and disabled. It reconstructed each unedited starting board, played White's first programmed move and enumerated the local HALT actors with `localBlackReplies`. Across ten boards all 26 native replies were king steps. None threatened a White king or allowed White an immediate king capture. After the viewer played White's programmed response, no Black actor could capture any White king. Report `early-f079c9dd01707f6143a4a92c4fbc0b10755eb1f7eee8a0237df869e8c1aafd44.json` and its runner are in `audit-results/victory-march/halt-check-evasion/`. Copy the runner into `.tmp/` and run `node .tmp/check-early-halt-deviations.mjs`.
+
+## Viewer check after the kingless lock-pawn safety change
+
+The build that introduced direct rook-check evasion, three fresh Chromium timing profiles and 19 passing GUI checks are under `audit-results/victory-march/kingless-clock-viewer/`. The index SHA-256 is `8b71410ca677e3003c3890486196b68aa48ac73275bbc7d3cf3465b8e5943429`. It records matching source and built hashes for the four changed modules. The preceding milestone-only build is retained under index `28f8226839d5c32fa111c2d5c76084ddd3d5aba3b68807c1d246353474060611`. Reproduce the browser measurements with `npm run build:pages`, `node tools/web/measure-viewer.js --built --all-presets` and `node tools/web/check-browser-guis.js --built`. [Measurement conditions and results](lazy-generation.md#main-viewer-download)
+
+On November 30, the Pages build with the clock deadline and exterior pin corrections passed all 19 Chromium checks. Its timing and validation index is `audit-results/black-input-variations/measurements/30e3d08afd79c1420b3d95c6f6470b3bbdf089ead3923791daaa6d33747cfffe.json`. It contains the build and suite log hashes, matching source and built hashes for all eight changed live modules, the two browser transfer logs, hardware and the six raw Node timing sample hashes. The final full suite ran `npm test -- --test-concurrency=4` on Node 22.14.0, Windows x64, and passed all 2,436 tests. The large construction verification reproduced six exact positions and ten piece-count fixtures.
+
+For the decision timings, replay BLACK-input trace `fcb94a339837acc49324deda85e5bae03d8ac32a2f174261d05663032bddb027`, branch 65. This is the clocked BLACK-to-JZDEC game against an R2 attack. Inside each frozen input runtime run `node .tmp/time-input-diversion.mjs fcb94a339837acc49324deda85e5bae03d8ac32a2f174261d05663032bddb027 65` in a fresh process. The input trace resides under `audit-results/black-input-prompt/` within each snapshot. The archived timing driver has SHA-256 `23b336bb2f0e2129f6298269bfc09f9e0c54ce3125a6151924b0b05100f11239`. Three runs per version used baseline `23150c7ef7eed24714a05befd3e83afcaab70feb9711a86fbb461c34f225a71d` and final `3565a43ecdc89bff6be1b5ee61cde1c78d6acd76bf98f615674da5bba17e4993` on the same Core i7-1370P. [Measured calculation times](lazy-generation.md#main-viewer-download)
 
 ## Checking recorded march traces
 
@@ -878,6 +971,50 @@ The later replacement-escort correction applies when queens depart through the u
 
 An independent pre-march BLACK-input control tried all 109 physical prompt candidates on each layout. After the opening it preferred a capture of the state queen, then a capture of the last White mover, then a physical wait. On each layout the 16-Black-turn limit yielded 106 physical wall-queen activations and three valid input selections in 1,021 plies. Both runs ended within 20 plies and included two Black recaptures of the last White pawn. The clocked trace is `audit-results/black-input-capture-last/88e2cc1a41605df7613f744e7c07142f11f9a98397c06503d18d6bd3db3f776d.json` and the unclocked trace is `b79f66964b5ce30fa47654682d4240bbca53458b16c23bd39b8449146aa3bd3e.json` in the same directory. From `audit-results/black-input-capture-last/runtime/node_modules/b40c7c2eab5af2260d3952997fd33870a6ad4f07916c6b24dc7be865280989dc/` run `node .tmp/input-capture-last.mjs clock 16` and `node .tmp/input-capture-last.mjs bare 16`. The runner SHA-256 is `cc2b677e8493574d6c503b01e30ebd62e8d99cf815efbae3112612b306f09f35`. The campaign index SHA-256 is `d10dfda52a0a8c004c1d9a8d0a98dbc3899f65de92c1e394a298d7ba05ddff4d` and covers all 95 frozen files and both reports. The runs used Node v22.14.0 on Windows x64.
 
+## Third and fourth clock forks
+
+Run `node tools/march/probes/probe-march-clock-forks.js --all-thirds` from the checkout. Optional game IDs select a subset. The 28 opening pairs are physical Black moves from the preceding second-reply inventory. The runner reconstructs White's replies, uses the same finite geometry for all later moves and checks whether Black can take a White king at each nonterminal boundary. The two-HALT root has no surviving opening in this selection. [Board and pocket counts](march-counterplay.md#third-and-fourth-attacks-after-a-clock-reset)
+
+The eight content-addressed records are in `audit-results/victory-march/clock-third-replies/824176d34cc5fa03ef61ef6048d8013fdd9d4579b71b98545ecf92365261dc67/`. The index SHA-256 is `0dbf852786dc6d085c7ccd4bb0a6ca9ff34f88c86116477017762d0285e0bd14`. It gives source asset hashes and each trace filename. The two Windows x64 workers used Node v22.14.0 on an Intel Core i7-1370P and ran for 374.638 seconds. The matching source and inputs are in `.tmp/clock-thirds-frozen/node_modules/<runtime>/`. The records retain the placement of each local candidate, every played move, its quiet clock and the outcome.
+
+The comparison against the previous frozen second-reply inventory reproduced all 2,017 third candidates and the 39 previously played physical replies. The placement-specific counts, representative fourth attacks and comparison results are under `summary-fe4c755d06aa07157ac72893b015e17de4115b2a71997e0a5c0750225e86b71f.json` in the same directory. Run its `summarize.mjs` with that directory as the argument, from the repository root, to verify the hashes and recompute the counts.
+
+With the direct rook-check response, all eight root files repeated the entire earlier search, including the same replies, clocks, early endpoints and 56 long continuations. This repeat used frozen runtime `33d076f94e3a6fcfeeabe6fc29518ddd9904e27b570fc10b9604c87676947f4c` in the same `clock-third-replies/` archive. Its index SHA-256 is `b852ee252bd27e78c06f23daa81b6cf0ebdb3e5795f6ab3bfa7bf17beff37772` and the verified per-pocket summary has SHA-256 `a0226b527c1a6a69df37492c3ffcb9034bd0924d4af48b9c6225f74bed9f8c9c`.
+
+Run `node tools/march/probes/probe-march-clock-forks.js --clock-limits` to repeat each first Black action on the same board with the pre-move clock set to 0, 90, 91, 92, 97 and 98. The Black move then updates the real clock. Capturing or pushing a pawn gives White a clock of zero. A quiet Black move gives White a clock of 1, 91, 92, 93, 98 or 99. Each branch plays one White response, checks the physical board and records any immediate capture of a White king.
+
+The deadline-search repair finished all eight roots on frozen runtime `40fed05de38692ff9792f4bb3c1b9e2e7a5186b5fff41670430222770f384763`. The eight results under `audit-results/victory-march/clock-limits/<runtime>/` have index SHA-256 `206afb0a2ef6d0046bb5913f54f81a5e89cc2c6869050ac51795a5a7808900dd` and summary SHA-256 `da673e769ca6fe85183549b5c735d26429b33949ac22313af19c9fab7e6b6b41`. The two Node v22.14.0 workers on Windows x64 took 618.599 seconds under concurrent load. The 2,628 move pairs from seven completed roots of the direct-check matrix matched every field of the new results apart from the runtime fingerprint. The earlier four-state sweep was stopped after the slow deadline decision was isolated. The repaired sweep completed all 1,122 four-state move pairs. [Counts and endpoints](march-counterplay.md#clock-decisions-on-either-side-of-92)
+
+The `time-comparison/` subdirectory contains the seven-root comparison, runners and logs under index SHA-256 `f736efc8e7c74ddd7f6e4e04c95e46779ce23d35f698489ba472d41d27fda681`. On the four-state witness, the same full White decision at clocks 98 and 99 took 151,634 and 137,261 ms before the repair, then 344 and 226 ms afterward. The ordinary 92 decision ran first in each process and took 1,552 and 1,213 ms. These are individual measurements under load. From the preceding screening-square snapshot or the repaired `.tmp/clock-limits-frozen/node_modules/<runtime>/` snapshot, run `node .tmp/one-hard-clock-deadline.mjs 91 97 98`. Its arguments are the clocks before Black's quiet bishop move.
+
+Five physical boards from the retained clock-denial games had an ordinary quiet White continuation and no push from the outside or an opened wall. With White's clock conditioned to 99, the strict search found no safe reset in 149 ms in 20-state Collatz at ply 140, 39/35 ms in the kingless crossing at plies 54/88 and 139/88 ms in Nice 5 at plies 54/86. Their physical clocks were 5, 5/39 and 5/37 respectively. The probe kept the first such position per game and root, and allowed ten seconds per strict search. Other positions and machines can take longer. The runner `locate-physical-clock-denial.mjs` and its log are in `time-comparison/`. Run the copy in the repaired snapshot's `.tmp/` from the repository root to read the original denial traces.
+
+The subsequent screening-square policy repeated the pre-Black clock of 92 on all eight roots. The 625 complete candidate records and outcomes and all 501 due-clock observations matched the earlier second-reply sweep. The records and verification runner are in `audit-results/victory-march/clock-first-replies/9c6683ec41089606dd0637b771fb41c49730912070bf6151d631834362fd639c/`. Its index SHA-256 is `81bf5355a5ccfb384f2ca19ab747952dccd780848d9b9bd89996655ecaa7c194`. The 112-file snapshot is in `.tmp/clock-forks-final-nov30/node_modules/<runtime>/`. Two Node v22.14.0 workers on Windows x64 took 179.469 seconds under concurrent load. To reproduce only this comparison, run `node tools/march/probes/clock-sweep-once.mjs <prior-second-reply-directory> <output-directory> <runtime> release-entrance release-exit reported-four-state-clock clock-gate kingless-crossing two-halts-right` there, using absolute directories and the prior runtime `f02b57ddce1740437c070c4ac194df2e3c7f296534b54bd44100fccbf60c30e0` from the second-reply archive.
+
+### Edited king on the lock-pawn capture
+
+On the stock kingless crossing the marching queen takes the original lock pawn on ply 195. The edited control adds a White king on `(3,82)` and a Black rook on `(5,82)` behind the screening queen on `(4,82)`. With no safe alternative check, capturing the pawn exposed the king. With the milestone protected, Black could still take the screening queen and threaten the king directly. The current responder protects the milestone, checks the alternate move and responds to the direct attack. If a Black knight on `(6,83)` guards the rook, a safe king step is available. The 16-Black-turn bound was enough to reach the same original lock pawn under all four tested continuations. The rook that stays put, the unguarded rook taking the screening queen and the knight-guarded rook all led to the lock pawn on ply 203. The rook retreat to `(5,83)` led to the pawn on ply 201.
+
+From the corresponding `.tmp/clock-thirds-frozen/node_modules/<runtime>/` directory run `node .tmp/clock-pin-lines.mjs`. The runner and four-line results are also in `audit-results/victory-march/clock-edited-king/`. All three snapshots use the same runner, SHA-256 `650aaa8f23311f7cf7a35759108dcbf2573c7e9cf6f09619339e56e546a79b3b`.
+
+| Physical policy | Runtime | Four-line result SHA-256 |
+| --- | --- | --- |
+| Before lock-pawn checks | `824176d34cc5fa03ef61ef6048d8013fdd9d4579b71b98545ecf92365261dc67` | `d985a26448825e68ea4fac0aa1a093de0b1cd30096d80dcbddaae63ed7956fd6` |
+| Protected milestone | `6e1368598c9b969c54bdd6bf58c34703093d0a6c46d2eb02474412f68d97c407` | `6aac5009e863095bc0a470eecc917fd00d4efafadc3137026b0e6e748d60c701` |
+| Protected milestone and king evasion | `33d076f94e3a6fcfeeabe6fc29518ddd9904e27b570fc10b9604c87676947f4c` | `c2e61c73c6d8b7c26b473d964f379656604ba8b6ea146a34f56d40151aca79f3` |
+
+### Screening a White king during a quiet march
+
+The `kingless-crossing` control at ply 192 adds a White king on `(3,183)` and a Black rook on `(5,183)`. The preceding policy moved the queen from `(4,183)` to `(4,82)`, allowing the rook to take the White king. The repaired continuation shifts a second White queen from `(1,185)` to `(2,185)`. Black takes the screening queen and the second queen recaptures the rook. White takes the original lock pawn on ply 199. The regression replays the losing move and the repaired continuation from the same position. Run `node --test test/march/safety/counterplay-probe.js` for this game and the 24 move checks across all eight king rays.
+
+A one-reply study looked at the final 30 plies of `kingless-crossing`, `clock-gate` and `jzdec-bottom`. On each nonterminal White queen move, it tried adding a White king and a Black rook or bishop on opposite sides of the queen. Of 272 placements, 190 required occupied squares, 19 already had a king under attack and 23 left the recorded move safe or unavailable. On the remaining 40, the recorded move would give Black an immediate physical king capture. The screening-square responder chose a safe reply in 12/30 crossing positions and 2/5 on each HALT board. It reported a blocked route in the other 24. These positions require edited material. The full report for this responder is `8f71329661ae7fdb8e9ecbd60c7f280e5051bbe8528d17e49c167aecd6d614cf` under `audit-results/victory-march/edited-king-screens/`. To reproduce, copy that directory's driver `5fda0a5a73589da7e19cd82fb9c2fa7859dd9af15f32fa57f70a73a700846735.mjs` into `.tmp/` and run it there with Node from the checkout root. The report records the three source intervals, the test squares and each decision.
+
+With the pin response available on frozen runtime `0aa73d4d61c936c737d0eeddf7685d3de11c9df2793be2875b50cc58b2189f40`, White found a safe physical reply on all 40 edited boards. The six-shard index is `55af872949f5252fd44ddfe9f0ced446612b4fc55dccfa4bb617343926bba91f` in the same directory. Each shard records the actual square and clock, the recorded move that exposed the king, the alternative reply and its calculation time. These are single White decisions. The guarded-bishop example in HALT can still obstruct a later move. [Pin and clock rules](victory-march.md#clock-reserves-after-a-wall-opens)
+
+After pruning impossible solo routes, all 40 move choices and explanations matched the previous six shards. The final six-shard index is `e9f432adc4193556169f711f14d6dd4af82ae6fc8e55f3d3a458993775199f39`, under the same directory, for runtime `3565a43ecdc89bff6be1b5ee61cde1c78d6acd76bf98f615674da5bba17e4993`. Each trace names its content-addressed driver. Copy that driver to `.tmp/` and run it from the checkout root with the runtime identifier and a shard number from 0 through 5. The six files partition the same 40 edited boards by ordinal.
+
+At ply 169 of the Small crossing, the stock traveller went from `(−47,195)` to `(3,195)` using 2,606 segment queries under both policies. Placing a White king on `(−47,196)` and a Black rook on `(−47,194)` pinned that traveller. Both policies captured the rook. The earlier one issued 1,203,116 segment queries, including 110 roof targets on each of 14 proposed clearance boards. The final policy issued 6,025 queries. The initial timing runs took 28.14 s and 0.434 s respectively. A second comparison ran each frozen policy in its own Node process during concurrent repository tests and took 335.15 s and 4.56 s. Counts matched on both runs. Node 22.14.0, Windows x64, Intel Core i7-1370P. The operation count, decision, timing samples and driver are archived in `edited-king-screens/measurements/index-0fdc17c608edfba995cf60e8707dd7f71d3df316f2df53629965ff0a0fcdad15.json` under `audit-results/victory-march/`. To reproduce, copy the indexed driver into `.tmp/` and pass the path from that directory to the frozen `src/strategy/white/white-strategy.js` under `audit-results/black-input-variations/runtime/node_modules/<runtime>/`.
+
 ## BLACK-input roof after a register sacrifice
 
 On the BLACK-to-HALT machine, opening 89 moves R1 from X to local `(35,71)`. The full-game bound was 240 Black turns from the input prompt. Four runs played both the clocked and bare layouts. After the mandatory White pawn capture, Black either attacked the tracked state queen when possible and otherwise waited, or first used the original pawn on `(34,72)` to recapture the White guardian. The initial vacancy and all subsequent activations retained their original ownership and 40-move budget.
@@ -906,6 +1043,26 @@ node tools/march/probes/probe-march-clock-forks.js reported-four-state-clock clo
 The eight full records are in `audit-results/victory-march/clock-forks/e9d2d1f1036a53fae11a9761deca58a10b563aef62fc322cad2d22e167ddac6e/`. Their index has SHA-256 `9ed94a40d51548678a79849de0841b0cbf7e563d423ad209237c202486f7ce17`. It includes the input files and hashes and each report's content-addressed filename. The blocked exit trace has SHA-256 `4aa6da44132a77e745fc42cc3a33cf67ffbf780132d7547429949e9802edf4c6`. The reported four-state trace has SHA-256 `528b3b2f7254683755e8624c3be5ab672176dd99c530c07a1c8feafa409ef900`. Four Node v22.14.0 processes on Windows x64 ran the offline checks in 793.00 seconds under concurrent test load. Frozen source and data are in `.tmp/clock-forks-frozen/node_modules/<runtime>/`.
 
 The preceding full run under `b6451ffc501acc977335574ac333dcafc086b2c665a17621de2b0b473daf8301` has index SHA-256 `dcb84eab300d66aeddfa98fc351f96b1992109a8fe936b279278b33c15d596c4`. All eight candidate lists, observations, move traces and endpoints matched. The final defender-order adjustment was checked separately on every due decision in the eight fork roots and the 66 clock-denial lines. All 532 fork observations (501 distinct) and 12 denial observations repeated the original physical moves. None had a pending traveller interception. The verification source is `.tmp/replay-due-clock.mjs` within the final frozen runtime `601facbf17fb6cd203cadeafd2090368831e7fc6cbf05796561e082399e94ffb`. From there run `node .tmp/replay-due-clock.mjs <absolute trace directory>` against either full set. The five comparison reports, per-pocket inventory, verifier hash and counts are in the eight-root result directory under `defender-order-replay/`. Its `index.json` has SHA-256 `57a0301fc52168f8087c48349122f45f86904282f9b2720a4024736a5d84b28a`.
+
+## Local and register captures on consecutive Black turns
+
+The assembled probe replays each source game, selects the root, computes Black's new capture inventory after White's actual reply and follows selected pairs through a longer game. These commands reproduce the three inventories. [Search bounds, roots and original pockets](march-mixed-captures.md)
+
+```powershell
+node tools/march/probes/probe-march-mixed-captures.js
+node tools/march/probes/probe-march-mixed-captures.js --extend=16 reported-jzdec black-pipe-side collatz-20-jz-branch two-halts-right
+node tools/march/probes/probe-march-mixed-captures.js --interceptions --extend=3
+```
+
+Traces are stored under `audit-results/victory-march/mixed-captures/<runtime>/` as `<game>-<SHA-256>.json`. They contain every first- and second-turn candidate, selection, physical move, clock, endpoint, and the input fingerprints. The run used Node 22.14.0 on Windows x64 with an Intel Core i7-1370P. The 112-file frozen sources for the original twelve roots and the four denser repeats are in `.tmp/mixed-captures-frozen/node_modules/<runtime>/`. Their runtimes are `74132b3ff969a2fb727e8286b9ab66044913a28a269f1524b343071f14fce9fd` and `879a9d21f066d5a14e30cf85c22700663c005c04e7da70127e651beb3028392e`. All four repeated sweeps and 32 overlapping extended games matched. The interception run uses the frozen copy at `.tmp/mixed-interceptions-frozen/node_modules/source/` with runtime `3e5ff760405aa789368db7cc2ba24d78b77c3d6adaa528b2ae09eb8236e36cb8`.
+
+The combined 37-root inventory is `index-58fbaa2b4e39f2dcede5a3224d4a22eecc588e2fa4cc9b97917785d0882d935a.json` in the campaign directory. It lists every retained root's trace hash, the four superseded narrow hashes, the search bounds in each trace, and the counts by pocket. With the lock-pawn safety check in place, the kingless crossing's 168 two-turn branches and six full games from ply 161 again matched every candidate, move, and clock. Its new trace SHA-256 is `2649ce8e3a9c82faec177b526c5587096713096526ee3a3a2b173c502af0a67b` and the comparison has SHA-256 `fa7b6c5482e76aec78532c662617fa60cfcfb9d51bf847e513b66accc4aeea3e`. The corresponding frozen mixed-capture runtime is `f0d2da1794b799a1826c825c6686ccde49b0e3a265dfb0affc00cb4358a198d4`.
+
+An independent replay reconstructed the last White decision in all 46 lock-pawn games. The updated live selector chose the same physical capture in each case, and every resulting board left Black without a capture of a White king. Its report SHA-256 is `a6ed03f423cfe49815212f9589e995777ed9b9ce965d2e3838296c158d7d6bb0`. Copy `verification/check-mixed-endpoints.mjs` from the campaign directory into `.tmp/` and pass the 37-root inventory hash to reproduce the check.
+
+The scan of existing attacks at the start of White's turn is `pending-king-scan-24fed0a58798de8104e6dfa30745397d8e98acb5a16a9c43698d6044af949452.json` in the same directory. To reproduce it, copy `verification/check-mixed-pending-kings.mjs` into `.tmp/` and run `node .tmp/check-mixed-pending-kings.mjs`. It replays each physical move, verifies the occupant taken and the clock, and uses the live king-capture selector on the board before White's response. The file records the selector and checker hashes, root inventories, prefix counts and zero available captures across 50,239 boards.
+
+Replay after White's move yielded 49,952 nonterminal boards across the same 37 roots after sharing move prefixes. Black had an immediate king capture on zero of them. The remaining 287 boards were terminal physical captures of a Black king. The checker also matched each of the 46 milestone captures to its original lock pawn and confirmed that all 10,798 two-turn cutoffs were still open. Report `after-white-king-scan-3430f1814bcfceeac5d9cb736609015a39e93da7e820178e587b5ba638c64c0e.json` records the input, source and checker hashes. Copy `verification/check-mixed-after-white-kings.mjs` into `.tmp/` and run `node .tmp/check-mixed-after-white-kings.mjs`.
 
 ## Coordinated register attacks after march activation
 

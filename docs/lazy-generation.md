@@ -7,7 +7,7 @@ needs to draw and play the selected machine.
 
 A cold visit to Small INC through its first playable preview used
 **113,829 gzip bytes**. The browser starts fetching the viewer and
-machine playback modules from the document head. On November 29, 2026, Chrome
+machine playback modules from the document head. On November 30, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
@@ -16,7 +16,7 @@ HTTP response-body bytes for that action.
 | --- | ---: | ---: | ---: |
 | Open Small INC and wait for the first preview | 31 | 439,889 | 113,829 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 850,807 | 145,730 |
+| Enable reviewed capture squares after that move | 29 | 851,053 | 145,792 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -68,6 +68,25 @@ moves and their next previews took 14–46 ms across all ten presets.
 Universal took 14 ms and the 521-state Halting Game Simulator took 46 ms. Each switch fetched
 one manifest. These local measurements include browser rendering,
 transfers and the following preview as well as move calculation.
+
+With screening pieces checked throughout the march, the first playable preview
+and first move used the same bytes and request counts. The optional reviewed
+captures required 22 more gzip bytes than the build that protected only the
+lock milestone and an already attacked king. With the full suite and replay
+workers running on the same machine, one fresh profile measured 248–1,446 ms
+to switch presets and 28–322 ms for the first move and next preview.
+After those workers finished, switching took 70–618 ms. The first move and
+next preview took 18–102 ms across the ten presets, including 53 ms on
+Universal and 102 ms on the Halting Game Simulator.
+[Build and browser logs](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
+
+On a 170-ply BLACK-input deviation, three fresh Node processes each replayed
+the same 85 programmed White decisions. With the final responder, the median
+calculation took 19.6 ms and the 95th percentile took 105.7 ms. The first
+decision in each fresh process took 513–580 ms. The preceding responder
+measured 20.9 ms, 143.6 ms and 471–549 ms respectively on the same machine.
+The six runs alternated versions and verified the selected move at each ply.
+These timings cover decision calculation only. [Replay and timing samples](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip
