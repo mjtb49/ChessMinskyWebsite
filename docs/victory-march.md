@@ -41,6 +41,13 @@ Black turn at the published activation positions. [Bishop-defense regression](..
 
 After a native wall queen moves, White searches the latest activated band for an exterior opening. Black king captures and the existing obligatory captures retain priority. A register interception can leave one White recapturer. She can continue alone on safe squares. If Black captures her too, White finishes the breach with available pieces or sends another pair from the active wall. [Manuscript references](manuscript.md)
 
+A remote register sacrifice can interrupt a queen at the final unclocked
+HALT lock. After the latest wall has exhausted its approach, White checks
+whether that visitor can still enter the HALT port and reach the chamber
+on the actual board. In the unclocked exit regression the visitor resumed
+from (21,68) and White took the king on ply 425.
+[Unclocked counterplay and quiet register attacks](march-quiet-threats.md)
+
 A native guardian can start on a floor opening and move down its departure
 diagonal to recapture a Black actor in its original pocket. White tracks this
 capture separately from a traveller's departure when choosing the next route,

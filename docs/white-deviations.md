@@ -57,6 +57,14 @@ wait against that continuation. In a kingless machine the same check applies
 to the allowed R1 residues. A verified immediate fifty-move draw ends play
 before White has a reply.
 
+The original lock bishop owns its closure. Forward selection, retreat
+closure and subsequent waiting all use its physical move history. A second
+bishop on the native square or blocking square cannot discharge the
+obligation. An isolated setup with the original bishop already on the
+blocking square can use its enclosed king. Undo restores the original
+piece's eligibility.
+[Non-state White deviations and replacement tests](white-piece-departures.md)
+
 ### White's dummy moves in the machine viewer
 
 After White deviates, the viewer can suggest a physical move back to a marked

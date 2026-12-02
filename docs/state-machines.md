@@ -10,7 +10,7 @@ The machine program, chess game, playback controls and audits each have a differ
 | Chess turn, sparse board, halfmove clock and outcome | Both checked moves and trusted recorded moves reach `commitMove`. A successful ply updates occupancy and switches the turn. A pawn move or capture resets the clock. A physical king capture wins immediately. With the fifty-move rule enabled, 100 quiet halfmoves produce a draw. Undo restores the saved board, turn, clock and outcome, and advances the position version. | [SparseGame](../src/chess/game.js), [game regressions](../test/chess/game.js) |
 | Component traversal | Each line supplies a start node and labelled edges for its actors. Matching an edge advances the node and its actor. A branch chooses among edges, including equivalent alternatives. A mismatching legal move records a deviation at that ply. A node without outgoing edges completes the chapter. Reconciliation uses the actual move history and the identity of the entry move. | [ComponentPlayback](../src/playback/component-lines.js), [instruction lines](../src/playback/instruction-lines.js) |
 | Machine chapter | Arrival → optional clock gate → instruction → departure → transition components → arrival at the selected state. A WHITE repeat returns to the current state's entrance with the same input visit. The initial START gate has its own entry. Missing geometry or an unsupported transition stops recorded playback with a reason. | [MachinePlayback.plan and prepare](../src/playback/machine-line.js), [machine playback tests](../test/playback/machine-line.js) |
-| Player input | A WHITE visit requests one count. Confirmation before its prompted move also plays that move. Confirmation after a matching manual move applies to the same visit. Undoing the confirmed move reopens the input. BLACK resolves its input edge from the value and permitted S-square offset. Missing non-equivalent edge choices also stop automatic playback. | [Chapter input state](../src/playback/machine-line.js), [prompt selection](../src/playback/playback-controls.js) |
+| Player input | A WHITE visit requests one count. Confirmation before its prompted move also plays that move. After a matching manual move the prompt follows the queen to the repeat decision. A physical repeat raises the smallest valid total until undone. Undoing the confirmed entry move reopens the input. BLACK resolves its input edge from the value and permitted S-square offset. Missing non-equivalent edge choices also stop automatic playback. | [Chapter input state](../src/playback/machine-line.js), [prompt selection](../src/playback/playback-controls.js) |
 
 ## Main viewer
 
@@ -22,6 +22,15 @@ retained history prefix and checks the latest physical move again while its
 response record can still arrive. Undo follows the surviving moves. A new
 recorded departure index starts a fresh comparison.
 [Long-history and rewind measurements](audit-storage.md#replacing-a-position-during-loading)
+
+**State →** becomes available when the current position has a programmed
+move. It plays and checks each physical ply until the next instruction entry,
+input prompt or game end. The move list, camera and landmark rays update at
+the end of the jump. Between plies, a long jump gives the browser time for
+input and rendering. Pausing an in-flight jump finishes its current ply.
+Both WHITE submit buttons require a positive exact count and display the
+playback owner's reason if earlier manual moves require a larger value.
+[Browser and rewind checks](audit-storage.md#whole-state-navigation)
 
 Each strategy also binds a selected physical reply to the game that produced
 it. Two forks can share a store, version number and even the same occupants

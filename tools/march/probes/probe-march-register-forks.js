@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {mkdir,writeFile} from "node:fs/promises";
 import {cpus} from "node:os";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
-import {queenBends} from "../../../src/strategy/black/queen-bends.js";
+import {registerThreats} from "../fixtures/register-threats.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {localCandidates} from "../fixtures/march-counterplay.js";
 import {physicalProbeFingerprint} from "../fixtures/march-physical-fingerprint.js";
@@ -32,27 +32,7 @@ async function registerForks(game,positions) {
     const piece=await game.pieceAt(...at);
     if(piece?.endsWith("W"))targets.push({at,piece});
   }
-  const moves=[];
-  for(const [register,from] of positions.slice(1).entries()){
-    if(!from)continue;
-    const options=new Map();
-    async function addMove(to){
-      const key=to.join();
-      if(options.has(key))return options.get(key);
-      const captured=await game.pieceAt(...to);
-      const move=!captured?.endsWith("B")&&await game.validatePattern("queensB",from,to,captured)
-        ? {from,to,piece:"queensB",captured,register,families:["register"],threats:[]} : null;
-      options.set(key,move);
-      return move;
-    }
-    for(const ray of await game.slidingRayLimits(from,"queensB"))if(ray.capture)await addMove(ray.blockerSquare);
-    for(const target of targets)for(const to of queenBends(from,target.at)){
-      const move=await addMove(to);
-      if(move&&await game.validatePattern("queensB",to,target.at,target.piece))move.threats.push(target);
-    }
-    for(const m of options.values())if(m&&(m.captured||m.threats.length))moves.push(m);
-  }
-  return moves;
+  return registerThreats(game,positions.slice(1),targets);
 }
 
 function policy(gameId,profile,observations,strategy){

@@ -1,7 +1,7 @@
 # Main lines and register raids on generated machines
 
-White captured a Black king in all 407 register-deviation games. Of these,
-119 began after thousands of main-line plies and 96 began with a register
+White captured a Black king in all 613 register-deviation games. Of these,
+229 began after thousands of main-line plies and 128 began with a register
 at a value of 117,623,871, 1,000,000,007 or 1,000,000,000,000.
 These games used the same move previews
 and responders as the machine viewer. The starting machines were built
@@ -163,3 +163,102 @@ Another 9,936 fractional viewports compared the visible start and end of
 each ray and finite repeated line against individual integer squares.
 Of those ray windows, 1,996 contained squares and 7,940 were empty.
 [Reproduction and full evidence](audit-storage.md#late-machines-and-exterior-board-geometry)
+
+## Replaying both players' input choices after Undo
+
+A nine-state machine read two BLACK inputs. The first JZDEC decided which
+register WHITE would increment. The second decided whether the state queen
+went directly to one HALT or visited INC before entering the other HALT.
+Three state orderings each ran with and without the clock. Each board
+played every combination of two WHITE counts (1 and 3) and five values for
+each BLACK input (0, 1, 17, 117,623,871 and one trillion), with varied legal
+S offsets. The first numerical prompt was on ply 37 with the clock and ply
+29 without it.
+
+All 300 leaves ended in physical king capture, 60 in the direct HALT and
+240 in the other chamber. Undo restored both inputs' exact starting boards
+between siblings. The shared branches exercised 87,432 Undos and 9,063
+manual moves. Starting each game again from its initial board reproduced
+every move and clock across 179,700 plies and the original program's
+expected instruction sequence at 2,340 entries.
+
+Manually continuing past the WHITE instruction used to dismiss an
+unconfirmed prompt before the queen reached its repeat choice. After a
+physical repeat, both a live session and a session attached to the same
+history accepted a total of one iteration. The prompt now follows the
+unresolved choice into the departure and subsequent repeat. A count must
+cover every iteration to which the physical moves have already committed
+White. Undoing the repeat allows the smaller count again.
+
+A separate integer calculation checked register moves and accepted or
+refused BLACK input squares near the limits of each participating
+diagonal. All 367,124 comparisons agreed on the ten stock presets.
+[Bounds, full traces and reproduction](audit-storage.md#conditional-inputs-and-register-raids)
+
+## Generated seeds 64 through 111
+
+The 48 additional programs ran with both clock settings at a 6,000-ply
+limit. Across 211,828 legal main-line plies, the named-program interpreter
+agreed at all 2,640 instruction entries. They comprised 710 increments,
+346 JZDECs, 903 WHITE iterations, 617 BLACK instructions and 64 HALTs.
+The runs accepted 358 WHITE and 617 BLACK inputs. Sixty-four games ended
+in a physical king capture. The other 32 reached the ply limit.
+
+Thirty bounded runs entered a state with no instruction path to HALT.
+The two clock variants of seed 83 have a graph path to HALT through the
+zero branch of JZDEC, but every visit to that instruction comes directly
+after WHITE increases the same register by at least one. JZDEC always
+takes its nonzero branch back to WHITE. With the register initialized to
+either zero or two and WHITE choosing one every time or cycling through
+1, 2, 1, 5, eight physical replays agreed with this invariant for another
+120,000 plies, including 1,454 instruction entries and 594 WHITE inputs.
+
+The opening, ambush and distant-register profiles each tested both versions
+of seeds 64 through 79. All 96 games ended in a king capture. On clocked
+seed 67, R2 attacked from (−40000000455, −40000005118). White took the
+king on (25,19) on ply 363. The ordinary later ambush on that board
+reached the same king on ply 379.
+
+The late survey used the same 96 main-line starts. Sixty-four games ended
+before the fork. The other 32 positions supplied 110 legal first register
+captures. White took a king after each one. The survey played 42 captures
+from 12 positions at ply 1,999, 28 from eight at ply 5,999 and 40 from 12
+at ply 11,999. It allowed 800 further plies per branch. In the longest,
+R3 took the White pawn on (2351, −3024) on unclocked seed 87. White took
+the king on (25,19) on ply 2,385, 386 plies after the fork.
+
+| Profile | Wins / games | Recorded plies | Length range | Register captures in opening relay | Further register captures | Local attacks | Highest quiet clock |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Opening raid | 32 / 32 | 3,716 | 57–363 | 96 | 18 | 407 | 27 |
+| Ambush | 32 / 32 | 5,640 | 105–379 | 92 | 0 | 0 | 29 |
+| Distant raid | 32 / 32 | 3,684 | 57–363 | 96 | 18 | 408 | 27 |
+| Late register capture | 110 / 110 | 15,598 | 60–386 | 330 | 16 | 818 | 29 |
+
+The first three rows count from the starting board. The late row counts from
+each fork. The table below counts candidate local moves and those actually
+played during the attack phase. All other pockets and the ambush profile
+had zero in both columns.
+
+| Original pocket | Opening eligible / played | Distant eligible / played | Late eligible / played |
+| --- | ---: | ---: | ---: |
+| Right transition exit, Interior 1 | 192 / 72 | 192 / 72 | 272 / 102 |
+| Bishop lock, Interior 1 | 368 / 170 | 368 / 169 | 715 / 333 |
+| HALT top, Interior 1 | 95 / 67 | 97 / 69 | 187 / 138 |
+| Ordinary clock, Interior 1 | 266 / 42 | 266 / 42 | 608 / 96 |
+| Ordinary clock, Interior 2 | 182 / 28 | 182 / 28 | 416 / 64 |
+| Ordinary clock, Interior 3 | 602 / 28 | 602 / 28 | 1,376 / 64 |
+| BLACK input, Interiors 1–7 in order | 0 each | 0 each | 41 / 3, 58 / 3, 43 / 3, 38 / 3, 55 / 3, 77 / 3, 21 / 3 |
+
+The baseline and the repaired strategy agreed on the complete physical
+records for all 288 machine/profile combinations in this campaign. The
+late probes cover each first capture at the chosen roots and one subsequent
+Black policy per capture. Quiet first moves and other Black continuations
+remain open. [Trace index and provenance](audit-storage.md#conditional-inputs-and-register-raids)
+
+```sh
+node tools/diagnostics/probe-generated-machines.js line 64 112 6000
+node tools/diagnostics/probe-generated-machines.js late-raid 64 112
+node tools/diagnostics/probe-generated-machines.js raid 64 80
+node tools/diagnostics/probe-generated-machines.js ambush 64 80
+node tools/diagnostics/probe-generated-machines.js distant 64 80
+```

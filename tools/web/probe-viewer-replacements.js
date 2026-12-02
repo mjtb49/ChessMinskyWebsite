@@ -19,19 +19,40 @@ await withBrowser(async ({open,evaluate,call})=>{
     const ready=id=>until(()=>picker.value===id && !next.disabled && !picker.disabled,"Expected first move for "+id);
     await ready("small-inc");
     const events=[];
-    // Both actions can be issued before the lazy editor module has loaded.
-    // Wait for that module as well as the replacement's first decision.
+    const coldEditor=performance.getEntriesByType("resource").some(r=>r.name.includes("position-editor"));
+    const coldForm=Boolean(el("editor-name"));
+    const previewButtonSize=()=>getComputedStyle(el("strategy-preview-close")).fontSize;
+    const coldPreviewButtonSize=previewButtonSize();
+    const nativeFetch=window.fetch;
+    let formRequests=0,releaseForm;
+    window.fetch=async (input,options)=>{
+      if(String(input).endsWith("position-editor-form.html")){
+        if(++formRequests===1)throw Error("Unavailable editor form");
+        await new Promise(resolve=>releaseForm=resolve);
+      }
+      return nativeFetch(input,options);
+    };
+    el("create-position").click();
+    await until(()=>el("status").textContent.includes("Unavailable editor form"),"Editor failure was not displayed");
+    const failedClosed=!dialog.open && !document.querySelector('link[href*="position-editor.css"]');
     el("duplicate-position").click();
+    await until(()=>releaseForm,"Retry did not request the editor form");
     select("game-simulator");
     await ready("game-simulator");
-    await import("./viewer/position-editor.js");
+    releaseForm();
+    await until(()=>el("editor-name"),"Editor form was not installed");
     await new Promise(resolve=>setTimeout(resolve,20));
-    events.push({stage:"copy then replace",obsoleteEditor:dialog.open,editorName:el("editor-name").value});
-    if(dialog.open)el("editor-cancel").click();
+    const obsoleteEditor=dialog.open;
+    window.fetch=nativeFetch;
+    if(obsoleteEditor)el("editor-cancel").click();
+    el("duplicate-position").click();
+    await until(()=>dialog.open,"Editor did not open for the replacement");
+    events.push({stage:"copy then replace",coldEditor,coldForm,failedClosed,formRequests,obsoleteEditor,
+      editorName:el("editor-name").value,coldPreviewButtonSize,openedPreviewButtonSize:previewButtonSize()});
+    el("editor-cancel").click();
 
     // Hold an obsolete manifest even after its fetch signal has been
     // aborted. A late rejection must not change the new machine's status.
-    const nativeFetch=window.fetch;
     let release,held,signal;
     window.fetch=async (input,options)=>{
       if(String(input).includes("/universal/")&&!held){
@@ -116,7 +137,14 @@ await withBrowser(async ({open,evaluate,call})=>{
     return events;
   })()`);
   console.log((await call("Browser.getVersion")).product,JSON.stringify(result));
-  assert.equal(result[0].obsoleteEditor,false);
+  const editor=result[0];
+  assert.equal(editor.coldEditor,false);
+  assert.equal(editor.coldForm,false);
+  assert.equal(editor.failedClosed,true);
+  assert.equal(editor.formRequests,2);
+  assert.equal(editor.obsoleteEditor,false);
+  assert.equal(editor.editorName,"Halting Game Simulator (copy)");
+  assert.equal(editor.coldPreviewButtonSize,editor.openedPreviewButtonSize);
   assert.equal(result[1].canSwitch,true);
   assert.equal(result[1].aborted,true);
   assert.equal(result[1].after,result[1].before);

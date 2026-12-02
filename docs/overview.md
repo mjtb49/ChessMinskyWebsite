@@ -23,6 +23,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | Reference | Contents |
 | --- | --- |
 | [White deviations](white-deviations.md) | Exact Black response order, critical defenses, capture approvals, pawn refutations and reviewer. |
+| [King and pawn departures](white-piece-departures.md) | Black replies to 321 non-state first moves on 14 boards, with exposed king walks, sheltered shuttles and edited bishop-lock replacements. |
 | [Sustained play after White sacrifices](sacrifice-waits.md) | Physical replies over ten presets, two-HALT king waits, and Small BLACK before and after three different numerical inputs. |
 | [White guardian roles](white-guardian-roles.md) | Exact White response order, actor identities, guardian selection and queen-release planning. |
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
@@ -37,7 +38,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
 | [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
-| [Generated machines](generated-machine-checks.md) | 288 opening and early register raids, 119 attacks after thousands of plies, and 128 main-line runs checked through 435,450 plies. |
+| [Generated machines](generated-machine-checks.md) | 384 opening and early register raids, 229 attacks after thousands of plies, and 224 main-line runs checked through 647,278 plies. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -120,7 +121,7 @@ component geometry. See the measured
 | `npm run probe:march:counterplay` | Exercise successive Black attacks and White replies on the assembled board. The [counterplay workflow](march-counterplay.md) describes the finite move inventory, bounds and replayable failure reports. |
 | `node tools/march/probes/probe-march-final-defenses.js` | Play direct attempts to interrupt White's next move, including interpositions and flights by either HALT king. [Games, counts and limits](march-final-defenses.md) |
 | `node tools/march/probes/probe-opening-register-relays.js example-3 clock raid next-instruction` | Play all immediate register captures at this root from the original setup. Reuse surviving registers against White. [Six boards and search bounds](march-opening-relays.md) |
-| `node tools/march/probes/probe-march-pressure.js` | Attack the march from distant interiors and with register queens across 16 recorded positions. Replay the seven from-start regressions with `node tools/march/probes/probe-march-recovery.js`. [Bounds and results](march-counterplay.md#sustained-counterplay) |
+| `node tools/march/probes/probe-march-pressure.js` | Attack the march from distant interiors and with register queens across 16 recorded positions. Replay the eight from-start regressions with `node tools/march/probes/probe-march-recovery.js`. [Recovery games](march-counterplay.md#sustained-counterplay) and [quiet register threats](march-quiet-threats.md) |
 | `node tools/march/probes/probe-march-register-forks.js` | Stage register queens for a second attack while Black plays the clock and HALT chambers. Check both plies of each candidate actually previewed. [Late register and chamber attacks](march-counterplay.md#register-forks-and-chamber-defenses) |
 | `npm run probe:march:release-counterplay -- --cases=all --tail=1` | Fork the live march immediately after each of the 895 saved physical queen activations. The seeds ship with the reviewer. |
 | `node tools/march/evidence/test-march-captures.js --workers=8 --publish` | Fork every eligible travelling queen in the physical examples, play the live responder and publish the per-ply outcomes. Add `--four` for the four-state gallery. |
@@ -256,6 +257,10 @@ last move. [Browser controls and regression results](state-machines.md#main-view
 Run `node tools/web/probe-viewer-replacements.js --built` to replace a machine
 while its editor or manifest is loading, exercise Undo at a BLACK prompt,
 and switch between all 14 march review options under CPU throttling.
+
+Run `node tools/web/probe-state-navigation.js --built` to advance and rewind
+whole instructions on all ten presets, including repeated WHITE input and
+BLACK input prompts reached partway through a jump.
 
 **Follow camera** tracks the main line, programmed replies and manual deviations.
 If both full squares are visible at piece-sprite zoom, it keeps your exact pan

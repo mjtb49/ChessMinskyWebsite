@@ -855,7 +855,7 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   let recoverLock;
   if(!result?.ok && blockedOpening && isCurrent() && march.activations?.length>1){
     const {resumeOpenedLock}=await import("./routes/victory-march-transition-path.js");
-    const context={accept,acceptOn,inside:transitionInterior,isCurrent,invariants,checkpoint};
+    const context={accept,acceptOn,inside:transitionInterior,isCurrent,invariants,checkpoint,layout:marchGoals(game.store,march)};
     recoverLock=followVisits=>resumeOpenedLock(game,march,context,followVisits);
     result=await recoverLock(false)??result;
   }

@@ -45,6 +45,35 @@ async function legalWait({game,opponent}) {
   assert.equal((await opponent.play(game,{...wait,version:game.positionVersion})).ok,true);
 }
 
+for (const replacementSquare of ["from","to"]) test("a different bishop on the lock's "+replacementSquare+" square cannot supply its waiting resource",async()=>{
+  const f=await fixture("inc_state",0,false),{game,playback,opponent}=f;
+  const {crossing,lock}=await reachCrossing(f,1),original=lockMove(lock);
+  const replacement=original[replacementSquare];
+  const knight=[original.from[0]+2,original.from[1]+1];
+  const other=[replacement[0]-1,replacement[1]+1];
+  game.dynamic.set(knight.join(),"knightsW");
+  game.dynamic.set(other.join(),"bishopsB");
+  game.rayCache.clear();
+  const index=game.history.length;
+  assert.ok((await game.move(knight,original.from)).ok);
+  assert.equal(game.history.at(-1).captured,"bishopsB");
+  assert.ok((await game.move(other,replacement)).ok);
+  const landing=[original.to[0],original.to[1]-7];
+  // A bishop already standing on the blocking square prevents this retreat.
+  if(replacementSquare==="from") {
+    assert.ok((await game.move(crossing.to,landing)).ok);
+    await playback.prepare();
+    assert.equal(await opponent.closeRetreatedLock(game,playback),null);
+  } else assert.ok((await game.move(original.from,knight)).ok);
+  // Isolate this exact lock as the selected forward resource even when the
+  // queen cannot cross. Her earlier physical capture removed its bishop.
+  opponent.nextLock=async()=>original;
+  assert.equal((await opponent.wait(game,playback)).ok,false);
+  while(game.history.length>index)assert.ok(game.undo());
+  const restored=await opponent.wait(game,playback);
+  assert.deepEqual({from:restored.from,to:restored.to},original);
+});
+
 for(const [name,value,direction] of [
   ["inc_state",0,-1],["jzdec_state",0,-1],["jzdec_state",1,-1],
   ["inc_state",0,1],["jzdec_state",0,1],["white_state",0,1],

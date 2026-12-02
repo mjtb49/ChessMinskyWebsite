@@ -281,6 +281,27 @@ test("lock candidates are rechecked after either closure, both closures, and Und
   const wait=await opponent.wait(game,playback);assert.equal(wait.ok,true,wait.reason);assert.equal(wait.reason,"test register wait");
 });
 
+test("a foreign bishop on the preferred WHITE branch does not mark its lock closed",async()=>{
+  const {game,playback,opponent}=await fixture();await reachChoice(playback);
+  const wait=async()=>{
+    const pawn=clockPawnPosition(game.store.manifest,game.history);
+    assert.ok((await game.move(pawn,[pawn[0],pawn[1]+1])).ok);await playback.prepare();
+  };
+  await wait();
+  const preferred=await opponent.nextLock(game,playback);
+  assert.equal(opponent.lockRoute.locks.length,2);
+  const otherBishop=[preferred.to[0]-1,preferred.to[1]+1];
+  game.dynamic.set(otherBishop.join(),"bishopsB");game.rayCache.clear();
+  assert.ok((await game.move(otherBishop,preferred.to)).ok);
+  await wait();
+  assert.deepEqual(await opponent.nextLock(game,playback),preferred);
+  assert.equal((await opponent.wait(game,playback)).ok,false);
+  assert.ok(game.undo());assert.ok(game.undo());
+  assert.deepEqual(await opponent.nextLock(game,playback),preferred);
+  const reply=await opponent.wait(game,playback);
+  assert.deepEqual({from:reply.from,to:reply.to},preferred);
+});
+
 test("refutation waits still choose a lock after the state queen is captured",async()=>{
   const {game,playback,opponent}=await fixture();await reachChoice(playback);
   const queen=playback.choices[0].from,pawn=clockPawnPosition(game.store.manifest,game.history);

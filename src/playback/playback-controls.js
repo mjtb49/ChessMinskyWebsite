@@ -1,3 +1,5 @@
+import {yieldViewerControl} from "./programmed-play.js";
+
 const playbackSpeed = (speed) =>
   Math.max(0.1, Math.min(8, Number(speed) || 1));
 
@@ -129,10 +131,16 @@ export class PlaybackControls {
     return this.run(async () => {
       this.stateJump = true;
       const initial = this.visit();
+      const generation = this.generation;
+      let lastYield = performance.now();
       let result = { ok: false };
       try {
         do {
-          if (!this.canAdvance()) break;
+          if (performance.now() - lastYield >= 16) {
+            await yieldViewerControl();
+            lastYield = performance.now();
+          }
+          if (generation !== this.generation || !this.canAdvance()) break;
           result = await this.step();
         } while (result?.ok && this.visit() === initial);
       } finally {

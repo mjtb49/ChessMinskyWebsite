@@ -15,6 +15,15 @@ const data=new URL("../../../src/data/",import.meta.url);
 const load=async name=>JSON.parse(await readFile(new URL(name+".json",data)));
 const seedData=load("march-first-exit-seeds").then(expandExitSeeds),materials=load("builder-pieces");
 
+test("a remote register sacrifice leaves the previous visitor a checked route from the final unclocked lock into HALT",async()=>{
+  const game=await replayRecovery("open-halt-port",true);
+  assert.equal(game.outcome,"White captured the king",game.detail);
+  const moves=game.moves.split("|"),interrupt=moves.indexOf("-256,-1170>327,-587");
+  assert.ok(interrupt>0);
+  assert.ok(moves.slice(interrupt+1).includes("21,68>22,67"),"The survivor must clear the original lock flank");
+  assert.ok(moves.slice(interrupt+1).some(m=>m.startsWith("22,67>22,")),"Follow the open file toward HALT");
+});
+
 async function playRelease(seeds,row,{depth=8,tail=152,pressure="capture"}={}) {
   const [board,marker,removed,dynamic]=seeds.starts[row.start];
   const built=await createCustomPosition(seeds.positions[board],"release-escape",await materials);

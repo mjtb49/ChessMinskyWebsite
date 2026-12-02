@@ -7,7 +7,40 @@ const editorPhases = {
   opening:    { lockFields: true,  canDismiss: false, status: "Opening position…" },
 };
 
-export function setupPositionEditor({ onSave }) {
+let editor;
+export function setupPositionEditor(options) {
+  // Concurrent copy/edit clicks share the form and its handlers. A failed
+  // download can be retried on the next click.
+  return editor ??= loadEditor(options).catch(error => {
+    editor = null;
+    throw error;
+  });
+}
+
+async function loadEditor(options) {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = new URL("../styles/position-editor.css", import.meta.url).href;
+  const styled = new Promise((resolve, reject) => {
+    stylesheet.onload = resolve;
+    stylesheet.onerror = () => reject(new Error("Could not load the editor stylesheet."));
+  });
+  document.head.append(stylesheet);
+  try {
+    const form = fetch(new URL("./position-editor-form.html", import.meta.url)).then(response => {
+      if (!response.ok) throw new Error("Could not load the position editor form.");
+      return response.text();
+    });
+    const [html] = await Promise.all([form, styled]);
+    document.getElementById("position-editor").innerHTML = html;
+    return bindPositionEditor(options);
+  } catch (error) {
+    stylesheet.remove();
+    throw error;
+  }
+}
+
+function bindPositionEditor({ onSave }) {
   const dialog = document.querySelector("#position-editor");
   const form = document.querySelector("#position-editor-form");
   const fields = document.querySelector("#editor-fields");

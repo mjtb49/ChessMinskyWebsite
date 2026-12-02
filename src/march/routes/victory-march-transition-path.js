@@ -4,7 +4,7 @@ import {SparseGame} from "../../chess/game.js";
 import {marchLockSideClosed} from "./victory-march-lock.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {piecesInBounds} from "../../chess/position-store.js";
-import {activeMarchHalt,marchDestination,marchLockCapture} from "./victory-march-destination.js";
+import {activeMarchHalt,lockFlankProgress,marchDestination,marchLockCapture} from "./victory-march-destination.js";
 
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const kingSteps=directions,knightSteps=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
@@ -56,7 +56,7 @@ function* visitedLockFlanks(game,actors,locks,followVisits){
 // occupies the only open flank of a lock. Once the new band has exhausted
 // its exits, let that traveller clear the passage toward HALT. As soon as
 // she leaves the opening, the latest band can use the passage again.
-export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurrent,invariants,checkpoint},followVisits=false){
+export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurrent,invariants,checkpoint,layout},followVisits=false){
   const halt=activeMarchHalt(game.store,march);
   if(!halt)return null;
   const {locks}=marchDestination(game.store),file=halt[0]+22;
@@ -68,18 +68,22 @@ export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurr
     if(piece==="queensW"&&!known.has(square))actors.push(square.split(",").map(Number));
   }
   for(const {actor,opened,previous} of visitedLockFlanks(game,actors,locks,followVisits)){
-    if(await marchLockSideClosed(game,opened,false))continue;
+    const finalPort=layout && !layout.clock && opened[0]+4===file &&
+      lockFlankProgress(game,opened,march.activations[0].ply).contact>=0;
+    if(!finalPort && await marchLockSideClosed(game,opened,false))continue;
     if(!known.has(actor.join())&&!march.activations.some(band=>nativeMarchQueen(game,band,actor)))continue;
     const remaining=locks.filter(([x])=>Math.abs(x+4-file)<Math.abs(opened[0]+4-file))
       .sort((a,b)=>Math.abs(a[0]-opened[0])-Math.abs(b[0]-opened[0]));
-    const goals=[];
+    // At the last lock there is no closer lock to target. A surviving
+    // visitor can resume through the open port directly into clockless HALT.
+    const goals=finalPort?layout.goals.filter(g=>g.stage==="halt"||g.stage==="halt-lock"):[];
     for(const [x,y] of remaining)for(const dx of [3,5]){
       const to=[x+dx,y+4];
       if(await game.pieceAt(...to)==="pawnsB")goals.push({to,lockFile:x,stage:"bishop-lock",reason:"Clear the opened lock and reach the next lock toward HALT."});
     }
     const ready=async(from,goal,via)=>{
       const to=via??goal.to,captured=await game.pieceAt(...to),move={from,to,piece:"queensW",captured};
-      if(!await game.validatePattern(move.piece,from,to,captured)||(await whitePieceAttackersAfter(game,move)).length||
+      if(captured?.endsWith("W")||!await game.validatePattern(move.piece,from,to,captured)||(await whitePieceAttackersAfter(game,move)).length||
           !await accept(move,{travelling:true,inTransition:true}))return null;
       return {ok:true,move,stage:goal.stage,reason:goal.reason,travelling:true,inTransition:true};
     };
@@ -91,7 +95,7 @@ export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurr
       // Two locks on the same rank can have a raised lock between them.
       // The short strip along their shared rank omits its open passage.
       const staggered=[];
-      for(const goal of goals){
+      for(const goal of goals.filter(g=>g.lockFile!==undefined)){
         const low=Math.min(opened[0],goal.lockFile),high=Math.max(opened[0],goal.lockFile);
         const between=locks.filter(([x,y])=>x>low&&x<high&&(y+4<Math.min(actor[1],goal.to[1])||y+4>Math.max(actor[1],goal.to[1])));
         if(between.length)staggered.push({...goal,flankRanks:between.map(([,y])=>y+4)});

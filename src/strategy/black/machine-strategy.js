@@ -86,6 +86,17 @@ function crossedLocks(locks,from,to,rows) {
 }
 const lockMove=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
 
+async function lockBishopAt(game,lock,at) {
+  if(await game.pieceAt(...at)!=="bishopsB")return false;
+  // An isolated position may begin with its lock already closed. In either
+  // layout the obligation belongs to the original bishop through captures,
+  // departures and Undo.
+  const start=await game.store.staticPieceAt(...lock.from)==="bishopsB"?lock.from:lock.to;
+  if(!game.dynamic.has(key(at)))return same(start,at);
+  if(await game.store.staticPieceAt(...start)!=="bishopsB")return false;
+  return same(trackedActor({start,actor:{piece:"bishopsB"}},game),at);
+}
+
 // BLACK chooses a register value, not a route through its state. Read only the
 // fixed state-queen edges, without inventing or executing a numerical input.
 function blackInputRouteLock(playback,ahead) {
@@ -763,7 +774,10 @@ export class ReviewedBlackOpponent {
     // changes the remaining route, and the queen/bishop positions determine
     // which still-open WHITE route can be resumed without losing a tempo.
     const liveLocks=liveWhiteRouteLocks(route,queen,game.store.templates),remaining=[];
-    for(const p of liveLocks)if(await game.pieceAt(...lockMove(p).to)!=="bishopsB")remaining.push(p);
+    for(const p of liveLocks) {
+      const move=lockMove(p);
+      if(!await lockBishopAt(game,move,move.to))remaining.push(p);
+    }
     const candidates=remaining.length?remaining:liveLocks.slice(0,1);
     let lock=candidates[0];
     if(candidates.length>1) {
@@ -784,7 +798,7 @@ export class ReviewedBlackOpponent {
     const move=lockMove(retreated);
     // Only an open lock needs this priority. Once closed, ordinary defenses
     // and waiting policy may resume on later turns.
-    if(await game.pieceAt(...move.from)!=="bishopsB" || await game.pieceAt(...move.to))return null;
+    if(!await lockBishopAt(game,move,move.from) || await game.pieceAt(...move.to))return null;
     if(!await game.validatePattern("bishopsB",move.from,move.to,null))return null;
     return {ok:true,...move,reason:"Close the bishop lock White retreated through."};
   }
@@ -808,9 +822,9 @@ export class ReviewedBlackOpponent {
   async wait(game,playback) {
     const lock=await this.nextLock(game,playback);
     if(!lock) return stop(this.lockIssue ?? "No next bishop lock was identified on the recorded route. No waiting move was invented.");
-    if(await game.pieceAt(...lock.from)==="bishopsB" && !await game.pieceAt(...lock.to))
+    if(await lockBishopAt(game,lock,lock.from) && !await game.pieceAt(...lock.to))
       return {ok:true,...lock,reason:`Close the next bishop lock: (${lock.from}) → (${lock.to}).`};
-    if(await game.pieceAt(...lock.to)!=="bishopsB") return stop("The expected bishop lock is neither open nor verifiably closed.");
+    if(!await lockBishopAt(game,lock,lock.to)) return stop("The expected bishop lock is neither open nor verifiably closed.");
     const king=await this.kingWait(game);if(king)return king;
     if(await canWaitWithRegister(game))return this.waitWithRegister(game);
     return stop("No concrete enclosed-king waiting move is available.");

@@ -6,9 +6,10 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**90,765 gzip bytes**, down 20.3% from 113,829 before the build and loader
-changes. The latest exact-geometry and position-loading changes added 778
-gzip bytes and one request to the previous 89,987-byte build. The Pages
+**90,064 gzip bytes**, down 20.9% from 113,829 before the build and loader
+changes. This build saves 701 gzip bytes against the previous 90,765-byte
+build. It fetches the position editor form and its layout on first use.
+The Pages
 build minifies scripts and styles while preserving module
 and worker URLs. On December 2, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
@@ -17,9 +18,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 32 | 301,626 | 90,765 |
+| Open Small INC and wait for the first preview | 32 | 296,949 | 90,064 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 755,180 | 124,656 |
+| Enable reviewed capture squares after that move | 29 | 755,389 | 124,742 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -41,6 +42,11 @@ recorded line checks for a legal king capture with the sparse board. The full
 White strategy loads when there is a capture to play or a deviation needs
 a response. Custom-machine validation loads when a saved machine exists or
 the player uses the editor.
+
+The editor form and its stylesheet also load on the first Create, Copy or
+Edit action. The viewer reuses both after the dialog closes. Deferring them
+removed 5,292 uncompressed bytes (922 gzip bytes) from the first visit.
+[Transfer measurements and editor checks](audit-storage.md#position-editor-assets)
 
 Black’s responder and the green overlay share approved reviews by geometry.
 Each catalogue indexes the fixed local board and the original White pawns
@@ -74,33 +80,42 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the December 2 build, switching took 21–295 ms.
-First moves and their following previews took 11–94 ms across all ten
-presets, including 27 ms on Universal and 94 ms on the Halting Game Simulator.
+where required. In the December 2 build, switching took 32–154 ms.
+First moves and their following previews took 16–36 ms across all ten
+presets, including 17 ms on Universal and 36 ms on the Halting Game Simulator.
 Each switch fetched one manifest. These single-run timings include local
 transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#late-machines-and-exterior-board-geometry)
+[Per-preset timings and build fingerprint](audit-storage.md#conditional-inputs-and-register-raids)
 
-A second test played 974 plies across the ten machines. It opened the
+A second test played 979 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised
-input, Pause, Undo and replay. Across 974 foreground requests for a fresh
-programmed decision, the median wait was 0.5 ms and the 95th percentile was
-15.5 ms. The longest wait was 60.8 ms on Collatz False at ply 97. Another
+input, Pause, Undo and replay. Across 977 foreground requests for a fresh
+programmed decision, the median wait was 0.3 ms and the 95th percentile was
+7.1 ms. The longest wait was 23.3 ms on the Halting Game Simulator at ply 43. Another
 33 requests crossed or started in a hidden tab. These elapsed times include
 asynchronous work and browser scheduling. Before the overlay began reusing
 its reference geometry and giving a pending move priority, the same test
 measured a median of 0.6 ms, a 95th percentile of 18.9 ms and a maximum
 of 286.5 ms on Collatz False. Each run used a fresh Chrome profile.
-[Final samples](audit-storage.md#late-machines-and-exterior-board-geometry) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
+[Final samples](audit-storage.md#conditional-inputs-and-register-raids) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
 
-On a 170-ply BLACK-input deviation, three fresh Node processes each replayed
-the same 85 programmed White decisions and verified every chosen move.
-The three run medians ranged from 6.0 to 6.9 ms and the 95th percentiles
-from 33.9 to 43.1 ms. The first exposed-register decision was the slowest
-in each process at 260–368 ms. These measurements cover calculation only.
-The earlier six-run comparison recorded a median of 19.6 ms and a 95th
-percentile of 105.7 ms for its final responder under that workload.
-[Current evidence](audit-storage.md#late-machines-and-exterior-board-geometry) · [Earlier timing comparison](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
+On a 170-ply BLACK-input deviation, three fresh Node processes per revision
+replayed the same 85 programmed White decisions and verified every chosen
+move. On the repaired revision, run medians ranged from 5.6 to 5.8 ms
+and 95th percentiles from 30.1 to 42.3 ms. The first exposed-register
+decision took 203–213 ms. On the preceding revision, the corresponding
+ranges were 5.3–6.7 ms, 29.1–34.7 ms and 192–237 ms. These timings
+measure strategy calculation alone, after the main line reaches the input.
+[Paired samples](audit-storage.md#conditional-inputs-and-register-raids)
+
+After a deviation, White can inspect a copy of the recorded route. The
+copy now attaches each confirmed WHITE count as it visits that count's
+original chapter. On Small WHITE I/O after 48,001 physical plies, copying
+2,162 chapters and 242 confirmations took 0.61 ms median, down from
+4.72 ms when each copy searched the preceding chapters for its input.
+At 8,001 plies the same measurement went from 0.66 to 0.13 ms. All
+confirmations and their original prompted moves matched on both copies.
+[Timing samples and reproduction](audit-storage.md#conditional-inputs-and-register-raids)
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip

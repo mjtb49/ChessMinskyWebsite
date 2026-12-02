@@ -1977,6 +1977,7 @@ function updatePlaybackUi() {
     game.history.length <= componentPlayback.baseLength ||
     Boolean(componentPlayback.paused && !componentPlayback.deviation);
   nextLineButton.disabled = navigationBusy || !game || Boolean(game.outcome) ||
+    (needsWhiteInput && confirmWhiteButton.disabled) ||
     (!needsBlackInput && !needsWhiteInput &&
       (!programmedPlay?.current() || !programmedPlay.action.ok));
   nextStateButton.disabled =
@@ -1984,6 +1985,7 @@ function updatePlaybackUi() {
     !componentPlayback?.machine ||
     Boolean(componentPlayback.paused) ||
     componentPlayback.complete ||
+    !action?.ok ||
     needsBlackInput ||
     needsWhiteInput;
   previousStateButton.disabled =
@@ -2964,6 +2966,7 @@ async function stepNextMove() {
     if(decision.input&&playback?.needsWhiteInput){
       const confirmation=playback.confirmWhiteInput(whiteIterations.value);
       programmedPlay.invalidate();
+      if(!confirmation.ok)lineNotice=confirmation.message;
       if(!confirmation.ok||!confirmation.advance)return confirmation;
     }
     let result;
@@ -2980,17 +2983,23 @@ async function stepNextMove() {
     } else result=await programmedPlay.move();
     if(!current())return {ok:false,cancelled:true,message:"The position changed."};
     if(!result?.ok){lineNotice=result?.message??"No move is available.";showProgrammedStop(result);updateGameUi();return result;}
-    clearPieceSelection();
     if(componentPlayback?.machine)await componentPlayback.prepare();
     if(!current())return {ok:false,cancelled:true,message:"The position changed."};
-    updateGameUi("Move played");scheduleRender();
-    if(!playbackControls.stateJump)await showMoveAnimation(result.move??game.history.at(-1));
-    refreshLandmarkAttackRays().catch(console.error);
+    if(!playbackControls.stateJump){
+      clearPieceSelection();
+      updateGameUi("Move played");scheduleRender();
+      await showMoveAnimation(result.move??game.history.at(-1));
+      refreshLandmarkAttackRays().catch(console.error);
+    }
     return result;
   } finally {
     if(current()) {
-      lineUiBusy=false;renderHold=false;
-      await refreshProgrammedAction();updatePlaybackUi();scheduleRender();
+      lineUiBusy=false;
+      if(playbackControls.stateJump)await programmedPlay.refresh();
+      else {
+        renderHold=false;
+        await refreshProgrammedAction();updatePlaybackUi();scheduleRender();
+      }
     }
   }
 }
@@ -3044,21 +3053,27 @@ validatePlayback.onchange = () => {
   updatePlaybackUi();
 };
 nextStateButton.onclick = async () => {
+  const activeGame = game, request = lineRequest;
+  const current = () => game === activeGame && request === lineRequest;
   renderHold = true;
   try {
     const historyLength = game.history.length;
-    const result = await playbackControls.nextState();
+    await playbackControls.nextState();
+    if (!current()) return;
     clearPieceSelection();
     updateGameUi(game.history.length > historyLength ? "Playback move done" : null);
     followedBlock = null;
     await focusPlayback();
-    refreshLandmarkAttackRays().catch(console.error);
+    if (current()) refreshLandmarkAttackRays().catch(console.error);
   } catch (error) {
-    lineNotice = error.message;
+    if (current()) lineNotice = error.message;
   } finally {
-    renderHold = false;
-    updatePlaybackUi();
-    scheduleRender();
+    if (current()) {
+      renderHold = false;
+      updatePlaybackUi();
+      scheduleRender();
+      await refreshProgrammedAction();
+    }
   }
 };
 previousStateButton.onclick = () => {
@@ -3313,7 +3328,8 @@ async function openPositionEditor(options, copiedManifest) {
     if (!positionEditor) {
       const {setupPositionEditor} = await import("./position-editor.js");
       if (!current()) return;
-      positionEditor = setupPositionEditor({onSave: saveEditedPosition});
+      positionEditor = await setupPositionEditor({onSave: saveEditedPosition});
+      if (!current()) return;
     }
     if (copiedManifest) {
       const {machineDefinitionFromManifest} = await import("./custom-machines.js");
@@ -3453,7 +3469,7 @@ const programmedPlay=new ProgrammedPlay({
     }));
     return whiteOpponents.get(activeGame.store);
   },
-  onChange:()=>{updatePlaybackUi();scheduleRender();},
+  onChange:()=>{if(!playbackControls.stateJump){updatePlaybackUi();scheduleRender();}},
 });
 function pauseAutomatic(){programmedPlay.setBoth(false);programmedPlay.invalidate();playbackControls.pause();}
 function disposeWhiteResponder(previousStore) {

@@ -148,6 +148,23 @@ test("input notices distinguish BLACK confirmation, local choices, and automatic
   assert.equal(playbackInputPrompt({...p,whiteIterations:null}),null);
 });
 
+test("a paused state jump finishes its in-flight ply and retires the rest of the jump",async()=>{
+  let release, moves=0;
+  const c=new PlaybackControls({step:async()=>{
+    if(!moves)await new Promise(resolve=>{release=resolve;});
+    moves++;
+    return {ok:true};
+  },previous:()=>{},canAdvance:()=>moves<5,visit:()=>0});
+  const jump=c.nextState();
+  assert.equal(c.stateJump,true);
+  c.pause();
+  release();
+  await jump;
+  assert.equal(moves,1);
+  assert.equal(c.stateJump,false);
+  assert.equal(c.busy,false);
+});
+
 test("Keyboard navigation does not consume editing keys or native button Space",()=>{
   for(const [key,action] of [["ArrowLeft","back"],["ArrowRight","next"],["ArrowUp","previousState"],["ArrowDown","nextState"],[" ","toggle"]])assert.equal(keyboardPlaybackAction({key}),action);
   assert.equal(keyboardPlaybackAction({key:"ArrowRight",target:{closest:()=>true}}),null);

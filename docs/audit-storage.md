@@ -5,6 +5,185 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Conditional inputs and register raids
+
+The Windows x64 checks used Node 22.14.0, starting at revision
+`fabde4c`. The 300 nested input games, including every physical move,
+are stored under `audit-results/continued-play/` in
+`nested-inputs-f7aacfc69c6f67cecb20a73f0c1d087fa9fcb8e81c8b0ed582fbb4b474343392.json`.
+All move digests and counters match the initial run. The same directory
+contains the ten-preset register comparison
+`register-edges-05772969a6025c09a5be52af099f7c62b276073ff7f42bb349cd062b5be1d3fb.json`.
+Copy the archived `cont-input-forks.mjs` and `cont-register-edges.mjs`
+into `.tmp/` and run each with Node. The latter computes the intersections
+and coordinate bounds with integer arithmetic and checks each legal R1
+residue. The count includes evaluations of reserved and blocked offsets.
+[Input values, forks and outcomes](generated-machine-checks.md#replaying-both-players-input-choices-after-undo)
+
+The eight seed-83 invariant checks are in
+`positive-loop-0d9303ca5b77577c06a7c93ba847efe02d8f5619e7f916ffd0eaaff7ec0b7916.json`.
+To repeat them, copy `cont-white-loop.mjs` to `.tmp/` and pass the
+directory containing the archived generated-machine records as its argument.
+
+The 288 paired source and result files for generated seeds 64–111 are
+indexed in `audit-results/continued-play/generated-df3760dcb468e400c6bad52e4f7cb4effb12a4e296f8138436066f35c8ac8da7.json`.
+The original and repaired runs are under `audit-results/generated-machines/`
+in directories `74480b03910fccbd059e7fbe33bba61413ef26af2fd335ce0f7c01cbb6b27337`
+and `694520cead022e363a5e74fc173c724159670e383965fe46dd85739a1b9fcd5e`.
+Every paired run agreed on its moves, attack candidates, clocks and
+outcome. The index includes all late roots and per-pocket counts.
+[Commands, bounds and replay examples](generated-machine-checks.md#generated-seeds-64-through-111)
+
+Two independent queen-release reruns matched the saved counts and all
+unsampled replays. BLACK-input release-18 checked 524,288 Black replies
+and JZ release-6 checked 308,295. Run
+`node tools/audits/compile-white-queen-release-audit.js --check-start state_blocks/black_input_gate.txt release-18`
+or pass `state_blocks/jz.txt release-6` for JZ. The assembled-boundary
+check also reproduced all 56 placements where the local move was illegal
+in the assembly. The assembled pawn check reproduced all 66 deferred
+gate-guard outcomes across five boards.
+
+The 48,001-ply Small WHITE I/O benchmark compared the saved state of
+every confirmed WHITE input on the original and copied chapters after a
+physical Black deviation. The data are in
+`fork-timings-9ca76f4dc60a63eb6b7d18f2bdaff708e1f1ebf1e4b9c92d2cfcf012c9b0ea08.json`.
+Each side of the comparison took 36 timed samples after four warmups,
+alternating execution order. To repeat it, extract revision `fabde4c`
+under `.tmp/continue-base/`, copy the archived `cont-fork-timings.mjs`
+into `.tmp/` and run it with Node.
+
+The final Pages tree has digest
+`e2c00d4cf9c07e840c46ef5c15fb597535e529e8b4c3608058e1d1ddf4c3d26e`.
+The 24 test, build and timing logs are indexed in
+`audit-results/continued-play/release-90fc0b584333aaf530a1d67fb4ea9de1ff1ab621e3118b45e5b91a3413120ac4.json`.
+The integrated suite passed 2,491 cases. The final stylesheet and built
+assets passed the 78 focused UI and link tests, plus all 19 page and
+collection checks in each of Chrome and Edge. The index includes both
+browsers' logs and all 1,010 sustained browser decision samples.
+Rebuild with `npm run build:pages`, then run
+`node tools/web/check-browser-guis.js --built`,
+`node tools/web/measure-viewer.js --built --all-presets` and
+`node tools/web/probe-viewer-transitions.js --built --samples`.
+
+The six computation-only march traces replay branch 65 from BLACK-input
+witness `fcb94a339837acc49324deda85e5bae03d8ac32a2f174261d05663032bddb027`.
+The two idle-march logs in the index identify each raw timing file by hash.
+To repeat the alternating comparison, copy `cont-paired-march.mjs` to
+`.tmp/` and run it in a fresh Node process with argument `original` or
+`current`, using the same baseline directory as the chapter-copy test.
+[Browser and strategy timings](lazy-generation.md#main-viewer-download)
+
+## White king and pawn departures
+
+The 28 complete records and ten repeated post-sacrifice reports are under
+`audit-results/white-side-moves/399bb8f916daef86526925564dbf2a62c9a66c5835e49196b2fca129761942be/`.
+The index SHA-256 is `e5d89f142c51b67972ed45d3c8fdef385790a4863292e386b8f2ee0c154a416e`.
+The runtime used Windows x64, Node 22.14.0, base revision `fabde4c`
+and the original-lock-bishop repair. The index pairs the two schedules
+with their physical traces, the earlier mixed-schedule files and the ten
+previous sacrifice reports. Each filename contains its SHA-256 digest.
+[Bounds, counts and sample games](white-piece-departures.md)
+
+After integrating the playback fork changes, all 28 complete records
+matched, including all 14,713 White decisions, Black replies, clocks
+and endpoints. The paired index under runtime
+`d14d778c3a211680a43d7fbd58c5108aaec37dacc2238b7977b510ecb8559502`
+has SHA-256 `37a2a3322d5f86f66e23b048e7a5631aa0af2036504c7d36988597de06bc6798`.
+
+```powershell
+$boards = 'small-inc','small-dec','small-black-io','small-white-io','four-state-machine','four-state-machine-fifty','collatz','collatz-false','universal','game-simulator','halt-clock','halt-bare','two-halt-clock','two-halt-bare'
+node tools/diagnostics/probe-white-side-moves.js @boards
+node tools/diagnostics/probe-white-side-moves.js --sheltered @boards
+```
+
+## Position editor assets
+
+The December 2 Pages build moved the editor form and its desktop and mobile
+field layouts to first use. These are HTTP response-body sizes in bytes.
+The before and after builds share the same playback and navigation changes.
+
+| Initially requested file | Before | After | Before gzip | After gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Main HTML | 21,749 | 18,440 | 5,078 | 4,483 |
+| Shared stylesheet | 21,896 | 19,899 | 5,327 | 4,994 |
+| Main viewer script | 60,468 | 60,482 | 21,737 | 21,743 |
+
+The first editor action requests a 2,763-byte form (831 gzip) and a
+2,036-byte stylesheet (715 gzip). Chrome 158.0.8127.88 on Windows x64
+ran the source and Pages versions. Both recovered from a failed form
+request, discarded a stale copy after a preset switch, and opened the
+newly selected machine on retry. Both saved and reopened a two-state
+custom machine, switched to one-column fields at 390 CSS pixels and
+handled cancelled and confirmed deletion.
+
+Run `node tools/web/probe-viewer-replacements.js --built` for the
+first-use and retry regression. The two complete browser results and the
+creation, editing and deletion probe are in `audit-results/editor-assets/`.
+The index SHA-256 is `b5089fb7618dd4148661f3a2182af5b341fe22acf1587a405ed49850e12539ef`.
+Copy the archived `nav-lazy-editor.mjs` to `.tmp/` and run it with Node,
+including `--built` for the Pages site.
+
+## Whole-state navigation
+
+On December 2, Chrome 158.0.8127.88 for Windows x64 ran the same 59 State →
+jumps across all ten presets. Each run also submitted eight BLACK values of
+117,623,871 and eight WHITE counts of two, including submissions after Undo.
+Across the 25 rewinds and replays, the move list, next preview, current
+state and input prompt matched. Rerunning the campaign twice each before
+and after batching the intermediate visual work produced the same ten
+physical history and readout digests.
+
+| Preset | State jumps | Physical plies in jumps | Input submissions | Rewinds and replays |
+| --- | ---: | ---: | ---: | ---: |
+| Small INC | 6 | 592 | 0 | 3 |
+| Small JZDEC | 6 | 592 | 0 | 3 |
+| Small BLACK | 5 | 231 | 2 | 1 |
+| Small WHITE | 6 | 588 | 4 | 3 |
+| Four-state, clock off | 6 | 318 | 2 | 2 |
+| Four-state, clock on | 6 | 390 | 2 | 2 |
+| Collatz True | 6 | 390 | 2 | 2 |
+| Collatz False | 6 | 414 | 2 | 3 |
+| Universal | 6 | 592 | 0 | 3 |
+| Halting Game Simulator | 6 | 590 | 2 | 3 |
+| **Total** | **59** | **4,697** | **16** | **25** |
+
+The two earlier source runs recorded 4,797 move-counter updates each.
+The two revised runs recorded 100 each. Their median state-jump times were
+21.5 and 20.2 ms, compared with 166.0 and 138.2 ms before the change.
+The 95th percentiles were 442.8 and 468.3 ms, previously 896.7 and
+954.7 ms. The longest observed delay between scheduled browser callbacks
+during a jump fell from 216.6–221.6 ms to 55.2–59.1 ms. The four runs
+used fresh profiles served locally with Node 22.14.0. Each jump retained
+its input handling, physical move checks and resulting preview.
+
+A separate browser test switched between components during asynchronous
+loading in the guardian inspector and Black sandbox. In each GUI it opened
+19 arrangements across ten components. The inspector checked 316 actor
+filter and coverage-mode combinations, cycling away from and back to each
+selected piece. All 76 coordinate searches reached their requested targets.
+The sandbox played 55 explicit passes and reproduced their responses
+through Undo and Redo. In HALT top arrangement 5 the first pass ended
+the game when White captured the Black king. The other 18 arrangements
+played three passes each.
+
+The integrated Pages build reproduced all ten history digests and both
+complete reviewer transcripts. With other repository checks running,
+its 59 jumps took 43.1 ms median, 525.2 ms at the 95th percentile and
+874.9 ms at the maximum. A real board click interrupted a jump during
+ply 7. The history stopped at 7, a new jump reached ply 96 and State ←
+returned to 0. Pressing Down while the next programmed decision was still
+pending left that history at 0. The earlier interrupted preset, editor,
+14-collection review and simulator tab-switch tests also passed.
+
+Use `node tools/web/probe-state-navigation.js` for the source viewer or
+add `--built` for Pages. Complete browser transcripts, source fingerprints
+and the review-switching driver are kept under `audit-results/state-navigation/`.
+The SHA-256 of their index is
+`1cd5608236ba2a2b6d62d96cacb21758927b36ab12b49072735a2ca806a6ca0d`
+(`index-<SHA-256>.json`).
+To repeat the two review checks, copy the archived `nav-review-switch.mjs`
+to `.tmp/` and run it with Node.
+
 ## Late machines and exterior board geometry
 
 The December 2 runs used Windows x64, Node 22.14.0 and base revision
@@ -1294,6 +1473,61 @@ The 18-source index is `9715e876aae1db6fa4aa446cd7551580890c64cda1331c3f941f0d6a
 | `transitions/transition_exit_r_with_white_input.txt` | 15 | 2,058 | `07211c804dcd953d44373313a70153586690e61afefdfe70fff51623f453e0be` |
 | `transitions/transition_exit_r.txt` | 6 | 222 | `78c86d4b8ad2601f621a8a32c678ebde4c67ab6f09b0a2ec1d088e851a836a30` |
 | `transitions/transition_exit_start_with_white_input.txt` | 6 | 844 | `2d5a8e6f74c2e64d8b9a088eadd3b9b70d9e5f3882b1967d2c1ffbfa37357406` |
+
+## Quiet register threats and the final unclocked lock
+
+The frozen December 2 runs used Node 22.14.0 on Windows x64, with the
+physical game library at SHA-256
+`b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`.
+The 30 full quiet-deployment reports for the 15 positions and both clock
+settings are under `audit-results/victory-march/king-screens/` in runtime
+`ba8a0db82213543697a6a25a476d965b9768dcb219a11706de40ae592dd8509c`.
+The complete inventory has SHA-256
+`f05b457b9409a934d812dc2581075e06e620ecdd5e5203d4165ecf8633d5c90c`
+(`index-<SHA-256>.json`). It records all openings, endpoints, clocks and
+local move counts. The 48 corrected register-fork traces are in
+`audit-results/victory-march/register-forks/18577229867f291b7de62d56bc8ef95df97d114d683aeed0800d4aa6af70c389/`.
+The index SHA-256 is `322b486dc7b2976f56633b90c45c1f838ceaca7c0383672e84d3a911e6f57c7f`.
+It pairs every corrected trace with its previous full evidence.
+
+After repairing the final unclocked lock, all 48 register-fork games and
+all 336 quiet-deployment games were repeated. Replacing only the recorded
+runtime fingerprint reproduced the 78 full report files byte for byte.
+The register-fork runtime was `b93011244bf02e531b6839298d711221144e948c1171fed2861904e661fee19c`
+and the quiet-deployment runtime was `4d31e8d45ad6c5d4ea0606efba11f358154f100661aa5aa51f51c80f2a471907`.
+Each directory is named for its runtime. The file pairs are in
+`audit-results/victory-march/king-screens/clocked-halt-comparison-9f050a5b8fc328f620ae160ff24d6a52f92cb840f1d2eb6eb9f20a7c805875c0.json`.
+The five changed runtime sources are in the same directory in
+`runtime-on-fabde4c-1fe2fa6fe3b47eacde383c1e2aaa392d5da9e21b37a17d7f0b4466348bf481f0.zip`.
+Overlay the archive on a checkout of `fabde4c` to recreate the frozen runtime.
+
+An independent oracle compared the register's candidate stations and
+threatened pieces against exhaustive integer-square scans of 160 small
+boards. Across 3,572,160 station checks it matched all 30,443 candidates,
+including 10,334 multiple threats. Its driver and result are archived in
+`audit-results/victory-march/king-screens/` as `forkshield-oracle.mjs` and
+`forkshield-oracle-e7e8ca70e4ec2fcf3f50a429dfb0c71a8ea27942dc3f598cc538bf4b23a2413d.json`.
+Copy the driver to `.tmp/` before invoking it with Node.
+
+All 29 unclocked surveys, including the ten initial missing-response
+witnesses, are under `audit-results/victory-march/counterplay/`. The paired
+index is `unclocked-halt-67bfafed328ab09f7f59626c6d15453781b7161376da741f42b66d41f5595c2f.json`.
+It records runtime and source hashes, every root, and all local counts.
+The earlier 180-wait survey used runtime
+`5ddd81dc94feaae2528bc14dc63a62da1b8c670d8afa00bba64dc2239ed675cd`.
+The two final surveys used
+`2eacb841926f4d488bd047be56d01c9a717bb13e96ae54a8626bb02bce2b0675`.
+[Results, scope and example games](march-quiet-threats.md)
+
+```sh
+node tools/march/probes/probe-march-register-forks.js
+node tools/march/probes/probe-march-king-screens.js
+node tools/march/probes/probe-march-king-screens.js --deadline
+node tools/march/probes/probe-march-counterplay.js --game=unclocked-entrance,unclocked-exit --ply=stages --depth=2 --width=1 --tail=320 --offers=travellers
+node tools/march/probes/probe-march-counterplay.js --game=unclocked-entrance --ply=87,91 --depth=1 --width=all --tail=320 --offers=travellers
+node tools/march/probes/probe-march-counterplay.js --game=unclocked-exit --ply=95,99,103 --depth=1 --width=all --tail=320 --offers=travellers
+node tools/march/probes/probe-march-recovery.js open-halt-port
+```
 
 ## Late register forks
 

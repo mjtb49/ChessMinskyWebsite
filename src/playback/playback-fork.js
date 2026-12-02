@@ -12,13 +12,16 @@ export function forkAtDeviation(game,playback) {
     {game:shadow,validateMoves:false,busy:false});
   const route=clone(playback);
   if(playback.machine) {
-    route.chapters=playback.chapters.map(chapter=>({...chapter,playback:clone(chapter.playback)}));
     route.whiteInputs=new WeakMap();
-    for(const chapter of playback.chapters) {
-      const input=playback.whiteInputs.get(chapter.context.whiteInputKey);
-      if(input)route.whiteInputs.set(chapter.context.whiteInputKey,{...input,
-        entry:route.chapters[playback.chapters.findIndex(c=>c.playback===input.entry)]?.playback});
-    }
+    route.chapters=playback.chapters.map(chapter=>{
+      const copy=clone(chapter.playback);
+      const key=chapter.context.whiteInputKey;
+      const input=playback.whiteInputs.get(key);
+      // Repeated WHITE chapters share one confirmation. Rebind it once at
+      // the original prompted move so speculative Undo belongs to the fork.
+      if(input?.entry===chapter.playback)route.whiteInputs.set(key,{...input,entry:copy});
+      return {...chapter,playback:copy};
+    });
   }
   route.sync();
   return route;

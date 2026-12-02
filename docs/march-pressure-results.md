@@ -2,7 +2,7 @@
 
 These tests play the programmed White response on the assembled board after each physical Black move. A HALT game finishes when White takes a Black king. A kingless game reaches its milestone when White takes the first original transition-lock pawn. Each campaign has its own starting positions and move-selection rule. Some campaigns share positions or trajectories.
 
-The 895 release cases restore the reviewer's prescribed piece placements, side to move and move prefix. They test what happens if the corresponding band has been released. The seven from-start games also check that the scripted Black deviations and programmed White moves reach the situation from the initial machine position.
+The 895 release cases restore the reviewer's prescribed piece placements, side to move and move prefix. They test what happens if the corresponding band has been released. The eight from-start games also check that the scripted Black deviations and programmed White moves reach the situation from the initial machine position.
 
 Before the repairs, White lost the programmed reply in 46 of 895 eight-turn release lines, seven of 31 longer pawn-pressure lines, four of 64 register lines, one of 24 contact games and seven of 48 remote-pressure lines. The starting positions overlap. In the release campaigns a challenge turn permits a physical wait if there is no eligible local actor move.
 

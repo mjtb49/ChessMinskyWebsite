@@ -120,13 +120,20 @@ export class MachinePlayback {
       && this.game.history[entry.baseLength-1]===entry.baseTail);
   }
   get needsWhiteInput() {
-    return Boolean(!this.paused && !this.complete && this.requireWhiteInput && this.whiteInputKey && !this.whiteInputs.has(this.whiteInputKey)
-      && ["gate","instruction"].includes(this.chapters.at(-1)?.context.phase));
+    if (this.paused || this.complete || !this.requireWhiteInput || !this.whiteInputKey || this.whiteInputs.has(this.whiteInputKey)) return false;
+    const phase = this.chapters.at(-1).context.phase;
+    // A matching manual move can carry the queen past the input instruction.
+    // Keep asking until she physically chooses the exit or a count is confirmed.
+    return phase === "gate" || phase === "instruction"
+      || (phase === "departure" && this.active.selectedBranch !== "continue")
+      || (phase === "arrival" && this.whiteIteration > 1);
   }
   confirmWhiteInput(value) {
     const text=String(value).trim(),count=Number(text);
     if(!this.needsWhiteInput || this.paused || this.complete)return {ok:false,message:"No WHITE input is waiting for confirmation."};
     if(!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(count))return {ok:false,message:"WHITE iterations must be a positive exact integer."};
+    const minimum = this.whiteIteration + Number(this.active.selectedBranch === "repeat");
+    if (count < minimum) return {ok:false,message:`The moves already played require at least ${minimum} WHITE iterations.`};
     const advance=this.whiteInputMovePending,entry=this.whiteInputEntry;
     this.whiteInputs.set(this.whiteInputKey,{count,entry,move:this.game.history[entry.baseLength] ?? null});
     this.whiteIterations=count;

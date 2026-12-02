@@ -397,6 +397,43 @@ test("interactive WHITE asks at the initial state and once per fresh visit, neve
   }
 });
 
+for (const clock of [true, false]) test("unconfirmed WHITE input follows manual repeats and Undo, clock " + clock, async () => {
+  const game = await builtGame("white_state", clock);
+  const playback = await MachinePlayback.attach(game, {requireWhiteInput:true});
+  playback.whiteIterations = 1;
+  async function manual(choice) {
+    assert.ok((await game.move(choice.from, choice.to)).ok);
+    await playback.prepare();
+  }
+  for (let iteration = 1; iteration <= 2; iteration++) {
+    while (!playback.choices.some(move => move.edge.id === "white-repeat")) {
+      assert.equal(playback.needsWhiteInput, true);
+      await manual(playback.choices[0]);
+    }
+    const root = game.snapshot();
+    assert.equal(playback.automaticWhiteChoice(), null);
+    assert.equal((await playback.next()).ok, false);
+    await manual(playback.choices.find(move => move.edge.id === "white-repeat"));
+    for (const route of [playback, await MachinePlayback.attach(game, {requireWhiteInput:true})]) {
+      assert.equal(route.needsWhiteInput, true);
+      assert.equal(route.confirmWhiteInput(iteration).ok, false);
+      assert.equal(route.whiteInputCount, null);
+    }
+    assert.ok(playback.previous());
+    assert.deepEqual(game.snapshot(), root);
+    if (iteration === 1) {
+      await manual(playback.choices.find(move => move.edge.id === "white-repeat"));
+    } else {
+      assert.equal(playback.confirmWhiteInput(1).ok, false);
+      assert.deepEqual(playback.confirmWhiteInput(iteration), {ok:true, advance:false});
+      assert.equal(playback.automaticWhiteChoice(), "white-continue");
+      assert.ok((await playback.next()).ok);
+      assert.equal(playback.active.selectedBranch, "continue");
+      assert.equal(machineSnapshot(game.store.manifest, game.history).registers[0], iteration);
+    }
+  }
+});
+
 test("WHITE without a clock gate reprompts when its first instruction move is undone",async()=>{
   const game=await builtGame("white_state",false),p=await MachinePlayback.attach(game,{requireWhiteInput:true});
   assert.equal(p.needsWhiteInput,true);

@@ -714,6 +714,32 @@ test("Small BLACK input accepts a reviewed defensive move through the panel or t
   assert.equal(program.evaluate().bothDeviated,true);
 });
 
+test("State waits for a verified action and both WHITE submission buttons require valid input",async()=>{
+  const f=fixture();
+  Object.assign(f.playback,{machine:true,requireWhiteInput:true,needsInput:false,needsWhiteInput:false});
+  f.api.updatePlaybackUi();
+  assert.equal(f.node("#state-next").disabled,true);
+  f.api.programmedPlay.whiteFor=async()=>null;
+  await f.api.programmedPlay.refresh();
+  f.api.updatePlaybackUi();
+  assert.equal(f.node("#state-next").disabled,false);
+  Object.assign(f.playback,{needsWhiteInput:true,whiteInputKey:{},whiteInputMovePending:true});
+  f.api.programmedPlay.invalidate();
+  await f.api.programmedPlay.refresh();
+  for(const [text,disabled] of [["0",true],["",true],["1.5",true],["9007199254740992",true],["2",false]]){
+    f.node("#white-iterations").value=text;
+    f.api.updatePlaybackUi();
+    assert.equal(f.node("#white-submit-input").disabled,disabled);
+    assert.equal(f.node("#line-next").disabled,disabled);
+    assert.equal(f.node("#state-next").disabled,true);
+  }
+  const message="The moves already played require at least 3 WHITE iterations.";
+  f.playback.confirmWhiteInput=()=>({ok:false,message});
+  assert.equal((await f.api.stepNextMove()).ok,false);
+  assert.match(f.node("#main-line-status em").textContent,/at least 3 WHITE iterations/);
+  assert.equal(f.game.history.length,0);
+});
+
 test("actual viewer preview and bottom next-move text use the same cached response",async()=>{
   const f=fixture();f.playback.paused="Deviation";f.playback.instance=null;
   const deviation={piece:"bishopsB",from:[1,1],to:[2,2]};f.game.history.push(deviation);f.playback.deviation={index:0,move:deviation};

@@ -31,6 +31,8 @@ const witnesses = [
   {id: "second-corner-return", source: "register-raid", prefix: 171, attacks: [[[-256,-1170], [327,-587]]]},
   {id: "halt-cap-approach", source: "two-halts-left", prefix: 111, waitsBeforeAttack: 11,
     attacks: [[[192,23], [191,24]]]},
+  {id: "open-halt-port", source: "unclocked-exit", prefix: 95,
+    attacks: [null, [[-256,-1170], [327,-587]]]},
   {id: "four-state-bishops", source: "reported-four-state-clock", prefix: 65, waitsBeforeAttack: 7,
     attacks: [[[748,-2235], [749,-2234]], null, [[762,23], [763,24]]]},
   {id: "side-wall-rank-recapture", source: "nice-5-roof", prefix: 131,

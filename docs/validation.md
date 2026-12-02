@@ -55,6 +55,17 @@ after a queen sacrifice across the ten presets.
 
 ## Assembled march and playback
 
+A remote register sacrifice at the last unclocked HALT lock exposed ten
+missing White replies and two games that reached the ply limit. After the
+recovery correction, White captured the king in all 141 two-turn branches
+and all 87 first moves in the wider late-position inventory. The 336
+clocked games under quiet register pressure ended in 282 king captures
+and 54 kingless lock-pawn captures. After White deviated first with a king
+or pawn on 14 boards, Black captured a White king in 141 games under the
+mixed schedule. The sheltered schedule reached 161 actual fifty-move draws.
+Each schedule also reached 44 manual stops.
+[Quiet register threats](march-quiet-threats.md) · [White king and pawn departures](white-piece-departures.md)
+
 In the follow-up, all 288 register raids on generated machines ended in king
 capture. Black started 96 of those raids with a register billions of squares
 away or farther on the board. A separate campaign tested 7,062 first register
@@ -68,6 +79,11 @@ plies. Of 128 runs, 94 ended in a king capture. The other 34 reached
 12,000 plies on programs whose START has no instruction path to HALT.
 White captured a physical king on all 119 register attacks launched from
 those games after 1,999, 5,999 or 11,999 main-line plies.
+Another 48 programs with both clock settings supplied 211,828 checked
+main-line plies, 96 opening and early raids and 110 late attacks. White
+captured a physical king on all 206 attacks. Of the 32 main lines still
+running at 6,000 plies, 30 had entered a state with no path to HALT and
+two repeated a WHITE/JZDEC loop with a strictly positive JZDEC operand.
 [Generated machines](generated-machine-checks.md) · [Register withdrawals](march-register-withdrawals.md)
 
 On December 2, the escort, register and local attack probes followed 1,558
@@ -110,7 +126,9 @@ pawn in the other 46. [Clock thresholds](march-counterplay.md#clock-decisions-on
 In a further 48 games Black staged register forks, attacked marching pieces
 and defended the HALT chambers. White captured a king in all 42 HALT games
 and the original lock pawn in the other six. Black took 21 White queens.
-The probe checked 2,662 prospective Black moves and White replies. [Register forks and chamber defenses](march-counterplay.md#register-forks-and-chamber-defenses)
+Checking threats after a register vacates its square added 127 candidate
+occurrences. The probe checked 2,663 prospective Black moves and White replies.
+All 48 games reproduced their original move traces. [Register forks and chamber defenses](march-counterplay.md#register-forks-and-chamber-defenses)
 
 Before activation, 9,926 of 9,928 continuations from 34 saved positions
 reached a physical queen move. Two reached the same BLACK-input context
@@ -401,7 +419,7 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On December 2 all 2,482 implementation tests passed on Node.js 22.14.0
+On December 2 all 2,491 implementation tests passed on Node.js 22.14.0
 for Windows x64 with four test workers and zero skips or cancellations.
 The suite includes the clock deadline, all eight king rays, the pinned
 exterior traveller, and manifest reconstruction and cancellation on the
