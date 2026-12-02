@@ -1,7 +1,7 @@
 import {forkMarchGame} from "../victory-march-history.js";
+import {sameDiagonal} from "../../chess/board-geometry.js";
 
 const same=(p,q)=>p[0]===q[0]&&p[1]===q[1];
-const diagonal=(p,q)=>Math.abs(p[0]-q[0])===Math.abs(p[1]-q[1]);
 
 // A White pawn on a breached critical square can be the last blocker between
 // a returning gate bishop and a forbidden entrance or neighbouring interior.
@@ -11,7 +11,7 @@ export async function clockShieldDefense(game,bishops,gates,{clockGuardReply,inv
   for(const {pawn,mark} of gates){
     if(!isCurrent())return null;
     const occupant=await game.pieceAt(...pawn);
-    for(const bishop of bishops)if(!same(bishop,pawn)&&diagonal(bishop,pawn))
+    for(const bishop of bishops)if(!same(bishop,pawn)&&sameDiagonal(bishop,pawn))
       threats.push({bishop,pawn,mark,occupant});
   }
   if(!threats.length||!isCurrent())return null;

@@ -49,6 +49,14 @@ bishop, matching accounts for that exact capture; unrelated missing bishops
 are not ignored. Waiting resources are checked on the post-capture position.
 Capturing the queen is not itself a terminal draw or win.
 
+For a nonterminal wait, Black checks whether White can immediately capture
+any surviving Black king on the resulting board. An attacked king step can
+leave another direction or a second HALT chamber available. When an approved
+pawn continuation still needs a defender, Black also checks each candidate
+wait against that continuation. In a kingless machine the same check applies
+to the allowed R1 residues. A verified immediate fifty-move draw ends play
+before White has a reply.
+
 ### White's dummy moves in the machine viewer
 
 After White deviates, the viewer can suggest a physical move back to a marked

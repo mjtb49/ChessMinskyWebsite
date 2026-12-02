@@ -133,7 +133,7 @@ test("Halting Game Simulator replies stay local and close the next lock after an
   assert.deepEqual(reply.to,[lock[1]+4,lock[2]+8]);
   assert.match(reply.reason,/Close the next bishop lock/);
   assert.ok(pieceQueries<300,`${pieceQueries} point queries must not grow with irrelevant state defenses`);
-  assert.equal(rayQueries,16,"Eight king-threat rays and eight queen rays; the lock probe reuses unchanged answers");
+  assert.equal(rayQueries,24,"Eight rays at the White king and state queen, then eight at the Black king after the lock closes");
   assert.ok(lookup.mock.calls.every(({arguments:[,target]})=>String(target)!==String(game.history.at(-1).to)),
     "An unattacked state queen needs no sacrifice certificate lookup");
   assert.ok(game.store.linePieceLoci.size < manifest.lines.length,

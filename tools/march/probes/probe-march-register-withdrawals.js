@@ -19,7 +19,8 @@ const key=m=>m.from+">"+m.to;
 const value={kingsW:100,queensW:9,rooksW:5,bishopsW:3,knightsW:3,pawnsW:1};
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const success=new Set(["White king capture","Bishop-lock pawn capture"]);
-const settings={depth:16,tail:260,width:1,radius:5,scope:"contact",offers:"travellers",checkBlackKingCapture:true};
+const remaining=process.argv.includes("--remaining");
+const settings={depth:remaining?24:16,tail:260,width:1,radius:5,scope:"contact",offers:"travellers",checkBlackKingCapture:true};
 
 function distinct(moves){
   return [...new Map(moves.filter(Boolean).map(m=>[key(m),m])).values()];
@@ -53,7 +54,10 @@ function survivingMoves(sweep){
   const priority=m=>[Boolean(m.offeredTo?.length),value[m.captured]??0,Boolean(m.interposition)];
   const order=(a,b)=>{const x=priority(a),y=priority(b);return y[0]-x[0]||y[1]-x[1]||y[2]-x[2]||key(a).localeCompare(key(b),"en");};
   for(const bucket of groups.values())bucket.sort(order);
-  return [...groups.values()].flatMap(bucket=>bucket[0].offeredTo?.length?bucket:[bucket[0]]).sort(order);
+  return [...groups.values()].flatMap(bucket=>{
+    if(bucket[0].offeredTo?.length)return remaining?[]:bucket;
+    return remaining?bucket.slice(1):bucket.slice(0,1);
+  }).sort(order);
 }
 
 // After a register survives White's response, revisit its actual departure
@@ -98,11 +102,12 @@ function pressure(opening){
   };
 }
 
-const ids=process.argv.slice(2);
+const ids=process.argv.slice(2).filter(id=>id!=="--remaining");
 if(!ids.length)ids.push(...Object.keys(starts));
 if(ids.some(id=>!Object.hasOwn(starts,id)))throw Error("Unknown register-withdrawal game");
 const {library,inputs}=await loadGames(),runtime=await physicalProbeFingerprint(import.meta.url);
-const directory=new URL("../../../audit-results/victory-march/register-withdrawals/"+runtime+"/",import.meta.url);
+const campaign=remaining?"register-withdrawals-remaining":"register-withdrawals";
+const directory=new URL("../../../audit-results/victory-march/"+campaign+"/"+runtime+"/",import.meta.url);
 await mkdir(directory,{recursive:true});
 for(const id of ids){
   const firstExchange=id==="kingless-after-exchange";

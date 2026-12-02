@@ -5,6 +5,126 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Late machines and exterior board geometry
+
+The December 2 runs used Windows x64, Node 22.14.0 and base revision
+`dcebb80`. Full machine traces are under `audit-results/generated-machines/`.
+The 128 extended lines came from runtime
+`c7c50d3b6e96b32f12ae4d24f8e5ef63e90aa5d00a518c2f4a03d0a04ac44611`.
+The 128 late-attack records, including the 34 boards with attacks, used
+`0a271abd54b463c1e93ecc7e76dfc8106a5b0ee4ffe4354490f78e773e05dcb2`.
+These records include the played moves, alternatives and clock. The
+comparison checked all 128 earlier main-line prefixes and every branch
+from an initial 100-game attack sample. The per-board comparison index
+is `generated-lines-and-raids-e0807a7dad3293a0dd00fa2ea800c0c728e5ac6473b1c50d116cc7014c6185b5.json`
+under `audit-results/late-machine-checks/`. The identifier in each filename
+is the SHA-256 digest of its contents.
+[Bounds and reproduced moves](generated-machine-checks.md#extending-the-34-bounded-main-lines)
+
+The same evidence directory contains the 144 near-limit BLACK-input games
+(`large-input-7ebb73c4ea9fadb06225d3967c0ac3c63689425f348e99ff8da7e61930b9a535.json`)
+and the integer geometry comparison
+(`ray-oracle-47ada7aa637e16a64a7582ae184475cff225998037f9eee6463b354293142995.json`).
+To repeat these checks, copy `next-large-inputs.mjs` and `next-ray-oracle.mjs`
+from that archive to `.tmp/` and run each with Node. The all-direction
+regressions for highlights on fractional viewport boundaries run through
+the public board and sandbox APIs with `node --test test/chess/exterior-move-rays.js`.
+The 9,936-window comparison uses the archived `next-viewport-oracle.mjs`
+driver in the same way. Its result has SHA-256
+`7ceaba5417a2dfefb31ee10204e9de2ae80a0e487857c08fed29bd4da4ac0254`.
+The ordinary confinement audit matched its saved full evidence on all
+356,247 Black turns, with 32,096 pending positions. Reproduce it with
+`node tools/audits/compile-black-deviation-audit.js --check --workers 2`.
+
+The final desktop browser, release, construction and suite log index is
+`release-18d66dc8c90e9442b73b2da984c3c9c448a1d387d7247fd7163a67d2348640ab.json`
+in the same directory. It records the Pages build tree digest
+`d34f547949781e337df286942e5644eff417dd7815a42fadaf1eec2fe94fbdfd`.
+Chrome and Edge each passed six GUI and 13 march collection checks.
+Chrome additionally measured 974 foreground decisions across all ten presets.
+The index also lists the three fresh-process timing samples for the
+170-ply BLACK-input game, collected with the
+[archived timing driver](#viewer-check-after-the-kingless-lock-pawn-safety-change).
+[Download and timing measurements](lazy-generation.md#main-viewer-download)
+
+## Replacing a position during loading
+
+The throttled Chrome probe switched from Small INC to the Halting Game
+Simulator while the copy editor was opening, then replaced a pending
+Universal manifest with Small WHITE I/O. It also replaced a partially
+prepared simulator with a manifest that failed. In each case the last
+playable machine retained its preview and input. At the BLACK prompt on
+ply 37, the two submissions on either side of Undo sent the register from
+(122, −70) to (4704955832, −4704955780) and (1031, −979). The march
+reviewer switched through all 14 collection options while earlier requests
+remained pending. The selected gate game stayed at ply 173 and stepping
+back saved ply 172 in its URL. The browser used fourfold CPU throttling.
+
+On the 521-state simulator, three paired Node runs per implementation
+played 24,000 physical plies, evaluated adherence every twelfth ply,
+repeated the final evaluation 256 times and checked 256 Undos. All six
+runs produced the same digest. The following measurements are medians of
+the three run medians. The forward column covers the final 128 samples.
+
+| Adherence evaluation | Forward (ms) | Same position (ms) | Undo (ms) |
+| --- | ---: | ---: | ---: |
+| Scan full history | 0.498 | 0.348 | 0.341 |
+| Reuse retained move prefixes | 0.009 | 0.0004 | 0.0008 |
+
+Across all ten presets and both first deviators, all 1,240 evaluations of
+the 40 mixed-deviation games matched the previous algorithm. All 200
+physical responder departures and rewinds reproduced the earlier full
+traces byte for byte. [Original replay bounds](#mixed-deviations-and-rewinds-on-the-ten-presets)
+
+`node tools/web/probe-viewer-replacements.js` repeats the browser probe.
+Use `--built` for the Pages build. Timings, full traces, Node benchmark
+sources and source fingerprints are in `audit-results/viewer-replacements/`.
+The source and built runs passed on Chrome 158.0.8127.88 for Windows x64.
+The SHA-256 of their index is
+`aed3075b779e48ea95de37aaab84080c7e009368e42430b19a8156add0f5578d`
+(`checks-<SHA-256>.json`).
+To repeat the Node runs, copy the three archived scripts into `.tmp/`
+under their original names, run `node .tmp/ui-next-evaluate.mjs before`
+and repeat with `after`. Pass the ten preset IDs to
+`node .tmp/ui-next-rewinds.mjs` for the mixed-deviation comparisons.
+
+## Longer White continuations and BLACK input waits
+
+The [post-sacrifice follow-up](sacrifice-waits.md) used Node v22.14.0 on
+Windows x64. Full records are in ignored `audit-results/late-black-responses/`
+under `inputs/`, `stock/`, `variants/` and `before/`. Every JSON filename
+contains the SHA-256 of its bytes. The field-by-field comparison, reported
+counts, component/pocket partitions and unresolved positions are indexed in
+`index-30c18fa03872177b1588532e12f322afc9e0df00c4c4429acefb91975457fb17.json`.
+All 3,520 stock lines matched the pre-fix run through their final move and
+counter. The older 4,080 short decisions (including all 28 earlier Small
+BLACK stops) also matched their previous moves, reasons and outcomes.
+Their paired reports are in `historical-f9c1d5950565904d827c5f03d76ac31e6e413a30258b33496f3e28af3931dec7.json`.
+
+The integrated ray geometry and shared continuation candidate generator
+reproduced every candidate, move, outcome, reason and counter in all 26
+reports (three departure inventories, ten short runs and 13 sustained
+runs). The final dependency fingerprints and trace pairs are in
+`integrated/index-c173236717d12b3504acab31e376b6d2aede3fe5de8a647b3c15ba2c1087df7a.json`.
+
+The frozen replay sources are in `.tmp/late-black-responder-final/`. The
+departure fingerprint is `19cdb8d529b038d02928f8b9d13ec4f56de455b4cc6b4b81d8a6352cadb7a9bf`
+and the continuation fingerprint is `8ccca8566aff3da5b8cce7489adc403fc2ec1f221b49834aca3ef5ec4d41c44e`.
+Use the [ten saved departure inputs](#post-sacrifice-continuations-and-additional-joint-searches)
+for the stock runs. The following commands show a fresh Small BLACK run and
+the three numerical variants. Pass a generated departure report to each
+follow-up. The filename comes from the printed hash.
+
+```powershell
+node tools/diagnostics/probe-white-queen-departures.js small-black-io
+$plies = '24,26,28,30,32,34,36,38,40,62,64,126,128,136,138,164'
+foreach ($inputPair in '0,0','7,17','1000000000000,39') {
+  node tools/diagnostics/probe-white-queen-departures.js small-black-io "--plies=$plies" "--input=$inputPair"
+}
+node tools/diagnostics/probe-sacrifice-continuations.js --follow audit-results/white-queen-departures/<hash>.json
+node --test --test-name-pattern="next HALT chamber|forward lock closure needs" test/strategy/black/machine-strategy.js
+```
+
 ## Generated machines and long playback
 
 The 416 generated-machine records are under
@@ -160,6 +280,40 @@ All 18 reports matched the preceding run in every field apart from the
 runtime fingerprint, including all 45,232 physical plies and the candidate
 lists at each fork.
 
+The follow-up selected the other 88 surviving moves on the same 18 boards.
+All 421 longer lines reached physical king capture. The two first-move
+selections are disjoint and their union contains all 135 surviving moves.
+Full traces and per-root counts are under
+`audit-results/victory-march/register-withdrawals-remaining/be4d8c9654547c1dddd4c1dd44e423091c50f856ae78f2a2638894af3446bb4e/`.
+The index SHA-256 is
+`e10df391718ec5b526a893fe6c9edf699faa8903dbd0c421079cd6209bdf5aba`.
+The comparison used Node v22.14.0 on Windows x64, with a frozen copy of
+the probe and physical responder under
+`.tmp/remaining-registers-dec02/node_modules/campaign/`.
+[Counts by starting position and original Black pocket](march-register-withdrawals.md#all-remaining-surviving-register-moves)
+
+After the escort guard and bend-length corrections, both campaigns ran
+again on frozen runtime
+`1119c0736a84c1dda0ac2a1722b16ffa40d4973d57a95b11215a0803a923cf73`.
+All 638 longer games, their candidate lists, moves, clocks and endpoints
+matched the earlier runs. The 7,062 first replies also matched on both
+sweeps. Under each campaign's directory, the runtime's `recheck-` index
+lists the paired reports. Its SHA-256 is
+`525915522728594f242eaae0af4181b6ccdbef0eaede0b003ea4fd273823d0b9`
+for `register-withdrawals` and
+`86492135804be8de55d8fe0084a90dc7ad9803041011d11cd8bbf95d66c39ac3`
+for `register-withdrawals-remaining`. The tested source is in
+`.tmp/remaining-registers-dec02/node_modules/integrated/`.
+
+The same evidence directory's parent holds the independent long-bend and
+segment check. Its result has SHA-256
+`f6091f99f4ac1dc99e13fa78bc17346cbe85362a5b4a4a8726e758ccfdb9c0e0`.
+To repeat with the local frozen sources, copy
+`geometry.mjs-8ebeb487cf456b7744a86fb074347cdcb16e3ab94ef4df94c160095a86d3a73e.source`
+to `.tmp/remaining-registers-dec02/geometry.mjs` and run it with Node.
+The ordinary geometry test includes the rejected guarded move and the
+accepted near-diagonal as physical escort regressions.
+
 The separate before-and-after reunion timings, query counts and checked
 replay moves are archived in `audit-results/victory-march/escort-reunions/`
 as `paired-reunion-profile-399218ba015a963ae607a14a661a252f53837b8f39e98a4040626ae61e837e79.json`.
@@ -174,6 +328,7 @@ against exact expected results in addition to the two original witnesses.
 
 ```powershell
 node tools/march/probes/probe-march-register-withdrawals.js
+node tools/march/probes/probe-march-register-withdrawals.js --remaining
 node tools/march/probes/probe-march-register-withdrawals.js kingless-after-exchange collatz-20-jz-entry
 node --test test/march/routes/victory-march-geometry.js
 node --test --test-name-pattern="Undo restores" test/march/replays/four-state-clock-register-march.js

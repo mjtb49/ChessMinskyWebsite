@@ -58,13 +58,16 @@ after a queen sacrifice across the ten presets.
 In the follow-up, all 288 register raids on generated machines ended in king
 capture. Black started 96 of those raids with a register billions of squares
 away or farther on the board. A separate campaign tested 7,062 first register
-moves on 18 assembled positions, then followed 217 selected continuations
-through 174 king captures and all 43 kingless lock-pawn milestones. Its second
+moves on 18 assembled positions. All 135 first moves that left the attacking
+register alive were extended. White took a king in 595 games and reached
+the lock-pawn milestone in all 43 kingless games. The second
 turns included withdrawals, renewed attacks and switches to a different
-register or a local actor. Eighty-eight surviving first moves received no
-longer continuation. The corresponding main-line test checked 1,038
-instruction entries against a separate interpreter. Of 128 runs, 34 reached
-the 1,500-ply limit.
+register or a local actor. The extended main-line test checked 5,426
+instruction entries against a separate interpreter, through 435,450 physical
+plies. Of 128 runs, 94 ended in a king capture. The other 34 reached
+12,000 plies on programs whose START has no instruction path to HALT.
+White captured a physical king on all 119 register attacks launched from
+those games after 1,999, 5,999 or 11,999 main-line plies.
 [Generated machines](generated-machine-checks.md) · [Register withdrawals](march-register-withdrawals.md)
 
 On December 2, the escort, register and local attack probes followed 1,558
@@ -398,7 +401,7 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On December 2 all 2,458 implementation tests passed on Node.js 22.14.0
+On December 2 all 2,482 implementation tests passed on Node.js 22.14.0
 for Windows x64 with four test workers and zero skips or cancellations.
 The suite includes the clock deadline, all eight king rays, the pinned
 exterior traveller, and manifest reconstruction and cancellation on the

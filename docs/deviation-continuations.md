@@ -11,6 +11,10 @@ push and the vertical steps of each original White king. After an available
 king or clock wait, the local pawn moves were generated again on the resulting
 board. Each sibling started from the same position using Undo.
 
+The [longer follow-up](sacrifice-waits.md) played up to ten rounds from
+each selected first move, with a second 52-round schedule for king shuttles.
+It also revisited the Small BLACK stops on both sides of the numerical input.
+
 | Preset | Sacrifices | White decisions | Including local moves tried after a wait | Physical Black replies | Manual |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Small INC | 220 | 296 | 38 | 296 | 0 |

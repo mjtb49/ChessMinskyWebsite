@@ -11,7 +11,6 @@ import {physicalProbeFingerprint} from "../march/fixtures/march-physical-fingerp
 import {openingRegisterGame} from "../march/probes/probe-opening-register-relays.js";
 
 const root = new URL("../../", import.meta.url);
-const lineLimit = 1500;
 
 function generatedMachine(seed, fiftyMoveRule) {
   let state = (seed + 1) * 5227;
@@ -42,7 +41,29 @@ function generatedMachine(seed, fiftyMoveRule) {
     defaultInputRegister: "0", fiftyMoveRule};
 }
 
-async function checkMainLine(definition, store, seed, record) {
+// Traverse the named instruction graph backwards from every HALT. A state
+// outside this set cannot reach HALT even if either JZDEC successor is taken.
+function statesWithHaltPath(definition) {
+  const predecessors = new Map(), pending = [];
+  for (const {name,instruction} of definition.states) {
+    if (instruction[0] === "halt") pending.push(name);
+    for (const target of instruction.filter(Array.isArray)) {
+      if (!predecessors.has(target[0])) predecessors.set(target[0], []);
+      predecessors.get(target[0]).push(name);
+    }
+  }
+  const reachable = new Set(pending);
+  while (pending.length) {
+    for (const name of predecessors.get(pending.pop()) ?? []) {
+      if (reachable.has(name)) continue;
+      reachable.add(name);
+      pending.push(name);
+    }
+  }
+  return reachable;
+}
+
+async function checkMainLine(definition, store, seed, record, lineLimit, atBound) {
   const game = new SparseGame(store);
   const playback = await MachinePlayback.attach(game, {requireWhiteInput: true});
   const initial = game.snapshot();
@@ -105,16 +126,45 @@ async function checkMainLine(definition, store, seed, record) {
     assert.deepEqual(game.outcome, {result: "win", winner: "W", reason: "king-capture"});
     assert.equal(visits.at(-1).op, "halt");
     assert.deepEqual(machineSnapshot(store.manifest, game.history).registers, registers);
+  } else {
+    const reachable = statesWithHaltPath(definition);
+    const visit = visits.find(entry => !reachable.has(entry.state));
+    if (visit) record.noHaltPath = {state: visit.state, ply: visit.ply};
+    if (atBound) await atBound(playback);
   }
   while (playback.steps) assert.ok(playback.previous());
   assert.deepEqual(game.snapshot(), initial);
 }
 
-const [mode, firstText = "0", endText = mode === "line" ? "64" : "48"] = process.argv.slice(2);
+async function attackAfterMainLine(playback, seed, clock, record) {
+  const {game} = playback;
+  const rootPly = game.history.length, initial = game.snapshot();
+  assert.equal(game.turn, "B");
+  const options = {startPlayback: playback, maxPlies: rootPly + 800};
+  const candidates = await openingRegisterGame(game.store, 0, "raid", {...options, inventory: true});
+  assert.ok(Array.isArray(candidates), "The fork must reach a legal Black turn");
+  const prescribed = playback.choices;
+  const alternatives = candidates.filter(move => !prescribed.some(choice =>
+    String(choice.from) === String(move.from) && String(choice.to) === String(move.to)));
+  record.fork = {rootPly, candidates, branches: []};
+  for (const first of alternatives) {
+    const profile = (first.register + seed + Number(clock)) % 2 ? "ambush" : "raid";
+    const branch = await openingRegisterGame(game.store, candidates.indexOf(first), profile, options);
+    record.fork.branches.push(branch);
+    while (game.history.length > rootPly) assert.ok(playback.previous());
+    await playback.prepare();
+    assert.deepEqual(game.snapshot(), initial);
+    assert.equal(playback.paused, null);
+  }
+}
+
+const [mode, firstText = "0", endText = ["line","late-raid"].includes(mode) ? "64" : "48", limitText] = process.argv.slice(2);
 const firstSeed = Number(firstText), endSeed = Number(endText);
-if (!["line","raid","ambush","distant"].includes(mode) || !Number.isSafeInteger(firstSeed) || firstSeed < 0 ||
-    !Number.isSafeInteger(endSeed) || endSeed <= firstSeed) {
-  throw Error("Use line, raid, ambush or distant, optionally followed by the first seed and exclusive end seed.");
+const lineLimit = Number(limitText ?? 1500);
+if (!["line","raid","ambush","distant","late-raid"].includes(mode) || !Number.isSafeInteger(firstSeed) || firstSeed < 0 ||
+    !Number.isSafeInteger(endSeed) || endSeed <= firstSeed || !Number.isSafeInteger(lineLimit) || lineLimit < 1 ||
+    (limitText !== undefined && mode !== "line")) {
+  throw Error("Use line, raid, ambush, distant or late-raid, optionally followed by the first seed and exclusive end seed. The line mode also accepts a maximum ply count.");
 }
 const runtime = await physicalProbeFingerprint(import.meta.url);
 const directory = new URL("audit-results/generated-machines/" + runtime + "/", root);
@@ -128,9 +178,15 @@ for (let seed = firstSeed; seed < endSeed; seed++) for (const clock of [false, t
   try {
     const {manifest, templates, chunks} = await createCustomPosition(definition, "probe-" + seed, pieces);
     const store = new PositionStore(manifest, templates, "", chunks);
-    if (mode === "line") {
-      run = {moves: [], visits: [], inputs: []};
-      await checkMainLine(definition, store, seed, run);
+    if (mode === "line" || mode === "late-raid") {
+      const limit = mode === "line" ? lineLimit : [1999,5999,11999][seed % 3];
+      run = {moves: [], visits: [], inputs: [], limit};
+      const fork = mode === "late-raid" ? playback => attackAfterMainLine(playback,seed,clock,run) : null;
+      await checkMainLine(definition, store, seed, run, limit, fork);
+      if (run.fork) {
+        assert.ok(run.fork.branches.length, "No physical register raid at fork");
+        for (const branch of run.fork.branches) assert.equal(branch.outcome, "White captured king", JSON.stringify(branch.detail));
+      }
     } else {
       const profile = mode === "ambush" ? "ambush" : "raid";
       const phase = mode === "ambush" ? "register-away" : "opening";

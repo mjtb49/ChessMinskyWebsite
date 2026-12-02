@@ -1,4 +1,5 @@
 import {SparseGame} from "../chess/game.js";
+import {onBoardSegment} from "../chess/board-geometry.js";
 import {marchExteriorFloors,marchTravellingSquares} from "./routes/victory-march-route.js";
 import {bottomWall} from "./routes/victory-march-descent.js";
 import {outsideBottomOpening} from "./routes/victory-march-exterior.js";
@@ -22,12 +23,6 @@ function displacedCapturers(game,march){
         ["queensB","bishopsB","pawnsB"].includes(m.captured))actors.set(m.to.join(),m.piece);
   }
   return [...actors].reverse().map(([square,piece])=>({from:square.split(",").map(Number),piece}));
-}
-
-function onRay(at,[from,to]){
-  if(at[0]<Math.min(from[0],to[0]) || at[0]>Math.max(from[0],to[0]) ||
-     at[1]<Math.min(from[1],to[1]) || at[1]>Math.max(from[1],to[1]))return false;
-  return (to[0]-from[0])*(at[1]-from[1])===(to[1]-from[1])*(at[0]-from[0]);
 }
 
 const steps={
@@ -109,7 +104,7 @@ export async function clearMarchCaptureObstruction(game,march,{acceptOn,nextOn,i
   const second=[];
   const actors=displacedCapturers(game,march);
   for(const {from,piece} of actors){
-    if(rays && !rays.some(ray=>onRay(from,ray)) || await game.pieceAt(...from)!==piece)continue;
+    if(rays && !rays.some(([a,b])=>onBoardSegment(from,a,b)) || await game.pieceAt(...from)!==piece)continue;
     for(const [dx,dy] of steps[piece]){
       if(checkpoint)await checkpoint();
       if(!isCurrent())return null;
@@ -130,7 +125,7 @@ export async function clearMarchCaptureObstruction(game,march,{acceptOn,nextOn,i
     for(const {from,piece} of displacedCapturers(after,march)){
       if(checkpoint)await checkpoint();
       if(!isCurrent())return null;
-      if(piece!=="pawnsW" || rays && !same(from,result.move.to) && !rays.some(ray=>onRay(from,ray)))continue;
+      if(piece!=="pawnsW" || rays && !same(from,result.move.to) && !rays.some(([a,b])=>onBoardSegment(from,a,b)))continue;
       const to=[from[0],from[1]+1],move={from,to,piece,captured:null};
       if(await after.pieceAt(...to) || !await acceptOn(after,move))continue;
       const nextBoard=afterClearance(after,move);

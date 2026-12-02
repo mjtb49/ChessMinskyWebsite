@@ -6,6 +6,7 @@ import {MachineStrategy,ReviewedBlackOpponent,fiftyDefenses} from "../../../src/
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
+import {findWhiteKingCapture} from "../../../src/chess/king-squares.js";
 import {MachinePlayback,clockPawnPosition} from "../../../src/playback/machine-line.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {configurationKey} from "../../../src/review/components/review-configurations.js";
@@ -108,6 +109,49 @@ test("R1 waiting does not override an existing king or a required defense",async
   bare.opponent.guarded=async()=>false;
   const refused=await bare.opponent.waitWithRegister(bare.game);
   assert.equal(refused.ok,false);assert.match(refused.reason,/preserves its required defenses/);
+});
+
+test("a Black wait tries the next HALT chamber when a knight attacks the first king's landing",async()=>{
+  const {game,playback,opponent}=await fixture("four_state_machine",true,true);
+  const clockStep=async()=>{
+    const from=clockPawnPosition(game.store.manifest,game.history);
+    assert.ok((await game.move(from,[from[0],from[1]+1])).ok);
+  };
+  await clockStep();
+  const lock=await opponent.propose(game,playback);
+  assert.match(lock.reason,/bishop lock/);
+  assert.ok((await opponent.play(game,lock)).ok);
+  await clockStep();
+  const [first,second]=game.store.manifest.kings.black;
+  const guardLanding=async king=>{
+    const square=[king[0]+2,king[1]];
+    assert.equal(await game.pieceAt(...square),null);
+    game.dynamic.set(square.join(),"knightsW");
+  };
+  await guardLanding(first);
+  const next=await opponent.propose(game,playback);
+  assert.deepEqual(next.from,second,next.reason);
+  assert.ok((await opponent.play(game,next)).ok);
+  assert.equal(await findWhiteKingCapture(game),null);
+  assert.ok(game.undo());
+  await guardLanding(second);
+  assert.equal((await opponent.propose(game,playback)).ok,false);
+  // The actual 100th quiet halfmove ends the game before White could capture.
+  game.halfmoves=99;
+  const draw=await opponent.propose(game,playback);
+  assert.deepEqual(draw.from,first);
+  assert.ok((await opponent.play(game,draw)).ok);
+  assert.equal(game.outcome.reason,"fifty-move");
+});
+
+test("the forward lock closure needs a position where White cannot immediately take a king",async()=>{
+  const {game,playback,opponent}=await fixture("inc_state",true,true);
+  const [x,y]=game.store.manifest.kings.black[0];
+  game.dynamic.set([x+2,y-1].join(),"knightsW");
+  const from=clockPawnPosition(game.store.manifest,game.history);
+  assert.ok((await game.move(from,[from[0],from[1]+1])).ok);
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,false);assert.match(reply.reason,/capture a Black king/);
 });
 
 test("R1 residue waits do not capture blockers and later external-guard moves track the queen through Undo",async()=>{

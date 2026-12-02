@@ -1,4 +1,5 @@
 import { readPlacementChunk } from "./placement-codec.js";
+import { sameDiagonal } from "./board-geometry.js";
 
 const keyOf = (x, y) => `${x},${y}`;
 const floorDiv = (value, divisor) => Math.floor(value / divisor);
@@ -6,7 +7,7 @@ const floorDiv = (value, divisor) => Math.floor(value / divisor);
 function rayRange(line, bounds) {
   const [, startX, startY, dx, dy, end] = line;
   return rayBoxRange([startX,startY], [dx,dy], 0, end,
-    bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
+    Math.ceil(bounds.minX), Math.ceil(bounds.minY), Math.floor(bounds.maxX), Math.floor(bounds.maxY));
 }
 
 function rayContains(line, x, y) {
@@ -26,9 +27,14 @@ function distanceOnRay(from, direction, x, y) {
 }
 
 function signedDistanceOnLine(from, direction, x, y) {
-  const distance = direction[0] === 0 ? (y - from[1]) * direction[1] : (x - from[0]) * direction[0];
-  return from[0] + distance * direction[0] === x && from[1] + distance * direction[1] === y
-    ? distance : null;
+  const [dx,dy] = direction;
+  if (!dx) return x === from[0] ? (y - from[1]) * dy : null;
+  const distance = (x - from[0]) * dx;
+  if (!dy) return y === from[1] ? distance : null;
+  if (Number.isSafeInteger(distance)) return from[1] + distance * dy === y ? distance : null;
+  // The queried segment is at most MAX_SAFE_INTEGER steps long, but a
+  // parallel pipe can extend beyond it. Check alignment before clipping.
+  return Math.sign(y - from[1]) === Math.sign(distance) * dy && sameDiagonal(from, [x, y]) ? distance : null;
 }
 
 function lineIntersection(firstStart, firstDirection, secondStart, secondDirection) {

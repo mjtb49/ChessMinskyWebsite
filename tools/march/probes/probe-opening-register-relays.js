@@ -76,8 +76,9 @@ async function localAmbush(game,repeats){
   return {ply:game.history.length+1,candidates,selected:ranked[0]?.m};
 }
 
-export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening"}={}){
-  const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true}),white=new WhiteStrategy(store);
+export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening",startPlayback}={}){
+  const game=startPlayback?.game??new SparseGame(store);
+  const playback=startPlayback??await MachinePlayback.attach(game,{requireWhiteInput:true}),white=new WhiteStrategy(store);
   const controls=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>white,
     blackFor:()=>{throw Error("White departed from its recorded or programmed move");}});
   const spent=new Set(),attacks=[],trace=[],bandChanges=[],localTurns=[],repeats=new Map(),raidTurns=[];

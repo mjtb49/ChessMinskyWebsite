@@ -163,24 +163,42 @@ export class ProgrammedPlay {
       if(this.getGame()!==game||!played||game.history[historyIndex]!==played)return {...result,cancelled:true};
       const playedKind=matching?action.kind:acceptedMainline?"mainline":"manual";
       this.records.set(played,{side:action.side,matches:matching||acceptedMainline,verified:Boolean(action.ok||action.blackInput),kind:playedKind,reason:selected.reason});
+      if(this.historySummary?.prefixes.has(played))this.historySummary=null;
       this.invalidate();
     }
     return result;
   }
+  historyEvaluation(history,deviationIndex) {
+    let cache=this.historySummary;
+    if(!cache || cache.history!==history || cache.deviationIndex!==deviationIndex) {
+      cache={history,deviationIndex,prefixes:new WeakMap()};
+      this.historySummary=cache;
+    }
+    // Undo pops physical move objects. A replayed branch has fresh moves.
+    // Leave the tail live until the responder has attached its move record.
+    let index=Math.max(0,history.length-1);
+    while(index && !cache.prefixes.has(history[index-1]))index--;
+    let state=index?cache.prefixes.get(history[index-1]):{};
+    for(;index<history.length;index++){
+      const move=history[index],record=this.records.get(move);
+      if(!state.first && (record?.matches===false || deviationIndex===index))
+        state={...state,first:{side:record?.side??move.piece?.at(-1),index}};
+      else if(state.first && move.piece?.at(-1)!==state.first.side && record?.matches!==true) {
+        if(record?.verified && !state.bothDeviated)state={...state,bothDeviated:true};
+        if(!record?.verified && !state.unverifiedReply)state={...state,unverifiedReply:true};
+      }
+      if(!state.marchMilestone && move.whiteResponse?.marchMilestone)
+        state={...state,marchMilestone:move.whiteResponse.marchMilestone};
+      if(index<history.length-1)cache.prefixes.set(move,state);
+    }
+    return state;
+  }
   evaluate({ignoreAction=false}={}) {
     const game=this.getGame(),playback=this.getPlayback();
     if(game?.outcome)return {kind:"outcome",title:game.outcome.reason==="king-capture"?`${game.outcome.winner==="W"?"White":"Black"} wins`:"Draw",reason:game.outcome.reason==="king-capture"?"The opponent's king was captured.":game.outcome.reason==="fifty-move"?"The 50-move rule reached 100 half-moves without a pawn move or capture.":"The game has ended."};
-    let first=null,bothDeviated=false,unverifiedReply=false,marchMilestone=null;
-    for(const [index,move] of (game?.history??[]).entries()) {
-      marchMilestone??=move.whiteResponse?.marchMilestone;
-      const record=this.records.get(move),originalDeviation=playback?.deviation?.index===index;
-      if(!first&&(record?.matches===false||originalDeviation))first={side:record?.side??move.piece?.at(-1),index};
-      else if(first&&move.piece?.at(-1)!==first.side&&record?.matches!==true) {
-        if(record?.verified)bothDeviated=true;
-        else unverifiedReply=true;
-      }
-    }
-    marchMilestone??=!ignoreAction && this.current() && !this.action.ok && this.action.marchMilestone;
+    const {first,bothDeviated=false,unverifiedReply=false,marchMilestone:playedMilestone}=
+      this.historyEvaluation(game?.history??[],playback?.deviation?.index);
+    const marchMilestone=playedMilestone??(!ignoreAction && this.current() && !this.action.ok && this.action.marchMilestone);
     if(marchMilestone)return {kind:"march-complete",title:"White reached the first bishop lock",marchMilestone,
       reason:`White captured an original Black lock pawn on (${marchMilestone.square.join(", ")}) at ply ${marchMilestone.ply}. The programmed march is complete. You can continue manually or Undo.`};
     if(!first)return {kind:"mainline",title:"Following the main line",reason:"Both sides follow the recorded main line."};

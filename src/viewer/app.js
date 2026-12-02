@@ -1988,7 +1988,7 @@ function updatePlaybackUi() {
     needsWhiteInput;
   previousStateButton.disabled =
     navigationBusy || !componentPlayback?.machine || !componentPlayback.steps;
-  machineSelect.disabled = busy || !catalog.length;
+  machineSelect.disabled = !catalog.length || (busy && !positionLoadController);
   createPositionButton.disabled =
     busy || !catalog.length;
   jumpLastMoveButton.disabled = !historyTail || positionLoading || renderHold || (lineUiBusy && !moveAnimation);
@@ -2672,25 +2672,39 @@ async function loadPosition(id, builtPosition = null) {
       );
     }
     if (controller.signal.aborted) return;
+    // Keep the previous game and its playback together until the replacement
+    // is ready. A later selection can still fail while this one is attaching.
+    const nextGame = new SparseGame(nextStore);
+    let playback = null, playbackNotice = "";
+    setStatus("Opening position…");
+    try {
+      playback = await MachinePlayback.attach(nextGame, {
+        validateMoves: validatePlayback.checked,
+        requireWhiteInput: true,
+      });
+    } catch (error) {
+      playbackNotice = error.message;
+    }
+    if (controller.signal.aborted) return;
     pauseAutomatic();
     renderHold = false;
     finishMoveAnimation();
     followedBlock = null;
     const request = ++lineRequest;
     viewRequest += 1;
-    componentPlayback = null;
-    lineNotice = "";
+    componentPlayback = playback;
+    noticeHistoryTail = null;
+    lineNotice = playbackNotice;
     copyControls.hidden = true;
     copyStatus.textContent = "";
     selectedGuide = null;
     clearPieceSelection();
     landmarkAttackRays = [];
     landmarkAttackRequest += 1;
-    setStatus("Opening position…");
     const manifest = nextStore.manifest;
     store = nextStore;
     templates = store.templates;
-    game = new SparseGame(store);
+    game = nextGame;
     updatePositionControls();
     const focus = manifest.markers.whiteQueenStart ?? [
       (manifest.bounds.minX + manifest.bounds.maxX) / 2,
@@ -2704,24 +2718,11 @@ async function loadPosition(id, builtPosition = null) {
     updateGameUi();
     await requestCamera(camera);
     if (request !== lineRequest) return;
-    try {
-      const playback = await MachinePlayback.attach(game, {
-        validateMoves: validatePlayback.checked,
-        requireWhiteInput: true,
-      });
-      if (request !== lineRequest) return;
-      componentPlayback = playback;
-      lineNotice = "";
-      updateGameUi();
-      scheduleRender();
-    } catch (error) {
-      if (request !== lineRequest) return;
-      lineNotice = error.message;
-      updatePlaybackUi();
-    }
     refreshLandmarkAttackRays().catch((error) =>
       console.error("Could not resolve landmark attacks", error),
     );
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
   } finally {
     if (positionLoadController === controller) {
       positionLoading = false;
@@ -3301,27 +3302,27 @@ async function saveEditedPosition(record, position, { editing }) {
   await loadPosition(record.id, position);
 }
 
-let positionEditor, openingEditor = false;
+let positionEditor, editorRequest = 0;
 async function openPositionEditor(options, copiedManifest) {
-  if (openingEditor) return;
-  openingEditor = true;
+  const ticket = ++editorRequest, source = lineRequest;
+  const current = () => ticket === editorRequest && source === lineRequest;
   positionActions.open = false;
   pauseAutomatic();
   finishMoveAnimation();
   try {
     if (!positionEditor) {
       const {setupPositionEditor} = await import("./position-editor.js");
+      if (!current()) return;
       positionEditor = setupPositionEditor({onSave: saveEditedPosition});
     }
     if (copiedManifest) {
       const {machineDefinitionFromManifest} = await import("./custom-machines.js");
+      if (!current()) return;
       options = {...options, definition:machineDefinitionFromManifest(copiedManifest)};
     }
     positionEditor.show(options);
   } catch (error) {
-    setStatus(`Could not open the position editor: ${error.message}`);
-  } finally {
-    openingEditor = false;
+    if (current()) setStatus(`Could not open the position editor: ${error.message}`);
   }
 }
 createPositionButton.onclick = () => openPositionEditor();

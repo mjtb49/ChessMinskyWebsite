@@ -2,10 +2,51 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {SparseGame} from "../../../src/chess/game.js";
+import {onBoardSegment} from "../../../src/chess/board-geometry.js";
+import {findEscortedMove} from "../../../src/march/victory-march-escort.js";
+import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 import {deviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {crossesMarchInterior} from "../../../src/march/victory-march-interiors.js";
 import {crossingGeometryInventory} from "../../../tools/march/probes/probe-march-crossing-geometry.js";
+
+test("distant escort routes distinguish a guarding queen from a blocker and a near-diagonal",async()=>{
+  const max=Number.MAX_SAFE_INTEGER;
+  for(const [traveller,guard,target,permitted] of [
+    [[-max,0],[2,0],[1,0],true],       // The guard is beyond the target.
+    [[-max,0],[1,0],[2,0],false],      // The guard occupies the rank between departure and arrival.
+    [[2,2],[-max,-max],[1,2],false],   // The guard is one file off the necessary diagonal.
+    [[2,1],[-max,-max],[1,1],true],
+  ]){
+    const manifest={chunks:{},chunkSize:64,maxComponentWidth:1,maxComponentHeight:1,lines:[],markers:{registerQueens:[[7,52]]}};
+    const game=new SparseGame(new PositionStore(manifest,[],"",{}));
+    for(const at of [traveller,guard])game.dynamic.set(at.join(),"queensW");
+    game.dynamic.set("7,52","queensB");
+    // Keep the escort at its post. Only the traveller can take this leg.
+    const move=await findEscortedMove(game,[traveller,guard],[],target,{
+      isCurrent:()=>true,accept:async move=>move.from[0]===traveller[0] && move.from[1]===traveller[1],
+    });
+    assert.deepEqual(move?.to??null,permitted?target:null);
+  }
+  assert.equal(onBoardSegment([max-2,max-3],[-max,-max],[max,max]),false);
+  assert.equal(onBoardSegment([max-3,max-3],[-max,-max],[max,max]),true);
+});
+
+test("two-leg queen routes keep their shortest-first order at distant board coordinates",()=>{
+  const max=Number.MAX_SAFE_INTEGER, points=[[0,max],[-max,0],[max,max-1],[0,0],[-2,-6],[5,-7],[-max+3,max-3]];
+  const distance=(a,b)=>{
+    const axes=a.map((v,i)=>BigInt(Math.max(v,b[i]))-BigInt(Math.min(v,b[i])));
+    return axes[0]>axes[1]?axes[0]:axes[1];
+  };
+  for(const from of points)for(const to of points){
+    if(from===to)continue;
+    const bends=queenBends(from,to);
+    assert.ok(bends.length);
+    const lengths=bends.map(b=>distance(from,b)+distance(b,to));
+    for(let i=1;i<lengths.length;i++)assert.ok(lengths[i-1]<=lengths[i],`${from} via ${bends[i-1]} or ${bends[i]} to ${to}`);
+  }
+});
 
 test("distant register captures cannot cross a forbidden pipe in either direction",async()=>{
   const store={manifest:{lines:[[0,0,83,0,1,1,0,0,"pipe"]]},componentsFor:async()=>[]};

@@ -14,10 +14,16 @@ import {physicalProbeFingerprint} from "../march/fixtures/march-physical-fingerp
 const data = new URL("../../src/data/", import.meta.url);
 const read = async url => JSON.parse(await readFile(url));
 const digest = value => createHash("sha256").update(value).digest("hex");
-const ids = process.argv.slice(2);
+const args = process.argv.slice(2);
+const ids = args.filter(arg=>!arg.startsWith("--"));
 assert.ok(ids.length, "Pass one or more preset directory names");
-const prefixes = [4, 14, 32, 54, 80, 108, 146, 180];
-const input = {value:"7", squareOffset:17};
+const option=name=>args.find(arg=>arg.startsWith("--"+name+"="))?.split("=")[1];
+const prefixes = option("plies")?.split(",").map(Number) ?? [4,14,32,54,80,108,146,180];
+assert.ok(prefixes.length && prefixes.every((n,i)=>Number.isSafeInteger(n) && n>=0 && n%2===0 && (!i || n>prefixes[i-1])),
+  "Use increasing, even White-to-move plies.");
+const [value,squareOffset]=option("input")?.split(",")??["7","17"];
+assert.ok(/^\d+$/.test(value) && /^\d+$/.test(squareOffset),"Use --input=value,offset");
+const input = {value,squareOffset:Number(squareOffset)};
 const templates = await read(new URL("templates.json", data));
 const approvals = await readFile(new URL("reviews/component-redesign-reviews.json", data), "utf8");
 const runtime = await physicalProbeFingerprint(import.meta.url);
@@ -109,7 +115,7 @@ for (const id of ids) {
     prefix.push(describe(game.history.at(-1)));
   }
   assert.equal(await physicalProbeFingerprint(import.meta.url), runtime, "Source changed during probe");
-  const evidence = JSON.stringify({id, node:process.version, runtime, approvals:digest(approvals),
+  const evidence = JSON.stringify({id, node:process.version, runtime, approvals:digest(approvals),input,
     prefixes, prefix, roots, branches});
   const hash = digest(evidence);
   await writeFile(new URL(hash + ".json", directory), evidence);

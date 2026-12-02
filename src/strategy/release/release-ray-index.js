@@ -1,4 +1,5 @@
 import {ReleasePositionMap} from "./release-position-map.js";
+import {considerRayPiece} from "../../chess/nearest-ray-piece.js";
 
 const indexes=new WeakMap();
 // Keeping sums and differences exact also makes rank/diagonal membership agree
@@ -29,17 +30,10 @@ function lowerBound(line,coordinate){
   return start;
 }
 
-function consider(nearest,from,piece,to){
-  const dx=from[0]-to[0],dy=from[1]-to[1],distance=Math.max(Math.abs(dx),Math.abs(dy));
-  if(!distance||dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))return;
-  const direction=`${Math.sign(dx)},${Math.sign(dy)}`,old=nearest.get(direction);
-  if(!old||distance<old.distance)nearest.set(direction,{from,piece,distance});
-}
-
 export function nearestReleaseRayPieces(board,to,coordinates=null){
   const nearest=new Map(),index=board instanceof ReleasePositionMap&&exact(to)?baselineIndex(board.base):null;
   if(!index){
-    for(const [square,piece]of board)consider(nearest,coordinates?.get(square)??point(square),piece,to);
+    for(const [square,piece]of board)considerRayPiece(nearest,coordinates?.get(square)??point(square),piece,to);
     return nearest;
   }
   const [x,y]=to,keys=[y,x,x-y,x+y];
@@ -50,13 +44,13 @@ export function nearestReleaseRayPieces(board,to,coordinates=null){
     // A returned piece lives in added and is considered separately below.
     for(let i=split-1;i>=0;i--){
       const entry=line[i];if(board.hidden.has(entry.square))continue;
-      consider(nearest,[...entry.from],board.get(entry.square),to);break;
+      considerRayPiece(nearest,[...entry.from],board.get(entry.square),to);break;
     }
     for(let i=split;i<line.length;i++){
       const entry=line[i];if(entry.coordinate===coordinate||board.hidden.has(entry.square))continue;
-      consider(nearest,[...entry.from],board.get(entry.square),to);break;
+      considerRayPiece(nearest,[...entry.from],board.get(entry.square),to);break;
     }
   }
-  for(const [square,piece]of board.added)consider(nearest,coordinates?.get(square)??point(square),piece,to);
+  for(const [square,piece]of board.added)considerRayPiece(nearest,coordinates?.get(square)??point(square),piece,to);
   return nearest;
 }

@@ -6,6 +6,8 @@ import {blackDefendersAfterWhiteCapture,gateBishopCaptureDefenders,gateBishopSta
 import {whiteGuardianException,authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "./white-guardian-exceptions.js";
 import {legacyComponentReferences} from "../../construction/component-sources.js";
 import {SparseGame} from "../../chess/game.js";
+import {sameDiagonal} from "../../chess/board-geometry.js";
+import {considerRayPiece} from "../../chess/nearest-ray-piece.js";
 import {clockPawnStart} from "../../chess/clock-pawn.js";
 import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
 import {cachedExposedSquares,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
@@ -212,13 +214,8 @@ export function whiteCaptureCandidates(policy,to,{board=null,history=[],state=gu
     if(Math.max(bounds.maxX-bounds.minX,bounds.maxY-bounds.minY)>4096) {
       // Far exterior targets must not require walking millions of empty squares.
       const nearest=new Map();
-      for(const [atKey] of board) {
-        const at=atKey.split(",").map(Number),dx=at[0]-to[0],dy=at[1]-to[1],distance=Math.max(Math.abs(dx),Math.abs(dy));
-        if(!distance || (dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy)))continue;
-        const direction=`${Math.sign(dx)},${Math.sign(dy)}`;
-        if(!nearest.has(direction)||nearest.get(direction).distance>distance)nearest.set(direction,{at,distance});
-      }
-      for(const {at} of nearest.values())add(at);
+      for(const [atKey,piece] of board)considerRayPiece(nearest,atKey.split(",").map(Number),piece,to);
+      for(const {from} of nearest.values())add(from);
     } else for(const [dx,dy] of axes)for(let n=1;;n++) {
       const at=[to[0]+dx*n,to[1]+dy*n];if(!within(at,bounds))break;
       if(board.has(key(at))){add(at);break;}
@@ -237,7 +234,8 @@ export function whiteCaptureCandidates(policy,to,{board=null,history=[],state=gu
     if(piece==="pawnsW")return ax===1&&dy===1;
     if(piece==="knightsW")return ax*ay===2;
     if(piece==="kingsW")return Math.max(ax,ay)===1;
-    return piece==="rooksW"?(dx===0||dy===0):piece==="bishopsW"?ax===ay:(dx===0||dy===0||ax===ay);
+    if(piece!=="bishopsW" && (dx===0 || dy===0))return true;
+    return piece!=="rooksW" && sameDiagonal(origin,to,dx,dy);
   }).sort((a,b)=>a-b);
 }
 

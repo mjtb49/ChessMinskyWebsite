@@ -815,9 +815,14 @@ export class ReviewedBlackOpponent {
     if(await canWaitWithRegister(game))return this.waitWithRegister(game);
     return stop("No concrete enclosed-king waiting move is available.");
   }
-  kingWait(game) {return enclosedBlackKingWait(game);}
+  kingWait(game,accept) {
+    return enclosedBlackKingWait(game,accept??(async move=>{
+      const probe=cloneGame(game,{rays:true});
+      return (await probe.move(move.from,move.to)).ok && await this.guarded(probe) && !await findWhiteKingCapture(probe);
+    }));
+  }
   immediateFiftyMoveDraw(game,isCurrent=()=>true) {return immediateBlackDraw(game,isCurrent);}
-  async waitWithRegister(game) {
+  async waitWithRegister(game,accept=null) {
     const queen=gameMachineSnapshot(game).positions[0];
     for(const candidate of registerWaitCandidates(game.store.manifest,game.history)) {
       const {from,to}=candidate;
@@ -836,7 +841,8 @@ export class ReviewedBlackOpponent {
         }
         if(lostGuard)continue;
       }
-      return {ok:true,...candidate,reason:`No HALT king: wait with R1 on ${candidate.diagonal}, changing residue ${candidate.fromResidue} → ${candidate.toResidue} without changing its encoded value.`};
+      const move={ok:true,...candidate,reason:`No HALT king: wait with R1 on ${candidate.diagonal}, changing residue ${candidate.fromResidue} → ${candidate.toResidue} without changing its encoded value.`};
+      if(!accept || await accept(move))return move;
     }
     return stop("No HALT king is available, and R1 has no legal same-value residue waiting move that preserves its required defenses.");
   }
@@ -846,6 +852,8 @@ export class ReviewedBlackOpponent {
       const probe=cloneGame(game,{rays:true});
       if(!(await probe.move(response.from,response.to)).ok || !await this.guarded(probe))
         return stop("The proposed lock/king wait would not preserve the required defenses.");
+      if(await findWhiteKingCapture(probe))
+        return stop("The proposed wait would allow White to capture a Black king immediately.");
     }
     return response;
   }
@@ -891,9 +899,9 @@ export class ReviewedBlackOpponent {
       // A certified pawn branch can still require the forward lock bishop on
       // its original square. Try an independent physical wait on this board.
       if(response.ok)response=stop("The usual waiting move would disturb the remaining certified refutation.");
-      const king=await this.kingWait(game);
-      const spare=king ?? (await canWaitWithRegister(game) ? await this.waitWithRegister(game) : null);
-      if(await preserves(spare))response={...spare,reason:king?"Wait with the enclosed Black king and preserve the approved refutation.":spare.reason};
+      const king=await this.kingWait(game,preserves);
+      const spare=king ?? (await canWaitWithRegister(game) ? await this.waitWithRegister(game,preserves) : null);
+      if(spare?.ok)response={...spare,reason:king?"Wait with the enclosed Black king and preserve the approved refutation.":spare.reason};
     }
     return {...response,passCertificate:certificate,whitePass,
       ...(response.ok && complete ? {reason:`The approved refutation is complete. ${response.reason}`} : {})};
@@ -963,6 +971,7 @@ export class ReviewedBlackOpponent {
     return Boolean(await this.strategy.at(game,to,{isCurrent}));
   }
   async guarded(game) {
+    if(!game.store.manifest.markers?.whiteQueenStart)return true;
     const queen=gameMachineSnapshot(game).positions[0];
     for(const to of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,to))return false;
     return true;
@@ -1121,7 +1130,7 @@ export class ReviewedBlackOpponent {
     return {ok:true,from,to:[...to],version:proposal.version,[blackProposalGame]:game,reason:"Move the input queen from X onto the selected S square."};
   }
   async concreteMove(game,node,context,playback) {
-    if(node.move.kind==="wait") return this.wait(game,playback);
+    if(node.move.kind==="wait") return this.safeWait(game,playback);
     const m=node.move;
     const from=m.externalGuard ? externalGuardPosition(context,m.externalGuard,game.history) : context.world(m.from);
     if(!from) return stop("The required register queen is unavailable.");

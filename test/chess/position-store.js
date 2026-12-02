@@ -24,6 +24,28 @@ test("sparse segment queries find fixed component blockers", async () => {
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
 });
 
+test("a parallel pipe still blocks short moves when its far end is more than an exact displacement away",async()=>{
+  const limit=Number.MAX_SAFE_INTEGER;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+    const at=n=>[-dx*limit+dx*n,-dy*limit+dy*n];
+    for(const reverse of [false,true]) {
+      const start=reverse?[16*dx,16*dy]:at(16);
+      const dir=reverse?-1:1;
+      const lines=[[0,...start,dx*dir,dy*dir,limit,0,0]];
+      const store=storeWith({lines}),expected=at(16);
+      assert.equal(await store.staticPieceAt(...expected),"pawnsB");
+      const hit=await store.firstOccupiedOnSegment(at(0),at(32));
+      assert.deepEqual(hit,{x:expected[0],y:expected[1],distance:16,piece:"pawnsB"});
+      const removed=new Set([expected.join()]);
+      assert.equal((await store.firstOccupiedOnRay(at(0),at(32),removed)).distance,17);
+      const side=at(0),end=at(32);
+      const axis=dx?1:0,offset=side[axis]>0?-1:1;
+      side[axis]+=offset;end[axis]+=offset;
+      assert.equal(await store.firstOccupiedOnSegment(side,end),null);
+    }
+  }
+});
+
 test("sparse bounds at both integer extremes retain chunk order and handle pipe offsets",()=>{
   const limit=Number.MAX_SAFE_INTEGER,templates=[{width:3,height:1,pieces:[[0,0,"pawnsW"]]}];
   const chunks={[limit+",0"]: {}, ["0,0"]: {}, [-limit+",0"]: {}};

@@ -1,10 +1,11 @@
 # Withdrawing and renewing a register attack
 
-White answered 7,062 first register moves across 18 assembled positions. The
-longer games started from 47 surviving register moves. White took a Black
-king in 174 games and the original lock pawn in all 43 kingless games. The
-longest game continued for 274 plies after the fork. The highest quiet clock
-was 77. A kingless milestone leaves the position open for manual play.
+White answered 7,062 first register moves across 18 assembled positions.
+All 135 moves that left the attacking register alive received longer
+continuations. Across 638 games White took a Black king in 595 and the
+original lock pawn in all 43 kingless games. The longest game continued for
+274 plies after the fork. The highest quiet clock was 77. A kingless
+milestone leaves the position open for manual play.
 
 ## What Black tried
 
@@ -59,10 +60,62 @@ continuation in these games.
 | Two HALTs, right branch | 139 | 6 | 2 | 2 | 10 | 0 |
 | **Total** | | **7,062** | **135** | **47** | **174** | **43** |
 
-All 7,062 first-turn prefixes stopped after that reply. The continued games
-shared their first move and subsequent waiting policy. The 88 other surviving
-first moves, other later continuations, arbitrary exterior repositioning and
-Black actors outside the contact components remain beyond this search.
+The first campaign extended 47 first moves, one representative per live
+register and move type on each board, plus both declined offers. The
+second campaign below extended the other 88. Both searches left other
+possible later choices, arbitrary exterior repositioning and Black actors
+outside the contact components open.
+
+## All remaining surviving register moves
+
+The second campaign tested up to 24 active Black turns per line, followed
+by at most 260 physical waits. Its opening sweep reproduced all 7,062
+earlier first moves, White replies and resulting clock values. On turn
+two Black withdrew the original register 88 times, continued with that
+register 88 times, switched registers 75 times, used a local actor 82
+times and played the remaining wait 88 times. All 88 withdrawals allowed
+a renewed attack on turn three. Black's registers took 57 White queens
+during the active rounds. White physically captured the king in all 421
+games. The highest quiet clock was 27.
+
+| Position | Additional first moves | King captures | Actual plies per side | Longest game from fork |
+| --- | ---: | ---: | ---: | ---: |
+| Collatz 20, JZ entrance | 6 | 30 | 2,678 | 202 |
+| JZ bypass | 16 | 80 | 5,579 | 146 |
+| JZ pipe side | 30 | 150 | 10,550 | 150 |
+| Nice 5, logic | 6 | 24 | 2,138 | 182 |
+| Number 9, register | 16 | 80 | 5,676 | 188 |
+| Register raid | 6 | 18 | 1,268 | 144 |
+| Reported four-state clock | 6 | 30 | 2,754 | 202 |
+| Three registers, logic | 1 | 5 | 481 | 198 |
+| Three registers, lower | 1 | 4 | 364 | 194 |
+| **Total** | **88** | **421** | **31,488** | **202** |
+
+The nine other starting positions had no further surviving register
+moves. The 31,488 actual plies per side count a shared opening once
+per fork and exclude the independent one-reply sweep. Black chose 9,771
+of 170,277 candidate occurrences during the active rounds. R1, R2 and
+R3 respectively supplied 18,126, 22,009 and 22,811 candidates. Black
+played 264, 550 and 852 of them, including 214, 472 and 718 captures.
+
+Each entry below gives eligible moves, moves played and captures played
+from an original Black pocket. Unlisted pockets supplied zero.
+
+| Component | Interiors in order, eligible / played / captures |
+| --- | --- |
+| INC middle | 34/2/2, 48/0/0, 48/0/0, 48/0/0 |
+| INC bottom | 2,051/287/174, 4,001/256/130 |
+| JZDEC bottom | 6,035/444/379, 11,580/409/345, 20,187/97/33, 19,430/141/77, 17,831/183/119, 15,837/273/209 |
+| Bishop lock | 56/41/0 |
+| Right transition exit | 795/159/122 |
+| **Total** | **97,981/2,292/1,590** |
+
+At the Collatz 20 entrance, R3 travelled from (−256,−14255) to
+(4715,−14255). White took R2 while R3 survived, then took R3 when it
+returned to the same square after withdrawing. White captured the king
+202 plies from the fork. In the three-register logic replay, R1 took
+a pawn at (109,−191) before withdrawing. White continued the lower wall
+opening while R1 renewed its attack and captured the king after 198 plies.
 
 ## Three replay examples
 
@@ -98,6 +151,21 @@ Geometry regressions compared 2,160 pipe crossings with known ranks, including
 squares in BLACK input, JZ and JZDEC bottom across the supported coordinate
 range. Of those rays, 972 entered an interior. Positive and negative slopes
 and both directions are included.
+
+At the coordinate limit, a rounded distance could also put an escort on a
+travel ray she did not occupy, or count a near-diagonal as protection. With
+White queens on (−9007199254740991,0) and (2,0), the second queen guards
+arrival at (1,0) from beyond the target. White can move the first queen
+there. The planner used to reject that move as blocked. With queens on
+(2,2) and (−9007199254740991,−9007199254740991), the remote queen cannot
+guard (1,2). The planner now rejects that proposed escort leg.
+
+The same coordinate range affected the ordering of two-leg queen routes.
+An independent integer intersection calculation checked 31,654 bends on
+4,068 endpoint pairs. The former planner misordered routes on 65 pairs and
+put a longer route first on 47. The corrected planner returned every bend
+in nondecreasing length order. All 16,272 point-on-segment checks also
+matched the independent calculation, including 9,737 points on the segment.
 
 ## Local move coverage
 

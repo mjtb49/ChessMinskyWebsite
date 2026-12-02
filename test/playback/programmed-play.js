@@ -23,6 +23,32 @@ function fixture() {
   return {game,playback,controller,set unsupported(v){unsupported=v;},get proposals(){return proposals;},get executions(){return executions;}};
 }
 
+test("adherence reuses retained history and rechecks the tail, changed departure and Undo branch",()=>{
+  const {game,playback,controller:c}=fixture();
+  for(let i=0;i<512;i++)game.history.push({piece:i%2?"queensB":"queensW"});
+  let reads=0;
+  const get=c.records.get.bind(c.records);
+  c.records.get=move=>{reads++;return get(move);};
+  assert.equal(c.evaluate().kind,"mainline");
+  assert.equal(reads,512);
+  for(let i=0;i<10;i++)assert.equal(c.evaluate().kind,"mainline");
+  assert.equal(reads,522,"a redraw only rechecks the last physical move");
+  playback.deviation={index:510};
+  assert.ok(c.evaluate().unverifiedReply);
+  c.records.set(game.history.at(-1),{matches:true,verified:true});
+  assert.equal(c.evaluate().kind,"strategy");
+  const milestone={square:[1,3],ply:512};
+  game.history.at(-1).whiteResponse={marchMilestone:milestone};
+  assert.equal(c.evaluate().marchMilestone,milestone);
+  game.history.push({piece:"pawnsW"});
+  assert.equal(c.evaluate().marchMilestone,milestone);
+  game.history.splice(511);
+  game.history.push({piece:"queensB"});
+  assert.ok(c.evaluate().unverifiedReply);
+  playback.deviation=null;
+  assert.equal(c.evaluate().kind,"mainline");
+});
+
 test("kingless main-line playback defers the responder and an edited king restores terminal priority", async () => {
   const {game, controller} = fixture();
   game.store.manifest = {kings: {black: []}};
@@ -38,6 +64,24 @@ test("kingless main-line playback defers the responder and an edited king restor
   game.positionVersion++;
   assert.equal((await controller.refresh()).terminalKingCapture, true);
   assert.equal(loads, 1);
+});
+
+test("a delayed responder record updates adherence when another physical move already follows it",async()=>{
+  const {game,playback,controller:c}=fixture();
+  await c.move([0,0],[7,0]);
+  await c.refresh();
+  let entered,release;
+  const started=new Promise(resolve=>entered=resolve);
+  const ready=new Promise(resolve=>release=resolve);
+  playback.prepare=async()=>{entered();await ready;playback.sync();};
+  const reply=c.move();
+  await started;
+  await game.move([0,2],[6,2]);
+  assert.ok(c.evaluate().unverifiedReply);
+  release();
+  assert.ok((await reply).ok);
+  assert.equal(c.evaluate().unverifiedReply,undefined);
+  assert.equal(c.evaluate().firstDeviator,"W");
 });
 
 test("preview, single step and manual exact reply share one cached decision and certificate",async()=>{

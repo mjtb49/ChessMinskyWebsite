@@ -5,16 +5,16 @@ import {findBlackKingCapture, originalKingSquares, trackedKingSquare} from "../.
 // board through that copy without including a game in the serialized move.
 export const blackProposalGame = Symbol("Black proposal game");
 
-export async function enclosedBlackKingWait(game) {
+export async function enclosedBlackKingWait(game,accept=null) {
   for (const start of await originalKingSquares(game.store, "B")) {
     const at = trackedKingSquare(start, "kingsB", game.history);
     if (!at || at[0] !== start[0] || Math.abs(at[1] - start[1]) > 1
       || await game.pieceAt(...at) !== "kingsB") continue;
     for (const dy of [1, -1]) {
       const to = [at[0], at[1] + dy];
-      if (Math.abs(to[1] - start[1]) <= 1
-        && Number.isSafeInteger(to[1]) && !await game.pieceAt(...to))
-        return {ok:true, from:at, to, reason:"The next lock is closed; wait with the black king."};
+      if (Math.abs(to[1] - start[1]) > 1 || !Number.isSafeInteger(to[1]) || await game.pieceAt(...to)) continue;
+      const move = {ok:true, from:at, to, reason:"The next lock is closed; wait with the black king."};
+      if (!accept || await accept(move)) return move;
     }
   }
   return null;

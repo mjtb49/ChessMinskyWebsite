@@ -2,6 +2,7 @@ import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors
 import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
+import {queenAligned} from "../chess/board-geometry.js";
 import {clockPawnPosition} from "../chess/clock-pawn.js";
 import {findAttackOnWhiteKing} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
@@ -15,7 +16,7 @@ import {activeMarchHalt,nearestMarchHalt,marchDestination,firstMarchLockCapture,
 
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
-const aligned = (a,b) => !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]));
+const aligned = (a,b) => !same(a,b) && queenAligned(a,b);
 const translated = (origin,at) => [origin[0]+at[0],origin[1]+at[1]];
 const pointBounds = ([x,y]) => ({minX:x,maxX:x,minY:y,maxY:y});
 const stop = reason => ({ok:false,reason});

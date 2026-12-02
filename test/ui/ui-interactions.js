@@ -247,6 +247,24 @@ test("a failed position load releases obsolete move holds and animation instead 
   assert.equal(ui.moveAnimation,null);assert.equal(ui.machineSelect.value,"old");
 });
 
+test("an obsolete manifest failure leaves the newest failure and the last playable board intact",async()=>{
+  const ui=board(),original=ui.game;
+  const failures=new Map();
+  Object.assign(ui,{positionLoadController:null,AbortController,catalog:[],customMachines:[],machineSelect:{},
+    finishMoveAnimation(){},fetch:(url,options)=>new Promise((resolve,reject)=>failures.set(url,{reject,signal:options.signal}))});
+  ui.store.manifest.id="current";loadFunctions(ui,["readData","readExampleManifest","loadPosition"]);
+  const first=ui.loadPosition("superseded"),second=ui.loadPosition("unavailable");
+  const earlier=failures.get("./data/positions/superseded/manifest.json");
+  assert.ok(earlier.signal.aborted);
+  failures.get("./data/positions/unavailable/manifest.json").reject(Error("Missing replacement"));
+  await assert.rejects(second,/Missing replacement/);
+  earlier.reject(Error("Late failure"));
+  await first;
+  assert.equal(ui.machineSelect.value,"current");
+  assert.equal(ui.game,original);
+  assert.equal(ui.positionLoading,false);
+});
+
 test("friendly-piece reselection remains available and an analysis selection clears quietly",async()=>{
   const ui=board();
   await ui.handleCanvasClick(3,0);

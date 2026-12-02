@@ -6,8 +6,10 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**89,987 gzip bytes**, down 20.9% from 113,829 before the build and loader
-changes. The Pages build minifies scripts and styles while preserving module
+**90,765 gzip bytes**, down 20.3% from 113,829 before the build and loader
+changes. The latest exact-geometry and position-loading changes added 778
+gzip bytes and one request to the previous 89,987-byte build. The Pages
+build minifies scripts and styles while preserving module
 and worker URLs. On December 2, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
@@ -15,9 +17,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 299,809 | 89,987 |
+| Open Small INC and wait for the first preview | 32 | 301,626 | 90,765 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 754,823 | 124,548 |
+| Enable reviewed capture squares after that move | 29 | 755,180 | 124,656 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -72,32 +74,33 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the December 2 build, switching took 46–238 ms.
-First moves and their following previews took 17–73 ms across all ten
-presets, including 31 ms on Universal and 73 ms on the Halting Game Simulator.
+where required. In the December 2 build, switching took 21–295 ms.
+First moves and their following previews took 11–94 ms across all ten
+presets, including 27 ms on Universal and 94 ms on the Halting Game Simulator.
 Each switch fetched one manifest. These single-run timings include local
 transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#generated-machines-and-long-playback)
+[Per-preset timings and build fingerprint](audit-storage.md#late-machines-and-exterior-board-geometry)
 
-A second test played 968 plies across the ten machines. It opened the
+A second test played 974 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised
-input, Pause, Undo and replay. Across 968 foreground requests for a fresh
+input, Pause, Undo and replay. Across 974 foreground requests for a fresh
 programmed decision, the median wait was 0.5 ms and the 95th percentile was
-14.4 ms. The longest wait was 65.3 ms on Collatz False at ply 97. Another
+15.5 ms. The longest wait was 60.8 ms on Collatz False at ply 97. Another
 33 requests crossed or started in a hidden tab. These elapsed times include
 asynchronous work and browser scheduling. Before the overlay began reusing
 its reference geometry and giving a pending move priority, the same test
 measured a median of 0.6 ms, a 95th percentile of 18.9 ms and a maximum
 of 286.5 ms on Collatz False. Each run used a fresh Chrome profile.
-[Final samples](audit-storage.md#generated-machines-and-long-playback) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
+[Final samples](audit-storage.md#late-machines-and-exterior-board-geometry) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
 
 On a 170-ply BLACK-input deviation, three fresh Node processes each replayed
-the same 85 programmed White decisions. With the final responder, the median
-calculation took 19.6 ms and the 95th percentile took 105.7 ms. The first
-decision in each fresh process took 513–580 ms. The preceding responder
-measured 20.9 ms, 143.6 ms and 471–549 ms respectively on the same machine.
-The six runs alternated versions and verified the selected move at each ply.
-These timings cover decision calculation only. [Replay and timing samples](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
+the same 85 programmed White decisions and verified every chosen move.
+The three run medians ranged from 6.0 to 6.9 ms and the 95th percentiles
+from 33.9 to 43.1 ms. The first exposed-register decision was the slowest
+in each process at 260–368 ms. These measurements cover calculation only.
+The earlier six-run comparison recorded a median of 19.6 ms and a 95th
+percentile of 105.7 ms for its final responder under that workload.
+[Current evidence](audit-storage.md#late-machines-and-exterior-board-geometry) · [Earlier timing comparison](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip

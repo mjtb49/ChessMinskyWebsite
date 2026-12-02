@@ -23,6 +23,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | Reference | Contents |
 | --- | --- |
 | [White deviations](white-deviations.md) | Exact Black response order, critical defenses, capture approvals, pawn refutations and reviewer. |
+| [Sustained play after White sacrifices](sacrifice-waits.md) | Physical replies over ten presets, two-HALT king waits, and Small BLACK before and after three different numerical inputs. |
 | [White guardian roles](white-guardian-roles.md) | Exact White response order, actor identities, guardian selection and queen-release planning. |
 | [White guardian exceptions](white-guardian-exceptions.md) | Authored square-specific capture, stationary-piece and HALT exceptions. |
 | [Black deviations](black-deviations.md) | Entrance/interior/exterior definitions, test inventories, failure criteria and audit workflow. |
@@ -34,8 +35,9 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Attacks on the clock pawn](march-counterplay.md#attacks-on-the-clock-pawn) | From 92 quiet halfmoves, White prioritizes physical king and permitted register captures. Black tries to capture, blockade or pin the pawn White would otherwise use. |
 | [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
 | [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
+| [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
-| [Generated machines](generated-machine-checks.md) | 288 games against register raids, including 96 distant attacks, and 128 checked main-line runs. |
+| [Generated machines](generated-machine-checks.md) | 288 opening and early register raids, 119 attacks after thousands of plies, and 128 main-line runs checked through 435,450 plies. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -250,6 +252,10 @@ to exercise actual tab changes, both single-side settings, modal interruption
 and preset switching in Chromium. It also plays at least 96 plies on every
 preset, resizes and zooms during play, then pauses, undoes and replays the
 last move. [Browser controls and regression results](state-machines.md#main-viewer)
+
+Run `node tools/web/probe-viewer-replacements.js --built` to replace a machine
+while its editor or manifest is loading, exercise Undo at a BLACK prompt,
+and switch between all 14 march review options under CPU throttling.
 
 **Follow camera** tracks the main line, programmed replies and manual deviations.
 If both full squares are visible at piece-sprite zoom, it keeps your exact pan

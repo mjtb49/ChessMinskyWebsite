@@ -1,24 +1,10 @@
 import { keyOf, piecesInBounds } from "./position-store.js";
+import { clipBoardRay, sameDiagonal } from "./board-geometry.js";
 
 const colorOf = (piece) => piece?.endsWith("W") ? "W" : piece?.endsWith("B") ? "B" : null;
 const kindOf = (piece) => piece?.replace(/[WB]$/, "").replace(/s$/, "");
 const other = (color) => color === "W" ? "B" : "W";
 const isSquare = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isSafeInteger);
-
-// Two exact board coordinates can be more than MAX_SAFE_INTEGER squares apart.
-// Clip that ray exactly, then count ordinary offsets inside the visible window.
-function distantRayWindow(x, y, dx, dy, bounds) {
-  let first=1n,last=null;
-  for(const [origin,step,min,max] of [[x,dx,bounds.minX,bounds.maxX],[y,dy,bounds.minY,bounds.maxY]]) {
-    if(!step)continue;
-    const a=BigInt(origin),low=BigInt(Math.ceil(min)),high=BigInt(Math.floor(max));
-    const near=step>0 ? low-a : a-high, far=step>0 ? high-a : a-low;
-    if(near>first)first=near;
-    if(last===null||far<last)last=far;
-  }
-  if(first>last)return null;
-  return [Number(BigInt(x)+BigInt(dx)*first),Number(BigInt(y)+BigInt(dy)*first),Number(last-first)];
-}
 
 export class SparseGame {
   constructor(store) {
@@ -86,11 +72,7 @@ export class SparseGame {
     }
     if (kind === "knight") return (ax === 1 && ay === 2) || (ax === 2 && ay === 1);
     if (kind === "king") return Math.max(ax, ay) === 1;
-    let diagonal = ax === ay && ax > 0;
-    if (diagonal && !Number.isSafeInteger(ax)) {
-      diagonal = (BigInt(to[0]) - BigInt(from[0])) * BigInt(Math.sign(dx))
-        === (BigInt(to[1]) - BigInt(from[1])) * BigInt(Math.sign(dy));
-    }
+    const diagonal = ax > 0 && sameDiagonal(from,to,dx,dy);
     const cardinal = (dx === 0) !== (dy === 0);
     if (kind === "bishop" && !diagonal) return false;
     if (kind === "rook" && !cardinal) return false;
@@ -277,29 +259,16 @@ export class SparseGame {
       const directions = kind === "bishop" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
         : kind === "rook" ? [[1,0],[-1,0],[0,1],[0,-1]]
           : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-      for (const [dx, dy] of directions) {
+      for (const direction of directions) {
+        const [dx,dy]=direction;
         // Intersect this ray with the viewport, even when its origin is far
         // offscreen. Check the unseen prefix using the normal sparse legality
         // query before scanning the short visible segment.
-        let first=1,last=Infinity;
-        for(const [origin,step,min,max] of [[x,dx,bounds.minX,bounds.maxX],[y,dy,bounds.minY,bounds.maxY]]) {
-          if(step===0) {if(origin<min||origin>max){last=0;break;}}
-          else {
-            first=Math.max(first,Math.ceil(step>0?min-origin:origin-max));
-            last=Math.min(last,Math.floor(step>0?max-origin:origin-min));
-          }
-        }
-        if(first>last)continue;
-        const hasUnseenPrefix=first>1;
-        let startX=x,startY=y;
-        if(last>Number.MAX_SAFE_INTEGER){
-          const window=distantRayWindow(x,y,dx,dy,bounds);
-          if(!window)continue;
-          [startX,startY,last]=window;
-          first=0;
-        }
-        if(hasUnseenPrefix&&!await this.validatePattern(piece,from,[startX+dx*first,startY+dy*first],null))continue;
-        for (let distance = first; distance<=last; distance += 1) {
+        const window=clipBoardRay(from,direction,bounds);
+        if(!window)continue;
+        const [startX,startY,last]=window;
+        if((startX!==x+dx || startY!==y+dy) && !await this.validatePattern(piece,from,[startX,startY],null))continue;
+        for (let distance = 0; distance<=last; distance += 1) {
           const nx = startX + dx * distance;
           const ny = startY + dy * distance;
           if (!await add(nx, ny)) break;

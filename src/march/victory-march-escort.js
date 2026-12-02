@@ -1,8 +1,8 @@
 import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
+import {onBoardSegment,queenAligned} from "../chess/board-geometry.js";
 import {marchGateAt} from "./victory-march-interiors.js";
 
 const key = p => p.join();
-const aligned = (a,b) => a[0]===b[0] || a[1]===b[1] || Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
 const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 
 // Require the actual capture of each marked register identity, even when a
@@ -94,7 +94,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   }
   if(solo && !await safeLanding(goal))return null;
   async function visible(a,b) {
-    if (a===b || !aligned(squares[a],squares[b])) return false;
+    if (a===b || !queenAligned(squares[a],squares[b])) return false;
     const id=index(a,b);
     if (!rays.has(id)) {
       if(checkpoint){await checkpoint();if(!isCurrent())return false;}
@@ -120,8 +120,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
           if (c===a || c===b || seen.has(id) || rejected.has(first.join())) continue;
           if (!await visible(a,c) || !solo && !await visible(b,c)) continue;
           const from=squares[a],to=squares[c],guard=squares[b];
-          if (!solo && (guard[0]-from[0])*(to[1]-from[1])===(guard[1]-from[1])*(to[0]-from[0])
-              && distance(from,guard)+distance(guard,to)===distance(from,to)) continue;
+          if (!solo && onBoardSegment(guard,from,to)) continue;
           const edge=index(a,c);
           if (!travel.has(edge)) travel.set(edge,await allowedSegment(from,to));
           if (!travel.get(edge) || solo && !await safeLanding(c)) continue;

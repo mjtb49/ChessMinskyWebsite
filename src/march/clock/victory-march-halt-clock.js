@@ -4,6 +4,7 @@ import {deviationRegions} from "../../analysis/components/black-deviation-region
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
 import {SparseGame} from "../../chess/game.js";
+import {onBoardSegment,queenAligned} from "../../chess/board-geometry.js";
 import {marchConfinementViolation} from "../victory-march-confinement.js";
 import {victoryMarchState} from "../victory-march-state.js";
 import {clockShieldDefense} from "./victory-march-clock-defense.js";
@@ -42,10 +43,8 @@ function exchangeGate([x,y]){
 }
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1],key=p=>p.join(",");
 const masks=new WeakMap();
-const aligned=(a,b)=>a[0]===b[0]||a[1]===b[1]||Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
-const between=(p,a,b)=>aligned(a,p)&&distance(a,p)+distance(p,b)===distance(a,b)&&
-  (p[0]-a[0])*(b[1]-a[1])===(p[1]-a[1])*(b[0]-a[0]);
+const between=(p,a,b)=>queenAligned(a,p)&&onBoardSegment(p,a,b);
 
 function after(board,m){
   const next=new SparseGame(board.store);next.restore(board.snapshot());next.history=[...board.history,m];

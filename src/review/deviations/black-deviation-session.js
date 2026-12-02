@@ -8,6 +8,8 @@ import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInva
 import {compileGateBishopEntranceGeometry,checkBlackPieceEntrances} from "../../strategy/white/gate-bishop-entrance.js";
 import {compileBlackComponentBoundary,checkBlackComponentBoundary,trackBlackComponentActors} from "../../analysis/components/black-component-boundary.js";
 import {compileBlackInteriorPartition,checkBlackInteriorPartition} from "../../analysis/components/black-interior-partition.js";
+import {clipBoardRay,onBoardSegment,sameDiagonal} from "../../chess/board-geometry.js";
+import {considerRayPiece} from "../../chess/nearest-ray-piece.js";
 
 const key=point=>point?.join(","),point=value=>value.split(",").map(Number);
 const square=value=>Array.isArray(value) && value.length===2 && value.every(Number.isSafeInteger);
@@ -30,10 +32,7 @@ function nearestRayPieces(board,origin,vacated=null) {
   const nearest=new Map();
   for(const [at,piece] of board) {
     if(at===vacated)continue;
-    const p=point(at),dx=p[0]-origin[0],dy=p[1]-origin[1],distance=Math.max(Math.abs(dx),Math.abs(dy));
-    if(!distance || (dx&&dy&&Math.abs(dx)!==Math.abs(dy)))continue;
-    const direction=`${Math.sign(dx)},${Math.sign(dy)}`;
-    if(!nearest.has(direction)||nearest.get(direction).distance>distance)nearest.set(direction,{piece,distance});
+    considerRayPiece(nearest,point(at),piece,origin);
   }
   return nearest;
 }
@@ -91,17 +90,18 @@ export function visibleSandboxMoves(board,from,bounds) {
   }
   const nearest=nearestRayPieces(board,from);
   for(const direction of piece.startsWith("rooks")?directions.slice(0,4):piece.startsWith("bishops")?directions.slice(4):directions) {
-    let first=1,last=Number.MAX_SAFE_INTEGER;
-    for(let axis=0;axis<2;axis++) {
-      const d=direction[axis],lo=axis?bounds.minY:bounds.minX,hi=axis?bounds.maxY:bounds.maxX;
-      if(!d){if(from[axis]<lo||from[axis]>hi)last=0;continue;}
-      const one=(lo-from[axis])/d,two=(hi-from[axis])/d;
-      first=Math.max(first,Math.ceil(Math.min(one,two)));last=Math.min(last,Math.floor(Math.max(one,two)));
-    }
+    const window=clipBoardRay(from,direction,bounds);
+    if(!window)continue;
     const blocker=nearest.get(key(direction));
-    if(blocker)last=Math.min(last,blocker.distance-(color(blocker.piece)===color(piece)?1:0));
-    for(let distance=first;distance<=last;distance++) {
-      const to=from.map((n,axis)=>n+distance*direction[axis]);if(square(to))moves.push(to);
+    const axis=direction[0]?0:1,step=direction[axis];
+    if(blocker && (window[axis]-blocker.from[axis])*step>0)continue;
+    for(let offset=0;offset<=window[2];offset++) {
+      const to=[window[0]+offset*direction[0],window[1]+offset*direction[1]];
+      if(blocker && to[axis]===blocker.from[axis]){
+        if(color(blocker.piece)!==color(piece))moves.push(to);
+        break;
+      }
+      if(square(to))moves.push(to);
     }
   }
   return moves;
@@ -124,17 +124,16 @@ export function legalSandboxMove(board,from,to) {
   const piece=board.get(key(from)),target=board.get(key(to));
   if(!piece || color(piece)===color(target))return false;
   const dx=to[0]-from[0],dy=to[1]-from[1],ax=Math.abs(dx),ay=Math.abs(dy);
-  if(!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy) || (!ax && !ay))return false;
+  if(!ax && !ay)return false;
   if(piece.startsWith("pawns"))return dy===(color(piece)==="W"?1:-1) && ax===(target?1:0);
   if(piece.startsWith("knights"))return (ax===1 && ay===2)||(ax===2 && ay===1);
   if(piece.startsWith("kings"))return Math.max(ax,ay)===1;
-  const diagonal=ax===ay && ax>0,straight=(dx===0)!==(dy===0);
+  const diagonal=ax>0&&sameDiagonal(from,to,dx,dy),straight=(dx===0)!==(dy===0);
   if(!((piece.startsWith("queens") && (diagonal||straight)) || (piece.startsWith("bishops") && diagonal)
     || (piece.startsWith("rooks") && straight)))return false;
-  const direction=[Math.sign(dx),Math.sign(dy)],length=Math.max(ax,ay);
+  const start=key(from),end=key(to);
   for(const at of board.keys()) {
-    const p=point(at),offset=[p[0]-from[0],p[1]-from[1]],distance=direction[0]?offset[0]*direction[0]:offset[1]*direction[1];
-    if(distance>0 && distance<length && offset.every((n,i)=>n===distance*direction[i]))return false;
+    if(at!==start && at!==end && onBoardSegment(point(at),from,to))return false;
   }
   return true;
 }
