@@ -8,7 +8,7 @@ import {boardCameraShortcut,zoomBoardCamera} from "../../../src/ui/board-camera-
 const code=(await readFile(new URL("../../../src/viewer/machine-strategy-ui.js",import.meta.url),"utf8"))
   .replace(/^import .*\r?\n/gm,"").replace("export function setupMachineStrategyUI","function setupMachineStrategyUI");
 const flush=async()=>{for(let i=0;i<6;i++)await new Promise(resolve=>setImmediate(resolve));};
-function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onInspect=()=>null,preview,context={}}={}) {
+function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onInspect=()=>null,isBusy=()=>false,preview,context={}}={}) {
   const elements=new Map(),stats={analyses:0,inspections:0,requests:[]};
   const element=id=>{
     if(!elements.has(id))elements.set(id,{checked:false,hidden:true,textContent:"",open:false,
@@ -21,14 +21,14 @@ function fixture({placements=[{source:"test",origin:[0,0]}],onAnalyze=()=>{},onI
     fetch:async url=>{stats.requests.push(url);return {ok:true,text:async()=>"{}",json:async()=>({})};},
     MachineStrategy:class {
       useOverlay(){}
-      async placements(){return placements;}
+      async placements(bounds){return typeof placements==="function"?placements(bounds):placements;}
       async analyze(game,placement,options){stats.analyses++;assert.equal(options.overlay,true);await onAnalyze(placement);return {green:new Map([[placement.origin.join(),{summaryOnly:true}]])};}
       async at(){stats.inspections++;return onInspect();}
       preview(){return preview;}
     }};
   scope.loadReviewedStrategy=async()=>({MachineStrategy:scope.MachineStrategy,approvals:await (await scope.fetch("./data/reviews/component-redesign-reviews.json")).text()});
   vm.createContext(scope);vm.runInContext(code,scope);
-  const ui=scope.setupMachineStrategyUI({getGame:()=>game,isBusy:()=>false,render(){},pause(){},pieceImages:()=>new Map()});
+  const ui=scope.setupMachineStrategyUI({getGame:()=>game,isBusy,render(){},pause(){},pieceImages:()=>new Map()});
   return {ui,game,stats,element,replaceGame:()=>{game={...game,store:{}};}};
 }
 
@@ -125,6 +125,47 @@ test("the overlay displays every visible placement, including connectors after t
   assert.equal(drawn.size,70,"All current green squares remain visible despite cache eviction");
   assert.ok(drawn.has(6));assert.ok(drawn.has(69));
   assert.doesNotMatch(f.element("strategy-status").textContent,/zoom closer/);
+});
+
+test("a one-square pan exposes cached approved captures at each viewport edge",async()=>{
+  const placements=[[3,3],[2,5],[5,2],[5,7],[7,5]].map(origin=>({source:"test",origin}));
+  const f=fixture({placements}),drawn=new Set(),ctx={fillRect(x,y){drawn.add([x-1,y-2].join());}};
+  f.element("strategy-overlay").checked=true;
+  const frame=b=>f.ui.frame(b,20,ctx,(x,y)=>[x,y]);
+  const initial={minX:3,maxX:6,minY:3,maxY:6};
+  frame(initial);await flush();frame(initial);
+  for(const [bounds,expected] of [[initial,["3,3"]],
+    [{minX:2,maxX:7,minY:2,maxY:7},placements.map(p=>p.origin.join())]]) {
+    frame(bounds);await new Promise(r=>setTimeout(r,60));
+    drawn.clear();frame(bounds);
+    assert.deepEqual([...drawn].sort(),expected.sort());
+  }
+  assert.equal(f.stats.analyses,placements.length,"Camera motion reuses previously checked arrangements");
+});
+
+test("an interrupted lookup retries at the same viewport and position",async()=>{
+  let busy=false,finish,enter;
+  const started=new Promise(resolve=>enter=resolve);
+  const held=new Promise(resolve=>finish=resolve);
+  const f=fixture({isBusy:()=>busy,onAnalyze:async()=>{enter();await held;}});
+  f.element("strategy-overlay").checked=true;
+  const frame=()=>f.ui.frame({minX:0,maxX:5,minY:0,maxY:5},20,{fillRect(){}},()=>[0,0]);
+  frame();await flush();frame();await started;
+  busy=true;finish();await flush();
+  busy=false;frame();
+  await new Promise(resolve=>setTimeout(resolve,60));await flush();
+  assert.match(f.element("strategy-status").textContent,/1 approved capture squares/);
+  assert.equal(f.stats.analyses,2);
+});
+
+test("moving from a reviewed position to empty exterior clears its capture count",async()=>{
+  const f=fixture({placements:b=>b.minX<100?[{source:"test",origin:[0,0]}]:[]});
+  f.element("strategy-overlay").checked=true;
+  const frame=x=>f.ui.frame({minX:x,maxX:x+8,minY:0,maxY:8},20,{fillRect(){}},()=>[0,0]);
+  frame(0);await flush();frame(0);await new Promise(r=>setTimeout(r,60));
+  assert.match(f.element("strategy-status").textContent,/1 approved capture squares/);
+  frame(1000);await new Promise(r=>setTimeout(r,60));
+  assert.match(f.element("strategy-status").textContent,/0 approved capture squares/);
 });
 
 test("a position change cancels the remaining overlay work instead of drawing stale results",async()=>{

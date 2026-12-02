@@ -36,6 +36,16 @@ occupancy and sparse edits determine which kings can move. A fallback
 records whether Black has a king and whether any safe step was available.
 [King discovery](../src/chess/king-squares.js) · [Physical viewer replays](../test/playback/jzdec-register-wait.js)
 
+The missing-response warning belongs to its game, board version and decision
+generation. The capture overlay uses a separate request for each game and
+eight-square viewport boundary. It prepares the whole boundary region and
+clips it to the current view at draw time. Dismissing an editor retries
+an interrupted request, and moving beyond all components clears the count.
+The browser regression interrupts a real lookup, replaces the game while
+another lookup is pending, and exercises tab switches, resizes and Undo
+through at least 96 plies on each preset.
+[Overlay tests](../test/strategy/black/machine-strategy-ui.js) · [Browser results](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
+
 | Owner and state | Events |
 | --- | --- |
 | Decision cache · `idle`, `checking`, `ready` | Refresh starts a check or shares an existing check for the same position. Only the current check can publish its result. A ready result can be an action, input request, terminal result or reason for manual play. Invalidating a decision retires any pending check and execution. A rejected execution retains its failure until invalidation. |

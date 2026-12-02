@@ -7,10 +7,11 @@ alone by recapturing an interceptor. When the current exterior pair split
 to take another register, the planner tried to reunite both historical
 pairs before it would check a move toward the roof.
 
-White now tries the next physical march move as soon as one pair reunites.
-That move must satisfy the protection rules for every live traveller on the
-resulting board. If another pair still needs to reunite, White checks that
-move as well. On a kingless board an earlier visitor can still take a
+Once a pair reunites, White checks whether the other travellers already
+have a guard or permission to continue alone. This determines whether to
+try the next physical march move or a second reunion first. The onward
+move must satisfy the protection rules for every live traveller on the
+resulting board. On a kingless board an earlier visitor can still take a
 safely reachable original lock pawn before a quiet reunion elsewhere. In
 the distant bishop regression the queen on (4, 82) takes the pawn on
 (21, 65) on ply 231. Black can intervene after each actual ply.
@@ -25,6 +26,35 @@ on BLACK and 884 on JZDEC. Before the repair it made 12,145 and 36,332
 respectively and returned no move. The two regression games play from
 the recorded positions through physical king capture.
 [Physical regressions](../test/march/routes/victory-march-perimeter-diagonal.js)
+
+## When two pairs need their guards back
+
+In the clocked four-state transcript, a second register can separate an
+older pair before the current one reunites. At ply 233, White tried moving
+the first queen back to `(864,−2287)`. The other pair still had an unguarded
+member and a Black register survived. The planner searched exterior routes
+before checking the second reunion. Those candidate moves repeatedly failed
+the same protection check.
+
+White now checks the physical guards on the remaining pair. When an exterior
+member lacks both a guard and permission to march alone, the planner tries
+the second reunion first. In other positions it tries the onward move first.
+It checks the alternative if the preferred continuation fails. Both searches
+still apply the existing safety checks to each candidate.
+
+On Node v22.14.0, proposing ply 233 on a freshly forked game took 78,331 ms
+and 803,450 segment occupancy queries before the change. The same proposal
+took 438 ms and 4,608 queries afterward. The fresh game also checked its
+actual confinement history. The operation-count regression allows 9,000
+queries including that check. Wall times are single-run measurements.
+
+| Position | First White ply | Segment queries before / after | Continuation checked |
+| --- | ---: | ---: | --- |
+| Clocked four-state game, both pairs separated | 233 | 803,450 / 4,608 | All 68 White decisions matched through king capture on ply 367 |
+| BLACK input, earlier solo recapturer | 171 | 762 / 770 | All 142 subsequent physical plies matched through king capture on ply 311 |
+| JZDEC, earlier solo recapturer | 271 | 869 / 877 | All 142 subsequent physical plies matched through king capture on ply 411 |
+
+[Paired profiles and reproduction](audit-storage.md#register-withdrawals-and-distant-queen-rays)
 
 ## Counterplay tested on December 2
 

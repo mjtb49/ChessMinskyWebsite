@@ -109,6 +109,13 @@ export function crossesMarchInterior(store,from,to,localGate=null) {
     placements.set(store,boxes);
   }
   const dx=Math.sign(to[0]-from[0]),dy=Math.sign(to[1]-from[1]),steps=Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));
+  // The interior scan steps one square at a time inside each gate. Keep
+  // those step indices exact, even from the far side of the safe board.
+  // Each subsegment includes its arrival square and excludes its departure.
+  if(steps>2**52){
+    const junction=[from[0]+dx*2**52,from[1]+dy*2**52];
+    return crossesMarchInterior(store,from,junction,localGate) || crossesMarchInterior(store,junction,to,localGate);
+  }
   for(const {id,t,x,y} of boxes){
     const sx=from[0]-x,sy=from[1]-y;
     let start=1,end=steps;

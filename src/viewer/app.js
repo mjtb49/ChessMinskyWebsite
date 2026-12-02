@@ -18,7 +18,7 @@ import {
 } from "../ui/guide-math.js";
 import {
   instructionText,
-  machineSnapshot,
+  gameMachineSnapshot,
   programStates,
   stateTopCamera,
   stateLabel,
@@ -474,7 +474,7 @@ function visibleRayRange(ray, bounds = viewBounds(camera, 0.02)) {
 let decodedGame, decodedVersion, decodedPosition;
 function currentMachineSnapshot() {
   if (game !== decodedGame || game.positionVersion !== decodedVersion) {
-    decodedPosition = machineSnapshot(store.manifest, game.history);
+    decodedPosition = gameMachineSnapshot(game);
     decodedGame = game;
     decodedVersion = game.positionVersion;
   }
@@ -1826,6 +1826,10 @@ function drawMoveAnimation() {
 
 function updatePlaybackUi() {
   const historyTail = game?.history.at(-1) ?? null;
+  if (displayedStop && !programmedPlay.current(displayedStop)) {
+    displayedStop = null;
+    document.getElementById("strategy-alert").hidden = true;
+  }
   if (lastMoveHighlight && !currentLastMoveHighlight(lastMoveHighlight)) clearLastMoveHighlight();
   if (historyTail !== noticeHistoryTail) {
     lineNotice = "";
@@ -3206,6 +3210,7 @@ machineSelect.onchange = () =>
     setStatus("Could not open that position");
   });
 addEventListener("resize", resize);
+document.addEventListener("close", scheduleRender, true);
 addEventListener("focus", () => requestAnimationFrame(render));
 animateMoves.onchange = () => {
   if (!animateMoves.checked) {
@@ -3422,7 +3427,7 @@ async function start() {
 
 const automaticControls={B:document.getElementById("black-plays-automatically"),W:document.getElementById("white-plays-automatically")};
 const blackOpponents=new WeakMap(),whiteOpponents=new WeakMap();
-let automaticStopKey=null;
+let displayedStop=null;
 const programmedPlay=new ProgrammedPlay({
   getGame:()=>game,getPlayback:()=>componentPlayback,getChoice:()=>lineChoice.value,
   getInput:()=>({value:lineInput.value.trim(),squareOffset:inputSquareOffset.value}),
@@ -3460,6 +3465,8 @@ function disposeWhiteResponder(previousStore) {
 }
 function showProgrammedStop(action) {
   if(!action||action.ok||action.cancelled||action.input||action.terminal||action.deviatorTurn||action.manual)return;
+  if(displayedStop?.action===action && programmedPlay.current(displayedStop))return;
+  displayedStop={game,version:game.positionVersion,generation:programmedPlay.generation,action};
   const side=game.turn==="W"?"White":"Black";
   document.getElementById("strategy-alert-title").textContent=`No programmed ${side} response`;
   document.getElementById("strategy-alert-text").textContent=action.reason??action.message??"No supported response is available.";
@@ -3479,7 +3486,7 @@ async function refreshProgrammedAction() {
   updatePlaybackUi();scheduleRender();
   if(!programmedPlay.sideEnabled||playbackControls.busy||playbackControls.running||moveAnimation)return;
   if(action.ok)playbackControls.play();
-  else if(automaticStopKey!==action){automaticStopKey=action;showProgrammedStop(action);}
+  else showProgrammedStop(action);
 }
 for(const side of ["B","W"])automaticControls[side].onchange=()=>{
   const checked=automaticControls[side].checked;
@@ -3505,8 +3512,8 @@ async function enableStrategyUi(event) {
     const {setupMachineStrategyUI} = await import("./machine-strategy-ui.js");
     strategyUi = setupMachineStrategyUI({
       getGame: () => game,
-      isBusy: () => positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold || Boolean(document.querySelector("dialog[open]")),
-      isPlaying: () => playbackControls.running || playbackControls.busy,
+      isBusy: () => positionLoading || lineUiBusy || Boolean(moveAnimation) || renderHold ||
+        Boolean(programmedPlay.pending) || Boolean(document.querySelector("dialog[open]")),
       render: scheduleRender, pause: pauseForInspection, pieceImages: () => pieceImages,
     });
     strategyToggle.onchange();

@@ -230,6 +230,72 @@ test("ignorable identity survives departure and captures, but never transfers to
   cat.annotationFingerprint="changed";assert.equal(await ignored(),false,"A marking does not migrate onto different template geometry");
 });
 
+test("a signed intervening pawn capture can remove the Black defender of a later certified branch",async()=>{
+  const bounds={minX:0,minY:0,maxX:9,maxY:9};
+  const pieces=[[0,0,"queensW"],[2,2,"pawnsB"],[2,1,"pawnsW"],[3,3,"pawnsB"],[4,2,"pawnsW"],[8,6,"kingsB"]];
+  const manifest={bounds,chunkSize:100,maxComponentWidth:10,maxComponentHeight:10,chunks:{"0,0":{file:"memory"}},
+    lines:[],registerRays:{},markers:{whiteQueenStart:[0,0],registerQueens:[[20,1]]},states:[],kings:{white:[],black:[[8,6]]}};
+  const game=new SparseGame(new PositionStore(manifest,[{source:"test",width:10,height:10,pieces}],"",{"0,0":[[0,0,0,0]]}));
+  game.dynamic.set("20,1","queensB");
+  assert.ok((await game.move([0,0],[1,1])).ok);
+  const local=game.store.visiblePieces(bounds,game.removed,game.dynamic).pieces;
+  const context={world:p=>p.slice(0,2),pieces:local,ignored:new Set(["4,2"]),guards:[],approvedPolicy:true};
+  const capture=classifyQueenCaptures(local,bounds,[1,1],undefined,context.ignored,{allowWaiting:false})
+    .get("1,1").captures.find(c=>c.safe);
+  assert.ok(capture);
+  const preview=new CapturePreview(local,bounds,[1,1],[1,1],capture);
+  const opponent=new ReviewedBlackOpponent({}),playback={paused:true,deviation:{move:{piece:"queensW"}},sync(){}};
+  opponent.wait=async()=>({ok:true,from:[8,6],to:[8,7],reason:"Enclosed king wait."});
+  opponent.waitWithRegister=()=>assert.fail("A failed wait by the original Black king gives no permission to move R1");
+  assert.ok(await opponent.verifyCertificate(game,preview,context,playback,()=>true));
+  assert.ok((await opponent.play(game,{ok:true,version:game.positionVersion,from:capture.from,to:[1,1],startCertificate:{preview,context}})).ok);
+  assert.ok((await game.move([4,2],[3,3])).ok);
+  const stopped=await opponent.propose(game,playback);
+  assert.equal(stopped.ok,false,"The signed branch's prospective Black pawn has already been captured");
+  assert.match(stopped.reason,/certified|refutation/i);
+  game.undo();
+  assert.ok((await game.move([2,1],[2,2])).ok);
+  const restored=await opponent.propose(game,playback);
+  assert.ok((await opponent.play(game,restored)).ok,restored.reason);
+  assert.equal(game.history.at(-1).captured,"pawnsW");
+});
+
+test("the four-state pawn refutation reserves the lock bishop through an intervening White king shuttle",async()=>{
+  const {game,playback,opponent}=await fixture("four_state_machine",false);
+  for(let n=0;n<80;n++)assert.ok((await playback.next()).ok);
+  const playWhite=async(from,to)=>assert.ok((await game.move(from,to)).ok,`${from} → ${to}`);
+  const playBlack=async()=>{
+    const reply=await opponent.propose(game,playback);
+    assert.ok((await opponent.play(game,reply)).ok,reply.reason);
+    return game.history.at(-1);
+  };
+  await playWhite([770,96],[770,75]);
+  assert.equal((await playBlack()).captured,"queensW");
+  await playWhite([25,13],[25,14]);
+  // An inspection superseded while checking the usual lock must not select
+  // or commit a spare king resource on the abandoned request.
+  const before=game.snapshot(),guarded=opponent.guarded;
+  let current=true;
+  opponent.guarded=async()=>{current=false;return true;};
+  const cancelled=await opponent.propose(game,playback,{isCurrent:()=>current});
+  assert.equal(cancelled.cancelled,true);assert.deepEqual(game.snapshot(),before);
+  opponent.guarded=guarded;
+  assert.equal((await playBlack()).piece,"kingsB");
+  for(const [from,to,blackFrom,blackTo] of [
+    [[771,74],[770,75],[771,73],[770,72]],
+    [[770,75],[770,76],[771,77],[770,76]],
+    [[771,76],[771,77],[772,78],[771,77]],
+    [[772,77],[772,78],[773,79],[772,78]],
+  ]) {
+    await playWhite(from,to);
+    const black=await playBlack();
+    assert.deepEqual(black.from,blackFrom);assert.deepEqual(black.to,blackTo);
+  }
+  await playWhite([773,78],[773,79]);
+  const complete=await opponent.propose(game,playback);
+  assert.ok(complete.ok,complete.reason);assert.match(complete.reason,/refutation is complete/);
+});
+
 test("an ignorable pawn's discovered queen attack gets the paired defense, not a wait",async()=>{
   const bounds={minX:0,minY:0,maxX:8,maxY:8};
   const pieces=[[0,2,"queensW"],[2,2,"pawnsW"],[4,2,"pawnsB"],[6,2,"bishopsB"]];
@@ -502,6 +568,27 @@ test("compiled overlay equals full classification, survives quiet queen moves, a
   const base=full,changed={...full,ignored:new Set()};
   assert.notEqual(await captureOverlayKey(changed),key,"Ignored-pawn assumptions are part of the key");
   assert.notEqual(await captureOverlayKey({...base,options:{...base.options,externalGuards:[{name:"S",from:[0,0],direction:[1,-1]}]}}),key);
+});
+
+test("revisiting a signed component after a move and Undo reuses its geometry while checking the live board",async()=>{
+  const {game,strategy}=await fixture(),queen=game.store.manifest.markers.whiteQueenStart;
+  const placement=(await strategy.placements(around(queen))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
+  const cat=await strategy.catalogue(strategy.entriesFor(placement.source)[0]);
+  const piece=cat.geometry.pieces[0];
+  let geometryReads=0;
+  Object.defineProperty(cat.geometry.pieces,0,{get(){geometryReads++;return piece;}});
+  const original=await strategy.context(game,placement);
+  assert.equal(original.cat,cat);
+  const initialReads=geometryReads;
+  assert.ok(initialReads>0);
+  const destination=[queen[0],queen[1]+1];
+  assert.ok((await game.move(queen,destination)).ok);
+  assert.deepEqual((await strategy.context(game,placement)).probe,original.local(destination));
+  assert.ok(game.undo());
+  const restored=await strategy.context(game,placement);
+  assert.deepEqual(restored.probe,original.probe);
+  assert.equal(restored.item.id,original.item.id);
+  assert.equal(geometryReads,initialReads,"Only the live position and the signed arrangement need checking again");
 });
 
 test("packaged overlay covers real clock-gate, JZDEC and BLACK-input arrangements without online searches",async()=>{

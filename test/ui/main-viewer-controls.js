@@ -13,7 +13,8 @@ import {MachineStrategy, ReviewedBlackOpponent} from "../../src/strategy/black/m
 import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,MoveAnimation,queenMoveTour,runQueenMoveTour} from "../../src/ui/move-visuals.js";
 
 const source=(await readFile(new URL("../../src/viewer/app.js",import.meta.url),"utf8"))
-  .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"");
+  .replace(/^import[\s\S]*?;\r?\n/gm,"").replace(/start\(\)\.catch\([\s\S]*$/,"")
+  .replace('const {setupMachineStrategyUI} = await import("./machine-strategy-ui.js");',"");
 function fixture(){
   const nodes=new Map(),queued=[],draw=[],listeners=new Map();
   const context=new Proxy({createPattern:()=>({}),moveTo(x,y){draw.push(["from",x,y,this.strokeStyle]);},lineTo(x,y){draw.push(["to",x,y,this.strokeStyle]);},
@@ -45,6 +46,28 @@ function fixture(){
   return {node,scope,api:scope.api,game,playback,queued,draw,setHidden,keydown:listeners.get("keydown"),
     boardEvent:(type,event)=>listeners.get("#board "+type)(event)};
 }
+
+test("the enabled capture overlay gives the pending programmed decision priority and resumes when it is ready",async()=>{
+  const f=fixture(),overlay=f.node("#strategy-overlay");
+  let busy,finish;
+  f.scope.setupMachineStrategyUI=options=>{
+    busy=options.isBusy;
+    overlay.onchange=()=>{};
+    return {cancel(){},frame(){}};
+  };
+  overlay.checked=true;
+  await overlay.onchange({currentTarget:overlay});
+  assert.equal(busy(),false);
+  f.playback.prepare=()=>new Promise(resolve=>{finish=resolve;});
+  f.game.store.manifest.kings.black=[];
+  const next=f.api.programmedPlay.refresh();
+  assert.equal(busy(),true);
+  assert.ok(overlay.checked);
+  finish();
+  assert.ok((await next).ok);
+  assert.equal(busy(),false);
+  assert.ok(overlay.checked);
+});
 
 test("camera keys share the main viewer camera, leave playback keys available, and respect dialogs and editors",async()=>{
   const f=fixture();
@@ -800,6 +823,22 @@ test("actual viewer gives symmetric missing-response warnings, suppressing input
     f.node("#strategy-alert-dismiss").onclick();assert.equal(f.node("#strategy-alert").hidden,true);
     for(const flag of ["input","cancelled","terminal","deviatorTurn","manual"]){f.api.showProgrammedStop({ok:false,[flag]:true});assert.equal(f.node("#strategy-alert").hidden,true);}
   }
+});
+
+test("a missing-response alert expires on a move, an input change or a new game at the same ply",()=>{
+  const f=fixture(),alert=f.node("#strategy-alert");
+  function report(){
+    f.api.showProgrammedStop({ok:false,reason:"No verified continuation here."});
+    f.api.updatePlaybackUi();assert.equal(alert.hidden,false);
+  }
+  report();
+  f.game.positionVersion++;
+  f.api.updatePlaybackUi();assert.equal(alert.hidden,true);
+  report();
+  f.api.programmedPlay.invalidate();assert.equal(alert.hidden,true);
+  report();
+  f.api.setPosition({...f.game},f.playback);
+  f.api.updatePlaybackUi();assert.equal(alert.hidden,true);
 });
 
 test("rejected BLACK input stays at the prompt and exposes the validation message",async()=>{

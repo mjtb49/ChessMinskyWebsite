@@ -162,4 +162,31 @@ for(const [value,name] of [[7,"JA"],[0,"JB"]]) {
     offRay.history.push({piece:"queensB",from,to:elsewhere,captured:null});
     assert.equal((await strategy.guardedJzCaptures(offRay,placement,()=>true,target)).size,0);
   });
+
+  test(`${name} recapture keeps the identity of a pawn White moves next`,async()=>{
+    for (const [bundle, signed] of [[raw,true], [empty,false]]) {
+      const {game,playback,target}=await fixture(value,name);
+      const strategy=new MachineStrategy(game.store,bundle),opponent=new ReviewedBlackOpponent(strategy);
+      const placement=(await strategy.placements(at(target))).find(p=>p.source==="state_blocks/jz.txt");
+      const pawn=placement.origin.map((v,i)=>v+[63,68][i]),to=[pawn[0],pawn[1]+1];
+      assert.equal(await strategy.isIgnorablePawn(game,pawn),signed);
+      // Free the annotated pawn on the edited board before offering the queen.
+      assert.equal(await game.pieceAt(...pawn),"pawnsW");
+      game.removed.add(to.join());game.dynamic.delete(to.join());
+      const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+      assert.ok((await game.move(queen,target)).ok);
+      const capture=await opponent.propose(game,playback);
+      assert.ok((await opponent.play(game,capture)).ok,capture.reason);
+      assert.ok((await game.move(pawn,to)).ok);
+      const result=await opponent.propose(game,playback);
+      if(signed) {
+        assert.ok(result.ok,result.reason);
+        assert.equal(result.passCertificate,opponent.certificates.at(-1));
+        assert.ok((await opponent.play(game,result)).ok);
+      } else {
+        assert.equal(result.ok,false);
+        assert.match(result.reason,/left the certified pawn-refutation tree/);
+      }
+    }
+  });
 }

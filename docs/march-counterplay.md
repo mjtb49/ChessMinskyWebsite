@@ -21,6 +21,10 @@ The [mixed capture games](march-mixed-captures.md) fork local and register
 captures in both orders. They include every gallery position just before a
 Black pawn or register took a White queen after march activation.
 
+The withdrawal probes follow surviving registers back to their departure
+squares and renew the same attacks. They include two offers White declines
+because the capture ray crosses a forbidden pipe. [Games and search bounds](march-register-withdrawals.md)
+
 For games played from the initial position, the [opening register
 relays](march-opening-relays.md) cover every direct register capture at three
 points in the recorded program, followed by further register and local attacks.

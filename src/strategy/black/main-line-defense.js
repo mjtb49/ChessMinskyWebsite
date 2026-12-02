@@ -1,4 +1,4 @@
-import {machineSnapshot} from "../../playback/abstract-machine.js";
+import {gameMachineSnapshot,machineSnapshot} from "../../playback/abstract-machine.js";
 import {instructionRegisterRay,registerDestination} from "../../playback/inc-line.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
@@ -64,7 +64,7 @@ export async function prepareMainLineDefenseRules(playback,yieldControl,isCurren
 }
 
 export function trackedActor(rule,game,snapshot=null) {
-  if(rule.actor.piece==="queensB")return (snapshot??machineSnapshot(game.store.manifest,game.history)).positions[rule.instance.line.registerIndex+1]??null;
+  if(rule.actor.piece==="queensB")return (snapshot??gameMachineSnapshot(game)).positions[rule.instance.line.registerIndex+1]??null;
   let at=rule.start;
   for(const move of game.history) {
     if(same(move.from,at) && move.piece===rule.actor.piece)at=move.to;
@@ -107,7 +107,7 @@ function branchAfterDeviation(playback,game,snapshot) {
 }
 
 export function applicableDefenseRules(playback,game) {
-  const snapshot=machineSnapshot(game.store.manifest,game.history),branches=new Map();
+  const snapshot=gameMachineSnapshot(game),branches=new Map();
   for(const chapter of playback?.chapters??[]) {
     const instance=chapter.playback.instance;
     if(instance.line.branch)branches.set(instance.state[0],instance.line.branch);
@@ -199,7 +199,7 @@ export function registerDefenseTriggers(rule) {
 }
 
 export async function registerThreatRules(game,rules,queen,leaks) {
-  const result=[],snapshot=machineSnapshot(game.store.manifest,game.history);
+  const result=[],snapshot=gameMachineSnapshot(game);
   // Most leaks cannot be reached along any queen axis. Filter once, rather
   // than scanning every leak again for every register response in every state.
   const alignedLeaks=leaks.filter(entry=>aligned(queen,entry.point));

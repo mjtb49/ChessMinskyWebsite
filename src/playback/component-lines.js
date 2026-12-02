@@ -1,6 +1,7 @@
 // Author once in gadget-local squares; bind to parent templates without expanding
 // positions or relying on displayed state numbers / template array indices.
 import { registerDestination, validateIncrementEntry } from "./inc-line.js";
+import { gameMachineSnapshot } from "./abstract-machine.js";
 import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } from "./instruction-lines.js";
 import { deviationText, outcomeText } from "./playback-status.js";
 import {componentName} from "../ui/component-names.js";
@@ -257,8 +258,11 @@ export class ComponentPlayback {
       throw new Error("The state queen must be on this line's initial square.");
     }
     const isIncrement = instance.line.entry === "increment";
-    if (isIncrement) validateIncrementEntry(instance, actors, game.history);
-    if (instance.line.entry === "instruction") validateInstructionEntry(instance,actors,game.history);
+    if (isIncrement || instance.line.entry === "instruction") {
+      const snapshot = gameMachineSnapshot(game, instance.manifest);
+      const validate = isIncrement ? validateIncrementEntry : validateInstructionEntry;
+      validate(instance, actors, game.history, snapshot);
+    }
     const first = instance.square(isIncrement ? "entry-upper-1" : instance.line.firstSquare ?? "1");
     const below = instance.line.approach === "below";
     const direction = instance.line.approachDirection ?? [0,below?1:-1];

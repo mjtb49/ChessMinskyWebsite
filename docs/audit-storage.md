@@ -5,6 +5,81 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Generated machines and long playback
+
+The 416 generated-machine records are under
+`audit-results/generated-machines/922189bb0cda14f06bcd083ff59a094677c8d0c8afeaba11e22c70e454c6a30c/`.
+The directory name is the dependency fingerprint of the frozen run at
+`.tmp/further-campaign-runtime/`. Each file carries its own content hash.
+The per-seed index, counts by machine size and pocket, samples and open
+inventory are in
+`audit-results/further-machine-checks/generated-a86470a9e5db2b6c421ce601e70e688f527bf46892a7a0ad08906825e777e36a.json`.
+After the escort optimization, the complete records for all 416 games
+matched the earlier run. The new dependency fingerprint is
+`e36d545c2da4f924ab81d1aa4bef115cc512f2bfc7801d0d772c463a92fe6351`
+under `audit-results/generated-machines/`. The paired files are indexed
+in `audit-results/further-machine-checks/generated-release-0c9e224f32a999d3cc58414b3b6d5bf1b2833165f6590f4bc3a0630ab130b4a7.json`.
+After the final viewer optimization, every dependency used by these games
+and by the battery and withdrawal probes matched its tested source after
+line-ending normalization. The 96-, 98- and 98-file comparisons are in
+`audit-results/further-machine-checks/march-dependencies-d349ac06b539cbd98fb61dd1b622ab01ad0dd799630ee219a5e7e20dfe791084.json`.
+[Counts, limits and commands](generated-machine-checks.md)
+
+The generated-machine runs, exact-integer input checks, and long-playback
+comparisons used Node 22.14.0 on Windows x64. The original implementation
+for the playback comparison is commit `5aa74b54970cb235533d77d9ab1a2ab6abe9fe0c`.
+Raw timing samples from the six 12,000-ply simulator runs are in
+`audit-results/further-machine-checks/timings-f93984596b34d2ed1244a3866c855cd1f0f9bcaaa36dfb3629693e91d5f20a35.json`.
+The filename includes its SHA-256. The runner decoded every twelfth
+position, repeated the last position 32 times, and checked a further 192
+positions after Undo. The late-game statistic uses the last 100 forward
+samples of each run. Three pairs alternated versions on the same host.
+To repeat, copy `further-measure.mjs` from that directory to `.tmp/`, with
+the original `src/` and `test/helpers/` under `.tmp/further-prefix-baseline/`.
+Run `node .tmp/further-measure.mjs baseline game-simulator` and repeat with
+`current`.
+
+The same archive holds `further-black-limit.js` and `further-input-limits.log`.
+Copy the script to `.tmp/` and run it with Node to compare the accepted
+BLACK-input squares and register values against independent integer
+arithmetic at the board-coordinate limit on all six presets containing
+a BLACK instruction. All 1,308 tests agreed, including the 768 physically
+representable destinations and their decoded values.
+
+The older coordinated-register campaign was rebuilt on all nine boards,
+including the board with no preparation. Every generated plan, later candidate,
+clock, checked move and outcome matched the saved 189 lines across 23,286
+plies. Both full evidence paths for each board are indexed in
+`audit-results/further-machine-checks/batteries-bd865aa30c3487e6db2856a8de6ccb356915e2a267656e9385bf060f85854457.json`.
+The 189 games reproduced the same candidates and physical histories again
+after the two-pair escort optimization. White reached 142 king captures and
+47 original lock pawns. The paired final trace hashes are in the same
+directory under `batteries-release-d934c966040e0d6ff02ca579a8c45cc08f7d5857fbe092a59d3a29ae7af9ecab.json`.
+[Coordinated attacks and reproduction](march-opening-relays.md#coordinated-register-attacks-after-march-activation)
+
+The integrated Pages build with the escort and history changes was checked
+with Node 22.14.0, Chrome 158.0.8127.88 and Edge 158.0.4370.45 on Windows
+x64. Both browsers passed all six GUIs and all 13 march collections.
+`audit-results/further-machine-checks/release-checks-f737f3e3768930a27c7a84c9d5be8ae02042b4dbb37baebba740979612c93b68.json`
+identifies the build fingerprint and the individual logs by SHA-256. These
+include the 2,456-test suite, all six exact construction fixtures and ten
+count fixtures, the seven historical march recoveries, and the complete
+per-preset download and decision samples. The four-state and Collatz False
+repeats used fresh browser profiles. The command for the decision samples is
+`node tools/web/probe-viewer-transitions.js --built --samples`. Add
+`--only=four-state-machine` or `--only=collatz-false` for the individual runs.
+
+The final build's four-worker suite passed all 2,458 tests, with no skips
+or cancellations. Chrome and Edge each passed the 19 GUI and collection
+checks again. In the ten-preset Chrome run, 968 foreground decisions had
+a median of 0.5 ms, a 95th percentile of 14.4 ms and a maximum of 65.3 ms.
+Another 33 crossed or began in a hidden tab. The cold Small INC preview
+transferred 89,987 gzip bytes in 31 requests, and playing its first move
+needed zero additional bytes. All per-preset samples, transfer counts, GUI
+and test logs and the hash of the 995-file build are indexed in
+`audit-results/further-machine-checks/overlay-checks-dea2f415fc0d63741814ffbdc724684a246e4e4e483b59d8f66a6736f141457b.json`.
+[Measurements and commands](lazy-generation.md#main-viewer-download)
+
 ## Joint interiors and state-queen departures
 
 The December 2 evidence is in `audit-results/deviation-sweep-20261202/`.
@@ -59,6 +134,146 @@ Run `node .tmp/dec02-strategy-speed.mjs` from the working checkout for the
 [paired response timings](lazy-generation.md#first-programmed-replies-after-a-deviation).
 The SHA-256 of its full 27-pair timing record is
 `072a893bc161f3f52ebbfa43d27c917ede76edaf7be4b8d7fec1077738e16a59`.
+
+## Register withdrawals and distant queen rays
+
+The 18 complete register-withdrawal reports and their index are stored under
+`audit-results/victory-march/register-withdrawals/f810b5b07db44fa11b2ddab1ff48db9fc0efe703244590251b8a87b4920f1794/`.
+The directory name is the SHA-256 of the physical responder, construction
+material and probe dependency inventory. The index SHA-256 is
+`6c3ae82679ad79be3741b79d376e91b0711d41346cd8ca2c8dd2fa55f8cfda73`.
+Each report filename includes its own SHA-256. The index identifies its seed,
+starting ply, referee bounds and candidate counts. The inputs include the
+two reported move transcripts and the gallery with SHA-256
+`b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`.
+Node v22.14.0 played 45,232 physical plies across the independent first-move
+sweep and selected longer lines. Full eligible inventories, decisions and
+replay traces for all 18 roots agree with the run preceding the distant-ray
+fixes, archived under sibling directory
+`688fc9a85463774b9e40f28488be3d244275567f0e0e44f38651be61a98055b9/`.
+Its index SHA-256 is `25240fa93f80c458ee0047901835a2ec4cadb7f463111e480332b17a250a8988`.
+
+The final replay after changing the order of the two escort checks is in
+sibling directory `e957b43f36c624b332afac557c1076a27abc1a2f7ee41dcabd9c3d3c276e1505/`,
+index SHA-256 `de6789842e83d28dd853ad85f4b58cc978bba4acbe8778062a84ef4b155cf9d9`.
+All 18 reports matched the preceding run in every field apart from the
+runtime fingerprint, including all 45,232 physical plies and the candidate
+lists at each fork.
+
+The separate before-and-after reunion timings, query counts and checked
+replay moves are archived in `audit-results/victory-march/escort-reunions/`
+as `paired-reunion-profile-399218ba015a963ae607a14a661a252f53837b8f39e98a4040626ae61e837e79.json`.
+The filename includes its SHA-256. The four-state regression bounds segment
+queries on a fresh game after restoring its escort identities with Undo.
+[Reunion results](march-escort-reunions.md#when-two-pairs-need-their-guards-back)
+
+Run the probe with optional game IDs to select individual starting positions.
+The geometry regression checks 5,292 distant pipe and gate intersections
+against exact expected results in addition to the two original witnesses.
+[Bounds, counts and example games](march-register-withdrawals.md)
+
+```powershell
+node tools/march/probes/probe-march-register-withdrawals.js
+node tools/march/probes/probe-march-register-withdrawals.js kingless-after-exchange collatz-20-jz-entry
+node --test test/march/routes/victory-march-geometry.js
+node --test --test-name-pattern="Undo restores" test/march/replays/four-state-clock-register-march.js
+node --test --test-name-pattern="earlier recapturer" test/march/routes/victory-march-perimeter-diagonal.js
+```
+
+## Capture overlay work during a programmed decision
+
+Chrome 158.0.8127.88 on Windows sampled the viewer CPU every 500 µs while
+the green capture overlay was enabled. On four-state, decisions at plies
+33 and 53 took 219.1 and 58.3 ms. The overlay's geometry matching accounted
+for 178.2 and 28.5 ms of sampled time, respectively. On Collatz False, a
+306.8 ms decision while pausing at ply 96 included 251.1 ms in the same
+geometry matcher.
+
+The viewer now gives a pending programmed move priority and resumes overlay
+work when the move is ready. The matching code used by the overlay and
+the responder indexes each loaded catalogue's fixed geometry. A fresh comparison applies the saved arrangement,
+checks the current approval and matches actual pieces and pawn identities.
+In fresh profiles of the integrated Pages build, the two four-state decisions
+took 24.1 and 22.5 ms. On Collatz False, the live, paused and replayed
+decisions at plies 96–97 took 21.9–43.4 ms. No CPU sample in those windows
+contained the capture-overlay matcher. The respective maxima across all
+foreground decisions were 59.2 and 43.4 ms. Profiling adds overhead and
+other local processes can affect elapsed time.
+
+On Node 22.14.0, all 66 catalogues matched the previous board reconstruction
+in both their signed window and a cropped window. The 314 representative
+comparisons covered 751,223 occupied squares. Their combined reconstruction
+time was 1,208 ms with the previous algorithm, 129 ms on the first traversal
+using the index and 83 ms when each comparison was immediately repeated.
+The [regressions](../test/strategy/black/machine-strategy.js) exercise moves,
+Undo, edited positions, signed-pawn identities and approval revocation.
+
+The four complete CPU profiles, browser timing samples, comparison scripts
+and source/build hashes are in
+`audit-results/viewer-transitions/overlay-profile-49bd38ab2f4160b6da244f5613af3058edf6e1ffae3f2e11324dcb86e3a363fc.json`.
+Its filename includes the SHA-256. To repeat the two GUI workloads, run
+`node tools/web/probe-viewer-transitions.js --built --only=four-state-machine --samples`
+and repeat with `--only=collatz-false`. For CPU sampling, run the archived
+`viewer-profile-generate.mjs` from `.tmp/` in this checkout, then use
+`node .tmp/viewer-profile-instrument.mjs --built --only=four-state-machine`
+and repeat with Collatz False.
+
+## Sustained viewer playback and interrupted lookups
+
+On December 2, Chrome 158.0.8127.88 on Windows used a fresh profile and
+the gzip Pages preview at a repository subpath. The measured build's 995
+files had SHA-256 `136d77992087f35ce24fb514469ac8e29a963a0b30b041dfefd3343b27e2a2cf`
+over sorted relative paths and file hashes. The local archive includes the
+complete source and built browser transcripts, all decision samples, first-move
+and transfer measurements, and the 89 targeted regression results. Its
+filename includes the SHA-256 of the file.
+
+`audit-results/viewer-transitions/chromium-6298efa404c7cd1462797a5f926d02800fba76220f9d3e02ce1960303ad6c83c.json`
+
+The sampled built session played 971 forward plies over ten presets. Each
+then passed Pause, Undo and physical replay with the same next preview.
+The probe switched to another tab during an animation on each preset,
+accepted input through the controls, and resized the page to 390 × 844,
+844 × 390 and 1280 × 800. Separate runs of White-only and Black-only play
+preserved the selected side. A delayed placement lookup overlapped editor
+dismissal, an empty exterior view and preset replacement. One injected
+calculation failure verified that changing machines retires the old alert
+even at the same ply.
+
+| Preset | Forward plies | Foreground decisions | Median (ms) | 95th percentile (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Small INC | 100 | 100 | 0.1 | 0.2 |
+| Small DEC | 98 | 98 | 0.2 | 0.4 |
+| Small BLACK input | 98 | 98 | 0.2 | 0.3 |
+| Small WHITE input | 96 | 96 | 0.2 | 0.4 |
+| Four-state | 96 | 96 | 0.7 | 17.5 |
+| Four-state with fifty-move gates | 97 | 97 | 1.3 | 27.8 |
+| Collatz | 96 | 96 | 1.05 | 21.3 |
+| Collatz False | 96 | 96 | 10.45 | 34.5 |
+| Universal | 97 | 97 | 1.2 | 23.3 |
+| Halting Game Simulator | 97 | 97 | 1.1 | 27.1 |
+
+Decision timing starts when the first client requests a fresh preview and
+ends when it is ready. Repeated reads of a cached or pending decision
+contribute no new sample. The foreground median was 0.7 ms and the 95th
+percentile was 23 ms. The longest sample was 849.1 ms at Universal ply 27.
+The archive retains the 33 additional decisions that began or finished in
+a background tab. Timing includes elapsed browser work, including scheduling.
+
+Two fresh isolated Universal runs through plies 97 and 98 did not reproduce
+the delay at ply 27. The source server took 0.9 ms there with a 52.2 ms
+maximum, and the later integrated Pages build took 11.8 ms there with a
+34.3 ms maximum. The cause of the original outlier remains undetermined.
+The same archive directory retains both complete transcripts, named
+`universal-outlier-da4bd90b218b3531cb6774a0ba4c2afc6ed03e994a0da7c089ee7022592ddc32.log`
+and `universal-outlier-built-f15f96f064c1920c013643ebae43b2c1685ed349d73f9745b5055fecca7c05df.log`.
+
+```sh
+npm run build:pages
+node tools/web/probe-viewer-transitions.js --built --samples
+node tools/web/probe-viewer-transitions.js --built --only=universal --samples
+node tools/web/measure-viewer.js --built --all-presets
+```
 
 ## December 2 Pages build and browser measurements
 
@@ -1329,4 +1544,42 @@ node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-cl
 node tools/march/probes/probe-march-counterplay.js --game=number-9-register --ply=251 --depth=2 --width=all --first-offset=7 --first-count=10 --tail=185 --radius=6 --offers=travellers
 node tools/march/probes/probe-march-counterplay.js --game=kingless-crossing --ply=179 --depth=2 --width=all --first-offset=6 --first-count=10 --tail=190 --radius=6 --offers=travellers
 node tools/march/probes/probe-march-final-defenses.js pair-exchange two-halts-right
+```
+## Post-sacrifice continuations and additional joint searches
+
+The [post-sacrifice and joint results](deviation-continuations.md) use Node
+22.14.0. The full before/after White traces and 15 joint Black reports are
+in `audit-results/deviation-continuations-20261202/{before,after,recheck,joint}/`.
+Each filename contains the full SHA-256 of its contents. The same directory's
+`index.json` has SHA-256
+`4e768cfdbfe82f04824256e85c06715e027131d5fce464816fae42033f28d393`.
+It identifies every preset's input, responder and result hashes, exact
+stops, and each component's runtime, bounds and pending arrangement counts.
+The White run after the wait fix used
+`ee3ad2e9d112fa03018c76086cd900864a382c5a564330db6f79c5e80fd4554d`.
+The earlier run already included physical rechecking of a due certified move
+and exposed the four extra manual stops addressed by the wait fix.
+After cancellation checks were added, responder
+`0da0f87ab92ab36d9c1aeb0c32e53bd67552b581ca38537c342d0f4f70ba6e41`
+reproduced every branch, reason, move and stop on all ten presets.
+The geometry-cache replay matched all 4,080 decisions. Its full traces are indexed in `context/index-9ce37c4fd9e771a181c7c53d67643e246ef4d974a70c5d9b68ae4876ce549929.json` in the same archive.
+
+On a fresh checkout, generate the input White departures and replay their
+accepted sacrifices with the following commands. In an existing evidence
+directory, pass the ten result files from the chosen departure run.
+
+```powershell
+$presets = (Get-ChildItem src/data/positions -Directory).Name
+node tools/diagnostics/probe-white-queen-departures.js @presets
+$departures = (Get-ChildItem audit-results/white-queen-departures/*.json).FullName
+node tools/diagnostics/probe-sacrifice-continuations.js @departures
+```
+
+For joint Black runs, supply each component's source from the results table.
+The following command reproduces the bottom-to-top gate. All 15 runs used
+the same ordinary budgets and the filtered compiler only reports the selected
+source.
+
+```powershell
+node tools/audits/compile-black-deviation-audit.js --joint-interiors --source state_blocks/gate_bottom_to_top.txt
 ```

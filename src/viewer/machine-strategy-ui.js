@@ -118,7 +118,7 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
     inspect(point) {
       if(!toggle.checked||!inspect.checked)return false;
       pause();const ticket=++inspection;
-      const square=stamp===getGame()?.positionVersion ? green.get(point.join()) : null;
+      const square=source===getGame() && stamp===source?.positionVersion ? green.get(point.join()) : null;
       if(!square){status.textContent="No current approved capture at this square. Absence of green is not a proof that White is safe.";return true;}
       const game=getGame(),version=game.positionVersion;
       const current=()=>getGame()===game && game.positionVersion===version && inspection===ticket && inspect.checked;
@@ -138,7 +138,14 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
     },
     frame(bounds,scale,context,toScreen) {
       const game=getGame();if(!game)return;
-      if(source!==game){if(!toggle.checked)return;cancel();source=null;initialize(game).then(render).catch(e=>{status.textContent=e.message;});return;}
+      if(source!==game){
+        if(!toggle.checked)return;
+        cancel();
+        initialize(game).then(render).catch(error=>{
+          if(getGame()===game && toggle.checked)status.textContent=error.message;
+        });
+        return;
+      }
       if(stamp===game.positionVersion && toggle.checked && scale>=8) {
         context.fillStyle="#16a66a66";
         for(const k of green.keys()) {
@@ -147,23 +154,30 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
         }
       }
       if(!toggle.checked || isBusy())return;
-      const signature=[game.positionVersion,scale>=8,...[bounds.minX,bounds.maxX,bounds.minY,bounds.maxY].map(v=>Math.floor(v/8))].join();
+      // Cache the entire eight-square pan interval. A small pan or resize
+      // can reveal an approved square at any edge without changing the key.
+      const field={minX:Math.floor(bounds.minX/8)*8,maxX:Math.floor(bounds.maxX/8)*8+7,
+        minY:Math.floor(bounds.minY/8)*8,maxY:Math.floor(bounds.maxY/8)*8+7};
+      const tooWide=scale<8 || (bounds.maxX-bounds.minX)*(bounds.maxY-bounds.minY)>50000;
+      const signature=[game.positionVersion,tooWide,field.minX,field.maxX,field.minY,field.maxY].join();
       if(signature===viewKey)return;
       viewKey=signature;generation++;const request=generation;clearTimeout(timer);
       // Panning does not change the position. Keep completed local results
       // visible and reusable instead of clearing them and restarting all work.
       if(overlayVersion!==game.positionVersion){overlayResults.clear();green.clear();stamp=-1;overlayVersion=game.positionVersion;}
-      if(scale<8 || (bounds.maxX-bounds.minX)*(bounds.maxY-bounds.minY)>50000){status.textContent="Zoom in to see approved capture squares; large-scale navigation never scans the board.";return;}
-      const version=game.positionVersion,isCurrent=()=>source===game && game.positionVersion===version && generation===request && toggle.checked && !isBusy();
+      if(tooWide){status.textContent="Zoom in to see approved capture squares; large-scale navigation never scans the board.";return;}
+      const version=game.positionVersion,isCurrent=()=>getGame()===game && source===game && game.positionVersion===version && generation===request && toggle.checked && !isBusy();
       timer=setTimeout(async()=>{
         try {
+          if(!isCurrent())return;
           const analyzer=await initializeOverlay(game);if(!isCurrent())return;
-          const placements=await analyzer.placements(bounds);if(!isCurrent())return;
+          const placements=await analyzer.placements(field);if(!isCurrent())return;
           status.textContent="Checking nearby reviewed arrangements…";
-          const inView=k=>{const [x,y]=k.split(",").map(Number);return x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY;};
+          const inView=k=>{const [x,y]=k.split(",").map(Number);return x>=field.minX && x<=field.maxX && y>=field.minY && y<=field.maxY;};
           // The reuse cache is bounded; the current viewport is not limited to
           // its first six components (or its first 64 cached results).
           const visibleGreen=new Map([...green].filter(([k])=>inView(k)));
+          green=visibleGreen;stamp=version;
           let matched=0,checked=0;
           for(const placement of placements) {
             if(!isCurrent())return;
@@ -173,16 +187,21 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
             if(overlayResults.size>64)overlayResults.delete(overlayResults.keys().next().value);
             if(result)matched++;
             for(const [k,square] of result?.green??[])if(inView(k))visibleGreen.set(k,square);
-            green=visibleGreen;stamp=version;render();checked++;
+            render();checked++;
             if(checked%6===0 && checked<placements.length) {
               status.textContent=`${green.size} approved capture squares · checking component ${checked} of ${placements.length}…`;
               // Even cache hits must yield so a move/pan can cancel this pass.
               await new Promise(resolve=>setTimeout(resolve,0));
             }
           }
-          status.textContent=`${green.size} approved capture squares · ${matched} matched arrangements. Click with Inspect enabled for the local refutation. External waits/handoffs are labelled in the preview.`;
+          status.textContent=`${green.size} approved capture squares nearby · ${matched} matched arrangements. Click with Inspect enabled for the local refutation. External waits/handoffs are labelled in the preview.`;
           render();
         } catch(error){if(isCurrent())status.textContent=`Review overlay: ${error.message}`;}
+        finally {
+          // A modal or animation can interrupt a lookup without changing the
+          // board or viewport. The first idle frame should resume its work.
+          if(generation===request && !isCurrent())viewKey="";
+        }
       },30);
     },
   };

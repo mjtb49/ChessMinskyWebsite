@@ -47,7 +47,25 @@ the White pawn on (11,27) from (12,26) and White recaptured from (10,28).
 In HALT, after Black pushed from (24,17) to (24,16), the state queen on
 (25,15) immediately captured the king on (25,19).
 
+A further 15 gates and transition components supplied 101,915 joint Black
+turns and 25,431 physical White replies. Four components reached their
+ordinary resource limits. The same follow-up exercised 4,080 White decisions
+after a queen sacrifice across the ten presets.
+[Results by component and preset](deviation-continuations.md)
+
 ## Assembled march and playback
+
+In the follow-up, all 288 register raids on generated machines ended in king
+capture. Black started 96 of those raids with a register billions of squares
+away or farther on the board. A separate campaign tested 7,062 first register
+moves on 18 assembled positions, then followed 217 selected continuations
+through 174 king captures and all 43 kingless lock-pawn milestones. Its second
+turns included withdrawals, renewed attacks and switches to a different
+register or a local actor. Eighty-eight surviving first moves received no
+longer continuation. The corresponding main-line test checked 1,038
+instruction entries against a separate interpreter. Of 128 runs, 34 reached
+the 1,500-ply limit.
+[Generated machines](generated-machine-checks.md) · [Register withdrawals](march-register-withdrawals.md)
 
 On December 2, the escort, register and local attack probes followed 1,558
 branches through 1,475 king captures and 83 kingless lock-pawn captures.
@@ -380,8 +398,8 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On December 2 all 2,443 implementation tests passed on Node.js 22.14.0
-for Windows x64 with two test workers and zero skips or cancellations.
+On December 2 all 2,458 implementation tests passed on Node.js 22.14.0
+for Windows x64 with four test workers and zero skips or cancellations.
 The suite includes the clock deadline, all eight king rays, the pinned
 exterior traveller, and manifest reconstruction and cancellation on the
 two largest presets. [King-safety regressions](../test/march/safety/counterplay-probe.js) · [Manifest tests](../test/tooling/pages-viewer-manifest.js)
@@ -393,9 +411,10 @@ wait and displays its coordinates. Both four-state variants move
 the HALT king after a register deviation. Other regressions cover missing
 king indices, sparse replacements, unsafe king steps and the exact
 coordinate limit. [Dummy move replays](../test/playback/jzdec-register-wait.js)
-The full construction check reproduced the six frozen reference positions
-and the large machine counts. Chromium exercised all six built interfaces,
-all 13 march collections and the first programmed response on all ten stock
+The full construction check reproduced six frozen reference positions and
+ten sets of piece counts and dimensions. Chrome and Edge each exercised
+all six built interfaces and all 13 march collections. Chrome also tested
+the first programmed response and sustained playback on all ten stock
 presets. [Runtime and transfer measurements](lazy-generation.md)
 The public-link check covers
 the source tree and the built artifact under a project URL prefix. Chromium

@@ -1,4 +1,4 @@
-import {machineSnapshot} from "./abstract-machine.js";
+import {gameMachineSnapshot} from "./abstract-machine.js";
 import {isSquare,SparseGame} from "../chess/game.js";
 import {originalKingSquares} from "../chess/king-squares.js";
 import {clockPawnPosition} from "./machine-line.js";
@@ -90,7 +90,7 @@ async function* otherCandidates(game) {
   if(side==="B"&&markers?.registerQueens?.length&&manifest.registerRays){
     const piece="queensB",reason="Wait with a register queen.";
     for(const {from,to} of registerWaitCandidates(manifest,game.history))yield {from,to,piece,reason};
-    const registers=machineSnapshot(manifest,game.history).positions.slice(1).filter(Boolean);
+    const registers=gameMachineSnapshot(game,manifest).positions.slice(1).filter(Boolean);
     for(const distance of [1,2,3,4])for(const from of registers)
       for(const to of quietSteps(from,piece,last,[distance]))yield {from,to,piece,reason};
     // At the machine edge every short step can intersect a wall. Try a

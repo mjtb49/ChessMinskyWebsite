@@ -6,7 +6,7 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**89,515 gzip bytes**, down 21.4% from 113,829 before the build and loader
+**89,987 gzip bytes**, down 20.9% from 113,829 before the build and loader
 changes. The Pages build minifies scripts and styles while preserving module
 and worker URLs. On December 2, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
@@ -15,9 +15,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 298,542 | 89,515 |
+| Open Small INC and wait for the first preview | 31 | 299,809 | 89,987 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 753,225 | 123,930 |
+| Enable reviewed capture squares after that move | 29 | 754,823 | 124,548 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -41,6 +41,12 @@ a response. Custom-machine validation loads when a saved machine exists or
 the player uses the editor.
 
 Black’s responder and the green overlay share approved reviews by geometry.
+Each catalogue indexes the fixed local board and the original White pawns
+once per field. The overlay checks live occupancy, pawn movements and the
+current approval after each position change. While a programmed preview is
+pending, that preview takes priority over background overlay work.
+[Browser CPU profiles and matching checks](audit-storage.md#capture-overlay-work-during-a-programmed-decision)
+
 The Pages build publishes a small index and one content-addressed file per
 review. The source server (`npm run web`) serves the same representations
 from the canonical approval bundle, updating them after local edits. A plain
@@ -66,12 +72,24 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the December 2 run, switching took 43–223 ms. First
-moves and their following previews took 14–86 ms across all ten presets,
-including 32 ms on Universal and 86 ms on the Halting Game Simulator.
+where required. In the December 2 build, switching took 46–238 ms.
+First moves and their following previews took 17–73 ms across all ten
+presets, including 31 ms on Universal and 73 ms on the Halting Game Simulator.
 Each switch fetched one manifest. These single-run timings include local
 transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#december-2-pages-build-and-browser-measurements)
+[Per-preset timings and build fingerprint](audit-storage.md#generated-machines-and-long-playback)
+
+A second test played 968 plies across the ten machines. It opened the
+capture overlay, switched tabs during a move, resized the board and exercised
+input, Pause, Undo and replay. Across 968 foreground requests for a fresh
+programmed decision, the median wait was 0.5 ms and the 95th percentile was
+14.4 ms. The longest wait was 65.3 ms on Collatz False at ply 97. Another
+33 requests crossed or started in a hidden tab. These elapsed times include
+asynchronous work and browser scheduling. Before the overlay began reusing
+its reference geometry and giving a pending move priority, the same test
+measured a median of 0.6 ms, a 95th percentile of 18.9 ms and a maximum
+of 286.5 ms on Collatz False. Each run used a fresh Chrome profile.
+[Final samples](audit-storage.md#generated-machines-and-long-playback) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
 
 On a 170-ply BLACK-input deviation, three fresh Node processes each replayed
 the same 85 programmed White decisions. With the final responder, the median
@@ -120,6 +138,24 @@ and move validation disabled. On Node 22.14.0, median attachment time on
 Universal fell from 44.31 to 8.01 ms. On the Halting Game Simulator it fell
 from 42.82 to 4.37 ms. The timer ended when the playback object was ready,
 before the first move. [Per-run timings](audit-storage.md#december-2-pages-build-and-browser-measurements)
+
+### Decoding a long game
+
+The viewer, recorded playback and Black responder share the current positions
+of the state and register queens. Each physical move extends their decoded
+history. After Undo or a new branch, a checkpoint keyed to an actual move
+limits the replay to the suffix after the last surviving 128-ply boundary.
+Each caller receives a separate copy of the decoded coordinates. Independent
+review histories can still be decoded from their first move.
+
+Three paired runs played 12,000 legal plies on the 521-state simulator and
+then undid 192. All six runs produced the same digest of moves, registers,
+capture locations and state indices. The median of the three run medians
+for decoding near the end fell from **4.90 ms to 0.016 ms**. During Undo it
+fell from **5.58 ms to 0.054 ms**. The final 1,000 validated moves took a
+median **348 ms**, down from **940 ms**, excluding the separate measurements
+of the decoder. These are local Node measurements with placement data in
+memory. [Timing samples and reproduction](audit-storage.md#generated-machines-and-long-playback)
 
 ### Large machine manifests
 

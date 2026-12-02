@@ -38,18 +38,22 @@ function valueForGuide(guide, position) {
     position[0], position[1], guide.continuous);
 }
 
-export function machineSnapshot(manifest, history = []) {
+function initialSnapshot(manifest, guides) {
   const positions = [manifest.markers.whiteQueenStart, ...(manifest.markers.registerQueens ?? [])]
     .map((position) => position ? [...position] : null);
   const capturedPositions = positions.map(() => null);
-  const guides = registerGuidesFor(manifest);
   const registers = guides.map((guide, index) => valueForGuide(guide, positions[index + 1]) ?? 0);
-  const hasStateEntries = Array.isArray(manifest.stateEntries);
-  let stateIndex = manifest.startState
+  const stateIndex = manifest.startState
     ?? stateEntryAtPosition(manifest.stateEntries, positions[0])
     ?? stateAtPosition(manifest.states ?? [], positions[0]);
+  return { positions, capturedPositions, registers, stateIndex };
+}
 
-  for (const move of history) {
+function readMoves(manifest, guides, history, start, snapshot, end = history.length) {
+  const {positions, capturedPositions, registers} = snapshot;
+  const hasStateEntries = Array.isArray(manifest.stateEntries);
+  for (let i = start; i < end; i++) {
+    const move = history[i];
     const movingLandmark = positions.findIndex((position) => sameSquare(position, move.from));
     positions.forEach((position, index) => {
       if (index !== movingLandmark && sameSquare(position, move.to)) {
@@ -63,14 +67,65 @@ export function machineSnapshot(manifest, history = []) {
       const enteredState = hasStateEntries
         ? stateEntryAtPosition(manifest.stateEntries, move.to)
         : stateAtPosition(manifest.states ?? [], move.to);
-      if (enteredState !== null) stateIndex = enteredState;
+      if (enteredState !== null) snapshot.stateIndex = enteredState;
     } else {
       const registerIndex = movingLandmark - 1;
       const value = valueForGuide(guides[registerIndex], move.to);
       if (value !== null) registers[registerIndex] = value;
     }
   }
-  return { positions, capturedPositions, registers, stateIndex };
+  return snapshot;
+}
+
+export function machineSnapshot(manifest, history = []) {
+  const guides = registerGuidesFor(manifest);
+  const moves = Array.isArray(history) ? history : Array.from(history);
+  return readMoves(manifest, guides, moves, 0, initialSnapshot(manifest, guides));
+}
+
+const gameSnapshots = new WeakMap();
+const checkpointInterval = 128;
+
+function copySnapshot({positions, capturedPositions, registers, stateIndex}) {
+  return {
+    positions: positions.map(point => point && [...point]),
+    capturedPositions: capturedPositions.map(point => point && [...point]),
+    registers: [...registers],
+    stateIndex,
+  };
+}
+
+export function gameMachineSnapshot(game, manifest = game.store.manifest) {
+  const history = game.history;
+  let saved = gameSnapshots.get(game);
+  // Physical move identities distinguish the retained prefix from a branch
+  // played after Undo. A detached replay or a replacement game owns its cache.
+  if (!saved || saved.manifest !== manifest || saved.history !== history) {
+    const guides = registerGuidesFor(manifest);
+    saved = {manifest, history, guides, length: 0, snapshot: initialSnapshot(manifest, guides), checkpoints: new WeakMap()};
+    gameSnapshots.set(game, saved);
+  }
+  if (saved.length > history.length || (saved.length && history[saved.length - 1] !== saved.tail)) {
+    // On Undo, resume from an actual move still in this branch. Discarded
+    // branches can be collected even after a long editing session.
+    let length = history.length - history.length % checkpointInterval;
+    while (length && !saved.checkpoints.has(history[length - 1])) length -= checkpointInterval;
+    saved.snapshot = length ? copySnapshot(saved.checkpoints.get(history[length - 1])) : initialSnapshot(manifest, saved.guides);
+    saved.length = length;
+  }
+  let boundary = saved.length - saved.length % checkpointInterval + checkpointInterval;
+  while (boundary <= history.length) {
+    readMoves(manifest, saved.guides, history, saved.length, saved.snapshot, boundary);
+    saved.checkpoints.set(history[boundary - 1], copySnapshot(saved.snapshot));
+    saved.length = boundary;
+    boundary += checkpointInterval;
+  }
+  readMoves(manifest, saved.guides, history, saved.length, saved.snapshot);
+  saved.length = history.length;
+  saved.tail = history.at(-1);
+  // Consumers can keep or edit a decoded position. Its arrays must stay
+  // independent of the next played move and of other consumers.
+  return copySnapshot(saved.snapshot);
 }
 
 export function displayState(manifest, internalIndex) {

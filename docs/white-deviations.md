@@ -244,6 +244,16 @@ plies, two second moves forced Black's numerical input and both submissions
 were played. The search stops after the second Black response or the loss
 of the state queen. [Reproduction and full traces](audit-storage.md#joint-interiors-and-state-queen-departures)
 
+After an approved capture, an inserted king or pawn wait must preserve the
+remaining signed replies on the resulting board. If closing the forward lock
+would spend its bishop too early, Black can use an independent enclosed king
+wait. The same-value R1 substitute requires both an absent Black king and
+a machine without HALT, even if an available king wait fails the continuation
+check. Black rechecks the physical actor,
+victim and path before playing a later prescribed move. A component-wide JZ
+approval also retains the original pawn annotations after the JA or JB
+recapture. [Post-sacrifice probes on all ten presets](deviation-continuations.md)
+
 ## Local review and approval
 
 Run `npm run web` and open the
@@ -366,8 +376,11 @@ continue editing. Remove incoming links before deleting a referenced tree.
 ## Validation and limits
 
 The main viewer's green overlay uses approved compact data; full certificates
-are checked when previewing or requesting a reply. Stale asynchronous results
-are discarded after moves or Undo. An unsupported reply adds no guessed
+are checked when previewing or requesting a reply. It checks a field padded
+to eight-square boundaries, so a short pan or resize can reveal an approved
+capture without recomputing the arrangement. The count describes that nearby
+field. Closing a dialog resumes an interrupted lookup. A move, Undo or
+machine switch retires results from the old board. An unsupported reply adds no guessed
 opponent move; the triggering human move remains visible with an explanation.
 The main viewer's **Move →** button,
 yellow next-move highlight and **Black plays automatically** checkbox use one
@@ -379,7 +392,8 @@ labelled **Black can force a draw**, with the reason and next response shown.
 An unchecked manual reply made while response selection is still pending is
 labelled unknown without asserting that it differed from the strategy.
 Unsupported Black responses produce a centered **No programmed Black response**
-notification. White's converse controls use the same machinery.
+notification. Both sides' notifications clear when the game, position or
+input decision changes.
 
 Relevant implementation tests include `test/strategy/black/machine-strategy.js`,
 `test/strategy/black/gate-wait-priority.js`, `test/strategy/black/redesign-register-defense.js`,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  instructionText, machineSnapshot, stateLabel, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
+  instructionText, machineSnapshot, gameMachineSnapshot, stateLabel, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
 } from "../../src/playback/abstract-machine.js";
 
 const manifest = {
@@ -49,6 +49,47 @@ test("the active state remains unchanged while the white queen is in transit", (
     { from: [105, 10], to: [205, 100] },
   ]);
   assert.equal(snapshot.stateIndex, 0);
+});
+
+test("live decoding reuses a played prefix and follows its replacement after Undo", () => {
+  let reads = 0;
+  const first = {get from() { reads++; return [105,10]; }, to: [0,0]};
+  const game = {store:{manifest}, history:[first]};
+  const capture = gameMachineSnapshot(game);
+  assert.deepEqual(capture.capturedPositions[1], [0,0]);
+  capture.positions[0][0] = 999;
+  capture.capturedPositions[1][0] = 999;
+  const initialReads = reads;
+  game.history.push({from:[0,0], to:[205,10]});
+  const advance = gameMachineSnapshot(game);
+  assert.deepEqual(advance.positions[0], [205,10]);
+  assert.deepEqual(advance.capturedPositions[1], [0,0]);
+  assert.equal(advance.stateIndex, 1);
+  assert.equal(reads, initialReads);
+  game.history.pop();
+  game.history.push({from:[0,0], to:[107,10]});
+  assert.deepEqual(gameMachineSnapshot(game), machineSnapshot(manifest, game.history));
+  assert.equal(gameMachineSnapshot(game).stateIndex, 0);
+  game.history = [{from:[0,-1], to:[-40,-41]}];
+  assert.deepEqual(gameMachineSnapshot(game), machineSnapshot(manifest, game.history));
+  game.history = [];
+  assert.deepEqual(gameMachineSnapshot(game), machineSnapshot(manifest));
+});
+
+test("rewinding several chapters keeps the earlier decoded registers and capture squares", () => {
+  let firstReads = 0;
+  const first = {get from() { firstReads++; return [105,10]; }, to:[0,0]};
+  const history = [first, {from:[0,-1], to:[-40,-41]}, ...Array.from({length: 600}, () => ({from:[5,5], to:[6,5]}))];
+  const game = {store:{manifest}, history};
+  gameMachineSnapshot(game);
+  const reads = firstReads;
+  history.length = 290;
+  history.push({from:[0,0], to:[205,10]});
+  const after = gameMachineSnapshot(game);
+  assert.equal(firstReads, reads, "Undo keeps the earlier decoded part of this branch");
+  assert.deepEqual(after, machineSnapshot(manifest, history));
+  assert.deepEqual(after.registers, [0,1,0]);
+  assert.deepEqual(after.capturedPositions[1], [0,0]);
 });
 
 test("captured key queens retain separate capture locations when another key queen takes them", () => {

@@ -1,6 +1,6 @@
 import { ComponentPlayback, bindComponentLine, componentLineBindings, fiftyRevisit } from "./component-lines.js";
 import { instructionIndex } from "./instruction-lines.js";
-import { machineSnapshot, stateLabel } from "./abstract-machine.js";
+import { gameMachineSnapshot, stateLabel } from "./abstract-machine.js";
 import { SparseGame } from "../chess/game.js";
 import { clockPawnPosition } from "../chess/clock-pawn.js";
 export { clockPawnPosition, clockPawnTarget } from "../chess/clock-pawn.js";
@@ -170,7 +170,7 @@ export class MachinePlayback {
 
   plan() {
     const manifest = this.game.store.manifest;
-    const snapshot = machineSnapshot(manifest,this.game.history);
+    const snapshot = gameMachineSnapshot(this.game);
     const queen = snapshot.positions[0];
     const last = this.chapters.at(-1);
     let context;
@@ -239,7 +239,7 @@ export class MachinePlayback {
       // A repeat carries the same input identity; an ordinary state arrival
       // (including the initial START gate) creates a fresh player's choice.
       if(!context.whiteInputKey && this.states.get(context.state)?.[6]?.[0]==="readwhite")context.whiteInputKey={};
-      const snapshot = machineSnapshot(this.game.store.manifest,this.game.history);
+      const snapshot = gameMachineSnapshot(this.game);
       const playback = await ComponentPlayback.attach(this.game,instance,{stateQueen:snapshot.positions[0],
         registerQueen:snapshot.positions[instance.line.registerIndex+1],clockPawn:clockPawnPosition(this.game.store.manifest,this.game.history)},
         {validateMoves:this.validateMoves});

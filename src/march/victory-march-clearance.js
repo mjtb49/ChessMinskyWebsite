@@ -62,12 +62,15 @@ export async function rejoinMarchEscort(game,pairs,recovery) {
         const after=afterClearance(game,move);
         if(!await after.validatePattern("queensW",to,other,"queensW") ||
             !await acceptOn(game,move,{travelling:true}))continue;
-        // A previous exchange may already have left a permitted solo
-        // recapturer or an independently guarded queen. The actual onward
-        // move checks every traveller, including any from another sortie.
-        let next=await nextOn(after);
-        if(!next?.ok && pairs.length>1 && isCurrent())
-          next=await rejoinMarchEscort(after,pairs.filter(item=>item!==pair),recovery);
+        // A second unguarded pair can prevent every ordinary exterior
+        // move. Try its reunion before searching the wall's routes. A
+        // permitted solo recapturer or a guarded visitor can already wait.
+        const remaining=pairs.filter(item=>item!==pair);
+        const otherFirst=remaining.length && await recovery.needsEscort(after,remaining);
+        let next=otherFirst?await rejoinMarchEscort(after,remaining,recovery):null;
+        if(!next?.ok && isCurrent())next=await nextOn(after);
+        if(!next?.ok && remaining.length && !otherFirst && isCurrent())
+          next=await rejoinMarchEscort(after,remaining,recovery);
         if(!next?.ok)continue;
         if(isCurrent())return {ok:true,move,travelling:true,stage:"rejoin-escort",
           reason:"Restore the travelling queens’ guard so the active wall can continue."};

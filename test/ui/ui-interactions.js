@@ -9,7 +9,7 @@ import {componentLineBindings} from "../../src/playback/component-lines.js";
 import {createGateDemo,createInstructionDemo} from "../../src/playback/component-demo.js";
 import {PlaybackControls,playbackInputPrompt,playbackTiming} from "../../src/playback/playback-controls.js";
 import {playbackStatus} from "../../src/playback/playback-status.js";
-import {machineSnapshot} from "../../src/playback/abstract-machine.js";
+import {gameMachineSnapshot, machineSnapshot} from "../../src/playback/abstract-machine.js";
 import {instructionLines} from "../../src/playback/instruction-lines.js";
 import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMoveTour} from "../../src/ui/move-visuals.js";
 import {ProgrammedPlay} from "../../src/playback/programmed-play.js";
@@ -641,7 +641,7 @@ test("Key queens keep their capture squares and identities, then track restored 
     const game=new SparseGame(store);game.turn=victimColor;
     const cameras=[],messages=[],buttons=starts.map((_,index)=>({dataset:{landmark:String(index)}}));
     let decodes=0;
-    const ui=loadFunctions({store,game,machineSnapshot:(...args)=>{decodes++;return machineSnapshot(...args);},
+    const ui=loadFunctions({store,game,gameMachineSnapshot:g=>{decodes++;return gameMachineSnapshot(g);},
       decodedGame:null,decodedPosition:null,decodedVersion:-1,landmarkButtons:buttons,selected:null,selectedGuide:null,
       clearPieceSelection:noop,desiredCamera:{scale:10},queueCamera:camera=>cameras.push(camera),
       setStatus:(text)=>messages.push(text),landmarkAttackRequest:0,landmarkAttackTask:null,landmarkAttackRays:[],scheduleRender:noop,

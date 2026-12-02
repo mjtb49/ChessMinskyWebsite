@@ -2,8 +2,64 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {deviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
+import {crossesMarchInterior} from "../../../src/march/victory-march-interiors.js";
 import {crossingGeometryInventory} from "../../../tools/march/probes/probe-march-crossing-geometry.js";
+
+test("distant register captures cannot cross a forbidden pipe in either direction",async()=>{
+  const store={manifest:{lines:[[0,0,83,0,1,1,0,0,"pipe"]]},componentsFor:async()=>[]};
+  const max=Number.MAX_SAFE_INTEGER;
+  for(const [a,b] of [
+    [[100000001,100000084],[-76,7]],
+    [[100000001,-99999918],[-76,159]],
+    [[-max,83-max],[max-83,max]],
+    [[-max,83],[max,83]],
+  ]){
+    assert.equal(await usesForbiddenMarchPipe({store},a,b),true);
+    assert.equal(await usesForbiddenMarchPipe({store},b,a),true);
+  }
+  assert.equal(await usesForbiddenMarchPipe({store},[-max,82],[max,82]),false);
+});
+
+test("a queen ray spanning the board checks the physical squares inside a logic gate",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  const gate=templates.find(t=>t.source==="state_blocks/black_input_gate.txt");
+  const store=new PositionStore({chunks:{},overview:{components:[[0,128,128]]}},[gate],"",{});
+  const max=Number.MAX_SAFE_INTEGER;
+  assert.equal(crossesMarchInterior(store,[-max,-max],[max,max]),true);
+  assert.equal(crossesMarchInterior(store,[max,max],[-max,-max]),true);
+  assert.equal(crossesMarchInterior(store,[-max,127],[max,127]),false);
+});
+
+test("distant register rays agree with exact pipe ranks and original gate interiors",async()=>{
+  const max=BigInt(Number.MAX_SAFE_INTEGER);
+  for(const distance of [10n**8n+1n,10n**9n+11n,10n**12n+13n,2n**52n+19n,max-3000n]){
+    for(const slope of [-1n,1n])for(const x of [-1500n,-57n,0n,1037n])for(const y of [-713n,-3n,1855n]){
+      const point=offset=>[Number(x+offset),Number(y+offset*slope)];
+      for(const [a,b] of [[-distance,97n],[-108n,distance],[-distance,distance]]){
+        for(const delta of [-1,0,1]){
+          const store={manifest:{lines:[[0,Number(x),Number(y)+delta,0,1,0,0,0,"pipe"]]},componentsFor:async()=>[]};
+          assert.equal(await usesForbiddenMarchPipe({store},point(a),point(b)),delta===0);
+          assert.equal(await usesForbiddenMarchPipe({store},point(b),point(a)),delta===0);
+        }
+      }
+    }
+  }
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  for(const source of ["state_blocks/black_input_gate.txt","state_blocks/jz.txt","state_caps/jzdec_state_bottom.txt"]){
+    const template=templates.find(t=>t.source===source),ox=128,oy=263;
+    const store=new PositionStore({chunks:{},overview:{components:[[0,ox,oy]]}},[template],"",{});
+    const cells=[...deviationRegions(template).interior].map(key=>key.split(",").map(Number));
+    for(const slope of [-1,1])for(let offset=-4;offset<template.height+template.width+4;offset++){
+      const expected=cells.some(([x,y])=>y===offset+slope*x);
+      const point=x=>[Number(x),Number(BigInt(oy+offset)+(x-BigInt(ox))*BigInt(slope))];
+      const a=point(-max+1000n),b=point(max-1000n);
+      assert.equal(crossesMarchInterior(store,a,b),expected);
+      assert.equal(crossesMarchInterior(store,b,a),expected);
+    }
+  }
+});
 
 test("multi-state approach witnesses use the physical board on distant files and both horizontal dividers", async () => {
   const id="four-state-machine-fifty", inventory=await crossingGeometryInventory(id);

@@ -379,8 +379,7 @@ export function registerDestination(
   return to;
 }
 
-export function validateRegisterEntry(instance, actors, history) {
-  const snapshot = machineSnapshot(instance.manifest, history);
+export function validateRegisterEntry(instance, actors, history, snapshot = machineSnapshot(instance.manifest, history)) {
   const index = instance.line.registerIndex;
   if (
     !same(snapshot.positions[0], actors.stateQueen) ||
@@ -418,8 +417,8 @@ export function validateRegisterEntry(instance, actors, history) {
     throw new Error("The register queen must encode a valid labelled value.");
 }
 
-export function validateIncrementEntry(instance, actors, history) {
-  validateRegisterEntry(instance, actors, history);
+export function validateIncrementEntry(instance, actors, history, snapshot) {
+  validateRegisterEntry(instance, actors, history, snapshot);
   const guide = registerGuidesFor(instance.manifest)[
     instance.line.registerIndex
   ];

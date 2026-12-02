@@ -4,15 +4,15 @@ import {reviewFingerprint,configurationKey} from "../../review/components/review
 import {componentLineBindings} from "../../playback/component-lines.js";
 import {throughRouteBindings,createThroughRouteCatalogue} from "../../review/components/through-route-review.js";
 import {createPhaseCatalogue} from "../../review/components/strategy-review.js";
-import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue,snapshotReviewGeometry} from "../../review/components/additional-review.js";
+import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue} from "../../review/components/additional-review.js";
 import {configurationGuardContext,externalGuard,registerGuardRays} from "../../review/components/external-review-guards.js";
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame} from "../../chess/game.js";
-import {findBlackKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
+import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
-import {machineSnapshot} from "../../playback/abstract-machine.js";
+import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
 import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
 import {blackInputDestination,isBlackInputSquare} from "../../playback/instruction-lines.js";
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
@@ -45,6 +45,7 @@ function externalGuardPosition(context,name,history) {
   }
   return at;
 }
+
 export const fiftySources=new Set(["transitions/fifty_move_rule_gate.txt","transitions/fifty_move_rule_gate_start.txt"]);
 function equivalentFiftyTemplates(templates) {
   const [ordinary,start]=[...fiftySources].map(source=>templates.find(t=>t.source===source));
@@ -276,6 +277,43 @@ function classifyLocal(args,isCurrent) {
   });
 }
 
+// Only the catalogue is fixed. Each comparison applies the saved setup and
+// prefix to a private board, then checks current pieces and the live approval.
+const catalogueBoards=new WeakMap();
+function reviewField(cat,core) {
+  let fields=catalogueBoards.get(cat);
+  if(!fields){fields=new Map();catalogueBoards.set(cat,fields);}
+  const fieldKey=[core.minX,core.minY,core.maxX,core.maxY].join();
+  const queen=cat.manifest.markers.whiteQueenStart;
+  if(fields.has(fieldKey))return fields.get(fieldKey);
+  const field={base:new Map(),whitePawns:new Set()};
+  for(const [x,storedY,piece] of cat.geometry.pieces) {
+    const y=storedY-32,square=`${x},${y}`;
+    if(piece==="pawnsW")field.whitePawns.add(square);
+    if(x<core.minX || x>core.maxX || y<core.minY || y>core.maxY)continue;
+    if(piece!=="queensW" || x!==queen?.[0] || y!==queen?.[1])field.base.set(square,piece);
+  }
+  fields.set(fieldKey,field);
+  return field;
+}
+
+function expectedReviewBoard(base,item,core,queen) {
+  const board=new Map(base);
+  for(const [square,piece] of item.setup??[]) {
+    const at=point(square);
+    if(!inside(at,core))continue;
+    if(piece===null || (piece==="queensW" && same(at,queen)))board.delete(square);
+    else board.set(square,piece);
+  }
+  for(const move of item.prefix) {
+    board.delete(key(move.from));
+    if(!inside(move.to,core))continue;
+    if(move.piece==="queensW")board.delete(key(move.to));
+    else board.set(key(move.to),move.piece);
+  }
+  return board;
+}
+
 // Lazy bridge between the approved finite review diagrams and a sparse live
 // machine. No board-wide piece enumeration; catalogues are built per source.
 export class MachineStrategy {
@@ -399,7 +437,7 @@ export class MachineStrategy {
       }
     }
     reactiveFifty=reactiveFifty && fiftySources.has(source) && this.store.manifest.fiftyMoveRule!==false;
-    const queen=machineSnapshot(this.store.manifest,game.history).positions[0];
+    const queen=gameMachineSnapshot(game,this.store.manifest).positions[0];
     for(const entry of this.entriesFor(source)) {
       if(!isCurrent()) return null;
       const cat=await this.catalogue(entry);
@@ -421,21 +459,20 @@ export class MachineStrategy {
         return part[2]<=pipeBounds.maxX && part[2]+t.width>pipeBounds.minX
           && part[3]<=pipeBounds.maxY && part[3]+t.height>pipeBounds.minY;
       }) : [];
-      const actual=new Map(visible.pieces.map(([x,y,p])=>[key(local([x,y])),p]));
+      const actual=new Map(visible.pieces.map(([x,y,p])=>[`${x-worldOrigin[0]},${y-worldOrigin[1]}`,p]));
       if(queen) actual.delete(key(local(queen)));
-      const initial=cat.geometry.pieces.map(([x,y,p])=>[...world([x,y-32]),p])
-        .filter(p=>!this.store.componentContainsPoint(pipeComponents,p[0],p[1]));
-      const origins=trackWhitePawns(initial,game.history);
-      const ignoredWorld=ignoredPawnSquares(origins,new Set([...review.ignoredPawns].map(k=>key(world(point(k))))));
+      const field=reviewField(cat,core),initial=[];
+      for(const square of review.ignoredPawns) {
+        if(!field.whitePawns.has(square))continue;
+        const [x,y]=world(point(square));
+        if(!this.store.componentContainsPoint(pipeComponents,x,y))initial.push([x,y,"pawnsW"]);
+      }
+      const ignoredWorld=new Set(initial.length ? trackWhitePawns(initial,game.history).keys() : []);
       const ignored=new Set([...ignoredWorld].map(k=>key(local(point(k)))));
       for(const configuration of cat.configurations??[]) {
         const item=cat.cases.find(c=>c.id===configuration.representative);
         if(review.phaseReviews[configuration.id]!==await reviewPolicySignature(cat,item,review)) continue;
-        let expected=new Map(snapshotReviewGeometry(cat,item).pieces.map(([x,y,p])=>[`${x},${y-32}`,p]));
-        for(const m of item.prefix) {expected.delete(key(m.from));expected.set(key(m.to),m.piece);}
-        // The illustrative queen and clock pawn do not belong to the template.
-        for(const [k,p] of [...expected]) if(!inside(point(k),core) || (p==="queensW" && (same(point(k),cat.manifest.markers.whiteQueenStart) || item.prefix.some(m=>m.piece==="queensW" && key(m.to)===k)))) expected.delete(k);
-        const approvedBoard=new Map(expected);
+        const expected=expectedReviewBoard(field.base,item,core,cat.manifest.markers.whiteQueenStart);
         const observed=new Map(actual);
         if(reactiveFifty) {
           // Preserve the signed walls/pawns and ignorable-pawn identities, but
@@ -482,6 +519,7 @@ export class MachineStrategy {
           // The probe is illustrative only; classification places the queen
           // on the queried sacrifice square in this reference board.
           const policyProbe=cat.manifest.markers.whiteQueenStart;
+          const approvedBoard=expectedReviewBoard(field.base,item,core,policyProbe);
           if(approvedBoard.has(key(policyProbe)))continue;
           policy={pieces:[...[...approvedBoard].map(([k,p])=>[...point(k),p]),[...policyProbe,"queensW"]],
             probe:policyProbe,ignored:new Set(review.ignoredPawns)};
@@ -492,7 +530,7 @@ export class MachineStrategy {
         const guards=[];
         for(const guard of guardContext.externalGuards) {
           const boundary=world(guard.from),out=guard.direction.map(v=>-v);
-          for(const q of machineSnapshot(this.store.manifest,game.history).positions.slice(1).filter(Boolean)) {
+          for(const q of gameMachineSnapshot(game,this.store.manifest).positions.slice(1).filter(Boolean)) {
             const d=out[0] ? (q[0]-boundary[0])/out[0] : (q[1]-boundary[1])/out[1];
             if(d<0 || !Number.isSafeInteger(d) || q.some((v,i)=>v!==boundary[i]+d*out[i])) continue;
             if(await game.pieceAt(...q)!=="queensB") continue;
@@ -540,7 +578,7 @@ export class MachineStrategy {
       this.overlayCache.set(cacheKey,compactCaptureClasses(classes,marks));
       if(this.overlayCache.size>64)this.overlayCache.delete(this.overlayCache.keys().next().value);
     }
-    const hypothetical=overlay && !context.policy?null:cloneGame(game),queen=machineSnapshot(this.store.manifest,game.history).positions[0];
+    const hypothetical=overlay && !context.policy?null:cloneGame(game),queen=gameMachineSnapshot(game,this.store.manifest).positions[0];
     if(hypothetical && queen){hypothetical.dynamic.delete(key(queen));hypothetical.removed.add(key(queen));}
     for(const [k,c] of classes) {
       if(!inside(point(k),cat.captureBounds??context.core) || (target && k!==key(context.local(target))) || marks.get(k)==="unsafe") continue;
@@ -571,7 +609,7 @@ export class MachineStrategy {
     const green=new Map();
     if(placement.source!=="state_blocks/jz.txt" || !isCurrent())return green;
     const world=p=>shift(p,placement.origin),local=p=>p.map((v,i)=>v-placement.origin[i]);
-    const snapshot=machineSnapshot(this.store.manifest,game.history),probe=cloneGame(game);
+    const snapshot=gameMachineSnapshot(game,this.store.manifest),probe=cloneGame(game);
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
     // Explicit author approval, independent of bishop configuration, saved
     // guard selections, and automatic amber exclusions. Only these two pawn
@@ -613,7 +651,7 @@ export class MachineStrategy {
     if(x===null)return null;
     const world=shift([x,21],context.placement.origin),local=context.local(world);
     if(target && !same(target,world))return null;
-    const snapshot=machineSnapshot(game.store.manifest,game.history),probe=cloneGame(game);
+    const snapshot=gameMachineSnapshot(game),probe=cloneGame(game);
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
     for(const queen of snapshot.positions.slice(1).filter(Boolean)) {
       const delta=queen.map((v,i)=>v-world[i]),distance=Math.abs(delta[0]);
@@ -700,7 +738,7 @@ export class ReviewedBlackOpponent {
     const rows=[8],progress=Number.isInteger(index)
       ? lockProgress(game,index,locks,rows) : {retreated:null,passed:new Map(),lastMove:null};
     if(progress.retreated)return lockMove(progress.retreated);
-    const snapshot=machineSnapshot(game.store.manifest,game.history),queen=snapshot.positions[0];
+    const snapshot=gameMachineSnapshot(game),queen=snapshot.positions[0];
     const connector=queen && (game.store.manifest.overview?.components??[]).find(p=>{
       const t=game.store.templates[p[0]];
       return t.source===HORIZONTAL_CONNECTOR && inside(queen,{minX:p[1],maxX:p[1]+t.width-1,minY:p[2],maxY:p[2]+t.height-1});
@@ -780,7 +818,7 @@ export class ReviewedBlackOpponent {
   kingWait(game) {return enclosedBlackKingWait(game);}
   immediateFiftyMoveDraw(game,isCurrent=()=>true) {return immediateBlackDraw(game,isCurrent);}
   async waitWithRegister(game) {
-    const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+    const queen=gameMachineSnapshot(game).positions[0];
     for(const candidate of registerWaitCandidates(game.store.manifest,game.history)) {
       const {from,to}=candidate;
       if(await game.pieceAt(...from)!=="queensB" || await game.pieceAt(...to))continue;
@@ -829,14 +867,34 @@ export class ReviewedBlackOpponent {
     for(const certificate of this.certificates) {
       if(game.history[certificate.index]!==certificate.move)continue;
       const c=certificate.context;
+      // Geometry-independent register approvals carry no local pawn markings.
+      // Those pawns still use their original signed annotations below.
+      if(!c.ignored?.size)continue;
       const origins=trackWhitePawns(c.pieces.map(([x,y,p])=>[...c.world([x,y]),p]),history.slice(certificate.index));
       const ignored=new Set([...c.ignored].map(k=>key(c.world(point(k)))));
       if(ignoredPawnSquares(origins,ignored).has(key(move.from)))return true;
     }
     return this.strategy.isIgnorablePawn ? this.strategy.isIgnorablePawn(game,move.to,isCurrent) : false;
   }
-  async certificateWait(game,playback,certificate,whitePass=null,complete=false) {
-    const response=await this.safeWait(game,playback);
+  async certificateWait(game,playback,certificate,nodes,whitePass,complete,isCurrent) {
+    const preserves=async wait=>{
+      if(!wait?.ok || !isCurrent())return false;
+      const probe=cloneGame(game,{rays:true});
+      if(!(await probe.move(wait.from,wait.to,{isCurrent})).ok || !isCurrent()
+        || !await this.guarded(probe) || await findWhiteKingCapture(probe,isCurrent) || !isCurrent())return false;
+      if(probe.outcome || nodes.every(n=>!n.children.length && !n.handoff))return true;
+      return this.verifyCertificate(probe,certificate.preview,certificate.context,playback,isCurrent,
+        {afterNodes:nodes,historyStart:certificate.index});
+    };
+    let response=await this.wait(game,playback);
+    if(!await preserves(response) && isCurrent()) {
+      // A certified pawn branch can still require the forward lock bishop on
+      // its original square. Try an independent physical wait on this board.
+      if(response.ok)response=stop("The usual waiting move would disturb the remaining certified refutation.");
+      const king=await this.kingWait(game);
+      const spare=king ?? (await canWaitWithRegister(game) ? await this.waitWithRegister(game) : null);
+      if(await preserves(spare))response={...spare,reason:king?"Wait with the enclosed Black king and preserve the approved refutation.":spare.reason};
+    }
     return {...response,passCertificate:certificate,whitePass,
       ...(response.ok && complete ? {reason:`The approved refutation is complete. ${response.reason}`} : {})};
   }
@@ -905,7 +963,7 @@ export class ReviewedBlackOpponent {
     return Boolean(await this.strategy.at(game,to,{isCurrent}));
   }
   async guarded(game) {
-    const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+    const queen=gameMachineSnapshot(game).positions[0];
     for(const to of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,to))return false;
     return true;
   }
@@ -1056,7 +1114,7 @@ export class ReviewedBlackOpponent {
     const moved=await probe.move(from,to,{isCurrent:current});
     if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
     if(!moved.ok)return retry(moved.message);
-    const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+    const queen=gameMachineSnapshot(game).positions[0];
     if(queen && await probe.validatePattern("queensW",queen,to,"queensB") || !await this.guarded(probe))
       return retry("That input move would expose the register queen or leave a critical square undefended.");
     if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
@@ -1172,19 +1230,19 @@ export class ReviewedBlackOpponent {
     return {ok:true,from:attacker,to,reason:"Recapture with the next pipe pawn.",
       startCertificate:{preview,context:identity,baseline:certificate.baseline,flowIndex:certificate.flowIndex}};
   }
-  async verifyCertificate(game,preview,context,playback,isCurrent) {
+  async verifyCertificate(game,preview,context,playback,isCurrent,{afterNodes=null,historyStart=game.history.length}={}) {
     this.verificationIssue=null;
     this.verificationKind=null;
     const invalid=(reason,kind="live-verification")=>{this.verificationIssue??=reason;this.verificationKind??=kind;return false;};
     let visited=0;
-    const walk=async(probe,id)=>{
+    const walk=async(probe,id,alreadyPlayed=false)=>{
       if(!isCurrent() || ++visited>4098) return invalid("The position changed or certificate verification exceeded its size limit.");
       const node=preview.nodes[id];
       const sequenceBounds=context.cat?.sequenceBounds;
       if(sequenceBounds && (node.handoff || (node.move && node.move.kind!=="wait"
         && [node.move.from,node.move.to].some(p=>!inside(p,sequenceBounds)))))
         return invalid("The connector refutation leaves its approved bounds.");
-      if(node.move) {
+      if(node.move && !alreadyPlayed) {
         const move=await this.concreteMove(probe,node,context,playback);
         if(!move.ok) return invalid(move.reason,node.move.externalGuard?"inactive-resource":"live-verification");
         const mismatch=async reason=>{
@@ -1221,7 +1279,7 @@ export class ReviewedBlackOpponent {
           return invalid(`The outgoing pipe collar at (${context.world(node.handoff.from)}) does not match the live board.`);
       }
       if(probe.turn==="W" && !context.approvedPolicy) {
-        const origins=trackWhitePawns(context.pieces.map(([x,y,p])=>[...context.world([x,y]),p]),probe.history.slice(game.history.length));
+        const origins=trackWhitePawns(context.pieces.map(([x,y,p])=>[...context.world([x,y]),p]),probe.history.slice(historyStart));
         const ignored=new Set([...context.ignored].map(k=>key(context.world(point(k)))));
         const ignoreNow=ignoredPawnSquares(origins,ignored);
         const options=node.children.map(n=>preview.nodes[n].move).filter(m=>m?.piece?.endsWith("W"));
@@ -1242,7 +1300,9 @@ export class ReviewedBlackOpponent {
       if(visited%16===0)await new Promise(resolve=>setTimeout(resolve,0));
       return true;
     };
-    return walk(cloneGame(game),1);
+    if(!afterNodes)return walk(cloneGame(game),1);
+    for(const node of afterNodes)if(!await walk(cloneGame(game),node.id,true))return false;
+    return true;
   }
   async propose(game,playback,{isCurrent=()=>true}={}) {
     const version=game.positionVersion,current=()=>isCurrent() && game.positionVersion===version;
@@ -1270,7 +1330,7 @@ export class ReviewedBlackOpponent {
     const deviationIndex=playback.deviation.index;
     if(Number.isInteger(deviationIndex) && game.history.slice(deviationIndex+1).some(m=>m.piece.endsWith("B") && !this.playedMoves.has(m)))
       return stamped(stop("Black has also deviated from this opponent's responses. Undo the manual Black move before resuming."));
-    const last=game.history.at(-1),queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+    const last=game.history.at(-1),queen=gameMachineSnapshot(game).positions[0];
     // Resume only a certificate whose actual capture and every later move still
     // match. White branches are selected by the move actually played.
     for(const certificate of [...this.certificates].reverse()) {
@@ -1293,20 +1353,34 @@ export class ReviewedBlackOpponent {
         if(!matching.length) {
           if(actual===last && !nodes.some(n=>n.endpoint?.includes("not yet certified") && !n.handoff)
             && await this.harmlessWhiteMove(game,current))
-            return stamped(await this.certificateWait(game,playback,certificate,last,!handoff && !choices.length));
+            return stamped(await this.certificateWait(game,playback,certificate,nodes,last,!handoff && !choices.length,current));
           valid=false;break;
         }
         nodes=matching;
       }
       if(!valid) return stamped(stop("Play left the certified pawn-refutation tree. No unreviewed response is guessed."));
-      const next=nodes.flatMap(n=>n.children.map(id=>certificate.preview.nodes[id])).find(n=>n.move.kind==="wait" || n.move.piece?.endsWith("B"));
-      if(next) {
+      const replies=nodes.flatMap(n=>n.children.map(id=>certificate.preview.nodes[id]))
+        .filter(n=>n.move.kind==="wait" || n.move.piece?.endsWith("B"));
+      let blocked;
+      for(const next of replies) {
         const result=await this.concreteMove(game,next,certificate.context,playback);
+        if(!result.ok){blocked??=result;continue;}
+        if(next.move.kind!=="wait") {
+          // A permitted intervening pawn move can take the named defender or
+          // block its path since the certificate was checked at the sacrifice.
+          const piece=await game.pieceAt(...result.from),victim=await game.pieceAt(...result.to);
+          if(piece!==next.move.piece || (victim??null)!==next.move.captured
+            || !await game.validatePattern(piece,result.from,result.to,victim)) {
+            blocked??=stop(`The certified Black reply (${result.from}) → (${result.to}) is no longer available on this board.`);
+            continue;
+          }
+        }
         return stamped({...result,certificate,node:next.id});
       }
+      if(blocked)return stamped(blocked);
       if(nodes.some(n=>n.endpoint?.includes("not yet certified"))) return stamped(stop("The approved chain reaches a pipe handoff; its receiving-component continuation is not yet implemented."));
       if(nodes.every(n=>!n.children.length && !n.handoff))
-        return stamped(await this.certificateWait(game,playback,certificate,null,true));
+        return stamped(await this.certificateWait(game,playback,certificate,nodes,null,true,current));
       break;
     }
     // A live sacrifice needs a physical capturer before its certificate or

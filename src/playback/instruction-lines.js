@@ -206,15 +206,15 @@ function build(manifest,templates,state,top,middle,bottom,core,delays,branch) {
   }};
 }
 
-export function validateInstructionEntry(instance,actors,history) {
+export function validateInstructionEntry(instance,actors,history,snapshot = machineSnapshot(instance.manifest,history)) {
   if(instance.line.id==="halt-traversal") {
-    const queen=machineSnapshot(instance.manifest,history).positions[0];
+    const queen=snapshot.positions[0];
     if(queen?.some((n,i)=>n!==actors.stateQueen[i]))throw new Error("Follow the designated state queen, not another queen.");
     return;
   }
-  validateRegisterEntry(instance,actors,history);
+  validateRegisterEntry(instance,actors,history,snapshot);
   if (!instance.line.branch) return;
-  const value=machineSnapshot(instance.manifest,history).registers[instance.line.registerIndex];
+  const value=snapshot.registers[instance.line.registerIndex];
   if ((value===0)!==(instance.line.branch==="zero")) throw new Error("Choose the JZDEC continuation matching the active register's value.");
   const guide=registerGuidesFor(instance.manifest)[instance.line.registerIndex];
   let to=actors.registerQueen;

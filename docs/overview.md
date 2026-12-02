@@ -35,6 +35,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
 | [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
+| [Generated machines](generated-machine-checks.md) | 288 games against register raids, including 96 distant attacks, and 128 checked main-line runs. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -244,6 +245,11 @@ remain armed while waiting for human input or a manual move when the deviator
 has no supported waiting move.
 Switching browser tabs keeps playback running with the same sides selected.
 Hidden tabs skip move animations. The browser may slow background timers.
+Run `node tools/web/probe-viewer-transitions.js --built` after building Pages
+to exercise actual tab changes, both single-side settings, modal interruption
+and preset switching in Chromium. It also plays at least 96 plies on every
+preset, resizes and zooms during play, then pauses, undoes and replays the
+last move. [Browser controls and regression results](state-machines.md#main-viewer)
 
 **Follow camera** tracks the main line, programmed replies and manual deviations.
 If both full squares are visible at piece-sprite zoom, it keeps your exact pan

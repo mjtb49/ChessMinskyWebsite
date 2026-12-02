@@ -773,7 +773,15 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
     accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,blocksSoloRoute,exchange:await marchExchangeState(board,march)
   });
-  const recovery={march,accept,acceptOn,nextOn,isCurrent,checkpoint};
+  const needsEscort=async(board,pairs)=>{
+    if(!liveMarchRegisters(board)?.size)return false;
+    for(const pair of pairs)for(const at of pair){
+      if(!exchange.survivors.has(at.join()) && !transitionInterior(board.store,at) &&
+          !(await physicalQueenDefenders(board,at)).length)return true;
+    }
+    return false;
+  };
+  const recovery={march,accept,acceptOn,nextOn,needsEscort,isCurrent,checkpoint};
   const retiredSplit=exchange.separatedPairs.some(([at])=>
     marchTravelState(game,march).travellers.get(at.join())?.releasePly!==march.ply);
   let result=endgame;

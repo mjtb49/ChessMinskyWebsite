@@ -147,6 +147,18 @@ export function marchReentryTarget(template,part,move,history,start,end) {
 // manifest. Only the unsuppressed sections and the actual pipe-crossing
 // channels are forbidden. Queen shuffles elsewhere in a crossing stay legal.
 const pipeMasks=new WeakMap();
+function rankAtFile(from,to,x) {
+  if(from[1]===to[1])return from[1];
+  const dx=to[0]-from[0],dy=to[1]-from[1];
+  if(Number.isSafeInteger(dx) && Math.abs(dx)===Math.abs(dy))
+    return from[1]+(x-from[0])*Math.sign(dx)*Math.sign(dy);
+  // Both endpoints can be exact even when the displacement between them
+  // is too long for Number. Preserve integral crossings for any segment.
+  const width=BigInt(to[0])-BigInt(from[0]);
+  const rise=(BigInt(x)-BigInt(from[0]))*(BigInt(to[1])-BigInt(from[1]));
+  return rise%width===0n?Number(BigInt(from[1])+rise/width):null;
+}
+
 export async function usesForbiddenMarchPipe(game,from,to) {
   const {store} = game, manifest = store.manifest;
   let mask=pipeMasks.get(store);
@@ -174,8 +186,8 @@ export async function usesForbiddenMarchPipe(game,from,to) {
     if (from[0] === to[0]) {
       low = Math.max(lo,Math.min(from[1],to[1])); high = Math.min(hi,Math.max(from[1],to[1]));
     } else {
-      const y = from[1]+(to[1]-from[1])*(x-from[0])/(to[0]-from[0]);
-      if (!Number.isInteger(y)) continue;
+      const y=rankAtFile(from,to,x);
+      if (y===null) continue;
       low = Math.max(lo,y); high = Math.min(hi,y);
     }
     if (high < low) continue;

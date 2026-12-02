@@ -164,6 +164,14 @@ test("Undo restores the correct escort identities when an older traveller also t
   await capture(offer, obstruction);
   assert.deepEqual(await formation(game), [[obstruction, escort].map(at => at.join()).sort()]);
 
+  // The freshly forked game still checks its complete confinement history.
+  // Trying every exterior route before the second reunion took 800k queries.
+  let queries = 0;
+  const segment = branch.store.firstOccupiedOnSegment;
+  const counter = t.mock.method(branch.store, "firstOccupiedOnSegment", function (...args) {
+    if (++queries > 9_000) assert.fail("The first reunion exhausted its segment-query budget");
+    return segment.apply(this, args);
+  });
   let rejoined = 0;
   while (!branch.outcome && branch.history.length < 460) {
     if (branch.turn === "B") {
@@ -174,6 +182,7 @@ test("Undo restores the correct escort identities when an older traveller also t
     }
     const separated = rejoined < 2 && (await marchExchangeState(branch, await victoryMarchState(branch))).separatedPairs;
     const reply = await strategy.propose(branch);
+    if (rejoined === 0) counter.mock.restore();
     assert.ok(reply.ok, reply.reason);
     assert.ok((await strategy.play(branch, reply)).ok);
     if (separated) {
