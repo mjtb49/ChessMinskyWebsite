@@ -25,6 +25,9 @@ The withdrawal probes follow surviving registers back to their departure
 squares and renew the same attacks. They include two offers White declines
 because the capture ray crosses a forbidden pipe. [Games and search bounds](march-register-withdrawals.md)
 
+Black also tried delaying the second and third register captures while White
+was marching and local actors defended the receiving chamber. [Delayed raids and traveller recaptures](march-delayed-raids.md)
+
 For games played from the initial position, the [opening register
 relays](march-opening-relays.md) cover every direct register capture at three
 points in the recorded program, followed by further register and local attacks.
@@ -116,8 +119,10 @@ physical endpoint. Ply numbers count from the initial machine position.
   with those of each travelling White queen. Try the integral intersections
   of rays with different directions, at any distance. Both paths must be
   physically clear. The sampled families include these offers even when
-  they lie far from the next planned move. The trace records which White
-  queens can reach the square. If the traveller can safely take the offered
+  they lie far from the next planned move. For each enumerated landing,
+  inspect the board after the register arrives. A traveller can reach it
+  along the file, rank or diagonal the register just vacated. This also
+  applies to contact squares, captures and interpositions. If the traveller can safely take the offered
   register, a quiet move or a lower-priority capture fails the check. White
   can still take a king or another register, meet an immediate confinement
   obligation, or take an authored target ahead of an ordinary register offer.

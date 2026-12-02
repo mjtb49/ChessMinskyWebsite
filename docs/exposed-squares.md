@@ -18,6 +18,20 @@ Transition-area components have no exposed squares. Top state caps admit only
 south access; the bounding side walls cannot be bypassed through the left or
 right edge.
 
+During play, White first checks whether the target could have been exposed
+in the original template. An original Black occupant stays on its square
+throughout a register approach. A square with no original White attack
+cannot become controlled by removing an undefended White piece. A slider
+whose attack would be uncovered would already have defended that piece.
+These two cases can skip the original defender-chain calculation. The
+responder still checks the current occupants, capture order and safety on
+the played board. Every other target uses the existing original classifier.
+
+Across 56 templates and their one-square halos, this check excluded 116,308
+of 178,716 squares. The complete original classifier marked every excluded
+square unexposed. The check retained all 13,251 defended, 2,296 vulnerable
+and three unsafe squares. [Per-template counts and reproduction](audit-storage.md#original-white-control-before-a-register-capture)
+
 The finite display includes a one-square halo around the component so that
 adjacent exposed squares remain inspectable. For example, BLACK Input has width
 45 and `(45,55)` is just outside its template rectangle. On BLACK Input's

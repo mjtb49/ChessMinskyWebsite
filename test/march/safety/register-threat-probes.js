@@ -3,6 +3,32 @@ import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {registerThreats} from "../../../tools/march/fixtures/register-threats.js";
+import {registerCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
+
+test("a capture or interposition can offer a register along the file it vacates", async () => {
+  const from = [0,0], travellers = [[0,-3],[2,2],[4,2]];
+  const manifest = {chunks:{},chunkSize:16,lines:[],registerRays:{R:[]},markers:{registerQueens:[from]}};
+  const game = new SparseGame(new PositionStore(manifest, [], ""));
+  game.turn = "B";
+  game.dynamic.set(from.join(),"queensB");
+  for (const at of travellers) game.dynamic.set(at.join(),"queensW");
+  game.dynamic.set("0,4","pawnsW");
+  const before = game.snapshot();
+  const moves = await registerCandidates(game,[],0,{from:[-2,2],to:[2,2]},travellers);
+  const take = moves.find(move => move.to.join()==="0,4");
+  const block = moves.find(move => move.to.join()==="0,2");
+  assert.equal(take.captured,"pawnsW");
+  assert.deepEqual(take.offeredTo,travellers.slice(0,2));
+  assert.equal(block.interposition,true);
+  assert.deepEqual(block.offeredTo,travellers.slice(0,2));
+  assert.deepEqual(game.snapshot(),before);
+  // The farther traveller supplies the station geometrically, but her
+  // own ray is blocked. Only the newly uncovered traveller reaches it.
+  game.dynamic.set("1,2","rooksW");
+  const quiet = (await registerCandidates(game,[],0,null,travellers))
+    .find(move => move.to.join()==="0,2");
+  assert.deepEqual(quiet.offeredTo,travellers.slice(0,1));
+});
 
 test("a register fork sees through its vacated square and stops at the nearer victim", async () => {
   const bounds = {minX:-20, maxX:20, minY:-20, maxY:20};

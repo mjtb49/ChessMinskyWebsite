@@ -4,7 +4,8 @@ import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {SparseGame} from "../../src/chess/game.js";
 import {PositionStore} from "../../src/chess/position-store.js";
-import {MachinePlayback,clockPawnPosition,clockPawnTarget} from "../../src/playback/machine-line.js";
+import {MachinePlayback,clockPawnPosition} from "../../src/playback/machine-line.js";
+import {gameClockPawnTarget} from "../../src/chess/clock-pawn.js";
 import {componentLineBindings} from "../../src/playback/component-lines.js";
 import {createGateDemo,createInstructionDemo} from "../../src/playback/component-demo.js";
 import {PlaybackControls,playbackInputPrompt,playbackTiming} from "../../src/playback/playback-controls.js";
@@ -708,7 +709,7 @@ test("Jump to pawn follows moves, retains its capture square, and recovers throu
   const store={manifest:{fiftyMoveRule:true,markers:{clockPawnStart:[10,10]}},
     staticPieceAt:async(x,y)=>pieces.get(`${x},${y}`)??null};
   const game=new SparseGame(store),cameras=[],messages=[];
-  const ui=loadFunctions({store,game,clockPawnTarget,selectedGuide:{},clearPieceSelection:noop,
+  const ui=loadFunctions({store,game,gameClockPawnTarget,selectedGuide:{},clearPieceSelection:noop,
     desiredCamera:{scale:10},queueCamera:camera=>cameras.push({...camera}),
     setStatus:message=>messages.push(message)},["jumpToClockPawn"]);
   const jump=(point,captured=false)=>{

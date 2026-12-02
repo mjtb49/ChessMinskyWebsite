@@ -4,7 +4,7 @@ import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 
 // Two legs must be legal on successive boards. Once one target suggests a
 // station, it can also threaten a target already on that same rank or file.
-export async function registerThreats(game, registers, targets, {collinear = false} = {}) {
+export async function registerThreats(game, registers, targets, {collinear = false, arrivals = []} = {}) {
   const moves = [], after = new SparseGame(game.store);
   for (const [register, from] of registers.entries()) {
     if (!from) continue;
@@ -13,6 +13,7 @@ export async function registerThreats(game, registers, targets, {collinear = fal
       if (at.every(Number.isSafeInteger) && at.join() !== from.join()) stations.set(at.join(), at);
     }
     for (const ray of await game.slidingRayLimits(from, "queensB")) if (ray.capture) add(ray.blockerSquare);
+    for (const move of arrivals) if (move.register === register) add(move.to);
     for (const {at} of targets) {
       for (const bend of queenBends(from, at)) add(bend);
       if (!collinear || !queenAligned(from, at)) continue;

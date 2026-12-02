@@ -5,6 +5,119 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Delayed register captures and traveller offers
+
+The December 2 runs used Node 22.14.0 on Windows x64, starting at
+`3190d7e`. Full game records, comparisons and drivers are in
+`audit-results/victory-march/delayed-raids/`. The final physical runtime
+is `67871422386966a197262b2e933db39405587c0d789e603ff7a4e99f61e8cc2c`.
+Its `snapshot/` contains the changed source files relative to the base
+checkout and a complete dependency manifest with SHA-256
+`062a72388b4547b3dd19e69504147ba7bf71417d8a0f1abb77ecff136a20dc69`.
+The 24 integrated game records matched every candidate, selected move,
+clock and result of the frozen run at
+`684711d9f52b5de759abe57612bbc27113ee7aa984f9558ca69c22e2ef53cf1c`.
+The index is
+`inventory-2a18c539de014337dea38d34300a782d5d50b568e70fc9f3a5b33f15f5b4fb03.json`.
+It also identifies the 12 independent traveller inventories and both full
+sets of newly discovered offers.
+The original review game library has SHA-256
+`b94e3cbdfdb56d97977ba114075aba8d94589fc2fa300acd55a4b79a80d6c1a8`.
+
+Run `node tools/march/probes/probe-march-delayed-raids.js` for the
+three schedules. To repeat the traveller comparison, copy
+`delayed-offer-inventory.mjs` to `.tmp/` and pass the replay IDs from
+the inventory. It reads the former candidate generator from `3190d7e`.
+Run the archived `delayed-offer-replay.mjs` from the same directory
+with arguments `reported-four-state-clock black-input-bypass` to play
+every changed candidate through the 320-wait limit. Each result filename
+contains the SHA-256 of its full record.
+The 640-board square-by-square comparison is archived as
+`delayed-offer-grid.mjs` and
+`grid-add5f634facf45ee6af0e5e28ff1de106fb2fb62af97f12dccab05a06a760faa.json`.
+Copy the driver to `.tmp/` before invoking it with Node.
+The eight recovery transcripts from `node tools/march/probes/probe-march-recovery.js --transcript`
+have SHA-256 `2c1954f1ec9657a71876882c405f302d8a4b8247835f954277b4e6aff2c6e64f`.
+The four-state and BLACK-input withdrawal reruns are in
+`audit-results/victory-march/register-withdrawals/68673d787b51d13ccd9b5459fae17874cccd0b6f445ca95e7e10f27cf0d04832/`.
+Their respective hashes are
+`8598abe54ae347792e3d418341421120ba1d9e8c1f55b472a9b4c9fb2d6d6d79`
+and `ce4e6a2029d1b8b619bc4f778fa74fd888f30ae2cc50cb5ebaddc462a9fc1e4e`.
+Run `node tools/march/probes/probe-march-register-withdrawals.js reported-four-state-clock black-input-bypass`.
+[Games, bounds and corrected offers](march-delayed-raids.md)
+
+## Quiet register starts and long playback
+
+These December 2 runs began at revision `3190d7e` on Windows x64 with
+Node 22.14.0. The 120 quiet-start games and the 144 generated-machine
+records are indexed in
+`audit-results/clock-input-limits/inventory-efa0bb6da5b42e05c22a7c2f9114ad4f7e556f4bdab9375ea4ab1eaa86bf29fb.json`.
+It lists both runs of each game, the physical-runtime fingerprints and
+SHA-256 filenames under `audit-results/quiet-register-starts/` and
+`audit-results/generated-machines/`. Every pair reproduced the same
+physical moves, candidates, clocks and ending. The quiet-start replay also
+checked the invariants immediately after Black's first quiet move.
+[Quiet moves and withdrawals](march-opening-relays.md#quiet-register-moves-before-the-first-capture) · [Generated seeds and commands](generated-machine-checks.md#generated-seeds-112-through-143)
+
+After the final exposure optimization, a third run matched every physical
+record in the 120 quiet-start games and 32 generated-machine opening raids
+and ambushes. The release index is
+`audit-results/clock-input-limits/release-0fa03ad73e45133ab05166626774e0e22e1fde83161bf5af4fbf40fec3671435.json`.
+It records the source fingerprints, test and verification logs, all 152
+replay files and the Pages tree digest
+`1c573a8c48dcc1b1b6ff11b3079831f405a9b1882c5b15b985e849b82b655574`.
+The full suite passed 2,495 tests with four test workers. Reproduce it
+with `node tools/repository/run-tests.js --test-concurrency=4`.
+`npm run verify:full` also verified the six reference positions and ten
+machine counts.
+
+The independent register-audit reruns used the published
+three-queen, radius-15, 26-half-move options. Both component records
+matched the full archived publication in every field and all nine retained
+witnesses. The two full results are under `audit-results/clock-input-limits/`
+in `register-5d6e835c77ed0d5f7e3e2dc95a7db74e1fafc1e14968f770261bba6d14e77343.json`
+and `register-629d3559bf5e31d94aff4df717974da9eb984efe485a1c77d28921a0bc3087a4.json`.
+The runtime fingerprint is `0afe4254fab1ae1dd17dd1e74b82759b3d07f735529da1a677da9dcdfbf8dc9c`.
+
+| Component | Initial candidates | Black turns | Failures | Pending positions | Spatial-context stops | Horizon-safe continuations | Radius exclusions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| INC bottom | 8,295 | 80,000 | 0 | 2,231 | 0 | 0 | 11,559 |
+| Right wall hole | 220 | 60,767 | 0 | 12,250 | 2,427 | 6,849 | 2,014 |
+
+Both searches remained inconclusive. To repeat them, copy the archived
+`dec2b-register-check.mjs` into `.tmp/`, then run it with Node and
+argument `state_caps/inc_state_bottom.txt` or `misc/wall_hole_r.txt`.
+
+The original-exposure shortcut also ran against the full classifier on
+768 generated boards, with ordinary access, south-only top access and
+excluded transition components. Across 59,299 component and halo squares
+the shortcut ruled out 39,265. The full classification identified 95
+defended and 17,206 vulnerable squares, all of which remained eligible.
+Another 2,733 eligible squares had no original exposure. These small boards
+exercised 1,474 White-piece removals during the approach closure. No
+synthetic original target in this sample was classified unsafe.
+The layouts, classifications and ordered defenders are in
+`classifier-6b3bfbe8af4a1a4198951252e65128387048a5efad269a984ad7749ac4b22ef9.json`
+under `audit-results/clock-input-limits/`. Copy the archived
+`dec2b-exposure-property.mjs` to `.tmp/` and run it with Node.
+
+The same evidence directory contains 96 games close to the exact-coordinate
+limit in `edge-643c1aec04e88569fede9f0de374ed4f6c7dc6b89d1e373a7418710e2a4913ca.json`
+and eight games that reached the limit in
+`edge-1434b72354389a350be1bafb70fbb887921221b1f7b2dbbcc2a204c43b80b99d.json`.
+The commands are `node .tmp/dec2b-limit.mjs final` and
+`node .tmp/dec2b-exhaust-manual.mjs final` after copying the drivers
+there. The clock-pawn timing samples and the 104,317 physical main-line
+plies are in `timings-9c07d31a04437e30ce9e9cb0dc1a91aadb4e64715629cdc69dbe75df337a1e3b.json`.
+The state-visit measurements are in
+`visits-7d88e01fe6e796e0c0498434ef875106c9e99ba1ff088a7805bae8ad65814110.json`.
+Copy the archived `dec2b-old-clock.mjs`, `dec2b-clock.mjs` and
+`dec2b-visits.mjs` to `.tmp/` and run the latter two with Node. The
+timings alternate the order of the two lookups for 31 batches of 16
+queries, after eight warmups per implementation. The visit benchmark also
+compares the full boundary list after Undo.
+[Clock and visit timings](lazy-generation.md#main-viewer-download) · [Register inputs](generated-machine-checks.md#playing-up-to-the-exact-coordinate-limit)
+
 ## Conditional inputs and register raids
 
 The Windows x64 checks used Node 22.14.0, starting at revision
@@ -73,6 +186,62 @@ To repeat the alternating comparison, copy `cont-paired-march.mjs` to
 `current`, using the same baseline directory as the chapter-copy test.
 [Browser and strategy timings](lazy-generation.md#main-viewer-download)
 
+## Late White state-queen departures
+
+The Windows x64 survey used Node 22.14.0, base revision `3190d7e`
+and the same approved capture catalogue on both runtimes. Full records,
+including the checked main lines, every tried queen landing, each actual
+Black decision and its reason, are under `audit-results/late-white-departures/`.
+The original dependency fingerprint was
+`6ab9e5b7805b55b1aa7cb5755aadb7034b9b91e9bb1a3c912155c413e5a96ea3`
+and the revised Black responder's was
+`edfbd4a2520b340ed85e70ee76b2760d1deb2ec588103cc90fc967720a391af4`.
+The dependency fingerprint includes the diagnostic's ray-radius option.
+
+The paired inventory is
+`inventory-f4dade2cb840cf7435bc31c763a8be6c56a289aeb9ef392ab9fd55c34c4f6cbc.json`.
+Every physical record and reason matched. The integrated clock and playback
+rerun from ply 210 is in
+`integrated-62ec72fba9f51606cde96a42921a428b2dde43e86efe9f57c3cd0e29374f2639.json`.
+It checked 363 first deviations and 7,347 second queen moves, with 637
+queen captures. Its runtime fingerprint was
+`e3ba57b888fd0ed70777b2a548fb57ee61a3b1809ebb3d3d7f87207a274f1ea8`.
+The 12 paired Black response timing traces, clock-gate release log,
+focused regressions and reproduction drivers are indexed in
+`checks-dd5dd94b6528babba69736bede98e5655a17f8f54cde64fbea40808f836a182e.json`.
+The timing driver takes a revision label, preset and even main-line ply.
+Its original and revised sources are in `.tmp/new-deviation-dec02/` and
+`.tmp/new-deviation-dec02-release/`. Copy the archived driver to
+`.tmp/new-black-timing.mjs` to use these snapshots.
+
+```powershell
+$presets = 'small-inc','small-dec','small-black-io','small-white-io','four-state-machine','four-state-machine-fifty','collatz','collatz-false','universal','game-simulator'
+node tools/diagnostics/probe-white-queen-departures.js @presets --plies=210,420,782,1250 --input=117623871,17 --ray-radius=12
+```
+
+Separately, every authored queen-release start in both clock templates
+reproduced its recorded bounds, phase counts and unsampled examples.
+The table counts Black replies by the original pocket of the first pawn
+taken by the state queen. The search also checks replies before that
+capture while all original local actors are eligible.
+
+| Clock template | Starts | Before first pawn | Interior 1 | Interior 2 | Interior 3 | Total Black replies | White moves |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 11 | 2,783 | 129,628 | 21,475 | 59,686 | 213,572 | 204,396 |
+| START | 9 | 2,763 | 129,628 | 11,859 | 59,151 | 203,401 | 194,669 |
+
+Both searches reached 27 plies. Each had five exits requiring adjoining
+geometry and zero pending positions or played failures. Together they
+included 83,119 abstract Black passes, 114,586 White queen liberations
+and 33,804 first physical moves by those queens.
+
+```powershell
+foreach ($i in 0..10) { node tools/audits/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate.txt "release-$i" }
+foreach ($i in 0..8) { node tools/audits/compile-white-queen-release-audit.js --check-start transitions/fifty_move_rule_gate_start.txt "release-$i" }
+```
+
+[Late queen games, pocket counts and response timing](late-white-departures.md) · [Queen-release scope](white-queen-release-results.md)
+
 ## White king and pawn departures
 
 The 28 complete records and ten repeated post-sacrifice reports are under
@@ -122,6 +291,90 @@ creation, editing and deletion probe are in `audit-results/editor-assets/`.
 The index SHA-256 is `b5089fb7618dd4148661f3a2182af5b341fe22acf1587a405ed49850e12539ef`.
 Copy the archived `nav-lazy-editor.mjs` to `.tmp/` and run it with Node,
 including `--built` for the Pages site.
+
+## Pausing playback and copying a position
+
+On all ten presets at revision `3190d7e`, State → displayed a disabled
+Play button during the jump. All 20 attempts to pause ran to the next
+state or input prompt instead, reaching plies 37–96. During ordinary
+automatic play another 20 attempted pauses cancelled the move whose
+legality check was underway. The repaired viewer finishes that move,
+turns off both automatic sides and displays the next preview.
+
+The browser probe pauses during the first and fourth checks after any
+required WHITE confirmation. It uses both the button and Space and
+verifies the physical move list and next preview after Undo and replay.
+Run `node tools/web/probe-state-interruptions.js --built` after building
+Pages. The seven copy-enabled presets also exported the clicked position
+and game after one physical move. All 14 exports retained their SHA-256
+digests across 54,490,088 bytes. Collatz False, Universal and the Halting
+Game Simulator retained the piece-count limit.
+
+The original browser click handlers took 16.2 ms median and 55.9 ms
+maximum. After moving the built-in template handoff and worker startup,
+the final Chrome run measured 0.2 ms median and 0.8 ms maximum. These
+are synchronous click times. The worker and test clipboard took 97.1 ms
+median to finish the export and digest, and up to 847.3 ms on Collatz.
+The test substitutes an in-page clipboard sink and checks every output.
+The shared runtime also retains the expanded-template path for custom stores.
+
+Chrome 158.0.8127.88 and Edge 158.0.4370.45 each passed the 40 interruption
+cases and all 19 page and collection checks on Windows x64. All ten
+original State → history digests matched through 4,697 plies and 25
+rewinds. The 19 sandbox and guardian arrangements also matched their
+original transcripts. The full logs and drivers are indexed under
+`audit-results/playback-interruptions/` in
+`index-db6311051c7a226516e70755e83ef1e4982c0f1b5a53ec090fabadec54faa770.json`.
+The Pages tree digest is
+`1c573a8c48dcc1b1b6ff11b3079831f405a9b1882c5b15b985e849b82b655574`.
+To reproduce the exports, copy the archived `nav-export-transport.mjs`
+to `.tmp/` and run `node .tmp/nav-export-transport.mjs --built`.
+The final network and playback timing runs started after other Node
+processes used under two CPU seconds during a four-second sample.
+[Download and playback measurements](lazy-generation.md#main-viewer-download)
+
+## Original White control before a register capture
+
+The complete classifier from `3190d7e` and an independent physical
+attack test both agreed with the live exclusion on all 178,716 squares
+in the 56 stock templates and their one-square halos. The new check
+ruled out 116,308 squares, of which 10,616 were in the halo. It retained
+62,408 possibilities. The original classifier marked 15,550 of those
+exposed, including 766 in the halo. The other 46,858 still required the
+full lookup. All 11,918 squares on the next outer ring fell outside the
+screen. The comparison used Node 22.14.0 on Windows x64.
+
+The per-template inventories and full run hashes are under
+`audit-results/exposure-prefilter/`. The index is
+`index-594dbe8d12747d0af2f5dea629592f363f8acc1a4fc6d4e1391199b4518f579b.json`.
+Copy the archived `verify-exposure-prefilter.mjs` to `.tmp/` and run
+`node .tmp/verify-exposure-prefilter.mjs 0 1` for the whole catalogue.
+[Original exposure and live capture policy](exposed-squares.md)
+
+Five browser games exercised the original four-state bishop defense and
+the clocked and unclocked local and register replies below. Each played
+every physical move and compared every White choice to the saved game.
+The quiet run timed 358 White decisions after the first Black departure.
+
+| Published game | Physical plies | Timed White decisions | Captured king |
+| --- | ---: | ---: | --- |
+| Unclocked entrance bishop | 139 | 35 | (25,18) |
+| Unclocked departure after ply 1 | 297 | 148 | (25,19) |
+| Unclocked register after ply 23 | 73 | 25 | (25,19) |
+| Clocked departure after ply 1 | 181 | 90 | (25,19) |
+| Clocked register after ply 1 | 121 | 60 | (25,18) |
+
+The paired runs loaded a fresh page for each unclocked ply-1 departure
+and alternated the physical lookup from revision `3190d7e` with the
+new lookup, keeping the rest of the Pages runtime fixed. Every original
+run sent the JZDEC State Bottom catalogue to the classifier worker at
+ply 221. The new original-control check settled that square locally in
+all three paired runs. In the separate quiet run the move took 37.5 ms.
+To repeat from the playback-interruptions archive, copy
+`nav-chrome-march.mjs` to `.tmp/` and run
+`node .tmp/nav-chrome-march.mjs --built` for the five games or add
+`--paired` for the six alternating runs.
+[Complete timing index](#pausing-playback-and-copying-a-position)
 
 ## Whole-state navigation
 

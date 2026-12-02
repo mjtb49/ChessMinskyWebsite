@@ -3,6 +3,44 @@ import test from "node:test";
 
 import { SparseGame } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
+import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
+
+test("the clock pawn follows the physical branch across a checkpoint, capture, Undo and Reset", async () => {
+  const game = gameWith([["4,1","pawnsW"], ["0,5","rooksW"], ["8,5","rooksB"],
+    ["7,5","bishopsB"], ["15,30","pawnsB"]], {fiftyMoveRule:true});
+  const manifest = game.store.manifest;
+  manifest.markers = {clockPawnStart:[4,1]};
+  let blackY = 5;
+  const play = async (from,to) => {
+    const result = await game.move(from,to);
+    assert.ok(result.ok,result.message);
+    assert.deepEqual(gameClockPawnTarget(game),clockPawnTarget(manifest,game.history));
+  };
+  for (let turn=0; turn<63; turn++) {
+    await play([0,5+turn%2],[0,6-turn%2]);
+    if (turn===31) {
+      await play([15,30],[15,29]);
+    } else {
+      await play([8,blackY],[8,11-blackY]);
+      blackY=11-blackY;
+    }
+  }
+  await play([4,1],[4,2]);
+  await play([7,5],[4,2]);
+  assert.equal(game.history.length,128);
+  const captured = gameClockPawnTarget(game);
+  assert.deepEqual(captured,{position:[4,2],captured:true});
+  captured.position[0]=100;
+  assert.ok(game.undo());
+  await play([7,5],[6,4]);
+  assert.deepEqual(gameClockPawnTarget(game),{position:[4,2],captured:false});
+  manifest.markers.clockPawnStart=[15,30];
+  assert.equal(gameClockPawnTarget(game),null);
+  manifest.markers.clockPawnStart=[4,1];
+  assert.deepEqual(gameClockPawnTarget(game),{position:[4,2],captured:false});
+  game.reset();
+  assert.deepEqual(gameClockPawnTarget(game),{position:[4,1],captured:false});
+});
 
 function gameWith(entries, { fiftyMoveRule = false } = {}) {
   const pieces = new Map(entries);

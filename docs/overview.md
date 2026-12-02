@@ -38,7 +38,8 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
 | [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
-| [Generated machines](generated-machine-checks.md) | 384 opening and early register raids, 229 attacks after thousands of plies, and 224 main-line runs checked through 647,278 plies. |
+| [Quiet register starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture) | All three registers try threats and withdrawals before starting a capture sequence. The 120 played games cover all ten presets. |
+| [Generated machines](generated-machine-checks.md) | 432 opening and early register raids, 245 late register captures, and 288 main-line runs checked through 710,952 plies. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -235,7 +236,8 @@ Custom state names appear as entered.
 The recorded main line attaches automatically where supported. Under
 **Machine playback**, **Black plays automatically** and **White plays
 automatically** control the two sides independently. **Play** enables both;
-**Pause** disables both. When both are enabled, the toolbar shows Pause.
+**Pause** disables both. It also stops a **State →** jump. In either
+mode, a move already being checked finishes before playback stops.
 The right control panel scrolls when its controls exceed the available height.
 Move history reserves four rows even before the first move. From the fifth
 move onward, scroll the list to see earlier moves. Long coordinates stay on one line
@@ -261,6 +263,8 @@ and switch between all 14 march review options under CPU throttling.
 Run `node tools/web/probe-state-navigation.js --built` to advance and rewind
 whole instructions on all ten presets, including repeated WHITE input and
 BLACK input prompts reached partway through a jump.
+Run `node tools/web/probe-state-interruptions.js --built` to pause a jump or
+automatic play with the button or Space while a physical move is being checked.
 
 **Follow camera** tracks the main line, programmed replies and manual deviations.
 If both full squares are visible at piece-sprite zoom, it keeps your exact pan

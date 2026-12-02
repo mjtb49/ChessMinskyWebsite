@@ -46,6 +46,61 @@ complete for each specified position. Later Black choices are deterministic
 samples. Quiet register repositioning, all possible later captures and all
 input values remain outside this campaign.
 
+## Quiet register moves before the first capture
+
+Black opened with a noncapturing register move after either one or 79
+main-line plies on each of the ten viewer presets. The search examined
+2,613 legal destinations on the eight queen rays at distances 1, 2, 7,
+31, 127 and 1,021. For each of the three registers at each starting
+position, one game chose the move that added the most valuable new
+capture threats. Another chose a different move landing as far from
+the state queen as possible. All 60 threat moves added a target, as did
+15 of the 60 withdrawals. Black then used the 64-turn register and
+local attack policy. The checker inspected the board immediately after
+the quiet move, every subsequent nonterminal ply and each physical ending.
+
+White captured a Black king in all 72 games on boards with kings. The
+other 48 reached the first original lock pawn. The table counts plies
+after the quiet move. Each game had an 800-ply limit from the main-line
+fork. Candidates repeat when the same square is available at another root.
+
+| Preset | Quiet candidates | Withdrawals adding a target | Subsequent plies in 12 games | Length range | Highest quiet clock |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small INC | 257 | 0 | 718 | 41–81 | 35 |
+| Small JZDEC | 254 | 0 | 880 | 41–83 | 35 |
+| Small WHITE I/O | 257 | 0 | 718 | 41–81 | 35 |
+| Small BLACK I/O | 260 | 0 | 814 | 41–83 | 35 |
+| Four-state, unclocked | 262 | 4 | 1,008 | 61–117 | 35 |
+| Four-state, clocked | 262 | 4 | 1,272 | 83–139 | 35 |
+| Collatz True | 265 | 1 | 1,332 | 83–253 | 47 |
+| Collatz False | 265 | 3 | 972 | 61–177 | 47 |
+| Universal | 260 | 0 | 1,500 | 83–253 | 47 |
+| Halting Game Simulator | 271 | 3 | 1,298 | 83–253 | 47 |
+| **Total** | **2,613** | **15** | **10,512** | **41–253** | **47** |
+
+On Collatz True, a register arrived on (846, −7689) from (−175, −8710)
+on ply two. White captured the king on (25,19) on ply 255. In Small
+BLACK I/O after ply 79, R1 moved from (−830, −1623) to (191, −602),
+adding five new capture targets. White took the lock pawn on (111,85)
+on ply 163. Other first moves and later policies remain open.
+
+| Component | Eligible / played local moves, in original pocket order |
+| --- | --- |
+| BLACK input bottom, Interiors 1–3 | 108 / 12, 64 / 16, 136 / 12 |
+| INC bottom, Interiors 1–2 | 90 / 18, 138 / 24 |
+| HALT top, Interior 1 | 192 / 128 |
+| Bishop lock, Interior 1 | 670 / 285 |
+| Ordinary clock, Interiors 1–3 | 836 / 132, 572 / 88, 1,892 / 88 |
+| Right transition entrance, Interior 1 | 209 / 19 |
+| Right WHITE-input entrance, Interiors 1–2 | 99 / 9, 72 / 0 |
+| Right transition exit, Interior 1 | 536 / 201 |
+| Pipe-R with leak, local pawn group | 5 / 5 |
+
+All other pockets supplied zero candidates. Run
+`node tools/diagnostics/probe-quiet-register-starts.js` for all ten presets
+or append their IDs to select specific boards.
+[Complete traces and comparison](audit-storage.md#quiet-register-starts-and-long-playback)
+
 ## Register raids on the ten viewer presets
 
 On December 2, 2026, White captured a Black king in 43 games and reached

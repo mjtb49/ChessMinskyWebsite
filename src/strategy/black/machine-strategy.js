@@ -13,6 +13,7 @@ import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKi
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
+import {forkAtDeviation} from "../../playback/playback-fork.js";
 import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
 import {blackInputDestination,isBlackInputSquare} from "../../playback/instruction-lines.js";
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
@@ -140,10 +141,24 @@ const passedInDirection=(lock,from,to,passed)=>passed.has(lock)
 function lockProgress(game,deviationIndex,locks,rows) {
   let queen=game.store.manifest.markers.whiteQueenStart,retreated=null,lastMove=null,latest=null;
   const forward=new Map(),passed=new Map();
+  // An earlier crossing only matters if a queen has reached the same lock
+  // since the deviation. Most first deviations stay inside their gate.
+  const crossings=new Map(),reached=new Set();
+  for(let i=Math.max(0,deviationIndex);i<game.history.length;i++) {
+    const move=game.history[i];
+    if(move.piece!=="queensW")continue;
+    const hits=crossedLocks(locks,move.from,move.to,rows);
+    if(hits.length) {
+      crossings.set(move,hits);
+      for(const lock of hits)reached.add(lock);
+    }
+  }
+  if(!reached.size)return {retreated,passed,lastMove,latest};
   for(const [i,move] of game.history.entries()) {
     if(same(move.from,queen) && move.piece==="queensW") {
       const direction=Math.sign(move.to[1]-move.from[1]);
-      for(const lock of crossedLocks(locks,move.from,move.to,rows)) {
+      const hits=i<deviationIndex?crossedLocks(reached,move.from,move.to,rows):crossings.get(move)??[];
+      for(const lock of hits) {
         if(i>=deviationIndex) {
           passed.set(lock,direction);lastMove=move;latest=lock;
           retreated=direction && forward.get(lock)===-direction ? lock : null;
@@ -763,9 +778,19 @@ export class ReviewedBlackOpponent {
     const move=game.history[index];
     let route=this.lockRoute;
     if(this.anchor!==move || this.lockCheckpoint!==progress.lastMove || this.lockConnector!==connector || !route) {
-      const probe=new SparseGame(game.store);
-      probe.restore(structuredClone(move.before));probe.history=game.history.slice(0,index);
-      const line=await reopenWhiteLockChoice(await MachinePlayback.attach(probe,{validateMoves:false}),locks,rows);
+      let before;
+      if(playback.machine && playback.game===game) {
+        before=forkAtDeviation(game,playback);
+        // Lock selection explores both physical WHITE choices at a fork.
+        // It must not prompt for input while reading the recorded approach.
+        before.requireWhiteInput=false;
+      } else {
+        // A saved deviation anchor may have no live playback chapters.
+        const probe=new SparseGame(game.store);
+        probe.restore(move.before);probe.history=game.history.slice(0,index);
+        before=await MachinePlayback.attach(probe,{validateMoves:false});
+      }
+      const line=await reopenWhiteLockChoice(before,locks,rows);
       route=await recordedRouteLocks(line,locks,rows,progress);
       this.anchor=move;this.lockCheckpoint=progress.lastMove;this.lockConnector=connector;this.lockRoute=route;
     }
@@ -1083,10 +1108,15 @@ export class ReviewedBlackOpponent {
     if(!registers.length) {
       const fiftyGate=await this.closeFiftyGate(game,isCurrent);if(fiftyGate)return fiftyGate;
       const seen=new Set();
-      // A return to an original bishop square requires an actual departure.
-      const bishopMoved=game.history.some(move=>move.piece==="bishopsB");
-      for(const rule of bishopMoved?rules:[]) {
-        if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start))continue;
+      // Only a bishop that left its original square can need restoration.
+      // Test the possible origins together before tracing any identity.
+      const departures=new Set();
+      for(const move of game.history)if(move.piece==="bishopsB") {
+        const square=key(move.from);
+        if(!game.dynamic.has(square))departures.add(square);
+      }
+      for(const rule of departures.size?rules:[]) {
+        if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start) || !departures.has(key(rule.start)))continue;
         const from=trackedActor(rule,game),to=rule.start;
         if(!from || same(from,to))continue;
         const signature=JSON.stringify([from,to]);

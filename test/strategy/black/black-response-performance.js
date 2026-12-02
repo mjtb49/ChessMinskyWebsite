@@ -65,14 +65,34 @@ test("unaligned register cues do not load distant board squares",async()=>{
   const manifest={markers:{whiteQueenStart:[0,0],registerQueens:[[100,100]],registerSquaresByRegister:[]},registerRays:{R:[]},states:[]};
   const game=new SparseGame({manifest});
   game.pieceAt=async()=>{throw new Error("An unaligned trigger must not load its component");};
+  let rayLookups=0;
+  Object.defineProperty(manifest.registerRays,"JA",{get(){rayLookups++;return [];}});
   const rules=Array.from({length:1000},(_,i)=>({
     actor:{piece:"queensB"},cue:[20+i,5000],edge:{to:{ray:"JA"}},
     instance:{manifest,state:[i],line:{registerIndex:0},defenseTargets:{registerPawn:[20+i,5001]},square:()=>[20+i,5002]},
   }));
-  assert.deepEqual(await registerThreatRules(game,rules,[0,0],[]),[]);
+  assert.deepEqual(await registerThreatRules(game,rules,[0,0],[{point:[5,5],part:[0,0,0,[1001]]}]),[]);
+  assert.equal(rayLookups,0,"The reachable leak belongs to a different state");
   // Bishop identity tracing must not construct a register/state snapshot.
   const bishopGame={history:[{from:[1,1],to:[2,2],piece:"bishopsB"}],store:{get manifest(){throw new Error("Unneeded snapshot");}}};
   assert.deepEqual(trackedActor({start:[1,1],actor:{piece:"bishopsB"}},bishopGame),[2,2]);
+});
+
+test("one bishop departure does not replay the history for every stationary gate",async()=>{
+  const game=new SparseGame({manifest:{markers:{whiteQueenStart:[0,0],registerQueens:[]},registerRays:{},states:[],fiftyMoveRule:false}});
+  const shifted=Array.from({length:64},(_,i)=>({
+    line:{actors:{bishop:{piece:"bishopsB",start:"2"}},nodes:{
+      a:{edges:[{actor:"stateQueen",to:"1",next:"b"}]},b:{edges:[{actor:"bishop",to:"2"}]},
+    }},square:name=>[i+10,Number(name)],
+  }));
+  const playback={parts:new Map([[0,shifted]])};
+  let visits=0;
+  game.history.push({get from(){visits++;return [1,1];},to:[2,2],piece:"bishopsB"});
+  const opponent=new ReviewedBlackOpponent({});
+  opponent.criticalThreats=async()=>[];
+  opponent.guarded=async()=>true;
+  assert.equal(await opponent.prescribedDefense(game,playback,[0,0],()=>true),null);
+  assert.ok(visits<10,"Unrelated native origins should share one departure check");
 });
 
 test("defense probes reuse unchanged rays and invalidate only rays affected by the tested move",async()=>{

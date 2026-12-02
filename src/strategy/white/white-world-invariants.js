@@ -2,12 +2,13 @@ import {SparseGame} from "../../chess/game.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "../../analysis/components/release-invariants.js";
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
-import {cachedExposedSquares,excludesExposure,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
+import {cachedExposedSquares,canBeOriginallyExposed,excludesExposure,exposedDefenseAt,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {WhiteExposureCache} from "./white-exposure-cache.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason} from "./static-capture-restrictions.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(",");
+const unexposed={defenses:new Map()};
 const blackNonPawn=piece=>piece?.endsWith("B")&&piece!=="pawnsB";
 const orthogonal=[[1,0],[-1,0],[0,1],[0,-1]];
 const diagonal=[[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -224,7 +225,10 @@ export class WhiteWorldInvariants {
       const template=this.store.templates[part[1]],local=[x-part[2],y-part[3]];
       if(!template||local[0]<-1||local[0]>template.width||local[1]<-1||local[1]>template.height)continue;
       if(excludesExposure(template))continue;
-      const exposure=!includeDefenderChain&&this.exposureCache?await this.exposureCache.get(template,current):cachedExposedSquares(template);
+      let exposure=unexposed;
+      if(includeDefenderChain || canBeOriginallyExposed(template,local)){
+        exposure=!includeDefenderChain&&this.exposureCache?await this.exposureCache.get(template,current):cachedExposedSquares(template);
+      }
       if(!current())break;
       if(!exposure)throw new DOMException("Exposure request cancelled.","AbortError");
       const initial=exposure.defenses.get(key(local));

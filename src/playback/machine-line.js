@@ -2,7 +2,7 @@ import { ComponentPlayback, bindComponentLine, componentLineBindings, fiftyRevis
 import { instructionIndex } from "./instruction-lines.js";
 import { gameMachineSnapshot, stateLabel } from "./abstract-machine.js";
 import { SparseGame } from "../chess/game.js";
-import { clockPawnPosition } from "../chess/clock-pawn.js";
+import { gameClockPawnPosition } from "../chess/clock-pawn.js";
 export { clockPawnPosition, clockPawnTarget } from "../chess/clock-pawn.js";
 import { isBlackInputSquare } from "./instruction-lines.js";
 import { deviationText, outcomeText } from "./playback-status.js";
@@ -101,10 +101,13 @@ export class MachinePlayback {
   get choices() { return this.active?.choices.map(move=>({...move,edge:{...move.edge,instance:this.active.instance}})) ?? []; }
   get needsInput() { return this.active?.needsInput ?? false; }
   get stateBoundaries() {
-    return [this.baseLength,...this.chapters.flatMap((chapter,i)=>i>0 && this.chapters[i-1].context.phase==="arrival"
-      && ["gate","instruction"].includes(chapter.context.phase) ? [chapter.playback.baseLength] : [])];
+    return [this.baseLength,...this.chapters.flatMap((chapter,i)=>i>0 && this.chapters[i-1].visit!==chapter.visit
+      ? [chapter.playback.baseLength] : [])];
   }
-  get visit() { return this.stateBoundaries.filter(boundary=>boundary<=this.game.history.length).length-1; }
+  get visit() {
+    const ply=this.game.history.length;
+    return this.chapters.findLast(chapter=>chapter.playback.baseLength<=ply)?.visit ?? (ply<this.baseLength?-1:0);
+  }
   get whiteIteration() { return this.chapters.at(-1)?.context.whiteIteration ?? 1; }
   get whiteInputKey() { return this.chapters.at(-1)?.context.whiteInputKey; }
   get whiteInputCount() { return this.whiteInputs.get(this.whiteInputKey)?.count ?? null; }
@@ -248,10 +251,13 @@ export class MachinePlayback {
       if(!context.whiteInputKey && this.states.get(context.state)?.[6]?.[0]==="readwhite")context.whiteInputKey={};
       const snapshot = gameMachineSnapshot(this.game);
       const playback = await ComponentPlayback.attach(this.game,instance,{stateQueen:snapshot.positions[0],
-        registerQueen:snapshot.positions[instance.line.registerIndex+1],clockPawn:clockPawnPosition(this.game.store.manifest,this.game.history)},
+        registerQueen:snapshot.positions[instance.line.registerIndex+1],clockPawn:gameClockPawnPosition(this.game)},
         {validateMoves:this.validateMoves});
       if (current()) {
-        this.chapters.push({playback,context});
+        const previous=this.chapters.at(-1);
+        const entered=previous?.context.phase==="arrival" && (context.phase==="gate" || context.phase==="instruction");
+        const visit=(previous?.visit ?? 0)+(entered?1:0);
+        this.chapters.push({playback,context,visit});
         this.stopped = null;
       }
     } catch (error) {

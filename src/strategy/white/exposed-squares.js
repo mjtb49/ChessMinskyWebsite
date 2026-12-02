@@ -12,6 +12,7 @@ const inside=([x,y],bounds)=>x>=bounds.minX&&x<=bounds.maxX&&y>=bounds.minY&&y<=
 const exposureBounds=template=>({minX:-1,minY:-1,maxX:template.width,maxY:template.height});
 const white=piece=>typeof piece==="string"&&piece.endsWith("W");
 const templateCache=new WeakMap();
+const originalControl=new WeakMap();
 const safetyBaselines=new WeakMap();
 const boardOf=template=>new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
 const black=piece=>typeof piece==="string"&&piece.endsWith("B");
@@ -330,6 +331,21 @@ function captureInclusiveAccess(template,board,bounds){
 
 export function excludesExposure(template){
   return (template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
+}
+
+// On an approach the register can only capture undefended White pieces.
+// Such a capture cannot uncover a new White attack: its slider would already
+// have defended the captured piece. Original Black occupants also stay put.
+export function canBeOriginallyExposed(template,target){
+  if(excludesExposure(template))return false;
+  let controlled=originalControl.get(template);
+  if(!controlled){
+    const board=boardOf(template);
+    controlled=whiteAttackedSquares(board,exposureBounds(template));
+    for(const [square,piece] of board)if(black(piece))controlled.delete(square);
+    originalControl.set(template,controlled);
+  }
+  return controlled.has(key(target));
 }
 
 export function analyzeExposedSquares(template,{board=null,bounds=exposureBounds(template),defenderCount=null,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){

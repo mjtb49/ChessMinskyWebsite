@@ -5,6 +5,7 @@ import {cachedExposedSquares} from "../../../src/strategy/white/exposed-squares.
 import {WhiteExposureCache} from "../../../src/strategy/white/white-exposure-cache.js";
 import {originalExposureForPlay} from "../../../src/strategy/white/white-exposure-worker.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
+import {WhiteWorldInvariants} from "../../../src/strategy/white/white-world-invariants.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 
@@ -56,6 +57,21 @@ test("a failed exposure worker settles shared callers using the original classif
   assert.equal(await live,cachedExposedSquares(template));
   assert.equal(await cache.get(template,()=>true),await live);
   assert.ok(all[0].terminated);assert.equal(all.length,1);
+});
+
+test("a newly controlled register square checks live defenders without computing original exposure chains",async()=>{
+  const local={...template,pieces:[[2,1,"rooksW"],[9,5,"queensB"]]};
+  const store=fixture(local),game=new SparseGame(store);
+  assert.ok((await game.move([2,1],[2,5])).ok);
+  assert.ok((await game.move([9,5],[5,5])).ok);
+  const world=new WhiteWorldInvariants(store,{});
+  world.exposureCache={get(){assert.fail("The original rook could not control this square");}};
+  const [live]=await world.queenTargetDefenses(game,[5,5],{includeDefenderChain:false});
+  assert.equal(live.originallyExposed,false);
+  assert.deepEqual(live.defense.safeCapturers.map(c=>c.from),[[2,5]]);
+  const [complete]=await world.queenTargetDefenses(game,[5,5]);
+  assert.deepEqual(complete.defense.safeCapturers,live.defense.safeCapturers);
+  assert.equal(complete.defense.originalClassification,live.defense.originalClassification);
 });
 
 test("cancelling and disposing exposure requests settles every caller and rejects late worker events",async()=>{

@@ -7,6 +7,10 @@ original lock pawn in all 43 kingless games. The longest game continued for
 274 plies after the fork. The highest quiet clock was 77. A kingless
 milestone leaves the position open for manual play.
 
+These counts use the recorded change-of-direction offer inventory. A later
+comparison also found travellers along the register's own line of travel
+on two assembled boards. [Expanded landing checks and physical replays](march-delayed-raids.md#checking-which-travellers-can-take-a-register)
+
 ## What Black tried
 
 The first turn included every generated physical move of an original register.

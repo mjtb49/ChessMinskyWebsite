@@ -9,6 +9,9 @@ import { SparseGame } from "../../src/chess/game.js";
 // browser messaging surface and local-file fetch transport need adaptation.
 class BrowserWorker {
   static instances = [];
+  static nextMessage() {
+    return new Promise(resolve => { BrowserWorker.notify = resolve; });
+  }
   constructor(url) {
     this.terminated = false;
     BrowserWorker.instances.push(this);
@@ -27,7 +30,12 @@ class BrowserWorker {
     this.worker.on("error", (error) => this.onerror?.(error));
     this.worker.on("messageerror", () => this.onmessageerror?.());
   }
-  postMessage(data) { this.sent = data; this.worker.postMessage(data); }
+  postMessage(data) {
+    this.sent = data;
+    this.worker.postMessage(data);
+    BrowserWorker.notify?.(this);
+    BrowserWorker.notify = null;
+  }
   terminate() { this.terminated = true; this.worker.terminate(); }
 }
 
@@ -58,12 +66,17 @@ test("the real worker produces the same Blob as text export and terminates", asy
   }));
   installWorker(t);
   const store = await fixture();
+  const expected = await positionClipboardText(store, snapshot);
+  store.packedTemplates = JSON.parse(await readFile(new URL("viewer-templates.json",dataRoot)));
+  Object.defineProperty(store,"templates",{get(){assert.fail("Packed export expanded the main-thread catalogue");}});
+  const started = BrowserWorker.nextMessage();
   const pending = positionClipboardBlob(store, snapshot);
-  const worker = BrowserWorker.instances.at(-1);
+  const worker = await started;
   assert.equal(worker.terminated, false);
+  assert.equal(worker.sent.templates, store.packedTemplates);
   const blob = await pending;
   assert.equal(blob.type, "text/plain");
-  assert.equal(await blob.text(), await positionClipboardText(store, snapshot));
+  assert.equal(await blob.text(), expected);
   assert.equal(worker.terminated, true);
 });
 
@@ -78,7 +91,9 @@ test("worker fetch errors reject and terminate instead of leaving copying pendin
 test("cancelling a clipboard operation stops its export worker", async (t) => {
   installWorker(t);
   const controller = new AbortController();
+  const started = BrowserWorker.nextMessage();
   const pending = positionClipboardBlob(await fixture(), snapshot, controller.signal);
+  await started;
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(BrowserWorker.instances.at(-1).terminated, true);
@@ -102,11 +117,12 @@ test("game worker exports the initial board and frozen moves, with capture, undo
   const current = await positionClipboardText(store, game.snapshot());
   assert.notEqual(current, initial);
   const before = game.snapshot();
+  const started = BrowserWorker.nextMessage();
   const pending = gameClipboardBlob(store, game);
   assert.deepEqual(game.snapshot(), before, "Export must leave the live board alone");
-  const worker = BrowserWorker.instances.at(-1);
-  assert.deepEqual(worker.sent.moves, [[[0, 0], [0, 2]], [[10, 10], [10, -10]], [[0, 2], [-23, 2]]]);
   assert.equal(game.undo(), true);
+  const worker = await started;
+  assert.deepEqual(worker.sent.moves, [[[0, 0], [0, 2]], [[10, 10], [10, -10]], [[0, 2], [-23, 2]]]);
   const afterUndo = gameClipboardBlob(store, game);
   game.reset();
   assert.equal(await (await pending).text(), `${initial} 0,0>0,2|10,10>10,-10|0,2>-23,2`);
@@ -123,12 +139,12 @@ test("game copy rejects large positions before inspecting history or starting a 
   }
 });
 
-test("game export cancellation terminates its worker", async (t) => {
+test("cancelling a game export before the worker starts skips its creation", async (t) => {
   installWorker(t);
   const controller = new AbortController();
   const store = await fixture();
   const pending = gameClipboardBlob(store, new SparseGame(store), controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
-  assert.equal(BrowserWorker.instances.at(-1).terminated, true);
+  assert.equal(BrowserWorker.instances.length, 0);
 });

@@ -6,9 +6,9 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**90,064 gzip bytes**, down 20.9% from 113,829 before the build and loader
-changes. This build saves 701 gzip bytes against the previous 90,765-byte
-build. It fetches the position editor form and its layout on first use.
+**90,100 gzip bytes**, down 20.8% from 113,829 before the build and loader
+changes. The preceding build used 90,064 gzip bytes. The viewer fetches
+the position editor and clipboard worker client on first use.
 The Pages
 build minifies scripts and styles while preserving module
 and worker URLs. On December 2, 2026, Chrome
@@ -18,9 +18,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 32 | 296,949 | 90,064 |
+| Open Small INC and wait for the first preview | 32 | 297,195 | 90,100 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 755,389 | 124,742 |
+| Enable reviewed capture squares after that move | 30 | 756,536 | 125,338 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -36,8 +36,13 @@ their occupancy indexes on demand. Switching presets reuses the indexes for
 that shared catalogue. All 66,260 piece records round-trip in
 their original order. The review pages and their workers now load the same
 packed catalogue. The expanded catalogue is 1,183,436 bytes (143,943 gzip) and remains
-available to repository tools. Clipboard serialization
-loads in its worker when requested. On a machine with a Black king, the
+available to repository tools. A clipboard request passes the original packed
+catalogue to the worker. The worker expands it and serializes the clicked
+position or game. Previously the click handler expanded and cloned all 66,260
+piece records before it could start the clipboard write.
+[Measured exports](audit-storage.md#pausing-playback-and-copying-a-position)
+
+On a machine with a Black king, the
 recorded line checks for a legal king capture with the sparse board. The full
 White strategy loads when there is a capture to play or a deviation needs
 a response. Custom-machine validation loads when a saved machine exists or
@@ -80,33 +85,53 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the December 2 build, switching took 32–154 ms.
-First moves and their following previews took 16–36 ms across all ten
-presets, including 17 ms on Universal and 36 ms on the Halting Game Simulator.
+where required. In the December 2 build, switching took 20–117 ms.
+First moves and their following previews took 14–29 ms across all ten
+presets, including 18 ms on Universal and 29 ms on the Halting Game Simulator.
 Each switch fetched one manifest. These single-run timings include local
 transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#conditional-inputs-and-register-raids)
+[Per-preset timings and build fingerprint](audit-storage.md#pausing-playback-and-copying-a-position)
 
-A second test played 979 plies across the ten machines. It opened the
+A second test played 977 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised
-input, Pause, Undo and replay. Across 977 foreground requests for a fresh
+input, Pause, Undo and replay. Across 967 foreground requests for a fresh
 programmed decision, the median wait was 0.3 ms and the 95th percentile was
-7.1 ms. The longest wait was 23.3 ms on the Halting Game Simulator at ply 43. Another
+0.9 ms. The longest wait was 25.8 ms on Collatz False at ply 97. Another
 33 requests crossed or started in a hidden tab. These elapsed times include
 asynchronous work and browser scheduling. Before the overlay began reusing
 its reference geometry and giving a pending move priority, the same test
 measured a median of 0.6 ms, a 95th percentile of 18.9 ms and a maximum
 of 286.5 ms on Collatz False. Each run used a fresh Chrome profile.
-[Final samples](audit-storage.md#conditional-inputs-and-register-raids) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
+[Final samples](audit-storage.md#pausing-playback-and-copying-a-position) · [Earlier run and reproduction](audit-storage.md#sustained-viewer-playback-and-interrupted-lookups)
 
 On a 170-ply BLACK-input deviation, three fresh Node processes per revision
 replayed the same 85 programmed White decisions and verified every chosen
-move. On the repaired revision, run medians ranged from 5.6 to 5.8 ms
+move. In that earlier December 2 comparison, run medians ranged from 5.6 to 5.8 ms
 and 95th percentiles from 30.1 to 42.3 ms. The first exposed-register
 decision took 203–213 ms. On the preceding revision, the corresponding
 ranges were 5.3–6.7 ms, 29.1–34.7 ms and 192–237 ms. These timings
 measure strategy calculation alone, after the main line reaches the input.
 [Paired samples](audit-storage.md#conditional-inputs-and-register-raids)
+
+In the unclocked four-state game where Black first deviates on ply 2,
+White's wall departure on ply 221 triggered all original defender chains
+in JZDEC State Bottom. The register landing has no original White attacker.
+Play now checks the live capturers at that square immediately. Six
+alternating browser runs on the same Pages build timed the move at
+1,195–1,246 ms using the preceding lookup and 75–107 ms with the revised
+lookup. All six games reached the recorded king capture on ply 297.
+Five complete browser replays of clocked and unclocked marches reproduced
+811 physical plies. Across their 358 post-deviation White decisions, the
+median calculation took 4.65 ms, the 95th percentile 31.9 ms and the
+slowest cold queen-release decision 236.2 ms.
+[Classifications, timing samples and reproducer](audit-storage.md#original-white-control-before-a-register-capture)
+
+Black's first reply to a late White state-queen departure took 400 ms
+at Universal ply 4,000 and 442 ms at Halting Game Simulator ply 12,000.
+The preceding implementation took 2,927 and 14,507 ms respectively. The
+three paired Node runs per board included selecting the physical defense
+from the real playback history. Every tested reply was unchanged.
+[Black-response profiles and replay bounds](late-white-departures.md)
 
 After a deviation, White can inspect a copy of the recorded route. The
 copy now attaches each confirmed WHITE count as it visits that count's
@@ -116,6 +141,19 @@ original chapter. On Small WHITE I/O after 48,001 physical plies, copying
 At 8,001 plies the same measurement went from 0.66 to 0.13 ms. All
 confirmations and their original prompted moves matched on both copies.
 [Timing samples and reproduction](audit-storage.md#conditional-inputs-and-register-raids)
+
+The clock-pawn button, recorded clock gates and the march's deadline
+reset now follow the original pawn from the latest retained 128-ply
+checkpoint. On Small INC and Small WHITE I/O at ply 48,063, this reduced
+the median lookup from 4.54 and 4.57 ms respectively to under 0.003 ms.
+Previous state visits are also available directly from their prepared
+chapters. Looking up the current visit at the same ply took under 0.001 ms
+on each machine, compared with 0.077 and 0.188 ms to rebuild the complete
+list of boundaries. These paired Node timings measure individual lookups.
+Across the two machines and the Halting Game Simulator, both results
+matched the full-history calculations at 6,508 sampled positions each,
+including 208 Undos and their manual replays.
+[Histories and timing samples](audit-storage.md#quiet-register-starts-and-long-playback)
 
 The measurement uses Node.js 22 or later and a local Chromium browser.
 It serves the built artifact at `/ChessMinskyWebsite/` and negotiates gzip

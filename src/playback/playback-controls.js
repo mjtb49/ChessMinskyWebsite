@@ -76,9 +76,12 @@ export class PlaybackControls {
   get running() {
     return this.phase === "auto-ready" || this.phase === "auto-step";
   }
+  get stateJump() {
+    return this.phase === "state-jump";
+  }
   get busy() {
     return this.phase === "auto-step" || this.phase === "manual-step" ||
-      this.phase === "finishing-step";
+      this.phase === "finishing-step" || this.stateJump;
   }
   pause() {
     if (this.phase === "auto-step") this.phase = "finishing-step";
@@ -129,30 +132,25 @@ export class PlaybackControls {
   }
   async nextState() {
     return this.run(async () => {
-      this.stateJump = true;
       const initial = this.visit();
       const generation = this.generation;
       let lastYield = performance.now();
       let result = { ok: false };
-      try {
-        do {
-          if (performance.now() - lastYield >= 16) {
-            await yieldViewerControl();
-            lastYield = performance.now();
-          }
-          if (generation !== this.generation || !this.canAdvance()) break;
-          result = await this.step();
-        } while (result?.ok && this.visit() === initial);
-      } finally {
-        this.stateJump = false;
-      }
+      do {
+        if (performance.now() - lastYield >= 16) {
+          await yieldViewerControl();
+          lastYield = performance.now();
+        }
+        if (generation !== this.generation || !this.canAdvance()) break;
+        result = await this.step();
+      } while (result?.ok && this.visit() === initial);
       return result;
-    });
+    }, "state-jump");
   }
-  async run(action) {
+  async run(action, phase = "manual-step") {
     this.pause();
     if (this.busy) return false;
-    this.phase = "manual-step";
+    this.phase = phase;
     this.onChange();
     try {
       return await action();

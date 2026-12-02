@@ -43,7 +43,8 @@ import {
   blackInputReservedOffsets,
   blackInputBlockedOffsets,
 } from "../playback/instruction-lines.js";
-import { MachinePlayback, clockPawnTarget } from "../playback/machine-line.js";
+import { MachinePlayback } from "../playback/machine-line.js";
+import { gameClockPawnTarget } from "../chess/clock-pawn.js";
 import {
   PlaybackClock,
   PlaybackControls,
@@ -141,6 +142,7 @@ const overviewPalette = {
 
 let templates = [];
 let builtinTemplates = [];
+let packedBuiltinTemplates;
 let customMachines = [];
 let positionLoading = false;
 let positionLoadController = null;
@@ -1966,10 +1968,11 @@ function updatePlaybackUi() {
     needsBlackInput || needsWhiteInput
       ? "Submit input →"
       : "Move →";
-  playButton.textContent = programmedPlay?.bothAutomatic ? "❚❚ Pause" : "▶ Play";
-  playButton.setAttribute("aria-pressed", String(Boolean(programmedPlay?.bothAutomatic)));
+  const canPause = playbackControls.stateJump || programmedPlay?.bothAutomatic;
+  playButton.textContent = canPause ? "❚❚ Pause" : "▶ Play";
+  playButton.setAttribute("aria-pressed", String(Boolean(canPause)));
   playButton.disabled =
-    !programmedPlay?.automaticEnabled && (busy || !game || Boolean(game.outcome));
+    !playbackControls.stateJump && !programmedPlay?.automaticEnabled && (busy || !game || Boolean(game.outcome));
   const navigationBusy = busy || playbackControls.running;
   previousLineButton.disabled =
     navigationBusy ||
@@ -2389,7 +2392,7 @@ function updateGameUi(message = null) {
   turnDot.classList.toggle("win", Boolean(winner));
   fiftyMoveClock.hidden = store.manifest.fiftyMoveRule !== true;
   fiftyMoveCount.textContent = `${game.halfmoves} / 100`;
-  jumpClockPawnButton.disabled = !clockPawnTarget(store.manifest, game.history);
+  jumpClockPawnButton.disabled = !gameClockPawnTarget(game);
   moveCount.textContent = game.history.length;
   undoButton.disabled = game.history.length === 0;
   resetButton.disabled = game.history.length === 0;
@@ -2676,6 +2679,7 @@ async function loadPosition(id, builtPosition = null) {
     if (controller.signal.aborted) return;
     // Keep the previous game and its playback together until the replacement
     // is ready. A later selection can still fail while this one is attaching.
+    if (nextStore.templates === builtinTemplates) nextStore.packedTemplates = packedBuiltinTemplates;
     const nextGame = new SparseGame(nextStore);
     let playback = null, playbackNotice = "";
     setStatus("Opening position…");
@@ -2861,7 +2865,7 @@ landmarkButtons.forEach((button) => {
 jumpClockPawnButton.onclick = jumpToClockPawn;
 function jumpToClockPawn() {
   if (!store || !game || store.manifest.fiftyMoveRule !== true) return;
-  const target = clockPawnTarget(store.manifest, game.history);
+  const target = gameClockPawnTarget(game);
   if (!target) return;
   selectedGuide = null;
   clearPieceSelection();
@@ -3040,7 +3044,10 @@ confirmWhiteButton.onclick = () => {
   return playbackControls.next();
 };
 playButton.onclick = () => {
-  if(programmedPlay.bothAutomatic){pauseAutomatic();}
+  if(playbackControls.stateJump || programmedPlay.bothAutomatic){
+    programmedPlay.setBoth(false);
+    playbackControls.pause();
+  }
   else {programmedPlay.setBoth(true);refreshProgrammedAction();}
 };
 speedSelect.onchange = () => {
@@ -3423,6 +3430,7 @@ async function start() {
     loadPieceImages(),
   ]);
   templates = packed.map(expandViewerTemplate);
+  packedBuiltinTemplates = packed;
   catalog = positions;
   builtinTemplates = templates;
   let storageError = null;

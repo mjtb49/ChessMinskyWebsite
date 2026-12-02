@@ -6,7 +6,7 @@ import {piecesInBounds} from "../../../src/chess/position-store.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
-import {queenBends} from "../../../src/strategy/black/queen-bends.js";
+import {registerThreats} from "./register-threats.js";
 
 const templates = new WeakMap();
 const same = (a,b) => a && b && a[0] === b[0] && a[1] === b[1];
@@ -135,19 +135,18 @@ export async function registerCandidates(game,targets,radius,leg,travellers) {
         }
       }
     }
-    // Where the two rays run in different directions there is only one
-    // intersection. The register leaving its origin cannot unblock the
-    // traveller's ray to that intersection. Check both actual paths.
-    for (const queen of travellers) {
-      for (const to of queenBends(from,queen)) {
-        const id=moveKey({from,to}), existing=moves.get(id);
-        const captured=await game.pieceAt(...to);
-        if (captured?.endsWith("B") || !await game.validatePattern("queensW",queen,to,"queensB")) continue;
-        if (!existing && !await game.validatePattern("queensB",from,to,captured)) continue;
-        const offer=existing??{family:"register",register,from,to,piece:"queensB",captured};
-        (offer.offeredTo??=[]).push(queen);
-        moves.set(id,offer);
-      }
+  }
+  if (travellers.length) {
+    // Two queens attack along the same lines in either direction. On the
+    // board after the register arrives, the first White queen on each ray
+    // can take it, even through the square the register just vacated.
+    const targets = travellers.map(at => ({at,piece:"queensW"}));
+    for (const move of await registerThreats(game,registers,targets,{arrivals:[...moves.values()]})) {
+      if (!move.threats.length) continue;
+      const {from,to,piece,captured,register} = move, id = moveKey(move);
+      const offer = moves.get(id) ?? {family:"register",register,from,to,piece,captured};
+      offer.offeredTo = move.threats.map(target => target.at);
+      moves.set(id,offer);
     }
   }
   return [...moves.values()];

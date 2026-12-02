@@ -27,10 +27,20 @@ recorded departure index starts a fresh comparison.
 move. It plays and checks each physical ply until the next instruction entry,
 input prompt or game end. The move list, camera and landmark rays update at
 the end of the jump. Between plies, a long jump gives the browser time for
-input and rendering. Pausing an in-flight jump finishes its current ply.
+input and rendering. The toolbar shows Pause during a jump. Clicking it or
+pressing Space turns off both automatic sides and finishes the current ply
+before stopping. The same rule applies to automatic play.
 Both WHITE submit buttons require a positive exact count and display the
 playback owner's reason if earlier manual moves require a larger value.
-[Browser and rewind checks](audit-storage.md#whole-state-navigation)
+[Browser and rewind checks](audit-storage.md#whole-state-navigation) · [Pause during a physical move](audit-storage.md#pausing-playback-and-copying-a-position)
+
+Each prepared chapter records its state visit. During a jump, playback
+reads the visit from the latest chapter that still fits the physical
+history, including immediately after a direct Undo. Clock-pawn lookup
+resumes at the last retained 128-ply checkpoint and tracks the original
+pawn through movement or capture. The viewer, recorded clock gates and
+the march's deadline reset use this same result.
+[Long-game comparisons](audit-storage.md#quiet-register-starts-and-long-playback)
 
 Each strategy also binds a selected physical reply to the game that produced
 it. Two forks can share a store, version number and even the same occupants
@@ -65,7 +75,7 @@ through at least 96 plies on each preset.
 | Owner and state | Events |
 | --- | --- |
 | Decision cache · `idle`, `checking`, `ready` | Refresh starts a check or shares an existing check for the same position. Only the current check can publish its result. A ready result can be an action, input request, terminal result or reason for manual play. Invalidating a decision retires any pending check and execution. A rejected execution retains its failure until invalidation. |
-| Transport · `idle`, `auto-ready`, `auto-step`, `finishing-step`, `manual-step` | Play arms an automatic sequence. A tick enters an awaited step and returns to ready between moves. Pause during that step enters finishing-step until completion. Pause between moves cancels the timeout immediately. A manual step or a multi-move state jump owns the transport until completion. Speed changes retime the remaining delay. [Transport and clock](../src/playback/playback-controls.js) |
+| Transport · `idle`, `auto-ready`, `auto-step`, `finishing-step`, `manual-step`, `state-jump` | Play arms an automatic sequence. A tick enters an awaited step and returns to ready between moves. Pause during that step enters finishing-step until completion. Pause between moves cancels the timeout immediately. A state jump checks for a stop before starting each move. Speed changes retime the remaining delay. [Transport and clock](../src/playback/playback-controls.js) |
 | Adherence · `mainline`, `checking`, `input`, `strategy`, `unknown`, `march-complete`, `outcome` | The first departure records a side and ply. A physical dummy move or a different legal move by that side leaves the responder available. A numerical Black defense waits in `input` until the user selects a move. An exact responder move preserves adherence. An unverified human reply, unsupported response or different verified reply leads to unknown. A kingless march milestone opens manual play. The chess outcome has priority over these evaluations. Undo re-evaluates the surviving history. [Evaluation and move records](../src/playback/programmed-play.js), [deviator waits](../src/playback/deviator-wait.js) |
 | Move animation · `framing`, `moving`, `tour-framing`, `departure`, `arrival`, `pawn`, `finished` | A visible move animates directly or tours the departure and arrival of a distant register queen. A clock-pawn tour has one segment. Hiding the tab or taking over the view finishes the animation and releases its waiters, including during camera preparation. Follow and Show last move use the current position and their own camera requests. [Animation and camera geometry](../src/ui/move-visuals.js), [viewer integration tests](../test/ui/main-viewer-controls.js) |
 | Position, viewport and pointer | The picker remains available during loading. A new selection retires its predecessor and any pending editor opening. The viewer prepares the replacement store, game and playback together before installing them, then requests visible chunks and a fresh decision. A failed manifest leaves the last installed game playable. The viewport keeps its current and desired frames while a request is pending. A pointer press establishes an anchor for dragging or zooming. Release, cancellation or lost capture ends the gesture. Selection and legal-ray checks discard results for superseded requests. [Viewer handlers](../src/viewer/app.js), [canvas interaction tests](../test/ui/ui-interactions.js) |

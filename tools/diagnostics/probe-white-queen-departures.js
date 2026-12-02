@@ -24,6 +24,8 @@ assert.ok(prefixes.length && prefixes.every((n,i)=>Number.isSafeInteger(n) && n>
 const [value,squareOffset]=option("input")?.split(",")??["7","17"];
 assert.ok(/^\d+$/.test(value) && /^\d+$/.test(squareOffset),"Use --input=value,offset");
 const input = {value,squareOffset:Number(squareOffset)};
+const radius = Number(option("ray-radius") ?? 0);
+assert.ok(Number.isSafeInteger(radius) && radius>=0,"Use a nonnegative integer for --ray-radius.");
 const templates = await read(new URL("templates.json", data));
 const approvals = await readFile(new URL("reviews/component-redesign-reviews.json", data), "utf8");
 const runtime = await physicalProbeFingerprint(import.meta.url);
@@ -35,6 +37,7 @@ async function departures(game, from) {
   const landings = [];
   for (const ray of await game.slidingRayLimits(from, "queensW")) {
     const distances = new Set([1, 3, 8, 21, ray.distance - 1, ray.distance]);
+    for(let n=1;n<=Math.min(radius,ray.distance);n++) distances.add(n);
     for (const n of distances) {
       if (!Number.isSafeInteger(n) || n < 1 || n > ray.distance) continue;
       const to = [from[0] + n * ray.dx, from[1] + n * ray.dy];
@@ -116,7 +119,7 @@ for (const id of ids) {
   }
   assert.equal(await physicalProbeFingerprint(import.meta.url), runtime, "Source changed during probe");
   const evidence = JSON.stringify({id, node:process.version, runtime, approvals:digest(approvals),input,
-    prefixes, prefix, roots, branches});
+    prefixes, ...(radius && {radius}), prefix, roots, branches});
   const hash = digest(evidence);
   await writeFile(new URL(hash + ".json", directory), evidence);
   const counts = {};

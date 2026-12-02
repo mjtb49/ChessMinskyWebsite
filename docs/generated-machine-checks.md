@@ -1,7 +1,7 @@
 # Main lines and register raids on generated machines
 
-White captured a Black king in all 613 register-deviation games. Of these,
-229 began after thousands of main-line plies and 128 began with a register
+White captured a Black king in all 677 register-deviation games. Of these,
+245 began after thousands of main-line plies and 144 began with a register
 at a value of 117,623,871, 1,000,000,007 or 1,000,000,000,000.
 These games used the same move previews
 and responders as the machine viewer. The starting machines were built
@@ -262,3 +262,69 @@ node tools/diagnostics/probe-generated-machines.js raid 64 80
 node tools/diagnostics/probe-generated-machines.js ambush 64 80
 node tools/diagnostics/probe-generated-machines.js distant 64 80
 ```
+
+## Generated seeds 112 through 143
+
+Thirty-two further programs ran with both clock settings through 63,674
+physical plies. The separate interpreter agreed at all 823 entries, including
+119 increments, 120 JZDECs, 386 WHITE iterations, 148 BLACK instructions
+and 50 HALTs. Players supplied 155 WHITE counts and 148 BLACK values.
+Fifty games ended in a physical king capture. The two versions of seeds
+119, 121, 129, 131, 135, 139 and 141 reached the 3,500-ply limit. All
+fourteen had entered a state from which HALT was unreachable.
+
+The three early profiles ran on seeds 112–119. White captured a king in
+all 48 games. Seeds 112–127 also ran to their late capture positions. On
+28 boards White already held the king. Each remaining board admitted
+four first register captures. White won all eight branches from ply
+5,999 and all eight from ply 11,999.
+
+| Profile | Wins | Recorded plies | Ply range | Opening relay captures | Further register captures | Highest quiet clock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opening raid | 16 | 2,178 | 83–363 | 48 | 7 | 27 |
+| Ambush | 16 | 2,538 | 71–297 | 48 | 0 | 29 |
+| Distant raid | 16 | 2,138 | 61–363 | 48 | 8 | 27 |
+| Late register capture | 16 | 1,776 | 56–172 | 48 | 6 | 29 |
+
+| Original pocket | Opening eligible / played | Ambush | Distant | Late |
+| --- | ---: | ---: | ---: | ---: |
+| HALT top, Interior 1 | 52 / 38 | 4 / 3 | 50 / 36 | 28 / 20 |
+| Bishop lock, Interior 1 | 142 / 59 | 21 / 9 | 142 / 60 | 88 / 41 |
+| Ordinary clock, Interior 1 | 133 / 21 | 19 / 3 | 133 / 21 | 95 / 15 |
+| Ordinary clock, Interior 2 | 91 / 14 | 13 / 2 | 91 / 14 | 65 / 10 |
+| Ordinary clock, Interior 3 | 301 / 14 | 43 / 2 | 301 / 14 | 215 / 10 |
+| Right transition exit, Interior 1 | 96 / 36 | 8 / 3 | 96 / 36 | 0 / 0 |
+
+Other pockets contributed zero eligible local moves. The late lengths
+start at the fork. Each first capture led to one tested sequence of Black
+replies, under the same 800-ply limit as the earlier cohorts.
+On clocked seed 112, R2 took a pawn on (1911, −2664) from
+(−40000000455, −40000005030). White took the king on (25,19) on ply 363.
+On clocked seed 119, R2 took a pawn on (1515, −1916) after 11,999
+main-line plies. White reached the king on ply 12,171.
+[Trace files and provenance](audit-storage.md#quiet-register-starts-and-long-playback)
+
+```sh
+node tools/diagnostics/probe-generated-machines.js line 112 144 3500
+node tools/diagnostics/probe-generated-machines.js late-raid 112 128
+node tools/diagnostics/probe-generated-machines.js raid 112 120
+node tools/diagnostics/probe-generated-machines.js ambush 112 120
+node tools/diagnostics/probe-generated-machines.js distant 112 120
+```
+
+### Playing up to the exact-coordinate limit
+
+A four-state machine accepted a BLACK input, iterated WHITE on the same
+register, incremented it again and halted. The test found the largest
+accepted BLACK value separately for each offset and layout. Two state
+orders, two clock settings, six permitted offsets (0, 3, 13, 22, 32, 39)
+and four distances below that maximum (0, 1, 16, 128) gave 96 games.
+With a WHITE count of two, White physically captured the king in all 96.
+
+With a WHITE count of 256 at the maximum input, the next register
+diagonal eventually exceeded the supported coordinates. All eight games
+at offsets 3 and 32 stopped at the instruction entry before that move.
+A legal manual queen move was accepted as a deviation and Undo recovered
+the exact stopped board in each game. One unclocked example accepted
+225,179,981,368,461 at offset 3 and stopped on ply 976.
+[Numerical tests and traces](audit-storage.md#quiet-register-starts-and-long-playback)

@@ -55,6 +55,24 @@ after a queen sacrifice across the ten presets.
 
 ## Assembled march and playback
 
+The delayed-register games reached 929 king captures and 14 kingless
+lock-pawn milestones across 943 branches. They checked 46,197 plies per
+side. A separate inventory identified 28 Black moves where the previous
+probe overlooked a possible immediate traveller recapture. White took a
+register on all 28 actual boards and reached the king in each replay.
+The quiet-opening survey on the ten presets also reached its endpoint in
+all 120 games, with 72 king captures and 48 lock pawns.
+[Delayed captures](march-delayed-raids.md) · [Quiet starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture)
+
+Tests in the opposite direction played 1,105 first state-queen deviations
+and 20,203 second moves at 35 main-line roots. Black answered all 21,308
+with physical moves. A repeat of the 20 ordinary and START clock-gate
+release setups reproduced 416,973 Black actions. Another independent
+repeat of two register-attack searches matched both complete saved rows
+through 140,767 Black turns. Their outstanding resource and spatial
+limits are recorded with the results.
+[Late White departures](late-white-departures.md) · [Register checks](audit-storage.md#quiet-register-starts-and-long-playback)
+
 A remote register sacrifice at the last unclocked HALT lock exposed ten
 missing White replies and two games that reached the ply limit. After the
 recovery correction, White captured the king in all 141 two-turn branches
@@ -419,7 +437,7 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On December 2 all 2,491 implementation tests passed on Node.js 22.14.0
+On December 2 all 2,495 implementation tests passed on Node.js 22.14.0
 for Windows x64 with four test workers and zero skips or cancellations.
 The suite includes the clock deadline, all eight king rays, the pinned
 exterior traveller, and manifest reconstruction and cancellation on the

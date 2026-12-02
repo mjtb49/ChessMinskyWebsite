@@ -200,16 +200,18 @@ export function registerDefenseTriggers(rule) {
 
 export async function registerThreatRules(game,rules,queen,leaks) {
   const result=[],snapshot=gameMachineSnapshot(game);
-  // Most leaks cannot be reached along any queen axis. Filter once, rather
-  // than scanning every leak again for every register response in every state.
-  const alignedLeaks=leaks.filter(entry=>aligned(queen,entry.point));
+  // Only a reachable leak owned by a rule's state can trigger that rule.
+  const leaksByState=new Map();
+  for(const entry of leaks)if(aligned(queen,entry.point))for(const state of entry.part[3]??[]) {
+    if(!leaksByState.has(state))leaksByState.set(state,[]);
+    leaksByState.get(state).push(entry);
+  }
   for(const rule of rules) {
     if(rule.actor.piece!=="queensB")continue;
     const from=trackedActor(rule,game,snapshot);if(!from)continue;
     // The input is a retreat by the queen on X. White can stay on the
     // numbered cue through later clock moves after Black has chosen the value.
     if(rule.edge.to?.input && !same(from,rule.instance.square("X")))continue;
-    const to=registerDefenseDestination(rule,from);
     let required=false,leak=null;
     const type=rule.edge.to?.ray;
     const critical=rule.instance.defenseTargets?.registerPawn;
@@ -223,9 +225,12 @@ export async function registerThreatRules(game,rules,queen,leaks) {
       if(trigger.kind==="attack-input-queen" && same(from,p)
         && await game.validatePattern("queensW",queen,from,"queensB"))required=true;
     }
-    if(!required && to && rule.edge.to?.ray) {
-      for(const entry of alignedLeaks) {
-        if(!entry.part[3]?.includes(rule.instance.state?.[0]) || !diagonal(entry.point,to) || !aligned(queen,entry.point))continue;
+    const localLeaks=type && leaksByState.get(rule.instance.state?.[0]);
+    if(!required && !localLeaks?.length)continue;
+    const to=registerDefenseDestination(rule,from);
+    if(!required && to) {
+      for(const entry of localLeaks) {
+        if(!diagonal(entry.point,to))continue;
         // The prescribed destination must lie on this very leak's named
         // diagonal, not merely another queen axis through the component.
         const ray=guardingRay(rule);

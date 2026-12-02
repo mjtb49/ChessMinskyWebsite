@@ -260,6 +260,11 @@ plies, two second moves forced Black's numerical input and both submissions
 were played. The search stops after the second Black response or the loss
 of the state queen. [Reproduction and full traces](audit-storage.md#joint-interiors-and-state-queen-departures)
 
+A [later survey of all ten presets](late-white-departures.md) tried every
+legal square within 12 queen steps on each ray, and the far end of each
+bounded ray, at later main-line turns. It also measured the Black response
+after 4,000 plies on Universal and 12,000 on the Halting Game Simulator.
+
 After an approved capture, an inserted king or pawn wait must preserve the
 remaining signed replies on the resulting board. If closing the forward lock
 would spend its bishop too early, Black can use an independent enclosed king

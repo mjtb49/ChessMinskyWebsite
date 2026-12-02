@@ -3,7 +3,7 @@ import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from 
 import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
 import {queenAligned} from "../chess/board-geometry.js";
-import {clockPawnPosition} from "../chess/clock-pawn.js";
+import {gameClockPawnPosition} from "../chess/clock-pawn.js";
 import {findAttackOnWhiteKing} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
 import {forkMarchGame,marchConfinementCheck} from "./victory-march-history.js";
@@ -719,7 +719,7 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     const move={from,to:[from[0],from[1]+1],piece:"pawnsW",captured:null};
     if(await accept(move) && (!shield||await shield.safe(move)))return {ok:true,...move,role:"victory-march",marchStage:"clock-pawn",reason};
   };
-  const outside=clockPawnPosition(game.store.manifest,game.history);
+  const outside=gameClockPawnPosition(game);
   if(outside){
     const reset=await push(outside,"Advance the outside clock pawn to reset the halfmove clock.");
     if(reset)return reset;

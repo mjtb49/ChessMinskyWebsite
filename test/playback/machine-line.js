@@ -343,7 +343,10 @@ test("WHITE configured iterations and state checkpoints survive Undo and restart
   assert.equal(p.whiteIteration,1);
   const boundaries=p.stateBoundaries;assert.equal(boundaries.length,4);
   const target=boundaries.at(-2);
-  while(game.history.length>target)assert.equal(p.previous(),true);
+  while(game.history.length>target)assert.equal(game.undo(),true);
+  assert.equal(p.visit,2,"A direct rewind is visible before preparing the chapter again");
+  await p.prepare();
+  assert.deepEqual(p.stateBoundaries,boundaries.slice(0,-1));
   assert.equal(p.visit,2);assert.equal(p.whiteIteration,3);
   while(p.visit<3)assert.equal((await p.next()).ok,true);
   assert.equal(p.whiteIteration,1);
