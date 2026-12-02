@@ -10,6 +10,46 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+## Victory march and playback stress tests
+
+The December 2 integration run passed all 2,503 Node tests, with zero skipped.
+Full construction verification matched six materialized positions by hash and
+ten large builds by piece count and dimensions.
+
+The repaired responder played 345 games against sustained Black attacks.
+White captured a king in 256 and took the designated lock pawn in all 89
+kingless games. Black took 204 White queens. The counterplay checker also
+looks for an immediate Black king capture outside the chosen attack family,
+at the fork and after each nonterminal White move. These counts apply to the
+named policies and starting positions. [Routes, counters and limits](march-pressure-results.md#escort-routes-under-sustained-attacks)
+
+In 72 further games on the 393-state Universal machine and 521-state Halting
+Game Simulator, White captured a Black king every time. These attacks began
+after 239–599 plies of actual main-line play. Black made 252 register
+captures across 9,182 plies. At four roots with 98 quiet halfmoves,
+White answered all 122 alternative local moves with a legal capture. Those
+122 branches stop after the reply. [Late register attacks and clock defenses](march-opening-relays.md#late-register-attacks-on-the-universal-machine-and-halting-game-simulator)
+
+A separate replay of all 30 standard gallery games reproduced every piece,
+departure square, destination and capture through 5,864 post-prefix plies.
+Twenty-eight games ended in physical king capture. Two ended at the kingless
+lock-pawn milestone. The longest continuation took 346 of the allowed 500
+plies. Across 762 distinct released positions, the bishop survey examined
+23,124 legal inside landings. Nine landings in eight templates threatened
+an escape on the next Black turn. White intercepted all nine on their
+assembled boards. [Gallery](victory-march.md) · [Evidence and reproduction](audit-storage.md#placement-downloads-and-cold-register-responses)
+
+The generated-machine runs compared physical playback with an independent
+instruction interpreter. Separate campaigns exercised first and second White
+departures on every viewer preset and joint Black play in five components.
+Pawn pressure from 102 release positions reached 102 king captures. Two
+shorter searches left 755 branches open after three pairs of moves and 895
+open after eleven pairs. Seven conditional register attacks produced 129,712
+checked Black turns with 27,367 positions pending. Chrome and Edge exercised
+all six interfaces and 14 march collections. Firefox checked physical play,
+Undo, machine switching, the two strategy workers and a saved gate replay.
+[Generated machines](generated-machine-checks.md#generated-seeds-144-through-191) · [White and Black deviations](deviation-continuations.md) · [Release forks](march-release-pressure.md) · [Conditional register attacks](register-queen-audit.md#prepositioned-register-attacks-december-2-2026) · [Browser checks](state-machines.md)
+
 ## Black deviations across several interiors
 
 The December 2 joint searches kept every original local actor eligible on

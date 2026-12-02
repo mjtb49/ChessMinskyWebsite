@@ -1,7 +1,6 @@
 import {createHash} from "node:crypto";
 import {mkdir, writeFile} from "node:fs/promises";
 import {cpus} from "node:os";
-import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {captureBranchBoard} from "../../../src/review/march/captures/march-capture-branch.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {interiorActors, localCandidates, registerCandidates} from "../fixtures/march-counterplay.js";
@@ -14,7 +13,7 @@ const roots = {
   "nice-5-roof": 143, "collatz-20-jz-branch": 183, "number-9-register": 169,
   "unclocked-exit": 87, "jz-bypass": 175, "three-register-logic": 163,
 };
-const baseSettings = {localOnly:true, offers:"travellers", checkBlackKingCapture:true};
+const baseSettings = {localOnly:true, offers:"travellers"};
 const outcomes = new Set(["White king capture", "Bishop-lock pawn capture"]);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const key = move => move.from + ">" + move.to;
@@ -63,10 +62,6 @@ function representatives(items, group, limit) {
 function policy(parts, opening, interception) {
   return async (board,_reference,_settings,_leg,wait,trace) => {
     const turn = trace.length / 2;
-    if (!turn) {
-      const win = await findBlackKingCapture(board);
-      if (win) return {eligible:[{...win,families:["king capture"]}],selected:[{...win,families:["king capture"]}]};
-    }
     const firstFamily = trace[0]?.families[0];
     const other = firstFamily === "register" ? "local" : "register";
     const preferred = turn%2 ? other : firstFamily;
@@ -143,7 +138,7 @@ async function probe(id,game,moves,start,seedSha256){
   try{
     const settings={...baseSettings,depth:2,tail:0};
     const sweep=await checkRoot(game,moves,start,settings,strategy,policy(parts,null,interception));
-    if(interception && !sweep.nodes[0]?.candidates.some(m=>m.selected && key(m)===key(interception)))
+    if(interception && sweep.nodes.length && !sweep.nodes[0].candidates.some(m=>m.selected && key(m)===key(interception)))
       throw Error("Recorded live interception missing from selected root "+id+" "+start);
     const longSettings={...baseSettings,depth:12,tail:260};
     const mixed=sweep.leaves.filter(l=>l.outcome==="Continuation bound" &&
@@ -162,7 +157,7 @@ async function probe(id,game,moves,start,seedSha256){
     await writeFile(new URL(id+"-"+digest+".json",directory),bytes,{flag:"wx"})
       .catch(error=>{if(error.code!=="EEXIST")throw error;});
     const endings=extended.map(r=>r.leaves[0].outcome);
-    console.log(id,start,sweep.nodes[0]?.candidates.length,JSON.stringify(sweep.outcomes),mixed.length,JSON.stringify(endings),digest);
+    console.log(id,start,sweep.nodes[0]?.candidates.length ?? 0,JSON.stringify(sweep.outcomes),mixed.length,JSON.stringify(endings),digest);
     if(sweep.leaves.some(l=>!outcomes.has(l.outcome) && l.outcome!=="Continuation bound") ||
         endings.some(s=>!outcomes.has(s)))process.exitCode=1;
   }finally{strategy.dispose();}

@@ -62,8 +62,11 @@ function packColumn(values, groups) {
 export function packManifestTable(rows, width) {
   if (!Array.isArray(rows) || !rows.every(row=>Array.isArray(row) && row.length === width)) return null;
   const groups = rows.map(row=>row[0]);
+  // With unique IDs every group's first delta is the literal value. A
+  // grouped column would allocate an entry per placement to recover it.
+  const repeatedGroups = new Set(groups).size < groups.length ? groups : null;
   const table = [rows.length];
-  for (let col=0; col<width; col++) table.push(packColumn(rows.map(row=>row[col]),col ? groups : null));
+  for (let col=0; col<width; col++) table.push(packColumn(rows.map(row=>row[col]),col ? repeatedGroups : null));
   return table;
 }
 

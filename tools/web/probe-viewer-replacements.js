@@ -3,6 +3,10 @@ import {withBrowser} from "./check-browser-guis.js";
 
 await withBrowser(async ({open,evaluate,call})=>{
   await call("Emulation.setCPUThrottlingRate",{rate:4});
+  await call("Emulation.setFocusEmulationEnabled",{enabled:true});
+  if(process.argv.includes("--slow-network"))await call("Network.emulateNetworkConditions",{
+    offline:false,latency:120,downloadThroughput:512000,uploadThroughput:256000,
+  });
   await open("");
   const result=await evaluate(`(async()=>{
     const el=id=>document.getElementById(id);
@@ -49,6 +53,25 @@ await withBrowser(async ({open,evaluate,call})=>{
     await until(()=>dialog.open,"Editor did not open for the replacement");
     events.push({stage:"copy then replace",coldEditor,coldForm,failedClosed,formRequests,obsoleteEditor,
       editorName:el("editor-name").value,coldPreviewButtonSize,openedPreviewButtonSize:previewButtonSize()});
+    const startSelect=el("editor-start"),startId=startSelect.value;
+    const states=[...el("editor-states").children];
+    const renamed=states.find(row=>row.querySelector("input").value===startSelect.selectedOptions[0].text);
+    const selectors=[startSelect,...states.flatMap(row=>[...row.querySelectorAll(".editor-state-arguments select[required]")])
+      .filter(select=>select.options[0]?.value==="")];
+    const destinations=selectors.map(select=>select.value);
+    const retained=selectors.map(select=>select.selectedOptions[0]);
+    const name=renamed.querySelector("input");
+    name.value="Renamed starting state";name.dispatchEvent(new Event("input",{bubbles:true}));
+    if(selectors.some((select,i)=>select.value!==destinations[i] || select.selectedOptions[0]!==retained[i] ||
+      (select.value===startId && select.selectedOptions[0].text!==name.value)))
+      throw Error("Renaming rebuilt a destination or lost its current selection");
+    startSelect.focus();
+    if(startSelect.options.length!==states.length+1)throw Error("Focusing a destination must offer the whole program: "+
+      startSelect.options.length+" options for "+states.length+" states, focus on "+document.activeElement?.id);
+    name.focus();
+    renamed.querySelector(".editor-state-controls button").click();
+    if(selectors.some((select,i)=>select.isConnected && select.value!==(destinations[i]===startId?"":destinations[i])))
+      throw Error("Removing a state must clear its incoming links and preserve the others");
     el("editor-cancel").click();
 
     // Hold an obsolete manifest even after its fetch signal has been

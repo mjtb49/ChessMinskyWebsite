@@ -89,3 +89,72 @@ In the diagonal crossing, the Black rook took the pawn on (22,24) from
 Black's pawn push from (24,16) to (24,15) weakened the gate guard and White
 had no immediate obligation. The local example coordinates are template-local.
 [Reproduction and archived evidence](audit-storage.md#post-sacrifice-continuations-and-additional-joint-searches)
+
+## Alternating local attackers in the input, clock and JZ blocks
+
+The five additional joint-interior searches tried every initial move and
+abstract pass in 36 setups. All original local attackers could move on
+successive turns. The search checked both players' actual moves using the
+local confinement and immobility rules. It recorded zero failures.
+
+| Component | Setups | First choices | Black turns | Passes | White replies | Pending | Omitted | Deepest Black turn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JZ | 16 | 1,084 | 57,084 | 1,078 | 11,904 | 51,668 | 1,110 | 24 |
+| BLACK input gate | 8 | 378 | 28,378 | 994 | 6,884 | 23,788 | 0 | 24 |
+| Ordinary clock gate | 5 | 124 | 12,345 | 805 | 1,698 | 5,310 | 0 | 12 |
+| START clock gate | 4 | 104 | 9,927 | 644 | 1,478 | 4,242 | 0 | 12 |
+| Left WHITE-input entrance | 3 | 96 | 8,813 | 483 | 737 | 4,151 | 0 | 23 |
+| **Total** | **36** | **1,786** | **116,547** | **4,004** | **22,701** | **89,159** | **1,110** | **24** |
+
+These are joint setups with no pocket projection. Every setup had positions
+left to examine. The configured per-setup limits were 48 plies, 160 additional
+expanded positions, 3,500 continuation edges and a 6,000-position frontier.
+The [source inventories and replay commands](audit-storage.md#generated-and-joint-deviation-samples)
+identify the measured runtime and the report for each component.
+
+## Two successive state-queen departures
+
+At 99 sampled positions across all ten viewer presets, White tried 2,412 first departures by the original state queen. When Black's reply left her alive, White tried another 37,186 moves. Black played a physical response to every choice. None left a Black king immediately capturable. Each fork restored the original position using Undo.
+
+The sampled White turns were at plies 2, 12, 22, 44, 74, 114, 168, 242, 306 and 416 if the game lasted that long. The inventory included up to the first seven legal squares on each queen ray, distances eight and 21, and the final two squares on each finite ray. WHITE chose two iterations and BLACK chose seven on offset 17.
+
+| Preset | Positions | First choices | Second choices | Physical Black replies |
+| --- | ---: | ---: | ---: | ---: |
+| Small INC | 10 | 233 | 3,544 | 3,777 |
+| Small JZDEC | 10 | 252 | 3,946 | 4,198 |
+| Small BLACK | 10 | 232 | 3,387 | 3,619 |
+| Small WHITE | 10 | 233 | 3,544 | 3,777 |
+| Four-state, clock off | 9 | 228 | 3,388 | 3,616 |
+| Four-state, clock on | 10 | 252 | 4,064 | 4,316 |
+| Collatz True | 10 | 232 | 3,417 | 3,649 |
+| Collatz False | 10 | 245 | 3,928 | 4,173 |
+| Universal | 10 | 252 | 3,946 | 4,198 |
+| Halting Game Simulator | 10 | 253 | 4,022 | 4,275 |
+| **Total** | **99** | **2,412** | **37,186** | **39,598** |
+
+The entries below count first / second choices by the departure square’s original component and interior number. “Outside” within a component means the square belongs to no named interior. Exterior positions fall outside every component. Unlisted pockets supplied zero departures.
+
+| Original component | Interior (first / second choices) |
+| --- | --- |
+| `black_input_gate` | 1 (44 / 466), 2 (50 / 900), 5 (44 / 436), 6 (0 / 106), outside (0 / 47) |
+| `black_input_state_middle` | 1 (0 / 362), outside (46 / 306) |
+| `black_input_state_top` | 2 (56 / 924), 4 (38 / 580), outside (20 / 153) |
+| `diagonal_turn_r` | 1 (0 / 130), outside (24 / 0) |
+| `exterior` | outside (0 / 278) |
+| `fifty_move_rule_gate` | 1 (0 / 808), 3 (92 / 496) |
+| `fifty_move_rule_gate_start` | 1 (0 / 808), 2 (0 / 120), 3 (300 / 3,504) |
+| `gate_bottom_to_top` | 1 (192 / 2,040), 2 (0 / 728), outside (0 / 376) |
+| `inc_state_bottom` | 1 (0 / 522), 2 (35 / 623), outside (87 / 1,104) |
+| `inc_state_middle` | 1 (0 / 618), 2 (0 / 296), 3 (0 / 181), 4 (0 / 403), outside (286 / 2,372) |
+| `inc_state_top` | 1 (0 / 25), 2 (157 / 2,101), 3 (22 / 326), 5 (75 / 1,760), outside (46 / 479) |
+| `jz` | 1 (0 / 22), 3 (0 / 60), 4 (19 / 219), 5 (110 / 1,585), 6 (25 / 617), 7 (0 / 16), 8 (0 / 216), outside (21 / 135) |
+| `jzdec_state_bottom` | 2 (70 / 1,503), 5 (56 / 859), 6 (75 / 1,362), outside (31 / 435) |
+| `jzdec_state_middle` | 1 (0 / 181), 3 (0 / 75), 6 (0 / 362), outside (94 / 751) |
+| `jzdec_state_top` | 2 (56 / 1,245), 5 (35 / 668), 6 (57 / 980), outside (129 / 1,189) |
+| `transition_entrance_r` | 1 (0 / 32) |
+| `transition_exit_l` | 1 (0 / 74), outside (20 / 184) |
+| `transition_exit_start_with_white_input` | outside (0 / 38) |
+
+Two further sweeps followed the accepted queen sacrifices. On Small BLACK, 503 sacrifices supplied 765 further White decisions, including 131 after an inserted wait. On the clocked four-state machine, 544 sacrifices supplied 1,532 decisions, including 296 after an inserted wait. All 2,297 decisions had physical Black replies. None allowed an immediate White king capture. The continuations ended after checking that reply.
+
+At ply 4 on the clocked four-state machine, White offered the queen on (514,62) and a Black pawn recaptured from (515,63). After White advanced the clock pawn from (862,396), Black could wait with the king from (25,19) to (25,18). In the corresponding Small BLACK fork, a quiet clock-pawn advance allowed R1 to wait by moving from (−147,−940) to (−150,−943). [Full traces and reproduction](audit-storage.md#generated-and-joint-deviation-samples)

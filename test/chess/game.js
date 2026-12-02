@@ -30,6 +30,8 @@ test("the clock pawn follows the physical branch across a checkpoint, capture, U
   assert.equal(game.history.length,128);
   const captured = gameClockPawnTarget(game);
   assert.deepEqual(captured,{position:[4,2],captured:true});
+  assert.deepEqual(gameClockPawnTarget(game,127),{position:[4,2],captured:false});
+  assert.deepEqual(gameClockPawnTarget(game,126),{position:[4,1],captured:false});
   captured.position[0]=100;
   assert.ok(game.undo());
   await play([7,5],[6,4]);

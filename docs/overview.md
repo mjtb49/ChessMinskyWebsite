@@ -39,7 +39,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
 | [Quiet register starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture) | All three registers try threats and withdrawals before starting a capture sequence. The 120 played games cover all ten presets. |
-| [Generated machines](generated-machine-checks.md) | 432 opening and early register raids, 245 late register captures, and 288 main-line runs checked through 710,952 plies. |
+| [Generated machines](generated-machine-checks.md) | Opening and late register raids, comparison of physical playback with the machine interpreter, and terminal positions reached before a planned ambush. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -47,7 +47,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
 | [Exposed squares](exposed-squares.md) | Outside register-queen access, defended/vulnerable/unsafe definitions, designated capturers and inspector controls. |
 | [Register-queen combinations](register-queen-audit.md) | Separate outside attacks, newly enabled pawn continuations and strict intrusion/liberation failures. |
-| [Validation record](validation.md) | Current implementation and GUI checks, audit provenance, search scope and remaining obligations. |
+| [Validation record](validation.md) | Current implementation and GUI checks, [victory-march stress tests](validation.md#victory-march-and-playback-stress-tests), audit provenance and remaining search bounds. |
 | [Lazy generation](lazy-generation.md) | Current generation and sparse-board architecture, performance scope and remaining construction limits. |
 
 Coordinates in component documentation are template-local `(x,y)`, unless stated
@@ -99,7 +99,11 @@ geometry. The main viewer expands each template on first use. The position
 editor and the green capture overlay load when opened. The main viewer checks
 for physical king captures before loading the White deviation strategy.
 Black’s responder and the overlay share approvals loaded for the local
-component geometry. See the measured
+component geometry. The Pages build also prepares each template's original
+register defenses for on-demand use. At play time White checks the actual
+capturers and blocker replies on the current board. The position editor
+updates incoming state links as names change in long machine programs.
+See the measured
 [download sizes and response times](lazy-generation.md).
 
 ## Build and maintain data
@@ -259,6 +263,8 @@ last move. [Browser controls and regression results](state-machines.md#main-view
 Run `node tools/web/probe-viewer-replacements.js --built` to replace a machine
 while its editor or manifest is loading, exercise Undo at a BLACK prompt,
 and switch between all 14 march review options under CPU throttling.
+Add `--slow-network` for 120 ms of network latency and a 512 kB/s download.
+[Worker fallbacks and interrupted moves](audit-storage.md#worker-failures-and-interrupted-decisions)
 
 Run `node tools/web/probe-state-navigation.js --built` to advance and rewind
 whole instructions on all ten presets, including repeated WHITE input and

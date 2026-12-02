@@ -7,9 +7,15 @@ transcript, the 228-ply transcript on the clocked four-state preset
 pawn interception, two local bishops, register interpositions, clock gates,
 crossings, both input blocks and a kingless lock.
 
-Before closing a kingless branch at its original lock pawn, the checker
-looks for a physical Black capture of any White king. It plays that capture
-if available, including when the search otherwise considers only local replies.
+At each fork root and after every nonterminal White move, the checker looks
+across the board for a physical Black capture of any White king. It plays
+that capture immediately, including during wait tails and after a kingless
+lock-pawn milestone. An edited position with a remote rook tests both an
+attack already present at the root and one uncovered by White's quiet reply.
+The clock, king-screen, alternating-capture and two-HALT gate collectors
+retain the played winning move even when it ends a fork before Black's
+first candidate list is built.
+[Counterplay regressions](../test/march/safety/counterplay-probe.js)
 At 100 quiet plies the checker records a draw on clocked boards. On boards
 without the fifty-move rule it reports the audit's quiet-move deadline.
 
@@ -172,6 +178,11 @@ vacancy-budget refusal is reported separately.
 ## Inspecting results
 
 ### Black replies at each saved release
+
+The [three further release campaigns](march-release-pressure.md) cover
+full-width openings followed by two physical waits, 11 successive capture
+challenges at every saved activation, and 102 pawn-pressure games to a
+physical king capture.
 
 The release sweep restores the reviewer's 895 physical activation prefixes
 across 31 component templates. It sets up the specified pieces and clocks,

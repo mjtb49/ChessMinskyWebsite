@@ -5,10 +5,12 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
+import { expandPlacementColumns } from "../../src/chess/placement-columns.js";
 import { expandViewerManifest } from "../../src/chess/viewer-manifest.js";
-import { packViewerManifest } from "./pack-viewer-manifest.js";
+import { packManifestTable, packViewerManifest } from "./pack-viewer-manifest.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
 import {reviewAssets} from "./review-assets.js";
+import {publishExposures} from "./publish-exposures.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
@@ -58,8 +60,25 @@ async function optimizePositions() {
     for (const chunk of Object.values(manifest.chunks)) {
       const raw = await readFile(path.join(folder, chunk.file));
       const placements = JSON.parse(raw);
-      const packed = JSON.stringify(packPlacements(placements));
-      const ordinaryBytes = gzipSync(raw).length, packedBytes = gzipSync(packed).length;
+      const ordinaryBytes = gzipSync(raw).length;
+      const runs = packPlacements(placements);
+      let packed = JSON.stringify(runs), packedBytes = gzipSync(packed).length;
+      let columns = false;
+      // Separate columns expose regular ID gaps and strides even when
+      // adjacent tuples cannot share a run. Reuse the large-manifest codec.
+      if (packedBytes >= 1536) {
+        const table = packManifestTable(runs.map(row => row.slice(0, 4)), 4);
+        const strides = runs.flatMap((row, i) => row.length === 4 ? [] : [[i, ...row.slice(4)]]);
+        const encoded = ["placement-columns/1", table];
+        if (strides.length) encoded.push(packManifestTable(strides, 4));
+        const body = JSON.stringify(encoded);
+        const bytes = gzipSync(body).length;
+        if (packedBytes - bytes >= 256) {
+          packed = body;
+          packedBytes = bytes;
+          columns = true;
+        }
+      }
       rawWire += ordinaryBytes;
       tuples += placements.length;
       // Small chunks keep their single original representation.
@@ -67,8 +86,9 @@ async function optimizePositions() {
         fastWire += ordinaryBytes;
         continue;
       }
-      assert.deepEqual(expandPlacementRuns(JSON.parse(packed), chunk.components), placements, chunk.file);
-      chunk.packedFile = chunk.file.replace(/\.json$/, ".runs.json");
+      const records = JSON.parse(packed);
+      assert.deepEqual(columns ? expandPlacementColumns(records, chunk.components) : expandPlacementRuns(records, chunk.components), placements, chunk.file);
+      chunk.packedFile = chunk.file.replace(/\.json$/, columns ? ".columns.json" : ".runs.json");
       await writeFile(path.join(folder, chunk.packedFile), packed);
       count++;
       added += Buffer.byteLength(packed);
@@ -129,9 +149,32 @@ async function publishReviewIndex() {
   for (const [filename, body] of reviewAssets(bundle)) await writeFile(path.join(folder, filename), body);
 }
 
+async function bundleReleaseWorker(bundle, file, options) {
+  const workerDir = path.join(source, "strategy/white");
+  const releaseDir = path.join(source, "strategy/release");
+  const relativeImports = {
+    name: "release-worker-imports",
+    setup(builder) {
+      builder.onResolve({filter: /^\./}, args => {
+        const resolved = path.resolve(args.resolveDir, args.path);
+        if (path.dirname(resolved) === releaseDir) return {path: resolved};
+        // The page and the worker share the same URLs for board and policy
+        // modules. Rebase external imports to the published worker location.
+        const specifier = path.relative(workerDir, resolved).split(path.sep).join("/");
+        return {path: specifier.startsWith(".") ? specifier : "./" + specifier, external: true};
+      });
+    },
+  };
+  const {outputFiles} = await bundle({
+    ...options, bundle: true, write: false, plugins: [relativeImports],
+    stdin: {contents: await readFile(file, "utf8"), resolveDir: workerDir, sourcefile: path.basename(file)},
+  });
+  return outputFiles[0].contents;
+}
+
 async function build() {
   // Check the evidence before replacing the previously built site.
-  const {transform} = await import("esbuild");
+  const {build: bundle, transform} = await import("esbuild");
   await lstat(path.join(source, "index.html"));
   await checkFourStatePublication();
   const previous = await lstat(output).catch(error => {
@@ -150,14 +193,20 @@ async function build() {
   await mkdir(output);
   await writeFile(path.join(output, marker), "");
   await cp(source, output, { recursive: true });
+  const exposureAssets = await publishExposures(output);
+  const minify = {format: "esm", target: "es2022", minify: true, charset: "utf8", legalComments: "inline"};
   // Preserve every module URL, including relative worker and data URLs.
   for (const name of await readdir(output, {recursive: true})) {
     const loader = path.extname(name).slice(1);
     if (loader !== "js" && loader !== "css") continue;
     const file = path.join(output, name);
+    if (name === path.join("strategy", "white", "white-continuation-worker.js")) {
+      await writeFile(file, await bundleReleaseWorker(bundle, file, minify));
+      continue;
+    }
     const {code} = await transform(await readFile(file, "utf8"), {
-      sourcefile: name, loader, format: "esm", target: "es2022",
-      minify: true, charset: "utf8", legalComments: "inline",
+      ...minify, sourcefile: name, loader,
+      ...(path.basename(name) === "white-exposure-worker.js" ? {define: {PUBLISHED_EXPOSURES: JSON.stringify(exposureAssets)}} : {}),
     });
     await writeFile(file, code);
   }

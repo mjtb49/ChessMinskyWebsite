@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { expandPlacementRuns, readPlacementChunk } from "../../src/chess/placement-codec.js";
+import {expandPlacementColumns} from "../../src/chess/placement-columns.js";
 import { packPlacements } from "../../tools/web/build-pages.js";
+import {packManifestTable} from "../../tools/web/pack-viewer-manifest.js";
 
 const components = [
   [3, 4, 0, -2], [4, 4, 3, -3], [5, 4, 6, -4], [6, 2, 6, -4],
@@ -14,6 +16,11 @@ const store = { manifest: { chunks: { "1,2": metadata } }, baseUrl: "/project/da
 test("placement runs preserve ID gaps, template changes, overlaps and negative strides", () => {
   assert.deepEqual(packPlacements(components), packed);
   assert.deepEqual(expandPlacementRuns(packed, components.length), components);
+  const table = packManifestTable(packed.map(row => row.slice(0, 4)), 4);
+  const strides = packManifestTable([[0, 3, 3, -1], [3, 3, 0, 0]], 4);
+  assert.deepEqual(expandPlacementColumns(["placement-columns/1", table, strides], components.length), components);
+  const duplicate = packManifestTable([[0, 3, 3, -1], [0, 3, 0, 0]], 4);
+  assert.throws(() => expandPlacementColumns(["placement-columns/1", table, duplicate], components.length));
 });
 
 test("a built manifest requests only its packed chunk, with the original URL as fallback", async t => {
@@ -28,6 +35,22 @@ test("a built manifest requests only its packed chunk, with the original URL as 
   assert.deepEqual(await readPlacementChunk(store, "1,2"), components);
   assert.deepEqual(urls, [store.baseUrl + "/" + metadata.packedFile]);
   available = false;
+  urls.length = 0;
+  assert.deepEqual(await readPlacementChunk(store, "1,2"), components);
+  assert.deepEqual(urls, [store.baseUrl + "/" + metadata.packedFile, store.baseUrl + "/" + metadata.file]);
+});
+
+test("column chunks preserve placement order and retry the original when the count disagrees", async t => {
+  const table = packManifestTable(components, 4), urls = [];
+  assert.ok(table.slice(1).every(([encoding]) => encoding !== "group"),
+    "Unique placement IDs cannot supply a previous value for a grouped delta");
+  t.mock.method(globalThis, "fetch", async url => {
+    urls.push(url);
+    return {ok: true, json: () => url.endsWith(metadata.packedFile) ? ["placement-columns/1", table] : components};
+  });
+  assert.deepEqual(await readPlacementChunk(store, "1,2"), components);
+  assert.equal(urls.length, 1);
+  table[0]--;
   urls.length = 0;
   assert.deepEqual(await readPlacementChunk(store, "1,2"), components);
   assert.deepEqual(urls, [store.baseUrl + "/" + metadata.packedFile, store.baseUrl + "/" + metadata.file]);

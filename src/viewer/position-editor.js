@@ -80,11 +80,23 @@ function bindPositionEditor({ onSave }) {
     element.value = value;
     return element;
   }
-  function fillTarget(target, expanded = document.activeElement === target) {
+  function fillTarget(target, expanded, statesById) {
     const previous = target.value;
-    const candidates = expanded ? rows : rows.filter(({ id }) => id === previous);
+    const selected = statesById ? statesById.get(previous) : rows.find(row => row.id === previous);
+    // Closed selectors retain just the placeholder and selected destination.
+    // A rename updates only its incoming links, keeping other DOM nodes intact.
+    if (!expanded && target.options[0]?.value === "" &&
+        target.options.length === (selected ? 2 : 1) &&
+        (!selected || target.options[1].value === selected.id)) {
+      if (selected) {
+        const name = selected.name.value.trim() || "Unnamed state";
+        if (target.options[1].text !== name) target.options[1].text = name;
+      }
+      return;
+    }
+    const candidates = expanded ? rows : selected ? [selected] : [];
     target.replaceChildren(new Option("Choose state…", ""), ...candidates.map((row) => new Option(row.name.value.trim() || "Unnamed state", row.id)));
-    target.value = rows.some(({ id }) => id === previous) ? previous : "";
+    target.value = selected ? previous : "";
   }
   function watchTarget(target) {
     // Keep large programs light: expand destinations only for the active control.
@@ -95,7 +107,10 @@ function bindPositionEditor({ onSave }) {
   watchTarget(initial);
   function updateTargets() {
     if (populating) return;
-    for (const target of [initial, ...rows.flatMap((row) => row.targets)]) fillTarget(target);
+    const statesById = new Map(rows.map(row => [row.id, row]));
+    for (const target of [initial, ...rows.flatMap(row => row.targets)]) {
+      fillTarget(target, target === document.activeElement, statesById);
+    }
     rows.forEach((row) => { row.remove.disabled = rows.length === 1; });
     add.disabled = rows.length >= MAX_STATES;
   }

@@ -350,3 +350,71 @@ Each row covers the component's original setup. The final column counts position
 The rerun checked 18,721 legal first replies and 80,000 Black turns in JZDEC State Bottom. It found no failed branches and reached the turn limit with 2,681 positions pending.
 
 The compact report contains 139 representative replays across 30 roots and occupies 576,304 bytes. The unsampled archive is `audit-results/register-queen-audit-7201511e1e8f4f668836fe64d3954c325401118c86cdc80cb568333c541f819e.json`. [Compact report](../src/data/register-queen-audit.json) · [Audit storage](audit-storage.md)
+
+## Prepositioned register attacks, December 2, 2026
+
+Seven conditional setups tested three physical register queens near a wall or
+gate. Five start with all three queens on the listed exterior squares. The
+BLACK-input and bottom-to-top gates start with two, leaving one reserve its
+normal conditional admission. All original component pieces start in place.
+Prior travel to these exterior positions is assumed. The halo is two squares
+on each side accessible to admissions. INC top permits only the south side.
+The search covers the whole component from each setup and applies the same
+contact, fixed radius-15 and 26-half-move rules as the original-root audit.
+
+| Component | Initial exterior queens (local squares) | Root replies checked | Black turns | Queen moves | Enabled pawn moves | Passes | Expanded states | First limit |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| INC top | (16,−1), (18,−2), (20,−1) | 543 | 20,000 | 19,281 | 0 | 719 | 767 | Turns |
+| HALT bottom | (42,−1), (44,−2), (46,−1) | 225 | 18,162 | 17,194 | 0 | 968 | 1,024 | States |
+| Wall hole R | (8,9), (9,11), (−1,10) | 106 | 11,550 | 8,876 | 1,655 | 1,019 | 1,024 | States |
+| Wall hole L | (−1,9), (−2,11), (8,10) | 110 | 20,000 | 18,195 | 1,005 | 800 | 811 | Turns |
+| BLACK input | (45,41), (45,79) | 2,496 | 20,000 | 18,072 | 983 | 945 | 956 | Turns |
+| JZ | (53,−1), (55,−2), (84,43) | 322 | 20,000 | 19,429 | 205 | 366 | 386 | Turns |
+| Gate bottom to top | (−1,15), (30,25) | 844 | 20,000 | 19,702 | 151 | 147 | 160 | Turns |
+| **Total** | | **4,646** | **129,712** | **120,749** | **3,999** | **4,964** | **5,128** | |
+
+Every root reply was checked. The search examined 110,587 White replies,
+including 81,083 external waits. BLACK input supplied all 128 White replies
+that avoided unsafe queens, including 71 waits. There were no observed queen
+intrusions, liberated original non-pawns, escaped enabled pawns or missing
+mandatory White replies. Each setup still has work remaining within the
+finite model. Each allowed 1,024 states, 20,000 Black turns, 25,000 frontier
+positions and a work quantum of 16. No pending position was dropped.
+
+The 3,999 pawn moves involved 30 originally blocked pawn identities. BLACK
+input supplied 975 moves by Interior 7 pawns and eight by Interior 6 pawns
+(seven identities altogether). The bottom-to-top gate supplied 151 by three
+Interior 2 pawns. JZ supplied 205 by two Interior 8 pawns. The wall holes
+have no named interior. Their eight left and ten right pawn identities supplied
+1,005 and 1,655 moves respectively. INC top and HALT bottom supplied zero.
+An instrumented rerun counted moves by original square and reproduced each
+component's entire search result after removing those additional counters.
+
+| Component | No contact | Outside radius | Safe at 26 | Geometry stops | Pending partly explored | Pending unopened | Enumerated Black replies untested | Deepest half-move |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| INC top | 13,431 | 0 | 0 | 618 | 48 | 4,399 | 12,433 | 10 |
+| HALT bottom | 10,062 | 23 | 0 | 1,057 | 56 | 4,805 | 5,339 | 10 |
+| Wall hole R | 3,438 | 0 | 1,073 | 1,225 | 5 | 1,402 | 88 | 26 |
+| Wall hole L | 2,586 | 0 | 5,493 | 2,730 | 11 | 2,648 | 566 | 26 |
+| BLACK input | 5,444 | 2,629 | 0 | 163 | 11 | 9,159 | 9,462 | 22 |
+| JZ | 12,715 | 2,791 | 0 | 960 | 20 | 2,666 | 3,693 | 24 |
+| Gate bottom to top | 4,548 | 2,752 | 5,619 | 1,202 | 13 | 2,124 | 1,452 | 26 |
+| **Total** | **52,224** | **8,195** | **12,185** | **7,955** | **164** | **27,203** | **33,033** | **26** |
+
+All 31 retained witnesses replayed from their stated starts, covering 209
+plies and 189 distinct prefixes. At each White turn the replay requested
+the generic capture fallback. It also checked every surviving protected
+non-pawn's legal mobility on every ply.
+
+- At the right wall hole, Black sacrifices two queens, recaptures a White pawn
+  from (7,8) on (8,7) and opens file 7. The pawn originally at (7,10) then
+  pushes to (7,9) and later to (7,8). All three register queens participate.
+  White takes another pawn on (7,6) on half-move 26.
+- At the left wall hole, White takes the third queen on (−2,3). After capturing
+  the first freed pawn on file 1 with Q(3,4)×(1,6), the same White queen takes
+  six successive pawns on that file. The last capture reaches (1,12) on
+  half-move 26.
+- In BLACK input, the two seeded queens fall on (41,45) and (45,91). The
+  reserve then takes a White pawn on (44,58), where White recaptures with a
+  queen. Black pushes (44,91) to (44,90) and White takes it with B(43,89).
+  This line ends at an open budget frontier. [Evidence and reproduction](audit-storage.md#prepositioned-registers-and-assembled-boundaries)

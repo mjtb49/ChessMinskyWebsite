@@ -553,6 +553,17 @@ node tools/march/evidence/test-march-captures.js --only=critical-crossing --ply=
 
 Full continuations remain in ignored local evidence. The main machine viewer loads its own strategy independently of all review collections. [Audit storage](audit-storage.md)
 
+## Escort routes at gate boundaries
+
+The escort search checks gate permission in the direction each queen
+travels. The gate scan starts on the square after departure and includes
+the landing. A queen leaving a restricted square can therefore take a ray
+whose reverse the gate closes. In a separated pair after the last register
+falls, the solo search retains the receiving gate and its pawn and bishop
+checks. In a conditional Small JZDEC endgame this permits the tracked
+survivor to challenge the defended pawn on `(51,-1356)` inside its own gate.
+[Escort route regressions](../test/march/safety/victory-march-lone-queen.js) · [JZDEC gate capture](../test/march/safety/victory-march-gate-recapture.js)
+
 ## Clock reserves after a wall opens
 
 White keeps every White king safe on the first wall-queen activation and throughout the march, at any clock. Moving the king or the first friendly blocker on one of its eight rays requires checking the resulting board. This also applies when capturing the first original lock pawn on a machine without a Black king, since the chess game stays open. If the capturer screens a White king, another eligible defender can take the pawn.

@@ -1,6 +1,6 @@
 # Main lines and register raids on generated machines
 
-White captured a Black king in all 677 register-deviation games. Of these,
+For generated seeds 0 through 143, White captured a Black king in all 677 register-deviation games. Of these,
 245 began after thousands of main-line plies and 144 began with a register
 at a value of 117,623,871, 1,000,000,007 or 1,000,000,000,000.
 These games used the same move previews
@@ -328,3 +328,57 @@ A legal manual queen move was accepted as a deviation and Undo recovered
 the exact stopped board in each game. One unclocked example accepted
 225,179,981,368,461 at offset 3 and stopped on ply 976.
 [Numerical tests and traces](audit-storage.md#quiet-register-starts-and-long-playback)
+
+## Generated seeds 144 through 191
+
+The 48 programs ran with both clock settings through 130,648 physical plies.
+The independent interpreter agreed at all 1,649 instruction entries, with
+440 increments, 318 JZDECs, 431 WHITE iterations, 388 BLACK instructions
+and 72 HALTs. Players submitted 172 WHITE and 386 BLACK inputs. Seventy-two
+runs ended in a physical king capture. All 24 runs that reached the 4,500-ply
+bound had entered a state from which HALT was unreachable even if either
+JZDEC branch were available. Undo restored all 96 starting boards.
+
+Seeds 147 and 162 exposed a reporting error. Each began in HALT and White
+captured the king on (113,18) before any register moved, on ply 7 without
+the clock and ply 15 with it. An ambush waiting for the first register move
+could never take place on these four boards. The probe now retains the
+physical game and reports that it ended before the designated ambush.
+
+White took a king after all 108 early deviations that Black actually played.
+The opening and distant raids covered seeds 144–159, the ambushes 144–167.
+The opening and distant profiles let surviving registers attack again and
+local actors threaten or capture White pieces for up to 64 Black turns.
+The ambushes allowed 36 Black turns of pressure. After that, Black used its
+prescribed physical waits. Each game had an 800-ply limit.
+
+Seeds 144–151 also played to a late fork. Twelve boards reached HALT first.
+Each of the other four offered four first register captures. All 16 attacks
+led to king capture, eight from main-line ply 5,999 and eight from ply
+11,999. Their lengths in the table start at the fork, with a limit of 800
+additional plies per branch.
+
+| Attack profile | King captures | Physical plies | Ply range | Opening register captures | Further register captures | Local attacks | Highest quiet clock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opening raid | 32 | 3,844 | 61–361 | 96 | 17 | 400 | 27 |
+| Distant register raid | 32 | 3,690 | 57–361 | 96 | 14 | 395 | 27 |
+| Ambush after a register moved | 44 | 7,160 | 75–353 | 130 | 0 | 59 | 29 |
+| Late register capture | 16 | 1,716 | 60–172 | 48 | 6 | 102 | 29 |
+
+These are the candidate / played moves by original local pocket. The
+four cases in which HALT preceded the ambush contribute no ambush moves.
+
+| Original pocket | Opening | Distant | Ambush | Late |
+| --- | ---: | ---: | ---: | ---: |
+| Right transition exit, Interior 1 | 224 / 84 | 224 / 84 | 24 / 9 | 64 / 24 |
+| Bishop lock, Interior 1 | 331 / 146 | 302 / 125 | 30 / 12 | 80 / 34 |
+| HALT top, Interior 1 | 101 / 72 | 111 / 81 | 4 / 3 | 24 / 16 |
+| Ordinary clock, Interior 1 | 266 / 42 | 285 / 45 | 38 / 6 | 76 / 12 |
+| Ordinary clock, Interior 2 | 182 / 28 | 195 / 30 | 26 / 4 | 52 / 8 |
+| Ordinary clock, Interior 3 | 602 / 28 | 645 / 30 | 86 / 4 | 172 / 8 |
+| BLACK input, Interiors 1–7 | 0 each | 0 each | 41 / 3, 58 / 3, 43 / 3, 38 / 3, 55 / 3, 77 / 3, 21 / 3 | 0 each |
+
+Other components and pockets contributed zero candidate local moves.
+R1, R2 and R3 started 14, 10 and eight normal raids, 12, 10 and ten
+distant raids, 21, 13 and ten ambushes, and four, eight and four late
+attacks respectively. [Physical traces and reproduction](audit-storage.md#generated-and-joint-deviation-samples)

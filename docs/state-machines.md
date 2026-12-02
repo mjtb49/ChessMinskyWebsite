@@ -16,6 +16,11 @@ The machine program, chess game, playback controls and audits each have a differ
 
 One `ProgrammedPlay` decision supplies the yellow preview, Move, exact manual comparison and the next automatic move. Each decision captures the game object, board version and invalidation generation. A separate execution ticket protects an asynchronous commit. The two automatic-side selections are independent user preferences. [Decision owner](../src/playback/programmed-play.js)
 
+After a move finishes animating, Undo, the input fields and the machine picker
+are available while the next programmed response is calculated. Automatic play
+waits for that response before starting its usual timer. Undo or a machine
+switch during the calculation supersedes it and cancels that timer.
+
 The evaluation tracks the first deviator, whether the responder followed its
 prescription, and a played lock-pawn milestone. It reuses the result for a
 retained history prefix and checks the latest physical move again while its
@@ -81,6 +86,15 @@ through at least 96 plies on each preset.
 | Position, viewport and pointer | The picker remains available during loading. A new selection retires its predecessor and any pending editor opening. The viewer prepares the replacement store, game and playback together before installing them, then requests visible chunks and a fresh decision. A failed manifest leaves the last installed game playable. The viewport keeps its current and desired frames while a request is pending. A pointer press establishes an anchor for dragging or zooming. Release, cancellation or lost capture ends the gesture. Selection and legal-ray checks discard results for superseded requests. [Viewer handlers](../src/viewer/app.js), [canvas interaction tests](../test/ui/ui-interactions.js) |
 | Static occupancy and rendered chunks | A first read expands the template's occupancy map. Chunk queries share an in-flight load, cache its result and evict older unpinned chunks. Sparse chess overrides take precedence. Moving, resetting and undoing invalidate position-dependent rays. [PositionStore](../src/chess/position-store.js) |
 | Custom position and export | New, copy and edit populate the same form. Submit moves the editor from editing to validation, then to a cancellable worker build. During opening, the editor locks dismissal while it saves the definition locally and loads the game. Success closes the dialog. An error restores editing with the form values intact. Cancelling a build aborts its worker and closes the dialog. Position and game exports serialize the selected snapshot. [Editor](../src/viewer/position-editor.js), [clipboard](../src/viewer/position-clipboard.js) |
+
+The position editor keeps a stable destination ID for each instruction branch.
+Renaming a state updates the closed selectors that refer to it. Removing a
+state clears its incoming links, and focusing a selector opens the full list
+of remaining destinations. The browser regression exercises all three events
+on a copy of the 521-state Halting Game Simulator. In Chrome 158, over 20
+edits per machine in an unthrottled desktop session, median input-handler
+time fell from 31.4 to 2.9 ms for Universal and from 39.5 to 3.2 ms for
+the simulator. [Browser regression](../tools/web/probe-viewer-replacements.js)
 
 ## Response policies and physical milestones
 

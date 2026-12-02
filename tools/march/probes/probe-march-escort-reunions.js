@@ -42,7 +42,7 @@ export async function playToReunion(game,strategy,{from,to}){
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const ids=process.argv.slice(2);
   if(ids.some(id=>!reunionGames.some(seed=>seed.id===id)))throw Error("Unknown reunion game");
-  const settings={depth:2,tail:180,scope:"contact",radius:5,offers:"travellers",width:1,checkBlackKingCapture:true};
+  const settings={depth:2,tail:180,scope:"contact",radius:5,offers:"travellers",width:1};
   const {library,inputs}=await loadGames(),runtime=await physicalProbeFingerprint(import.meta.url);
   const directory=new URL("../../../audit-results/victory-march/escort-reunions/",import.meta.url);
   await mkdir(directory,{recursive:true});

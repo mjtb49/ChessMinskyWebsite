@@ -192,6 +192,7 @@ const playbackControls = new PlaybackControls({
   step: () => stepNextMove(),
   previous: () => stepPreviousMove(),
   canAdvance: () => Boolean(!positionLoading && !game?.outcome && (playbackControls.stateJump || programmedPlay?.sideEnabled) && programmedPlay.current() && programmedPlay.action.ok),
+  prepareNext: () => programmedPlay.refresh(),
   visit: () => componentPlayback?.visit ?? 0,
   clock: playbackClock,
   delay: () => playbackTiming(1).delay,
@@ -575,7 +576,7 @@ function appendOverviewComponentPath(template, x, y) {
 function drawOverview(labels) {
   const bounds = viewBounds(camera, 0.08);
   const activeState = currentStateIndex();
-  const stateInfo = new Map(
+  const stateInfo = componentPlayback?.states ?? new Map(
     (store.manifest.states ?? []).map((state) => [state[0], state]),
   );
 
@@ -730,7 +731,8 @@ function drawStructuralGuides() {
   context.save();
   context.lineCap = "round";
   const groups = new Map();
-  for (const line of store.manifest.lines) {
+  for (const id of store.visibleLineIndices(bounds)) {
+    const line = store.manifest.lines[id];
     if (line[8] !== "pipe" && line[8] !== "transition") continue;
     const segment = lineEndpoints(line);
     if (!segmentIntersectsBounds(segment, bounds)) continue;
@@ -787,15 +789,16 @@ function drawGuides(labels) {
   drawStructuralGuides();
   context.save();
   const activeState = currentStateIndex();
-  const states = new Map(
+  const states = componentPlayback?.states ?? new Map(
     (store.manifest.states ?? []).map((state) => [state[0], state]),
   );
   const activeInstruction = states.get(activeState)?.[6] ?? [];
   const guideLineGroups = new Map();
   const guideLabels = [];
+  const bounds = viewBounds(camera, 0.02);
   for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
     rays.forEach((ray, index) => {
-      const range = visibleRayRange(ray);
+      const range = visibleRayRange(ray, bounds);
       if (!range) return;
       const relevant = guideIsRelevant(
         type,
@@ -830,11 +833,6 @@ function drawGuides(labels) {
           [ray[0] + range[1] * ray[2] + 0.5, ray[1] + range[1] * ray[3] + 0.5],
         ]);
       }
-    });
-
-    rays.forEach((ray, index) => {
-      const range = visibleRayRange(ray);
-      if (!range) return;
       const labelDistance =
         range[0] +
         Math.min(
@@ -845,14 +843,6 @@ function drawGuides(labels) {
       const labelY = ray[1] + labelDistance * ray[3] + 0.5;
       const label = semanticRayLabel(type, index, ray, rays, states);
       const [screenX, screenY] = boardToScreen(labelX, labelY);
-      const relevant = guideIsRelevant(
-        type,
-        index,
-        ray,
-        rays.length,
-        activeState,
-        activeInstruction,
-      );
       guideLabels.push({ type, label, screenX, screenY, relevant });
     });
   }
@@ -1514,7 +1504,7 @@ function isSelectedLandmark() {
 
 function annotateSpecialMoves(moves) {
   if (!isSelectedLandmark()) return moves;
-  const states = new Map(
+  const states = componentPlayback?.states ?? new Map(
     (store.manifest.states ?? []).map((state) => [state[0], state]),
   );
   const activeState = currentStateIndex();
@@ -1523,6 +1513,13 @@ function annotateSpecialMoves(moves) {
   const relevantPipes = store.manifest.lines.filter(
     (line) => line[8] === "pipe" && structuralLineIsActive(line, activeState),
   );
+  const relevantRays = [];
+  for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
+    rays.forEach((ray, index) => {
+      if (guideIsRelevant(type, index, ray, rays.length, activeState, activeInstruction))
+        relevantRays.push({ray, label: semanticRayLabel(type, index, ray, rays, states)});
+    });
+  }
   return moves.map((move) => {
     const names = new Set();
     for (const guide of numberedGuides) {
@@ -1547,29 +1544,9 @@ function annotateSpecialMoves(moves) {
         names.add(`${guide.name} value ${value.toLocaleString()}`);
       }
     }
-    for (const [type, rays] of Object.entries(store.manifest.registerRays)) {
-      rays.forEach((ray, index) => {
-        const alwaysSpecial = ["R", "C", "A", "B"].includes(type);
-        const relevant = guideIsRelevant(
-          type,
-          index,
-          ray,
-          rays.length,
-          activeState,
-          activeInstruction,
-        );
-        if (!alwaysSpecial && !relevant) return;
-        const destinationOnRay = rayContainsPoint(ray, move.x, move.y);
-        if (
-          destinationOnRay &&
-          guideCrossesMove(selected, [move.x, move.y], [ray[2], ray[3]])
-        ) {
-          names.add(
-            `${semanticRayLabel(type, index, ray, rays, states)} diagonal`,
-          );
-        }
-      });
-    }
+    for (const {ray, label} of relevantRays)
+      if (rayContainsPoint(ray, move.x, move.y) && guideCrossesMove(selected, [move.x, move.y], [ray[2], ray[3]]))
+        names.add(`${label} diagonal`);
     for (const line of relevantPipes) {
       if (
         lineContainsPoint(line, move.x, move.y) &&
@@ -3002,7 +2979,7 @@ async function stepNextMove() {
       if(playbackControls.stateJump)await programmedPlay.refresh();
       else {
         renderHold=false;
-        await refreshProgrammedAction();updatePlaybackUi();scheduleRender();
+        refreshProgrammedAction();updatePlaybackUi();scheduleRender();
       }
     }
   }

@@ -421,6 +421,15 @@ export function exposedDefenseAt(template,target,{board=null,bounds=null,history
 
 // Templates are immutable inputs in the application. Dynamic boards must call
 // analyzeExposedSquares explicitly and cache by their own position identity.
+export function originalExposureForPlay(template) {
+  const {bounds, defenses} = analyzeExposedSquares(template);
+  // Live captures need the original classification and ordered squares only.
+  const original = new Map();
+  for (const [square, {classification, requiredDefenders, defenders}] of defenses)
+    original.set(square, {classification, requiredDefenders, defenders: defenders.map(({from}) => ({from}))});
+  return {bounds, defenses: original};
+}
+
 export function cachedExposedSquares(template){
   if(!templateCache.has(template))templateCache.set(template,analyzeExposedSquares(template));
   return templateCache.get(template);

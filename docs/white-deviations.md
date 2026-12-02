@@ -57,6 +57,15 @@ wait against that continuation. In a kingless machine the same check applies
 to the allowed R1 residues. A verified immediate fifty-move draw ends play
 before White has a reply.
 
+In long games the king-capture check and enclosed-king waits recover each
+original king's location from the retained move history at 128-ply intervals.
+Undo can replace a move at the same ply, so each checkpoint belongs to its
+actual move. A king or clock-pawn shuttle is classified from the position
+immediately before the shuttle. On clocked generated seed 149, the median
+time to check for a Black capture of the White king at ply 24,999 fell from
+3.50 ms to 0.021 ms. The Node timing used seven batches of 200 calls on
+the same position. [Probe details](audit-storage.md#generated-and-joint-deviation-samples)
+
 The original lock bishop owns its closure. Forward selection, retreat
 closure and subsequent waiting all use its physical move history. A second
 bishop on the native square or blocking square cannot discharge the

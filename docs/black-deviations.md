@@ -868,6 +868,78 @@ The main implementations are `src/strategy/white/white-strategy.js` (captures),
 the standard/release audit modules. Current counts belong in the linked results
 documents rather than this rule guide.
 
+## Assembled guard and boundary checks, December 2, 2026
+
+The five presets below extend the five small-machine diagnostics in the saved
+publication. Each starts on Black's turn after the first actual main-line
+White move. For each distinct template in each machine, the pawn check tries
+every initially legal isolated Black pawn move lacking an immediate local
+White recapture at one actual placement. All 301 played moves were original
+gate-guard pushes whose consequences become relevant when the state queen
+reaches the associated gate. Each had zero legal immediate assembled White
+captures of that pawn. Further interleaved play remains outside this check.
+
+| Machine | Templates inspected | Templates with guard pushes | Guard pushes | Boundary attempts at real placements | Boundary attempts in connected fixtures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four-state machine | 34 | 16 | 58 | 24 | 8 |
+| Collatz | 38 | 21 | 65 | 0 | 24 |
+| False Collatz | 37 | 19 | 61 | 24 | 8 |
+| Universal | 33 | 17 | 50 | 0 | 24 |
+| Game Simulator | 40 | 22 | 67 | 24 | 8 |
+| **Total** | **182** | **95** | **301** | **72** | **72** |
+
+The following inventory assigns each played guard push to its original pawn's
+interior. Counts are per component, summed across the five machines. Each
+number in a sequence corresponds to Interior 1, 2 and so on. Omitted
+interiors supplied zero moves. Components sharing a row have the same counts
+individually.
+
+| Component | Guard pushes per interior |
+| --- | --- |
+| INC top | 5, 5, 5, 5, 5 |
+| JZDEC top | 5, 5, 5, 5, 5, 5, 5 |
+| BLACK-input top | 4, 4, 4, 4 |
+| INC middle | 5, 5, 5, 5 |
+| JZDEC middle and JZDEC bottom | 5, 5, 5, 5, 5, 5 |
+| BLACK-input middle | 4, 4 |
+| INC bottom | 5, 5 |
+| BLACK-input bottom | 4, 4, 4 |
+| BLACK-input gate | 4, 4, 4, 4, 4, 4 |
+| JZ | 5, 5, 5, 5, 10, 5 |
+| Bottom-to-top gate and fifty-move gate | 3, 3 |
+| Starting fifty-move gate | 3 |
+| Transition exit | 4, 4 |
+| Transition exits R and L, diagonal turns R and L | 5 |
+| Diagonal mergers R and L | 4 |
+| Right transition exit with WHITE input | 2, 2 |
+| Starting transition exit with WHITE input | 1 |
+
+The boundary check tries isolated bishop, rook and king exits within the
+two-square rim, together with retained boundary witnesses. The inventory
+here comprised eight initial bishop moves apiece for the two WHITE-input
+entrances and the horizontal WHITE-input connector. It used every matching
+placement in each machine. For missing sources it used the same
+builder-connected corridor fixture, so the 72 fallback attempts include
+repeats. All 144 attempts were illegal on the first ply. In 72, the expected
+empty landing was occupied. In the other 72 the ray was blocked. The
+right entrance contributed 40 attempts and the left entrance 40, all from
+Interior 2. The connector contributed 64, all from Interior 1. No actor
+remained to trace against the follow-up budget of
+64 positions, four further Black moves by the same actor and 4,096 edges.
+
+For example, the Game Simulator connector's Black bishop on (65955,107)
+cannot move to (65956,108), which contains a Black pawn. The same pawn
+blocks the longer move to (65957,109). Universal's remote INC-top pawn
+on (105,24) can legally push to (105,23). It removes a gate bishop's guard
+and requires no immediate White recapture.
+
+The pawn collector now loads the actual chunks for each inspected rectangle
+before checking the original guard geometry. Using the chunks retained by
+the opening viewport had left 31 Universal and 34 Game Simulator pushes
+unclassified. All 65 received their authored guard classifications after the
+fix. The five-machine published report also reproduces byte-for-byte.
+[Evidence and commands](audit-storage.md#prepositioned-registers-and-assembled-boundaries)
+
 ## Extended pipe-crossing runs
 
 > **Preserved archive; explicit user request required for another extended run.**

@@ -62,10 +62,11 @@ export function loneTravellerOptions(game,options) {
 // landing square. Search joint positions only at the caller's finite
 // waypoints. Guard rays are physical rays; a travel restriction applies to
 // the moving queen. Treat the stationary partner as an intervening blocker.
-export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint,exchange,localGate,blocksSoloRoute}) {
+export async function findEscortedMove(game,pair,sites,target,options) {
+  const {isCurrent,allowedSegment=()=>true,loneChecked=false,checkpoint,exchange,localGate,blocksSoloRoute}=options;
   const solo=pair.length===1;
   if (solo && !mayMarchSolo(game,pair[0],exchange) || !solo && pair.length!==2) return null;
-  if(solo && !loneChecked)accept=loneTravellerOptions(game,{accept,exchange,localGate}).accept;
+  const accept=solo && !loneChecked?loneTravellerOptions(game,options).accept:options.accept;
   const removed=new Set(game.removed), dynamic=new Map(game.dynamic);
   for (const p of pair) {removed.add(key(p));dynamic.delete(key(p));}
   const unique=new Map([...pair,target,...sites].map(p=>[key(p),p]));
@@ -121,7 +122,9 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
           if (!await visible(a,c) || !solo && !await visible(b,c)) continue;
           const from=squares[a],to=squares[c],guard=squares[b];
           if (!solo && onBoardSegment(guard,from,to)) continue;
-          const edge=index(a,c);
+          // Gate clearance checks include the arrival and exclude the departure.
+          // A queen can leave a restricted square without gaining a route back.
+          const edge=a*squares.length+c;
           if (!travel.has(edge)) travel.set(edge,await allowedSegment(from,to));
           if (!travel.get(edge) || solo && !await safeLanding(c)) continue;
           if (c===goal) {candidate=first;break;}
@@ -145,7 +148,7 @@ export async function findEscortedMove(game,pair,sites,target,{accept,isCurrent,
   // register is gone either may continue independently on safe waypoints.
   if(!solo&&isCurrent()&&allRegistersGone(game)){
     for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
-      const move=await findEscortedMove(game,[at],unique.values(),target,{accept,isCurrent,allowedSegment,loneChecked,checkpoint,exchange});
+      const move=await findEscortedMove(game,[at],unique.values(),target,options);
       if(move)return move;
     }
   }

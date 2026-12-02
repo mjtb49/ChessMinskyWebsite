@@ -69,6 +69,42 @@ test("the enabled capture overlay gives the pending programmed decision priority
   assert.ok(overlay.checked);
 });
 
+for(const automatic of [false,true]) test(`Undo is available during the next decision after ${automatic?"automatic play":"Move"}`,async()=>{
+  const f=fixture(),{programmedPlay:program,playbackControls:controls}=f.api;
+  f.game.store.manifest.kings.black=[];
+  vm.runInContext("catalog=[{}]; updateGameUi=updatePlaybackUi; focusPlayback=async()=>{}; refreshLandmarkAttackRays=async()=>{}; showMoveAnimation=async()=>{};",f.scope);
+  f.game.undo=()=>{
+    f.game.history.pop();f.game.turn="W";f.game.positionVersion++;
+    f.playback.paused=null;return true;
+  };
+  await program.refresh();
+  let release,entered;
+  const waiting=new Promise(resolve=>entered=resolve);
+  f.playback.prepare=()=>{
+    if(f.game.history.length && program.decision.phase==="checking"){
+      entered();
+      return new Promise(resolve=>release=resolve);
+    }
+  };
+  if(automatic)program.setBoth(true);
+  const playing=automatic?controls.play():f.node("#line-next").onclick();
+  await waiting;
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(f.game.history.length,1);
+    assert.equal(f.node("#line-next").disabled,true);
+    assert.equal(f.node("#undo").disabled,false);
+    assert.equal(f.node("#machine-select").disabled,false);
+    await f.node("#undo").onclick();
+    assert.equal(f.game.history.length,0);
+    const restored=await program.refresh();
+    release();await playing;
+    assert.equal(program.action,restored);
+    assert.equal(controls.timer,null);
+    assert.equal(controls.running,false);
+  }finally{release();}
+});
+
 test("camera keys share the main viewer camera, leave playback keys available, and respect dialogs and editors",async()=>{
   const f=fixture();
   const action=await f.api.programmedPlay.refresh();

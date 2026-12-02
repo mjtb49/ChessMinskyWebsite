@@ -14,7 +14,8 @@ import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBla
 import {piecesInBounds} from "../../chess/position-store.js";
 import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
-import {MachinePlayback,clockPawnPosition} from "../../playback/machine-line.js";
+import {MachinePlayback} from "../../playback/machine-line.js";
+import {gameClockPawnPosition} from "../../chess/clock-pawn.js";
 import {blackInputDestination,isBlackInputSquare} from "../../playback/instruction-lines.js";
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
@@ -897,14 +898,14 @@ export class ReviewedBlackOpponent {
     return response;
   }
   async harmlessWhiteMove(game,isCurrent=()=>true) {
-    const move=game.history.at(-1),history=game.history.slice(0,-1),manifest=game.store.manifest;
+    const history=game.history, end=history.length-1, move=history[end];
     if(!move)return false;
     // Only the tracked clock pawn and quiet shuffles inside the original king
     // enclosure are intrinsic passes. Captures/escaped kings are not exempt.
-    if(move.piece==="pawnsW" && !move.captured && same(move.from,clockPawnPosition(manifest,history))
+    if(move.piece==="pawnsW" && !move.captured && same(move.from,gameClockPawnPosition(game,end))
       && same(move.to,[move.from[0],move.from[1]+1]))return true;
     if(move.piece==="kingsW" && !move.captured)for(const start of await originalKingSquares(game.store,"W")) {
-      const at=trackedKingSquare(start,"kingsW",history);
+      const at=trackedKingSquare(start,"kingsW",history,end);
       if(same(move.from,at) && move.from[0]===start[0] && move.to[0]===start[0]
         && Math.abs(move.from[1]-start[1])<=1 && Math.abs(move.to[1]-start[1])<=1)return true;
     }
@@ -917,7 +918,7 @@ export class ReviewedBlackOpponent {
       // Geometry-independent register approvals carry no local pawn markings.
       // Those pawns still use their original signed annotations below.
       if(!c.ignored?.size)continue;
-      const origins=trackWhitePawns(c.pieces.map(([x,y,p])=>[...c.world([x,y]),p]),history.slice(certificate.index));
+      const origins=trackWhitePawns(c.pieces.map(([x,y,p])=>[...c.world([x,y]),p]),history.slice(certificate.index,end));
       const ignored=new Set([...c.ignored].map(k=>key(c.world(point(k)))));
       if(ignoredPawnSquares(origins,ignored).has(key(move.from)))return true;
     }

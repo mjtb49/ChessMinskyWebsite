@@ -53,3 +53,10 @@ test("assembled pawn findings explicitly distinguish immediate recapture from es
     && c.localMove.from.join()===`${x},41` && c.localMove.to.join()===`${x},40` && c.status==="deferred-gate-guard"));
   assert.deepEqual(report,await verifyAssembledDeviations(),"Saved report tracks actual assembled geometry and obligation classification");
 });
+
+test("assembled guard classification loads distant components on a multi-chunk machine",async()=>{
+  const report=await verifyAssembledDeviations(["universal"]);
+  const inc=report.cases.filter(c=>c.source==="state_caps/inc_state_top.txt");
+  assert.equal(inc.length,5);
+  for(const move of inc)assert.equal(move.status,"deferred-gate-guard",move.localMove.from.join());
+});

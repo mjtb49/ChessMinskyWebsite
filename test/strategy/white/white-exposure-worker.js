@@ -1,15 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {cachedExposedSquares} from "../../../src/strategy/white/exposed-squares.js";
+import {cachedExposedSquares, originalExposureForPlay} from "../../../src/strategy/white/exposed-squares.js";
 import {WhiteExposureCache} from "../../../src/strategy/white/white-exposure-cache.js";
-import {originalExposureForPlay} from "../../../src/strategy/white/white-exposure-worker.js";
+import {exposureDigest, exposureGeometry, readPublishedExposure} from "../../../src/strategy/white/exposure-asset.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {WhiteWorldInvariants} from "../../../src/strategy/white/white-world-invariants.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 
 const template={source:"test/exposure-worker",width:10,height:10,pieces:[[3,3,"queensW"],[4,4,"pawnsW"],[9,5,"queensB"]]};
+
+test("published classifications require matching geometry, content and ordered defender squares", async t => {
+  const bytes = text => new TextEncoder().encode(text);
+  const rows = "[[13,0,6,13,-1],[0,2,5]]";
+  const geometry = await exposureDigest(bytes(exposureGeometry(template)));
+  const digest = await exposureDigest(bytes(rows));
+  const assets = {[geometry]: digest};
+  let response = new Response(rows);
+  const fetch = t.mock.method(globalThis, "fetch", async () => response);
+  const read = await readPublishedExposure(template, assets);
+  assert.deepEqual(read.defenses.get("0,0"), {classification:"defended", requiredDefenders:6, defenders:[{from:[1,1]},{from:[-1,0]}]});
+  assert.equal(read.defenses.get("-1,-1").classification,"unsafe");
+  assert.equal(await readPublishedExposure({...template, pieces:template.pieces.slice(1)}, assets), null);
+  assert.equal(fetch.mock.callCount(), 1);
+  response = new Response("[]");
+  assert.equal(await readPublishedExposure(template, assets), null);
+  response = new Response(null, {status:404});
+  assert.equal(await readPublishedExposure(template, assets), null);
+});
 function fixture(local){
   const manifest={bounds:{minX:0,minY:0,maxX:9,maxY:9},chunkSize:64,maxComponentWidth:10,maxComponentHeight:10,
     chunks:{"0,0":{file:"memory"}},lines:[],states:[],kings:{white:[],black:[]},markers:{registerQueens:[[9,5]]}};

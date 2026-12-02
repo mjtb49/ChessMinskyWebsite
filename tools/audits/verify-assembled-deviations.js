@@ -1,7 +1,7 @@
 import {readFile,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
-import {PositionStore} from "../../src/chess/position-store.js";
+import {PositionStore,piecesInBounds} from "../../src/chess/position-store.js";
 import {SparseGame} from "../../src/chess/game.js";
 import {MachinePlayback} from "../../src/playback/machine-line.js";
 import {finiteMoves} from "../../src/chess/finite-review-board.js";
@@ -81,7 +81,8 @@ export async function verifyAssembledDeviations(ids=["small-inc","small-dec","sm
       sources.add(template.source);
       const localMoves=initialUnrecapturablePawns(template);
       const localBounds={minX:part[1],minY:part[2],maxX:part[1]+template.width-1,maxY:part[2]+template.height-1};
-      const localBoard=new Map(base.store.visiblePieces(localBounds,base.removed,base.dynamic).pieces
+      const {pieces}=await piecesInBounds(base.store,localBounds,base.removed,base.dynamic,Infinity);
+      const localBoard=new Map(pieces
         .map(([x,y,piece])=>[`${x-part[1]},${y-part[2]}`,piece]));
       inspected.push({source:template.source,origin:part.slice(1,3),geometryFingerprint:whiteGeometryFingerprint(template),isolatedPawnCases:localMoves.length});
       for(const local of localMoves) {

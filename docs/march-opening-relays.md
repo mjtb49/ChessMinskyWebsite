@@ -101,6 +101,50 @@ All other pockets supplied zero candidates. Run
 or append their IDs to select specific boards.
 [Complete traces and comparison](audit-storage.md#quiet-register-starts-and-long-playback)
 
+## Late register attacks on the Universal Machine and Halting Game Simulator
+
+White physically captured a Black king in all 36 games on the 393-state Universal Machine and all 36 on the 521-state Halting Game Simulator. Each game started after 239–599 physical plies of the shipped preset and used the viewer's live White responses. The Universal games took 5,086 plies from the fork and the Simulator games took 4,096. Five Black pawn captures removed a White queen. A separate replay checked for an immediate physical capture of any White king on all 4,591 Black turns, starting before the first deviation. None was available.
+
+Each root supplied six games. On all eight rays of each original register, Black considered quiet moves at distances 1, 2, 7, 31, 127 and 1,021. One choice maximized new capture threats by piece value. A second, distinct choice maximized distance from the state queen. All 36 threat moves and 17 of 36 retreats added targets. Black next tried direct captures with successive registers. The ambush profile then ranked contact actors for up to 36 Black turns. The raid profile prioritized further register captures, then contact actors, for up to 64. The remaining turns used physical waits. The limit was 800 plies from each fork. The physical responders, march safety and first-vacancy checks ran on the resulting boards.
+
+The two entries in each paired column give Universal first and Simulator second. Plies include the initial quiet move. The first three roots on each machine follow different JZDEC visits. The later roots reach the gates of Universal states 217 and 218 and Simulator states 304 and 1 (zero-based). The main-line input policy supplied two WHITE iterations and BLACK value 17 at offset 3 when requested.
+
+| Fork after ply | Root clock | Black policy | Quiet candidates | Six-game plies | Shortest–longest game | Highest clock |
+| ---: | ---: | --- | ---: | ---: | --- | ---: |
+| 239 | 40 | Ambush | 133 / 137 | 954 / 946 | 80–176 / 82–174 | 41 / 41 |
+| 359 | 60 | Raid | 130 / 137 | 756 / 504 | 84–254 / 84–84 | 61 / 61 |
+| 479 | 80 | Ambush | 130 / 137 | 1,108 / 1,134 | 172–244 / 172–254 | 81 / 81 |
+| 497 | 98 | Raid | 130 / 137 | 756 / 504 | 84–254 / 84–84 | 99 / 99 |
+| 597 | 98 | Raid | 130 / 137 | 756 / 504 | 84–254 / 84–84 | 99 / 99 |
+| 599 | 0 | Raid | 130 / 137 | 756 / 504 | 84–254 / 84–84 | 47 / 13 |
+
+Each register made 24 of the 72 quiet starts. Of the 948 subsequent register capture candidates, R1 supplied 215 and played 92, R2 supplied 460 and played 84, and R3 supplied 273 and played 76. Their 252 captures took 209 pawns and 43 rooks. Original local actors played 785 of 4,667 candidate moves and took 197 pawns, six rooks and five queens. White captured 196 Black queens. Of 3,482 physical waits, 3,454 came from HALT top Interior 1, eight from the right transition entrance Interior 1, three from the right WHITE-input entrance Interior 2, and seven, nine and one from R1, R2 and R3.
+
+At the four clock-98 roots a separate probe played every generated contact-actor move. Universal supplied 36 and 30 moves after plies 497 and 597. The Simulator supplied 30 at each. Each included one recorded main-line control. All 122 deviations received a physical White capture that reset the clock to zero and preserved the board checks. In 96 cases Black's quiet move had raised the clock to 99. Black itself reset the remaining 26 clocks with 13 captures and 13 pawn advances. These 122 two-ply replies stop before subsequent counterplay.
+
+| Original Black actor | Eligible / played / captures in terminal games | Eligible / deviations / captures at clock 98 |
+| --- | ---: | ---: |
+| Pipe-R with leak, local pawn group | 6 / 6 / 6 | 0 / 0 / 0 |
+| HALT top, Interior 1 | 140 / 96 / 0 | 0 / 0 / 0 |
+| INC bottom, Interior 1 | 97 / 17 / 7 | 0 / 0 / 0 |
+| INC bottom, Interior 2 | 146 / 22 / 11 | 0 / 0 / 0 |
+| Bishop lock, Interior 1 | 460 / 184 / 0 | 0 / 0 / 0 |
+| Ordinary clock, Interior 1 | 874 / 138 / 46 | 32 / 32 / 4 |
+| Ordinary clock, Interior 2 | 598 / 92 / 46 | 40 / 36 / 4 |
+| Ordinary clock, Interior 3 | 1,978 / 92 / 46 | 24 / 24 / 0 |
+| Transition exit, Interior 1 | 0 / 0 / 0 | 6 / 6 / 1 |
+| Transition exit, Interior 2 | 0 / 0 / 0 | 6 / 6 / 1 |
+| Left transition exit, Interior 1 | 0 / 0 / 0 | 12 / 12 / 2 |
+| Right transition exit, Interior 1 | 368 / 138 / 46 | 6 / 6 / 1 |
+
+Other pockets supplied zero contact candidates in these positions. Counts include repeated opportunities in different games. At the clock deadline the four recorded controls account for the difference between eligible moves and departures.
+
+- On Universal after ply 497, R2 went 1,021 squares diagonally from (−175,−289342) to (846,−288321), newly threatening four pawns. White's state queen reset the clock from 99 by taking the gate pawn on (49525,59). Black took a White queen on (887,−289330) on ply 582. White captured the king on (25,19) on ply 751.
+- On the Simulator after ply 479, R3 retreated 1,021 squares from (−2216,−366015) to (−2216,−367036) and acquired a pawn target on (768,−364052). A Black pawn took a White queen on (887,−364042) on ply 508. White captured the king on (25,18) on ply 665.
+- In the Universal deadline probe after ply 497, moving the bishop from (49516,104) to (49514,102) left White one halfmove to reset. The state queen took the pawn on (49525,59). When that same bishop instead took the White pawn on (49515,105), its guardian on (49514,106) immediately recaptured it.
+
+The selected threats and retreats cover 72 of 1,605 generated first moves across the 12 positions. Another 1,533 first moves, other distances and inputs, combinations of later attacks and unrestricted exterior play remain open. The repeated clock gates share geometry across visits. These games establish the observed results for the stated policies. [Reproduction and full traces](audit-storage.md#late-register-attacks-on-the-two-largest-presets)
+
 ## Register raids on the ten viewer presets
 
 On December 2, 2026, White captured a Black king in 43 games and reached

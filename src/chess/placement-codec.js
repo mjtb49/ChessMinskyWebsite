@@ -31,7 +31,14 @@ export async function readPlacementChunk(store, key) {
     // The ordinary chunk always remains available at its published URL.
     try {
       const response = await fetch(`${store.baseUrl}/${metadata.packedFile}`);
-      if (response.ok) return expandPlacementRuns(await response.json(), metadata.components);
+      if (response.ok) {
+        const packed = await response.json();
+        if (packed[0] === "placement-columns/1") {
+          const {expandPlacementColumns} = await import("./placement-columns.js");
+          return expandPlacementColumns(packed, metadata.components);
+        }
+        return expandPlacementRuns(packed, metadata.components);
+      }
     } catch {
       // Retry the canonical representation below.
     }

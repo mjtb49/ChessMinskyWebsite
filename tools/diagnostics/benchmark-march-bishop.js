@@ -18,6 +18,7 @@ const moves=[...position.mainline.slice(0,record.prefix),...record.moves];
 
 // Use the stock viewer's lazy placement store and exposure worker.
 async function browserInterception({history,id}){
+  performance.setResourceTimingBufferSize(2000);
   const json=async path=>(await fetch(path)).json(),base="./data/positions/"+id;
   const [{PositionStore},{expandViewerTemplate},{SparseGame},{MachinePlayback},{ProgrammedPlay,yieldViewerControl},{WhiteStrategy},manifest,packed]=await Promise.all([
     import("./chess/position-store.js"),import("./chess/template-rows.js"),import("./chess/game.js"),import("./playback/machine-line.js"),import("./playback/programmed-play.js"),
@@ -45,11 +46,16 @@ async function browserInterception({history,id}){
 
 if(process.argv.includes("--browser")){
   const {withBrowser}=await import("../web/check-browser-guis.js");
-  await withBrowser(async({open,evaluate})=>{
+  await withBrowser(async({open,evaluate,built})=>{
     await open("index.html");
     const input={history:moves.slice(0,record.challengePly),id:record.position};
     const result=await evaluate("("+browserInterception.toString()+")("+JSON.stringify(input)+")");
     assert.deepEqual([result.from,result.to],[moves[record.challengePly].from,moves[record.challengePly].to]);
+    if(built){
+      const releaseModules=await evaluate(`performance.getEntriesByType("resource").map(entry=>new URL(entry.name).pathname)`);
+      assert.ok(releaseModules.some(url=>url.endsWith("/white-continuation-worker.js")), "The physical release must use the published worker");
+      assert.ok(!releaseModules.some(url=>url.endsWith("/white-queen-release.js")), "The worker must include its local release planner");
+    }
     console.log(result);
   }, {built: process.argv.includes("--built")});
 }else await nodeTimings();

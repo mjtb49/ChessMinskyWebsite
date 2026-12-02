@@ -45,7 +45,7 @@ test("a kingless lock-pawn milestone cannot hide the next physical Black king ca
   }
   assert.equal(await findBlackKingCapture(base),null);
   const black={...moves[start],families:["reference"]};
-  const run=(strategy,settings={})=>checkRoot(base,moves,start,{localOnly:true,depth:1,tail:0,...settings},
+  const run=strategy=>checkRoot(base,moves,start,{localOnly:true,depth:1,tail:0},
     strategy,()=>({eligible:[black],selected:[black]}));
   const oldMove=moves.at(-1),probe=await run({
     worldInvariants:()=>policy.worldInvariants(),propose:async()=>({...oldMove,ok:true}),
@@ -61,7 +61,7 @@ test("a kingless lock-pawn milestone cannot hide the next physical Black king ca
 
   for(const clock of [0,91,92,97,98]){
     base.halfmoves=clock;
-    const {leaves:[reset]}=await run(policy,{checkBlackKingCapture:true});
+    const {leaves:[reset]}=await run(policy);
     assert.equal(reset.outcome,"Continuation bound");
     assert.equal(reset.moves[0].clock,clock+1);
     assert.deepEqual(reset.moves[1].from,[2,184]);assert.deepEqual(reset.moves[1].to,[2,185]);
@@ -86,6 +86,31 @@ test("a kingless lock-pawn milestone cannot hide the next physical Black king ca
       milestone=played.marchMilestone;
     }
     assert.equal(milestone?.ply,expectedPly);assert.deepEqual(milestone.pawnOrigin,[21,65]);
+  }
+});
+
+test("a remote king capture ends a restricted probe at the root or after a quiet White reply",async t=>{
+  const {library}=await loadGames(),{game,moves}=await replayGame("kingless-crossing",library);
+  const start=moves.length-2,policy=new WhiteStrategy(game.store);
+  t.after(()=>policy.dispose());
+  for(const screened of [false,true]){
+    const board=captureBranchBoard(game,start);
+    const king=[-10000,10000],rook=[-9998,10000],screen=[-9999,10000];
+    board.dynamic.set(king.join(),"kingsW");
+    board.dynamic.set(rook.join(),"rooksB");
+    if(screened)board.dynamic.set(screen.join(),"rooksW");
+    const wait={...moves[start],families:["reference"]};
+    const quiet={ok:true,from:screen,to:[screen[0],screen[1]+1],piece:"rooksW",captured:null};
+    const probe=await checkRoot(board,moves,start,{localOnly:true,depth:1,tail:0},{
+      worldInvariants:()=>policy.worldInvariants(),
+      propose:async()=>quiet,
+      play:(board,reply)=>board.move(reply.from,reply.to),
+    },()=>({eligible:[wait],selected:[wait]}));
+    const [leaf]=probe.leaves;
+    assert.equal(leaf.outcome,"Black king capture");
+    assert.equal(probe.actualBlackPlies,screened?2:1);
+    assert.equal(probe.actualWhitePlies,screened?1:0);
+    assert.deepEqual([leaf.moves.at(-1).from,leaf.moves.at(-1).to],[rook,king]);
   }
 });
 

@@ -2,8 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {onBoardSegment} from "../../../src/chess/board-geometry.js";
 import {allRegistersGone,findEscortedMove} from "../../../src/march/victory-march-escort.js";
 import {chooseVictoryMarchRoute} from "../../../src/march/routes/victory-march-route.js";
+
+test("escorts can leave a restricted square without gaining a route back into it",async()=>{
+  const cases=[
+    {pair:[[4,1],[4,3]],goal:[3,3],sites:[[4,0],[2,4],[4,4],[3,1]],restricted:[[4,1]],
+      movesToGoal:3},
+    {pair:[[2,4],[2,2]],goal:[1,0],sites:[[1,1],[4,4],[2,0],[2,3]],restricted:[[2,4],[2,2]],movesToGoal:0},
+  ];
+  for(const {pair,goal,sites,restricted,movesToGoal} of cases){
+    const store=new PositionStore({bounds:{minX:0,maxX:8,minY:0,maxY:8},chunkSize:16,
+      chunks:{},lines:[],markers:{registerQueens:[[7,7]]}},[],"",{});
+    const game=new SparseGame(store);
+    game.dynamic.set("7,7","queensB");
+    for(const from of pair)game.dynamic.set(from.join(),"queensW");
+    // The local scan excludes departure and includes arrival, so the two
+    // directions of a clear ray can have different march permissions.
+    const allowed=(from,to)=>restricted.every(at=>String(at)===String(from)||!onBoardSegment(at,from,to));
+    const options={isCurrent:()=>true,allowedSegment:allowed,accept:m=>allowed(m.from,m.to)};
+    const queens=pair.slice(),waypoints=[...pair,...sites];
+    if(!movesToGoal)assert.equal(await findEscortedMove(game,queens,waypoints,goal,options),null);
+    for(let n=0;n<movesToGoal;n++){
+      const move=await findEscortedMove(game,queens,waypoints,goal,options);
+      assert.ok(move);
+      const {from,to}=move;
+      assert.ok(allowed(from,to));
+      assert.ok((await game.move(from,to)).ok);
+      game.turn="W";
+      queens[queens.findIndex(p=>String(p)===String(from))]=to;
+    }
+    if(movesToGoal)assert.equal(await game.pieceAt(...goal),"queensW");
+  }
+});
 
 async function openedWall(extra=[]) {
   const tile=(source,pieces)=>({source,width:16,height:21,pieces});

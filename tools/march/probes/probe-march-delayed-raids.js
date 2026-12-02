@@ -89,7 +89,7 @@ for (const id of ids) {
   try {
     for (const [schedule,turns] of Object.entries(schedules)) {
       if (filters.length && filters[0] !== "--schedule="+schedule) continue;
-      const settings = {depth:turns.at(-1)+1, tail:320, localOnly:true, offers:"travellers", checkBlackKingCapture:true};
+      const settings = {depth:turns.at(-1)+1, tail:320, localOnly:true, offers:"travellers"};
       const start = roots[id];
       const report = await checkRoot(game,moves,start,settings,strategy,blackPolicy(schedule,turns));
       const body = JSON.stringify({id,start,schedule,turns,settings,node:process.version,runtime,inputs,seedSha256,report});

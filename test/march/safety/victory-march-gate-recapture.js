@@ -9,7 +9,7 @@ import {marchGateAt} from "../../../src/march/victory-march-interiors.js";
 import {marchConfinementViolation} from "../../../src/march/victory-march-confinement.js";
 import {marchExchangeState,marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {activateMarchWall,marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
-import {safeSoloLanding} from "../../../src/march/victory-march-escort.js";
+import {findEscortedMove,safeSoloLanding} from "../../../src/march/victory-march-escort.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {captureBranchPoints,injectRegisterCapture,runCaptureBranch} from "../../../src/review/march/captures/march-capture-branch.js";
@@ -113,6 +113,21 @@ test("Small JZDEC permits the arrival capture on (51,-1356), the defending pawn'
   assert.equal(await safeSoloLanding(game,capture,{survivors},gate),true);
   assert.equal(await safeSoloLanding(game,capture,{survivors},gate.slice(0,4)),false);
   assert.equal(await safeSoloLanding(game,capture,{survivors:new Set()},gate),false);
+  // Conditional endgame with no registers and an escort stranded outside.
+  // The receiving pawn and its physical defender are the original JZDEC pair.
+  const endgame=new SparseGame(new PositionStore({...manifest,markers:{...manifest.markers,registerQueens:[]}},
+    templates,"",chunks));
+  endgame.restore(game);
+  for(const square of manifest.markers.registerQueens)endgame.removed.add(square.join());
+  const remote=[-10000,-11000],pair=[where[0],remote];
+  endgame.dynamic.delete(where[1].join());
+  endgame.dynamic.set(remote.join(),"queensW");
+  for(const localGate of [null,gate]){
+    const step=await findEscortedMove(endgame,pair,[],at,{
+      localGate,exchange:{survivors},isCurrent:()=>true,accept:()=>true,
+    });
+    assert.deepEqual(step,localGate?capture:null);
+  }
   assert.ok(await marchMoveAllowed(game,capture,march,
     {invariants,travelling:true,localGate:gate}));
   for(const from of [where[0],defender]){

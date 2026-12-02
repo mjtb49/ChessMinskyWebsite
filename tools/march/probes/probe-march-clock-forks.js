@@ -22,7 +22,7 @@ const key=m=>m.from+">"+m.to;
 const same=(a,b)=>a?.join()===b?.join();
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const describe=m=>({from:m.from,to:m.to,piece:m.piece,captured:m.captured??null,stage:m.marchStage??null,role:m.role??null});
-const baseSettings={localOnly:true,offers:"travellers",scope:"contact",radius:2};
+const settings={localOnly:true,offers:"travellers",scope:"contact",radius:2};
 
 async function playPair(board,black,policy){
   const inv=await policy.worldInvariants();
@@ -89,7 +89,7 @@ async function inventory(board,wait,policy){
   }
   const pawn=clockPawnPosition(board.store.manifest,board.history);
   const targets=[last.from,last.to,...(pawn?[pawn,[pawn[0],pawn[1]+1]]:[])];
-  const registers=await registerCandidates(board,targets,baseSettings.radius,leg,marchTravellingSquares(board,march));
+  const registers=await registerCandidates(board,targets,settings.radius,leg,marchTravellingSquares(board,march));
   const unique=new Map();
   for(const move of [...local,...registers]){
     const families=[move.family];
@@ -124,7 +124,7 @@ function checkingPolicy(policy,observations){
 }
 
 function representatives(sweep){
-  const choices=new Map(sweep.nodes[0].candidates.map(m=>[key(m),m])),groups=new Map();
+  const choices=new Map((sweep.nodes[0]?.candidates ?? []).map(m=>[key(m),m])),groups=new Map();
   for(const leaf of sweep.leaves){
     const [black,white]=leaf.moves;
     if(!black||!white)continue;
@@ -191,7 +191,6 @@ for(const id of ids){
         captureBranchBoard(seed.game,cases[id]);
       if(!release)base.halfmoves=threshold;
       const start=base.history.length,observations=[];
-      const settings={...baseSettings,checkBlackKingCapture:allSeconds||allThirds||clockLimits};
       const wait=await proposeDeviatorWait(base),first=await inventory(base,wait,policy);
       const checked=checkingPolicy(policy,observations);
       if(allThirds||clockLimits){

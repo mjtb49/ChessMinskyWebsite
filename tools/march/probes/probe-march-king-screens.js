@@ -19,7 +19,7 @@ const starts = {
   "number-9-register":203, "collatz-20-jz-branch":207, "three-register-lower":159,
   "black-input-bypass":177, "jz-bypass":213, "repeated-raids":113, "register-raid":141,
 };
-const settings = {depth:16, tail:260, localOnly:true, scope:"contact", width:0, offers:"travellers", checkBlackKingCapture:true};
+const settings = {depth:16, tail:260, localOnly:true, scope:"contact", width:0, offers:"travellers"};
 const key = m => m.from + ">" + m.to;
 const value = {kingsW:100, queensW:9, rooksW:5, bishopsW:3, knightsW:3, pawnsW:1};
 const success = new Set(["White king capture", "Bishop-lock pawn capture"]);
@@ -114,7 +114,7 @@ for (const id of ids.length?ids:Object.keys(starts)) {
   if(deadline)game.halfmoves=97;
   const strategy=new WhiteStrategy(game.store);
   try {
-    let victims,openings;
+    let victims=[], openings=[];
     const scan=await checkRoot(game,moves,start,{...settings,depth:1,tail:0},strategy,async board=>{
       const inventory=await attacks(board);
       victims=inventory.victims;
@@ -144,6 +144,6 @@ for (const id of ids.length?ids:Object.keys(starts)) {
     const digest=createHash("sha256").update(data).digest("hex");
     await writeFile(new URL(id+(deadline?"-deadline-":"-recorded-")+digest+".json",dir),data);
     console.log(id,openings.length,"first moves",lines.length,"games",failures.length,"failures",digest);
-    if(failures.length) {console.log(failures[0].outcome,failures[0].detail);process.exitCode=1;}
+    if(failures.length) {console.log(failures[0].outcome,failures[0].detail ?? failures[0].moves.at(-1));process.exitCode=1;}
   } finally {strategy.dispose();}
 }

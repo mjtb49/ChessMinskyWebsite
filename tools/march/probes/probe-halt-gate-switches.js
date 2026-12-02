@@ -14,7 +14,7 @@ const {library,inputs}=await loadGames();
 const ids=process.argv.slice(2);
 const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 const hash=b=>createHash("sha256").update(b).digest("hex");
-const settings={depth:2,tail:0,localOnly:true,checkBlackKingCapture:true};
+const settings={depth:2,tail:0,localOnly:true};
 const sustained={...settings,depth:8,tail:110};
 
 function chooseMoves(gates,first){
@@ -58,7 +58,7 @@ for(const id of ids.length?ids:games){
       assert.ok(start>0);
       const immediate=await checkRoot(game,moves,start,settings,strategy,chooseMoves(gates));
       const families=new Set(),lines=[];
-      const options=immediate.nodes[0].candidates;
+      const options=immediate.nodes[0]?.candidates ?? [];
       // Keep the first example of every placement, pocket, piece and target
       // type (or quiet move) from the full physical first-turn inventory.
       for(const move of options){
@@ -75,7 +75,7 @@ for(const id of ids.length?ids:games){
       const failures=immediate.leaves.filter(l=>!["Continuation bound","White king capture"].includes(l.outcome));
       failures.push(...lines.flatMap(l=>l.leaves.filter(x=>x.outcome!=="White king capture")));
       console.log(id,phase,start,JSON.stringify(immediate.outcomes),lines.length,"longer lines",failures.length,"failures",digest);
-      if(failures.length){console.log(failures[0].outcome,failures[0].detail);process.exitCode=1;}
+      if(failures.length){console.log(failures[0].outcome,failures[0].detail ?? failures[0].moves.at(-1));process.exitCode=1;}
     }
   }finally{strategy.dispose();}
 }

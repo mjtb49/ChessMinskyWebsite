@@ -85,6 +85,29 @@ async function switchAndPlay({id,pieceCount,viewerManifest}) {
   return {openMs:Math.round(firstPreview-start),moveAndReplyMs,manifestGzip:manifests[0].encodedBodySize};
 }
 
+// Measure just the cold portion of a register response which retrieves the
+// original classification. Current occupants and capture safety are separate.
+async function coldExposures() {
+  const [{WhiteExposureCache}, {expandViewerTemplate}, packed] = await Promise.all([
+    import("./strategy/white/white-exposure-cache.js"), import("./chess/template-rows.js"),
+    fetch("./data/viewer-templates.json").then(response => response.json()),
+  ]);
+  const results = {};
+  for (const source of ["state_caps/jzdec_state_bottom.txt", "state_blocks/black_input_gate.txt",
+    "state_blocks/jz.txt", "misc/pipe_r_leak.txt"]) {
+    const template = expandViewerTemplate(packed.find(entry => entry.source === source));
+    const cache = new WhiteExposureCache();
+    try {
+      const start = performance.now();
+      const original = await cache.get(template, () => true);
+      results[source] = {elapsedMs: Math.round(performance.now() - start), squares: original.defenses.size};
+    } finally {
+      cache.dispose();
+    }
+  }
+  return results;
+}
+
 await withBrowser(async ({ call, evaluate, open }) => {
   await call("Network.setCacheDisabled", { cacheDisabled: true });
   await open("");
@@ -97,4 +120,5 @@ await withBrowser(async ({ call, evaluate, open }) => {
     for (const position of positions) times[position.id] = await evaluate(`(${switchAndPlay})(${JSON.stringify(position)})`);
     console.table(times);
   }
+  if (process.argv.includes("--exposures")) console.table(await evaluate(`(${coldExposures})()`));
 }, { built: process.argv.includes("--built") });

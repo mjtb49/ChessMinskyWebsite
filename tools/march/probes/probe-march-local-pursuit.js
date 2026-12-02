@@ -1,6 +1,5 @@
 import {createHash} from "node:crypto";
 import {mkdir, writeFile} from "node:fs/promises";
-import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {choicesAfterWhite, localCandidates} from "../fixtures/march-counterplay.js";
 import {physicalProbeFingerprint} from "../fixtures/march-physical-fingerprint.js";
@@ -17,7 +16,7 @@ if (!id || !rawRoots || !rawSeeds || process.argv.length !== 7)
 const roots = rawRoots.split(",").map(value => integer(value, 1));
 const seeds = rawSeeds.split(",").map(value => integer(value, 0));
 const settings = {depth:integer(rawDepth, 1), tail:integer(rawTail, 0), width:1,
-  scope:"contact", localOnly:true, offers:"travellers", checkBlackKingCapture:true};
+  scope:"contact", localOnly:true, offers:"travellers"};
 const squareKey = move => move.from + ">" + move.to;
 const pocket = move => [move.component, move.placement, move.interior].join("/");
 const actor = move => [pocket(move), move.origin].join("/");
@@ -29,14 +28,6 @@ const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 function pursue(id, start, seed) {
   const placements = new Map();
   return async (board, _reference, settings, _leg, wait, trace) => {
-    // checkRoot checks later nonterminal White replies across the whole board.
-    if (!trace.length) {
-      const win = await findBlackKingCapture(board);
-      if (win) {
-        const selected = [{...win, families:["king capture"]}];
-        return {eligible:selected, selected};
-      }
-    }
     const {eligible} = await choicesAfterWhite(board, null, settings);
     const black = trace.filter(m => m.families?.includes("local"));
     const last = black.at(-1);

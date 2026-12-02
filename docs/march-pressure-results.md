@@ -370,3 +370,54 @@ The entries below give eligible local moves, selected moves and captures for eac
 | JZDEC state middle | 48/0/0 | 41/2/1 | 48/0/0 | 48/0/0 | 48/0/0 | 48/0/0 | | |
 
 In the nine-state Number game from ply 151, seed 22, Black pawns in the two INC-bottom pockets took White queens on (667,−6322) and (579,−6322). White captured the king after 228 plies. From ply 161 in the Collatz JZ entry, a pawn in Interior 3 took a queen on (4737,−5316) and the game reached king capture after 438 plies. With two HALT chambers, seed 23 from ply 149 walked the right chamber's king to (113,17), where White took it immediately. [Full traces and replay commands](audit-storage.md#repeated-local-actor-probes)
+
+## Escort routes under sustained attacks
+
+The three attack policies played 345 games from 16 recorded march lines. White captured a Black king in 256 games and an original bishop-lock pawn in all 89 kingless games. Black took 204 White queens. The longest continuation lasted 406 plies and the highest quiet clock was 71. None reached its move limit. [Escort rules at gate boundaries](victory-march.md#escort-routes-at-gate-boundaries)
+
+Black pursued the same original actor across turns, followed a surviving piece from its pocket, or prepared one register to support another's capture. The lookahead policy tried candidate attacks against the live White responder before choosing its next move. Each game included immediate physical king captures anywhere on the board, the confinement checks after each actual ply and a physical waiting continuation. [Reproduction and source fingerprints](audit-storage.md#escort-routes-under-sustained-attacks)
+
+| Gallery game or author transcript | Local pursuit | Register lookahead | Two-register preparations | King captures | Kingless milestones | Played plies |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `black-input-bypass` | 16 | 1 | 27 | 44 | 0 | 7,492 |
+| `clock-gate` | 0 | 0 | 32 | 32 | 0 | 2,940 |
+| `collatz-13-exterior` | 0 | 0 | 27 | 27 | 0 | 4,212 |
+| `collatz-20-jz-branch` | 16 | 1 | 0 | 17 | 0 | 4,792 |
+| `jz-bypass` | 0 | 1 | 0 | 1 | 0 | 214 |
+| `kingless-crossing` | 16 | 1 | 28 | 0 | 45 | 5,668 |
+| `nice-5-logic` | 0 | 0 | 7 | 7 | 0 | 1,036 |
+| `number-9-register` | 24 | 1 | 0 | 25 | 0 | 4,602 |
+| `pair-exchange` | 0 | 1 | 0 | 1 | 0 | 84 |
+| `register-raid` | 0 | 1 | 0 | 1 | 0 | 94 |
+| `repeated-raids` | 0 | 1 | 0 | 1 | 0 | 62 |
+| `reported-four-state-clock` | 24 | 1 | 22 | 47 | 0 | 8,986 |
+| `reported-jzdec` | 24 | 1 | 19 | 0 | 44 | 5,092 |
+| `three-register-lower` | 0 | 1 | 0 | 1 | 0 | 162 |
+| `two-halts-left` | 0 | 1 | 27 | 28 | 0 | 3,848 |
+| `two-halts-right` | 24 | 0 | 0 | 24 | 0 | 1,180 |
+| **Total** | 144 | 12 | 189 | 256 | 89 | 50,464 |
+
+At 10,505 attacking turns the continuation policy picked one of 125,961 candidate instances counted across the games. Its waits filled the remaining 14,727 Black turns. The 12 lookahead games played 1,984 additional Black/White preview pairs. 1,970 were open at the one-turn cutoff and 14 reached king capture. Across the completed games, 344 root-and-move sequences were distinct. Other replies, later continuations from unselected previews and arbitrary exterior moves remain open.
+
+On the four-state clocked machine from ply 153, seed 304, Black's Interior 2 bishop took a White queen at `(444,-2269)`. An Interior 5 pawn took another at `(511,-2242)`. White captured the king at `(25,19)` after 248 plies. From ply 119 of the kingless crossing the lookahead registers took three White queens. White captured the original lock pawn on `(21,65)` after 90 plies.
+
+The played games stayed below the clock-reset threshold. A separate replay of 459 positions from 47 gallery records tested the live response at 91, 92, 93, 98 and 99 quiet halfmoves. At 91, White continued quietly in 42 positions. At each of the four higher settings, White captured 42 kings and 27 registers and made 390 other resets. All 2,295 responses were available and passed the probe's clock and priority checks. [Clock inputs and full evidence](audit-storage.md#escort-routes-under-sustained-attacks)
+
+Each entry below gives eligible local moves, played local moves and played local captures, summed across placements of the same original pocket. The second column lists pockets in numerical order. Additional one-turn lookahead previews are excluded from these counts.
+
+| Component | Eligible / played / captures for Interior 1 onward |
+| --- | --- |
+| `misc/black_input_state_middle.txt` | 284/6/2 · 284/6/2 |
+| `misc/inc_state_middle.txt` | 2,194/84/14 · 1,767/107/15 · 1,668/104/16 · 2,242/115/16 |
+| `misc/jzdec_state_middle.txt` | 1,222/46/8 · 1,214/56/8 · 1,132/54/8 · 1,760/23/5 · 1,282/35/6 · 1,225/35/6 |
+| `misc/pipe_r_leak.txt` | 1/1/1 |
+| `state_caps/black_input_state_bottom.txt` | 1,221/51/8 · 1,136/58/8 · 952/44/14 |
+| `state_caps/black_input_state_top.txt` | 839/52/8 · 738/40/6 · 856/59/8 · 798/43/8 |
+| `state_caps/halt_state_top.txt` | 205/67/0 |
+| `state_caps/inc_state_bottom.txt` | 2,358/256/52 · 2,451/177/24 |
+| `state_caps/jzdec_state_bottom.txt` | 12,867/321/74 · 10,558/287/58 · 12,206/290/48 · 12,273/258/46 · 13,088/266/42 · 9,543/301/61 |
+| `transitions/bishop_lock.txt` | 1,030/393/0 |
+| `transitions/fifty_move_rule_gate.txt` | 5,109/123/22 · 5,004/77/22 · 4,657/112/13 |
+| `transitions/transition_exit_r.txt` | 428/76/18 |
+
+For the original registers the corresponding totals were R1 1,590/294/224, R2 1,854/348/301, R3 2,387/369/289. Unlisted pockets supplied zero candidates in these games.

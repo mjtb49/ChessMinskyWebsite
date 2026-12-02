@@ -20,7 +20,7 @@ const value={kingsW:100,queensW:9,rooksW:5,bishopsW:3,knightsW:3,pawnsW:1};
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const success=new Set(["White king capture","Bishop-lock pawn capture"]);
 const remaining=process.argv.includes("--remaining");
-const settings={depth:remaining?24:16,tail:260,width:1,radius:5,scope:"contact",offers:"travellers",checkBlackKingCapture:true};
+const settings={depth:remaining?24:16,tail:260,width:1,radius:5,scope:"contact",offers:"travellers"};
 
 function distinct(moves){
   return [...new Map(moves.filter(Boolean).map(m=>[key(m),m])).values()];

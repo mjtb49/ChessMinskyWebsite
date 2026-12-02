@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
-import {findWhiteKingCapture} from "../../../src/chess/king-squares.js";
+import {findWhiteKingCapture,trackedKingSquare} from "../../../src/chess/king-squares.js";
 import {ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
 
 function fixture(pieces) {
@@ -48,6 +48,38 @@ test("the actual moved king is targeted; cancellation and terminal games do not 
   const proposal=await opponent.propose(game,null);assert.deepEqual(proposal.to,[1,0]);
   assert.equal((await opponent.play(game,proposal)).ok,true);
   assert.equal((await opponent.propose(game,null)).ok,false);
+});
+
+test("original king tracking follows capture, Undo and a different king moving across the same checkpoint", async () => {
+  const {game,opponent} = fixture([[5,0,"kingsW"],[1,9,"rooksB"],[18,18,"knightsW"],[28,28,"knightsB"]]);
+  game.store.manifest.kings.white.push([5,0]);
+  game.turn = "W";
+  async function play(from,to) {
+    const result = await game.move(from,to);
+    assert.ok(result.ok,result.message);
+  }
+  for (let turn = 0; turn < 63; turn++) {
+    for (const n of [18,28]) {
+      const a = [n,n], b = [n+1,n+2];
+      await play(turn % 2 ? b : a,turn % 2 ? a : b);
+    }
+  }
+  await play([0,0],[1,0]);
+  const capture = await opponent.captureKing(game);
+  assert.deepEqual(capture.to,[1,0]);
+  await play(capture.from,capture.to);
+  assert.equal(game.history.length,128);
+  assert.equal(trackedKingSquare([0,0],"kingsW",game.history),null);
+  assert.deepEqual(trackedKingSquare([5,0],"kingsW",game.history),[5,0]);
+  assert.deepEqual(trackedKingSquare([0,0],"kingsW",game.history,127),[1,0]);
+  assert.ok(game.undo());
+  assert.ok(game.undo());
+  await play([5,0],[5,1]);
+  await play([1,9],[5,9]);
+  assert.deepEqual(trackedKingSquare([0,0],"kingsW",game.history),[0,0]);
+  assert.deepEqual(trackedKingSquare([5,0],"kingsW",game.history),[5,1]);
+  await play([19,20],[18,18]);
+  assert.deepEqual((await opponent.captureKing(game)).to,[5,1]);
 });
 
 test("a Black king-capture proposal belongs to the history on which it was selected",async()=>{

@@ -292,6 +292,171 @@ The index SHA-256 is `b5089fb7618dd4148661f3a2182af5b341fe22acf1587a405ed49850e1
 Copy the archived `nav-lazy-editor.mjs` to `.tmp/` and run it with Node,
 including `--built` for the Pages site.
 
+The large-program editing and board interaction probes used Chrome
+158.0.8127.88 on Windows x64 with Node 22.14.0. The viewer advanced
+through 970 plies across ten presets and timed 960 visible programmed
+decisions. A separate gallery sweep sought to four points in 34 replays
+from nine collections spanning 8,530 recorded plies, including shared
+prefixes. The guide comparison matched all 11,700 target and state
+combinations. [Editor timings](state-machines.md#main-viewer)
+
+Run `node tools/web/probe-viewer-transitions.js` for automatic play and
+tab changes and `node tools/web/probe-viewer-replacements.js` for
+destination renaming and deletion during a copy of the largest preset.
+The per-machine results, runtime hashes and four additional drivers live
+in `audit-results/viewer-december-interactions/`. The index SHA-256 is
+`777364f442eb81a55ee671ffa16a6e44c5a60f9d53fb0a3e4fa0dc426fdbb577`.
+Copy the drivers to `.tmp/` before running them with Node. The guide
+comparison uses the original revision recorded in `results.json` as its
+Git reference.
+
+## Placement downloads and cold register responses
+
+The December 2, 2026 measurements used a Windows x64 i7-1370P host, Node
+22.14.0 and Chrome 158.0.8127.88. The indexed files are in the ignored
+`audit-results/placement-and-response-checks/` directory, with SHA-256
+`e16132c1dc6ffb39474fe50cce05303049f7a8caa3c822dc99f27278cca40e0f`
+for the index. It records source and build digests against base `b0fef8a`,
+the actual response bodies used in the stock-game comparison, per-preset
+timings, browser move samples and comparison drivers. An archived driver can
+be copied to its original path in `.tmp/` to resolve its repository imports.
+[Transfer sizes and latency measurements](lazy-generation.md#main-viewer-download)
+
+The Pages build round-tripped 2,623,296 placement tuples and their ordering.
+Gzipping each selected chunk once uses 163,223 bytes across the presets,
+compared with 1,000,488 for the previous selection. Five interleaved
+decode runs on each of three machines checked every tuple again. The
+exposure comparison started six workers per template on four templates,
+alternating the published data and the fallback. All 24 results agreed on
+every classification, required defender count and ordered defender square.
+The full build checked all 15,550 entries. A separate replay checked 139
+witnesses and 1,361 plies, including 226 register captures. Its result digest
+is `5e896325f1bb5be82c214cded81ce7dbcae6b9cf306059ce40844203a4bad9e0`.
+
+A second comparison loaded all ten machines through the built viewer's loaders,
+then repeated every request with all optimized assets returning HTTP 404. Both
+paths reconstructed all 332 chunks in order. The selected encodings were 149
+column tables, 145 run tables and 38 ordinary chunks. The built worker also
+reproduced all 70,179 ordered defenders across the 30 classified templates.
+The other 26 templates required zero exposure downloads. The independent
+driver and output are named `independent-pages-comparison.mjs` and
+`independent-pages-comparison.json` in the archive. A seeded round-trip test
+covered another 77,321 placements in 1,600 generated cases, including empty
+chunks, overlapping components, negative strides and safe-integer extremes.
+
+The 30 standard games replayed at a limit of 500 plies from the deviation.
+The saved result SHA-256 is
+`d4fc2c03cf36f2c315b08a855c58396ce4fc48e87116fc0ed90cd5bfa7c7e372`,
+with physical runtime
+`17630f8840dbd6106ac5923b7b5fb49e18d0b0873c2332444a810bf61d935141`.
+The machine, prefix, outcome and every played move matched the gallery.
+On two four-state presets, five browser games reached king capture at plies
+139, 297, 73, 181 and 121. Across 358 timed White decisions, the median
+was 12.2 ms, the 95th percentile 80.2 ms and the slowest cold release
+781.9 ms. These measurements include concurrent stress-test load.
+
+On the two multi-HALT machines, swapping which clock gate Black attacked
+gave 3,796 two-turn continuations and 54 longer lines ending in White
+king capture. At 97 quiet halfmoves, 32 king-screen openings on three
+machines reached their expected endpoints. Alternating local and register
+captures yielded 710 two-turn continuations at three roots. Among the 18
+extended games, White captured 12 kings and six original lock pawns.
+On the conditioned kingless crossing, 36 of 45 first moves reached the
+lock pawn at once. The second-turn inventory reached 76 lock pawns with
+75 open branches. Six selected longer lines all reached the lock pawn.
+The index contains the complete outcome and move records. A separate
+edited-board check exposed a remote White king to a rook. All four report
+writers retained Black's winning move and returned a failing exit status.
+
+```sh
+npm run build:pages
+node tools/web/measure-viewer.js --built --all-presets --exposures
+node tools/diagnostics/benchmark-march-setup.js --built
+node tools/diagnostics/verify-exposed-defenses.js
+node tools/march/probes/probe-victory-march.js --workers=4 --timings
+node tools/march/probes/probe-march-bishop-defenses.js
+node tools/march/probes/probe-halt-gate-switches.js two-halts-left two-halts-right
+node tools/march/probes/probe-march-king-screens.js --deadline two-halts-right clock-gate kingless-crossing
+node tools/march/probes/probe-march-mixed-captures.js --extend=3 reported-jzdec pair-exchange two-halts-right
+node tools/march/probes/probe-march-clock-forks.js --all-seconds kingless-crossing
+```
+
+## First queen-release worker
+
+Chrome 158.0.8127.88 on Windows x64 compared the first physical queen
+release on five four-state branches under Node 22.14.0. Each branch ran
+twice per worker with the HTTP cache cleared before navigation, after a
+600 ms settling interval at the deviation. Counts include page and worker
+requests between the start of decision selection and receipt of its result.
+Chrome reported transfer sizes of 82,221 and 77,511 bytes, respectively,
+including its 300-byte allowance per network response. The compressed
+body totals exclude that allowance and revalidated body bytes.
+[Decision times and outcomes](lazy-generation.md#first-programmed-replies-after-a-deviation)
+
+Run `node tools/diagnostics/benchmark-march-bishop.js --browser --built`
+for a physical replay and a check of the published module requests. The
+five-game runner, profiles, comparison drivers, worker modules and runtime
+hashes are in `audit-results/viewer-december-release-worker/`. The
+SHA-256 of `index.json` is
+`62154c9ceb2d6221d1ae30b7f2593dbd9efaa7691bcd22640ecbdefecd8fbb60`.
+Copy the archived drivers to `.tmp/` to run `node .tmp/nav-chrome-march.mjs --built`.
+To repeat the alternating comparison, copy the built site to
+`.tmp/gui-bundle-copy/`. In that copy's `strategy/white/` directory,
+use the archived original worker as `white-continuation-worker.js` and
+the published worker as `gui-experimental-release.js`. Run
+`node .tmp/gui-hybrid-release.mjs`.
+
+## Worker failures and interrupted decisions
+
+The December 2 packed Pages site passed the Chrome 158.0.8127.88 browser
+suite on Windows x64, including six interfaces, all 14 march collections,
+physical replays and saved links. The ten-preset runs completed 59 state
+jumps, 25 rewind/replay comparisons, 16 input submissions and 40 pauses
+during an actual ply. The hidden-tab and resize run reached plies 96–99
+on each machine. Its 963 visible decisions had per-machine median times
+of 0.6–12.6 ms and 95th percentiles of 1.0–32.0 ms with concurrent probes.
+
+At 120 ms network latency and 512 kB/s download, a held decision after
+a completed ply previously disabled Undo and the machine picker. Both
+manual Move and automatic play now permit Undo during this calculation.
+Late replies left the restored ply and preview intact. The browser also
+switched to Small JZDEC during a held decision and rejected an obsolete
+WHITE count. The replacement probe at 4× CPU throttling exercised delayed
+form and machine requests, a failed replacement, and two distinct Black
+input moves from ply 37.
+
+The source and packed original-exposure workers returned identical
+classifications, defender requirements and ordered chains on all 667
+BLACK-input squares. Fault cases covered a missing published asset,
+corrupt bytes, a rejected fetch and unavailable WebCrypto. Removing one
+original piece bypassed the asset lookup and yielded the same 666 squares
+in both versions. The release planner returned the entrance move
+`(22,11) → (23,10)` with and without a worker, after a failed request and
+after cancelling a stale reply. A deliberately silent worker hit its
+100 ms test timeout, and the next request used a fresh worker.
+
+Run `node tools/web/check-browser-guis.js --built` and the four
+`tools/web/probe-*.js` scripts with `--built`. Add `--slow-network`
+to `probe-viewer-replacements.js`. The two fault-injection drivers and
+full logs are in `audit-results/viewer-december-interruptions/`.
+Copy the drivers to `.tmp/` before invoking them with Node 22.14.0.
+Run `gui-worker-faults.mjs` with and without `--built` and
+`gui-slow-check.mjs --built`. The archive index SHA-256 is
+`b527d5cecf418ca736df5690a174639823dd54e105da726331e03a3f57892b6f`.
+
+Edge 158.0.4370.45 passed the same six-interface Pages suite, including
+all 14 march collections. Set `CHROME_PATH` to `msedge.exe` and run
+`node tools/web/check-browser-guis.js --built` to reproduce it. In
+Firefox 161.0 (build 20261118180411), the Small INC opening move and
+Undo restored the exact preview and history. Switching to Small JZDEC
+then produced its own opening move. Firefox returned the expected 667
+BLACK-input exposure squares and the entrance queen move, and played the
+Small JZDEC gate review from ply 188 to 189 and back. The two logs and
+the WebDriver BiDi driver are in `audit-results/viewer-december-cross-browser/`.
+Copy the driver to `.tmp/` and run `node .tmp/gui-firefox-bidi.mjs`
+with Firefox installed on Windows. The index SHA-256 is
+`3a0456fd16329cd5f657291385565f27ff6678f82c5a5ed67eea96767c16e7c7`.
+
 ## Pausing playback and copying a position
 
 On all ten presets at revision `3190d7e`, State → displayed a disabled
@@ -2225,3 +2390,210 @@ source.
 ```powershell
 node tools/audits/compile-black-deviation-audit.js --joint-interiors --source state_blocks/gate_bottom_to_top.txt
 ```
+
+## Generated and joint deviation samples
+
+The full Node 22.14.0 evidence is in `audit-results/deviations-20261202/`.
+The 240-record index has SHA-256
+`18254976ae9153597e8015d83dfb668504e22480caa09320a59cf311367bcc00`.
+It covers 224 generated machine/profile records, ten state-queen departure
+reports, two sacrifice continuation reports and four joint reports for five
+components. Each raw filename contains its full content hash.
+
+| Collection | Runtime SHA-256 |
+| --- | --- |
+| Generated machines, initial sweep | `a807415a4bc7bde63be8f8f0d0f8f5505db9555fe334be84a655f9c6295c82c1` |
+| Generated machines, escort fix | `0929a557371d57b81866da6d274ede4c492171f992faf2fcde4a5891d9f08b44` |
+| State-queen departures | `6989cdb210c5e285405a06a9909a307e9140fde1f4e4ae17dff3b05d85b6ee04` |
+| Post-sacrifice replies | `9c5bc5f296a53dea5ad342cac66585965582c2b55abb2787d1261f13494e9f3b` |
+| Joint Black confinement | `510085e65a8c1e979863e2140f91c6015d6d5e8c6800bd9a168af206a71a7d97` |
+
+After the escort fix, all 128 generated raid, distant, ambush and late-raid
+records reproduced their definitions and entire runs, including their
+candidate lists, moves, clocks and endpoints. The separate comparison index
+in the same directory has SHA-256
+`d4e1a15a4bca34c9152ecee2f84cc570047cf424c66f3b1fe469ffa1b4f80b16`.
+The records retain their measured runtime identities. The joint runs used
+geometry and flags SHA-256 `4bb9b105d787cf872e4d259799d137e2f54caa88f9fa7dc0b809c1ad34180777`.
+
+The generated program checks use the following seed ranges, with both clock
+settings in every range. The last two arguments of a range are its first
+seed and exclusive upper bound. The line survey also supplies a ply limit.
+[Generated program outcomes](generated-machine-checks.md#generated-seeds-144-through-191)
+
+```powershell
+node tools/diagnostics/probe-generated-machines.js line 144 192 4500
+node tools/diagnostics/probe-generated-machines.js raid 144 160
+node tools/diagnostics/probe-generated-machines.js distant 144 160
+node tools/diagnostics/probe-generated-machines.js ambush 144 168
+node tools/diagnostics/probe-generated-machines.js late-raid 144 152
+$trace = Get-ChildItem audit-results/generated-machines -Recurse -Filter 'line-149-1-*.json' | Select-Object -First 1
+node tools/diagnostics/benchmark-terminal-history.js $trace.FullName
+```
+
+For the [joint Black probes](deviation-continuations.md#alternating-local-attackers-in-the-input-clock-and-jz-blocks),
+run the following source filters. Each run writes its selected component
+counts to standard output. The two clock templates share the first filter.
+
+```powershell
+foreach ($source in 'fifty_move_rule_gate','black_input_gate.txt','state_blocks/jz.txt','transition_entrance_l_with_white_input') {
+  node tools/audits/compile-black-deviation-audit.js --joint-interiors --source $source --max-plies 48 --max-nodes 160 --max-edges 3500 --max-frontier 6000
+}
+$presets = (Get-ChildItem src/data/positions -Directory).Name
+node tools/diagnostics/probe-white-queen-departures.js @presets --plies=2,12,22,44,74,114,168,242,306,416 --ray-radius=7
+```
+
+Feed the two result files for Small BLACK and the clocked four-state machine
+from the state-queen departure command into
+`node tools/diagnostics/probe-sacrifice-continuations.js FILE1 FILE2`.
+
+## Escort routes under sustained attacks
+
+The [release-prefix sweeps](#counterplay-from-physical-release-positions)
+use the same frozen source.
+
+The [345 physical march games and pocket counts](march-pressure-results.md#escort-routes-under-sustained-attacks)
+use the frozen responder and checker in
+`audit-results/victory-march/escort-direction-final/source/node_modules/runtime/`. Run the reproduction commands from that directory.
+The 165 original JSON records in the same archive's
+`source/audit-results/victory-march/{local-pursuit,register-lookahead,register-batteries}/` contain the root, original placement,
+available moves, selected attacks, physical plies, clocks and endpoints. The ordered path and SHA-256 index
+is `audit-results/victory-march/escort-direction-final/evidence-index.json`,
+SHA-256 `b614dc8b6ca8e991bc26126b4c777b936d41c1d7a126d2e9076ebedfb5508f83`.
+All 28 commands completed on Windows x64, Node 22.14.0, Intel Core i7-1370P.
+
+| Probe | Runtime SHA-256 | Attacking turns and subsequent wait limit |
+| --- | --- | --- |
+| Local pursuit | `0f68530dfa37a691b340a381e061efce76f28014265e9b6903c334b81a394d3b` | 42 + 220 or 240, or 64 + 255 |
+| Register lookahead | `ad161cd9931a57cd4b1a81c93a7d5d834aaad8db90883bd8904d764ff8793895` | 32 + 260, radius four around the White move, one candidate per family plus up to two off-center candidates |
+| Two-register preparations | `dba2874e98b3c556e2251b230cb09f3c5e256aafb0dc45c480099dc7fb8e4951` | 20 + 240, all 189 qualifying preparatory move and attack pairs across nine roots |
+
+The lookahead and battery commands below run all their declared roots. The latter found no two-register preparation at the lower three-register root. The local runs use eight seeds per root. Each seed pursues an original local actor near the active band or the preceding move and can continue following it after White moves away.
+
+```powershell
+node tools/march/probes/probe-march-register-lookahead.js --turns=32
+node tools/march/probes/probe-march-register-batteries.js --all
+node tools/march/probes/probe-march-local-pursuit.js reported-jzdec 135,147,165 42 220 301,302,303,304,305,306,307,308
+node tools/march/probes/probe-march-local-pursuit.js reported-four-state-clock 153,185,227 42 220 301,302,303,304,305,306,307,308
+node tools/march/probes/probe-march-local-pursuit.js kingless-crossing 109,119 42 220 301,302,303,304,305,306,307,308
+node tools/march/probes/probe-march-local-pursuit.js collatz-20-jz-branch 183,235 42 240 301,302,303,304,305,306,307,308
+node tools/march/probes/probe-march-local-pursuit.js number-9-register 169,213,225 64 255 311,312,313,314,315,316,317,318
+node tools/march/probes/probe-march-local-pursuit.js two-halts-right 111,149,177 64 255 311,312,313,314,315,316,317,318
+node tools/march/probes/probe-march-local-pursuit.js black-input-bypass 31,135 64 255 311,312,313,314,315,316,317,318
+```
+
+The separate clock comparison uses `node tools/march/probes/probe-march-reset-priorities.js standard gates four` on the same frozen source. It samples the first distinct move of each capture, pawn or quiet group on each active line and deduplicates common prefixes within each collection. The runtime SHA-256 is `09ce39f134e0dc0661f92ae58bac40778c256f060e04385f0d1019b976baa9cf`. The original files are in the archive's `source/audit-results/victory-march/clock-priorities/`, named by these hashes.
+
+| Collection | Game records | Sampled positions | Clock or priority failures | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Standard | 29 | 305 | 0 | `a123611ba0a3b8ca0e448974bd6f9d236cef8102e7f964549a6db9e7d1347c41` |
+| Gates | 2 | 13 | 0 | `24c2f05352372e5ecfd56271ae84e925ae777583d21fa027f8eb175c22769e11` |
+| Four-state | 16 | 141 | 0 | `0eca1af7d439496f7b5be9cc269ae1b4cb967f28b09763603344e3e13c521057` |
+
+## Prepositioned registers and assembled boundaries
+
+The December 2 supplement is in `audit-results/register-boundary-pressure-dec02/`.
+It contains a frozen source tree, both versions of the assembled-guard
+diagnostic, the seven conditional register setups, five machines' individual
+boundary and pawn reports, and a replay of every retained register witness.
+The collectors ran with Node 22.14.0 on Windows x64. The register runtime
+fingerprint is `90d9153e14d505bc74bdd0e467c6c2a95d02cca69a6fcb5e4dfd2851313a2013`.
+The templates SHA-256 is `39fe3379fe0b9a98920bc040af94a9708ed0c955709ba934081caeb382fe84e2`.
+`register.json` has SHA-256 `8a57a9a8bc30dd1e35fb99e4e1241ff91d416d718d952119952be952180fae12`
+and `replay.json` has SHA-256 `293c519c8ea70312234322a211f0bd8a7f57ec07938d31f333856c57d58174b8`.
+The 30-file evidence inventory, `index.json`, has SHA-256
+`1404e854788056d45c6183ec7f2114e06f2dec6c8ece181a7507b60ee97e5730`.
+Its hashes include the original source-file manifest, old and corrected
+assembled results, and `pocket-counts.json` with the register pawn origins
+and assembled classifications by component and interior.
+
+Run these commands from the archive directory to reproduce the collection and
+its full witness checks.
+
+```sh
+node run-register.mjs
+node replay.mjs
+node run-boundary.mjs four-state-machine collatz collatz-false universal game-simulator
+node count-origins.mjs
+node index.mjs
+```
+
+In a fresh checkout, write the desired `initialQueens` into an ignored
+options file using the component coordinates in the register results. This
+example runs the BLACK-input gate with two prepositioned queens and one in
+reserve using the ordinary limits. For the other rows substitute their
+component source and queen coordinates.
+
+```sh
+node --input-type=module -e "import {mkdir,writeFile} from 'node:fs/promises'; await mkdir('.tmp',{recursive:true}); await writeFile('.tmp/register-start.json',JSON.stringify({initialQueens:[[45,41],[45,79]]}));"
+node tools/audits/compile-register-queen-audit.js --source state_blocks/black_input_gate.txt --options-file .tmp/register-start.json --workers 1 --output .tmp/register-pressure.json
+```
+
+Both assembled collectors accept individual presets. Run each preset
+separately so one machine's placements cannot stand in for another's.
+
+```sh
+node --input-type=module -e "import {verifyAssembledBoundaries} from './tools/audits/verify-assembled-boundaries.js'; import {verifyAssembledDeviations} from './tools/audits/verify-assembled-deviations.js'; for (const id of ['four-state-machine','collatz','collatz-false','universal','game-simulator']) console.log(id,(await verifyAssembledBoundaries({positionIds:[id]})).summary,(await verifyAssembledDeviations([id])).summary);"
+```
+
+The records give counts and examples for both analyses.
+[Register attacks](register-queen-audit.md#prepositioned-register-attacks-december-2-2026)
+· [Assembled checks](black-deviations.md#assembled-guard-and-boundary-checks-december-2-2026)
+
+## Counterplay from physical release positions
+
+The [release results](march-release-pressure.md) use Node 22.14.0 on Windows
+x64. Run the commands from `audit-results/victory-march/escort-direction-final/source/node_modules/runtime/`.
+The archive's `source/audit-results/victory-march/counterplay/releases/` contains the three
+indexes and all 1,028 referenced witness files. Each filename is its content
+SHA-256 plus `.json`. All three indexes have matching initial and final
+runtime SHA-256 `426c2f409f8841c5d754678908a50cb747f05a5aae3806ee3e1d70293b743532`.
+The 895 conditional release seeds have SHA-256
+`311895d2bd2a0a1b3794d42f00898a56ae51fdf4fe9163943064648cc5655b08`.
+
+| Index | SHA-256 |
+| --- | --- |
+| Every generated opening at one seed per template | `087b345a81e5d78bbcafade139f6880c5d9193fc13204b30a624917e981e30b9` |
+| Pawn pressure at one seed per release scope | `96ff1b2f18717dcd0a5f011b47fdd505ef6141866a635b9300eaa10c06e6e2b4` |
+| Capture pressure for 11 turns at every seed | `9ed80ebaab756ad7ef2547e33fd3b7032833b829b053a788991404011eafd6aa` |
+
+The verified count file is
+`audit-results/victory-march/escort-direction-final/release-counts-a7686350b8bcc1bcddf018f32a36eeb4d5d3c2f7c83cfc71dab07a0a0cb44a2f.json`.
+It retains candidate and played counts by original attacker pocket for each
+campaign separately, and matches each outcome to its recorded move list.
+The physical examples in the report have witness filenames beginning with
+`5b89544d` (right leaking pipe), `164e56c4` (JZDEC bottom),
+`f961f933` (BLACK-input bottom), `c75f342d` (left WHITE-input entrance)
+and `4f811130` (right WHITE-input entrance).
+
+```sh
+node tools/march/probes/probe-march-release-counterplay.js --cases=representative --width=all --depth=1 --tail=2
+node tools/march/probes/probe-march-release-counterplay.js --cases=pockets --policy=pawns --depth=12 --tail=280
+node tools/march/probes/probe-march-release-counterplay.js --cases=all --policy=capture --depth=11 --tail=0
+```
+
+## Late register attacks on the two largest presets
+
+The [72 terminal games and 122 clock-deadline replies](march-opening-relays.md#late-register-attacks-on-the-universal-machine-and-halting-game-simulator) ran from the original viewer preset manifests, templates and placement chunks on Windows x64, Node 22.14.0, Intel Core i7-1370P. Their archive is `audit-results/victory-march/large-preset-late/`. The 12 immutable JSON records in its `source/audit-results/` contain the main-line prefixes, candidate inventories, selected moves, physical traces and clock values. The SHA-256 of their ordered path and digest list, `evidence-index.json`, is `6e863c71ccc16181bc69ede14c71d295a4d38f74a6fa27e8b84a0535ff8b66d5`.
+
+| Probe | Frozen runtime SHA-256 | Original records |
+| --- | --- | --- |
+| Quiet register starts and continuation | `95b537a826130b41bb41499a0a31ce6d4686d8e16525b21a4eeeade1a110c35a` | Ten records in `quiet-register-starts/<runtime>/` |
+| All contact replies at the four clock deadlines | `063a554583b9608d6a4752fa33c65cfdb89460ef90db636ba34d8ce4e80de6a1` | Two records in `victory-march/late-clock-gates/` |
+
+Use the commands below from `source/node_modules/runtime/` in this archive, or from the checkout containing the same runtime. They write new replays under the working runtime's own `audit-results/`. Each original deadline record covers both roots. Its content SHA-256 is `83bf9a6370652a6832ffef08e062bf0e0ab124913777fb320a26e409a1e9910d` for Universal and `2727842f19cbec4f427f73f2d03123fc85e890467cee242483c2d352ea73baf1` for the Simulator.
+
+```powershell
+foreach ($preset in 'universal','game-simulator') {
+  foreach ($ply in 239,479) {
+    node --max-old-space-size=1536 tools/diagnostics/probe-quiet-register-starts.js $preset "--plies=$ply" --reply=ambush
+  }
+  foreach ($ply in 359,599) {
+    node --max-old-space-size=1536 tools/diagnostics/probe-quiet-register-starts.js $preset "--plies=$ply" --reply=raid
+  }
+  node --max-old-space-size=1536 tools/diagnostics/probe-quiet-register-starts.js $preset --plies=497,597 --reply=raid
+  node --max-old-space-size=1200 tools/diagnostics/probe-late-clock-gates.js $preset 497 597
+}
+```
+
+The `large-preset-late`, `escort-direction-final` and preliminary `escort-direction-check` archives each keep their frozen code, tests, fixtures and inputs under `source/node_modules/runtime/`, which Node excludes from automatic test discovery. Their original evidence stays under `source/audit-results/`. The relocation preserved executable and fixture contents, including the release seeds. The relocated Universal deadline probe reproduced its recorded SHA-256.

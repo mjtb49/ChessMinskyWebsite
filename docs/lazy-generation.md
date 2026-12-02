@@ -6,8 +6,8 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**90,100 gzip bytes**, down 20.8% from 113,829 before the build and loader
-changes. The preceding build used 90,064 gzip bytes. The viewer fetches
+**90,172 gzip bytes**, down 20.8% from 113,829 before the build and loader
+changes. The preceding build used 90,100 gzip bytes. The viewer fetches
 the position editor and clipboard worker client on first use.
 The Pages
 build minifies scripts and styles while preserving module
@@ -18,9 +18,9 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 32 | 297,195 | 90,100 |
+| Open Small INC and wait for the first preview | 32 | 297,476 | 90,172 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 30 | 756,536 | 125,338 |
+| Enable reviewed capture squares after that move | 30 | 756,844 | 125,490 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
@@ -85,12 +85,12 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the December 2 build, switching took 20–117 ms.
-First moves and their following previews took 14–29 ms across all ten
-presets, including 18 ms on Universal and 29 ms on the Halting Game Simulator.
+where required. In a December 2 run during the stress tests, switching took
+61–374 ms. First moves and their following previews took 19–118 ms across the
+ten presets, including 41 ms on Universal and 118 ms on the Halting Game Simulator.
 Each switch fetched one manifest. These single-run timings include local
 transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#pausing-playback-and-copying-a-position)
+[Per-preset timings and build fingerprint](audit-storage.md#placement-downloads-and-cold-register-responses)
 
 A second test played 977 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised
@@ -223,10 +223,10 @@ compact asset falls back to `manifest.json`. A cancelled load stays cancelled.
 
 | Preset | Canonical JSON | Compact JSON | Canonical gzip | Compact gzip |
 | --- | ---: | ---: | ---: | ---: |
-| Universal Minsky Machine | 764,897 B | 339,537 B | 128,995 B | 18,011 B |
-| Halting Game Simulator | 998,292 B | 427,133 B | 165,019 B | 23,025 B |
+| Universal Minsky Machine | 765,182 B | 342,159 B | 129,013 B | 18,062 B |
+| Halting Game Simulator | 998,772 B | 427,616 B | 165,035 B | 23,026 B |
 
-The decoder loads on the first compact-manifest request and costs 980 gzip
+The decoder loads on the first compact-manifest or column-chunk request and costs 980 gzip
 bytes. The two published filenames add 50 gzip bytes to the shared position
 catalog. The eight smaller presets, including Small INC, fetch their ordinary
 manifest directly. The source catalog also uses the ordinary URLs.
@@ -244,21 +244,36 @@ fetch checks.
 The ten presets contain 2,623,296 ordered placements. Many consecutive
 placements use the same template along a file, rank or diagonal. During the
 Pages build, a group with consecutive IDs and a regular coordinate step can
-be stored as its first placement, count and stride. Each packed chunk must
-expand to the original tuples in order and save at least 256 gzip bytes.
+be stored as its first placement, count and stride. Where IDs skip or
+template placements interleave, the build also tries encoding the four
+columns of the run starts and their strides separately. This reuses the manifest decoder and keeps
+the original order, including overlapping placements. Each packed chunk must
+expand to the original tuples and save at least 256 gzip bytes.
 The build verifies every packed alternative before writing its URL to the
 published manifest.
 
-Across all presets, 285 chunks qualify. Downloading every placement chunk
-once with gzip would take 1,000,488 bytes using the published selection,
-compared with 14,221,847 bytes using the original arrays. A visitor only
+Across all presets, 294 chunks qualify. Downloading every placement chunk
+once with gzip takes 163,223 bytes, down from 1,000,488 with the earlier
+run encoding and 14,221,847 with the original arrays. A visitor only
 loads the chunks required by the selected machine and viewport. The artifact
-ships the original chunk URLs as well, adding 3,449,393 uncompressed bytes
+ships the original chunk URLs as well, adding 1,788,410 uncompressed bytes
 for the packed alternatives. Existing consumers can continue reading
 `chunk.file`. A browser whose packed asset is unavailable retries that URL.
 Custom machines continue using their in-memory arrays.
 
 ## First programmed replies after a deviation
+
+The published White queen-release worker includes the local planner and its
+route tables in one module. Board geometry and capture-policy modules retain
+their shared URLs. In 20 alternating cold-cache selections across five
+physical four-state branches, Chrome requested 42 resources during the first
+release decision, down from 53. Compressed response bodies totaled 64,911
+bytes, down from 66,321. Median decision time across the ten selections per
+build fell from 389 to 339 ms. At entrance ply 71 the two decisions took
+256 and 277 ms, compared with 370 and 359 ms before bundling. Individual
+timings varied with machine load. The published worker replayed all five
+games through king capture, covering 811 plies with shared prefixes.
+[Measurement and reproduction](audit-storage.md#first-queen-release-worker)
 
 Black now checks whether a physical actor can capture the live state queen
 before looking up the signed sacrifice certificate. For the loose-pawn check,
@@ -519,13 +534,19 @@ on the live board. Subsequent march turns reuse the original geometry.
 
 | Machine | Physical placements | Chunk requests | Gzip chunk bytes | Cold Chrome setup | Longest gap on an 8 ms timer |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Four-state | 5,302 | 4 | 1,576 | 0.162 s | 66 ms |
-| Universal Minsky Machine | 1,092,170 | 126 | 499,060 | 0.879 s | 41 ms |
-| Halting Game Simulator | 1,458,648 | 174 | 482,538 | 1.019 s | 30 ms |
+| Four-state | 5,302 | 4 | 1,576 | 0.275 s | 156 ms |
+| Universal Minsky Machine | 1,092,170 | 126 | 67,905 | 0.980 s | 57 ms |
+| Halting Game Simulator | 1,458,648 | 174 | 81,658 | 2.371 s | 41 ms |
 
 The December 2 Chrome 158 measurement used a local gzip server with its
 browser cache disabled. Network latency and concurrent work affect these
-times. Under concurrent test load Node 22.14.0 took 1.69 s and 2.25 s on
+times. The table records a run during the stress tests. Decoding the full
+placement data from memory in five alternating Node runs took a median
+77.3 ms on Universal and 76.2 ms on the Simulator. The previous run format
+took 87.2 ms and 75.4 ms respectively. The main transfer gains are independent
+of those timings. [Size comparison and samples](audit-storage.md#placement-downloads-and-cold-register-responses)
+
+In the earlier march setup benchmark, under concurrent test load Node 22.14.0 took 1.69 s and 2.25 s on
 Universal and the Simulator. The original implementation took 36.35 s and
 26.28 s on this host. Forcing a fresh full join scan with the new segment
 lookup took 6.66 s and 3.14 s. The full scan matched every indexed candidate
@@ -549,13 +570,27 @@ search and escorted travel, and cancels a decision after the position changes.
 The 12 ms interval between opportunities to yield is a scheduling target.
 An individual geometry or safety check can take longer.
 
-The first register-queen encounter that needs a template's original exposure
-classifications starts a module worker. The viewer keeps just the resulting
-classifications and ordered defender squares for future turns. It checks the
-actual occupants, captures and blocker replies on the live board. Cancelling
-a pending request or replacing the position releases the worker. If the worker
-fails or misses its 30-second deadline, a still-current position falls back
-to the same synchronous classifier. That fallback can briefly block input.
+When a register-queen encounter needs a template's original exposure
+classifications, the Pages worker requests that template's classifications
+and ordered defender squares. The build compares all 15,550 entries in
+30 templates against the full classifier. The largest individual download
+is 9,920 gzip bytes. The worker verifies SHA-256 for both the actual template
+geometry and the fetched data. An edited template, a missing or mismatched
+asset, or a source checkout runs the classifier in the worker. The viewer
+checks the actual occupants, captures and blocker replies on the live board.
+Cancelling a pending request or replacing the position releases the worker.
+A worker failure or 30-second timeout on a still-current position falls back
+to the synchronous classifier, which can briefly block input.
+
+Run `node tools/web/measure-viewer.js --built --all-presets --exposures` to
+measure the first playable preview and cold classification requests.
+
+In three alternating Chrome comparisons per template, the median wait for
+the JZDEC State Bottom classification fell from 441 to 27 ms. BLACK Input
+fell from 118 to 16 ms, JZ from 138 to 20 ms, and Pipe-R with a leak from
+83 to 18 ms. Each comparison used the same worker entry and compared every
+classification and designated defender in order. These timings cover one
+part of a programmed reply. [Paired browser measurements](audit-storage.md#placement-downloads-and-cold-register-responses)
 
 At ply 161 of `critical-crossing`, headless Chrome 157 selected the exit
 from (162, -1166) to (164, -1168). Including worker startup and the transfer

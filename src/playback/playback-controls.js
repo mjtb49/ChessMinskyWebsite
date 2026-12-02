@@ -55,6 +55,7 @@ export class PlaybackControls {
     step,
     previous,
     canAdvance,
+    prepareNext,
     visit,
     delay = () => 100,
     onChange = () => {},
@@ -64,6 +65,7 @@ export class PlaybackControls {
       step,
       previous,
       canAdvance,
+      prepareNext,
       visit,
       delay,
       onChange,
@@ -115,6 +117,12 @@ export class PlaybackControls {
         this.onChange();
       }
       if (generation !== this.generation) return;
+      // The move is visible and can already be undone. Wait for the next
+      // position's decision outside the busy phase before scheduling its move.
+      if (result?.ok && this.prepareNext) {
+        await this.prepareNext();
+        if (generation !== this.generation) return;
+      }
       if (!result?.ok || !this.canAdvance()) {
         this.pause();
         return;

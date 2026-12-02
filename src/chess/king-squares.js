@@ -39,12 +39,35 @@ export async function originalKingSquares(store, side) {
 export const whiteCapturePriority = ["queensW","pawnsW","rooksW","bishopsW","knightsW","kingsW"];
 export const knightOffsets = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 
-export function trackedKingSquare(start, piece, history) {
+const kingHistories = new WeakMap();
+const checkpointInterval = 128;
+
+export function trackedKingSquare(start, piece, history, end) {
+  if (!start) return start;
+  if (!Array.isArray(history)) history = Array.from(history);
+  const length = end ?? history.length;
+  let checkpoints;
+  let index = 0;
   let at = start;
-  for (const move of history) {
-    if (!at) break;
-    if (move.from?.[0] === at[0] && move.from[1] === at[1] && move.piece === piece) at = move.to;
-    else if (move.to?.[0] === at[0] && move.to[1] === at[1] && move.captured) at = null;
+  if (length >= checkpointInterval) {
+    let kings = kingHistories.get(history);
+    if (!kings) kingHistories.set(history, kings = new Map());
+    const key = piece + ":" + start.join();
+    checkpoints = kings.get(key);
+    if (!checkpoints) kings.set(key, checkpoints = new WeakMap());
+    // A surviving move identifies its branch even after Undo and replay to
+    // the same ply. An abandoned branch can be collected with its moves.
+    index = length - length % checkpointInterval;
+    while (index && !checkpoints.has(history[index - 1])) index -= checkpointInterval;
+    if (index) at = checkpoints.get(history[index - 1]);
+  }
+  for (; index < length; index++) {
+    const move = history[index];
+    if (at) {
+      if (move.from?.[0] === at[0] && move.from[1] === at[1] && move.piece === piece) at = move.to;
+      else if (move.to?.[0] === at[0] && move.to[1] === at[1] && move.captured) at = null;
+    }
+    if (checkpoints && (index + 1) % checkpointInterval === 0) checkpoints.set(move, at);
   }
   return at;
 }

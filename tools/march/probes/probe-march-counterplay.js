@@ -117,6 +117,16 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
     if (board.halfmoves>=100) return "Quiet-move deadline";
     return null;
   }
+  async function playBlackWin(board,trace) {
+    const win=await findBlackKingCapture(board);
+    if (!win) return false;
+    const capture=await board.move(win.from,win.to);
+    if (!capture.ok || status(board)!=="Black king capture") throw Error("Invalid Black king-capture witness");
+    report.actualBlackPlies++;
+    trace.push({...describe(win),clock:board.halfmoves});
+    finish("Black king capture",trace);
+    return true;
+  }
   async function pair(board,black,trace,seen) {
     const played = await board.move(black.from,black.to);
     if (!played.ok) throw Error("Illegal candidate "+key(black)+": "+played.message);
@@ -150,18 +160,9 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
     const whiteViolation = await violation(board);
     if (whiteViolation) { finish("Safety failure",trace,whiteViolation); return false; }
     if (status(board)) { finish(status(board),trace); return false; }
-    // The lock-pawn milestone leaves the chess game open. Even a search
-    // limited to local challenges must check Black's immediate winning reply.
-    if (settings.checkBlackKingCapture || playedWhite.marchMilestone) {
-      const win = await findBlackKingCapture(board);
-      if (win) {
-        const capture = await board.move(win.from,win.to);
-        if (!capture.ok || status(board)!=="Black king capture") throw Error("Invalid Black king-capture witness");
-        report.actualBlackPlies++;
-        trace.push({...describe(win),clock:board.halfmoves});
-        finish("Black king capture",trace); return false;
-      }
-    }
+    // A restricted attacker inventory or a quiet tail must still account for
+    // a win anywhere on the board, including after a kingless lock milestone.
+    if (await playBlackWin(board,trace)) return false;
     if (playedWhite.marchMilestone) { finish("Bishop-lock pawn capture",trace); return false; }
     const march=await victoryMarchState(board);
     if (lateFirstVacancy(board,march,moves,start)) {
@@ -215,7 +216,7 @@ export async function checkRoot(base,moves,start,settings,strategy,choose=choice
   }
   const baseViolation = await violation(game);
   if (baseViolation) finish("Prefix safety failure",[],baseViolation);
-  else {
+  else if (!await playBlackWin(game,[])) {
     const march=await victoryMarchState(game), seen=new Map([[progressKey([],march.ply),{ply:start,visits:1}]]);
     await visit(game,settings.depth,[],seen);
   }

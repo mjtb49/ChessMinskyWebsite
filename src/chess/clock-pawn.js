@@ -35,19 +35,20 @@ const interval=128;
 
 // Only cache physical histories. A move at a checkpoint identifies its
 // retained prefix after Undo. Arbitrary review iterables use clockPawnTarget.
-export function gameClockPawnTarget(game){
+export function gameClockPawnTarget(game,end){
   const start=clockPawnStart(game.store.manifest);
   if(!start)return null;
   const history=game.history;
+  end??=history.length;
   let saved=histories.get(history);
   if(!saved || saved.x!==start[0] || saved.y!==start[1]){
     saved={x:start[0],y:start[1],checkpoints:new WeakMap()};
     histories.set(history,saved);
   }
-  let index=history.length-history.length%interval;
+  let index=end-end%interval;
   while(index && !saved.checkpoints.has(history[index-1]))index-=interval;
   let target=index?saved.checkpoints.get(history[index-1]):{position:start,captured:false};
-  for(;index<history.length;index++){
+  for(;index<end;index++){
     const move=history[index];
     target=afterMove(target,move);
     if((index+1)%interval===0)saved.checkpoints.set(move,target);
@@ -63,6 +64,6 @@ export function clockPawnPosition(manifest,history=[]){
   return livePosition(clockPawnTarget(manifest,history));
 }
 
-export function gameClockPawnPosition(game){
-  return livePosition(gameClockPawnTarget(game));
+export function gameClockPawnPosition(game,end){
+  return livePosition(gameClockPawnTarget(game,end));
 }

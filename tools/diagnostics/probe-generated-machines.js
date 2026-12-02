@@ -191,15 +191,25 @@ for (let seed = firstSeed; seed < endSeed; seed++) for (const clock of [false, t
       const profile = mode === "ambush" ? "ambush" : "raid";
       const phase = mode === "ambush" ? "register-away" : "opening";
       const choices = await openingRegisterGame(store, 0, profile, {inventory: true, phase});
-      assert.ok(Array.isArray(choices) && choices.length, "No register captures at " + phase);
-      let candidates = choices;
-      if (mode === "distant") {
-        const remote = choices.filter(move => move.register === distantRegister);
-        if (remote.length) candidates = remote;
+      if (Array.isArray(choices)) {
+        assert.ok(choices.length, "No register captures at " + phase);
+        let candidates = choices;
+        if (mode === "distant") {
+          const remote = choices.filter(move => move.register === distantRegister);
+          if (remote.length) candidates = remote;
+        }
+        const index = choices.indexOf(candidates[(seed + Number(clock)) % candidates.length]);
+        run = await openingRegisterGame(store, index, profile, {phase});
+        assert.equal(run.outcome, "White captured king", JSON.stringify(run.detail));
+      } else {
+        // A machine can enter HALT before a register has made its first move.
+        // Keep the complete physical prefix and count this as an unreached fork.
+        run = choices;
+        assert.equal(run.outcome, "White captured king", JSON.stringify(run.detail));
+        assert.equal(run.rootPly, undefined);
+        assert.equal(run.attacks.length, 0);
+        run.ending = "main-line king capture before attack";
       }
-      const index = choices.indexOf(candidates[(seed + Number(clock)) % candidates.length]);
-      run = await openingRegisterGame(store, index, profile, {phase});
-      assert.equal(run.outcome, "White captured king", JSON.stringify(run.detail));
     }
   } catch (error) {
     run.error = error.stack;
