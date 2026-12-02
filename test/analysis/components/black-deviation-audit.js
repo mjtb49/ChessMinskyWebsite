@@ -212,6 +212,20 @@ test("initial probes remain exhaustive when continuation budgets are zero",()=>{
   assert.ok(report.coverage.frontierRemaining>0);assert.notEqual(report.status,"bounded-no-counterexample");
 });
 
+test("a later closed arrangement preserves an earlier unfinished search in either order",()=>{
+  const template=fixture([[2,3,"pawnsB"]]);
+  const blocked={id:"blocked",label:"Blocked pawn",setup:[["2,2","pawnsW"]]};
+  for(const arrangements of [[...initial,blocked],[blocked,...initial]]) {
+    const report=auditBlackDeviation(template,arrangements,{...small,maxEdges:0,allowBlackPass:true});
+    const rows=report.coverage.arrangementCoverage;
+    assert.ok(rows.find(row=>row.id==="initial").frontierRemaining);
+    assert.equal(rows.find(row=>row.id==="blocked").frontierRemaining,0);
+    assert.deepEqual(report.coverage.truncations,["continuation-edge-budget"]);
+    assert.equal(report.coverage.searchComplete,false);
+    assert.equal(report.status,"inconclusive");
+  }
+});
+
 test("large local reply lists do not starve deeper local continuations",()=>{
   const report=auditBlackDeviation(fixture([[2,2,"rooksB"],[4,5,"pawnsB"]],7,8),initial,{maxNodes:30,maxEdges:200,maxPlies:12});
   assert.equal(report.coverage.maximumQueensUsed,0);

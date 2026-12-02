@@ -11,10 +11,15 @@ const visitBranches=new WeakMap();
 // This is an index of authored responses, not a legal-move generator. In
 // particular, no destinations are taken from the review's bishop arrangements.
 function* authoredDefenseRules(playback) {
-  const instances=new Set([playback.active?.instance,
-    ...[playback.instructions,playback.parts,playback.routes].flatMap(map=>[...(map?.values()??[])].flat())].filter(Boolean));
-  const seen=new Set();
-  for(const instance of instances) {
+  function* instances() {
+    yield playback.active?.instance;
+    for (const map of [playback.instructions, playback.parts, playback.routes])
+      for (const group of map?.values() ?? []) yield* group;
+  }
+  const visited = new Set(), seen = new Set();
+  for(const instance of instances()) {
+    if (!instance || visited.has(instance)) continue;
+    visited.add(instance);
     if(instance.binding?.id?.startsWith("fifty-"))continue; // explicit reactive clock rules
     const {line}=instance;
     for(const node of Object.values(line.nodes))for(const white of node.edges) {

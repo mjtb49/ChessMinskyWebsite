@@ -10,6 +10,62 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+## Black deviations across several interiors
+
+The December 2 joint searches kept every original local actor eligible on
+every Black turn. Across 46 arrangements, the responder passed the actual-ply
+checks on 715,611 Black turns, including 30,860 abstract passes and 131,944
+physical White replies. The six HALT-top arrangements closed. Six other
+components reached the resource limits with 371,410 positions still pending.
+The isolated HALT middle strip requires adjoining geometry.
+
+| Component | Arrangements | Initial choices | Black turns | White replies | Pending positions | Deepest Black turn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| JZ | 16 | 1,084 | 321,084 | 62,134 | 231,498 | 33 |
+| BLACK input | 8 | 378 | 160,378 | 37,719 | 90,741 | 30 |
+| Fifty-move gate | 5 | 124 | 65,129 | 12,111 | 13,142 | 24 |
+| START fifty-move gate | 4 | 104 | 53,397 | 9,812 | 10,953 | 22 |
+| WHITE-input entrance, left | 3 | 96 | 57,785 | 5,065 | 12,538 | 31 |
+| WHITE-input entrance, right | 3 | 96 | 57,785 | 5,065 | 12,538 | 31 |
+| HALT top | 6 | 20 | 52 | 38 | 0 | 3 |
+| HALT middle | 1 | 1 | 1 | 0 | 0 | 1 |
+| **Total** | **46** | **1,903** | **715,611** | **131,944** | **371,410** | **33** |
+
+Each arrangement used the ordinary limits of 1,024 continuation positions,
+20,000 continuation edges, 25,000 queued positions and 256 plies. The finite
+search extends two squares past the supplied geometry. All 1,903 initial
+choices were tested. No positions were dropped. The run recorded 24,358
+deferred gate-guard outcomes and zero failures. Per-arrangement pending
+counts and the full local reports are indexed in the
+[reproduction record](audit-storage.md#joint-interiors-and-state-queen-departures).
+The ordinary per-pocket audit also reproduced its full evidence digest on
+the corrected search accounting.
+
+For example, the original BLACK-input pawn pushed from (35,80) to (35,79)
+and White recaptured from (36,78). In the ordinary clock a bishop captured
+the White pawn on (11,27) from (12,26) and White recaptured from (10,28).
+In HALT, after Black pushed from (24,17) to (24,16), the state queen on
+(25,15) immediately captured the king on (25,19).
+
+## Assembled march and playback
+
+On December 2, the escort, register and local attack probes followed 1,558
+branches through 1,475 king captures and 83 kingless lock-pawn captures.
+Black tried successive register exchanges, bishop sacrifices, interpositions,
+king flights and local pawn advances. Two previously stalled White continuations
+now led to king capture. A further 67 raids played from the ten preset openings
+or a later instruction reached 43 king captures and 24 lock pawns. All 895
+saved queen releases also supported a legal continuation through the short
+capture-first test. Later Black choices outside the stated search bounds remain
+open. [Escort regressions and counterplay](march-escort-reunions.md) ·
+[Preset raids](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) ·
+[Release checks](march-component-escapes.md#coverage-by-component-and-release-interior)
+
+Two input and branch-order profiles per preset exercised 19,590 main-line
+plies, with 145 Undo and replay checks. Each position matched trusted playback
+and each move sequence matched the previous implementation. Six runs captured
+a king. Fourteen reached their 1,200-ply bound. [Replay evidence](audit-storage.md#december-2-preset-and-release-checks)
+
 The [assembled victory march probes](victory-march.md) play to physical king
 capture on a HALT machine or the first original lock-pawn capture on a kingless
 machine. The reviewer checks each played move, its clock and the reported endpoint.
@@ -324,8 +380,8 @@ With 6 terms the state queen entered the repeating state twice. The 20-state fix
 three physical counterplay games also replayed through all 1,207 plies.
 [Collatz False replay tests](../test/playback/collatz-false.js)
 
-On November 30 all 2,436 implementation tests passed on Node.js 22.14.0
-for Windows x64 with four test workers and zero skips or cancellations.
+On December 2 all 2,443 implementation tests passed on Node.js 22.14.0
+for Windows x64 with two test workers and zero skips or cancellations.
 The suite includes the clock deadline, all eight king rays, the pinned
 exterior traveller, and manifest reconstruction and cancellation on the
 two largest presets. [King-safety regressions](../test/march/safety/counterplay-probe.js) · [Manifest tests](../test/tooling/pages-viewer-manifest.js)

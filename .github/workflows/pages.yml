@@ -24,6 +24,7 @@ jobs:
         with:
           node-version: 22
       - uses: actions/configure-pages@v5
+      - run: npm ci --ignore-scripts
       - run: npm run verify
       - run: node --test test/tooling/pages-placement.js
       - run: npm run build:pages

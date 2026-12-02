@@ -9,7 +9,7 @@ import {configurationGuardContext,externalGuard,registerGuardRays} from "../../r
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame} from "../../chess/game.js";
-import {findBlackKingCapture,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
+import {findBlackKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {machineSnapshot} from "../../playback/abstract-machine.js";
@@ -375,7 +375,7 @@ export class MachineStrategy {
     }
     return false;
   }
-  async context(game,placement,isCurrent=()=>true,{reactiveFifty=false,capturePolicy=false}={}) {
+  async context(game,placement,isCurrent=()=>true,{reactiveFifty=false,capturePolicy=false,mobilePawnsOnly=false}={}) {
     if(capturePolicy) {
       // Some fixtures also encode a local register queen (e.g. BLACK's X).
       // Prefer their exact signed configuration before using a reusable policy
@@ -384,6 +384,20 @@ export class MachineStrategy {
       if(exact || !isCurrent())return exact;
     }
     const {source,origin}=placement;
+    // Ordinary placements review pawns inside the template. Include the
+    // three possible landing squares across a join before deciding whether
+    // any pawn could need an identity or approval lookup.
+    if(mobilePawnsOnly && !placement.repeat && source!==HORIZONTAL_CONNECTOR) {
+      const {width,height}=this.store.templates[placement.part[1]];
+      const bounds={minX:origin[0],maxX:origin[0]+width-1,minY:origin[1],maxY:origin[1]+height-1};
+      const window={...bounds,minX:bounds.minX-1,maxX:bounds.maxX+1,maxY:bounds.maxY+1};
+      const view=await piecesInBounds(this.store,window,game.removed,game.dynamic,30000);
+      if(!view.truncated) {
+        const board=new Map(view.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+        if(!view.pieces.some(([x,y,piece])=>piece==="pawnsW" && inside([x,y],bounds)
+          && finiteMoves([x,y],piece,board,window).size))return null;
+      }
+    }
     reactiveFifty=reactiveFifty && fiftySources.has(source) && this.store.manifest.fiftyMoveRule!==false;
     const queen=machineSnapshot(this.store.manifest,game.history).positions[0];
     for(const entry of this.entriesFor(source)) {
@@ -925,10 +939,10 @@ export class ReviewedBlackOpponent {
     }
     return null;
   }
-  async hasLoosePawn(game,queen) {
+  async hasLoosePawn(game,queen,isCurrent=()=>true) {
     if(!queen)return false;
     for(const placement of await this.strategy.placements({minX:queen[0]-2,maxX:queen[0]+2,minY:queen[1]-2,maxY:queen[1]+2})) {
-      const c=await this.strategy.context(game,placement);if(!c)continue;
+      const c=await this.strategy.context(game,placement,isCurrent,{mobilePawnsOnly:true});if(!c)continue;
       const board=new Map(c.pieces.map(p=>[key(p),p[2]]));
       for(const p of c.pieces) {
         if(p[2]!=="pawnsW" || c.ignored.has(key(p)))continue;
@@ -1295,7 +1309,10 @@ export class ReviewedBlackOpponent {
         return stamped(await this.certificateWait(game,playback,certificate,null,true));
       break;
     }
-    if(queen && await game.pieceAt(...queen)==="queensW") {
+    // A live sacrifice needs a physical capturer before its certificate or
+    // local review geometry can matter. Hypothetical overlay targets and
+    // critical-pawn defense lookups still inspect their approved policies.
+    if(queen && await game.pieceAt(...queen)==="queensW" && await firstBlackCaptureOn(game,queen,"queensW",current)) {
       const square=await this.strategy.at(game,queen,{isCurrent:current});
       const blockedCaptures=[];
       for(const capture of square?.captures??[]) {
@@ -1327,7 +1344,7 @@ export class ReviewedBlackOpponent {
     // machine. Captures and sacrifice certificates above still take precedence.
     const retreat=await this.closeRetreatedLock(game,playback);
     if(retreat)return stamped(retreat);
-    if(await this.hasLoosePawn(game,queen)) return stamped(stop("A non-ignorable White pawn is free outside an active certified refutation. No generic waiting/defense move is assumed."));
+    if(await this.hasLoosePawn(game,queen,current)) return stamped(stop("A non-ignorable White pawn is free outside an active certified refutation. No generic waiting/defense move is assumed."));
     // Ignorable identifies the pawn, not the consequences of moving it. After
     // this check, recompute all queen threats on the resulting board, including
     // discovered attacks, before considering a lock closure or waiting move.

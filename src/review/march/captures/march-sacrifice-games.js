@@ -1,3 +1,4 @@
+import {loadReviewTemplates} from "../../component-templates.js";
 import {expandMarchGames} from "../march-game-library.js";
 import {PositionStore} from "../../../chess/position-store.js";
 
@@ -22,7 +23,7 @@ export async function stockBlackSacrificeStore(){
     if(!response.ok)throw Error("Could not load the original Small BLACK I/O board.");
     return response.json();
   };
-  const [manifest,{templates}]=await Promise.all([load(path+"/manifest.json"),load("../../../data/templates.json")]);
+  const [manifest,templates]=await Promise.all([load(path+"/manifest.json"),loadReviewTemplates()]);
   return new PositionStore(manifest,templates,new URL(path,import.meta.url).href);
 }
 

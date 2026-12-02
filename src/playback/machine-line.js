@@ -1,5 +1,5 @@
 import { ComponentPlayback, bindComponentLine, componentLineBindings, fiftyRevisit } from "./component-lines.js";
-import { instructionLines } from "./instruction-lines.js";
+import { instructionIndex } from "./instruction-lines.js";
 import { machineSnapshot, stateLabel } from "./abstract-machine.js";
 import { SparseGame } from "../chess/game.js";
 import { clockPawnPosition } from "../chess/clock-pawn.js";
@@ -61,11 +61,7 @@ export class MachinePlayback {
     this.requireWhiteInput=requireWhiteInput;
     const {manifest,templates} = game.store;
     this.states = new Map(manifest.states.map(state=>[state[0],state]));
-    this.instructions = new Map();
-    for (const instance of instructionLines(manifest,templates)) {
-      if (!this.instructions.has(instance.state[0])) this.instructions.set(instance.state[0],[]);
-      this.instructions.get(instance.state[0]).push(instance);
-    }
+    this.instructions = instructionIndex(manifest, templates);
     this.parts = new Map();
     this.routes = new Map();
     const bindings = componentLineBindings.filter(binding=>binding.id.startsWith("transition-") || binding.id.startsWith("fifty-"));
@@ -174,11 +170,12 @@ export class MachinePlayback {
 
   plan() {
     const manifest = this.game.store.manifest;
-    const queen = machineSnapshot(manifest,this.game.history).positions[0];
+    const snapshot = machineSnapshot(manifest,this.game.history);
+    const queen = snapshot.positions[0];
     const last = this.chapters.at(-1);
     let context;
     if (!last) {
-      const state = machineSnapshot(manifest,this.game.history).stateIndex ?? manifest.startState;
+      const state = snapshot.stateIndex ?? manifest.startState;
       const initial = (this.parts.get(state) ?? []).find(instance=>instance.binding.id==="fifty-start"
         && queen.every((n,i)=>n===instance.square("1")[i]));
       if (initial) return {instance:initial,context:{phase:"gate",state}};
@@ -195,7 +192,6 @@ export class MachinePlayback {
     }
     if (context.phase==="gate" || context.phase==="arrival") {
       const instruction = this.states.get(context.state)?.[6];
-      const snapshot=machineSnapshot(manifest,this.game.history);
       const instance = (this.instructions.get(context.state) ?? []).find(instance=>!instance.line.branch
         || instance.line.branch===(snapshot.registers[instance.line.registerIndex]===0?"zero":"nonzero"));
       if (!instance) throw new Error(`Recorded playback stops before ${stateLabel(manifest,context.state)}: ${instruction?.[0] ?? "unknown instruction"} has no recorded continuation here. Continue manually or Undo.`);

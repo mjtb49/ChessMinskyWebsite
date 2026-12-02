@@ -10,7 +10,7 @@ export const reportedMarchFixtures = {
   "reported-four-state-clock": {preset: "four-state-machine-fifty", fixture: "four-state-clock-register-march.txt"},
 };
 
-async function presetStore(preset) {
+export async function presetStore(preset) {
   const position = new URL("positions/" + preset + "/", data);
   const [manifest, { templates }] = await Promise.all([
     json(new URL("manifest.json", position)),

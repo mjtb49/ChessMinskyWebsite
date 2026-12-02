@@ -1,3 +1,4 @@
+import {loadReviewTemplates} from "../component-templates.js";
 import { ReviewSession, ReviewDecisions } from "./component-review.js";
 import { pieceSources } from "../../ui/cburnett-pieces.js";
 import { colorOf } from "../../chess/game.js";
@@ -746,14 +747,13 @@ new ResizeObserver(() => {
 }).observe(canvas);
 
 try {
-  const [response] = await Promise.all([
-    fetch("./data/templates.json"),
+  const [templates] = await Promise.all([
+    loadReviewTemplates(),
     ...Object.entries(pieceSources).map(([piece, source]) => new Promise(resolve => {
       const image = new Image(); image.onload = () => { images.set(piece, image); resolve(); }; image.onerror = resolve; image.src = source;
     })),
   ]);
-  if (!response.ok) throw new Error("Could not load component templates.");
-  reviewTemplates = (await response.json()).templates;
+  reviewTemplates = templates;
   inventoryArrangements=instructionReviewArrangements(reviewTemplates);
   navigationEntries.push(...additionalReviewEntries(reviewTemplates));
   catalogue = await createPhaseCatalogue(reviewTemplates,componentLineBindings[0]);

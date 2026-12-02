@@ -72,6 +72,26 @@ area. A physical capture of a Black king ends the test as a separate successful 
 
 ## Coverage by component and release interior
 
+On December 2, 2026, Black tried a capture-first policy for four turns
+at **all 895 activations**, followed by two physical waits. From one seed
+in each of the 102 component and release-scope groups, Black instead
+prioritized pawn play for eight turns, followed by four physical waits.
+The first campaign played 5,370 moves per side, the second 1,224. All
+997 continuations passed the checks through the final White reply and
+stopped at the requested horizon. Their later outcomes remain open.
+
+The final responder reproduced all 997 traces, including every candidate
+list, selected move, reply and quiet clock. The capture-first branches
+selected 3,580 of 97,169 challenge move occurrences. The pawn-first branches
+selected 816 of 21,332. The waits and replies after each challenge phase
+are included in the physical move totals above.
+
+Both campaigns used width one and the legal actors in the activation
+component and placements touched by White's last move. The table's
+full-witness counts also give the capture-first counts. The pawn-first run
+played one line for each listed full-witness scope with a nonzero count.
+[Commands and full witnesses](audit-storage.md#december-2-preset-and-release-checks)
+
 Each pair in the last column gives the compact and full witness counts. I1 means Interior 1,
 and so on. Before means the release occurred before the state queen first captured a Black pawn.
 The interior is the owner of that first pawn. It can differ from the wall actually activated.

@@ -9,8 +9,35 @@ import {replayJzdecMarch} from "../../helpers/march-replay.js";
 import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
 import {loadGames,replayGame} from "../../../tools/march/probes/probe-march-counterplay.js";
 import {captureBranchBoard} from "../../../src/review/march/captures/march-capture-branch.js";
+import {playToReunion,reunionGames} from "../../../tools/march/probes/probe-march-escort-reunions.js";
 
 const registerA=[1185,-1370],registerB=[-323,-1369];
+
+for(const seed of reunionGames){
+  const {id,start}=seed;
+  test(`the exterior pair can reunite while an earlier recapturer remains apart in ${id}`,async t=>{
+    const {game:base}=await replayGame(id,(await loadGames()).library);
+    const game=captureBranchBoard(base,start),white=new WhiteStrategy(game.store);
+    t.after(()=>white.dispose());
+    await playToReunion(game,white,seed);
+    for(let turn=0;turn<110;turn++){
+      const wait=await proposeDeviatorWait(game);
+      assert.ok(wait.ok,wait.reason);
+      assert.ok((await game.move(wait.from,wait.to)).ok);
+      const reply=await white.propose(game);
+      assert.ok(reply.ok,reply.reason);
+      assert.ok(!reply.priorInvariantFailure,reply.priorInvariantFailure?.reason);
+      if(turn===0)assert.equal(reply.marchStage,"rejoin-escort");
+      assert.ok((await white.play(game,reply)).ok);
+      if(game.outcome){
+        assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+        return;
+      }
+    }
+    assert.fail("White did not reach a Black king");
+  });
+}
+
 const upperRaids=[
   [registerA,[-238,-1370]], [[-242,-1368],[-242,-1366]], [[-242,-1366],[-24,-1148]],
   [[-238,-1370],[-25,-1157]], [registerB,[-323,-1366]], [[-323,-1366],[-25,-1068]],

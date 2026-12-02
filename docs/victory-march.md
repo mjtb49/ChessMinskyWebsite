@@ -7,6 +7,11 @@ and automatic White play use the same proposal. Undo restores the preceding
 activation. An unavailable route gives a reason and the viewer switches to
 manual play. [Replay the assembled test games](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html)
 
+After two register exchanges, an earlier solo recapturer can stay in place
+while the active pair reunites and crosses the exterior. The assembled
+BLACK and JZDEC regressions follow this recovery through king capture.
+[Replays, counterplay and limits](march-escort-reunions.md)
+
 In the November 29 counterplay runs, White captured a Black king in 719
 cases and reached an original transition lock pawn in all 124 kingless
 cases. The 843 cases include shared opening histories, physical forks

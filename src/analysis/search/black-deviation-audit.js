@@ -193,6 +193,9 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
   if(resume&&(resume.format!=="minsky-deviation-checkpoint/v1"||resume.input!==checkpointKey))throw new Error("Checkpoint inputs or search settings changed. Only maxEdges may increase when resuming.");
   if(resume&&settings.maxEdges<resume.maxEdges)throw new Error("A resumed edge budget must not decrease.");
   const cases=resume?.cases??[],probes=resume?.probes??[],truncations=new Set(resume?.truncations??[]),kindCounts=new Map(resume?.kindCounts??[]);
+  // Only a resumed, single-arrangement search can reopen a previous edge
+  // cutoff. A fresh arrangement keeps every earlier arrangement's limits.
+  if(resume)truncations.delete("continuation-edge-budget");
   const coverage={arrangements:selectedArrangements.length,totalArrangementCount:expandedArrangements.length,
     originalArrangements:new Set(selectedArrangements.map(a=>a.originalArrangementId??a.id)).size,
     interiorProjections:selectedArrangements.filter(a=>a.interiorAreaId).length,registerQueenBudget:queenBudget,
@@ -334,7 +337,7 @@ export function auditBlackDeviation(template,arrangements,options={},queenStops=
     const localTruncations=new Set(resume?.localTruncations??[]),queues=new Map((resume?.queues??[]).map(([depth,nodes])=>[depth,nodes.map(decodeNode)])),
       active=new Map((resume?.active??[]).map(([depth,cursor])=>[depth,{...cursor,node:decodeNode(cursor.node)}])),seen=new Map(resume?.seen??[]);
     let frontier=resume?.frontier??0;
-    localTruncations.delete("continuation-edge-budget");truncations.delete("continuation-edge-budget");
+    localTruncations.delete("continuation-edge-budget");
     const truncate=reason=>{localTruncations.add(reason);truncations.add(reason);};
     const maxDepth=Math.floor(settings.maxPlies/2);
     const localMoves=localBlackMoveGenerator({initial,initialBlack,searchBounds,interiorScope,areaByActor,allowBlackPass:settings.allowBlackPass});

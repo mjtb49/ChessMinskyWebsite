@@ -850,6 +850,10 @@ eligible throughout a search, and
 and passes with `isolateInteriors:true` and `allowBlackPass:true`. Each saved
 report identifies the model actually used; passing implementation tests does
 not refresh its coverage or settle its pending branches.
+The component's unfinished-work labels include the limits reached in every
+arrangement. A later closed arrangement preserves earlier pending work. The
+[joint-interior results](validation.md#black-deviations-across-several-interiors)
+give the scope and remaining positions for eight tested components.
 `audit:black:report` renders saved JSON without running probes. Consult the
 [overview](overview.md) for build/data refresh and platform test commands.
 

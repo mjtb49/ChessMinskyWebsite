@@ -44,6 +44,23 @@ test("register-pawn indexing retains only original targets and rechecks actual t
   assert.equal(reads,2);
 });
 
+test("the loose-pawn check sees a Black capture target across a construction join",async()=>{
+  const manifest={bounds:{minX:0,maxX:4,minY:0,maxY:4},chunkSize:16,maxComponentWidth:3,maxComponentHeight:4,
+    markers:{whiteQueenStart:[0,0],registerQueens:[]},chunks:{"0,0":{file:"memory"}},states:[],lines:[],registerRays:{}};
+  const templates=[{source:"local",width:3,height:3,pieces:[[2,2,"pawnsW"]]},
+    {source:"above",width:2,height:1,pieces:[[0,0,"pawnsW"]]}];
+  const store=new PositionStore(manifest,templates,"",{"0,0":[[0,0,0,0],[1,1,2,3]]});
+  const game=new SparseGame(store),placement={source:"local",part:[0,0,0,0],origin:[0,0]};
+  let lookups=0;
+  const strategy={store,entriesFor(){lookups++;return [];}};
+  const check=()=>MachineStrategy.prototype.context.call(strategy,game,placement,()=>true,{mobilePawnsOnly:true});
+  await check();
+  assert.equal(lookups,0,"The pawn is blocked by its upper neighbor");
+  game.dynamic.set("3,3","bishopsB");
+  await check();
+  assert.equal(lookups,1,"The adjacent Black bishop requires consulting the signed pawn policy");
+});
+
 test("unaligned register cues do not load distant board squares",async()=>{
   const manifest={markers:{whiteQueenStart:[0,0],registerQueens:[[100,100]],registerSquaresByRegister:[]},registerRays:{R:[]},states:[]};
   const game=new SparseGame({manifest});
@@ -107,7 +124,9 @@ test("Halting Game Simulator replies stay local and close the next lock after an
   const pieceAt=game.store.staticPieceAt.bind(game.store),ray=game.store.firstOccupiedOnRay.bind(game.store);
   game.store.staticPieceAt=(...args)=>{pieceQueries++;return pieceAt(...args);};
   game.store.firstOccupiedOnRay=(...args)=>{rayQueries++;return ray(...args);};
-  const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,raw)),start=performance.now();
+  const strategy=new MachineStrategy(game.store,raw);
+  const lookup=t.mock.method(strategy,"at");
+  const opponent=new ReviewedBlackOpponent(strategy),start=performance.now();
   const reply=await opponent.propose(game,playback);
   assert.equal(reply.ok,true,reply.reason);
   assert.deepEqual(reply.from,[lock[1]+5,lock[2]+9]);
@@ -115,7 +134,10 @@ test("Halting Game Simulator replies stay local and close the next lock after an
   assert.match(reply.reason,/Close the next bishop lock/);
   assert.ok(pieceQueries<300,`${pieceQueries} point queries must not grow with irrelevant state defenses`);
   assert.equal(rayQueries,16,"Eight king-threat rays and eight queen rays; the lock probe reuses unchanged answers");
-  assert.equal(game.store.generatedPieceLoci.length,14752,"Pipes remain algebraic, never expanded to all pieces");
+  assert.ok(lookup.mock.calls.every(({arguments:[,target]})=>String(target)!==String(game.history.at(-1).to)),
+    "An unattacked state queen needs no sacrifice certificate lookup");
+  assert.ok(game.store.linePieceLoci.size < manifest.lines.length,
+    "A local reply should expand only the generated pipe lines it queries");
   assert.equal((await opponent.play(game,reply)).ok,true);
   assert.equal(await game.pieceAt(...instance.square("down-right-alpha")),"bishopsB","The unpassed local gate stays open");
   assert.equal((await opponent.play(game,reply)).ok,false,"A fast response still rejects stale proposals");

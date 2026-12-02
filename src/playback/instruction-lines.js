@@ -1,4 +1,4 @@
-import { incrementLines, instructionRegisterRay, registerDestination, validateRegisterEntry } from "./inc-line.js";
+import { instructionComponentsByState, incrementLineForState, instructionRegisterRay, registerDestination, validateRegisterEntry } from "./inc-line.js";
 import { machineSnapshot, registerGuidesFor } from "./abstract-machine.js";
 import { valueAtCoordinate } from "../ui/guide-math.js";
 
@@ -6,38 +6,53 @@ const cache = new WeakMap();
 const DELAY = "state_blocks/gate_bottom_to_top.txt";
 // Only linear-size semantic components participate in discovery. No pipe atoms,
 // occupancy queries, or hypothetical input destinations are enumerated here.
+function linesForState(manifest, templates, state, parts) {
+  const kind = state[6]?.[0];
+  if (kind === "increment" || kind === "readwhite") return incrementLineForState(manifest, templates, state, parts);
+  const source = name => parts.find(part => templates[part[1]].source === name);
+  if (kind === "halt") {
+    const top = source("state_caps/halt_state_top.txt");
+    return top ? [buildHalt(manifest, templates, state, top)] : [];
+  }
+  if (kind !== "jump if zero & decrement" && kind !== "readblack") return [];
+  const stem = kind === "readblack" ? "black_input" : "jzdec";
+  const top = source(`state_caps/${stem}_state_top.txt`), middle = source(`misc/${stem}_state_middle.txt`);
+  const bottom = source(`state_caps/${stem}_state_bottom.txt`);
+  const core = source(kind === "readblack" ? "state_blocks/black_input_gate.txt" : "state_blocks/jz.txt");
+  if (!top || !middle || !bottom || !core) return [];
+  const delays = parts.filter(part => templates[part[1]].source === DELAY).sort((a,b) => a[3] - b[3]);
+  const branches = kind === "readblack" ? [null] : ["zero", "nonzero"];
+  return branches.map(branch => build(manifest, templates, state, top, middle, bottom, core, delays, branch));
+}
+
+export function instructionIndex(manifest, templates) {
+  if (cache.get(manifest)?.templates === templates) return cache.get(manifest);
+  const parts = instructionComponentsByState(manifest);
+  const states = new Map((manifest.states ?? []).map(state => [state[0], state]));
+  const built = new Map();
+  const index = {
+    templates,
+    get(id) {
+      if (!states.has(id)) return undefined;
+      if (!built.has(id)) built.set(id, linesForState(manifest, templates, states.get(id), parts.get(id) ?? []));
+      return built.get(id);
+    },
+    *values() {
+      // Preserve the published INC/WHITE-first order for reviews and Black defenses.
+      for (const increments of [true, false]) for (const [id, state] of states) {
+        if (["increment", "readwhite"].includes(state[6]?.[0]) !== increments) continue;
+        const lines = this.get(id);
+        if (lines.length) yield lines;
+      }
+    },
+  };
+  cache.set(manifest, index);
+  return index;
+}
+
 export function instructionLines(manifest, templates) {
-  const old = cache.get(manifest);
-  if (old?.templates === templates) return old.lines;
-  const byState = new Map();
-  for (const [tpl,x,y,states] of manifest.overview?.components ?? []) {
-    for (const state of states ?? []) {
-      if (!byState.has(state)) byState.set(state,[]);
-      byState.get(state).push([0,tpl,x,y]);
-    }
-  }
-  const lines = [...incrementLines(manifest,templates)];
-  for (const state of manifest.states ?? []) {
-    const kind = state[6]?.[0];
-    if (kind==="halt") {
-      const top=(byState.get(state[0]) ?? []).find(p=>templates[p[1]].source==="state_caps/halt_state_top.txt");
-      if(top)lines.push(buildHalt(manifest,templates,state,top));
-      continue;
-    }
-    if (!["jump if zero & decrement","readblack"].includes(kind)) continue;
-    const parts = byState.get(state[0]) ?? [];
-    const source = name => parts.find(p=>templates[p[1]].source===name);
-    const stem = kind==="readblack" ? "black_input" : "jzdec";
-    const top=source(`state_caps/${stem}_state_top.txt`), middle=source(`misc/${stem}_state_middle.txt`), bottom=source(`state_caps/${stem}_state_bottom.txt`);
-    const core=source(kind==="readblack" ? "state_blocks/black_input_gate.txt" : "state_blocks/jz.txt");
-    if (!top || !middle || !bottom || !core) continue;
-    const delays=parts.filter(p=>templates[p[1]].source===DELAY).sort((a,b)=>a[3]-b[3]);
-    for (const branch of kind==="readblack" ? [null] : ["zero","nonzero"]) {
-      lines.push(build(manifest,templates,state,top,middle,bottom,core,delays,branch));
-    }
-  }
-  cache.set(manifest,{templates,lines});
-  return lines;
+  const index = instructionIndex(manifest, templates);
+  return index.lines ??= Array.from(index.values()).flat();
 }
 
 // The king shuffles in its two-square cell while White opens the pawn wall.

@@ -1,13 +1,11 @@
+import {loadReviewTemplates} from "../component-templates.js";
 import {auditBlackDeviation,localAuditArrangements} from "../../analysis/search/black-deviation-audit.js";
 
 // Re-run a deterministic slice on demand. The main page receives at most 100
 // witnesses, never a multi-million-record archive or a whole search frontier.
 let inventory;
 async function templates() {
-  inventory??=fetch(new URL("../../data/templates.json",import.meta.url)).then(async response=>{
-    if(!response.ok)throw new Error("Component templates could not be loaded.");
-    return (await response.json()).templates;
-  }).catch(error=>{inventory=null;throw error;});
+  inventory??=loadReviewTemplates().catch(error=>{inventory=null;throw error;});
   return inventory;
 }
 export function pageArrangements(saved,contexts,fallback) {

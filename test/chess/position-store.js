@@ -120,6 +120,34 @@ test("local ray queries on a large machine include offset pipes across the chunk
   assert.equal(store.segmentPieceLoci([15,0],[15,15]).length,1);
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,15]),{x:15,y:10,piece:"pawnsB",distance:10});
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,48]),{x:15,y:10,piece:"pawnsB",distance:10});
+  assert.equal(store.linePieceLoci.size,1,"Both local and cross-chunk rays should leave distant pipe templates cold");
+});
+
+test("a ray crosses adjacent long pipe masks in either direction without walking their interior", async () => {
+  const length = 1_000_000_000;
+  for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+    const point = n => [dx*n,dy*n];
+    // The pawn is one file away from its generating anchor. Two successive
+    // component rectangles exclude the anchors but the far pawn is visible.
+    const templates = [{width:2,height:1,pieces:[[1,0,"pawnsB"]]},
+      {width:dx ? length : 1,height:dy ? length : 1,pieces:[]}];
+    const chunks = {};
+    for (const offset of [1,length+1]) {
+      const start = point(offset), end = point(offset+length-1);
+      const x = Math.min(start[0],end[0])-1, y = Math.min(start[1],end[1]);
+      const key = [Math.floor(x/1024), Math.floor(y/1024)].join();
+      (chunks[key] ??= []).push([offset,1,x,y]);
+    }
+    const store = new PositionStore({chunkSize:1024,maxComponentWidth:templates[1].width,
+      maxComponentHeight:templates[1].height,chunks:Object.fromEntries(Object.keys(chunks).map(k=>[k,{}])),
+      lines:[[0,-1,0,dx,dy,2*length+10,0,0]]},templates,"",chunks);
+    let checks = 0;
+    const [x,y] = point(2*length+1);
+    const hit = await store.firstOccupiedOnSegment([0,0],point(2*length+8),new Set(),new Map(),{
+      checkpoint:async()=>assert.ok(++checks<50,"The work should depend on intersecting rectangles"),
+    });
+    assert.deepEqual(hit,{x,y,piece:"pawnsB",distance:2*length+1});
+  }
 });
 
 test("an emptied square on a collinear generated line reveals the next blocker", async () => {

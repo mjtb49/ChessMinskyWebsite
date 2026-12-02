@@ -68,6 +68,22 @@ export async function findBlackKingCapture(game, isCurrent = () => true) {
   return game.turn === "B" ? findAttackOnWhiteKing(game, isCurrent) : null;
 }
 
+export async function firstBlackCaptureOn(game, to, victim, current, screeningSquares) {
+  for (const [dx, dy] of knightOffsets) {
+    const from = [to[0] + dx, to[1] + dy];
+    if (from.every(Number.isSafeInteger) && await game.pieceAt(...from) === "knightsB" && current())
+      return {from, to, piece:"knightsB", captured:victim};
+  }
+  for (const ray of await game.slidingRayLimits(to, "queensW")) {
+    if (!ray.capture && ray.blockerSquare) screeningSquares?.add(ray.blockerSquare.join());
+    if (!ray.capture || !Number.isFinite(ray.distance)) continue;
+    const from = ray.blockerSquare, piece = await game.pieceAt(...from);
+    if (piece?.endsWith("B") && await game.validatePattern(piece, from, to, victim) && current())
+      return {from, to, piece, captured:victim};
+  }
+  return null;
+}
+
 export async function findAttackOnWhiteKing(game, isCurrent = () => true, screeningSquares) {
   if (game.outcome || !isCurrent()) return null;
   const version = game.positionVersion;
@@ -75,18 +91,8 @@ export async function findAttackOnWhiteKing(game, isCurrent = () => true, screen
   for (const to of await kingTargets(game, "W", true)) {
     if (!current()) return null;
     if (await game.pieceAt(...to) !== "kingsW") continue;
-    for (const [dx, dy] of knightOffsets) {
-      const from = [to[0] + dx, to[1] + dy];
-      if (from.every(Number.isSafeInteger) && await game.pieceAt(...from) === "knightsB" && current())
-        return {ok:true, from, to, piece:"knightsB", captured:"kingsW", reason:"Capture White's king."};
-    }
-    for (const ray of await game.slidingRayLimits(to, "queensW")) {
-      if (!ray.capture && ray.blockerSquare) screeningSquares?.add(ray.blockerSquare.join());
-      if (!ray.capture || !Number.isFinite(ray.distance)) continue;
-      const from = ray.blockerSquare, piece = await game.pieceAt(...from);
-      if (piece?.endsWith("B") && await game.validatePattern(piece, from, to, "kingsW") && current())
-        return {ok:true, from, to, piece, captured:"kingsW", reason:"Capture White's king."};
-    }
+    const capture = await firstBlackCaptureOn(game, to, "kingsW", current, screeningSquares);
+    if (capture) return {ok:true, ...capture, reason:"Capture White's king."};
   }
   return null;
 }

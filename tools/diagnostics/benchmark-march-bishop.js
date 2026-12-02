@@ -51,7 +51,7 @@ if(process.argv.includes("--browser")){
     const result=await evaluate("("+browserInterception.toString()+")("+JSON.stringify(input)+")");
     assert.deepEqual([result.from,result.to],[moves[record.challengePly].from,moves[record.challengePly].to]);
     console.log(result);
-  });
+  }, {built: process.argv.includes("--built")});
 }else await nodeTimings();
 
 async function nodeTimings(){

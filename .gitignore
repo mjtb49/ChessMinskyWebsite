@@ -3,5 +3,6 @@ manuscripts/
 audit-results/
 .tmp/
 /build/
+/node_modules/
 /.openai/
 /.vscode/

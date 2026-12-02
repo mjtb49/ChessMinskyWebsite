@@ -13,6 +13,7 @@ import {marchHistoryFailure} from "../../../src/march/victory-march-history.js";
 import {marchLockCapture} from "../../../src/march/routes/victory-march-destination.js";
 import {physicalProbeFingerprint} from "../fixtures/march-physical-fingerprint.js";
 import {choicesAfterWhite,lateFirstVacancy} from "../fixtures/march-counterplay.js";
+import {presetStore} from "../../../test/helpers/march-replay.js";
 
 const root=new URL("../../../",import.meta.url);
 const read=async file=>JSON.parse(await readFile(new URL(file,root)));
@@ -162,9 +163,12 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [layout,rule,profile="near",phase="opening",select]=process.argv.slice(2);
-  if(!layouts.includes(layout)||!rules.includes(rule)||!profiles.includes(profile)||!phases.includes(phase)||select!==undefined&&!/^\d+$/.test(select))
-    throw Error("Use example-3|two-inputs|ring clock|bare [near|far|ambush|raid] [opening|register-away|next-instruction] [first-capture index].");
-  const {definition,store}=await assemble(layout,rule);
+  const preset=layout==="preset";
+  const validBoard=preset ? (await read("src/data/positions.json")).positions.some(p=>p.id===rule)
+    : layouts.includes(layout)&&rules.includes(rule);
+  if(!validBoard||!profiles.includes(profile)||!phases.includes(phase)||select!==undefined&&!/^\d+$/.test(select))
+    throw Error("Use 'preset ID' or 'example-3|two-inputs|ring clock|bare', followed by [near|far|ambush|raid] [opening|register-away|next-instruction] [first-capture index].");
+  const {definition,store}=preset ? {store:await presetStore(rule)} : await assemble(layout,rule);
   const runtime=await physicalProbeFingerprint(import.meta.url),folder=new URL("audit-results/victory-march/opening-relays/"+runtime+"/",root);
   await mkdir(folder,{recursive:true});
   const openings=await openingRegisterGame(store,0,profile,{inventory:true,phase});
@@ -174,10 +178,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   for(const index of openings.keys()){
     if(select!==undefined&&index!==Number(select))continue;
     const run=await openingRegisterGame(store,index,profile,{phase});
-    const body=JSON.stringify({runtime,node:process.version,definition,layout,rule,run});
+    const body=JSON.stringify({runtime,node:process.version,definition,layout,rule,...(preset?{stockMachine:rule}:{}),run});
     const hash=createHash("sha256").update(body).digest("hex");
     await writeFile(new URL(layout+"-"+rule+"-"+profile+"-"+phase+"-"+index+"-"+hash+".json",folder),body);
     console.log(index,run.outcome,run.plies,run.firstActivation,run.attacks.length,hash.slice(0,12),run.detail??"");
-    if(run.outcome!==(layout==="ring"?"Lock pawn captured":"White captured king"))process.exitCode=1;
+    const hasHalt=store.manifest.states.some(state=>state[6][0]==="halt");
+    if(run.outcome!==(hasHalt?"White captured king":"Lock pawn captured"))process.exitCode=1;
   }
 }

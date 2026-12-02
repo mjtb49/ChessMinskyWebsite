@@ -18,7 +18,7 @@ async function mainBoard(scale=20) {
   const scope={renderHold:false,camera:{scale},DETAIL_SCALE:3,game,context:{},
     viewBounds:()=>({}),boardToScreen:()=>[],setStatus:()=>{},
     moveAnimation:{game,move:{to:[2,2],piece:"queensW"}},
-    store:{visiblePieces(){calls.push("visible");return {pieces:[[1,1,"pawnsB"],[2,2,"queensW"]]};}},
+    store:{},piecesForFrame(){calls.push("visible");return {pieces:[[1,1,"pawnsB"],[2,2,"queensW"]]};},
     strategyUi:{frame(){calls.push("capture-overlay");}},
     drawPiece(x,y,piece){calls.push(`piece:${piece}`);}};
   for(const name of ["drawBackground","drawOverview","drawGuides","drawConstructionSquares",

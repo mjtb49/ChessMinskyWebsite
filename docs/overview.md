@@ -8,7 +8,9 @@ mapping to code are in [the manuscript guide](manuscript.md).
 
 ## Start and find the rules
 
-Node.js 20 or newer is required. The project has no package dependencies.
+Node.js 20 or newer is required. The viewer, local server and strategy tests
+run without installing packages. The Pages build uses esbuild to minify its
+JavaScript and CSS.
 
 ```powershell
 npm run web
@@ -31,6 +33,8 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [March counterplay](march-counterplay.md) | Fork physical Black replies from a recorded march, including interior moves, exterior register captures and interpositions. Inspect White's subsequent moves and the resulting board. |
 | [Attacks on the clock pawn](march-counterplay.md#attacks-on-the-clock-pawn) | From 92 quiet halfmoves, White prioritizes physical king and permitted register captures. Black tries to capture, blockade or pin the pawn White would otherwise use. |
 | [Sustained Black pressure](march-pressure-results.md) | Physical king captures, kingless milestones and bounded continuations under local pawn, register and clock defenses, with results by machine and original pocket. |
+| [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
+| [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
 | [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
@@ -75,6 +79,7 @@ In the GitHub repository, select **Settings → Pages → Build and deployment �
 To inspect the publication locally, run the following commands from the repository root.
 
 ```sh
+npm ci --ignore-scripts
 npm run build:pages
 node tools/web/serve.js --built --project-path
 ```

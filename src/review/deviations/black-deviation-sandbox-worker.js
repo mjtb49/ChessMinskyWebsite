@@ -1,3 +1,4 @@
+import {loadReviewTemplates} from "../component-templates.js";
 import {localAuditArrangements,compileAuditWhitePolicy} from "../../analysis/search/black-deviation-audit.js";
 import {isDeviationComponent,deviationRegions,deviationContext,registerQueenBudget,serializeDeviationRegions} from "../../analysis/components/black-deviation-regions.js";
 import {arrangementBoard} from "./black-deviation-session.js";
@@ -8,8 +9,7 @@ let inventory;
 const releaseTemplates=new Map();
 async function load() {
   inventory??=(async()=>{
-    const response=await fetch("../../data/templates.json");if(!response.ok)throw new Error("Component templates could not be loaded.");
-    const {templates}=await response.json(),local=localAuditArrangements(templates);
+    const templates=await loadReviewTemplates(),local=localAuditArrangements(templates);
     return {templates:templates.filter(isDeviationComponent),...local};
   })().catch(error=>{inventory=null;throw error;});
   return inventory;

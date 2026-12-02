@@ -5,23 +5,8 @@ const floorDiv = (value, divisor) => Math.floor(value / divisor);
 
 function rayRange(line, bounds) {
   const [, startX, startY, dx, dy, end] = line;
-  let low = 0;
-  let high = end;
-  for (const [start, direction, min, max] of [
-    [startX, dx, bounds.minX, bounds.maxX],
-    [startY, dy, bounds.minY, bounds.maxY],
-  ]) {
-    if (direction === 0) {
-      if (start < min || start > max) return null;
-    } else if (direction === 1) {
-      low = Math.max(low, Math.ceil(min - start));
-      high = Math.min(high, Math.floor(max - start));
-    } else {
-      low = Math.max(low, Math.ceil(start - max));
-      high = Math.min(high, Math.floor(start - min));
-    }
-  }
-  return low <= high ? [low, high] : null;
+  return rayBoxRange([startX,startY], [dx,dy], 0, end,
+    bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
 }
 
 function rayContains(line, x, y) {
@@ -72,6 +57,8 @@ function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
   if(dy===0){if(y<minY||y>maxY)return null;}
   else if(dy>0){low=Math.max(low,minY-y);high=Math.min(high,maxY-y);}
   else {low=Math.max(low,y-maxY);high=Math.min(high,y-minY);}
+  low = Math.ceil(low);
+  high = Math.floor(high);
   return low <= high ? [low, high] : null;
 }
 
@@ -110,7 +97,8 @@ export class PositionStore {
     this.maxCachedChunks = 18;
     this.clock = 0;
     this.pinnedChunkKeys = new Set();
-    this.generatedPieceLoci = null;
+    this.linePieceLoci = new Map();
+    this.chunkPieceLoci = new WeakMap();
     this.availableChunkKeys = Object.keys(this.manifest.chunks);
     // A pipe piece can lie across a chunk edge from its generating anchor.
     // Include every component that could mask that anchor.
@@ -176,45 +164,55 @@ export class PositionStore {
     return result;
   }
 
-  makeGeneratedPieceLoci() {
-    if (this.generatedPieceLoci) return this.generatedPieceLoci;
-    this.generatedPieceLoci = [];
-    this.lineLocusOffsets = [];
-    for (const line of this.manifest.lines) {
-      this.lineLocusOffsets.push(this.generatedPieceLoci.length);
+  pieceLociForLines(lines) {
+    const result = [];
+    for (const line of lines) {
+      const cached = this.linePieceLoci.get(line);
+      if (cached) {
+        for (const locus of cached) result.push(locus);
+        continue;
+      }
       const template = this.templates[line[0]];
+      const loci = [];
       for (const [pieceX, pieceY, piece] of template.pieces) {
         const offsetX=pieceX-line[6],offsetY=pieceY-line[7];
         const x=line[1]+offsetX,y=line[2]+offsetY;
         if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||
           !Number.isSafeInteger(x+line[5]*line[3])||!Number.isSafeInteger(y+line[5]*line[4])){
           const clipped=clippedPipeLocus(line,offsetX,offsetY,piece);
-          if(clipped)this.generatedPieceLoci.push(clipped);
+          if(clipped)loci.push(clipped);
           continue;
         }
-        this.generatedPieceLoci.push({
+        loci.push({
           start: [x,y],
           direction: [line[3], line[4]], end: line[5], piece, line,
         });
       }
+      this.linePieceLoci.set(line, loci);
+      for (const locus of loci) result.push(locus);
     }
-    this.lineLocusOffsets.push(this.generatedPieceLoci.length);
-    return this.generatedPieceLoci;
+    return result;
   }
 
   segmentPieceLoci(from, to) {
-    const all = this.makeGeneratedPieceLoci();
-    if (this.manifest.lines.length < 256 || this.chunkKey(...from) !== this.chunkKey(...to)) return all;
+    const lines = this.manifest.lines;
+    if (lines.length < 256) return this.generatedPieceLoci ??= this.pieceLociForLines(lines);
+    if (this.chunkKey(...from) !== this.chunkKey(...to)) {
+      // Displaced pipe pieces can reach the ray even where the anchor
+      // itself lies just outside the segment's rectangle.
+      const pad = this.lineReach;
+      const bounds = {
+        minX: Math.min(from[0], to[0]) - pad, maxX: Math.max(from[0], to[0]) + pad,
+        minY: Math.min(from[1], to[1]) - pad, maxY: Math.max(from[1], to[1]) + pad,
+      };
+      return this.pieceLociForLines(lines.filter(line => rayRange(line, bounds)));
+    }
     // The short rays used by move selection usually stay in a single chunk.
     // Its line index includes displaced pipe pieces and retains manifest order.
     const indices = this.linesForBounds({minX:from[0], minY:from[1]});
-    this.chunkPieceLoci ??= new WeakMap();
     let nearby = this.chunkPieceLoci.get(indices);
     if (!nearby) {
-      nearby = [];
-      for (const i of indices) {
-        for (let j=this.lineLocusOffsets[i]; j<this.lineLocusOffsets[i+1]; j++) nearby.push(all[j]);
-      }
+      nearby = this.pieceLociForLines(indices.map(i => lines[i]));
       this.chunkPieceLoci.set(indices,nearby);
     }
     return nearby;
@@ -395,7 +393,17 @@ export class PositionStore {
         if (lineDistance !== null) {
           const anchorX = locus.line[1] + lineDistance * locus.direction[0];
           const anchorY = locus.line[2] + lineDistance * locus.direction[1];
-          if (!this.componentContainsPoint(components, anchorX, anchorY) && !removed.has(keyOf(x,y))) {
+          const mask = this.componentAtPoint(components, anchorX, anchorY);
+          if (mask) {
+            // Every anchor up to this rectangle's exit is masked. Stepping
+            // square by square here can stall a move across a long wall.
+            const [,id,ox,oy] = mask, template = this.templates[id];
+            const range = rayBoxRange([anchorX,anchorY],direction,0,end-start,
+              ox,oy,ox+(template.width-1),oy+(template.height-1));
+            start += range[1] + 1;
+            continue;
+          }
+          if (!removed.has(keyOf(x,y))) {
             consider(x, y, locus.piece); break;
           }
         }
@@ -519,12 +527,16 @@ export class PositionStore {
   }
 
   componentContainsPoint(components, x, y) {
+    return Boolean(this.componentAtPoint(components, x, y));
+  }
+
+  componentAtPoint(components, x, y) {
     for (const component of components) {
       const template = this.templates[component[1]];
-      if (component[2] <= x && x < component[2] + template.width
-        && component[3] <= y && y < component[3] + template.height) return true;
+      if (component[2] <= x && x <= component[2] + (template.width - 1)
+        && component[3] <= y && y <= component[3] + (template.height - 1)) return component;
     }
-    return false;
+    return null;
   }
 
   linesForBounds(bounds) {

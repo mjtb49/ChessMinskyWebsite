@@ -46,6 +46,50 @@ complete for each specified position. Later Black choices are deterministic
 samples. Quiet register repositioning, all possible later captures and all
 input values remain outside this campaign.
 
+## Register raids on the ten viewer presets
+
+On December 2, 2026, White captured a Black king in 43 games and reached
+the original lock pawn in 24 kingless games. The 67 games used 6,225
+physical plies from the generated starting boards. At each root Black
+played every available first register capture in a separate game. Later
+turns followed the deterministic profiles above, with an 800-ply limit.
+Repeating all 67 games after the escort and sparse-board changes reproduced
+every candidate list, move, clock reading and endpoint.
+
+| Preset | Black's first deviation ply | Profile | Games | Plies | Game length | Endpoint |
+| --- | ---: | --- | ---: | ---: | --- | --- |
+| Small INC | 2 | Raid | 6 | 332 | 41–83 | Lock pawn |
+| Small JZDEC | 2 | Raid | 6 | 336 | 41–85 | Lock pawn |
+| Small BLACK | 2 | Raid | 6 | 332 | 41–83 | Lock pawn |
+| Small WHITE | 2 | Raid | 6 | 332 | 41–83 | Lock pawn |
+| Four-state | 2 | Raid | 5 | 345 | 61–101 | King |
+| Four-state with clock | 2 | Raid | 5 | 455 | 83–123 | King |
+| Collatz True | 2 | Raid | 6 | 584 | 83–125 | King |
+| Collatz False | 2 | Raid | 6 | 452 | 61–103 | King |
+| Universal | 2 | Raid | 6 | 584 | 83–125 | King |
+| Halting Game Simulator | 2 | Raid | 5 | 455 | 83–123 | King |
+| Universal | 110 | Raid | 6 | 1,232 | 191–233 | King |
+| Halting Game Simulator | 20 | Ambush | 4 | 786 | 189–215 | King |
+
+Each register made 67 initial relay captures. R2 made another 44 raid
+captures and R3 made 24. Black also played 574 local attacks. Interior 1
+contributed 164 in bishop locks, 117 in right transition exits, 81 in HALT
+tops, 12 in right transition entrances and 4 in right WHITE-input entrances.
+Interiors 1, 2 and 3 of ordinary clock gates contributed 84, 56 and 56.
+All other pockets contributed zero. The highest quiet clock was 98 in the
+later Universal raid. There R3 could take a White pawn on (111295, −177792)
+at ply 110. White subsequently captured the king on (25,18) at ply 191.
+
+```sh
+node tools/march/probes/probe-opening-register-relays.js preset small-dec raid opening
+node tools/march/probes/probe-opening-register-relays.js preset universal raid next-instruction
+node tools/march/probes/probe-opening-register-relays.js preset game-simulator ambush register-away
+```
+
+Use each preset ID from `src/data/positions.json` in the first command to
+repeat the opening sweep. The inventories and individual replays are in
+the [validation archive](audit-storage.md#december-2-preset-and-release-checks).
+
 ## November 29 results
 
 All 304 cases reached their expected endpoint. They represent 220 distinct

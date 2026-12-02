@@ -9,44 +9,34 @@ const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const cache = new WeakMap();
 
 // Work from the linear-size component overview, never the pipe atoms/chunks.
+export function instructionComponentsByState(manifest) {
+  const byState = new Map();
+  for (const [template, x, y, states] of manifest.overview?.components ?? []) {
+    const part = [0, template, x, y];
+    for (const state of states ?? []) {
+      if (!byState.has(state)) byState.set(state, []);
+      byState.get(state).push(part);
+    }
+  }
+  return byState;
+}
+
+export function incrementLineForState(manifest, templates, state, parts) {
+  const find = source => parts.find(part => templates[part[1]].source === source);
+  const top = find(TOP), middle = find(MIDDLE), bottom = find(BOTTOM);
+  if (!top || !middle || !bottom) return [];
+  const delays = parts.filter(part => templates[part[1]].source === DELAY).sort((a,b) => a[3] - b[3]);
+  return [bindIncrement(manifest, templates, state, top, middle, bottom, delays)];
+}
+
 export function incrementLines(manifest, templates) {
   const cached = cache.get(manifest);
   if (cached?.templates === templates) return cached.lines;
-  const overview = manifest.overview?.components ?? [];
-  const byState = new Map();
-  for (const [template, x, y, states] of overview) {
-    const source = templates[template]?.source;
-    if (![TOP, MIDDLE, BOTTOM, DELAY].includes(source)) continue;
-    for (const state of states ?? []) {
-      if (!byState.has(state)) byState.set(state, []);
-      byState.get(state).push([0, template, x, y]);
-    }
-  }
+  const byState = instructionComponentsByState(manifest);
   const lines = (manifest.states ?? [])
-    .filter((state) => ["increment", "readwhite"].includes(state[6]?.[0]))
-    .flatMap((state) => {
-      const parts = byState.get(state[0]) ?? [];
-      const find = (source) =>
-        parts.find((part) => templates[part[1]].source === source);
-      const top = find(TOP),
-        middle = find(MIDDLE),
-        bottom = find(BOTTOM);
-      if (!top || !middle || !bottom) return [];
-      return [
-        bindIncrement(
-          manifest,
-          templates,
-          state,
-          top,
-          middle,
-          bottom,
-          parts
-            .filter((part) => templates[part[1]].source === DELAY)
-            .sort((a, b) => a[3] - b[3]),
-        ),
-      ];
-    });
-  cache.set(manifest, { templates, lines });
+    .filter(state => ["increment", "readwhite"].includes(state[6]?.[0]))
+    .flatMap(state => incrementLineForState(manifest, templates, state, byState.get(state[0]) ?? []));
+  cache.set(manifest, {templates, lines});
   return lines;
 }
 

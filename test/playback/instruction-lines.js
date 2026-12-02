@@ -268,6 +268,22 @@ test("instruction discovery is cached and requires no chunk or occupancy queries
   assert.equal(store.chunkCache.size,0);
 });
 
+test("opening a machine defers unvisited instructions and the defense catalogue can still enumerate them",async t=>{
+  const store=await source(t,"game-simulator");
+  const manifest=store.manifest;
+  const later=manifest.states.find(s=>s[0]!==manifest.startState && s[6][0]==="halt");
+  const instruction=later[6];
+  let reads=0;
+  Object.defineProperty(later,6,{get(){reads++;return instruction;}});
+  const playback=await MachinePlayback.attach(new SparseGame(store),{validateMoves:false});
+  assert.equal(reads,0);
+  const [halt]=playback.instructions.get(later[0]);
+  assert.equal(halt.line.id,"halt-traversal");
+  assert.ok(reads>0);
+  assert.equal(playback.instructions.get(later[0])[0],halt);
+  assert.ok(instructionLines(manifest,templates).includes(halt));
+});
+
 test("JZDEC and BLACK bishop replies answer a new critical-pawn threat, not just a legal bishop move",async t=>{
   for(const [id,value] of [["small-dec",0],["small-dec",1],["small-black-io",7]]){
     const store=await source(t,id),d=await createInstructionDemo(store,0,[value,2,3]);

@@ -6,32 +6,34 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**113,829 gzip bytes**. The browser starts fetching the viewer and
-machine playback modules from the document head. On November 30, 2026, Chrome
+**89,515 gzip bytes**, down 21.4% from 113,829 before the build and loader
+changes. The Pages build minifies scripts and styles while preserving module
+and worker URLs. On December 2, 2026, Chrome
 158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 439,889 | 113,829 |
+| Open Small INC and wait for the first preview | 31 | 298,542 | 89,515 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 29 | 851,053 | 145,792 |
+| Enable reviewed capture squares after that move | 29 | 753,225 | 123,930 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
 
 The local preview server supports conditional requests for previously
 downloaded files. An unchanged, cached representation receives HTTP 304.
 The White response rules and route catalogue load on demand when play reaches
-a deviation. The catalogue of 298 physical routes takes 6,440 gzip bytes
-(75,830 uncompressed) when requested. It contributes zero bytes to the
+a deviation. The catalogue of 298 physical routes takes 6,300 gzip bytes
+(74,019 uncompressed) when requested. It contributes zero bytes to the
 default machine's first move.
 
 The main viewer loads a 58,390-byte catalogue of all 56 component templates
-(8,363 gzip bytes). It encodes repeated ranks once and expands templates and
+(8,364 gzip bytes). It encodes repeated ranks once and expands templates and
 their occupancy indexes on demand. Switching presets reuses the indexes for
 that shared catalogue. All 66,260 piece records round-trip in
-their original order. The exporter also generates the 1,183,436-byte
-expanded catalog used by the development interfaces. Clipboard serialization
+their original order. The review pages and their workers now load the same
+packed catalogue. The expanded catalogue is 1,183,436 bytes (143,943 gzip) and remains
+available to repository tools. Clipboard serialization
 loads in its worker when requested. On a machine with a Black king, the
 recorded line checks for a legal king capture with the sparse board. The full
 White strategy loads when there is a capture to play or a deviation needs
@@ -44,8 +46,8 @@ review. The source server (`npm run web`) serves the same representations
 from the canonical approval bundle, updating them after local edits. A plain
 static server pointing at `src/` can use the full bundle as a fallback.
 Each downloaded review goes through the same validation as a bundled import.
-In the previous build this overlay action required 289,071 gzip bytes, and
-the four-state switch required another 52,037.
+When the overlay fetched the full approval bundle, this action required
+289,071 gzip bytes and the four-state switch required another 52,037.
 
 Repeated capture rows share one copy, and the tab can reuse the decoded catalogue on another machine. Other
 machines, panning into new chunks, and opening debugging tools have their own
@@ -56,6 +58,7 @@ A direct link to a gate game, a four-state interior, or a first-departure fixtur
 ### Reproduce the measurement
 
 ```sh
+npm ci --ignore-scripts
 npm run build:pages
 node tools/web/measure-viewer.js --built
 node tools/web/measure-viewer.js --built --all-presets
@@ -63,22 +66,12 @@ node tools/web/measure-viewer.js --built --all-presets
 
 The optional all-presets check switches through each of the ten machines
 and plays its first move with animation off, accepting the displayed input
-where required. In the November 29 repeat, switching took 30–123 ms. First
-moves and their next previews took 14–46 ms across all ten presets.
-Universal took 14 ms and the 521-state Halting Game Simulator took 46 ms. Each switch fetched
-one manifest. These local measurements include browser rendering,
-transfers and the following preview as well as move calculation.
-
-With screening pieces checked throughout the march, the first playable preview
-and first move used the same bytes and request counts. The optional reviewed
-captures required 22 more gzip bytes than the build that protected only the
-lock milestone and an already attacked king. With the full suite and replay
-workers running on the same machine, one fresh profile measured 248–1,446 ms
-to switch presets and 28–322 ms for the first move and next preview.
-After those workers finished, switching took 70–618 ms. The first move and
-next preview took 18–102 ms across the ten presets, including 53 ms on
-Universal and 102 ms on the Halting Game Simulator.
-[Build and browser logs](audit-storage.md#viewer-check-after-the-kingless-lock-pawn-safety-change)
+where required. In the December 2 run, switching took 43–223 ms. First
+moves and their following previews took 14–86 ms across all ten presets,
+including 32 ms on Universal and 86 ms on the Halting Game Simulator.
+Each switch fetched one manifest. These single-run timings include local
+transfers, rendering and calculation.
+[Per-preset timings and build fingerprint](audit-storage.md#december-2-pages-build-and-browser-measurements)
 
 On a 170-ply BLACK-input deviation, three fresh Node processes each replayed
 the same 85 programmed White decisions. With the final responder, the median
@@ -121,6 +114,13 @@ BLACK input dropped from 58,000 edge resolutions to zero and from 64 ms to
 went from 61 ms to 4 ms. These times cover history synchronization alone.
 [Cursor regression](../test/playback/component-lines.js), [speculative replay tests](../test/strategy/white/white-mainline-continuation.js)
 
+Playback now compiles instruction lines as their states are visited. Seven
+fresh stores per version timed attachment with the manifest already parsed
+and move validation disabled. On Node 22.14.0, median attachment time on
+Universal fell from 44.31 to 8.01 ms. On the Halting Game Simulator it fell
+from 42.82 to 4.37 ms. The timer ended when the playback object was ready,
+before the first move. [Per-run timings](audit-storage.md#december-2-pages-build-and-browser-measurements)
+
 ### Large machine manifests
 
 The Pages build publishes a compact manifest for each machine that saves at
@@ -134,7 +134,7 @@ compact asset falls back to `manifest.json`. A cancelled load stays cancelled.
 | Universal Minsky Machine | 764,897 B | 339,537 B | 128,995 B | 18,011 B |
 | Halting Game Simulator | 998,292 B | 427,133 B | 165,019 B | 23,025 B |
 
-The decoder loads on the first compact-manifest request and costs 1,359 gzip
+The decoder loads on the first compact-manifest request and costs 980 gzip
 bytes. The two published filenames add 50 gzip bytes to the shared position
 catalog. The eight smaller presets, including Small INC, fetch their ordinary
 manifest directly. The source catalog also uses the ordinary URLs.
@@ -167,6 +167,25 @@ for the packed alternatives. Existing consumers can continue reading
 Custom machines continue using their in-memory arrays.
 
 ## First programmed replies after a deviation
+
+Black now checks whether a physical actor can capture the live state queen
+before looking up the signed sacrifice certificate. For the loose-pawn check,
+the responder reads the ordinary template placement and the neighboring
+landing squares. A mobile White pawn still triggers the approval and identity
+checks. Repeated pipes and the horizontal connector retain their reviewed
+geometry.
+
+On the 521-state Halting Game Simulator, nine paired Node runs after each
+recorded prefix gave these median Black decision times. Each measurement used
+a new responder and store with the position chunks already in memory. The two
+source versions ran in alternating order and selected identical moves and
+reasons. [Source snapshots, full timings and replay](audit-storage.md#joint-interiors-and-state-queen-departures)
+
+| Recorded plies before White departed | Before | After |
+| ---: | ---: | ---: |
+| 20 | 182 ms | 108 ms |
+| 54 | 255 ms | 112 ms |
+| 108 | 175 ms | 122 ms |
 
 On November 29, Chrome 158 played the actual first programmed White and
 Black replies on three built-in machines. White departed with the original
@@ -292,6 +311,20 @@ bishop checks, 518 such queries returned 5,656 placement records in total.
 Returning the full chunks passed 1,758,223 records to their callers. On machines
 with at least 256 generated lines, a ray segment inside one chunk reuses that
 chunk's original line order and displaced-piece bounds.
+For longer segments the store selects lines whose anchors reach the segment's
+padded rectangle. Both paths expand the selected lines' piece offsets on
+first use. A ray travelling along a masked pipe skips to the edge of each
+overlapping component. The eight-direction regression crosses two adjacent
+billion-square masks and finds the first visible pawn beyond them.
+[Ray regressions](../test/chess/position-store.js)
+
+In the December 2 check, 160 blocker queries per preset returned the same
+first pieces and coordinates as revision `72829eb` in all ten machines.
+On Node 22.14.0, the median time for a warm batch of 160 rays on Universal
+fell from 91.82 to 76.45 ms. On the Halting Game Simulator it fell from
+95.10 to 78.26 ms. Each implementation ran eight times in alternating order.
+[Query inventory and timing samples](audit-storage.md#viewer-ray-queries-on-the-ten-presets)
+
 On all ten presets a comparison at seven component centres per machine
 checked 420 drawings (three view widths, two draw limits and sparse overrides)
 and 280 ray queries. Every ordered drawing, truncation flag and first blocker
@@ -308,7 +341,10 @@ smaller-window implementation. [Viewport regression](../test/chess/position-stor
 
 The main viewer coalesces camera input into the next animation frame. It
 reuses viewport dimensions, scaled piece images and position-dependent
-landmarks while the camera moves. Move history appends new rows and removes
+landmarks while the camera moves. Animation and overlay redraws reuse the
+visible piece list while the game, position version and visible square bounds
+match. A partially loaded field is queried again after its chunks arrive.
+Move history appends new rows and removes
 the changed suffix after Undo or switching positions.
 
 Chrome 157 rendered the Small INC state top on a 1264 × 705 canvas with the
@@ -348,15 +384,12 @@ verification. The capture checker uses the target's spatial chunks and
 the sole defender's guard square in the clock template before loading
 the exchange rules.
 
-On November 29, Node 22.14.0 replayed the four-state bishop line to king
-capture. Across 28 White march decisions the median was 6 ms and the 95th
-percentile was 42 ms. The first live interception took 176 ms. A separate
-cold Black-response check on the 521-state Halting Game Simulator took
-236 ms to select the bishop that closed the next lock after White's opening
-deviation. Run `node tools/diagnostics/profile-black-response.js game-simulator 0`
-to replay it. These figures describe the sampled positions and host.
-Chromium selected the same cold White interception in 166 ms. An 8 ms
-page timer fired ten times during that decision, with a longest gap of 27 ms.
+On December 2, Node 22.14.0 replayed the 139-ply four-state bishop line
+to king capture. Across 28 White march decisions, the median was 5.1 ms
+and the 95th percentile was 31.4 ms. Node selected the first interception
+in 15.5 ms. On the built site Chrome selected the same capture from
+(334,64) to (331,64) in 22 ms. The 8 ms page timer recorded no tick during
+that decision. [Timing logs](audit-storage.md#december-2-pages-build-and-browser-measurements)
 
 Run `node tools/diagnostics/benchmark-march-bishop.js` to time the entrance-bishop interception on the current four-state program. The benchmark checks the prescribed physical moves through king capture. Add `--browser` for Chromium's first decision and the longest gap on an 8 ms page timer. [Benchmark](../tools/diagnostics/benchmark-march-bishop.js) · [Play the bishop defense](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
@@ -394,11 +427,11 @@ on the live board. Subsequent march turns reuse the original geometry.
 
 | Machine | Physical placements | Chunk requests | Gzip chunk bytes | Cold Chrome setup | Longest gap on an 8 ms timer |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Four-state | 5,302 | 4 | 1,576 | 0.30 s | 99 ms |
-| Universal Minsky Machine | 1,092,170 | 126 | 499,060 | 1.49 s | 82 ms |
-| Halting Game Simulator | 1,458,648 | 174 | 482,538 | 1.55 s | 53 ms |
+| Four-state | 5,302 | 4 | 1,576 | 0.162 s | 66 ms |
+| Universal Minsky Machine | 1,092,170 | 126 | 499,060 | 0.879 s | 41 ms |
+| Halting Game Simulator | 1,458,648 | 174 | 482,538 | 1.019 s | 30 ms |
 
-The November 29 Chrome 158 measurement used a local gzip server with its
+The December 2 Chrome 158 measurement used a local gzip server with its
 browser cache disabled. Network latency and concurrent work affect these
 times. Under concurrent test load Node 22.14.0 took 1.69 s and 2.25 s on
 Universal and the Simulator. The original implementation took 36.35 s and

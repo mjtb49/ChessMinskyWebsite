@@ -852,7 +852,10 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(!result?.ok && recoverLock && isCurrent())result=await recoverLock(true)??result;
-  if(!result?.ok && isCurrent() && march.activations?.length>1 && !marchDestination(game.store).halts.length){
+  // An earlier visitor may already be able to take the kingless milestone.
+  // A quiet escort reunion elsewhere must not displace that checked capture.
+  if((!result?.ok || result.stage==="rejoin-escort") && isCurrent() &&
+      march.activations?.length>1 && !marchDestination(game.store).halts.length){
     const {finishReachableLock}=await import("./routes/victory-march-transition-path.js");
     result=await finishReachableLock(game,march,{accept,inside:transitionInterior,isCurrent})??result;
   }

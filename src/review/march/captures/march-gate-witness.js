@@ -1,3 +1,4 @@
+import {loadReviewTemplates} from "../../component-templates.js";
 import {SparseGame} from "../../../chess/game.js";
 import {PositionStore} from "../../../chess/position-store.js";
 
@@ -34,7 +35,7 @@ export async function prepareMarchGateWitness(store,record){
 }
 
 export async function stockGateStore(){
-  const [manifest,{templates}]=await Promise.all([json("../../../data/positions/small-dec/manifest.json"),json("../../../data/templates.json")]);
+  const [manifest,templates]=await Promise.all([json("../../../data/positions/small-dec/manifest.json"),loadReviewTemplates()]);
   return new PositionStore(manifest,templates,new URL("../../../data/positions/small-dec",import.meta.url).href);
 }
 

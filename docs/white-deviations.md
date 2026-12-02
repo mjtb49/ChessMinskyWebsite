@@ -210,6 +210,40 @@ They end before a game result. The signed capture certificates and the
 separate numerical-input, register-defense and terminal-priority tests cover
 different obligations. [Physical probe evidence](audit-storage.md#white-deviation-physical-replies)
 
+### Two successive state-queen departures
+
+On December 2 each preset supplied checked main-line prefixes of 4, 14, 32,
+54, 80, 108, 146 and 180 plies. At each prefix the state queen tried
+distances 1, 3, 8 and 21 on every ray, plus the final and penultimate legal
+landings on a bounded ray. This includes every immediate capture by that
+queen. After a physical Black reply leaving her alive, she tried the same
+inventory again from her actual square. WHITE confirmed two iterations
+and BLACK chose value 7 on offset 17 whenever required.
+
+| Preset | First departures | Second queen moves | Physical Black replies |
+| --- | ---: | ---: | ---: |
+| Small INC | 123 | 1,225 | 1,348 |
+| Small JZDEC | 120 | 1,154 | 1,274 |
+| Small BLACK I/O | 114 | 1,084 | 1,129 |
+| Small WHITE I/O | 123 | 1,225 | 1,348 |
+| Four-state, clock off | 126 | 1,234 | 1,360 |
+| Four-state, clock on | 119 | 1,182 | 1,301 |
+| Collatz True | 121 | 1,177 | 1,298 |
+| Collatz False | 125 | 1,096 | 1,221 |
+| Universal | 120 | 1,154 | 1,274 |
+| Halting Game Simulator | 123 | 1,225 | 1,348 |
+| **Total** | **1,214** | **11,756** | **12,901** |
+
+Black captured the state queen 2,203 times. None of the physical replies
+left a Black king open to immediate capture. The 69 remaining cases all
+stopped for manual play in kingless Small BLACK I/O after the 32-ply prefix.
+For example, White moved from (100,−55) to (101,−55), Black closed the
+lock on (22,61), and White moved to (102,−55). R1 had no prescribed wait
+that preserved its defenses. In the unclocked four-state game after 108
+plies, two second moves forced Black's numerical input and both submissions
+were played. The search stops after the second Black response or the loss
+of the state queen. [Reproduction and full traces](audit-storage.md#joint-interiors-and-state-queen-departures)
+
 ## Local review and approval
 
 Run `npm run web` and open the

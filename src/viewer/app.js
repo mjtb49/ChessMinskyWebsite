@@ -1640,6 +1640,21 @@ async function selectPiece(coordinate, piece, message) {
   await refreshLegalMoves({ announce: true });
 }
 
+let pieceFrame = null;
+function piecesForFrame(bounds) {
+  const cached = pieceFrame;
+  if (cached?.game === game && cached.version === game.positionVersion &&
+    cached.bounds.minX === bounds.minX && cached.bounds.maxX === bounds.maxX &&
+    cached.bounds.minY === bounds.minY && cached.bounds.maxY === bounds.maxY) return cached.visible;
+  const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
+  // Resize can paint a newly exposed area before its placement chunks load.
+  // Only a complete field is reusable across animation and overlay frames.
+  if (store.originChunkKeys(bounds).every(key => store.chunkCache.has(key))) {
+    pieceFrame = {game, version:game.positionVersion, bounds, visible};
+  } else pieceFrame = null;
+  return visible;
+}
+
 function render() {
   if (renderHold) return;
   const bounds = viewBounds(camera, 0.05);
@@ -1657,7 +1672,7 @@ function render() {
   drawLegalMoves();
   drawComponentPlayback(labels);
   if (camera.scale >= DETAIL_SCALE) {
-    const visible = store.visiblePieces(bounds, game.removed, game.dynamic);
+    const visible = piecesForFrame(bounds);
     for (const [x, y, piece] of visible.pieces) {
       if (
         moveAnimation?.game === game &&

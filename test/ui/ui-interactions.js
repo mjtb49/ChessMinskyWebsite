@@ -39,6 +39,24 @@ function loadFunctions(scope,names) {
   return scope;
 }
 const noop=()=>{};
+test("animation frames reuse visible material until a ply, viewport change, or new machine",()=>{
+  const store={chunkCache:new Map(),originChunkKeys:()=>["view"],visiblePieces:()=>({})};
+  const ui=loadFunctions({store,game:{positionVersion:0},pieceFrame:null},["piecesForFrame"]);
+  const bounds={minX:-10,maxX:10,minY:-8,maxY:8};
+  const partial=ui.piecesForFrame(bounds);
+  store.chunkCache.set("view",{});
+  const complete=ui.piecesForFrame(bounds);
+  assert.notEqual(complete,partial,"A partial field must be drawn again once its chunk loads");
+  assert.equal(ui.piecesForFrame({...bounds}),complete);
+  ui.game.positionVersion++;
+  const played=ui.piecesForFrame(bounds);
+  assert.notEqual(played,complete);
+  const moved=ui.piecesForFrame({...bounds,maxY:9});
+  assert.notEqual(moved,played);
+  ui.game={positionVersion:1};
+  assert.notEqual(ui.piecesForFrame({...bounds,maxY:9}),moved);
+});
+
 test("grid and construction ray iteration terminate at both safe integer boundaries",()=>{
   let lines=0;
   const context=new Proxy({moveTo(){assert.ok(++lines<100,"Grid iteration must advance at the integer boundary");}},

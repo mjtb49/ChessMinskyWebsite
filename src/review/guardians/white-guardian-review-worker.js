@@ -1,3 +1,4 @@
+import {loadReviewTemplates} from "../component-templates.js";
 import {localAuditArrangements,compileAuditWhitePolicy} from "../../analysis/search/black-deviation-audit.js";
 import {arrangementBoard} from "../deviations/black-deviation-session.js";
 
@@ -10,9 +11,7 @@ export function guardianArrangementPayload(template,arrangement) {
 let inventory;
 async function load() {
   inventory??=(async()=>{
-    const response=await fetch("../../data/templates.json");
-    if(!response.ok)throw new Error("Component templates could not be loaded.");
-    const {templates}=await response.json();
+    const templates=await loadReviewTemplates();
     return {templates,...localAuditArrangements(templates)};
   })().catch(error=>{inventory=null;throw error;});
   return inventory;

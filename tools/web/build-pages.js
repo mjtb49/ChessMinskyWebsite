@@ -131,6 +131,7 @@ async function publishReviewIndex() {
 
 async function build() {
   // Check the evidence before replacing the previously built site.
+  const {transform} = await import("esbuild");
   await lstat(path.join(source, "index.html"));
   await checkFourStatePublication();
   const previous = await lstat(output).catch(error => {
@@ -149,6 +150,17 @@ async function build() {
   await mkdir(output);
   await writeFile(path.join(output, marker), "");
   await cp(source, output, { recursive: true });
+  // Preserve every module URL, including relative worker and data URLs.
+  for (const name of await readdir(output, {recursive: true})) {
+    const loader = path.extname(name).slice(1);
+    if (loader !== "js" && loader !== "css") continue;
+    const file = path.join(output, name);
+    const {code} = await transform(await readFile(file, "utf8"), {
+      sourcefile: name, loader, format: "esm", target: "es2022",
+      minify: true, charset: "utf8", legalComments: "inline",
+    });
+    await writeFile(file, code);
+  }
   await copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(output, "THIRD_PARTY_NOTICES.md"));
   await optimizePositions();
   await publishReviewIndex();
