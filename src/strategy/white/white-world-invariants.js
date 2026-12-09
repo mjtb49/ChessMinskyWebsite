@@ -214,7 +214,7 @@ export class WhiteWorldInvariants {
           reason:"The state queen cannot capture a Black pawn defended by an original mobile gate bishop."};
     }
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
-      const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false});
+      const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false,includeHistory:false});
       if(!isCurrent())return null;
       const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition),incomplete=contexts.find(context=>context.incomplete);
       if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
@@ -282,7 +282,7 @@ export class WhiteWorldInvariants {
     }
     return count;
   }
-  async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true,includeDefenderChain=true,lookup}={}){
+  async queenTargetDefenses(game,to,{history=game.history,isCurrent=()=>true,includeDefenderChain=true,includeHistory=true,lookup}={}){
     const version=game.positionVersion,current=()=>isCurrent()&&game.positionVersion===version;
     if(await game.pieceAt(...to)!=="queensB")return [];
     const origin=lookup?.matches(history)?lookup.originAt(to,"queensB"):originalOrigin(to,"queensB",history);
@@ -312,10 +312,11 @@ export class WhiteWorldInvariants {
       if(visible.truncated){result.push({part,template,local,incomplete:true});continue;}
       const shifted=at=>at?.map((n,i)=>n-part[i+2]);
       const board=new Map(visible.pieces.map(([a,b,piece])=>[key([a-part[2],b-part[3]]),piece]));
-      const localHistory=history.map(move=>({...move,from:shifted(move.from),to:shifted(move.to)}));
-      const context=createDefenderSafetyContext(template,{board,history:localHistory});
+      const localHistory=includeHistory?history.map(move=>({...move,from:shifted(move.from),to:shifted(move.to)})):null;
+      const context=createDefenderSafetyContext(template,{board,history:localHistory??history,
+        historyOffset:includeHistory?null:part.slice(2,4)});
       const bounds={minX:-2,minY:-2,maxX:template.width+1,maxY:template.height+1};
-      const defense=exposedDefenseAt(template,local,{board,bounds,history:localHistory,context,remainingQueenBudget,original:exposure});
+      const defense=exposedDefenseAt(template,local,{board,bounds,context,remainingQueenBudget,original:exposure});
       result.push({part,template,local,defense,originallyExposed:Boolean(initial),board,history:localHistory,context});
     }
     return result;

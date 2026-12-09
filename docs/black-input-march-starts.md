@@ -8,6 +8,8 @@ instructions before entering its only BLACK state, display state Z521
 2,106,382,126-piece board. Universal has no BLACK opcode among its 393 states.
 [INC and JZ starts](march-component-starts.md)
 
+After submitting the numerical choice 23 at offset 5 on the Simulator, a further three turns put the state queen in BLACK Input Interiors 2 and 1. All 139 local departures received safe White replies. Two complete games ended in physical Black king captures, 84 and 174 plies from departure. [Post-input squares and attacks](march-component-starts.md#simulator-black-input-after-accepting-23)
+
 The first root is the Black turn after the state queen physically lands on
 local (23,105) of `state_blocks/black_input_gate.txt`. Twenty more recorded
 plies bring her to local (31,44). Black's first register queen then stands
@@ -126,6 +128,35 @@ six was 443 ms with scoped lookups disabled and 340 ms with them enabled.
 All six decisions again matched. Replaying the same main-line prefix
 took 50 and 71 s respectively, illustrating the variation in host load.
 [Raw traces and timing provenance](audit-storage.md#black-input-departures-from-the-stock-presets)
+
+### Register recapture at the Simulator input prompt
+
+After 239,337 main-line plies, R1 took the state queen on
+`(143294,-83)`. White's pawn from `(143293,-84)` took R1 immediately.
+Live capture checks now follow the original local actors directly in the
+world history, including any actor that leaves its starting component.
+The inspector can still request the complete translated history.
+
+On the 2,106,382,126-piece board, the same Chrome 158 Pages build gave
+the following results. Each run replayed the physical main line from
+scratch and checked the prefix in the background. The timer sampled
+event-loop responsiveness every 8 ms.
+
+| First White reply at ply 239,339 | Preview | Longest timer gap |
+| --- | ---: | ---: |
+| Full translated history requested by control | 2,010.7 ms | 1,242.3 ms |
+| Live actor tracking | 1,534.9 ms | 574.3 ms |
+
+Both runs reproduced the eight physical White replies from the previous
+accepted trace. Undo to R1's capture followed by exact manual play of
+the programmed recapture reproduced the entire sparse position, side to
+move, clock and outcome. In the live run, the last four wall shuffles
+took 602–658 ms each. These deep decisions still exceed interactive
+millisecond targets. A separate cold Node 22 CPU sample attributed
+3.78 seconds to invariant inspection and 401 ms to register-target
+defense on this first decision. Historical inspection still depends on
+the length of the editable game. All timing samples are single runs per
+condition on a shared host.
 
 ## Reproduction
 

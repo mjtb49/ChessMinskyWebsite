@@ -5,7 +5,7 @@ import { SparseGame } from "../chess/game.js";
 import { gameClockPawnPosition } from "../chess/clock-pawn.js";
 export { clockPawnPosition, clockPawnTarget } from "../chess/clock-pawn.js";
 import { isBlackInputSquare } from "./instruction-lines.js";
-import { deviationText, outcomeText } from "./playback-status.js";
+import { deviationText, outcomeText } from "./playback-outcome.js";
 const same=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 
 function approachDistance(instance, queen) {

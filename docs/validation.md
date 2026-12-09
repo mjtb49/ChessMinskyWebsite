@@ -10,9 +10,64 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+## December 9 follow-up
+
+All 2,547 implementation tests passed with zero skipped. The five-position
+assembled checks reproduced all 66 deferred gate-guard cases and all 56
+boundary moves that become illegal when adjoining components are present.
+The full construction verifier matched the expected piece counts and
+dimensions with and without the fifty-move rule. With the clock enabled,
+Universal contains 1,323,165,101 pieces on a 289,434 × 332,457 board and
+the Simulator contains 2,106,382,126 pieces on a 366,186 × 431,766 board.
+
+On Universal and the Simulator, 654 further first Black departures in INC,
+JZ, JZDEC and BLACK Input received verified safe physical replies. The
+17 continuations selected for sustained play all ended in White king capture.
+They include games after Black actually submitted input 23 with offset 5.
+[Starts and bounds](march-component-starts.md#departures-after-8611-to-23019-main-line-plies)
+
+The ten-preset White-deviation replay matched all 12,970 decisions, including
+69 manual stops in kingless Small BLACK I/O. The local JZ and BLACK-input
+sweep matched 9,926 releases and two input stops across 9,928 continuations.
+[Historical comparisons](audit-storage.md#december-9-deviation-replays)
+
+Three generated games exposed a blocked marked route in a previously
+visited HALT clock. The repaired runs won on plies 131, 331 and 369. The
+generated-machine campaign also played 29 register-deviation branches to a
+king capture, including the 331-ply witness.
+[HALT clock starts](march-halt-chambers.md) · [Generated games](generated-machine-checks.md#seeds-192-through-207)
+
+Chrome and Edge ran all six GUIs and the 13 march collections. In Chrome,
+all ten presets continued to play while hidden, retained their automatic-side
+settings, and reproduced the same preview after Undo and replay. In the
+history-panel comparison at 32,768 plies, the median render time over
+three trials fell from 1,374.8 ms to 2.5 ms. The current panel kept 28
+rows mounted at every tested size through 10 million synthetic plies.
+[History and browser evidence](audit-storage.md#generated-seeds-192-through-207-and-viewer-history)
+
+In the built site, the initial march confinement check on Universal and
+the Simulator used their published placement indexes and downloaded zero
+placement chunks after loading the manifest and templates. The checks took
+85 and 43 ms respectively in one Chrome run. The same check on the smaller
+four-state machine loaded four chunks (1,576 gzip bytes) and took 214 ms.
+Long physical histories and individual tactical searches can still take
+seconds. On the final packed site, Chrome reproduced both histories through
+king capture, including all 87 programmed White replies in each. The timing
+columns after the first reply cover the remaining 86 decisions.
+
+| Machine | Verified physical plies | First reply | Median | 95th percentile | Maximum |
+|---|---:|---:|---:|---:|---:|
+| Universal | 19,293 | 904 ms | 221 ms | 437 ms | 1,369 ms |
+| Simulator | 239,517 | 2,000 ms | 644 ms | 1,630 ms | 2,519 ms |
+
+The Simulator escort at ply 239,501 took 1,964 ms, including a 464 ms
+timer gap. That reply made no geometry request. The largest timer gaps
+across the two games were 294 and 500 ms respectively. Other tests were
+running on the host. [Setup measurement](../tools/diagnostics/benchmark-march-setup.js) · [Deep reply timings](march-component-starts.md#simulator-black-input-after-accepting-23)
+
 ## December 9 large-machine checks
 
-The final implementation suite passed all **2,539 tests**, with zero skipped. Full construction verification matched the six materialized hashes and ten larger piece counts and dimensions, including both clock settings for Universal and the Simulator. The assembled join index matched the independent scan of all 1,948 Universal and 2,520 Simulator lock targets. The working-tree size check passed with 27 tracked audit or log files totaling 5.94 MiB.
+The earlier implementation suite passed all **2,539 tests**, with zero skipped. Full construction verification matched the six materialized hashes and ten larger piece counts and dimensions, including both clock settings for Universal and the Simulator. The assembled join index matched the independent scan of all 1,948 Universal and 2,520 Simulator lock targets. The working-tree size check passed with 27 tracked audit or log files totaling 5.94 MiB.
 
 White physically captured a Black king in all 65 newly sampled games on Universal and the Halting Game Simulator. Black used all three register queens, quiet threats and withdrawals, consecutive captures, local actors and ambushes. Sixty games started with a quiet move selected from 1,376 candidates. Five used a direct capture. The latest forks followed 2,001 and 4,001 actual main-line plies. Across those 24 games Black took five White queens and an independent replay checked all 2,144 Black turns for an available capture of a White king. At the clock deadline, all 250 additional deviations received safe resets. Other legal Black continuations remain open. [Games and per-machine results](march-opening-relays.md#large-machine-raids-after-677-781-and-891-plies)
 

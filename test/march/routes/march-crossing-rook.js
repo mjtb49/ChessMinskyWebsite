@@ -7,6 +7,26 @@ import {crossingRookGames} from "../../../src/review/march/games/march-crossing-
 import {readMarchReplay} from "../../../src/review/march/march-physical-replay.js";
 
 const data=async name=>JSON.parse(await readFile(new URL("../../../src/data/"+name+".json",import.meta.url)));
+
+test("the crossing probe records a Black king capture or a clock draw on Black's actual ply",async()=>{
+  const f=await crossingRookFixture(true),start=243,step=[21,23];
+  try{
+    for(const [captured,outcome] of [["kingsW","Black captured the king"],[null,"Fifty-move draw"]]){
+      const position=()=>{
+        const game=f.position(start);
+        if(captured)game.dynamic.set(f.at(step).join(),captured);
+        else game.halfmoves=99;
+        return game;
+      };
+      const result=await playRookLine({...f,position},start,[step]);
+      assert.equal(result.outcome,outcome);
+      assert.equal(result.moves.length,1);
+      assert.equal(result.moves[0].captured??null,captured);
+      const tree=await probeRookTree({...f,position},{start,depth:1});
+      assert.ok(tree.failures.some(leaf=>leaf.line[0]?.join()===step.join()&&leaf.reason===outcome&&leaf.ply===start+1));
+    }
+  }finally{f.policy.dispose();}
+});
 for(const clocked of [false,true])test("both crossing wings respond to every first rook move through the approach and activation, clock gates "+clocked,async()=>{
   const f=await crossingRookFixture(clocked);
   try{
@@ -26,6 +46,8 @@ for(const clocked of [false,true])test("both crossing wings respond to every fir
     assert.equal(rookTurns.some(m=>m.captured==="queensW"),clocked);
     assert.ok(moves.some(m=>m.captured==="rooksB"));
     assert.equal(moves.at(-1).captured,"kingsB");
+    if(clocked)await assert.rejects(readMarchReplay(f.store,four.positions[record.position],
+      {...record,outcome:"Black captured the king"}),/saved result differs from the physical end position/);
   }finally{f.policy.dispose();}
 });
 

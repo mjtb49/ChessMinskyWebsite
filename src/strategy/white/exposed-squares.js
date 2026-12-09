@@ -33,10 +33,10 @@ function firstBlackMove(board,from,piece){
   return mobilityDestinations(board,from,piece)[0]??null;
 }
 
-export function createDefenderSafetyContext(template,{board=boardOf(template),history=[],baseline=null,actorLocations=null}={}){
+export function createDefenderSafetyContext(template,{board=boardOf(template),history=[],baseline=null,actorLocations=null,historyOffset=null}={}){
   if(!baseline){baseline=safetyBaselines.get(template);if(!baseline){baseline=compileReleaseInvariants(template);safetyBaselines.set(template,baseline);}}
   const starts=actorLocations??new Map(baseline.actors.map(actor=>[actor.id,actor.origin]));
-  const trackedStates=trackReleaseInvariantActors(baseline.actors,starts,history);
+  const trackedStates=trackReleaseInvariantActors(baseline.actors,starts,history,{historyOffset});
   const localQueens=new Set(trackedStates.filter(state=>state.actor.piece==="queensB"&&!state.captured&&state.at).map(state=>key(state.at)));
   const localReply=(square,piece)=>black(piece)&&(piece!=="queensB"||localQueens.has(square));
   const states=trackedStates.filter(state=>state.actor.initiallyImmobile&&!state.actor.rookShuffle&&!state.captured);

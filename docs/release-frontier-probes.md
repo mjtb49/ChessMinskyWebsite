@@ -13,6 +13,13 @@ After each fork, Black preferred capturing a queen, another White piece, or occu
 | JZ | 530 | 530 | 85 | 8,422 | 8,422 |
 | BLACK input | 219 | 217 | 35 | 757 | 757 |
 
+The December 9 replay reproduced all 9,928 continuations, including every
+recorded move and candidate count. Of the 120 cases that closed before
+the second fork, 118 ended with a physical queen release and two reached
+the input prompt. Their individual first-turn traces matched the separate
+first-fork runs. The assembled control also reproduced all 317 plies
+through physical king capture. [Comparison and evidence](audit-storage.md#december-9-deviation-replays)
+
 The 120 lines settled on the first turn supplied no second reply. Counting repeated prefixes in the two experiments, White played 36,512 physical moves and Black played 23,488, with 13,026 additional abstract Black passes. Black bishops captured White pawns 2,353 times. White immediately recaptured the bishop on its landing in all 2,353 occurrences. In JZ Interior 5 a bishop took the pawn on (59,56) from (61,54), and the queen on (58,57) recaptured. In BLACK-input Interior 1 the corresponding moves were B(17,17)×(16,18) and Q(15,19)×(16,18).
 
 ## Counts by starting position
@@ -63,9 +70,12 @@ lines included 996. Another 36 first replies released the queen on that turn.
 | BLACK input Interior 2 | 10 | 2 | 54 |
 | BLACK input Interior 3 | 2 | 0 | 4 |
 
-These fixtures end at local queen release. The other positions in the
+The December 9 replay matched all 1,754 second-reply lines move for move.
+It also recorded the physical White and Black replies or Black passes on
+the 36 branches that ended before the second fork. White moved a released
+queen in all 36. These fixtures end at local queen release. The other positions in the
 published frontier and later alternatives after the second reply retain
-their original bounds. [Reproduction and traces](audit-storage.md#large-preset-deviations-at-seven-turns)
+their original bounds. [Reproduction and traces](audit-storage.md#december-9-deviation-replays)
 
 ## Black deviates at the input prompt
 

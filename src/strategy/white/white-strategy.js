@@ -642,7 +642,7 @@ export class WhiteStrategy {
       if(checkpoint)await checkpoint();
       if(!isCurrent())return stop("Position changed.");
       if(await game.pieceAt(...target)!=="queensB"||await invariants.staticCaptureRestriction(target))continue;
-      const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent,includeDefenderChain:false,lookup});
+      const contexts=await invariants.queenTargetDefenses(game,target,{isCurrent,includeDefenderChain:false,includeHistory:false,lookup});
       if(contexts.some(item=>item.defense?.unsafeInOriginalPosition))continue;
       if(contexts.some(item=>item.incomplete)){
         if(marchRegisters)continue;
@@ -937,7 +937,7 @@ export class WhiteStrategy {
       if(marching&&!register&&registers.some(at=>same(at,to)))continue;
       const {restriction,unrestricted}=await invariants.captureTarget(to);
       if(restriction){rejectedCapture??=stop(staticCaptureRestrictionReason(restriction));continue;}
-      if(!register&&!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current,includeDefenderChain:false,lookup})).some(item=>item.defense?.unsafeInOriginalPosition))continue;
+      if(!register&&!unrestricted&&await game.pieceAt(...to)==="queensB"&&(await invariants.queenTargetDefenses(game,to,{isCurrent:current,includeDefenderChain:false,includeHistory:false,lookup})).some(item=>item.defense?.unsafeInOriginalPosition))continue;
       if(!mandatoryKeys.has(key(to))&&!register) {
         if(!current())return stamped(stop("Position changed."));
         if(haltContinuation&&!haltThreatKeys.has(key(to))&&(!accept||await accept(haltContinuation))){

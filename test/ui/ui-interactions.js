@@ -15,6 +15,7 @@ import {instructionLines} from "../../src/playback/instruction-lines.js";
 import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMoveTour} from "../../src/ui/move-visuals.js";
 import {ProgrammedPlay} from "../../src/playback/programmed-play.js";
 import {canCopyPosition} from "../../src/viewer/position-export.js";
+import {attachMoveHistory} from "../../src/viewer/move-history.js";
 import {zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
@@ -86,29 +87,42 @@ test("a failed region load resets the camera target only if it is still current"
   const latest=jump(3);reject(Error("current load"));await latest;
   assert.equal(ui.desiredCamera.x,2);assert.deepEqual(pins.at(-1),[2]);assert.equal(messages.at(-1),"Could not load this region");
 });
-test("move history appends just the new row and retains the shared prefix on Undo and branching",()=>{
+test("move history keeps a bounded window, retaining shared rows on Undo and branching",()=>{
   const rows=[],history=[];
-  let created=0;
-  const moveList={replaceChildren(){rows.length=0;},append(item){rows.push(item);},
-    get lastElementChild(){return {remove(){rows.pop();}};}};
-  const ui=loadFunctions({displayedMoves:[],moveList,document:{createElement(){created++;return {};}}},["updateMoveList"]);
+  let created=0, scroll;
+  const list={
+    ownerDocument:{createElement(){created++;return {remove(){rows.splice(rows.indexOf(this),1);},
+      getBoundingClientRect:()=>({height:22}),setAttribute(k,v){this[k]=String(v);},getAttribute(k){return this[k];}};}},
+    style:{setProperty(){}},addEventListener(_,callback){scroll=callback;},
+    replaceChildren(){rows.length=0;},append(item){rows.push(item);},
+    insertBefore(item,next){rows.splice(next?rows.indexOf(next):rows.length,0,item);},
+    get firstElementChild(){return rows[0];},
+  };
+  const update=attachMoveHistory(list);
   for(let n=1;n<=1000;n++){
     history.push({from:[n,0],to:[n,1]});
-    ui.updateMoveList(history);
+    update(history);
   }
   assert.equal(created,1000);
-  const retained=rows[998];
+  assert.ok(rows.length<=32);
+  const retained=rows.at(-2);
   history.pop();
-  ui.updateMoveList(history);
+  update(history);
   history.push({from:[20,34],to:[19,33],captured:"pawnsB"});
-  ui.updateMoveList(history);
-  ui.updateMoveList(history);
-  assert.equal(created,1001);
-  assert.equal(rows[998],retained);
-  assert.equal(rows[999].textContent,"20,34 → 19,33 ×");
-  ui.updateMoveList([{from:[1,2],to:[2,2]}]);
+  update(history);
+  update(history);
+  assert.equal(created,1002); // One earlier row on Undo and the new branch.
+  assert.equal(rows.at(-2),retained);
+  assert.equal(rows.at(-1).textContent,"20,34 → 19,33 ×");
+  list.scrollTop=500*22;scroll();
+  assert.equal(rows[501-list.start].textContent,"501,0 → 501,1");
+  assert.equal(rows[501-list.start]["aria-posinset"],"501");
+  assert.equal(rows[501-list.start]["aria-setsize"],"1000");
+  list.scrollTop=0;scroll();
+  assert.equal(list.start,1);
+  update([{from:[1,2],to:[2,2]}]);
   assert.deepEqual(rows.map(row=>row.textContent),["1,2 → 2,2"]);
-  ui.updateMoveList([]);
+  update([]);
   assert.equal(rows[0].className,"empty");
   assert.deepEqual(rows.map(row=>row.textContent),["No moves played yet."]);
 });

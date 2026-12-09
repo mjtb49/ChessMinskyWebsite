@@ -6,6 +6,7 @@ import {victoryMarchState} from "../../../march/victory-march-state.js";
 import {componentName} from "../../../ui/component-names.js";
 import {waitingMove,registerRaid} from "./march-four-black.js";
 import {matchesFourStateRecord} from "./march-four-live.js";
+import {marchGameResult} from "../march-game-result.js";
 
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 
@@ -76,11 +77,10 @@ export async function playFourStateContinuation(store,position,seed,{isCurrent=(
     }
     current();
     const activations=await fourStateActivations(game,isCurrent);
-    const won=game.outcome?.winner==="W"&&game.outcome.reason==="king-capture"&&moves.at(-1).captured==="kingsB";
-    const outcome=won?"White captured the king":game.outcome?.reason==="fifty-move"?"Fifty-move draw":"White response unavailable";
+    const outcome=marchGameResult(game);
     const matchesRecordedMoves=await matchesFourStateRecord(moves,seed);
     current();
-    detail??=won?"White physically captured the Black king.":"The continuation stopped at its physical ply limit.";
-      return {...seed,moves,activationPly,activations,outcome,matchesRecordedMoves,detail};
+    detail??=outcome?outcome+".":"The continuation stopped at its physical ply limit.";
+    return {...seed,moves,activationPly,activations,outcome:outcome??"White response unavailable",matchesRecordedMoves,detail};
   }finally{strategy.dispose();}
 }

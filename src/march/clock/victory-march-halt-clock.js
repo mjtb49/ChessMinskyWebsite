@@ -202,24 +202,36 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     game.store.templates[i].source.startsWith("transitions/fifty_move_rule_gate"));
   if(!placed)return blocked("The clock below the breached HALT lock has no original gate placement.");
   const template=game.store.templates[placed[0]],inClock=p=>p[0]>=clock[0]&&p[0]<clock[0]+template.width&&p[1]>=clock[1]&&p[1]<clock[1]+template.height;
-  const native=new Set(),entered=new Set([key(entrance)]);
-  const earlier=game.history.slice(0,index+entry);
-  for(const [i,m] of earlier.entries()){
-    if(m.piece!=="queensW"||template.pieceMap.get(key(loc(m.from)))!=="queensW"||!same(original(m.from,"queensW",earlier.slice(0,i)),m.from))continue;
-    const survivor=liveSquare(m.to,earlier.slice(i+1),"queensW");
-    if(survivor&&inClock(survivor))native.add(key(survivor));
+  const native=new Set(),vacated=new Set(),entered=new Set([key(entrance)]);
+  const stateOrigin=game.store.manifest.markers?.whiteQueenStart;
+  // Follow each wall queen from her first departure. START also places
+  // the state queen on square 1, which never supplies a native helper.
+  function trackNative(m){
+    if(m.captured==="queensW"){
+      native.delete(key(m.to));
+      if(inClock(m.to))vacated.add(key(m.to));
+    }
+    if(m.piece!=="queensW")return;
+    const local=inClock(m.from);
+    if(!local&&!native.size)return;
+    const from=key(m.from),released=native.delete(from);
+    if(released||local&&!vacated.has(from)&&!same(m.from,stateOrigin)&&
+      template.pieceMap.get(key(loc(m.from)))==="queensW")native.add(key(m.to));
+    if(local)vacated.add(from);
   }
+  for(let i=0;i<=index+entry;i++)trackNative(game.history[i]);
   let visited=0,lastVisit=0;
   for(let i=1;i<history.length;i++){
+    trackNative(history[i]);
     const m=history[i],from=key(m.from),to=key(m.to);
-    if(m.captured==="queensW"){entered.delete(to);native.delete(to);}
+    if(m.captured==="queensW")entered.delete(to);
     if(m.piece!=="queensW")continue;
-    const traveller=entered.delete(from),released=native.delete(from);
+    const traveller=entered.delete(from);
     if(traveller||same(m.to,entrance)&&m.from[0]===file&&m.from[1]>entrance[1])entered.add(to);
-    if(released||!traveller&&inClock(m.from)&&template.pieceMap.get(key(loc(m.from)))==="queensW")native.add(to);
     if((entered.has(to)||native.has(to))&&visited+1<points.length&&same(m.to,at(points[visited+1]))){visited++;lastVisit=i;}
   }
-  const travellers=[...entered,...native].map(k=>k.split(",").map(Number));
+  for(const k of native)if(!inClock(k.split(",").map(Number)))native.delete(k);
+  const travellers=[...new Set([...entered,...native])].map(k=>k.split(",").map(Number));
   const here=at(points[visited]),next=visited<4?at(points[visited+1]):[file,halt[1]+16];
   if(visited===4){
     const exit=history.findLastIndex((m,j)=>j>lastVisit&&m.piece==="queensW"&&same(m.from,here)&&m.to[0]===file&&m.to[1]<clock[1]);
@@ -235,10 +247,12 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
   const tookCritical=m=>m.piece==="queensW"&&m.captured==="pawnsB"&&critical[visited].some(p=>same(m.to,at(p)))&&same(m.from,here);
   let releaseHistory=part,capture=part.findIndex(tookCritical),reused=false;
   if(capture<0){
-    const old=earlier.findIndex(tookCritical);
+    // A queen can rejoin a leg that another queen already opened after
+    // entry. The pawn and its helper keep their physical identities.
+    const old=game.history.findIndex(tookCritical);
     if(old>=0){
-      const seq=releases.get(key(loc(earlier[old].to))),row=seq.at(-1),origin=at(row.slice(0,2));
-      const moved=earlier.slice(old+1).some(m=>m.piece==="queensW"&&same(m.from,origin)&&same(m.to,at(row.slice(2,4))));
+      const seq=releases.get(key(loc(game.history[old].to))),row=seq.at(-1),origin=at(row.slice(0,2));
+      const moved=game.history.some((m,i)=>i>old&&m.piece==="queensW"&&same(m.from,origin)&&same(m.to,at(row.slice(2,4))));
       const helper=moved&&liveSquare(origin,game.history,"queensW");
       if(helper&&inClock(helper)){
         native.add(key(helper));if(!travellers.some(p=>same(helper,p)))travellers.push(helper);
@@ -293,7 +307,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
   // A compulsory capture can put the lead partway along this very rank.
   // A guard pawn can also advance onto it before the queen arrives. Follow
   // the first real obstruction from the front, preserving all capture rules.
-  const front=releasedFirst.filter(p=>between(p,here,next)).sort((a,b)=>distance(a,next)-distance(b,next));
+  const front=releasedFirst.filter(p=>!same(p,next)&&between(p,here,next)).sort((a,b)=>distance(a,next)-distance(b,next));
   for(const from of front){
     const go=await offer(from,next,"queensW",visited===4?"halt":"halt-clock-mainline",
       visited===4?"Leave square 5 through the bottom vertical pipe into HALT.":"Follow the marked interior path to square "+(visited+2)+" of the HALT clock gate.");
@@ -397,6 +411,34 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     const rejoin=await free(travellers,[here,...landings.reverse()].map(to=>({to,stage:"halt-clock-rejoin",
       reason:"Return the queen to the marked clock passage after her capture."})));
     if(rejoin)return rejoin;
+  }
+  // The original state queen can still occupy a marked leg when a march
+  // returns to a previously visited clock. Park the actual blocking queen
+  // in the clock interior, leaving a verified onward move for the traveller.
+  for(const from of front){
+    if(same(from,next))continue;
+    const dx=Math.sign(next[0]-from[0]),dy=Math.sign(next[1]-from[1]);
+    for(let n=1;n<=distance(from,next);n++){
+      const blocker=[from[0]+n*dx,from[1]+n*dy],piece=await game.pieceAt(...blocker);
+      if(!piece)continue;
+      if(piece!=="queensW"||!inClock(blocker))break;
+      if(!travellers.some(p=>same(p,blocker))&&
+        !same(original(blocker,piece,game.history),game.store.manifest.markers?.whiteQueenStart))break;
+      const remaining=[...points.slice(visited).map(at),[file,halt[1]+16]];
+      const parking=[...originalDeviationRegions(template).interior].map(k=>at(k.split(",").map(Number)))
+        .filter(p=>queenAligned(blocker,p)&&!remaining.some((a,i)=>i>0&&between(p,remaining[i-1],a)))
+        .sort((a,b)=>distance(blocker,a)-distance(blocker,b));
+      for(const to of parking){
+        if(await game.pieceAt(...to))continue;
+        const clear=await offer(blocker,to,piece,"halt-clock-clearance","Move the blocking queen aside to clear the next marked clock square.");
+        if(!clear)continue;
+        const probe=after(game,clear.move),captured=await probe.pieceAt(...next);
+        const onward={from,to:next,piece,captured};
+        if(!captured?.endsWith("W")&&await probe.validatePattern(piece,from,next,captured)&&
+          !(await whitePieceAttackersAfter(probe,onward)).length&&await acceptOn(probe,onward,{travelling:true,inTransition:true}))return clear;
+      }
+      break;
+    }
   }
   return blocked("No safe interior move reaches the next marked square of the HALT clock gate.");
 }

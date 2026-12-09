@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
 import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {marchExchangeState,marchMoveAllowed,proposeVictoryMarch} from "../../../src/march/victory-march.js";
@@ -24,6 +25,39 @@ function position(wall,registers=[],extras=[]) {
 }
 
 const queenMove=(from,to,captured=null)=>({from,to,piece:"queensW",captured});
+
+test("march projections use the actual branch for long-history identity checks",async t=>{
+  const {game,policy,march}=position([[0,1,"queensW"],[2,1,"queensW"]]);
+  t.after(()=>policy.dispose());
+  game.history=Array.from({length:512},(_,i)=>{
+    const side=i%2,step=Math.floor(i/2)%2,file=20+3*side;
+    return {from:[file+step,step],to:[file+1-step,1-step],piece:side?"bishopsB":"bishopsW",captured:null};
+  });
+  game.history[1]=queenMove([11,11],[12,12]);
+  const parent=preparePieceHistory(game.history),branch=forkMarchGame(game);
+  const next=queenMove([12,12],[13,13]);
+  branch.history.push(next);
+  let actual;
+  const invariants={
+    staticCaptureRestriction:async()=>false,
+    inspect:async(board,{lookup})=>{
+      assert.ok(lookup?.matches(board.history));
+      actual=lookup.originAt([13,13],"queensW");
+      return {ok:false};
+    },
+  };
+  async function check(expected){
+    await marchMoveAllowed(branch,queenMove([2,1],[6,1]),march,{invariants,lookup:parent});
+    assert.deepEqual(actual,expected);
+  }
+  await check([11,11]);
+  branch.history.pop();
+  await check([13,13]);
+  branch.history.push(next);
+  branch.history[1]=queenMove([10,10],[12,12]);
+  await check([10,10]);
+  assert.deepEqual(parent.originAt([12,12],"queensW"),[11,11]);
+});
 
 test("a travelling queen needs a physical White queen defender while any register survives",async()=>{
   const move=queenMove([0,1],[6,1]);

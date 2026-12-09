@@ -5,7 +5,84 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## Generated seeds 192 through 207 and viewer history
+
+The Node v22.14.0 index in `audit-results/dec09-followup-history/` is
+`generated-1d71d0fd861d69ba3acde54edfc33859370a4998412368ad353202012f55a6d8.json`.
+It lists every generated run by seed, clock and SHA-256, the original
+280-ply failure, and the repaired king capture. The index includes all
+bounded main-line cases and the per-pocket Black candidate counts.
+The source and records are under `runtime/node_modules/` in that directory.
+The generated-machine driver and its dependencies have fingerprint
+`a9315e1ba1d46f70dd4a764c9c31d99c84d89e72a8b779cd8dbe97330efd640f`.
+Run the following inside that snapshot. The first four commands write
+hash-named traces under its `audit-results/generated-machines/` directory.
+The last two write the sampled trees under its `audit-results/victory-march/`
+directory. [Physical outcomes](generated-machine-checks.md#seeds-192-through-207)
+
+```sh
+node tools/diagnostics/probe-generated-machines.js line 192 208 4500
+node tools/diagnostics/probe-generated-machines.js distant 192 200
+node tools/diagnostics/probe-generated-machines.js ambush 192 196
+node tools/diagnostics/probe-generated-machines.js late-raid 193 194
+node tools/march/probes/probe-march-counterplay.js --game=clock-gate --ply=stages --depth=2 --width=1 --tail=4
+node tools/march/probes/probe-march-counterplay.js --game=reported-four-state-clock --ply=227 --depth=3 --width=1 --tail=5 --offers=travellers
+```
+
+In the clock-gate replay the 16 stage roots examined 247 of 2,154 Black
+candidate occurrences. Seventeen leaves ended in king capture and 168
+reached the continuation bound. The four-state register root examined
+135 of 2,323 candidates and reached 103 continuation bounds. The saved
+trees include the actual White reply and each physical wait.
+
+The same index identifies the Chrome 158.0.8127.108 history-panel benchmark
+and its raw timings. Copy `carryon-history-benchmark.mjs` to the checkout's
+`.tmp/` directory and run it with Node. It compares the renderer from commit
+`f839170` with the current renderer on identical synthetic move arrays under
+the viewer stylesheet. The normal browser regression also checks scrolling in
+1,000-, 239,338- and 10,000,000-ply histories without allocating their
+offscreen entries. [Browser regression](../tools/web/check-browser-guis.js)
+
+The final packed Universal replay is in the same directory under
+`universal-browser-7cac901cda65c3fa5594c6033ebd47762f4372ff50f161e9d1c11caa1efaf896.json`.
+It checked the 19,119-ply main line and all 174 subsequent plies against
+the recorded distant-register game. The 34 scheduled history checks completed.
+Across the full replay Chrome fetched 94 distinct placement chunks
+(61,921 encoded bytes) and one ray index (2,470 encoded bytes). Copy
+`carryon-universal-browser.mjs` to `.tmp/` and run it with Node after
+building the Pages site. [Both large-machine timings](validation.md#december-9-follow-up)
+
+The frozen Simulator census repeated all 139 first deviations and the three
+recorded continuations at plies 239,339, 239,341 and 239,343 after Black
+submitted input 23 with offset 5. Every physical move, actor, capture and
+outcome matched the earlier inventory. The comparison and both trace hashes
+are in `postinput-579258d454cc4966bbbf6afaa541dbe4f02eb401f28bcdf8a9e70ebf07d06759.json`
+in the same directory. To reproduce it, run
+`node tools/march/probes/probe-component-first-replies.js game-simulator 239339,239341,239343 1 23 5`
+inside the snapshot.
+
+The construction, test-suite, browser and counterplay logs are indexed by
+`acceptance/manifest-ea38589357729b579f46c3789944ce91433d3c77284c2dca1f91ad3cb7d0ef0b.json`.
+Its packed-site SHA-256 is
+`42acdd9c599bf5d239fbde34ab589fe0ca49cb7f3a2772da49d6e6d3b2761a2e`,
+computed over the sorted relative filenames and their content hashes.
+
 ## BLACK input departures from the stock presets
+
+The later paired R1 latency check on the 239,337-ply Simulator fork is in
+`audit-results/dec09-register-response-history/`. Its manifest SHA-256 is
+`f1f64a1c1c1328317f01fa1bce8c0492b8c2e9017a9091bbab79f22c3f256538`.
+It indexes the before/after Node CPU profiles, the two packed Chrome
+measurements, the prior accepted trace, physical input specifications and
+the offset-5 Four-State Fifty king-capture replay. The full-history
+control requested translated rows on every live register-coverage check.
+The ordinary browser path and the control both replayed eight replies and
+verified the physical pawn recapture after Undo.
+
+```sh
+node tools/diagnostics/benchmark-preset-march.js --built --starts --verify-undo audit-results/dec09-register-response-history/deep-prompt-spec.json
+node tools/diagnostics/benchmark-preset-march.js --built --starts --verify-undo audit-results/dec09-register-response-history/register-offset5-spec.json
+```
 
 The six stock presets with a BLACK state supplied twelve actual roots.
 The [positions, moves and search bounds](black-input-march-starts.md)
@@ -129,6 +206,13 @@ node tools/march/probes/probe-march-component-starts.js game-simulator 309 66102
 ```
 
 ## December 9 preset downloads
+
+The cold-entry comparison with the full status formatter removed from the
+live machine's imports is in `audit-results/dec09-cold-playback-transfer/`.
+Its `manifest.txt` SHA-256 is
+`4cb50179df6f32b958ddcda67f73b62dbe5c1d5871ea138d0a8ed966159c476a`.
+It indexes the before and after transfer counts, the final ten-preset
+run, the build log, the 70 focused tests and the packed module hashes.
 
 Chrome 158.0.8127.108 on Windows opened the Pages build at its project
 subpath in a fresh profile with the network cache disabled and a 1280 × 800
@@ -1539,6 +1623,65 @@ dependency fingerprint
 `e2abe1214dc3261335315eec3da5a1d8a638bcef03c8f99e1337a6a587d55682`.
 From the campaign directory run `node index-games.mjs --final` to verify
 the trace hashes and compare all candidate lists and physical histories.
+
+## Starting HALT clock raids
+
+The [sixteen games from four clock marks](march-halt-chambers.md#returning-to-the-starting-halt-clock)
+ran on Windows x64, Node 22.14.0. The final clock source SHA-256 was
+`75936b32af8808bb77417f2230d72dc01613e1a576f460a46729d6e61c9ce847`.
+The probe dependency fingerprint was
+`7d05cf305f5658b6bc22237b9eabf221f09cd9eec487de800acba227e906081e`.
+Full sources, inputs, and records are in ignored
+`audit-results/dec09-followup-deviations/clock-verified/node_modules/runtime/`.
+The enclosing archive's `starting-halt-583ff1f4bcbf0f103c644e9efd2f2c65120cb3c54f1b6d47a31c23cda3f92592.json`
+uses its SHA-256 as its filename. It pairs each verified record with the
+preceding implementation and identifies the played clearance ply. Every
+candidate list and physical history matched across those final two versions.
+The three earlier failures ended in White king captures at plies 331
+(eight-state, one ply before the fork), 369 (eight-state, three plies)
+and 131 (three-state, three plies, R2).
+
+From the frozen runtime directory these commands reproduce all 16 games.
+The arguments select the program, main-line plies and zero-based register.
+The tracked generated-machine command reproduces the eight-state opening
+from a fresh checkout.
+
+```powershell
+node audit-results/dec09-followup-deviations/start-halt.mjs original/1/0 original/3/0 original/5/0 original/7/0
+foreach ($ply in 1,3,5,7) {node audit-results/dec09-followup-deviations/start-halt.mjs "short/$ply/0" "short/$ply/1" "short/$ply/2"}
+node tools/diagnostics/probe-generated-machines.js distant 192 193
+```
+
+## December 9 deviation replays
+
+The ten [White-departure inventories](white-deviations.md#two-successive-state-queen-departures)
+and both [compact release-frontier probes](release-frontier-probes.md#second-replies-from-the-compact-local-frontier)
+ran on Windows x64, Node 22.14.0. Their source and complete traces are in
+ignored `audit-results/dec09-followup-deviations/node_modules/runtime/`.
+The comparison index in the enclosing archive has SHA-256
+`b7bf1aeb36eb07e7cbef6340ff37e86acd9a2cfa0861eec9eb6ba559fc08bc80`.
+It identifies both generations of every report, the dependency fingerprints,
+the counts by preset and pocket, and representative one-turn releases.
+All 12,970 White-departure decisions and all 5,794 Black/White rounds in
+the two-ply-fork release continuations matched their saved moves. The
+new release files also retain the individual 36 first-turn endpoints.
+From the project directory, rerun the ten-preset departure command
+[above](#joint-interiors-and-state-queen-departures) and the two release commands below.
+
+```powershell
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/jz.txt --report=compact --fork=2 --turns=18
+node tools/diagnostics/probe-release-frontiers.js --source=state_blocks/black_input_gate.txt --report=compact --fork=2 --turns=18
+```
+
+The same archive's `integrated/node_modules/runtime/` contains the separate
+rerun of all 34 full frontier representatives and the assembled input prompt.
+The [four full probe commands and prompt control](#before-the-victory-march)
+reproduced 9,926 releases, two local input stops, and the 317-ply game.
+Every move, candidate count and stop in the saved continuations matched.
+The full comparison index has SHA-256
+`16e2763dfcc9a8766174d7d51aa91da1995cbc43b13c77a098470074e19ea6c7`.
+It identifies the current five records, the 37 earlier records, and the
+outcomes of all 120 first turns that closed before a second fork.
 
 ## Before the victory march
 
@@ -2982,3 +3125,21 @@ foreach ($preset in 'universal','game-simulator') {
 ```
 
 The `large-preset-late`, `escort-direction-final` and preliminary `escort-direction-check` archives each keep their frozen code, tests, fixtures and inputs under `source/node_modules/runtime/`, which Node excludes from automatic test discovery. Their original evidence stays under `source/audit-results/`. The relocation preserved executable and fixture contents, including the release seeds. The relocated Universal deadline probe reproduced its recorded SHA-256.
+
+### Later INC, JZ, JZDEC and post-input Simulator departures
+
+The ignored directory `audit-results/victory-march/deep-local-starts/` holds the selection scripts, coordinates, input settings, pocket inventories and an index of the full physical records. Each indexed trace under `audit-results/victory-march/component-starts/` names its source fingerprint and content SHA-256. The Windows host ran Node 22.14.0 with other tests active. The index records fingerprints before and after each probe. During the original Universal 19,119 far game, the three-root Simulator BLACK-input inventory and its 239,343 far game, the working source changed before the final fingerprint was recorded. A frozen snapshot subsequently reproduced the entire three-root inventory. The final Pages build independently reproduced both games through physical king capture, matching all 87 programmed White moves in each. [Repeat evidence](#generated-seeds-192-through-207-and-viewer-history) · [First-reply counts, terminal games and timings](march-component-starts.md#departures-after-8611-to-23019-main-line-plies)
+
+```sh
+node tools/march/probes/probe-component-first-replies.js universal 8611,9511,19119 4 23 5
+node tools/march/probes/probe-component-first-replies.js game-simulator 10911,16211,23019 4 23 5
+node tools/march/probes/probe-component-first-replies.js game-simulator 7323,7327,7331 4 23 5
+node tools/march/probes/probe-component-first-replies.js game-simulator 239339,239341,239343 1 23 5
+node tools/march/probes/probe-march-component-starts.js universal 8611 238,19 235,22 raid 4 23 5 800
+node tools/march/probes/probe-march-component-starts.js game-simulator 239339 143286,-94 143287,-93 raid 1 23 5 800
+node tools/march/probes/probe-march-component-starts.js game-simulator 239343 143281,-109 143281,-110 far 1 23 5 800
+```
+
+For timing reproduction, copy the archived `new-forks-postinput-replay.mjs` to `.tmp/` and run it with Node against the indexed far game. Add `--profile=projected` to collect CPU samples at the register capture and HALT-clock escort. The archived `new-forks-browser.mjs`, also run from `.tmp/`, measures the packed site after `npm run build:pages`. It validates each move in batches and prepares the same main-line checkpoints as the viewer.
+
+The SHA-256 of the 48-entry `deep-local-starts/index.json` is `e05543a00e18d846854ea0736e0685998b4abf2c12dd0b5e69e2259cbaf602b1`. Its packed Chrome 158.0.8127.108 report is `browser-49c65841441c7fb6518036d5fcdc9edfcebe7171e4275ac933810011e70f4cd8.json`. The built march module SHA-256 was `5745aa6f868d42c18c46f79ba2d405526a5ed08a16a26b7d14764ba68a3ebe34`. The stock trace spans 239,343 main-line plies and 174 further physical plies. [Browser decision times and transfers](march-component-starts.md#simulator-black-input-after-accepting-23)

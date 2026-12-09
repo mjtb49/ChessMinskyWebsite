@@ -2,6 +2,7 @@ import {localActors,clockBlackReply,clockKingWait,clockReplayActivations,localBl
 import {SparseGame} from "../../chess/game.js";
 import {WhiteStrategy} from "../../strategy/white/white-strategy.js";
 import {chamberDefense} from "./games/march-halt-chamber-replays.js";
+import {marchGameResult} from "./march-game-result.js";
 
 async function applyRecorded(game,m){
   const result=await game.move(m.from,m.to),actual=game.history.at(-1);
@@ -54,7 +55,7 @@ async function playLocalReview(store,position,record,{ply,move,seed,second,third
     const legal=defense?[]:await replies(f,game);
     const selected=legal.find(m=>m.from.join()===move.from.join()&&m.to.join()===move.to.join());
     if(!defense&&!selected)throw Error("The selected local Black move is unavailable.");
-    let detail="White answered the selected Black move and captured the king.",outcome="White captured the king";
+    let detail,outcome;
     const save=(role,stage,reason)=>{
       const {from,to,piece,captured}=game.history.at(-1);
       moves.push({from,to,piece,...(captured?{captured}:{}),role,...(stage?{stage}:{}),reason,halfmoveClock:game.halfmoves});
@@ -76,13 +77,16 @@ async function playLocalReview(store,position,record,{ply,move,seed,second,third
       save(w.role,w.marchStage,w.reason);
     }
     let choices;
-    if(inspectNext&&!game.outcome&&game.turn==="B"&&outcome==="White captured the king"){
+    if(game.outcome){
+      outcome=marchGameResult(game);
+      detail=outcome+".";
+    }else if(inspectNext&&game.turn==="B"&&!outcome){
       choices=await replies(f,game);
       outcome="Choose the next Black reply";
       detail=second?"White has answered both bishop moves. Choose Black’s third move or continue with king shuttles.":
         "White has answered the first Black move. Choose Black’s next move or continue with the recorded defense.";
-    }else if(outcome==="White captured the king"&&game.outcome?.winner!=="W"){
-      outcome=game.outcome?.reason??"Turn limit";detail="The continuation ended without a physical Black king capture.";
+    }else if(!outcome){
+      outcome="Turn limit";detail="The continuation reached its Black-turn limit.";
     }
     const branch={...record,moves,activations:await clockReplayActivations(game),challengePly:ply+1,outcome,detail};
     return {branch,choices:choices??[]};

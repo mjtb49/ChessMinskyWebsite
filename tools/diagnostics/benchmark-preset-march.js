@@ -52,7 +52,7 @@ async function openProgrammedGame(id) {
 
 // Black supplies the recorded challenges. White must compute each recorded
 // reply again before the board can advance.
-async function* replay({id, rootPly, trace, whiteInput=1, blackInput=13},openGame) {
+async function* replay({id, rootPly, trace, whiteInput=1, blackInput=13, offset=3},openGame) {
   const {game,playback,player,timedRefresh,dispose} = await openGame(id);
   try {
     for (const [index,expected] of trace.entries()) {
@@ -62,7 +62,7 @@ async function* replay({id, rootPly, trace, whiteInput=1, blackInput=13},openGam
       if (isWhite && (!action?.ok || String(action.from) !== String(expected.from) || String(action.to) !== String(expected.to)))
         throw Error(`White's preview at ply ${index+1} differs from the trace: ${action?.reason ?? action?.to}`);
       const input = !isWhite && index < rootPly && playback.needsInput && !action?.endsGame;
-      const played = input ? await playback.next(null,{value:String(blackInput),squareOffset:3}) : await player.move(expected.from,expected.to);
+      const played = input ? await playback.next(null,{value:String(blackInput),squareOffset:offset}) : await player.move(expected.from,expected.to);
       if (input) player.invalidate();
       const actual = game.history.at(-1);
       if (!played.ok || actual.piece !== expected.piece || actual.captured !== expected.captured
@@ -82,8 +82,8 @@ async function* replay({id, rootPly, trace, whiteInput=1, blackInput=13},openGam
 // Each case starts on a fresh board and browser profile of its own.
 // Check both the physically present tracked queen and the original placement
 // before admitting Black's first departure. Later Black moves are real waits.
-async function componentStart(spec,openGame,progress,prepareHistory) {
-  const {id,rootPly,source,queen,from,to,whiteInput=1,blackInput=13,whiteTurns=8} = spec;
+async function componentStart(spec,openGame,progress,prepareHistory,verifyUndo) {
+  const {id,rootPly,source,queen,from,to,whiteInput=1,blackInput=13,offset=3,whiteTurns=8} = spec;
   const {game,playback,player,timedRefresh,dispose} = await openGame(id);
   const {gameMachineSnapshot} = await import("./playback/abstract-machine.js");
   const same = (a,b) => a?.[0]===b?.[0] && a?.[1]===b?.[1];
@@ -92,7 +92,7 @@ async function componentStart(spec,openGame,progress,prepareHistory) {
     let checkpointsStarted=0, checkpointsCompleted=0;
     while (game.history.length<rootPly) {
       if (playback.needsWhiteInput && !playback.confirmWhiteInput(whiteInput).ok) throw Error("Missing White input");
-      const result = await playback.next(null,playback.needsInput ? {value:String(blackInput),squareOffset:3} : null);
+      const result = await playback.next(null,playback.needsInput ? {value:String(blackInput),squareOffset:offset} : null);
       if (!result.ok || game.outcome) throw Error("Cannot reach requested fork at " + game.history.length);
       if (prepareHistory) {
         const checkpoint=player.checkpointMainline();
@@ -125,12 +125,15 @@ async function componentStart(spec,openGame,progress,prepareHistory) {
       localActor,departurePiece:first.piece,departureCapture:first.captured};
     progress(game.history.length);
     const samples = [];
+    const boardSignature=()=>JSON.stringify([game.turn,game.halfmoves,game.outcome,[...game.removed],[...game.dynamic]]);
+    let firstReplyBoard;
     for (let turn=0;turn<whiteTurns && !game.outcome;turn++) {
       const {action,ms:elapsedMs,maxGap} = await timedRefresh();
       if (!action?.ok) return {root,samples,reason:action?.reason};
       const result = await player.move();
       if (!result.ok) throw Error(result.message);
       const move = game.history.at(-1);
+      if(verifyUndo&&turn===0)firstReplyBoard=boardSignature();
       samples.push({ply:game.history.length,elapsedMs:+elapsedMs.toFixed(2),maxTimerGapMs:+maxGap.toFixed(2),from:move.from,to:move.to,
         piece:move.piece,capture:move.captured,role:action.role,stage:action.marchStage});
       progress(game.history.length);
@@ -139,7 +142,19 @@ async function componentStart(spec,openGame,progress,prepareHistory) {
         if (!wait.ok) return {root,samples,reason:wait.reason??wait.message};
       }
     }
-    return {root,samples,outcome:game.outcome};
+    const outcome=game.outcome;
+    if(verifyUndo&&samples.length){
+      while(game.history.length>rootPly+1)if(!game.undo())throw Error("Could not undo to the first departure");
+      player.invalidate();
+      await playback.prepare();
+      const {action}=await timedRefresh(),expected=samples[0];
+      if(!action?.ok||!same(action.from,expected.from)||!same(action.to,expected.to)||action.role!==expected.role)
+        throw Error("The first programmed response changed after Undo");
+      const played=await player.move(expected.from,expected.to),actual=game.history.at(-1);
+      if(!played.ok||actual.piece!==expected.piece||actual.captured!==expected.capture||boardSignature()!==firstReplyBoard)
+        throw Error("Exact manual replay after Undo produced a different position");
+    }
+    return {root,samples,outcome,...(verifyUndo?{verifiedUndo:true}:{})};
   } finally { dispose(); }
 }
 
@@ -154,7 +169,7 @@ for (const path of paths) {
       // An actual main-line prefix can span hundreds of thousands of plies.
       // Keep requests short while it advances. Report a truly stalled case.
       await evaluate(`window.forkRun={ply:0};
-        (${componentStart})(${JSON.stringify(spec)},${openProgrammedGame},ply=>{window.forkRun.ply=ply},${!process.argv.includes("--cold-history")})
+        (${componentStart})(${JSON.stringify(spec)},${openProgrammedGame},ply=>{window.forkRun.ply=ply},${!process.argv.includes("--cold-history")},${process.argv.includes("--verify-undo")})
         .then(result=>{window.forkRun.result=result},err=>{window.forkRun.error=String(err)}); true`);
       let state, lastPly=-1, lastChange=Date.now();
       do {
@@ -187,7 +202,7 @@ for (const path of paths) {
   await withBrowser(async ({open,evaluate,call}) => {
     await call("Network.setCacheDisabled",{cacheDisabled:true});
     await open("index.html");
-    const input = JSON.stringify({id,rootPly,trace,whiteInput:record.whiteInput,blackInput:record.blackValue});
+    const input = JSON.stringify({id,rootPly,trace,whiteInput:record.whiteInput,blackInput:record.blackValue,offset:record.offset});
     await evaluate(`window.presetMarch = (${replay})(${input},${openProgrammedGame}); true`);
     const rows = [];
     let transfer;

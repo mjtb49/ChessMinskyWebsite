@@ -27,7 +27,7 @@ function fixture(){
     getBoundingClientRect:()=>({width:1000,height:700}),replaceChildren(){},append(){},querySelector:selector=>node(`${id} ${selector}`),scrollIntoView(){},close(){},contains(){return false;}});return nodes.get(id);};
   node("#playback-speed").value="1";
   node("#animate-moves").checked=false;
-  const scope={ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,MoveAnimation,queenMoveTour,runQueenMoveTour,console,performance,setTimeout,clearTimeout,
+  const scope={attachMoveHistory:()=>()=>{},ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,MoveAnimation,queenMoveTour,runQueenMoveTour,console,performance,setTimeout,clearTimeout,
     queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
     document:{hidden:false,querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener:(name,handler)=>listeners.set(name,handler)},
     Option:class {constructor(text,value){this.text=text;this.value=value;}},

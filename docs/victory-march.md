@@ -180,6 +180,16 @@ remaining marks in order. The search checks the route against the pieces
 still on the board after each Black reply.
 [Upper and lower clock regressions](../test/march/clock/march-halt-clock-interior.js)
 
+If the machine starts in HALT, the recorded line may leave its original
+state queen on the marked route when Black first deviates. When the marching
+queen returns, White can move that blocker to a safe interior square off
+the remaining route. White verifies the onward move with the blocker on
+her new square and checks the actual board again after Black replies.
+The START template places the state queen on square 1. Only a physical
+departure of an original wall queen supplies a native helper. An earlier
+release at the same clock can still supply its surviving helper when the
+march returns to that leg. [Four marked-square regressions](../test/march/clock/march-halt-clock-start.js)
+
 At the upper gate the critical pawn is on `(7,23)`. The visiting queen covers
 the bishop’s diagonal from `(5,25)` until a White pawn occupies `(7,23)`.
 The lower gate uses `(15,11)` and `(17,13)` in the same way. White can use

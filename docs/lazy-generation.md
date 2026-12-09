@@ -6,8 +6,10 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**89,636 gzip bytes**, 536 fewer than the December 2 build and 21.3% below
-the 113,829-byte baseline. The viewer fetches
+**89,532 gzip bytes**, down from 90,350 in the preceding build with
+scrollable move history. Machine playback loads the win, draw and
+deviation messages it displays. Its optional full status formatter now
+stays out of the initial download, saving 818 gzip bytes. The viewer fetches
 the position editor and clipboard worker client on first use.
 The Pages
 build minifies scripts and styles while preserving module
@@ -18,7 +20,7 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 30 | 292,198 | 89,636 |
+| Open Small INC and wait for the first preview | 31 | 291,345 | 89,532 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
 | Enable reviewed capture squares after that move | 34 | 771,096 | 130,299 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
@@ -102,16 +104,16 @@ Times include local transfers, rendering and calculation through each preview.
 
 | Preset | Switch (ms) | First move and reply preview (ms) | Switch (gzip B) | First move and reply preview (gzip B) |
 | --- | ---: | ---: | ---: | ---: |
-| Small INC | 122 | 26 | 3,404 | 0 |
-| Small DEC | 74 | 21 | 3,708 | 0 |
-| Small BLACK I/O | 66 | 22 | 3,720 | 0 |
-| Small WHITE I/O | 96 | 23 | 3,432 | 0 |
-| Four-state | 126 | 32 | 5,123 | 0 |
-| Four-state with clock | 97 | 32 | 5,236 | 0 |
-| Collatz True | 203 | 33 | 6,667 | 0 |
-| Collatz False | 188 | 80 | 6,072 | 75 |
-| Universal Minsky Machine | 390 | 44 | 29,782 | 0 |
-| Halting Game Simulator | 239 | 114 | 34,404 | 1,139 |
+| Small INC | 79 | 24 | 3,404 | 0 |
+| Small DEC | 60 | 18 | 3,708 | 0 |
+| Small BLACK I/O | 67 | 19 | 3,720 | 0 |
+| Small WHITE I/O | 72 | 20 | 3,432 | 0 |
+| Four-state | 96 | 33 | 5,123 | 0 |
+| Four-state with clock | 96 | 24 | 5,236 | 0 |
+| Collatz True | 179 | 27 | 6,667 | 0 |
+| Collatz False | 84 | 100 | 6,072 | 75 |
+| Universal Minsky Machine | 328 | 22 | 29,782 | 0 |
+| Halting Game Simulator | 197 | 104 | 33,984 | 1,559 |
 
 The final timings include concurrent browser benchmarks on this host. The
 preceding history-check build measured 55 and 135 ms for the Universal and

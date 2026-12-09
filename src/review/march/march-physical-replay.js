@@ -1,5 +1,6 @@
 import {SparseGame} from "../../chess/game.js";
 import {marchDestination} from "../../march/routes/victory-march-destination.js";
+import {marchGameResult} from "./march-game-result.js";
 
 const sameSquare=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a[0]===b[0]&&a[1]===b[1];
 const sameMove=(a,b)=>a&&b&&sameSquare(a.from,b.from)&&sameSquare(a.to,b.to);
@@ -87,7 +88,8 @@ export async function readMarchReplay(store,data,record,game=new SparseGame(stor
       }
     }
   }
-  if(record.outcome==="White captured the king" && (game.outcome?.winner!=="W" || game.outcome.reason!=="king-capture" || moves.at(-1)?.captured!=="kingsB")) throw new Error("The saved win has no physical king capture.");
+  if (["White captured the king","Black captured the king","Fifty-move draw"].includes(record.outcome)
+    && record.outcome!==marchGameResult(game)) throw new Error("The saved result differs from the physical end position.");
   if(record.milestone || firstLockCapture || record.outcome==="Bishop-lock pawn captured"){
     const entry=record.milestone;
     if(!firstLockCapture || !entry || game.outcome || record.outcome!=="Bishop-lock pawn captured"

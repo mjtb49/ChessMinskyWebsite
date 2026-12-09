@@ -22,6 +22,7 @@ import {
   stateLabel,
 } from "../playback/abstract-machine.js";
 import { CUSTOM_STORAGE_KEY, positionOptionLabel } from "./position-options.js";
+import { attachMoveHistory } from "./move-history.js";
 import {
   canCopyPosition,
   positionClipboardBlob,
@@ -83,7 +84,7 @@ const turnDot = document.querySelector(".turn-dot");
 const fiftyMoveClock = document.querySelector("#fifty-move-clock");
 const fiftyMoveCount = document.querySelector("#fifty-move-count");
 const jumpClockPawnButton = document.querySelector("#jump-clock-pawn");
-const moveList = document.querySelector("#move-list");
+const updateMoveList = attachMoveHistory(document.querySelector("#move-list"));
 const moveCount = document.querySelector("#move-count");
 const jumpLastMoveButton = document.getElementById("jump-last-move");
 const undoButton = document.querySelector("#undo");
@@ -2135,30 +2136,6 @@ function updateMachineUi() {
     activeItem?.scrollIntoView({block: "nearest"});
     programActiveItem = activeItem;
   }
-}
-
-const displayedMoves = [];
-function updateMoveList(history) {
-  let shared = Math.min(history.length, displayedMoves.length);
-  // Undo retains the original move objects up to the branch point.
-  while (shared && displayedMoves[shared - 1] !== history[shared - 1]) shared--;
-  if (shared === displayedMoves.length && shared === history.length) return;
-  if (!shared) moveList.replaceChildren();
-  else for (let i = displayedMoves.length; i > shared; i--) moveList.lastElementChild.remove();
-  displayedMoves.length = shared;
-  for (let i = shared; i < history.length; i++) {
-    const move = history[i], item = document.createElement("li");
-    item.textContent = `${move.from.join(",")} → ${move.to.join(",")}${move.captured ? " ×" : ""}`;
-    moveList.append(item);
-    displayedMoves.push(move);
-  }
-  if (!history.length) {
-    const empty = document.createElement("li");
-    empty.className = "empty";
-    empty.textContent = "No moves played yet.";
-    moveList.append(empty);
-  }
-  moveList.scrollTop = moveList.scrollHeight;
 }
 
 function updateGameUi(message = null) {

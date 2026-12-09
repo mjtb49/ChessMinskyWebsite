@@ -2,6 +2,7 @@ import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors
 import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame} from "../chess/game.js";
+import {preparePieceHistoryForDecision} from "../chess/piece-origins.js";
 import {queenAligned} from "../chess/board-geometry.js";
 import {gameClockPawnPosition} from "../chess/clock-pawn.js";
 import {findAttackOnWhiteKing} from "../chess/king-squares.js";
@@ -373,7 +374,6 @@ export async function marchStateQueenBishopCapture(game,from,{invariants,isCurre
 
 export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=>true,checkpoint,travelling=false,prescribedCapture=false,localGate=null,kingPositions,blockedTravellers,lookup,decision}={}) {
   if(!isCurrent() || !move?.from || !move.to || !move.piece?.endsWith("W"))return false;
-  if(!lookup?.matches(game.history))lookup=null;
   const captured=await game.pieceAt(...move.to);
   if(await game.pieceAt(...move.from)!==move.piece || (move.captured??null)!==captured || captured?.endsWith("W")
     || !await game.validatePattern(move.piece,move.from,move.to,captured))return false;
@@ -403,6 +403,12 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
     if(owner && (pipeCrossing(owner) || !captured || !prescribedCapture))return false;
   }
   if(await invariants.staticCaptureRestriction(move.to))return false;
+  // A projected route can contain several additional physical plies. Index
+  // that board's own history before checking each live traveller and register.
+  if(!lookup?.matches(game.history)){
+    lookup=await preparePieceHistoryForDecision(game.history,isCurrent,checkpoint);
+    if(!isCurrent())return false;
+  }
   if(move.piece==="pawnsW" && !captured) {
     const origin=lookup?lookup.originAt(move.from,move.piece):originalSquare(game,move.from,move.piece);
     if(origin)for(const p of await game.store.componentsFor(pointBounds(origin))) {

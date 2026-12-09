@@ -273,7 +273,10 @@ lock on (22,61), and White moved to (102,−55). R1 had no prescribed wait
 that preserved its defenses. In the unclocked four-state game after 108
 plies, two second moves forced Black's numerical input and both submissions
 were played. The search stops after the second Black response or the loss
-of the state queen. [Reproduction and full traces](audit-storage.md#joint-interiors-and-state-queen-departures)
+of the state queen. A December 9 replay matched all 12,970 decisions, including
+the exact Black moves, reasons, numerical inputs and manual stops. Universal
+again supplied 1,274 physical replies and the Halting Game Simulator supplied
+1,348. [Reproduction and full traces](audit-storage.md#december-9-deviation-replays)
 
 A [later survey of all ten presets](late-white-departures.md) tried every
 legal square within 12 queen steps on each ray, and the far end of each

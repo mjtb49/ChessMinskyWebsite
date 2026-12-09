@@ -2,6 +2,7 @@ import {SparseGame} from "../../../chess/game.js";
 import {PositionStore} from "../../../chess/position-store.js";
 import {WhiteStrategy} from "../../../strategy/white/white-strategy.js";
 import {componentName} from "../../../ui/component-names.js";
+import {marchGameResult} from "../march-game-result.js";
 
 const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 
@@ -33,6 +34,7 @@ export async function replayFirstExit(built,seed,limit){
       const other=[king[0],king[1]-1],out=await game.pieceAt(...king)==="kingsB";
       if(!(await game.move(out?king:other,out?other:king)).ok)throw Error("The remote Black king could not shuttle.");
       save("HALT king","The remote Black king makes the fixture's physical waiting move.");
+      if(game.outcome)break;
       const reply=await strategy.propose(game);
       if(!reply.ok){if(row.white)throw Error("The current responder stopped before the published departure. "+reply.reason);break;}
       if(!(await strategy.play(game,reply)).ok)throw Error("The prescribed White move could not be played.");
@@ -42,7 +44,7 @@ export async function replayFirstExit(built,seed,limit){
   }finally{strategy.dispose();}
   const last=moves.at(-1);
   if(row.white&&(!same(row.from,last.from)||!same(row.to,last.to)||
-    (row.outcome==="White captured the king")!==(game.outcome?.reason==="king-capture")))
+    (game.outcome?row.outcome!==marchGameResult(game):row.outcome==="White captured the king")))
     throw Error("The live end position differs from the published first-departure result.");
   const activations=[{ply:1,component:componentName(row.source),componentOrigin:row.origin}];
   return {moves,positions,activations,target:row.to??null,targetLabel:row.outcome==="White captured the king"?"Captured king":"First departure"};

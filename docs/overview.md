@@ -40,12 +40,12 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
 | [December 9 large-machine checks](validation.md#december-9-large-machine-checks) | Browser timings for complete physical games, late register raids, clock defenses and the limits of the searches. |
-| [Departures in INC and JZ](march-component-starts.md) | Local Black departures while the state queen visits these components on both large machines, including attacks in her own pocket and escorted travel to HALT. |
+| [Departures in INC and JZ](march-component-starts.md) | Local Black attacks in the state queen's pocket, later visits to separate INC, JZ and JZDEC placements on the large machines, and physical games through king capture. |
 | [Departures in BLACK Input](black-input-march-starts.md) | Matched input-gate attacks on six presets, including the Simulator after 239,317 physical main-line plies and the register capture of its original state queen. |
 | [Quiet register starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture) | All three registers try threats and withdrawals before starting a capture sequence. The 120 played games cover all ten presets. |
 | [Generated machines](generated-machine-checks.md) | Opening and late register raids, comparison of physical playback with the machine interpreter, and terminal positions reached before a planned ambush. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
-| [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates while White approaches one HALT. |
+| [Multiple HALT defenses](march-halt-chambers.md) | Black switches between chambers or clock gates. Starting-HALT games also test the original state queen on four consecutive clock marks. |
 | [BLACK-input forks](release-frontier-probes.md#repeated-input-reserved-squares-and-the-return-to-r1) | Physical departures at a repeated input prompt, on reserved register rows and when R1 is due to return. |
 | [First departures](march-component-escapes.md) | Physical exits from saved queen-release positions, with inventories and reproduction commands for the compact and full evidence. |
 | [Audit storage](audit-storage.md) | Compact upstream summaries and examples, local full evidence, reproduction commands and enforced Git size limits. |
@@ -125,6 +125,7 @@ See the measured
 | `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
 | `node tools/diagnostics/benchmark-march-setup.js --built` | Measure cold whole-board confinement setup, responsiveness and chunk transfer on the four-state machine, Universal and Halting Game Simulator after building Pages. |
 | `node tools/diagnostics/benchmark-preset-march.js --built --samples TRACE.json` | Recompute every White preview of a saved stock register raid in Chrome and verify each physical move through king capture. |
+| `node tools/diagnostics/benchmark-preset-march.js --built --starts --verify-undo CASES.json` | Time first departures using the saved Black input offset. Rewind and replay the first White response by exact manual match, including its sparse board and clock. |
 | `node tools/march/evidence/build-march-assembly-index.js --check` | Recompute all original joins on the two largest machines and compare them with the shipped assembly index. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
@@ -249,7 +250,9 @@ automatically** control the two sides independently. **Play** enables both;
 mode, a move already being checked finishes before playback stops.
 The right control panel scrolls when its controls exceed the available height.
 Move history reserves four rows even before the first move. From the fifth
-move onward, scroll the list to see earlier moves. Long coordinates stay on one line
+move onward, scroll the list to see earlier moves. The panel keeps at most
+28 rows in the document, even after a long state jump. Scrolling into earlier
+history reads those moves from the game. Long coordinates stay on one line
 and can be read by scrolling horizontally.
 White's automatic play includes state-queen travel between components.
 Playback speed ranges from **0.1×** to **8×**, including **0.25×** and **0.5×**

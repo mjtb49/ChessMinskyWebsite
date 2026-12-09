@@ -62,6 +62,82 @@ Four full physical-wait replays independently matched all 742 programmed White m
 
 The 32 terminal probes also invalidated the first preview, recomputed it at the same board position and checked that the move and role matched. They timed the first proposal after their independent initial invariant check. Across the eight games per row, median first/repeated times were 1,405/220 ms for Universal INC, 984/17 ms for Universal JZ, 1,025/26 ms for Simulator INC and 1,167/43 ms for Simulator JZ. These are elapsed times on the stated histories and host. Additional stock campaigns follow the separate [BLACK Input physical starts](black-input-march-starts.md).
 
+## Departures after 8,611 to 23,019 main-line plies
+
+We followed each stock main line for 24,001 physical plies, choosing four iterations at each WHITE prompt. Six later placements put the state queen and the attacking bishop or pawn in the same original pocket. No BLACK input was needed to reach these six turns. The world origin identifies which copy of the component was tested.
+
+| Machine | Component and pocket | Prefix | Placement origin | Safe first replies | Plies to king after bishop departure | Plies to king after pawn departure |
+|---|---|---:|---|---:|---:|---:|
+| Universal | INC Interior 5 | 8,611 | (88,−17) | 38 | 124 | 174 |
+| Universal | JZDEC State Top Interior 6 | 9,511 | (46156,−17) | 54 | 84 | 172 |
+| Universal | JZ Interior 6 | 19,119 | (50160,−111385) | 63 | 84 | 174 |
+| Simulator | INC Interior 5 | 16,211 | (1628,−17) | 38 | 126 | 172 |
+| Simulator | JZDEC State Top Interior 6 | 10,911 | (68200,−17) | 54 | 84 | 174 |
+| Simulator | JZ Interior 6 | 23,019 | (69036,−143285) | 63 | 84 | 174 |
+
+Across the six roots all 310 genuine first departures received a safe White reply, with 272 state-queen release moves and 38 guardian captures. Another six moves continued the recorded main line. Each machine had the same counts by original Black pocket. In Interior order these were 8, 8, 8, 10, 4 for INC, then 8, 8, 8, 8, 10, 4, 8 for JZDEC State Top, and 9, 6, 10, 6, 25, 4, 2, 1 for JZ. Four alternatives at each root belonged to the state queen's own pocket.
+
+All 12 selected games ended with a physical Black king capture. The bishops opened with quiet three-square diagonal moves and Black followed with register raids. The pawns opened with a one-square advance, followed by short-range register targeting in INC, long-range targeting in JZ and register attacks with local ambushes when available in JZDEC. All three original register queens actually made captures in each game. The six bishop games also played 98 local counterattacks and five further register raids. The 12 games used 1,626 plies from the first Black departure and never exceeded 29 quiet halfmoves.
+
+On the concurrent Node runs, median White decision times after the first reply ranged from 23 to 119 ms across games. The slowest such decision in each game ranged from 1.19 to 1.86 seconds. The responder had already initialized the invariant checks for each game. These are elapsed times on the specified positions. [Evidence, checksums and commands](audit-storage.md#later-inc-jz-jzdec-and-post-input-simulator-departures)
+
+### Simulator JZ Interiors 8, 3 and 2
+
+The other JZ branch brought the state queen into three pockets absent from the Simulator's earlier 6,000-ply sample. All three are in the placement at (66572,−143285). Across these roots 205 first departures produced safe physical replies, including 174 state-queen release moves and 31 guardian captures. Three other moves followed the main line.
+
+| Prefix | Queen local square | Queen interior | Actual departures by original Black Interior 1 through 8 | Same-pocket challenge | Plies to king |
+|---:|---|---:|---|---|---:|
+| 7,323 | (68,55) | 8 | 9, 6, 10, 6, 25, 10, 2, 1 | Pawn captures rook, followed by local pressure | 370 |
+| 7,327 | (74,34) | 3 | 9, 6, 9, 6, 25, 10, 2, 1 | Bishop captures pawn, followed by register raids | 118 |
+| 7,331 | (56,18) | 2 | 9, 5, 10, 6, 25, 10, 2, 1 | Bishop captures pawn, followed by register attacks and ambushes | 174 |
+
+White's guardian immediately recaptured in all three games. The Interior 8 game included two further rook captures by Black. In the Interior 3 game Black later took a White queen. White still physically captured the king in both games. [Full records](audit-storage.md#later-inc-jz-jzdec-and-post-input-simulator-departures)
+
+### Simulator BLACK Input after accepting 23
+
+With one WHITE iteration, Black played the recorded input value 23 at offset 5 on ply 239,338, sending R1 to world (508197,−364978). We tested the next three Black turns while the original state queen was still inside the input block. Every first departure among the original local Black actors received a safe physical reply. The 139 replies comprised 113 state-queen release moves and 26 guardian captures. The inventory also identified one recorded continuation per root.
+
+| Prefix | Queen local square | Queen interior | Actual departures by original Black Interior 1 through 7 |
+|---:|---|---:|---|
+| 239,339 | (31,33) | 2 | 6, 9, 8, 8, 6, 8, 3 |
+| 239,341 | (13,33) | 2 | 6, 4, 8, 8, 6, 8, 3 |
+| 239,343 | (13,17) | 1 | 5, 10, 8, 8, 6, 8, 3 |
+
+An independent run on a frozen Node 22.14.0 snapshot reproduced all
+139 replies and the three recorded continuations. Across the physical
+deviations at each root, nearest-rank 50th percentiles were 1,077, 1,099 and
+987 ms in prefix order. The slowest replies took 2,143, 1,607 and
+2,157 ms respectively while other checks ran on the same host.
+[Comparison and trace hashes](audit-storage.md#generated-seeds-192-through-207-and-viewer-history)
+
+At prefix 239,339 the Interior 2 bishop captured a White pawn. A guardian queen immediately took that bishop. White won on ply 239,423 after 84 plies of register raids, local counterplay and programmed replies. At prefix 239,343 the Interior 1 pawn advanced. The state queen took the local bishop, and White won after 174 plies against distant register attacks and physical waits. The equivalent Interior 2 fork on the clocked four-state preset reached king capture on ply 223. The browser reproduced all 42 White replies with the recorded offset, including a separate Undo and manual recapture check at the fork.
+
+On the 174-ply line, two Node replays checked all 239,343 recorded prefix moves and recomputed every one of the 87 White replies. The moves, capture roles and physical king capture matched. At ply 239,501 the HALT-clock escort checked a projected route. Locating the original travellers repeatedly walked the entire history of the projected board and consumed 1.55 seconds in a CPU profile. The validator now prepares the same checked piece-identity index on a projected board that it uses on the live board. It keeps the actual hypothetical moves and checks edits to the prefix before reuse.
+
+| White decision time | Before projected-board indexing | After projected-board indexing |
+|---|---:|---:|
+| First reply | 2,479 ms | 3,036 ms |
+| Later median (86 replies) | 434 ms | 522 ms |
+| Later p95 | 2,755 ms | 1,592 ms |
+| Physical register capture, ply 239,347 | 3,038 ms | 4,810 ms |
+| HALT-clock escort, ply 239,501 | 3,292 ms | 1,689 ms |
+
+These are elapsed times on the loaded Windows host with an in-memory stock board. The verified prefix itself took 57 and 99 seconds respectively. The register capture also included exposed-square and ray calculations and the in-memory assembly's placement verification. The published viewer can verify its stock assembly against published chunk digests. The single-digit-millisecond target remains unmet on these longer decisions.
+
+Chrome 158 ran the packed site through the same 239,517 physical plies, matching all 87 programmed White moves and the king capture. The first reply took 2.00 seconds. The 86 subsequent replies had a median of 644 ms, a 95th percentile of 1,630 ms and a maximum of 2,519 ms. The longest observed gap in an 8 ms UI timer during a decision was 500 ms. Other tests were active on the host. The five replies around the final escort fetched zero additional Simulator placement chunks or ray indexes.
+
+| Chrome ply | White action | Elapsed | Longest UI timer gap |
+|---:|---|---:|---:|
+| 239,497 | HALT-clock escort | 1,308 ms | 300 ms |
+| 239,499 | HALT-clock release | 1,023 ms | 200 ms |
+| 239,501 | HALT-clock escort | 1,964 ms | 464 ms |
+| 239,503 | HALT-clock escort | 1,944 ms | 393 ms |
+| 239,505 | HALT-clock escort | 1,168 ms | 225 ms |
+
+Across the whole browser replay the Simulator geometry used 73 distinct placement requests (43,565 encoded bytes) and one ray index (2,955 encoded bytes). The physical register capture at 239,347 took 1,630 ms, including 22 placement requests totaling 6,782 bytes. The browser completed all 463 main-line checkpoints.
+
+The twelve roots in this later campaign yielded 654 safe first responses and twelve recorded continuations. White won all 17 selected games on the two largest machines in 2,546 plies from departure. These complete games cover selected later counterplay against each first departure. [Raw traces, bounds and reproduction](audit-storage.md#later-inc-jz-jzdec-and-post-input-simulator-departures)
+
 ## Reproduction and limits
 
 The first-reply sweep enumerates every move returned for original Black actors in the queen's placement on those turns, excludes physical continuations accepted by the main line, and plays White's actual response. It checks assembled invariants after both played plies and checks Black's next physical king capture across the board. The terminal runs check each later physical ply, safe vacancy deadlines, march history, clock, terminal wins and kingless milestones. Black uses a physical programmed wait, plays local contact attacks for up to 36 Black turns, or leads with up to three register captures and continues register captures and contact attacks for up to 64 Black turns. The bound is 800 additional physical plies after the first Black departure.

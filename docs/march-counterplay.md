@@ -19,6 +19,13 @@ first candidate list is built.
 At 100 quiet plies the checker records a draw on clocked boards. On boards
 without the fifty-move rule it reports the audit's quiet-move deadline.
 
+The crossing-rook probes record a terminal Black ply before asking White
+for a reply. The march reviewer identifies each king capture by the winning
+side and the captured piece. A clock draw or a turn limit has its own
+outcome. Edited clocked crossing positions exercise both a rook capture
+of a White king and a quiet rook move at 99 halfmoves.
+[Crossing and replay regressions](../test/march/routes/march-crossing-rook.js)
+
 The [direct-defense games](march-final-defenses.md) branch from activation,
 the middle of the march and the approach to its endpoint. Black can use
 pieces from anywhere on the assembled board to interrupt White's intended move.

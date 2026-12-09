@@ -52,6 +52,11 @@ the end of the jump. Between plies, a long jump gives the browser time for
 input and rendering. The toolbar shows Pause during a jump. Clicking it or
 pressing Space turns off both automatic sides and finishes the current ply
 before stopping. The same rule applies to automatic play.
+The history panel reads a window from the current game's physical moves.
+Playing or undoing a move shows the latest four rows. Scrolling updates the
+displayed move numbers and coordinates independently of the programmed action.
+The browser regression checks the first, middle and last rows of histories
+up to ten million plies. [Browser checks](../tools/web/check-browser-guis.js)
 Both WHITE submit buttons require a positive exact count and display the
 playback owner's reason if earlier manual moves require a larger value.
 [Browser and rewind checks](audit-storage.md#whole-state-navigation) · [Pause during a physical move](audit-storage.md#pausing-playback-and-copying-a-position)

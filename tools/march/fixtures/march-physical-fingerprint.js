@@ -1,5 +1,7 @@
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
+import {createRequire} from "node:module";
+import {pathToFileURL} from "node:url";
 
 // Fingerprint the actual physical responder, including its lazily imported
 // phase modules and the construction material used to assemble these boards.
@@ -11,8 +13,13 @@ export async function physicalProbeFingerprint(entry){
     if(files.has(name))continue;
     const bytes=await readFile(url);
     files.set(name,createHash("sha256").update(bytes).digest("hex"));
-    if(name.endsWith(".js"))for(const m of bytes.toString().matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.[^"']+)["']/g))
-      pending.push(new URL(m[1],url));
+    if(/\.[cm]?js$/.test(name)){
+      const source=bytes.toString();
+      for(const m of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.[^"']+)["']/g))
+        pending.push(new URL(m[1],url));
+      for(const m of source.matchAll(/\brequire\s*\(\s*["'](\.[^"']+)["']\s*\)/g))
+        pending.push(pathToFileURL(createRequire(url).resolve(m[1])));
+    }
   }
   return createHash("sha256").update(JSON.stringify([...files].sort())).digest("hex");
 }

@@ -1,5 +1,47 @@
 # Main lines and register raids on generated machines
 
+## Seeds 192 through 207
+
+The 32 main lines on these 16 programs covered 51,198 physical plies,
+including 140 WHITE and 77 BLACK inputs. White took a king on 22 boards.
+Seeds 193, 195, 201, 203 and 205 reached the 4,500-ply observation limit
+under both clock settings. Each had entered a state from which the program
+graph has no path to HALT. The independently calculated register values
+matched at each instruction entry, and Undo restored all 32 initial boards.
+
+On the clocked version of seed 192, R1 crossed from (−40000000374,−40000004677)
+to (1735,−2568) on the second ply. The programmed march previously stopped
+at ply 280 with the original state queen occupying the next marked square.
+The repaired game reproduced those 280 physical plies, moved the original
+queen from (40,62) to (39,61), and ended with White taking a king on ply 331.
+[Other starting HALT positions](march-halt-chambers.md)
+
+| Black play | Clocked and unclocked boards | King captures after a deviation | Plies after the fork | First attacks by R1 / R2 / R3 | Subsequent local moves |
+|---|---:|---:|---:|---:|---:|
+| Distant register, seeds 192–199 | 16 | 16 | 2,490, range 60–350 | 6 / 6 / 4 | 204 |
+| Wait for a register to move, seeds 192–195 | 8 | 6 | 704, range 80–170 | 2 / 2 / 2 | 14 |
+| Attack after 5,999 recorded plies, seed 193 | 2 | 7 | 784, range 94–170 | 3 / 2 / 2 | 38 |
+
+Both versions of seed 192 halted before the delayed ambush. The late
+forks covered every alternative in their first register-capture inventory.
+The three groups played 48, 18 and 21 opening register captures respectively.
+The distant group played six further raids. All 29 played deviations reached
+a physical king capture within the 800-ply limit.
+
+| Component, original Black pocket | Distant candidates / played | Delayed candidates / played | Late candidates / played |
+|---|---:|---:|---:|
+| Bishop lock, Interior 1 | 202 / 99 | 10 / 4 | 33 / 15 |
+| HALT State Top, Interior 1 | 45 / 33 | 0 / 0 | 12 / 9 |
+| Ordinary clock, Interior 1 | 114 / 18 | 19 / 3 | 38 / 6 |
+| Ordinary clock, Interior 2 | 78 / 12 | 13 / 2 | 26 / 4 |
+| Ordinary clock, Interior 3 | 258 / 12 | 43 / 2 | 86 / 4 |
+| Right transition exit, Interior 1 | 80 / 30 | 8 / 3 | 0 / 0 |
+
+Counts are candidate occurrences across the physical Black turns. Other
+components supplied zero local candidates in these games. Later Black play
+followed the selected attack policy, leaving other legal continuations open.
+[Records, source fingerprint and commands](audit-storage.md#generated-seeds-192-through-207-and-viewer-history)
+
 For generated seeds 0 through 143, White captured a Black king in all 677 register-deviation games. Of these,
 245 began after thousands of main-line plies and 144 began with a register
 at a value of 117,623,871, 1,000,000,007 or 1,000,000,000,000.

@@ -50,3 +50,28 @@ test("indexed tracking agrees for every prefix of randomized original-identity h
     }
   }
 });
+
+test("world-offset tracking follows actors beyond their original bounds and reports local shuttles and captures",()=>{
+  const offset=[143251,-174],world=at=>at.map((n,i)=>n+offset[i]);
+  const actors=[{id:"rook",piece:"rooksB",origin:[1,2],initiallyImmobile:true,rookShuffle:{squares:[[1,2],[1,3]]}},
+    {id:"bishop",piece:"bishopsB",origin:[4,5]}];
+  const starts=new Map(actors.map(actor=>[actor.id,actor.origin]));
+  const local=[
+    {piece:"queensB",from:[-9000,10000],to:[-8000,9000]},
+    {piece:"rooksB",from:[1,2],to:[1,3]},
+    {piece:"bishopsB",from:[4,5],to:[104,105]},
+    {piece:"rooksB",from:[1,3],to:[101,3]},
+    {piece:"queensW",from:[104,-42],to:[104,105],captured:"bishopsB"},
+    {piece:"bishopsB",from:[5,6],to:[104,105],captured:"queensW"},
+    {piece:"rooksB",from:[101,3],to:[1,3]},
+    {piece:"bishopsB",from:[104,105],to:[1,2]},
+  ];
+  const global=local.map(m=>({...m,from:world(m.from),to:world(m.to)}));
+  for(let end=0;end<=local.length;end++){
+    const observed=[],expected=[];
+    const record=entries=>(state,move,index)=>entries.push([state.actor.id,move,index]);
+    const states=trackReleaseInvariantActors(actors,starts,global.slice(0,end),{historyOffset:offset,onMove:record(observed)});
+    assert.deepEqual(states,trackReleaseInvariantActors(actors,starts,local.slice(0,end),{onMove:record(expected)}));
+    assert.deepEqual(observed,expected);
+  }
+});

@@ -742,6 +742,56 @@ async function checkBuiltExport() {
   return packed.length > 0 && packed === original;
 }
 
+async function exerciseLongHistory() {
+  const {attachMoveHistory} = await import("./viewer/move-history.js");
+  const list = document.createElement("ol");
+  list.className = "move-list";
+  document.querySelector(".history-scroll").append(list);
+  const update = attachMoveHistory(list), samples = [];
+  try {
+    for (const length of [1000, 239338, 10000000]) {
+      // Only materialize entries the renderer requests, so a traversal of
+      // even a small fraction of a long prefix fails the regression.
+      const entries = new Map(), backing = Array(length);
+      const moves = new Proxy(backing, {get(array, key) {
+        if (typeof key !== "string" || !/^\d+$/.test(key)) return Reflect.get(array, key);
+        const i = Number(key);
+        if (!entries.has(i)) entries.set(i, {from:[i,0], to:[i,1]});
+        if (entries.size > 400) throw Error("History renderer traversed the prefix");
+        return entries.get(i);
+      }});
+      const start = performance.now();
+      update(moves);
+      const elapsed = performance.now() - start;
+      function visible() {
+        const bounds = list.getBoundingClientRect();
+        return [...list.children].filter(row => {
+          const box = row.getBoundingClientRect();
+          return box.top >= bounds.top - 0.1 && box.bottom <= bounds.bottom + 0.1;
+        }).map(row => {
+          const i = Number(row.getAttribute("aria-posinset")) - 1;
+          if (row.textContent !== i + ",0 → " + i + ",1" || Number(row.getAttribute("aria-setsize")) !== length)
+            throw Error("History row differs from the physical move at " + i);
+          return i;
+        });
+      }
+      function scroll(top) {
+        list.scrollTop = top;
+        list.dispatchEvent(new Event("scroll"));
+        return visible();
+      }
+      const atEnd = visible(), atStart = scroll(0);
+      const height = list.firstElementChild.getBoundingClientRect().height;
+      const middle = scroll(Math.floor(list.scrollHeight / (2 * height)) * height);
+      const adjacent = scroll(list.scrollTop + height);
+      const backToEnd = scroll(list.scrollHeight);
+      samples.push({length, elapsed, mounted:list.children.length, reads:entries.size,
+        atEnd, atStart, middle, adjacent, backToEnd});
+    }
+    return samples;
+  } finally { list.remove(); }
+}
+
 async function smoke({open,evaluate,call,built}) {
   const cases=[
     ["index.html","line-next","line-previous","move-count"],
@@ -757,6 +807,16 @@ async function smoke({open,evaluate,call,built}) {
     const result=await evaluate(`(${exerciseControls})(${args})`);
     assert.deepEqual(result,[],page+" has duplicate element IDs");
     if(page==="index.html"){
+      const histories = await evaluate(`(${exerciseLongHistory})()`);
+      for (const h of histories) {
+        assert.ok(h.mounted <= 32 && h.reads < 400);
+        assert.deepEqual(h.atStart, [0,1,2,3]);
+        assert.deepEqual(h.atEnd, [h.length-4,h.length-3,h.length-2,h.length-1]);
+        assert.deepEqual(h.backToEnd, h.atEnd);
+        assert.ok(h.middle.length && h.middle[0] > 4 && h.middle.at(-1) < h.length-4);
+        assert.deepEqual(h.adjacent, h.middle.map(i=>i+1));
+      }
+      console.log("History windows", JSON.stringify(histories));
       const fetchedTutorials=await evaluate(`performance.getEntriesByType("resource")
         .some(entry=>new URL(entry.name).pathname.endsWith("/playback/component-lines.js"))`);
       assert.equal(fetchedTutorials,false,"The assembled opening should load only the machine component lines");

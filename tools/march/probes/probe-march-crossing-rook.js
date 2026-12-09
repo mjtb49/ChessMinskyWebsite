@@ -12,6 +12,7 @@ import {crossingRookGames,packCrossingRookGames} from "../../../src/review/march
 import {localReviewBranch,localReviewChoices} from "../../../src/review/march/march-local-defense-review.js";
 import {createHash} from "node:crypto";
 import {collectionFingerprint,publishedFourStateBoard} from "./probe-four-state-interiors.js";
+import {marchGameResult} from "../../../src/review/march/march-game-result.js";
 
 const root=new URL("../../../",import.meta.url),same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 const source="transitions/crossing.txt";
@@ -87,6 +88,10 @@ export async function probeRookTree(f,{start,depth=24,limit=10000,initialRook=nu
       if(isRook)stats.rookMoves++;else stats.waits++;
       const step=isRook?f.local(to):null,next=isRook?to:rook;
       const line=[...trace,step];
+      if(branch.outcome){
+        stats.failures.push({line,reason:marchGameResult(branch),ply:branch.history.length});
+        continue;
+      }
       const w=await f.policy.propose(branch);
       if(!w.ok||w.priorInvariantFailure){
         const failure={line,reason:w.reason,violation:w.analysis?.violations?.[0],ply:branch.history.length};
@@ -96,8 +101,9 @@ export async function probeRookTree(f,{start,depth=24,limit=10000,initialRook=nu
       assert.ok((await f.policy.play(branch,w)).ok);
       const taken=w.captured==="rooksB"&&same(w.to,next);
       if(branch.outcome){
-        assert.equal(w.captured,"kingsB","A terminal winning leaf must physically capture a Black king.");
-        stats.kingCaptures++;
+        const reason=marchGameResult(branch);
+        if(reason==="White captured the king")stats.kingCaptures++;
+        else stats.failures.push({line,reason,ply:branch.history.length});
       }else await visit(branch,taken?null:next,line);
     }
   }
@@ -122,6 +128,7 @@ export async function playRookLine(f,start,line){
     assert.ok(result.ok,`Ply ${game.history.length+1}, ${actor} ${black[0]} to ${black[1]}: ${result.message}`);
     if(step)rook=black[1];
     save(step?"Crossing rook":"HALT king");
+    if(game.outcome)break;
     const w=await f.policy.propose(game);
     if(!w.ok)return {outcome:"No prescribed move",detail:w.reason,start,moves};
     assert.ok(!w.priorInvariantFailure);assert.ok((await f.policy.play(game,w)).ok);
@@ -131,7 +138,7 @@ export async function playRookLine(f,start,line){
   const march=await victoryMarchState(game);
   const activations=march.activations.map(({part,ply,origin})=>({ply:ply+1,component:componentName(f.store.templates[part[1]].source),
     source:f.store.templates[part[1]].source,componentOrigin:part.slice(2,4),queenOrigin:origin}));
-  return {base:f.record.id,start,rookOrigin:f.original,king,activations,outcome:game.outcome?.reason==="king-capture"?"White captured the king":"Ply limit",moves};
+  return {base:f.record.id,start,rookOrigin:f.original,king,activations,outcome:marchGameResult(game)??"Ply limit",moves};
 }
 
 async function main(){

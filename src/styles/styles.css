@@ -168,6 +168,10 @@ button, select { font: inherit; }
 .history-scroll { margin: .4rem 0; overflow-x: auto; }
 .move-list { min-width: max-content; min-height: 4lh; max-height: 4lh; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; list-style-position: inside; white-space: nowrap; color: #d0cdca; font: .82rem/1.375rem "SFMono-Regular", Consolas, monospace; }
 .move-list .empty { list-style: none; color: var(--muted); font-family: inherit; }
+.move-list { overflow-anchor: none; }
+.move-list::before, .move-list::after { content: ""; display: block; }
+.move-list::before { height: calc(var(--history-before, 0) * 1lh); }
+.move-list::after { height: calc(var(--history-after, 0) * 1lh); }
 .history-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; margin-bottom: .4rem; }
 #jump-last-move { grid-column: 1 / -1; }
 .copy-controls { margin-top: .4rem; }

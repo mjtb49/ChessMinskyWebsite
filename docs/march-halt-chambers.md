@@ -2,6 +2,40 @@
 
 A rook in another HALT chamber can use its king's vacated square, and Black can change which chamber spends the next move. From 24 late positions on machines with two or three HALTs, White captured a king in **all 12,682 terminal continuations**. In 2,631 of them, a king in a different chamber from the approaching White queen fell first.
 
+## Returning to the starting HALT clock
+
+The original state queen can be partway through the starting clock when
+Black first deviates. Two clocked programs started in HALT and admitted
+register captures after 1, 3, 5 and 7 recorded plies. An eight-state
+generated program (seed 192) had two HALTs. A three-state program placed
+an INC loop and another HALT beside the starting HALT. R1 held
+1,000,000,007 in both programs.
+
+The eight-state runs opened with R1 capturing a White pawn. On the smaller
+board each of the three registers separately made its first physical
+capture. Black then used the same register and local-actor raid policy,
+with physical king captures taking priority on every turn. The bound was
+800 plies from the generated initial position.
+
+| Recorded plies before Black's departure | Eight-state R1 raid, winning ply | Three-state R1, R2 and R3 raids, winning ply for each |
+| ---: | ---: | ---: |
+| 1 | 331 | 119 |
+| 3 | 369 | 131 |
+| 5 | 367 | 129 |
+| 7 | 335 | 127 |
+
+The original eight-state opening previously stopped after White reached
+the starting clock again. A later departure in the same program stopped
+at ply 356. In the smaller program R2 captured from (−255,−1425) to
+(415,−755) on ply 4. The state queen stayed at (128,50) and the march
+stopped at ply 104. White now checks the identities of the blocking and
+travelling queens and the onward move against the resulting board.
+After the same R2 capture, White moved the original queen from (128,50)
+to (128,49) on ply 117. The travelling queen subsequently passed the
+mark and White physically captured a Black king on ply 131. Each of the
+16 runs ended in a physical king capture. Further Black strategies after
+the first attack remain open. [Full games and reproduction](audit-storage.md#starting-halt-clock-raids)
+
 ## Native chamber defenses
 
 Across ten unedited two- or three-HALT openings, Black had no king capture after White's first programmed move, and White kept every king safe against all 26 legal native HALT replies, each a king step. [Opening controls](audit-storage.md#switches-between-halt-chambers)

@@ -3,7 +3,7 @@
 import { registerDestination, validateIncrementEntry } from "./inc-line.js";
 import { gameMachineSnapshot } from "./abstract-machine.js";
 import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } from "./instruction-lines.js";
-import { deviationText, outcomeText } from "./playback-status.js";
+import { deviationText, outcomeText } from "./playback-outcome.js";
 function localLine(id, title, bounds, squares, actors, moves, approach, complete, demoQueenStart) {
   const nodes = Object.fromEntries(moves.map(([actor, to, text], index) => [`step-${index}`, {
     edges: [{ id: `${id}-${index}`, actor, to, text, block: "component", next: index + 1 === moves.length ? "complete" : `step-${index+1}` }],

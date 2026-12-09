@@ -69,7 +69,7 @@ function takeTurn(session,move){
   const result=move?.pass||!move?session.pass():session.play(move.from,move.to);
   assert.ok(result.ok,result.message);
   const {black,white}=result.turn;
-  const outcome=session.outcome?"king capture":session.releaseComplete?"queen move":
+  const outcome=session.outcome?session.outcome.winner==="W"?"White king capture":"Black king capture":session.releaseComplete?"queen move":
     white.kind==="pass"||white.kind==="stopped"?session.releaseStatus?.status??white.kind:null;
   return {black:compact(black),white:compact(white),outcome,...(outcome&& !session.releaseComplete&&!session.outcome?{reason:white.reason}:{})};
 }
@@ -89,13 +89,13 @@ function probe(item,row,template,phases,regions){
   const start=session.cursor,openings=deviationPendingReplies({template:row,item}),branches=[];
   const replyMoves=()=>scopedBlackReplies(session.board,item.bounds,{scope:scopeAfterCapture(session,item.interiorScope),
     history:session.history,allowBlackPass:true,registerQueens:false,protectedQueenOrigins:setup.protectedQueenOrigins});
-  let closedBeforeSecond=0;
+  const firstTurnEndpoints=[];
   for(const [first,opening] of openings.entries()){
     session.seek(start);
     let choices=[opening],prefix=[];
     if(args.fork===2){
       const played=takeTurn(session,opening);
-      if(played.outcome){closedBeforeSecond++;continue;}
+      if(played.outcome){firstTurnEndpoints.push(played);continue;}
       prefix=[played];
       choices=replyMoves();
     }
@@ -116,7 +116,7 @@ function probe(item,row,template,phases,regions){
     }
   }
   return {id:item.id,arrangement:item.arrangementId,area:item.releaseArea,prefixPlies:item.witness.length,
-    cursor:item.pendingBlackReplyCursor,firstReplies:openings.length,closedBeforeSecond,branches};
+    cursor:item.pendingBlackReplyCursor,firstReplies:openings.length,closedBeforeSecond:firstTurnEndpoints.length,firstTurnEndpoints,branches};
 }
 
 const runtime=await physicalProbeFingerprint(import.meta.url),published=await readFile(new URL("src/data/white-queen-release-audit.json",root));
@@ -131,7 +131,7 @@ const cases=[];
 for(const item of args.index===undefined?pending:[pending[args.index]]){
   const result=probe(item,row,template,phases,regions);
   cases.push(result);
-  const counts={};for(const branch of result.branches)counts[branch.outcome]=(counts[branch.outcome]??0)+1;
+  const counts={};for(const branch of [...result.firstTurnEndpoints,...result.branches])counts[branch.outcome]=(counts[branch.outcome]??0)+1;
   console.log(item.id,JSON.stringify(counts));
 }
 const finalRuntime=await physicalProbeFingerprint(import.meta.url);

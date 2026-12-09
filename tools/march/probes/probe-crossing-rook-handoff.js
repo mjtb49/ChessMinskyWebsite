@@ -5,6 +5,7 @@ import {expandFourStateMarch} from "../../../src/review/march/games/march-four-i
 import {crossingRookGames} from "../../../src/review/march/games/march-crossing-rook-replays.js";
 import {forkMarchGame} from "../../../src/march/victory-march-history.js";
 import {collectionFingerprint} from "./probe-four-state-interiors.js";
+import {marchGameResult} from "../../../src/review/march/march-game-result.js";
 
 const root=new URL("../../../",import.meta.url);
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
@@ -51,6 +52,7 @@ async function playPlan(f,position,original,first,waypoints,maxTurns,invariants,
     assert.ok(played.ok,played.message);
     moves.push(simple(game.history.at(-1)));
     if(target){rook=target;visits.set(target.join(),(visits.get(target.join())??0)+1);maxRun=Math.max(maxRun,++run);}else run=0;
+    if(game.outcome)break;
     const w=await f.policy.propose(game);
     if(!w.ok||w.priorInvariantFailure)return {outcome:"blocked",reason:w.reason,violation:w.analysis?.violations?.[0],moves,maxRun};
     assert.ok((await f.policy.play(game,w)).ok);
@@ -60,7 +62,7 @@ async function playPlan(f,position,original,first,waypoints,maxTurns,invariants,
       patrolling=false;attackPly=game.history.length;
     }
   }
-  const outcome=game.outcome?.reason==="king-capture"?"king captured":"turn limit";
+  const outcome=marchGameResult(game)??"turn limit";
   return {outcome,moves,maxRun,rookSurvived:!!rook,...(patrolUntil?{patrolUntil,attackPly}:{})};
 }
 
@@ -123,10 +125,10 @@ export async function probeHandoff(options,runtime,{crossingRookFixture,crossing
     const bytes=JSON.stringify(result)+"\n",digest=createHash("sha256").update(bytes).digest("hex");
     const dir=new URL("audit-results/victory-march/crossing-rook/",root);
     await mkdir(dir,{recursive:true});await writeFile(new URL(digest+".json",dir),bytes);
-    const wins=result.samples.filter(s=>s.outcome==="king captured").length;
+    const wins=result.samples.filter(s=>s.outcome==="White captured the king").length;
     console.log(JSON.stringify({digest,start,tree:result.tree,samples:result.samples.length,wins,
       maxConsecutiveRookMoves:Math.max(0,...result.samples.map(s=>s.maxRun)),survivingRooks:result.samples.filter(s=>s.rookSurvived).length,
-      sampleFailures:result.samples.filter(s=>s.outcome!=="king captured").map(s=>[s.first,s.plan,s.outcome,s.reason])}));
+      sampleFailures:result.samples.filter(s=>s.outcome!=="White captured the king").map(s=>[s.first,s.plan,s.outcome,s.reason])}));
     if(result.tree?.failures.length||wins!==result.samples.length)process.exitCode=1;
   }finally{f.policy.dispose();}
 }
