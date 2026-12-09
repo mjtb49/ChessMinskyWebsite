@@ -51,6 +51,29 @@ test("an intact authored bishop phase retains the guard-pawn's deferred obligati
     assert.equal(classifyBlackPawnObligation(template,move,{boardBefore,history})?.status,"deferred");
 });
 
+test("a late original guard push follows only its placement's bishop phases and retains remote captures",()=>{
+  const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt");
+  const boardBefore=boardOf(template), offset=[65868,-17];
+  const move={piece:"pawnsB",from:[17,41],to:[17,40]};
+  boardBefore.delete("16,40");boardBefore.set("12,36","bishopsB");
+  const shifted=([x,y])=>[x+offset[0],y+offset[1]];
+  const elsewhere={piece:"queensW",from:[16,40],to:[12,36]};
+  const gate={piece:"bishopsB",from:shifted([16,40]),to:shifted([12,36])};
+  const push={piece:"pawnsB",from:shifted(move.from),to:shifted(move.to)};
+  const history=Array(239317).fill(elsewhere);
+  history.push(gate,push);
+  const classify=()=>classifyBlackPawnObligation(template,move,{boardBefore,history,
+    historyEnd:history.length-1,historyOffset:offset});
+  assert.equal(classify()?.status,"deferred");
+  history[0]={...elsewhere,captured:"rooksB"};
+  assert.equal(classify(),null);
+  history[0]={...elsewhere,to:shifted(move.from)};
+  assert.equal(classify(),null);
+  history[0]=elsewhere;
+  history[history.length-2]={...gate,piece:"queensW"};
+  assert.equal(classify(),null);
+});
+
 test("audit distinguishes an already-mobile original guard after sacrifices from a newly released pawn",()=>{
   const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),initialBoard=boardOf(template),boardBefore=new Map(initialBoard);
   const move={piece:"pawnsB",from:[17,41],to:[17,40],captured:null};

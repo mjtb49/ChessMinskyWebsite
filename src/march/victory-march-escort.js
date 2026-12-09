@@ -103,10 +103,20 @@ export async function findEscortedMove(game,pair,sites,target,options) {
     }
     return rays.get(id);
   }
+  async function mayTravel(a,c) {
+    // Departing a restricted square can be legal even if returning is not.
+    const edge=a*squares.length+c;
+    if(!travel.has(edge))travel.set(edge,await allowedSegment(squares[a],squares[c]));
+    return travel.get(edge);
+  }
   const rejected=new Set();
-  // Validate the selected first ply, then reconsider other routes only if
-  // the actual capture, blockade or protection policy rejects that move.
-  while (isCurrent()) {
+  function possibleRay(a,b) {
+    return queenAligned(squares[a],squares[b]) && rays.get(index(a,b))!==false;
+  }
+  // Search in the original waypoint order, then check every physical ray
+  // on the selected route. A failed movement or guard ray eliminates that
+  // edge from every route that used it on this board.
+  search: while (isCurrent()) {
     const queue=[{pair:start,first:null}];
     const seen=new Set([solo?start[0]:index(...start)]);
     let candidate=null;
@@ -117,31 +127,32 @@ export async function findEscortedMove(game,pair,sites,target,options) {
       for (let actor=0;actor<state.pair.length;actor++) {
         const a=state.pair[actor],b=state.pair[1-actor];
         for (let c=0; c<squares.length; c++) {
-          const id=solo?c:index(b,c),first=state.first??[a,c];
-          if (c===a || c===b || seen.has(id) || rejected.has(first.join())) continue;
-          if (!await visible(a,c) || !solo && !await visible(b,c)) continue;
-          const from=squares[a],to=squares[c],guard=squares[b];
-          if (!solo && onBoardSegment(guard,from,to)) continue;
-          // Gate clearance checks include the arrival and exclude the departure.
-          // A queen can leave a restricted square without gaining a route back.
-          const edge=a*squares.length+c;
-          if (!travel.has(edge)) travel.set(edge,await allowedSegment(from,to));
-          if (!travel.get(edge) || solo && !await safeLanding(c)) continue;
-          if (c===goal) {candidate=first;break;}
+          const id=solo?c:index(b,c), edge=a*squares.length+c, first=state.first??edge;
+          if (c===a || c===b || seen.has(id) || rejected.has(first) || travel.get(edge)===false || !possibleRay(a,c)) continue;
+          if (solo ? soloLandings.get(c)===false : !possibleRay(b,c) || onBoardSegment(squares[b],squares[a],squares[c])) continue;
+          const next={pair:solo?[c]:[b,c],first,previous:state,from:a,guard:b,to:c};
+          if (c===goal) {candidate=next;break;}
           seen.add(id);
-          queue.push({pair:solo?[c]:[b,c],first});
+          queue.push(next);
         }
         if (candidate) break;
       }
     }
     if (!candidate) break;
-    const [from,to]=candidate.map(id=>squares[id]);
+    const path=[];
+    for(let state=candidate;state.previous;state=state.previous)path.push(state);
+    for(let i=path.length-1;i>=0;i--){
+      const {from,guard,to}=path[i];
+      if(!await visible(from,to) || !await mayTravel(from,to))continue search;
+      if(solo ? !await safeLanding(to) : !await visible(guard,to))continue search;
+    }
+    const first=path.at(-1),from=squares[first.from],to=squares[first.to];
     const move={from,to,piece:"queensW",captured:await game.pieceAt(...to)};
     if (await accept(move,{travelling:true}) && isCurrent()) return move;
     // Intermediate waypoints are empty. With a king and its attacking slider
     // immediately to either side, the queen can only capture that attacker.
     if(solo&&await blocksSoloRoute?.(game,from,target))return null;
-    rejected.add(candidate.join());
+    rejected.add(candidate.first);
   }
   // Two surviving queens can end a register exchange so far apart that the
   // next move cannot reunite them on a common guard ray. Once the last

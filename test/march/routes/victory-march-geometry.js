@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {PositionStore} from "../../../src/chess/position-store.js";
@@ -9,7 +10,50 @@ import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 import {deviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {crossesMarchInterior} from "../../../src/march/victory-march-interiors.js";
+import {overviewPlacements} from "../../../src/chess/overview-placements.js";
 import {crossingGeometryInventory} from "../../../tools/march/probes/probe-march-crossing-geometry.js";
+import {presetStore} from "../../helpers/march-replay.js";
+
+test("the two large presets preserve every indexed pipe and pocket decision on 8192 routes each",async()=>{
+  // Fingerprints from the full-list reference scans, in original gate order.
+  const expected={
+    universal:"0c59eddc938a86086e6d435c4d29f17bea131b26ad9d857c05c62b3369eb5f5a",
+    "game-simulator":"437dffeafc1a85f73a7920761e7142e27c70ad16c7534a09cc15276df9e336f7",
+  };
+  for(const [id,digest] of Object.entries(expected)){
+    const store=await presetStore(id),game={store};
+    const gates=store.manifest.overview.components.filter(([i])=>store.templates[i].source.startsWith("state_blocks/"));
+    const directions=[[1,1],[0,-1],[1,0],[-1,1]],results=Buffer.alloc(8192);
+    for(let n=0;n<results.length;n++){
+      const [i,x,y]=gates[(n*179)%gates.length],t=store.templates[i];
+      const from=[x+(n*31)%(t.width+80)-40,y+(n*137)%(t.height+80)-40];
+      const steps=n%97+1,dir=directions[n%4],to=from.map((v,k)=>v+steps*dir[k]);
+      const pocket=crossesMarchInterior(store,from,to),pipe=await usesForbiddenMarchPipe(game,from,to);
+      results[n]=Number(pocket)+2*Number(pipe);
+    }
+    assert.equal(createHash("sha256").update(results).digest("hex"),digest,id);
+  }
+});
+
+test("march placement searches include overlapping gates at both edges without revisiting distant walls",()=>{
+  const max=Number.MAX_SAFE_INTEGER;
+  const templates=[{width:7,height:5,source:"gate"},{width:1,height:1,source:"wall"}];
+  const components=[[0,-max,-max],[0,max-6,max-4],[0,-4,-1],[0,2,3],[1,2,3]];
+  let visits=0;
+  const distant={source:"gate", get width(){visits++;return 13;},get height(){visits++;return 9;}};
+  templates.push(distant);
+  for(let i=1;i<=2000;i++)components.push([2,i*30,-i*70]);
+  const store={manifest:{overview:{components}},templates},isGate=source=>source==="gate";
+  const search=(...bounds)=>overviewPlacements(store,isGate,...bounds).sort((a,b)=>a.order-b.order).map(r=>[r.x,r.y]);
+  assert.deepEqual(search(2,2,3,3),[[-4,-1],[2,3]]);
+  visits=0;
+  assert.deepEqual(search(-max,-max,-max,-max),[[-max,-max]]);
+  assert.deepEqual(search(max,max,max,max),[[max-6,max-4]]);
+  assert.deepEqual(search(3,3,3,3),[[2,3]]);
+  assert.deepEqual(search(-1,1,-max,max),[[-4,-1]]);
+  assert.deepEqual(search(-max,max,8,8),[]);
+  assert.equal(visits,0);
+});
 
 test("distant escort routes distinguish a guarding queen from a blocker and a near-diagonal",async()=>{
   const max=Number.MAX_SAFE_INTEGER;

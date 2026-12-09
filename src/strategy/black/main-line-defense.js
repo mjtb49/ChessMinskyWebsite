@@ -1,12 +1,29 @@
 import {gameMachineSnapshot,machineSnapshot} from "../../playback/abstract-machine.js";
 import {instructionRegisterRay,registerDestination} from "../../playback/inc-line.js";
+import {sameDiagonal} from "../../chess/board-geometry.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
-const aligned=(a,b)=>a && b && !same(a,b) && (a[0]===b[0] || a[1]===b[1] || Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]));
-const diagonal=(a,b)=>a && b && !same(a,b) && Math.abs(a[0]-b[0])===Math.abs(a[1]-b[1]);
+const aligned=(a,b)=>a && b && !same(a,b) && (a[0]===b[0] || a[1]===b[1] || sameDiagonal(a,b));
+const diagonal=(a,b)=>a && b && !same(a,b) && sameDiagonal(a,b);
 const cache=new WeakMap();
 const bishopPairings=new WeakMap();
 const visitBranches=new WeakMap();
+const lineResponses=new WeakMap();
+
+function responseEdges(line) {
+  let edges=lineResponses.get(line);
+  if(edges)return edges;
+  edges=[];
+  for(const node of Object.values(line.nodes))for(const white of node.edges) {
+    if(white.actor!=="stateQueen" || typeof white.to!=="string")continue;
+    for(const edge of line.nodes[white.next]?.edges??[]) {
+      const actor=line.actors[edge.actor];
+      if(actor?.piece==="bishopsB" || actor?.piece==="queensB")edges.push({cue:white.to,edge,actor});
+    }
+  }
+  lineResponses.set(line,edges);
+  return edges;
+}
 
 // This is an index of authored responses, not a legal-move generator. In
 // particular, no destinations are taken from the review's bishop arrangements.
@@ -21,20 +38,18 @@ function* authoredDefenseRules(playback) {
     if (!instance || visited.has(instance)) continue;
     visited.add(instance);
     if(instance.binding?.id?.startsWith("fifty-"))continue; // explicit reactive clock rules
-    const {line}=instance;
-    for(const node of Object.values(line.nodes))for(const white of node.edges) {
-      if(white.actor!=="stateQueen" || typeof white.to!=="string")continue;
-      const cue=instance.square(white.to);
-      // Include JZDEC's explicitly equivalent response orders. Each Black
-      // action has its own authored White cue; never explore chess moves.
-      for(const edge of line.nodes[white.next]?.edges??[]) {
-        const actor=line.actors[edge.actor];
-        if(!["bishopsB","queensB"].includes(actor?.piece))continue;
-        const start=actor.start ? instance.square(actor.start) : null;
-        const to=typeof edge.to==="string" ? instance.square(edge.to) : null;
-        const signature=JSON.stringify([cue,start,to??edge.to,line.registerIndex,instance.state?.[0],line.branch]);
-        if(!seen.has(signature)) {seen.add(signature);yield {instance,edge,actor,cue,start,to};}
-      }
+    const {line}=instance, squares=new Map();
+    const square=name=>{
+      if(!squares.has(name))squares.set(name,instance.square(name));
+      return squares.get(name);
+    };
+    const scope=JSON.stringify([line.registerIndex,instance.state?.[0],line.branch]);
+    for(const response of responseEdges(line)) {
+      const {edge,actor}=response,cue=square(response.cue);
+      const start=actor.start ? square(actor.start) : null;
+      const to=typeof edge.to==="string" ? square(edge.to) : null;
+      const signature=`${scope}:${cue}:${start}:${to??JSON.stringify(edge.to)}`;
+      if(!seen.has(signature)) {seen.add(signature);yield {instance,edge,actor,cue,start,to};}
     }
   }
 }
@@ -49,9 +64,11 @@ export async function prepareMainLineDefenseRules(playback,yieldControl,isCurren
   if(!isCurrent())return null;
   if(!playback||cache.has(playback))return mainLineDefenseRules(playback);
   const rules=[];
-  let nextYield=0;
+  let nextYield=0,geometry;
   for(const rule of authoredDefenseRules(playback)) {
     rules.push(rule);
+    if(rules.length===minimumIndexedRules)geometry=defenseIndex(rules);
+    else if(geometry)indexRule(geometry,rule,rules.length-1);
     if(performance.now()<nextYield)continue;
     await yieldControl();
     if(!isCurrent())return null;
@@ -106,7 +123,8 @@ function branchAfterDeviation(playback,game,snapshot) {
   return branch;
 }
 
-export function applicableDefenseRules(playback,game) {
+export function applicableDefenseRules(playback,game,rules=mainLineDefenseRules(playback)) {
+  if(!rules.length)return rules;
   const snapshot=gameMachineSnapshot(game),branches=new Map();
   for(const chapter of playback?.chapters??[]) {
     const instance=chapter.playback.instance;
@@ -114,7 +132,7 @@ export function applicableDefenseRules(playback,game) {
   }
   const branch=branchAfterDeviation(playback,game,snapshot);
   if(branch)branches.set(snapshot.stateIndex,branch);
-  return mainLineDefenseRules(playback).filter(rule=>!rule.instance.line.branch || rule.instance.line.branch===
+  return rules.filter(rule=>!rule.instance.line.branch || rule.instance.line.branch===
     (branches.get(rule.instance.state[0])??(snapshot.registers[rule.instance.line.registerIndex]===0?"zero":"nonzero")));
 }
 
@@ -196,6 +214,79 @@ export function registerDefenseTriggers(rule) {
     triggers.push({kind:"attack-input-queen",point:rule.instance.square("X")});
   if(type)triggers.push({kind:"reachable-leak",ray:type});
   return triggers;
+}
+
+// Query original pairings by geometry before consulting the current JZ
+// branch or tracing actors. Store ordinal positions to retain authored order
+// when several diagonals, cues, leaks or pawn targets select the same rule.
+const defenseIndexes=new WeakMap();
+const minimumIndexedRules=128;
+const addIndex=(map,key,i)=>{
+  if(!map.has(key))map.set(key,[]);
+  map.get(key).push(i);
+};
+function axes([x,y]) {
+  // Use exact diagonal names for distant register targets as well.
+  return [x,y,Number.isSafeInteger(x+y)?x+y:BigInt(x)+BigInt(y),
+    Number.isSafeInteger(x-y)?x-y:BigInt(x)-BigInt(y)];
+}
+function defenseIndex(rules) {
+  if(defenseIndexes.has(rules))return defenseIndexes.get(rules);
+  const index={bishops:[new Map(),new Map()],starts:new Map(),cues:new Map(),
+    triggers:[new Map(),new Map(),new Map(),new Map()],leaks:new Map(),pawns:new Map()};
+  for(const [i,rule] of rules.entries())indexRule(index,rule,i);
+  defenseIndexes.set(rules,index);
+  return index;
+}
+
+function indexRule(index,rule,i) {
+  if(rule.actor.piece==="bishopsB") {
+    if(rule.start)addIndex(index.starts,rule.start.join(),i);
+    if(rule.to)axes(rule.to).slice(2).forEach((value,k)=>addIndex(index.bishops[k],value,i));
+  }
+  if(rule.actor.piece!=="queensB")return;
+  const pawn=rule.instance.defenseTargets?.registerPawn;
+  if(pawn)addIndex(index.pawns,pawn.join(),i);
+  for(const trigger of registerDefenseTriggers(rule)) {
+    if(trigger.kind==="queen-on")addIndex(index.cues,trigger.point.join(),i);
+    else if(trigger.kind==="reachable-leak")addIndex(index.leaks,rule.instance.state?.[0],i);
+    else axes(trigger.point).forEach((value,k)=>addIndex(index.triggers[k],value,i));
+  }
+}
+
+function inOrder(rules,groups) {
+  const indices=new Set();
+  for(const group of groups)if(group)for(const index of group)indices.add(index);
+  return Array.from(indices).sort((a,b)=>a-b).map(i=>rules[i]);
+}
+
+export function bishopRulesForTargets(rules,targets) {
+  if(!targets.length)return [];
+  if(rules.length<minimumIndexedRules)return rules;
+  const {bishops}=defenseIndex(rules);
+  return inOrder(rules,targets.flatMap(target=>axes(target).slice(2).map((value,k)=>bishops[k].get(value))));
+}
+
+export function bishopRulesFrom(rules,squares) {
+  if(!squares.size)return [];
+  if(rules.length<minimumIndexedRules)return rules.filter(rule=>rule.start && squares.has(rule.start.join()));
+  const {starts}=defenseIndex(rules);
+  return inOrder(rules,Array.from(squares,square=>starts.get(square)));
+}
+
+export function registerRulesForPawn(rules,pawn) {
+  if(rules.length<minimumIndexedRules)return rules.filter(rule=>rule.actor.piece==="queensB" && same(rule.instance.defenseTargets?.registerPawn,pawn));
+  return (defenseIndex(rules).pawns.get(pawn.join())??[]).map(i=>rules[i]);
+}
+
+export function registerRulesForQueen(rules,queen,leaks) {
+  if(rules.length<minimumIndexedRules)return rules;
+  const index=defenseIndex(rules),groups=[index.cues.get(queen.join())];
+  axes(queen).forEach((value,k)=>groups.push(index.triggers[k].get(value)));
+  for(const leak of leaks)if(aligned(queen,leak.point)){
+    for(const state of leak.part[3]??[])groups.push(index.leaks.get(state));
+  }
+  return inOrder(rules,groups);
 }
 
 export async function registerThreatRules(game,rules,queen,leaks) {

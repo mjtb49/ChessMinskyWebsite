@@ -5,7 +5,27 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {MachineStrategy,ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
-import {mainLineDefenseRules,prepareMainLineDefenseRules,registerThreatRules,trackedActor} from "../../../src/strategy/black/main-line-defense.js";
+import {mainLineDefenseRules,prepareMainLineDefenseRules,registerThreatRules,trackedActor,registerRulesForQueen,
+  bishopRulesForTargets,bishopRulesFrom,registerRulesForPawn} from "../../../src/strategy/black/main-line-defense.js";
+
+test("indexed register cues, long sight lines, leaks and bishop diagonals retain authored order",()=>{
+  const rules=Array.from({length:160},(_,i)=>({actor:{piece:"bishopsB"},start:[0,i],to:[100,i],cue:[0,i]}));
+  const far=Number.MAX_SAFE_INTEGER;
+  const register={actor:{piece:"queensB"},edge:{to:{ray:"JA"}},cue:[far,far-5],
+    instance:{state:[3],defenseTargets:{registerPawn:[far-1,far-1]},square:()=>[9,22]}};
+  rules.splice(42,0,register);
+  const other={...register,instance:{...register.instance,state:[4]}};
+  rules.splice(120,0,other);
+  const check=(at,leaks=[])=>registerRulesForQueen(rules,at,leaks);
+  assert.deepEqual(check([far,far-5]),[register,other],"Exact cue");
+  assert.deepEqual(check([-4,-4]),[register,other],"A remote pawn on the same diagonal");
+  assert.deepEqual(check([9,17]),[register,other],"Reachable gate approach on the same file");
+  assert.deepEqual(check([2,4],[{point:[2,8],part:[0,0,0,[4]]}]),[other],"Only the leak's owning state");
+  assert.deepEqual(check([3,5]),[]);
+  assert.deepEqual(registerRulesForPawn(rules,[far-1,far-1]),[register,other]);
+  assert.deepEqual(bishopRulesFrom(rules,new Set(["0,80","0,3"])).map(rule=>rule.start),[[0,3],[0,80]]);
+  assert.deepEqual(bishopRulesForTargets(rules,[[90,24],[110,24]]).map(rule=>rule.to),[[100,14],[100,34]]);
+});
 
 test("interactive defense indexing can cancel without publishing a prefix and preserves synchronous order",async()=>{
   const instance={line:{actors:{guard:{piece:"bishopsB",start:"0"}},nodes:{
@@ -162,4 +182,25 @@ test("Halting Game Simulator replies stay local and close the next lock after an
   assert.equal(await game.pieceAt(...instance.square("down-right-alpha")),"bishopsB","The unpassed local gate stays open");
   assert.equal((await opponent.play(game,reply)).ok,false,"A fast response still rejects stale proposals");
   t.diagnostic(`521-state reply ${(performance.now()-start).toFixed(0)} ms, ${pieceQueries} point queries`);
+});
+
+test("a certified sacrifice on the simulator bypasses the global defense catalogue",async t=>{
+  t.mock.method(globalThis,"fetch",async url=>({ok:true,json:async()=>JSON.parse(await readFile(new URL(url)))}));
+  const root=new URL("../../../src/data/positions/game-simulator/",import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  const raw=await readFile(new URL("../../../src/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
+  const game=new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
+  const playback=await MachinePlayback.attach(game,{validateMoves:false});
+  for(let i=0;i<40;i++)assert.ok((await playback.next()).ok);
+  const departure=await game.move([65934,-220346],[65926,-220346]);
+  assert.ok(departure.ok,departure.message);
+  t.mock.method(playback.instructions,"values",()=>assert.fail("The sacrifice has no surviving state-queen threats to index"));
+  const opponent=new ReviewedBlackOpponent(new MachineStrategy(game.store,raw));
+  const reply=await opponent.propose(game,playback);
+  assert.ok(reply.startCertificate,reply.reason);
+  assert.deepEqual(reply.from,[65930,-220350]);
+  assert.deepEqual(reply.to,[65926,-220346]);
+  assert.ok((await opponent.play(game,reply)).ok);
+  assert.equal(game.history.at(-1).captured,"queensW");
 });

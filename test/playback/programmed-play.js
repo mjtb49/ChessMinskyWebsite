@@ -49,6 +49,37 @@ test("adherence reuses retained history and rechecks the tail, changed departure
   assert.equal(c.evaluate().kind,"mainline");
 });
 
+test("long main-line play checks its physical history in the background and cancels disposed games",async()=>{
+  const {game,playback,controller}=fixture();
+  playback.machine=true;
+  game.store.manifest={kings:{black:[],white:[]}};
+  game.dynamic=new Map();
+  let release,started;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const entering=new Promise(resolve=>{started=resolve;});
+  let checks=0;
+  controller.whiteFor=async()=>({async checkpointHistory(board,current){
+    checks++;assert.equal(board,game);started();await gate;return current();
+  }});
+  for(let index=0;index<2047;index++)game.history.push({from:[0,index],to:[1,index],piece:index%2?"queensB":"queensW"});
+  assert.equal(controller.checkpointMainline(),undefined);
+  assert.ok((await controller.move()).ok);
+  await entering;
+  assert.equal(controller.checkpointMainline(),undefined);
+  controller.cancelCheckpoint();
+  playback.paused="Deviation";
+  assert.equal(controller.checkpointMainline(),undefined);
+  release();
+  playback.paused=null;
+  const valid=controller.checkpointMainline();
+  assert.equal(await valid,true);
+  assert.equal(checks,2);
+  const abandoned=controller.checkpointMainline();
+  controller.getGame=()=>null;
+  assert.equal(await abandoned,false);
+  assert.equal(checks,2);
+});
+
 test("kingless main-line playback defers the responder and an edited king restores terminal priority", async () => {
   const {game, controller} = fixture();
   game.store.manifest = {kings: {black: []}};

@@ -44,6 +44,7 @@ export function instructionReviewArrangements(templates) {
   }
   const manifest={states,overview:{components}};
   const arrangements=new Map();
+  const originals=new Map();
   const remember=(part,changes,label,witness)=>{
     const list=arrangements.get(part.source)??new Map(); arrangements.set(part.source,list);
     const setup=[...changes].sort(([a],[b])=>a.localeCompare(b));
@@ -72,7 +73,15 @@ export function instructionReviewArrangements(templates) {
           if(!point) return;
           const part=owner(point); if(!part) throw new Error("Named local actor left the component inventory.");
           const local=[point[0]-part.x,point[1]-part.y], square=key(local);
-          const original=templates[part.index].pieces.find(p=>key(p)===square)?.[2]??null;
+          if(!originals.has(part.index)) {
+            const board=new Map();
+            for(const p of templates[part.index].pieces) {
+              const square=key(p);
+              if(!board.has(square))board.set(square,p[2]);
+            }
+            originals.set(part.index,board);
+          }
+          const original=originals.get(part.index).get(square)??null;
           const changes=next.changes[localParts.indexOf(part)];
           if(piece===original) changes.delete(square); else changes.set(square,piece);
         };
@@ -130,6 +139,8 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
   // Include the union of changed context squares in *every* configuration so
   // the initial arrangement cannot also match a later one.
   const base=new Map(fixed.map(([x,y,p])=>[`${x},${y-32}`,p]));
+  const initial=new Map(geometry.pieces.map(([x,y,p])=>[`${x},${y-32}`,p]));
+  const initialBishops=[...initial].filter(([,piece])=>piece==="bishopsB").map(([square])=>square);
   const contextKeys=[...new Set(recipes.flatMap(r=>r.setup.filter(([square,piece])=>piece!=="bishopsB" && base.get(square)!=="bishopsB").map(([square])=>square)))].sort();
   const catalogue={geometry,manifest,cases:[],configurations:[],annotationFingerprint,generic:true,inventory:true,
     // HALT's king is local, so an assumed external king wait would be unsound.
@@ -151,10 +162,16 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
       exceptions:"External register guards, component joins, lock selection and king waiting resources are separate obligations. This snapshot does not certify those contexts or enable an opponent."
         +(entry.source.startsWith("single_pieces/") ? " A single-piece building block does NOT certify the barriers or rays assembled from it." : "")
         +(entry.source.includes("halt") ? " HALT is winning for White: this is not a claim that Black can refute every deviation. Automatic pawn chains with assumed external king waits are disabled here." : "")};
-    const pieces=snapshotReviewGeometry(catalogue,item).pieces.map(([x,y,p])=>[x,y-32,p]);
-    const bishops=pieces.filter(p=>p[2]==="bishopsB").map(key).sort();
-    const board=new Map(pieces.map(p=>[key(p),p[2]]));
-    const context=contextKeys.map(square=>[square,board.get(square)??null]);
+    // Configuration identity depends only on the bishop set and the named
+    // context squares. A recipe changes a handful of them in a large wall.
+    const changes=new Map(item.setup),currentBishops=new Set(initialBishops);
+    for(const [square,piece] of changes) {
+      if(piece==="bishopsB")currentBishops.add(square);
+      else currentBishops.delete(square);
+    }
+    const pieceAt=square=>changes.has(square)?changes.get(square):initial.get(square);
+    const bishops=[...currentBishops].sort();
+    const context=contextKeys.map(square=>[square,pieceAt(square)??null]);
     const fingerprint=await geometryFingerprint({version:1,geometry:annotationFingerprint,bishops,...(context.length?{context}: {})});
     if(seen.has(fingerprint)) continue;
     seen.add(fingerprint);
@@ -164,7 +181,7 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
     catalogue.cases.push(item);
     const moved=recipe.setup.filter(([,p])=>p==="bishopsB").map(([square])=>`B (${square})`);
     const contextLabel=context.filter(([,p])=>p==="queensB").map(([square])=>`register queen (${square})`);
-    const haltLabel=entry.source==="state_caps/halt_state_top.txt" ? `King (${context.find(([,p])=>p==="kingsB")[0]}) · entrance pawn ${board.has("24,16") ? "intact" : "captured"}` : null;
+    const haltLabel=entry.source==="state_caps/halt_state_top.txt" ? `King (${context.find(([,p])=>p==="kingsB")[0]}) · entrance pawn ${pieceAt("24,16") ? "intact" : "captured"}` : null;
     catalogue.configurations.push({id:item.configurationId,representative:item.id,bishops,...(context.length?{context}: {}),probes:[item.id],
       label:connector ? recipe.label : haltLabel ?? (contextKeys.length ? `${[...moved,...contextLabel].join(", ") || "Initial / restored arrangement"}${contextLabel.length ? "" : " · register queen outside"}`
         : moved.length ? moved.join("; ") : "Initial / restored arrangement")});

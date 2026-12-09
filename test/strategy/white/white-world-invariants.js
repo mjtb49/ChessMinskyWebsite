@@ -75,6 +75,159 @@ test("a lookahead reuses only its checked prefix and still catches a new blockad
   assert.deepEqual(checked.slice(2),[1,2,2]);
 });
 
+test("a quiet recorded move with the wrong occupant cannot conceal an unlocked rook",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"]]);
+  // Fast recorded playback accepts the claimed actor. The invariant audit
+  // must still see the Black blocker that actually occupied its departure.
+  assert.ok(game.recordedMove([6,5],[6,6],"pawnsW").ok);
+  const result=await rules.inspect(game);
+  assert.equal(result.analysis.recordedPly,1);
+  assert.equal(result.analysis.violations[0].kind,"initially-immobile-black-piece-mobile");
+});
+
+test("a completed background prefix checks every actual move and preserves later failures and Undo",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+  const examined=[],check=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=(...args)=>{examined.push(args[2].length);return check(...args);};
+  const pending=rules.checkpointHistory(game);
+  assert.ok(game.recordedMove([6,5],[6,4],"pawnsB").ok);
+  assert.equal(await pending,true);
+  assert.equal((await rules.inspect(game)).analysis.recordedPly,2);
+  assert.deepEqual(examined,[1,2]);
+  assert.equal(game.undo(),true);
+  assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+  assert.ok((await rules.inspect(game)).ok);
+  assert.ok(game.recordedMove([11,10],[10,10],"queensW").ok);
+  examined.length=0;
+  assert.equal(await rules.checkpointHistory(game),true);
+  // A foreground inspection after Undo used the public mutable records.
+  // The next speculative audit takes independent values for that branch.
+  assert.deepEqual(examined,[1,2,3]);
+  game.removed.add("6,5");
+  assert.equal((await rules.inspect(game)).analysis.setup,true);
+});
+
+test("in-place edits to a witnessed physical move or historical occupancy are visible during and after a checkpoint",async()=>{
+  for(const time of ["during","after"])for(const edit of ["actor","occupancy"]){
+    const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+      [10,10,"queensW"],[12,12,"queensB"]]);
+    assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+    assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+    const entry=game.history[0],before=entry.before.removed;
+    const task=rules.checkpointHistory(game);
+    if(time==="after")assert.equal(await task,true);
+    if(edit==="actor"){
+      entry.piece="rooksB";entry.from[0]=5;entry.from[1]=5;
+    }else before.add("6,5");
+    if(time==="during")assert.equal(await task,false);
+    const failure=await rules.inspect(game);
+    assert.equal(failure.invariantFailure,true);
+    assert.equal(failure.analysis.recordedPly,edit==="actor"?1:0);
+  }
+});
+
+test("speculative move checks share an adopted root only until its edited history is verified for publication",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  for(let i=0;i<513;i++){
+    assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+    assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+    assert.ok(game.recordedMove([11,10],[10,10],"queensW").ok);
+    assert.ok(game.recordedMove([13,12],[12,12],"queensB").ok);
+  }
+  assert.ok(await rules.checkpointHistory(game));
+  const move={from:[10,10],to:[11,10],piece:"queensW",captured:null};
+  let slices=0;
+  const begin=()=>rules.inspect(game,{beginDecision:true,checkpoint:async()=>{slices++;}});
+  const first=await begin();
+  assert.ok(first.decision&&slices);
+  assert.ok((await rules.inspect(game,{move,decision:first.decision})).ok);
+  const other=new SparseGame(game.store);other.restore(game.snapshot());other.history=[...game.history];
+  assert.equal(rules.finishDecision(other,first.decision),false);
+  assert.equal(rules.finishDecision(game,first.decision),true);
+  assert.equal(rules.finishDecision(game,first.decision),false);
+  let edited=false;
+  const result=await rules.inspect(game,{beginDecision:true,checkpoint:async()=>{
+    if(!edited){game.history[0].before.removed.add("6,5");edited=true;}
+  }});
+  assert.ok(result.decision&&edited);
+  assert.equal(rules.finishDecision(game,result.decision),false);
+  const failure=await rules.inspect(game,{move});
+  assert.equal(failure.invariantFailure,true);assert.equal(failure.analysis.recordedPly,0);
+});
+
+test("background failures, prefix replacements, cancellations and racing foreground inspections never certify stale play",async()=>{
+  for(const action of ["previous-failure","replace-first","undo","cancel","foreground"]){
+    const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+      [10,10,"queensW"],[12,12,"queensB"]]);
+    assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+    if(action==="previous-failure"){
+      assert.ok(game.recordedMove([6,5],[6,4],"pawnsB").ok);
+      assert.ok(game.recordedMove([11,10],[10,10],"queensW").ok);
+      assert.equal(await rules.checkpointHistory(game),false);
+      assert.equal((await rules.inspect(game)).analysis.recordedPly,2);
+      continue;
+    }
+    assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+    let active=true;
+    const pending=rules.checkpointHistory(game,()=>active);
+    if(action==="replace-first"){
+      const move=game.history[0],before={...move.before,removed:new Set(["6,5"])};
+      game.history[0]={...move,before};
+    }else if(action==="undo"){
+      assert.equal(game.undo(),true);
+    }else if(action==="foreground"){
+      assert.deepEqual(await rules.inspect(game),{ok:true});
+    }else active=false;
+    assert.equal(await pending,false,action);
+    const inspected=await rules.inspect(game);
+    if(action==="replace-first")assert.equal(inspected.analysis.recordedPly,0);
+    else assert.deepEqual(inspected,{ok:true});
+  }
+});
+
+test("late alternate moves reuse the checked prefix and check a newly freed original blocker",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  for(let turn=0;turn<150;turn++){
+    const dx=turn%2;
+    assert.ok(game.recordedMove([10+dx,10],[11-dx,10],"queensW").ok);
+    assert.ok(game.recordedMove([12+dx,12],[13-dx,12],"queensB").ok);
+  }
+  assert.deepEqual(await rules.inspect(game),{ok:true});
+  const examined=[],check=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=(...args)=>{examined.push(args[2].length);return check(...args);};
+  assert.ok(game.recordedMove([10,10],[10,11],"queensW").ok);
+  assert.ok(game.recordedMove([6,5],[6,4],"pawnsB").ok);
+  assert.equal((await rules.inspect(game)).analysis.recordedPly,302);
+  assert.ok(game.undo());
+  assert.ok(game.recordedMove([12,12],[14,12],"queensB").ok);
+  assert.deepEqual(await rules.inspect(game),{ok:true});
+  assert.deepEqual(examined,[301,302,301,302]);
+
+  // An unrelated board history can preserve the last move and the same ply
+  // count. A change to an earlier represented setup invalidates its suffix.
+  const replaced=game.history[7];
+  const before={...replaced.before,removed:new Set([...replaced.before.removed,"4,5"])};
+  game.history[7]={...replaced,before};
+  const edited=await rules.inspect(game);
+  assert.equal(edited.analysis.recordedPly,7);
+  assert.equal(edited.analysis.setup,true);
+});
+
+test("a cancelled historical check never promotes a partially checked ply",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"]]);
+  game.turn="B";assert.ok((await game.move([6,5],[6,4])).ok);
+  let live=true;
+  const examine=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=async(...args)=>{const answer=await examine(...args);live=false;return answer;};
+  assert.equal((await rules.inspect(game,{isCurrent:()=>live})).cancelled,true);
+  rules.changedPositionViolation=examine;
+  assert.equal((await rules.inspect(game)).analysis.recordedPly,1);
+});
+
 test("an adjoining template completes a blockade and restricts the pawn's empty recapture square",async()=>{
   const left={source:"test/left",width:5,height:8,pieces:[[4,4,"rooksB"],[3,4,"pawnsB"],[4,3,"pawnsB"],[4,5,"pawnsB"]]};
   const right={source:"test/right",width:5,height:8,pieces:[[0,4,"pawnsB"],[1,1,"rooksW"]]};

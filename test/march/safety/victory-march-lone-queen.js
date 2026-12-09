@@ -6,6 +6,35 @@ import {onBoardSegment} from "../../../src/chess/board-geometry.js";
 import {allRegistersGone,findEscortedMove} from "../../../src/march/victory-march-escort.js";
 import {chooseVictoryMarchRoute} from "../../../src/march/routes/victory-march-route.js";
 
+test("a lone traveller rechecks every waypoint and directed segment before choosing a first step",async()=>{
+  const start=[0,0],near=[6,0],other=[2,2],target=[6,2];
+  for(const barrier of ["open","attack","piece","gate"]){
+    const store=new PositionStore({bounds:{minX:-8,maxX:8,minY:-8,maxY:8},chunkSize:16,
+      chunks:{},lines:[],markers:{registerQueens:[]}},[],"",{});
+    const game=new SparseGame(store);
+    game.dynamic.set(start.join(),"queensW");
+    if(barrier==="attack")game.dynamic.set("5,-2","knightsB");
+    if(barrier==="piece")game.dynamic.set("6,1","pawnsW");
+    const move=await findEscortedMove(game,[start],[near,other],target,{
+      isCurrent:()=>true,accept:()=>true,
+      allowedSegment:(from,to)=>barrier!=="gate" || from!==near || to!==target,
+    });
+    assert.deepEqual(move?.to,barrier==="open"?near:other,barrier);
+  }
+});
+
+test("a blocked segment changes the first move of an escorted route",async()=>{
+  const store=new PositionStore({bounds:{minX:0,maxX:8,minY:0,maxY:8},chunkSize:16,
+    chunks:{},lines:[],markers:{registerQueens:[[7,7]]}},[],"",{});
+  const game=new SparseGame(store),pair=[[6,0],[5,5]],goal=[3,1];
+  for(const from of pair)game.dynamic.set(from.join(),"queensW");
+  const sites=[[4,0],[6,6],[3,2],[4,4],[5,1],[0,6]];
+  const options={isCurrent:()=>true,accept:()=>true};
+  assert.deepEqual((await findEscortedMove(game,pair,sites,goal,options)).to,[5,1]);
+  game.dynamic.set("5,3","pawnsB");
+  assert.deepEqual((await findEscortedMove(game,pair,sites,goal,options)).to,[6,6]);
+});
+
 test("escorts can leave a restricted square without gaining a route back into it",async()=>{
   const cases=[
     {pair:[[4,1],[4,3]],goal:[3,3],sites:[[4,0],[2,4],[4,4],[3,1]],restricted:[[4,1]],

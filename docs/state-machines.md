@@ -8,7 +8,7 @@ The machine program, chess game, playback controls and audits each have a differ
 | --- | --- | --- |
 | Minsky instruction, three register values and the current state | INC advances its register and follows its target. JZDEC branches on zero and decrements the nonzero branch. WHITE accepts a positive iteration count and BLACK accepts a nonnegative input. HALT selects its terminal chamber. The construction compiles this program into components. During play, the board history supplies the positions of the state and register queens. | [Construction](../src/construction/), [abstract machine projection](../src/playback/abstract-machine.js) |
 | Chess turn, sparse board, halfmove clock and outcome | Both checked moves and trusted recorded moves reach `commitMove`. A successful ply updates occupancy and switches the turn. A pawn move or capture resets the clock. A physical king capture wins immediately. With the fifty-move rule enabled, 100 quiet halfmoves produce a draw. Undo restores the saved board, turn, clock and outcome, and advances the position version. | [SparseGame](../src/chess/game.js), [game regressions](../test/chess/game.js) |
-| Component traversal | Each line supplies a start node and labelled edges for its actors. Matching an edge advances the node and its actor. A branch chooses among edges, including equivalent alternatives. A mismatching legal move records a deviation at that ply. A node without outgoing edges completes the chapter. Reconciliation uses the actual move history and the identity of the entry move. | [ComponentPlayback](../src/playback/component-lines.js), [instruction lines](../src/playback/instruction-lines.js) |
+| Component traversal | Each line supplies a start node and labelled edges for its actors. Matching an edge advances the node and its actor. A branch chooses among edges, including equivalent alternatives. A mismatching legal move records a deviation at that ply. A node without outgoing edges completes the chapter. Reconciliation uses the actual move history and the identity of the entry move. | [ComponentPlayback](../src/playback/machine-components.js), [instruction lines](../src/playback/instruction-lines.js) |
 | Machine chapter | Arrival → optional clock gate → instruction → departure → transition components → arrival at the selected state. A WHITE repeat returns to the current state's entrance with the same input visit. The initial START gate has its own entry. Missing geometry or an unsupported transition stops recorded playback with a reason. | [MachinePlayback.plan and prepare](../src/playback/machine-line.js), [machine playback tests](../test/playback/machine-line.js) |
 | Player input | A WHITE visit requests one count. Confirmation before its prompted move also plays that move. After a matching manual move the prompt follows the queen to the repeat decision. A physical repeat raises the smallest valid total until undone. Undoing the confirmed entry move reopens the input. BLACK resolves its input edge from the value and permitted S-square offset. Missing non-equivalent edge choices also stop automatic playback. | [Chapter input state](../src/playback/machine-line.js), [prompt selection](../src/playback/playback-controls.js) |
 
@@ -27,6 +27,23 @@ retained history prefix and checks the latest physical move again while its
 response record can still arrive. Undo follows the surviving moves. A new
 recorded departure index starts a fresh comparison.
 [Long-history and rewind measurements](audit-storage.md#replacing-a-position-during-loading)
+
+After 2,048 physical plies on a machine's main line, playback periodically
+checks the actual history for White's capture and immobility restrictions in
+the background. A move can proceed while that check runs. The checker copies
+the move coordinates, actors, captures and pre-move positions, checks every
+new ply, and compares the completed prefix with the live history. The first
+Black departure can then reuse that prefix and inspect the remaining plies.
+Undo, edited moves and edited historical boards invalidate the affected
+suffix. An earlier recorded violation still reaches the foreground response.
+Switching machines cancels the outstanding job.
+
+On long adopted histories, the browser checks the prefix in slices before
+selecting a White reply. Intermediate candidate checks on that same board
+share the result. Before publishing a move or a failure, White compares
+the entire mutable prefix again in one uninterrupted check. Playing a
+proposal also checks the position independently. An editor can change an
+earlier move or its Undo board even while the viewer yields to input.
 
 **State →** becomes available when the current position has a programmed
 move. It plays and checks each physical ply until the next instruction entry,

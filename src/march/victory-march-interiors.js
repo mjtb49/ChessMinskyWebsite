@@ -1,11 +1,12 @@
-import {deviationRegions,interiorAreaAt} from "../analysis/components/black-deviation-regions.js";
+import {originalDeviationRegions,interiorAreaAt} from "../analysis/components/black-deviation-regions.js";
+import {overviewPlacements} from "../chess/overview-placements.js";
 
-const masks=new WeakMap(), placements=new WeakMap();
+const masks=new WeakMap();
 const isMachineGate=source=>source!=="state_caps/halt_state_top.txt" && (source?.startsWith("state_blocks/") || /_state_(?:top|middle|bottom)\.txt$/.test(source));
 function interior(template) {
   if(!isMachineGate(template.source))return null;
   if(!masks.has(template)) {
-    const regions=deviationRegions(template),cells=regions.interior;
+    const regions=originalDeviationRegions(template),cells=regions.interior;
     const rows=new Map();
     for(const key of cells){
       const [x,y]=key.split(",").map(Number);
@@ -92,22 +93,15 @@ export function marchRecaptureGate(game,at,march,interception=game.history.lengt
     if(move.to?.join()===square)break;
   }
   if(index<start || game.history[index].piece!=="queensW")return null;
-  for(const [i,x,y] of game.store.manifest.overview?.components??[]){
-    const t=game.store.templates[i],u=at[0]-x,v=at[1]-y;
-    if(u<0||v<0||u>=t.width||v>=t.height)continue;
-    const gate=marchGateAt(t,[null,i,x,y],u,v);
+  const owners=overviewPlacements(game.store,isMachineGate,at[0],at[0],at[1],at[1]).sort((a,b)=>a.order-b.order);
+  for(const {id,x,y,t} of owners){
+    const gate=marchGateAt(t,[null,id,x,y],at[0]-x,at[1]-y);
     if(gate)return gate;
   }
   return null;
 }
 
 export function crossesMarchInterior(store,from,to,localGate=null) {
-  let boxes=placements.get(store);
-  if(!boxes){
-    boxes=(store.manifest.overview?.components??[]).filter(([id])=>isMachineGate(store.templates[id].source))
-      .map(([id,x,y])=>({id,t:store.templates[id],x,y}));
-    placements.set(store,boxes);
-  }
   const dx=Math.sign(to[0]-from[0]),dy=Math.sign(to[1]-from[1]),steps=Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));
   // The interior scan steps one square at a time inside each gate. Keep
   // those step indices exact, even from the far side of the safe board.
@@ -116,6 +110,8 @@ export function crossesMarchInterior(store,from,to,localGate=null) {
     const junction=[from[0]+dx*2**52,from[1]+dy*2**52];
     return crossesMarchInterior(store,from,junction,localGate) || crossesMarchInterior(store,junction,to,localGate);
   }
+  const boxes=overviewPlacements(store,isMachineGate,Math.min(from[0],to[0]),Math.max(from[0],to[0]),
+    Math.min(from[1],to[1]),Math.max(from[1],to[1]));
   for(const {id,t,x,y} of boxes){
     const sx=from[0]-x,sy=from[1]-y;
     let start=1,end=steps;

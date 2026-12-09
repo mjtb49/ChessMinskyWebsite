@@ -41,6 +41,32 @@ In the before-capture positions of BLACK-input release-12 and release-14, B(15,1
 
 These experiments cover the saved representatives and one continuation policy after the forks. The original inventory still has 343,893 queued positions across those 12 setups. Later Black replies remain unenumerated. [Bounds, runtime and reproduction commands](audit-storage.md#before-the-victory-march)
 
+## Second replies from the compact local frontier
+
+A further replay covered all 16 pending examples in the compact publication.
+Black tried every remaining first reply and, where play continued, every
+legal second reply. The capture, obstruction and rotating pawn/bishop/pass
+policy above continued each branch for up to 18 Black turns. The longest JZ
+line used seven turns and the longest BLACK-input line used nine. Every
+tested continuation physically moved a released White queen. The 1,570 JZ
+second-reply lines included 4,798 Black/White rounds and the 184 BLACK-input
+lines included 996. Another 36 first replies released the queen on that turn.
+
+| Component and captured pawn's original pocket | First replies | Releases on first turn | Second-reply lines |
+| --- | ---: | ---: | ---: |
+| JZ before the pawn capture | 88 | 18 | 206 |
+| JZ Interior 5 | 73 | 5 | 1,356 |
+| JZ Interior 7 | 5 | 3 | 5 |
+| JZ Interior 8 | 3 | 1 | 3 |
+| BLACK input before the pawn capture | 45 | 7 | 118 |
+| BLACK input Interior 1 | 4 | 0 | 8 |
+| BLACK input Interior 2 | 10 | 2 | 54 |
+| BLACK input Interior 3 | 2 | 0 | 4 |
+
+These fixtures end at local queen release. The other positions in the
+published frontier and later alternatives after the second reply retain
+their original bounds. [Reproduction and traces](audit-storage.md#large-preset-deviations-at-seven-turns)
+
 ## Black deviates at the input prompt
 
 On an assembled BLACK-input → HALT machine with all three registers at zero, Black reached the input prompt after 37 plies with the fifty-move rule and after 29 without it. Each layout supplied 109 physical choices. Three were legal numerical inputs (0, 1 and 13) that playback accepted on the main line. All 106 deviations on each layout led to a physical wall-queen move within ten White turns.

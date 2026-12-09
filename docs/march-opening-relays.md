@@ -16,6 +16,11 @@ of an original transition lock pawn and the chess game stays open.
 
 ## Black's choices
 
+The current relay probe checks whether Black can capture any White king
+before selecting a register or contact actor. It also checks after a White move
+reaches a kingless lock-pawn milestone. An edited root with a distant rook
+and exposed White king tests that the probe records the played capture.
+
 The three roots are the first Black turn, the first Black turn after a
 register has physically moved, and the first Black turn in another
 instruction. Each recorded WHITE request uses one loop and each recorded
@@ -100,6 +105,131 @@ All other pockets supplied zero candidates. Run
 `node tools/diagnostics/probe-quiet-register-starts.js` for all ten presets
 or append their IDs to select specific boards.
 [Complete traces and comparison](audit-storage.md#quiet-register-starts-and-long-playback)
+
+## Large-machine clock deadlines after 697 to 1,397 plies
+
+On December 9, 2026, the clock-deadline probe played every generated contact
+move in eight late positions on the two largest presets. The incoming clock
+was 98 in every position. Each of the 250 physical deviations received a
+legal White response that reset the clock to zero. The resulting boards
+passed the checks for confinement and immediate capture of a White king.
+Eight additional Black choices followed the recorded game.
+
+| Preset | Fork plies | Candidates at each fork | Deviations | Black raised clock to 99 |
+| --- | --- | ---: | ---: | ---: |
+| Universal | 697, 797, 1097, 1397 | 30, 30, 36, 30 | 122 | 96 |
+| Halting Game Simulator | 697, 797, 1097, 1397 | 36, 30, 36, 30 | 128 | 100 |
+
+| Original Black actor | Eligible choices | Deviations | Captures |
+| --- | ---: | ---: | ---: |
+| Transition exit, Interior 1 | 18 | 18 | 3 |
+| Transition exit, Interior 2 | 18 | 18 | 3 |
+| Left transition exit, Interior 1 | 18 | 18 | 3 |
+| Right transition exit, Interior 1 | 12 | 12 | 2 |
+| Clock gate, Interior 1 | 64 | 64 | 8 |
+| Clock gate, Interior 2 | 80 | 72 | 8 |
+| Clock gate, Interior 3 | 48 | 48 | 0 |
+
+Other components and pockets supplied zero moves in this contact inventory.
+These branches stop after White's reply. The main-line prefix used White
+input 2 and Black input 17 at square offset 3. [Full deadline records](audit-storage.md#december-9-large-machine-counterplay)
+
+## Large-machine raids after 677, 781 and 891 plies
+
+White physically captured a Black king in all 36 late games on December 9,
+2026. Each register tried a quiet move adding threats and a distant retreat
+at each root. The six starts per root used the same six distances per ray
+as the earlier late-register study. Black then used the raid or ambush
+policy described above. The limit was 800 further plies per game.
+
+| Machine | Fork after ply | Policy | Quiet candidates | Plies from fork, six games | Shortest–longest | Peak quiet clock |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Universal | 677 | Raid | 130 | 756 | 84–254 | 79 |
+| Universal | 781 | Raid | 134 | 766 | 84–254 | 83 |
+| Universal | 891 | Ambush | 134 | 1,230 | 172–282 | 93 |
+| Simulator | 677 | Raid | 142 | 544 | 84–124 | 79 |
+| Simulator | 781 | Raid | 142 | 544 | 84–124 | 83 |
+| Simulator | 891 | Ambush | 142 | 1,066 | 172–186 | 93 |
+
+Across 4,906 physical plies from the forks, Black made 125 register captures,
+424 contact moves and 1,868 physical waits after the 36 quiet starts.
+R1 played 48 of 111 register-capture candidates, R2 played 40 of 202 and R3
+played 37 of 122. The captures took 103 White pawns, 19 rooks and three
+bishops. The contact actors made 119 captures from 2,586 move candidates.
+Six of those captures took a White queen.
+Independent replay searched every Black turn for a physical capture of any
+White king and found none. The 24 raid games were also replayed through the
+new escort search. Every programmed White choice, victim, clock reading
+and endpoint matched.
+
+All five direct register captures at the Simulator's next-instruction root
+were also played in separate games. Black deviated on ply 110, made 20
+register captures and 80 contact moves across the five games. Each ended
+on ply 191 with White taking the king. R1 supplied 25 register candidates
+and made eight captures, R2 supplied 23 and made seven, and R3 supplied 11
+and made five. Repeated opportunities in different games count separately.
+
+| Original local actor | Late quiet starts, eligible / played / captures | Direct Simulator raids, eligible / played / captures |
+| --- | ---: | ---: |
+| Right transition exit, Interior 1 | 176 / 66 / 22 | 40 / 15 / 5 |
+| Bishop lock, Interior 1 | 220 / 88 / 0 | 50 / 20 / 0 |
+| Clock gate, Interior 1 | 418 / 66 / 22 | 95 / 15 / 5 |
+| Clock gate, Interior 2 | 286 / 44 / 22 | 65 / 10 / 5 |
+| Clock gate, Interior 3 | 946 / 44 / 22 | 215 / 10 / 5 |
+| HALT top, Interior 1 | 68 / 47 / 0 | 15 / 10 / 0 |
+| Pipe-R with leak, local pawn group | 3 / 3 / 3 | 0 / 0 / 0 |
+| INC bottom, Interior 1 | 110 / 20 / 8 | 0 / 0 / 0 |
+| INC bottom, Interior 2 | 151 / 25 / 12 | 0 / 0 / 0 |
+| INC middle, Interior 1 | 68 / 6 / 2 | 0 / 0 / 0 |
+| INC middle, Interior 2 | 58 / 6 / 2 | 0 / 0 / 0 |
+| INC middle, Interior 3 | 47 / 5 / 2 | 0 / 0 / 0 |
+| INC middle, Interior 4 | 35 / 4 / 2 | 0 / 0 / 0 |
+
+Other components and pockets had zero eligible moves in these contact
+inventories. Universal's R2 moved from (−175, −289342) to (846, −288321)
+after ply 781. An INC bottom pawn took a White queen on (887, −289330) on
+ply 866. White took the king on (25,19) on ply 1,035. In the Simulator's
+R2 retreat after ply 891, a different INC bottom pocket took a White queen
+on (799, −364042) on ply 920. White took the king on (25,18) on ply 1,077.
+Of 824 generated quiet starts, 788 were unplayed. Other distances, inputs
+and combinations of later defenses remain open. [Full records and reproduction](audit-storage.md#december-9-large-machine-counterplay)
+
+### Forks after 2,001 and 4,001 main-line plies
+
+All 24 games at these four later roots ended in a physical White capture
+of a Black king. The recorded program supplied White input 2 and Black
+input 17 at square offset 3. Each register tried a threat and a retreat,
+followed by the three-register relay, up to 36 Black ambush turns and
+physical waits. The limit was 800 further plies per branch. Independent
+replay found no available capture of a White king on any of the 2,144
+Black turns from the forks.
+
+| Machine | Fork after ply | Quiet candidates | Six-game plies from fork | Shortest–longest | Peak quiet clock | Local moves |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Universal | 2,001 | 130 | 1,108 | 172–244 | 47 | 4 |
+| Universal | 4,001 | 138 | 1,048 | 172–186 | 29 | 7 |
+| Simulator | 2,001 | 142 | 1,066 | 172–186 | 29 | 14 |
+| Simulator | 4,001 | 142 | 1,066 | 172–186 | 29 | 14 |
+
+Across 4,288 physical plies from the forks, Black played 24 of 552
+generated quiet starts, 72 register captures, 39 local moves and 2,009
+waits. R1, R2 and R3 each made 24 captures from 44, 123 and 90 candidate
+occurrences respectively. They took 67 pawns, three bishops and two rooks.
+Black local actors took five White queens.
+
+| Original local actor | Eligible | Played | Captures |
+| --- | ---: | ---: | ---: |
+| INC bottom, Interior 1 | 111 | 19 | 9 |
+| INC bottom, Interior 2 | 112 | 19 | 8 |
+| Pipe-R with leak, local pawn group | 1 | 1 | 1 |
+
+All other local pockets supplied zero candidates. In Universal's longest
+branch, R2 moved from (−175, −289342) to (846, −288321) after ply 2,001.
+White captured the king on (25,18) on ply 2,245. In the Simulator's R3
+retreat after ply 4,001, Black took a White queen on (887, −364042) on
+ply 4,030. White took the king on (25,18) on ply 4,187. The 528 unplayed
+quiet starts and later alternatives remain outside these games.
+[Deep-fork evidence](audit-storage.md#december-9-large-machine-counterplay)
 
 ## Late register attacks on the Universal Machine and Halting Game Simulator
 

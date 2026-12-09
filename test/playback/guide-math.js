@@ -1,7 +1,8 @@
+import {componentDisplayName} from "../../src/ui/component-names.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { componentDisplayName, componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../../src/ui/guide-math.js";
+import { componentVisibleInOverview, coordinateForValue, diagonalDisplayName, guideCrossesMove, guideIsRelevant, powerOfTenStride, registerNumber, repeatsValueAcrossSquares, structuralLineIsActive, valueAtCoordinate } from "../../src/ui/guide-math.js";
 
 test("register ray numbering reverses three construction diagonals", () => {
   assert.deepEqual([0, 1, 2].map((index) => registerNumber(index, 3)), [3, 2, 1]);

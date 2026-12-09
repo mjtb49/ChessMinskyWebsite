@@ -6,8 +6,10 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
 import { expandPlacementColumns } from "../../src/chess/placement-columns.js";
+import { minimumIndexedPlacements } from "../../src/march/victory-march-confinement.js";
 import { expandViewerManifest } from "../../src/chess/viewer-manifest.js";
 import { packManifestTable, packViewerManifest } from "./pack-viewer-manifest.js";
+import {placementOriginBounds, packRayChunkIndex} from "./pack-ray-chunks.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
 import {reviewAssets} from "./review-assets.js";
 import {publishExposures} from "./publish-exposures.js";
@@ -57,9 +59,15 @@ async function optimizePositions() {
     const folder = path.join(output, "data/positions", id);
     const manifestPath = path.join(folder, "manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    for (const chunk of Object.values(manifest.chunks)) {
+    const indexed = Object.values(manifest.chunks).reduce((sum, chunk) => sum + chunk.components, 0) >= minimumIndexedPlacements;
+    const originBounds = new Map();
+    for (const [key,chunk] of Object.entries(manifest.chunks)) {
       const raw = await readFile(path.join(folder, chunk.file));
       const placements = JSON.parse(raw);
+      if (indexed) {
+        chunk.placementHash = createHash("sha256").update(JSON.stringify(placements)).digest("hex");
+        originBounds.set(key,placementOriginBounds(placements));
+      }
       const ordinaryBytes = gzipSync(raw).length;
       const runs = packPlacements(placements);
       let packed = JSON.stringify(runs), packedBytes = gzipSync(packed).length;
@@ -94,15 +102,20 @@ async function optimizePositions() {
       added += Buffer.byteLength(packed);
       fastWire += packedBytes;
     }
+    if (indexed) {
+      const {file,body} = packRayChunkIndex(manifest,originBounds);
+      await writeFile(path.join(folder,file),body);
+      manifest.rayChunkIndex = file;
+    }
     const ordinary = JSON.stringify(manifest);
     await writeFile(manifestPath, ordinary);
     const originalBytes = gzipSync(ordinary).length;
-    if (originalBytes < 4096) continue;
+    if (originalBytes < 2048) continue;
     const compact = packViewerManifest(manifest);
     if (!compact) continue;
     const body = JSON.stringify(compact), bytes = gzipSync(body).length;
     // Cover the lazily loaded decoder, its request and the catalog filename.
-    if (originalBytes-bytes < 4096) continue;
+    if (originalBytes-bytes < 2048) continue;
     assert.deepEqual(expandViewerManifest(JSON.parse(body),id),manifest,id);
     const hash = createHash("sha256").update(body).digest("hex").slice(0,16);
     entry.viewerManifest = "manifest.viewer-"+hash+".json";

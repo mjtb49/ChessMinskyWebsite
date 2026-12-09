@@ -2,12 +2,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { replayJzdecMarch } from "../../helpers/march-replay.js";
 import { WhiteStrategy } from "../../../src/strategy/white/white-strategy.js";
-import { victoryMarchState } from "../../../src/march/victory-march-state.js";
+import { marchOriginLookup, originalMarchSquare, victoryMarchState } from "../../../src/march/victory-march-state.js";
 import { marchExchangeState, marchMoveAllowed } from "../../../src/march/victory-march.js";
 import { marchTravelState } from "../../../src/march/routes/victory-march-route.js";
 
 const breach = [185, -1308], guardian = [191, -1304], native = [186, -1299];
 const registerWait = [[1182, -1367], [1185, -1370]];
+
+test("a march identity lookup respects its individual end ply, deployments and alternate prefixes",()=>{
+  const rows=Array.from({length:525},(_,i)=>({from:[20,i%2],to:[20,(i+1)%2],piece:"bishopsB",captured:null}));
+  rows[2]={from:[5,5],to:[6,6],piece:"queensB",captured:null};
+  rows[518]={from:[6,6],to:[7,7],piece:"queensB",captured:"queensW"};
+  rows[519]={from:[9,9],to:[7,7],piece:"queensW",captured:"queensB"};
+  rows[520]={deploy:true,to:[4,4],piece:"queensB",captured:null};
+  const game={history:rows};
+  for(const early of [{from:[5,5],to:[6,6],piece:"queensB"}, {deploy:true,to:[6,6],piece:"queensB"}]){
+    rows[2]=early;
+    const lookup=marchOriginLookup(game,517);
+    for(const end of [2,3,510,517,518,519,520,521,525]){
+      for(const square of [[4,4],[5,5],[6,6],[7,7],[9,9],[20,1]]){
+        for(const piece of ["queensW","queensB","bishopsB"])
+          assert.deepEqual(lookup(square,piece,end),originalMarchSquare(game,square,piece,end));
+      }
+    }
+  }
+});
 
 async function wait(game) {
   const index = await game.pieceAt(...registerWait[0]) === "queensB" ? 0 : 1;

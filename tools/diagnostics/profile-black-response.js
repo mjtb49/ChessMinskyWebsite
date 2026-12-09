@@ -6,6 +6,10 @@ import {MachineStrategy,ReviewedBlackOpponent} from "../../src/strategy/black/ma
 import {machineSnapshot} from "../../src/playback/abstract-machine.js";
 
 const name=process.argv[2]??"game-simulator";
+const samples=Number(process.argv[4]??1);
+if(!Number.isSafeInteger(samples)||samples<1)throw new Error("Provide a positive number of response samples.");
+const destination=process.argv[5]?.split(",").map(Number);
+if(destination && (destination.length!==2 || !destination.every(Number.isSafeInteger)))throw new Error("Provide a destination as x,y.");
 const root=new URL(`../../src/data/positions/${name}/`,import.meta.url);
 const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
 const {templates}=JSON.parse(await readFile(new URL("../../src/data/templates.json",import.meta.url)));
@@ -37,8 +41,9 @@ for(const [label,prototype,names] of [
 const queen=machineSnapshot(store.manifest,game.history).positions[0];
 const expected=playback.choices[0]?.to;
 let moved=false;
-for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,-1]]){
-  const to=[queen[0]+dx,queen[1]+dy];if(expected?.every((v,i)=>v===to[i]))continue;
+const candidates=destination?[destination]:[[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,-1]].map(([dx,dy])=>[queen[0]+dx,queen[1]+dy]);
+for(const to of candidates){
+  if(expected?.every((v,i)=>v===to[i]))continue;
   if((await game.move(queen,to)).ok){console.log("Deviation",queen,"->",to);moved=true;break;}
 }
 if(!moved)throw new Error("No local deviation found");
@@ -47,3 +52,13 @@ const reply=await opponent.propose(game,playback);
 console.log("Response",JSON.stringify({ok:reply.ok,from:reply.from,to:reply.to,reason:reply.reason}));
 console.log("Inclusive method timings overlap; opponent.propose is total response time.");
 console.table([...stats].map(([method,s])=>({method,calls:s.calls,ms:Math.round(s.ms)})).sort((a,b)=>b.ms-a.ms));
+if(samples>1){
+  const times=[];
+  for(let i=1;i<samples;i++){
+    const start=performance.now(),next=await opponent.propose(game,playback);
+    times.push(+(performance.now()-start).toFixed(3));
+    if(next.ok!==reply.ok||String(next.from)!==String(reply.from)||String(next.to)!==String(reply.to)||next.reason!==reply.reason)
+      throw new Error("The repeated response differs from the original selection");
+  }
+  console.log("Repeated selections (ms)",JSON.stringify(times));
+}

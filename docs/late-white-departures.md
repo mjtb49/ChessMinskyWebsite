@@ -115,3 +115,76 @@ programmed decision after the position and approval data are available.
 node tools/diagnostics/profile-black-response.js universal 4000
 node tools/diagnostics/profile-black-response.js game-simulator 12000
 ```
+
+## Large-preset departures at seven more turns
+
+On Universal and the Halting Game Simulator the state queen tried departures
+at plies 40, 66, 100, 154, 212, 362 and 496. Each ray supplied distances
+1 through 8, 21, and its last two finite squares where legal. After a
+nonterminal Black reply leaving the state queen alive, White tried the same
+inventory again. The clocked presets used two WHITE iterations and BLACK
+input 7 at offset 17. Undo restored the board between forks. Every first and
+second move, reply and outcome matched the preceding responder.
+
+| Preset | First deviations | Second queen moves | Physical Black replies | Draws on White's move | Accepted sacrifices |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Universal | 185 | 3,003 | 2,844 | 344 | 448 |
+| Halting Game Simulator | 177 | 2,885 | 2,851 | 211 | 417 |
+
+All 555 draws reached 100 quiet halfmoves. Every other White departure had a
+physical Black reply, and no such reply offered an immediate capture of a
+Black king. Longer post-sacrifice games supplied 1,002 lines and 10,060
+additional Black replies on Universal, and 927 lines and 9,310 replies on
+the simulator. White mixed pawn advances with physical waits for up to ten
+rounds. One further line on each preset allowed up to 52 sheltered White king
+shuttles. Both reached a fifty-move draw on Black's 50th reply. Black had
+already taken the state queen in these lines. The other 1,927 lines reached
+the ten-round bound with every Black king safe from immediate capture.
+
+The table gives first/second queen landings by original template. Each
+numbered entry is an Interior. A dash means zero. At an overlap the earliest
+placement in the manifest identifies the template.
+
+| Template | Universal | Halting Game Simulator |
+| --- | --- | --- |
+| INC top | — | Entrance 2/47, 4 (0/20) |
+| INC middle | — | Entrance 14/224, 2 (12/186) |
+| JZDEC top | 2 (2/73), 6 (17/171) | 2 (2/73), 6 (17/171) |
+| JZDEC middle | Entrance 2/47, 5 (0/15) | — |
+| JZDEC bottom | Entrance 14/230, 3 (34/560), 6 (12/206) | Entrance 0/17, 1 (35/606) |
+| Bottom-to-top gate | Entrance 11/193, 1 (14/252), 2 (20/287) | Entrance 11/193, 1 (14/252), 2 (20/287) |
+| Fifty-move gate | Entrance 16/207, 2 (11/166), 3 (1/44) | Entrance 2/17, 2 (0/4) |
+| Starting fifty-move gate | — | Entrance 14/190, 2 (11/162), 3 (1/44) |
+| Bishop lock | Entrance 2/68 | Entrance 2/68 |
+| Transition exit | Entrance 8/127, 1 (9/126), 2 (9/126) | — |
+| Left transition exit | Entrance 2/47, 1 (0/15) | Entrance 8/114, 1 (9/90) |
+| Right transition exit with WHITE input | — | Entrance 2/47, 1 (0/15), 2 (0/15) |
+| Outside a template | 1/43 | 1/43 |
+
+The instruction graph now reuses the same local gates and edges across
+translated states with identical layouts and operand registers. Universal's
+393 states require ten graphs and the simulator's 521 require twelve,
+counting both JZDEC branches. At a White deviation, Black looks up bishop
+diagonals, register cues, critical-pawn files and approached leaks before
+checking the live branch and the board. An accepted state-queen sacrifice
+can bypass the defense index. The local review catalogue applies each
+setup's changed squares to the original bishop set. All 25 inventory
+catalogues and 77 configurations reproduced their complete fingerprints.
+
+| Preset and Black action | Cold before | Cold after | Warm before | Warm after |
+| --- | ---: | ---: | ---: | ---: |
+| Universal closes the lock, ply 20 | 1,084 ms | 678 ms | 66.4 ms | 22.5 ms |
+| Simulator closes the lock, ply 20 | 1,503 ms | 1,007 ms | 48.8 ms | 23.3 ms |
+| Universal accepts the sacrifice, ply 40 | 2,339 ms | 819 ms | 100.8 ms | 86.3 ms |
+| Simulator accepts the sacrifice, ply 40 | 1,365 ms | 575 ms | 47.0 ms | 37.2 ms |
+
+These are elapsed medians from three fresh Node processes per cell and
+14 repeated selections per process, with timing instrumentation and other
+searches running. Each side of the comparison used the same sparse-board
+code and local files. The simulator sacrifice moved the queen from
+(65934, −220346) to (65926, −220346). The bishop on (65930, −220350)
+captured her. The first calculation still spends time on local review
+geometry and loading sparse chunks. A first lock defense can also construct
+an index proportional to the number of authored rules. GUI preview reuse,
+network transfer and the other possible deviations have separate costs.
+[Evidence and commands](audit-storage.md#large-preset-deviations-at-seven-turns)

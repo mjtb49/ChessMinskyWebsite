@@ -1,4 +1,4 @@
-import {deviationRegions,interiorAreaAt} from "../../analysis/components/black-deviation-regions.js";
+import {originalDeviationRegions,interiorAreaAt} from "../../analysis/components/black-deviation-regions.js";
 import {lockFlankProgress} from "../routes/victory-march-destination.js";
 import {chooseMarchHoles,liftMarchFloorRook,marchWallSector} from "../routes/victory-march-route.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
@@ -23,7 +23,7 @@ function locksAhead(layout,from){
 // finding which empty cells belong to the outside.
 function exterior(t){
   if(exteriorMaps.has(t))return exteriorMaps.get(t);
-  const {interior,corridors}=deviationRegions(t),open=new Set(["-1,-1"]),queue=[[-1,-1]];
+  const {interior,corridors}=originalDeviationRegions(t),open=new Set(["-1,-1"]),queue=[[-1,-1]];
   for(const [x,y] of queue)for(const [dx,dy] of directions){
     const a=x+dx,b=y+dy,k=a+","+b;
     if(a< -1||b< -1||a>t.width||b>t.height||open.has(k)||t.pieceMap.has(k)||interior.has(k)||corridors.has(k))continue;
@@ -154,7 +154,7 @@ export async function firstClockExit(game,march,active,layout,options){
     // A bishop can breach any pawn on the right face of the column. Its
     // native recapturer is then inside the right-hand pocket, away from the
     // usual corner. Find a checked route back to the same critical pawn.
-    const door=[23,13],regions=deviationRegions(t),chamber=interiorAreaAt(regions,door);
+    const door=[23,13],regions=originalDeviationRegions(t),chamber=interiorAreaAt(regions,door);
     const inChamber=([a,b])=>interiorAreaAt(regions,[a-x,b-y])===chamber;
     const pocket=active.actors.filter(at=>{
       if(!active.owns(at,game.history,march.sector)||at[0]<=x+door[0])return false;

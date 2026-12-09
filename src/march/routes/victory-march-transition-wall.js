@@ -1,8 +1,10 @@
 import {activateMarchWall,marchWallSector} from "./victory-march-route.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {transitionDetour} from "./victory-march-transition-path.js";
+import {overviewPlacements} from "../../chess/overview-placements.js";
 
-const facesByStore=new WeakMap();
+const facesByPlacement=new WeakMap();
+const isTransitionGate=source=>/^transitions\/transition_(?:entrance|exit)/.test(source);
 const stack=["pawnsW","rooksW","queensW"];
 const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
@@ -17,16 +19,6 @@ function roofFaces(store,part,crossing=false){
         "Take the exposed pawn above the next transition gate and release its queen band."});
   }
   return faces;
-}
-
-function transitionFaces(store) {
-  if(facesByStore.has(store))return facesByStore.get(store);
-  const faces=[];
-  for(const [i,x,y] of store.manifest.overview.components){
-    if(/^transitions\/transition_(?:entrance|exit)/.test(store.templates[i].source))
-      faces.push(...roofFaces(store,[null,i,x,y]));
-  }
-  facesByStore.set(store,faces);return faces;
 }
 
 // Small diagonal crossings are omitted from the machine overview. Read their
@@ -53,10 +45,25 @@ async function crossingFaces(store,points){
   return [...result.values()];
 }
 
-function unopenedFaces(game,march) {
+function unopenedFaces(game,march,points,radius) {
+  const placements=new Set();
+  for(const [x,y] of points){
+    for(const row of overviewPlacements(game.store,isTransitionGate,x-radius,x+radius,y-radius,y+radius))placements.add(row);
+  }
+  // Preserve the original placement order when two faces are equally near.
+  const faces=[];
   const visited=march.activations??[march];
-  return transitionFaces(game.store).filter(face=>!visited.some(a=>
-    a.part[1]===face.part[1] && a.part[2]===face.part[2] && a.part[3]===face.part[3] && a.sector===face.sector));
+  for(const row of [...placements].sort((a,b)=>a.order-b.order)){
+    let local=facesByPlacement.get(row);
+    if(!local){
+      local=roofFaces(game.store,[null,row.id,row.x,row.y]);
+      facesByPlacement.set(row,local);
+    }
+    for(const face of local){
+      if(!visited.some(a=>a.part[1]===row.id && a.part[2]===row.x && a.part[3]===row.y && a.sector===face.sector))faces.push(face);
+    }
+  }
+  return faces;
 }
 
 // The side wall in the WHITE-input entrance has a bishop directly
@@ -80,7 +87,7 @@ export async function finishTransitionGate(game,march,active,accept,isCurrent) {
     if(m.piece==="queensW"&&m.captured==="pawnsB")captures.push(m.to);
   }
   if(!captures.length)return null;
-  const faces=unopenedFaces(game,march);
+  const faces=unopenedFaces(game,march,captures,0);
   const flank=whiteEntranceFlank(game,march);if(flank)faces.push(flank);
   for(const at of captures){
     let face=faces.find(f=>same(f.to,at));
@@ -101,7 +108,7 @@ export async function finishTransitionGate(game,march,active,accept,isCurrent) {
 export async function approachTransitionGate(game,march,active,layout,ready,isCurrent,inside,accept,invariants,checkpoint,acceptOn) {
   const source=game.store.templates[march.part[1]].source;
   if(!source.startsWith("transitions/")||!active.actors.length)return null;
-  const faces=unopenedFaces(game,march);
+  const faces=unopenedFaces(game,march,active.actors,350);
   const near=f=>Math.min(...active.actors.map(p=>distance(p,f.to)));
   const dest=layout.halt?.[0];
   const candidates=faces.filter(f=>near(f)<=350 && (dest===undefined||

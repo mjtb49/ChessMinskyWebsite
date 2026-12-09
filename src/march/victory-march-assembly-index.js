@@ -1,11 +1,12 @@
+import {placementDigest as digest} from "../chess/placement-digest.js";
+
 // Bump this when changing the interpretation of placements at a join.
 // Template signatures separately cover material, entrances and actor roles.
 const format = "march-assembly/1";
 
-async function digest(value) {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,"0")).join("");
+function orderedChunks(store) {
+  return Object.keys(store.manifest.chunks).map(key => [...key.split(",").map(Number),key])
+    .sort((a,b) => a[0]-b[0] || a[1]-b[1]);
 }
 
 export async function assemblyLayoutKey(store, signatureFor, checkpoint, isCurrent=()=>true) {
@@ -24,8 +25,7 @@ export async function assemblyLayoutKey(store, signatureFor, checkpoint, isCurre
 // equivalent. Small batches bound memory and let HTTP requests overlap.
 // Keep the same x/y chunk and in-chunk order as the full placement scan.
 export async function assemblyPlacementKey(store, isCurrent, checkpoint) {
-  const groups = Object.keys(store.manifest.chunks).map(key => [...key.split(",").map(Number),key])
-    .sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  const groups = orderedChunks(store);
   const lockTypes = new Set(store.templates.flatMap((t,i) => t.source === "transitions/bishop_lock.txt" ? [i] : []));
   const hashes = [], lockTargets = [];
   for (let i=0; i<groups.length; i+=4) {
@@ -51,6 +51,14 @@ export async function readIndexedAssembly(store, signatureFor, isCurrent, checkp
   const {marchAssemblyIndex} = await import("../review/march/departures/march-assembly-index.js");
   const row = marchAssemblyIndex[layout];
   if (!row) return null;
+  // Published chunks are checked against these digests on every load. The
+  // root binds their order to the original join scan. An in-memory editor
+  // or replay can replace records and therefore needs the live-tuple check.
+  if (!store.chunks) {
+    const hashes = orderedChunks(store).map(([, ,key]) => store.manifest.chunks[key].placementHash);
+    if (hashes.every(hash => /^[a-f0-9]{64}$/.test(hash)) && await digest(hashes) === row[0])
+      return isCurrent() ? {origins:row[1], changes:row[2]} : null;
+  }
   const actual = await assemblyPlacementKey(store,isCurrent,checkpoint);
   if (!actual || actual.hash !== row[0] || !isCurrent()) return null;
   return {origins:row[1], changes:row[2], lockTargets:actual.lockTargets};

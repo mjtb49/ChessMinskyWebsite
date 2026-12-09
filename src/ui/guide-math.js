@@ -1,5 +1,3 @@
-import { componentName } from "./component-names.js";
-
 export function registerNumber(rayIndex, registerCount) {
   return registerCount - rayIndex;
 }
@@ -56,14 +54,4 @@ export function valueAtCoordinate(base, direction, spacing, x, y, continuous = f
 export function powerOfTenStride(scale, spacing, targetPixels = 86) {
   const pixelsPerValue = Math.max(Number.MIN_VALUE, scale * spacing * Math.SQRT2);
   return 10 ** Math.max(0, Math.ceil(Math.log10(targetPixels / pixelsPerValue)));
-}
-
-export function componentDisplayName(source = "component") {
-  return componentName(source)
-    .replace(/^Transition (?!Entrance|Exit)/i, "")
-    .replace(/^Diagonal /i, "")
-    .replace(/Pipe-[LR] \(leak\)/i, "Leaky Crossing")
-    .replace(/State Block/i, "state")
-    .replace(/\s+/g, " ")
-    .trim();
 }

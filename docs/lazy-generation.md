@@ -6,27 +6,37 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**90,172 gzip bytes**, down 20.8% from 113,829 before the build and loader
-changes. The preceding build used 90,100 gzip bytes. The viewer fetches
+**89,636 gzip bytes**, 536 fewer than the December 2 build and 21.3% below
+the 113,829-byte baseline. The viewer fetches
 the position editor and clipboard worker client on first use.
 The Pages
 build minifies scripts and styles while preserving module
-and worker URLs. On December 2, 2026, Chrome
-158.0.8127.88 loaded the site at a repository subpath, in a 1280 × 800
+and worker URLs. On December 9, 2026, Chrome
+158.0.8127.108 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 32 | 297,476 | 90,172 |
+| Open Small INC and wait for the first preview | 30 | 292,198 | 89,636 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 30 | 756,844 | 125,490 |
+| Enable reviewed capture squares after that move | 34 | 771,096 | 130,299 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
+
+Assembled machines load the 22 transition and clock bindings they traverse.
+The full catalogue adds eight individual instruction gates and turns for reviews
+and local play. Fetching that catalogue on demand saved 1,119 gzip bytes at
+startup in the component-catalogue comparison. Historical component names
+also load when a review or the zoomed-out board needs labels. Deferring the
+two naming modules saved another 1,529 gzip bytes from the build that added
+long-history Undo checkpoints. The final build with background history checks
+added 471 gzip bytes to that naming-module build. The first programmed move
+required no download.
 
 The local preview server supports conditional requests for previously
 downloaded files. An unchanged, cached representation receives HTTP 304.
-The White response rules and route catalogue load on demand when play reaches
-a deviation. The catalogue of 298 physical routes takes 6,300 gzip bytes
+The White responder loads its catalogue when a continuation needs a route.
+The catalogue of 298 physical routes takes 6,300 gzip bytes
 (74,019 uncompressed) when requested. It contributes zero bytes to the
 default machine's first move.
 
@@ -44,8 +54,9 @@ piece records before it could start the clipboard write.
 
 On a machine with a Black king, the
 recorded line checks for a legal king capture with the sparse board. The full
-White strategy loads when there is a capture to play or a deviation needs
-a response. Custom-machine validation loads when a saved machine exists or
+White strategy loads for a physical king capture, a deviation response or the
+background history check after 2,048 plies of machine play. Custom-machine
+validation loads when a saved machine exists or
 the player uses the editor.
 
 The editor form and its stylesheet also load on the first Create, Copy or
@@ -83,16 +94,36 @@ node tools/web/measure-viewer.js --built
 node tools/web/measure-viewer.js --built --all-presets
 ```
 
-The optional all-presets check switches through each of the ten machines
-and plays its first move with animation off, accepting the displayed input
-where required. In a December 2 run during the stress tests, switching took
-61–374 ms. First moves and their following previews took 19–118 ms across the
-ten presets, including 41 ms on Universal and 118 ms on the Halting Game Simulator.
-Each switch fetched one manifest. These single-run timings include local
-transfers, rendering and calculation.
-[Per-preset timings and build fingerprint](audit-storage.md#placement-downloads-and-cold-register-responses)
+After the four actions above, the all-presets check switches through the
+ten machines in the same tab. It accepts the displayed input where required
+and disables animation. Each switch fetched one manifest. The switch
+bytes include that manifest and any other newly downloaded resources.
+Times include local transfers, rendering and calculation through each preview.
 
-A second test played 977 plies across the ten machines. It opened the
+| Preset | Switch (ms) | First move and reply preview (ms) | Switch (gzip B) | First move and reply preview (gzip B) |
+| --- | ---: | ---: | ---: | ---: |
+| Small INC | 122 | 26 | 3,404 | 0 |
+| Small DEC | 74 | 21 | 3,708 | 0 |
+| Small BLACK I/O | 66 | 22 | 3,720 | 0 |
+| Small WHITE I/O | 96 | 23 | 3,432 | 0 |
+| Four-state | 126 | 32 | 5,123 | 0 |
+| Four-state with clock | 97 | 32 | 5,236 | 0 |
+| Collatz True | 203 | 33 | 6,667 | 0 |
+| Collatz False | 188 | 80 | 6,072 | 75 |
+| Universal Minsky Machine | 390 | 44 | 29,782 | 0 |
+| Halting Game Simulator | 239 | 114 | 34,404 | 1,139 |
+
+The final timings include concurrent browser benchmarks on this host. The
+preceding history-check build measured 55 and 135 ms for the Universal and
+Simulator first moves and reply previews. The earlier naming-module build
+measured 18 and 119 ms. The Simulator transferred 35,543 gzip bytes across
+the switch and move in all three runs. Before splitting the
+component catalogue, three runs on the same host measured
+19–24 ms for the Universal first move and following preview and 102–118 ms on
+the simulator. These wall-clock times include other work on the host.
+[Download evidence and build fingerprint](audit-storage.md#december-9-preset-downloads)
+
+An earlier browser benchmark played 977 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised
 input, Pause, Undo and replay. Across 967 foreground requests for a fresh
 programmed decision, the median wait was 0.3 ms and the 95th percentile was
@@ -132,6 +163,24 @@ The preceding implementation took 2,927 and 14,507 ms respectively. The
 three paired Node runs per board included selecting the physical defense
 from the real playback history. Every tested reply was unchanged.
 [Black-response profiles and replay bounds](late-white-departures.md)
+
+The large presets share instruction graphs across translated copies of the
+same gates. In the December 9 comparison, warm Black decisions to close a
+lock took 22.5 ms on Universal and 23.3 ms on the simulator. The first
+lock decision, including indexing and local chunk reads, took 678 ms and
+1,007 ms respectively. Accepted queen sacrifices have a separate local
+catalogue cost. [Paired timings and scope](late-white-departures.md#large-preset-departures-at-seven-more-turns)
+
+On a late Black departure, White checks each previously unaudited physical
+ply. The replay indexes identities as actors move and verifies both endpoints
+before accepting a quiet move as harmless. It verifies a saved Undo board at
+each checkpoint or changed setup. Nearby checked positions survive short
+rewinds and alternate continuations. A fresh audit still grows with the
+length of play. A Chrome profile took 4.12 seconds to check the first 239,318
+plies of the Halting Game Simulator, then 55 ms to check the two new plies
+on the following White turn. These timings isolate the historical invariant
+check from move selection and march confinement.
+[Replay measurements and parity checks](audit-storage.md#long-histories-at-the-simulator-black-input)
 
 After a deviation, White can inspect a copy of the recorded route. The
 copy now attaches each confirmed WHITE count as it visits that count's
@@ -215,29 +264,28 @@ memory. [Timing samples and reproduction](audit-storage.md#generated-machines-an
 
 ### Large machine manifests
 
-The Pages build publishes a compact manifest for each machine that saves at
-least 4,096 gzip bytes. The viewer expands its component, generated-line and
-state tables in their original order. Each build decodes the published JSON
+The Pages build publishes a compact manifest when it saves at least 2,048
+gzip bytes. The viewer expands its component, generated-line, state and
+state-entry tables in their original order. Format 2 also encodes lists of
+register rays, register squares and input squares as columns when this saves
+gzip bytes. The reader also accepts format 1. Each build decodes the published JSON
 and compares every field with the canonical manifest. A missing or invalid
 compact asset falls back to `manifest.json`. A cancelled load stays cancelled.
 
 | Preset | Canonical JSON | Compact JSON | Canonical gzip | Compact gzip |
 | --- | ---: | ---: | ---: | ---: |
-| Universal Minsky Machine | 765,182 B | 342,159 B | 129,013 B | 18,062 B |
-| Halting Game Simulator | 998,772 B | 427,616 B | 165,035 B | 23,026 B |
+| Collatz True | 31,098 B | 15,332 B | 6,527 B | 2,392 B |
+| Collatz False | 38,442 B | 19,700 B | 7,889 B | 2,653 B |
+| Universal Minsky Machine | 775,739 B | 334,895 B | 134,323 B | 20,044 B |
+| Halting Game Simulator | 1,013,313 B | 421,114 B | 172,596 B | 25,723 B |
 
-The decoder loads on the first compact-manifest or column-chunk request and costs 980 gzip
-bytes. The two published filenames add 50 gzip bytes to the shared position
-catalog. The eight smaller presets, including Small INC, fetch their ordinary
-manifest directly. The source catalog also uses the ordinary URLs.
-
-On November 29, 2026, Node 22.14.0 parsed and expanded the Universal manifest
-in 17.52 ms and the Simulator manifest in 37.14 ms. Parsing their canonical
-JSON took 31.84 ms and 55.96 ms. These are medians of 20 warm samples per
-representation after four warmups, measured under concurrent test load.
-They exclude network, decompression and display time. Run
-`node --test test/tooling/pages-viewer-manifest.js` for the round-trip and
-fetch checks.
+The decoder costs 1,159 gzip bytes and is shared with column-encoded
+placement chunks and ray indexes. The four filenames add 79 gzip bytes to
+the shared position catalogue. The other six presets and the source catalogue
+load their ordinary manifest directly. The December 9 check reconstructed
+all four compact manifests field for field with the published runtime, also
+checking the previous decoder format and the ordinary-URL fallback for each.
+[Download evidence](audit-storage.md#december-9-preset-downloads)
 
 ### Published placement chunks
 
@@ -260,6 +308,25 @@ ships the original chunk URLs as well, adding 1,788,410 uncompressed bytes
 for the packed alternatives. Existing consumers can continue reading
 `chunk.file`. A browser whose packed asset is unavailable retries that URL.
 Custom machines continue using their in-memory arrays.
+
+For machines with at least 100,000 placements, the build publishes a ray
+index with the bounds of each template's placement origins in each chunk.
+A long-ray query uses these bounds and template geometry to skip chunks
+that cannot affect the answer. Universal's 297 bounds take 7,040 bytes
+(2,470 gzip). The simulator's 372 take 8,513 bytes (2,955 gzip). The ray
+index reader costs 781 gzip bytes and the digest helper 536 gzip bytes.
+They load on demand.
+
+On HTTPS or localhost with Web Crypto, the reader checks the ray index's
+SHA-256, machine ID and ordered chunk hashes. It falls back to the full
+candidate set when it cannot verify the index. It checks each downloaded
+chunk's decoded placement order against its manifest hash. A stale packed
+chunk triggers a retry at the ordinary URL. Each board retains up to
+1,048,576 characters of verified serialized chunk data, using the compact
+form where available. Revisiting an evicted placement array can then decode
+the saved body without another fetch or digest. The check reproduced all
+2,623,296 placement tuples and all 669 ray-index bounds from the ordinary
+chunk files. [Checks and reproduction](audit-storage.md#december-9-preset-downloads)
 
 ## First programmed replies after a deviation
 
@@ -416,21 +483,43 @@ the placements that can mask a generated pipe anchor beyond the requested
 squares. In the 139-ply four-state bishop benchmark, including its repeated
 bishop checks, 518 such queries returned 5,656 placement records in total.
 Returning the full chunks passed 1,758,223 records to their callers. On machines
-with at least 256 generated lines, a ray segment inside one chunk reuses that
-chunk's original line order and displaced-piece bounds.
-For longer segments the store selects lines whose anchors reach the segment's
-padded rectangle. Both paths expand the selected lines' piece offsets on
-first use. A ray travelling along a masked pipe skips to the edge of each
+with at least 256 generated lines, each rank, file and diagonal indexes
+the intervals occupied by its pipe anchors. A local move can build this
+index for one chunk. Longer moves share the machine's index. Lookups allow
+for offsets from each anchor and preserve source order where pipes overlap.
+A ray travelling along a masked pipe skips to the edge of each
 overlapping component. The eight-direction regression crosses two adjacent
 billion-square masks and finds the first visible pawn beyond them.
 [Ray regressions](../test/chess/position-store.js)
 
-In the December 2 check, 160 blocker queries per preset returned the same
-first pieces and coordinates as revision `72829eb` in all ten machines.
-On Node 22.14.0, the median time for a warm batch of 160 rays on Universal
-fell from 91.82 to 76.45 ms. On the Halting Game Simulator it fell from
-95.10 to 78.26 ms. Each implementation ran eight times in alternating order.
+The outside file `x = -26` on Universal passes through 328,458 placement
+rectangles. Of these, 328,258 are copies of one wall tile with an empty first
+file. The blocker search uses the occupied bounds of each template. It uses
+the complete physical rectangles to decide which pipe anchors they mask.
+When several chunks supply a piece on one square, a ray and a point lookup
+use the same placement precedence from either direction. A sparse piece
+already on a ray can bound the placement search. Repeated searches of a
+long segment recheck its sparse edits, including after Undo.
+
+On December 9, 1,600 stock-preset queries matched the previous store.
+Another 7,680 seeded queries matched an independent square-by-square walk.
+Across seven alternating Node 22.14.0 runs with decoded placements in memory,
+repeating the same 160 rays took a median 4.41 ms on Universal and 4.41 ms
+on the Simulator. The previous store took 143.10 and 228.33 ms respectively.
+The repetition exercises the segment cache. Acquiring geometry for a new ray
+and loading a cold chunk take additional time.
 [Query inventory and timing samples](audit-storage.md#viewer-ray-queries-on-the-ten-presets)
+
+Two runs played the same 4,096 consecutive physical main-line plies per
+machine. Median programmed previews took 0.165–0.169 ms on Universal
+(1,323,165,101 pieces) and 0.104–0.111 ms on the Simulator
+(2,106,382,126 pieces). Their 95th percentiles were 0.552–0.601 and
+0.342–0.368 ms. The slowest previews took 45 and 39 ms.
+The 95th-percentile time to commit the physical move was 4.92–7.35 and
+1.14–2.83 ms respectively.
+These Node runs used the viewer's programmed controller with decoded placements,
+including king-capture checks and full move validation.
+[Playback inventory and timing samples](audit-storage.md#viewer-ray-queries-on-the-ten-presets)
 
 On all ten presets a comparison at seven component centres per machine
 checked 420 drawings (three view widths, two draw limits and sparse overrides)
@@ -520,27 +609,32 @@ compute the original geometry directly. Generate the index with
 `node tools/march/evidence/build-march-setup-witnesses.js` and check it with `--check`.
 [Index generator](../tools/march/evidence/build-march-setup-witnesses.js)
 
-The first march on each board reads its placement chunks. On the two largest
-stock machines a 302-gzip-byte index supplies the candidate actor origins
-and contact squares from a complete scan of the original joins. Before using
-that index the viewer checks SHA-256 signatures of every template, generated
-line, chunk partition and ordered physical placement. The lock targets come
-from the actual decoded chunks. Source and packed chunk representations share
-the same signatures. A changed layout, missing index or unavailable WebCrypto
-falls back to the full join scan. That scan groups White pipe segments by
+On the two largest stock machines a 302-gzip-byte index supplies the candidate
+actor origins and contact squares from a complete scan of the original joins.
+The viewer verifies the templates, generated lines and chunk partition, then
+compares the ordered root of the published placement hashes with the indexed
+scan. Each downloaded body is verified when first used. A mobile White queen
+can offer a lock exchange only at her actual square, so the responder checks
+the placement at that square on demand. An edited in-memory layout goes
+through decoded-tuple verification. A changed layout, missing index or
+unavailable WebCrypto falls back to the full join scan. That scan groups White pipe segments by
 file, rank and diagonal to find potential contacts at the edges of placed
 components. Both paths check sparse edits, actual moves and threatened actors
 on the live board. Subsequent march turns reuse the original geometry.
 
 | Machine | Physical placements | Chunk requests | Gzip chunk bytes | Cold Chrome setup | Longest gap on an 8 ms timer |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Four-state | 5,302 | 4 | 1,576 | 0.275 s | 156 ms |
-| Universal Minsky Machine | 1,092,170 | 126 | 67,905 | 0.980 s | 57 ms |
-| Halting Game Simulator | 1,458,648 | 174 | 81,658 | 2.371 s | 41 ms |
+| Four-state | 5,302 | 4 | 1,576 | 1.468 s | 153 ms |
+| Universal Minsky Machine | 1,092,170 | 0 | 0 | 0.206 s | 99 ms |
+| Halting Game Simulator | 1,458,648 | 0 | 0 | 0.055 s | 53 ms |
 
-The December 2 Chrome 158 measurement used a local gzip server with its
-browser cache disabled. Network latency and concurrent work affect these
-times. The table records a run during the stress tests. Decoding the full
+The December 9 Chrome 158 measurement used a local gzip server with its
+browser cache disabled. The December 2 build needed 126 placement requests
+on Universal and 174 on the Simulator for the same setup. Network latency
+and concurrent work affect elapsed time. The table measures preparation for
+assembled confinement in isolation. [Full move timings](validation.md#browser-time-for-a-programmed-white-response)
+and [raw browser records](audit-storage.md#december-9-browser-replays-and-register-probes)
+cover the complete responder. In the earlier representation benchmark, decoding the full
 placement data from memory in five alternating Node runs took a median
 77.3 ms on Universal and 76.2 ms on the Simulator. The previous run format
 took 87.2 ms and 75.4 ms respectively. The main transfer gains are independent

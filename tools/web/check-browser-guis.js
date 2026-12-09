@@ -142,6 +142,36 @@ async function exerciseControls(page, forward, backward, state) {
   return ids.filter((id,index)=>ids.indexOf(id)!==index);
 }
 
+// Exercise the deferred module through the toolbar. Read the canvas on
+// either side of its fill to distinguish a painted overview from a loaded
+// script or a frame that only displayed the background.
+async function exerciseOverviewZoom() {
+  const board=document.getElementById("board"),context=board.getContext("2d");
+  const asset="/viewer/board-overview.js";
+  const names="/construction/component-sources.js";
+  const requests=(path=asset)=>performance.getEntriesByType("resource").filter(r=>new URL(r.name).pathname.endsWith(path)).length;
+  const cold=requests(),coldNames=requests(names),original=context.fill;
+  let changed=0;
+  const pixels=()=>new Uint32Array(context.getImageData(0,0,board.width,board.height).data.buffer);
+  context.fill=function(...args) {
+    if (changed || !new Error().stack.includes(asset)) return original.apply(this,args);
+    const before=pixels();
+    const result=original.apply(this,args);
+    const after=pixels();
+    for (let i=0;i<before.length;i++) if (before[i]!==after[i]) changed++;
+    return result;
+  };
+  try {
+    for (let i=0;i<12 && !requests();i++) {
+      document.getElementById("zoom-out").click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    }
+    const deadline=performance.now()+20000;
+    while ((!requests() || !changed) && performance.now()<deadline) await new Promise(resolve=>setTimeout(resolve,30));
+    return {cold,coldNames,requests:requests(),nameRequests:requests(names),changed};
+  } finally { context.fill=original; }
+}
+
 // Read the same square coordinates a player sees under the pointer. This
 // checks the actual view and floating panels without exposing the camera.
 async function cameraProbe(points) {
@@ -727,6 +757,16 @@ async function smoke({open,evaluate,call,built}) {
     const result=await evaluate(`(${exerciseControls})(${args})`);
     assert.deepEqual(result,[],page+" has duplicate element IDs");
     if(page==="index.html"){
+      const fetchedTutorials=await evaluate(`performance.getEntriesByType("resource")
+        .some(entry=>new URL(entry.name).pathname.endsWith("/playback/component-lines.js"))`);
+      assert.equal(fetchedTutorials,false,"The assembled opening should load only the machine component lines");
+      const overview=await evaluate(`(${exerciseOverviewZoom})()`);
+      assert.equal(overview.cold,0,"The initial playable board should not request the overview");
+      assert.equal(overview.coldNames,0,"The playable board should not request the historical component-name catalogue");
+      assert.equal(overview.requests,1,"Zooming out should fetch the overview on demand");
+      assert.equal(overview.nameRequests,1,"The overview should load its component names when opened");
+      assert.ok(overview.changed>0,"The overview should paint visible component pixels");
+      console.log("Overview zoom changed",overview.changed,"canvas pixels");
       if (built) assert.ok(await evaluate(`(${checkBuiltExport})()`), "Published clipboard export must match the original position");
       await exerciseOffLineMoves({call,evaluate});
     }

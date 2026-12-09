@@ -1,4 +1,4 @@
-import { ComponentPlayback, bindComponentLine, componentLineBindings, fiftyRevisit } from "./component-lines.js";
+import { ComponentPlayback, bindComponentLine, machineComponentBindings, fiftyRevisit } from "./machine-components.js";
 import { instructionIndex } from "./instruction-lines.js";
 import { gameMachineSnapshot, stateLabel } from "./abstract-machine.js";
 import { SparseGame } from "../chess/game.js";
@@ -64,9 +64,8 @@ export class MachinePlayback {
     this.instructions = instructionIndex(manifest, templates);
     this.parts = new Map();
     this.routes = new Map();
-    const bindings = componentLineBindings.filter(binding=>binding.id.startsWith("transition-") || binding.id.startsWith("fifty-"));
     const bySource = new Map();
-    for (const binding of bindings) {
+    for (const binding of machineComponentBindings) {
       if (!bySource.has(binding.source)) bySource.set(binding.source,[]);
       bySource.get(binding.source).push(binding);
     }

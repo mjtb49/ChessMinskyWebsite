@@ -210,6 +210,23 @@ export function deviationRegions(template,queenStops=[]) {
   return step.value;
 }
 
+// March consumers share the original region geometry of an immutable store
+// template. Reviews with editable geometry or extra queen stops use the
+// uncached entry point. Publish a result only after the generator finishes.
+const originalRegions = new WeakMap();
+export function* originalDeviationRegionSteps(template) {
+  if (!originalRegions.has(template)) {
+    const regions = yield* deviationRegionSteps(template);
+    if (!originalRegions.has(template)) originalRegions.set(template, regions);
+  }
+  return originalRegions.get(template);
+}
+
+export function originalDeviationRegions(template) {
+  if (!originalRegions.has(template)) originalRegions.set(template, deviationRegions(template));
+  return originalRegions.get(template);
+}
+
 export function* deviationRegionSteps(template,queenStops=[]) {
   if(!Number.isSafeInteger(template?.width)||!Number.isSafeInteger(template?.height)||template.width<1||template.height<1)
     throw new Error("Deviation regions require finite positive component dimensions.");

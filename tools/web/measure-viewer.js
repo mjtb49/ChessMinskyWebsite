@@ -68,11 +68,18 @@ async function switchAndPlay({id,pieceCount,viewerManifest}) {
   }
   const picker = el("machine-select");
   if (el("animate-moves").checked) el("animate-moves").click();
+  function transferred() {
+    return performance.getEntriesByType("resource")
+      .filter(entry => new URL(entry.name).origin === location.origin)
+      .reduce((sum,entry) => sum + entry.encodedBodySize,0);
+  }
+  const initialGzip = transferred();
   const start=performance.now();
   picker.value=id;
   picker.dispatchEvent(new Event("change"));
   await ready(0);
   const firstPreview=performance.now();
+  const previewGzip=transferred();
   actionButton().click();
   await ready(1);
   const moveAndReplyMs=Math.round(performance.now()-firstPreview);
@@ -82,7 +89,8 @@ async function switchAndPlay({id,pieceCount,viewerManifest}) {
   const manifests=performance.getEntriesByType("resource").filter(entry=>entry.startTime>=start
     && (entry.name===expected||entry.name===canonical));
   if(manifests.length!==1||manifests[0].name!==expected)throw Error("Unexpected manifest transfer for "+id);
-  return {openMs:Math.round(firstPreview-start),moveAndReplyMs,manifestGzip:manifests[0].encodedBodySize};
+  return {openMs:Math.round(firstPreview-start),moveAndReplyMs,openGzip:previewGzip-initialGzip,
+    moveAndReplyGzip:transferred()-previewGzip,manifestGzip:manifests[0].encodedBodySize};
 }
 
 // Measure just the cold portion of a register response which retrieves the

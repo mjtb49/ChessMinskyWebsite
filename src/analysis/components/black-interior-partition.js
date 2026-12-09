@@ -8,6 +8,7 @@ export const BLACK_INTERIOR_PARTITION_VERSION=3;
 const key=p=>p.join(","),point=s=>s.split(",").map(Number);
 const diagonal=[[1,1],[1,-1],[-1,1],[-1,-1]],around=[...diagonal,[1,0],[-1,0],[0,1],[0,-1]];
 const compare=(a,b)=>a[1]-b[1]||a[0]-b[0];
+const inBoardOrder=squares=>Array.from(squares,point).sort(compare).map(key);
 const runsOf=squares=>{
   const rows=new Map();for(const s of squares){const [x,y]=point(s);if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);}
   const runs=[];for(const [y,row]of [...rows].sort((a,b)=>a[0]-b[0])){
@@ -85,7 +86,7 @@ export function* interiorAreaSteps(template,interior){
       owner.set(at,area);
     }
   }
-  const queue=[...owner.keys()].sort((a,b)=>compare(point(a),point(b)));
+  const queue=inBoardOrder(owner.keys());
   for(let cursor=0;cursor<queue.length;cursor++){
     if(cursor && cursor%256===0)yield;
     const at=queue[cursor],from=point(at),area=owner.get(at);
@@ -95,7 +96,7 @@ export function* interiorAreaSteps(template,interior){
   // Authored entrance corridors cut some queen-only scraps off the gate
   // chamber. Attach each whole scrap to the nearest gate; it is not another
   // independently mobile bishop and must not introduce a fictitious gate.
-  for(const start of [...interior].sort((a,b)=>compare(point(a),point(b))))if(!owner.has(start)){
+  for(const start of inBoardOrder([...interior].filter(at=>!owner.has(at))))if(!owner.has(start)){
     const pending=[start],seen=new Set(pending);
     for(let cursor=0;cursor<pending.length;cursor++){
       const from=point(pending[cursor]);for(const [dx,dy]of around){const at=key([from[0]+dx,from[1]+dy]);

@@ -1,6 +1,6 @@
 import {WHITE_RELEASE_ROUTES} from "../../strategy/release/white-release-routes.js";
 import {finalClockContact,lockFlankProgress,marchDestination} from "../routes/victory-march-destination.js";
-import {deviationRegions} from "../../analysis/components/black-deviation-regions.js";
+import {originalDeviationRegions} from "../../analysis/components/black-deviation-regions.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
 import {SparseGame} from "../../chess/game.js";
@@ -42,7 +42,6 @@ function exchangeGate([x,y]){
   return null;
 }
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1],key=p=>p.join(",");
-const masks=new WeakMap();
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const between=(p,a,b)=>queenAligned(a,p)&&onBoardSegment(p,a,b);
 
@@ -329,7 +328,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     for(const goal of goals)for(const from of actors){
       const move=await offer(from,goal.to,"queensW",goal.stage,goal.reason);if(move)return move;
     }
-    const mask=masks.get(template)??deviationRegions(template);masks.set(template,mask);
+    const mask=originalDeviationRegions(template);
     const cleared=reused?releaseHistory.slice(capture):history;
     const holes=new Set(cleared.flatMap(m=>m.piece.endsWith("W")&&inClock(m.from)?[key(m.from),key(m.to)]:[]));
     const inside=(_,p)=>inClock(p)&&(mask.interior.has(key(loc(p)))||mask.corridors.has(key(loc(p)))||holes.has(key(p)));

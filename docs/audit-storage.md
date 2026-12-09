@@ -5,6 +5,331 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## BLACK input departures from the stock presets
+
+The six stock presets with a BLACK state supplied twelve actual roots.
+The [positions, moves and search bounds](black-input-march-starts.md)
+identify the state queen on the two different gate squares. The 680
+distinct first departures include every enumerated local Black actor and
+the specified register captures and nearby arrivals. All 31 sampled full
+games reached their physical endpoint. Two simulator lines also ran before
+and after the confinement change.
+
+The 12 first-reply inventories are under
+`audit-results/victory-march/black-input-starts/`. The 33 terminal game
+records are under `audit-results/victory-march/component-starts/`. Each
+record includes the Node version, runtime fingerprint, inputs, physical
+prefix, checked moves and outcomes. The local index
+`audit-results/victory-march/black-input-starts/manifest-64d90d3b6ade0c5c.txt`
+lists the 45 exact paths and their individual SHA-256 values. Its SHA-256
+is `64d90d3b6ade0c5cf09ca35164c64b156c6bec7fed6f927ced7eaa138b83e116`.
+The 239,317-ply entry census has SHA-256
+`7479cebe986fffe8de7b42e736f2d7d8d3329518390fb2d75f7544155b5fa052`,
+and the 239,337-ply prompt census has SHA-256
+`d38e3c96b09b9e3156a707c22fb5d9949deaea579b1e3f63aea5ed0392510586`.
+
+The six consecutive White replies with physical Black waits are stored in
+ignored `.tmp/black-response-dec9/`. They time the live responder from a
+cold strategy instance on the already constructed board.
+
+| File in that directory | SHA-256 |
+| --- | --- |
+| `timing-late-entry/times.json` | `2c393c0c166aa5afbea320a6ac5b9b0014bb8ea8a77dac818ff5e2bf0a4e6449` |
+| `verified-warm-entry/times.json` (same six replies with scoped traveller and invariant queries) | `03c14a2004a81dd423a930b5b3dee84e2a10a3852d5825ed8dec8e04530e3bcb` |
+| `profile-late-entry/times.json` (six CPU profiles alongside this index) | `d95c6cc38a2a5ab7a9e7061b9d9eb47de0dd5a199285f14f56671ea78e596ca6` |
+| `paired-transport-fallback-entry/times.json` (scope reuse disabled by the diagnostic loader) | `848499b1fc3d1c9a1c417019487113916c982beecddc4b2f1727475d398848cb` |
+| `paired-transport-scope-entry/times.json` (same diagnostic using the stock strategy) | `8ac65a9b2ac1bfd6e898ba46ce8c20c58cc327d9a8d07d860452f05e6ebc53f1` |
+| `profile-adopted/times.json` (adopted and foreground-only histories on the same board) | `d0b78f38afecc39b21e2a7fe56638d908939f156f2dd6cc1f095bc989c432b32` |
+| `profile-adopted-after/times.json` (decision-scoped intermediate candidate checks) | `e443afff6943e763c36fe931d38f059d3374c9a01db89de9d0466599c16bb11f` |
+| `timing-late-prompt/times.json` | `67e426627eb2e0b40fc8f2debb4325aa3e9c6f396bbbb3dc087d96c15f6f83d7` |
+| `profile-late/0.cpuprofile` (original entry-bishop reply) | `16663ab50ff89c971f2326b956ef6122afc3ec115d3150091ca3f953aa75d63e` |
+| `game-simulator-root.json` (validated entry prefix) | `2c27ca0b18913928322a11a26a9ae82b78f653c4d717e9ea5598a9f67244e345` |
+| `game-simulator-prompt.json` (prompt prefix) | `91ecdb96fad9fd78f08e3c95fe14aa1c7fd50e32d1ab748f6f3b2233715a1f09` |
+
+The paired Node diagnostic alternated the order of two responders for
+eight consecutive White turns after the 239,317-ply entry-bishop departure.
+One had adopted the independently checked 239,104-ply prefix, the other
+checked its history on the first foreground decision. Both chose the
+same moves and reasons. For White turns three through eight, reusing the
+checked board for intermediate candidates changed the adopted median
+from 741 to 605 ms. The foreground-only medians were 273 and 247 ms.
+One new adopted measurement took 2,344 ms elapsed and 531 ms process
+CPU under concurrent load. Per-turn V8 profiles are stored beside the
+corresponding timing file. The ignored driver is `profile-adopted.mjs`.
+
+```sh
+node tools/diagnostics/probe-black-input-starts.js game-simulator
+node tools/diagnostics/probe-black-input-starts.js game-simulator --prompt
+node tools/march/probes/probe-march-component-starts.js game-simulator 239317 143299,-48 143300,-49 ambush 1 17 3 800
+node tools/march/probes/probe-march-component-starts.js game-simulator 239337 143298,-79 143294,-83 raid 1 17 3 800
+```
+
+## December 9 browser replays and register probes
+
+The final cache-disabled Chrome runs, case inputs, per-move samples, registered source comparisons and full test log are in `audit-results/dec09-browser-march/`. The SHA-256 of their index is `39a700a30c6196bd0cade6a17aa31ee56aed7df23dfbdb3ebfd369620ddc4786` (file `index-<SHA-256>.json`). It records the 1,052-file build digest `51b3034d8b24c814510561223cc0bab95f5c53c8b5b72a1b7df3020349355c52`. The preceding comparison index in the same directory has SHA-256 `eef3d700744f6da7e44913606765a51216b91cb4288cc64b019e72a0cd16453d`. The guard differential used repository base `55826a2b514612cec51bc2fcd31f2e67e055b950`. All 112 physical White decisions at the 14 component forks matched the prior browser run by mover, departure, landing, capture, role and march stage. The two cold controls also reproduced all 16 prepared Simulator replies. [Per-game and per-component results](validation.md#browser-time-for-a-programmed-white-response)
+
+An independent control test ran the source viewer in Chrome 158.0.8127.108
+with a fresh profile and playback legality enabled. On Halting Game
+Simulator, it submitted WHITE count 1, made 25 Next State jumps and used
+Move for the plies around 2,048 and 2,560. At 2,049 it used Undo twice
+and replayed both moves. Each move landed on the previewed square, and
+the preview text, history row and side to move matched on replay.
+The White strategy and invariant modules were first requested at 2,048.
+The live action remained the recorded main line, with no deviation alert.
+The initial background check completed in 1,899 ms. The repeated check
+at 2,048 discarded the replaced move in 33 ms and the check at 2,560
+accepted the replayed branch in 3,416 ms. These are elapsed times for
+background jobs with other processes running. The ignored reproduction
+script is `.tmp/black-response-dec9/checkpoint-controls.mjs`, and the
+full record beside it is `checkpoint-controls.json`, SHA-256
+`5662c786a101891fcdd335725c38a2a2e14e1bc1341212df555c2916b539ee34`.
+
+The browser march driver opens a fresh Chrome profile at the Pages project URL, disables the network cache, recomputes each White preview and compares both sides' physical moves and captures with the saved game. For a first-departure case it instead plays the given physical main-line prefix, checks the tracked queen and its original placement, then plays the specified Black move and requests physical White responses and Black waits. The default first-departure horizon is eight White turns.
+
+```sh
+node tools/diagnostics/benchmark-preset-march.js --built --samples TRACE.json
+node tools/diagnostics/benchmark-preset-march.js --built --starts CASES.json
+node tools/diagnostics/benchmark-preset-march.js --built --starts --cold-history CASES.json
+node tools/diagnostics/benchmark-march-setup.js --built
+node tools/march/probes/probe-march-recovery.js
+```
+
+For example, the following `CASES.json` tests the same local INC bishop capture on two differently sized boards and the later R1 capture on the Simulator. The first-departure driver verifies the state queen's physical square and the named placement before moving Black. The `--cold-history` option measures the cost when the responder first sees the complete history at the fork.
+
+```json
+[
+  {"id":"small-inc","rootPly":9,"source":"state_caps/inc_state_top.txt","queen":[154,40],"from":[146,40],"to":[147,41],"whiteInput":2,"blackInput":17},
+  {"id":"game-simulator","rootPly":9,"source":"state_caps/inc_state_top.txt","queen":[66022,23],"from":[66014,23],"to":[66015,24],"whiteInput":2,"blackInput":17},
+  {"id":"game-simulator","rootPly":239337,"source":"state_blocks/black_input_gate.txt","queen":[143294,-83],"from":[143298,-79],"to":[143294,-83],"whiteInput":1,"blackInput":13}
+]
+```
+
+In the 191-ply Simulator register-raid control, retaining decoded placement hashes and their compact verified bodies prevented refetching evicted tiles. The intermediate uncached-body build made 2,291 placement requests for 655,226 gzip bytes. With body retention it made 123 requests for 55,861 bytes. With physical chunk envelopes it made 51 requests for 32,173 bytes, plus a single 2,955-byte ray index. All three reached the same physical win. The corresponding Universal control requested 41 placement bodies for 20,772 bytes and one 2,470-byte ray index. These are geometry transfers inside the replay, excluding code, manifests and other assets.
+
+Two independent differentials checked work skipped by the responder. The escort-route checker found the same 4,839 routes and 3,353 unreachable cases across 8,192 trials. It issued 45,517 long ray checks, down from 160,274. The gate-guard checker compared all 72 authored guard moves in two physical bishop phases, three translations and 64 history variants, including a capture outside the component. All 27,648 decisions matched, with 1,512 eligible deferrals. On a synthetic 239,317-move history, classifying the guard push without copying every earlier move into local coordinates took a median of 30 ms over five Node runs, down from 155 ms. The regressions retain the distant-capture, guard-displacement and substituted-bishop cases.
+
+The two small additional register probes used Node 22.14.0, one worker, three register queens, an outside halo of two, radius 15, the 26-actual-half-move horizon and limits of 96 nodes and 768 edges per component. Both exhausted the edge budget at the first node, having tested 768 of 2,306 initial candidates at BLACK Input and 768 of 1,929 at HALT State Top. Neither reached the horizon. White made 338 and 133 physical moves respectively and waited on the other branches. BLACK Input had 355 pending positions and HALT had 134. The ignored full reports are `audit-results/dec09-black-input-registers-252038509f81fc2ceab619af47fc6c3e26a21978e50cf2edef5cf652aa99c1db.json` and `audit-results/dec09-halt-registers-db513fc76857349d5333ed104b571ec0ad20cfdae977c5da56a586796542795a.json`. Their file names contain their SHA-256 digests.
+
+```sh
+node tools/audits/compile-register-queen-audit.js --workers 1 --source state_blocks/black_input_gate.txt --max-nodes 96 --max-edges 768 --output .tmp/dec09-black-input-registers.json
+node tools/audits/compile-register-queen-audit.js --workers 1 --source state_caps/halt_state_top.txt --max-nodes 96 --max-edges 768 --output .tmp/dec09-halt-registers.json
+```
+
+### Additional JZDEC and START clock departures
+
+In the first 18,000 physical plies on each large machine with WHITE count 3, we selected the first visited START clock and JZDEC State Top for a fresh local census. Each run checked every local first departure, the actual White reply and Black's next physical king capture. The four selected terminal lines used a limit of 800 additional plies. All four ended with a Black king capture for White. The six records live under `audit-results/victory-march/component-starts/`. Their runtime directories and full SHA-256 digests are indexed in `audit-results/dec09-browser-march/extra-roots-3197d36d4b5600816c78c92e99cee24fe2c3bc10e04fdd660076ad2dc8895e8d.json`. [Per-interior counts](march-component-starts.md#additional-jzdec-and-start-clock-departures)
+
+```sh
+node tools/march/probes/probe-component-first-replies.js universal 1,9 3 17 3
+node tools/march/probes/probe-component-first-replies.js game-simulator 1,309 3 17 3
+node tools/march/probes/probe-march-component-starts.js universal 1 44952,50 44953,51 raid 3 17 3 800
+node tools/march/probes/probe-march-component-starts.js game-simulator 1 66028,50 66029,51 far 3 17 3 800
+node tools/march/probes/probe-march-component-starts.js universal 9 44762,8 44763,9 ambush 3 17 3 800
+node tools/march/probes/probe-march-component-starts.js game-simulator 309 66102,8 66103,9 local 3 17 3 800
+```
+
+## December 9 preset downloads
+
+Chrome 158.0.8127.108 on Windows opened the Pages build at its project
+subpath in a fresh profile with the network cache disabled and a 1280 × 800
+window. The final build reached a playable first preview and a subsequent
+physical move on all ten presets. The run measured all same-origin
+response bodies for each switch and move. The manifest is part of the switch
+total. These switches reuse the loaded viewer and component templates.
+[Per-preset transfer sizes and times](lazy-generation.md#reproduce-the-measurement)
+
+The final 1,052-file build has SHA-256
+`51b3034d8b24c814510561223cc0bab95f5c53c8b5b72a1b7df3020349355c52`.
+The 1,052-file build before the foreground history comparison changed has SHA-256
+`44fbc537f6e858dd72e62e3e925add21d326a0ba4b96722956fcd5e4957f0db4`.
+The 1,051-file build before those checks transferred 89,165 gzip bytes at
+startup and has fingerprint
+`759a33b7621dbcb3f3b2d3bd87e66d0e627fe29d858ad6767c5482e4889b7b62`.
+The earlier component-catalogue build had 1,050 files and fingerprint
+`5188808ee9f0471311e9ed2afd8583d849f4216fbf3e054939692eca2188d531`.
+Each fingerprint covers JSON of the sorted relative paths and file hashes.
+Node 22.14.0
+reconstructed all four published compact manifests field for field with the
+built runtime. The check also verified format 1 compatibility and an
+unavailable compact URL for each, decoded 145 run chunks and 149 column
+chunks, and checked the 38 ordinary chunks. The two ray indexes matched all
+669 sets of placement-origin bounds and the hashes of all 300 indexed chunks.
+
+The following files are under ignored `audit-results/large-preset-downloads-dec9/`.
+
+| File | SHA-256 |
+| --- | --- |
+| `accepted/all-transfers.txt` | `4fc9bc5db2d52b487bd77ac27ae2a02b62db8657c4e6e09e90d0d92934b1e4ef` |
+| `accepted/representations.json` | `84c3946f335b7a10ede040ff42e4b13f9b12e783a27de6bdba1a705c381fb0f7` |
+| `check-accepted.mjs` | `d986977546066bbe5bb67b42517cb86ef0d964698ebd107f623a89738bb14e9e` |
+| `accepted/six-pages.txt` | `4ff453795ef82b626de534da36a4394997b79f91e8054def0125da1d906be166` |
+| `accepted/navigation.txt` | `f62c9cb78042adc40304c793388ddeaf5e91c7fe2f7027ba4857b2a8ca1da79e` |
+| `accepted/transitions.txt` (ten presets and individual decision samples) | `6fb4fc66c4891d299e8c823ff8f08874a1bf857976ac7b8be88feba2cda54112` |
+| `final-live/all-transfers.txt` | `ec1c3a0520cc8f4940f6cf00e0f40f4330f108e7d082ece84755083992eafb93` |
+| `final-live/representations.json` | `27786765b2d1cce18a90f3803e4524aaba8a2b4b8e602ff07a126d46f2e115dc` |
+| `check-final-live.mjs` | `1d9a6ea7e3a5a0bb7307b917fdea852fbd8abc91fe789d71ca5229710ac8989e` |
+| `final-live/six-pages.txt` | `6d8c3f8f23e67b7e7ee25b5580b495ca42e1185010f5c53dfb98c7ec2401d1ac` |
+| `final-live/navigation.txt` | `d24dbe162928bfa4823e0b19a5e0e43b746a6d19b5f4f1ded9e5d824155411a7` |
+| `final-live/transitions.txt` (DevTools command timeout) | `976924df8f9b4848bb75b2a711ad19e15cc916b421781e506df331eee2caa363` |
+| `final-live/transitions-retry.txt` (Small BLACK I/O hidden-tab timeout) | `e77ee964bc8bd568e48ccd83d1cd3b484859f961302b6a9e6797092872295500` |
+| `final-website/all-transfers.txt` | `b5fcaad3d1affbce017fa192ab083afada434e4c8d652d0f8e701ba68954b88f` |
+| `final-website/representations.json` | `632eacb50da52da59c95d87eb3fd0506bb932a6daa5dce9a9d6deafceeab9b4c` |
+| `check-final-website.mjs` | `561439249d736bd821a2a21ec12cc4e71e49d9a6debb6545b83e1d06f21a328a` |
+| `final-website/six-pages.txt` | `4ff453795ef82b626de534da36a4394997b79f91e8054def0125da1d906be166` |
+| `final-website/navigation.txt` | `32de18eb03c52e9292db9c6fc90edbfae5cf865de22549cb0de96612d48d63d9` |
+| `final-website/transitions.txt` (ten presets) | `7874b3db034e13de03821c42d4bfc0b73a70893cd7123df5abf03108dda3f904` |
+| `final-website/transitions-first.txt` (hidden-tab timeout) | `c00126897c4cbd6e0680e7859e34fb6a0fed70669498f5ef06809390acb662e6` |
+| `final-catalogue/all-transfers.txt` | `7fbd594fac1a8dc80df0315b797e5cbb67fcc46d2d74cc012dbe857ad60e311e` |
+| `final-catalogue/representations.json` | `149a34717aedfb55ff18129401afd50b804d124dd73530508701773822501618` |
+| `check-final-catalogue.mjs` | `c2831d99abfb215a2614b326af3d5f7d118787c921d105904476b9c76fa69c2b` |
+| `all-transfers.txt` (before the catalogue split) | `7c9237218fd7bc9bff2bb75ae38f44e26672f7e5a2feb61957104e3adb6966a6` |
+| `browser.txt` (preceding timing run) | `b15bb1077f9ff1375a085e606e265a12ec561fb80531114685b23fdbfc46e94e` |
+| `representations.json` | `74feabcf6f8ddfe1197f3bad1b6f42c415cce59535d1d737ada0dfabc562e268` |
+| `check-publication.mjs` (local full comparison) | `733bd13de23754661bce3d53fee4362e5820f98e51fce27c33ae4742be01f99f` |
+
+```sh
+npm run build:pages
+node tools/web/measure-viewer.js --built --all-presets
+node tools/web/check-browser-guis.js --built
+node tools/web/probe-state-navigation.js --built
+node tools/web/probe-viewer-transitions.js --built --samples
+node --test test/tooling/pages-placement.js test/tooling/pages-ray-chunks.js test/tooling/pages-viewer-manifest.js
+```
+
+## Long histories at the Simulator BLACK input
+
+The physical prefix reaches Black to move in the Simulator's BLACK-input
+gate after 239,317 plies with WHITE count 1. Node 22.14.0 on Windows replayed
+that prefix and checked the history after each of 54 physical Black branches,
+undoing the branch between checks. All 54 remained within the world invariant
+at that ply. The cold check took 20.63 seconds in the fully loaded Node
+fixture on the shared host. Branch checks took a median of 17.1 ms, a 95th
+percentile of 79.7 ms and a maximum of 145.2 ms. At 2,048 plies the same
+fixture took 1.47 seconds with the revised checker and 5.59 seconds with
+the preceding checker. Both accepted the entire prefix.
+
+An independent comparison used 80 seeded boards with legal moves, inserted
+setup edits and Undo. The two checkers agreed in full on 1,911 checks after
+1,875 physical moves, including 58 immobile-piece violations, 15 static
+capture restrictions and one defended gate-bishop capture. Separately, a
+four-state regression verifies an original White queen and Black bishop completing
+132 legal shuttle plies, then tests a constructed exchange of bishop identities
+between the INC and BLACK-input pockets. The original bishop's return is
+safe. The same-kind replacement occupies a foreign pocket.
+
+Chrome 158.0.8127.108 also played the 239,317-ply main line and the bishop
+capture from (143278, −22) to (143279, −21). The invariant replay took
+4,117 ms through that Black ply and 55 ms through the next two plies. Both
+checks used the real board. In that profile, taken before the separate
+confinement change, the first proposed march activation spent another
+52,358 ms in its confinement callback. The full replies took 57,457 and
+54,415 ms. The Node timings above measure the historical checks.
+
+Full records and drivers are in ignored `audit-results/world-invariant-history-dec9/`.
+Run `node audit-results/world-invariant-history-dec9/measure.mjs` for the
+54 branches, pass `2048 --paired` for the shorter paired run, or run
+`node audit-results/world-invariant-history-dec9/parity.mjs` for the seeded
+comparison. The long result has SHA-256
+`e16eddfebe8b2383c80ee93660db379dca34340ba6e7fa0d545a4c58a4975b58`,
+the paired result `81cecd663e8f78fb5cc3ece1ad57ad779ce226dc942a0c85e97533ffa53e131b`,
+the parity record `70e26b429775f492198dff56ae7574fcddccfd381d213a4609321eebc221d333`
+and the physical root `2c27ca0b18913928322a11a26a9ae82b78f653c4d717e9ea5598a9f67244e345`.
+
+## Original region and partition equivalence
+
+The original region and interior-partition comparison used all 56 templates
+from `src/data/templates.json` (SHA-256
+`39fe3379fe0b9a98920bc040af94a9708ed0c955709ba934081caeb382fe84e2`).
+The reference was the complete source tree from
+`55826a2b514612cec51bc2fcd31f2e67e055b950`. Direct, stepped and cached
+construction produced identical serialized regions, including Set iteration
+order. The 90 interiors covered 12,630 squares in 3,790 runs. All 7,091
+original Black actor ownership entries and all 178,716 square lookups
+through a one-square halo matched.
+
+On Windows x64, Node 22.14.0, Intel i7-1370P, seven alternating full-catalog
+passes had median cold region times of 433.48 ms before and 255.76 ms after.
+Partition construction from known interiors took 269.74 ms before and
+106.96 ms after. Cold stepped construction of all 56 regions took
+259.96 ms. With every template cached, a 56-template sweep took 0.00505 ms
+through the direct interface or 0.00788 ms through generators, amortized
+over 1,000 sweeps per sample. These timings cover geometry construction
+and cache retrieval.
+
+The ignored `audit-results/region-partition-dec09/` contains the reference
+under `source/node_modules/runtime/`, the measured module hashes, individual
+template signatures, timing samples and driver. Run
+`node audit-results/region-partition-dec09/measure.mjs` from the repository
+root. The sweep JSON has SHA-256
+`98ac3cd1b383533c4e6cb0e8f6c424b8ff0559ac221013c4a0faa2d3e38475a1`.
+
+## December 9 large-machine counterplay
+
+The deadline runs used Node 22.14.0 on Windows x64. Both JSON records contain
+the main-line prefix, every candidate and each actual reply. The frozen
+source and resulting files are in the ignored
+`audit-results/victory-march/dec09-large-forks/source/node_modules/runtime/`.
+Within that snapshot the records are under
+`audit-results/victory-march/late-clock-gates/`. The dependency fingerprint
+is `40f9c1d6d32f9219b6e6f4b5f95b3b1deb83d0349c1d585c78f32065de49f14a`.
+
+| Machine | SHA-256 of deadline JSON |
+| --- | --- |
+| Universal | `8012b4cea39d317bdf0aaafc52dbc5ea0a995269177f2c3cf4ec1d8a8334efed` |
+| Halting Game Simulator | `cce80691cef46f53f280893e55d9a40fc71df3bdeb99cc4b46c99a9055199599` |
+
+```sh
+node tools/diagnostics/probe-late-clock-gates.js universal 697 797 1097 1397
+node tools/diagnostics/probe-late-clock-gates.js game-simulator 697 797 1097 1397
+```
+
+The 36 terminal quiet-start games are in `audit-results/quiet-register-starts/`,
+under runtime `95b537a826130b41bb41499a0a31ce6d4686d8e16525b21a4eeeade1a110c35a`
+for the raids and `b8807b3da7e4dcf0b5ade8d6f86aa8bf059ea64ea16eaa9edd5cf572672ef5a3`
+for the ambushes. File names include the machine ID and the full SHA-256.
+
+| Machine | Raid JSON SHA-256 | Ambush JSON SHA-256 |
+| --- | --- | --- |
+| Universal | `10c7d27ba64bdd39ac8533304f3fe45e36748ef920090b8c6f128f868b9b7f1e` | `fb6ccb659894dc9c5659f836925b971a9be8a6e931c068c70a516a3a6e55528b` |
+| Simulator | `68964c04306593e5124812ed279703b1004c6d049c93873d96e13d0f8d1c3e62` | `0eee8c4a884306a50f2c0de4bf5eb9360e6e1b589dffa79cb177694d5d5b8aa7` |
+
+The 24 later raid replays are in `audit-results/victory-march/dec09-large-forks/`.
+Their timing records identify the input trace, register, threat or retreat,
+terminal ply and time per White decision. The SHA-256 values are
+`2256512e75e8d5b89b449cc375edc27a58b3a35202d51c3d890d97ef99c84d7d`
+for Universal and `0c3754129ec443a7eca0421fe5cd4daf795496c3a10754e84ed871b34410f822`
+for the Simulator. The same directory contains the local replay and summary
+drivers, which use repository-relative imports when copied to `.tmp/`.
+The five direct Simulator games and the five re-runs are under
+`audit-results/victory-march/opening-relays/`. Their complete file names
+and runtime fingerprints are in `dec09-large-forks/relays-7502cd76eaeb63b8a57c83e6a8665e4028b5c501c6291125adce3926bc6655bd.json`
+under `audit-results/victory-march/`. All five pairs matched in every
+candidate, physical move and clock reading.
+
+```sh
+node tools/diagnostics/probe-quiet-register-starts.js universal game-simulator --plies=677,781 --reply=raid
+node tools/diagnostics/probe-quiet-register-starts.js universal game-simulator --plies=891 --reply=ambush
+node tools/march/probes/probe-opening-register-relays.js preset game-simulator raid next-instruction
+node --test --test-name-pattern=8192 test/march/routes/victory-march-geometry.js
+```
+
+The two later 12-game ambush records use Node 22.14.0 on Windows x64,
+with physical runtime fingerprint
+`0d6ca4a3627acc9d2ddbb684e408d7ca1a8908909b5f68c9104004d0af53dd71`.
+Their full JSON is under that directory name in `audit-results/quiet-register-starts/`.
+The Universal SHA-256 is `e9929f4af9a5e28d8d19542b2d27be2f9a4f1795b897c71bf959adb9dca5fd3c`
+and the Simulator SHA-256 is `d4728c03b4d19dbdeb4bd1c8569617b344ef39dd6bf9b93ba553938d21ddbe5b`.
+Independent inspection checked both hashes against the file contents,
+each final move and its victim, and all 24 recorded Black king-capture
+audits. The inspected inventory and its driver are in
+`audit-results/victory-march/dec09-large-forks/`. The inventory is
+`deep-d95c807616c4bd7f60fb2768c3873a1e942d6ec010dfc6d2bcc756a681bdab28.json`.
+
+```sh
+node tools/diagnostics/probe-quiet-register-starts.js universal --plies=2001,4001 --reply=ambush
+node tools/diagnostics/probe-quiet-register-starts.js game-simulator --plies=2001,4001 --reply=ambush
+```
+
 ## Delayed register captures and traveller offers
 
 The December 2 runs used Node 22.14.0 on Windows x64, starting at
@@ -1094,6 +1419,50 @@ eight squares, and 673 empty rays. To repeat, copy `dec02-ray-oracle.mjs`
 from `audit-results/dec02-repository/` to `.tmp/` and run it with Node.
 The per-preset counts in `dec02-ray-oracle.log` in that evidence directory
 have SHA-256 `ec58a01a05cca14c8218eedf526f868a4447433c7bc2ce703b3ef7b64ac7ea06`.
+
+The December 9 comparison retained 160 ray queries per preset and checked
+an additional 768 seeded segments per preset, including sparse removals and
+replacement knights. The independent square walk used the previous store's
+point lookup for 212,987 reads. Of 7,680 segments, 6,318 had blockers,
+including 3,244 beyond the first eight squares. All first hits and all
+1,362 empty results matched. Universal had 603 blocked and 165 empty
+segments. The Simulator had 614 blocked and 154 empty segments. A separate
+test read the actual compact Pages manifests, verified chunk data and
+per-chunk origin bounds from a local build. Its 384 rays per large preset
+included 37-square segments and segments spanning one or three placement
+chunks. The previous canonical store matched every hit (332 on Universal,
+335 on the Simulator) and every empty result (52 and 49 respectively).
+
+The two large-machine playback runs checked 4,096 physical main-line plies
+each, timing the programmed preview and the move separately. Universal
+visited 35 distinct states. The Simulator visited six and chose two
+iterations at its WHITE input. The first equivalent recorded edge was
+used on both machines. Neither reached a terminal or BLACK input in this
+window. Node 22.14.0 on Windows ran under concurrent test load.
+
+The local scripts and baseline store are in
+`audit-results/dec09-position-rays/`. Copy its five `.mjs` files to `.tmp/`
+and run the commands below from the repository root.
+
+```sh
+node .tmp/dec09-ray-oracle.mjs
+node .tmp/dec09-resident-ray-compare.mjs
+node .tmp/dec09-large-playback.mjs
+npm run build:pages
+node .tmp/dec09-published-ray-comparison.mjs
+node --test test/chess/position-store.js test/chess/exterior-move-rays.js
+```
+
+The per-preset oracle inventory is `dec09-position-rays/oracle.log`
+under `audit-results/`, SHA-256 `3266783fe3f2b3e52853b25822175618edd03932e0cabbe7883abced9475555b`.
+The same directory contains `published-rays.log`, SHA-256
+`e3d52fe068017018e6c0306999423027ae3a02f2e13317c21eb07919ff072e14`.
+The alternating geometry measurements are in
+`audit-results/viewer-resident-rays-dec09-7fa9e8d0701727d907a3352a21f282598fd18a59c69f2ff1aac5c98fe2d748b5.json`.
+The playback timings and matching physical move digests from both runs are in
+`audit-results/large-playback-dec09-6c4a9425f20dec630b6111f1a1a594703aca0890b7c0cccbf5cfa514ce6aa7dc.json`
+and `audit-results/large-playback-dec09-022e455eb53acd40a515b403b02975e9493a617b7aa40d6d0c4eb1472930392e.json`.
+Each JSON filename contains its SHA-256. [Measured latency](lazy-generation.md#browser-queries)
 
 ## Opening register relays
 
@@ -2571,6 +2940,22 @@ node tools/march/probes/probe-march-release-counterplay.js --cases=representativ
 node tools/march/probes/probe-march-release-counterplay.js --cases=pockets --policy=pawns --depth=12 --tail=280
 node tools/march/probes/probe-march-release-counterplay.js --cases=all --policy=capture --depth=11 --tail=0
 ```
+
+## INC and JZ component starts on the two largest presets
+
+The [48-root census and 32 terminal games](march-component-starts.md) used the stock Universal and Simulator manifests, templates and placement chunks on Windows x64, Node 22.14.0, Intel Core i7-1370P. The census includes 2,604 actual local Black departures and 41 matching main-line moves. The terminal games contain 7,692 post-prefix physical plies. Four further replays checked every programmed White move against its archived trace after exterior routing changed.
+
+The local archive is `audit-results/victory-march/component-starts/`. The SHA-256 of `inc-jz-summary/index.json`, the ordered list of 51 relative paths and complete content hashes, is `a90121af284b06cf568fd63c118d314d3f308556f67865487f0d5d394bff4599`. It covers four first-reply inventories, 32 terminal JSON traces, two 6,000-ply scout inventories, the scout, batch, summary and profiler sources, four after-change full replay timings and profiling records. Each probe JSON stores the Node version, a source fingerprint collected when writing the record, its preset and physical prefix. Terminal traces also store the input choices, candidate inventory, played sequence, Black attacks and White roles, activation changes, clocks and outcome. The 32 terminal probes span several working-tree source revisions. The four final replay comparisons constrain the post-change behavior.
+
+Use the [documented physical CLI and exact roots](march-component-starts.md#reproduction-and-limits) to generate fresh records. To regenerate the timing comparison from the saved evidence, copy `inc-jz-summary/profile.mjs` to `.tmp/dec09-march-component-profile.mjs` in the same checkout and run:
+
+```powershell
+node .tmp/dec09-march-component-profile.mjs "game-simulator_9_66014,23_66015,24_wait" 225
+node .tmp/dec09-march-component-profile.mjs "universal_17_44938,-111315_44939,-111314_wait" 267
+node .tmp/dec09-march-component-profile.mjs "game-simulator_9_66014,23_66015,24_wait" 0
+```
+
+The zero argument compares the entire recorded game and writes per-White-turn timings. Wall-clock measurements and their hashes depend on hardware, engine state and concurrent work.
 
 ## Late register attacks on the two largest presets
 

@@ -45,6 +45,38 @@ test("a register visiting a protected square keeps its original identity",async(
   board.applySparseMove(from,to,"queensB",null);
   assert.equal(await marchConfinementViolation(board,[from,to],[{from,to,piece:"queensB",captured:null}]),null);
 });
+
+test("settled original bishops and same-kind replacements have different assembly confinement",async()=>{
+  const {board,at}=await inc(),a=at([146,40]),shuttle=at([150,36]);
+  const [,x,y]=board.store.manifest.overview.components.find(([i])=>board.store.templates[i].source==="state_blocks/black_input_gate.txt");
+  const b=[x+15,y+105],white=board.store.manifest.markers.whiteQueenStart;
+  assert.equal(await board.pieceAt(...a),"bishopsB");
+  assert.equal(await board.pieceAt(...b),"bishopsB");
+  const legal=await board.legalMovesInBounds(white,{minX:white[0]-4,minY:white[1]-4,maxX:white[0]+4,maxY:white[1]+4});
+  const step=legal.find(move=>!move.capture),away=[step.x,step.y];
+  for(let turn=0;turn<66;turn++){
+    const back=turn%2===1;
+    assert.ok((await board.move(back?away:white,back?white:away)).ok);
+    assert.ok((await board.move(back?shuttle:a,back?a:shuttle)).ok);
+  }
+  assert.equal(board.history.length,132);
+  assert.equal(await marchConfinementViolation(board,[],board.history),null);
+
+  // Construct the adverse permutation of two real pocket owners. Both
+  // squares still contain bishops and the temporary square is empty again.
+  // The actual shuttles above remain the shared prefix of both histories.
+  const temporary=[board.store.manifest.bounds.maxX+2,board.store.manifest.bounds.maxY+2];
+  for(const [from,to] of [[a,temporary],[b,a],[temporary,b]]){
+    board.applySparseMove(from,to,"bishopsB",null);
+    board.history.push({from,to,piece:"bishopsB",captured:null});
+  }
+  const swapped=await marchConfinementViolation(board,[],board.history);
+  assert.ok(swapped,"The assembly must recheck each replacement bishop's original pocket");
+  assert.equal(swapped.occupied,true);
+  assert.ok([a.join(),b.join()].includes(swapped.origin.join()));
+  assert.deepEqual(swapped.to,swapped.origin.join()===a.join()?b:a);
+  assert.deepEqual(await marchConfinementViolation(board,[swapped.to],board.history),swapped);
+});
 test("a newly available pawn capture into an adjoining component uses the neighbouring original pocket",async()=>{
   const {board}=await inc(),from=[220,100],to=[219,99];
   assert.equal(await board.pieceAt(...from),"pawnsB");assert.equal(await board.pieceAt(...to),"bishopsB");

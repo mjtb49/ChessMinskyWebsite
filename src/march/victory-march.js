@@ -258,11 +258,11 @@ export async function marchExchangeState(game,march) {
   return state;
 }
 
-async function protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement) {
+async function protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement,lookup) {
   const registers=[];
   let takesRegister=false;
   for(const origin of game.store.manifest.markers?.registerQueens??[]) {
-    const at=originalLocation(game,origin,"queensB");
+    const at=lookup?lookup.matchingPositionOf(origin,"queensB"):originalLocation(game,origin,"queensB");
     if(!at || await game.pieceAt(...at)!=="queensB")continue;
     if(same(at,move.to))takesRegister=move.captured==="queensB";
     else registers.push(at);
@@ -286,13 +286,13 @@ async function protectedTravellers(game,move,march,invariants,isCurrent,travelli
     if(piece!=="queensW")continue;
     const at=key.split(",").map(Number);
     if(same(at,move.from) || transitionInterior(game.store,at))continue;
-    const origin=originalSquare(game,at,piece);
+    const origin=lookup?lookup.originAt(at,piece):originalSquare(game,at,piece);
     if(!origin || same(origin,game.store.manifest.markers?.whiteQueenStart))continue;
     const part=await originalWall(game.store,origin);
     if(part && !inPart(game.store,at,part))travellers.set(key,at);
   }
   if(move.piece==="queensW" && !transitionInterior(game.store,move.to)) {
-    const origin=originalSquare(game,move.from,move.piece);
+    const origin=lookup?lookup.originAt(move.from,move.piece):originalSquare(game,move.from,move.piece);
     if(origin && !same(origin,game.store.manifest.markers?.whiteQueenStart)) {
       const part=await originalWall(game.store,origin);
       if(travelling || part && !inPart(game.store,move.to,part))travellers.set(move.to.join(),move.to);
@@ -371,8 +371,9 @@ export async function marchStateQueenBishopCapture(game,from,{invariants,isCurre
   return null;
 }
 
-export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=>true,checkpoint,travelling=false,prescribedCapture=false,localGate=null,kingPositions,blockedTravellers}={}) {
+export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=>true,checkpoint,travelling=false,prescribedCapture=false,localGate=null,kingPositions,blockedTravellers,lookup,decision}={}) {
   if(!isCurrent() || !move?.from || !move.to || !move.piece?.endsWith("W"))return false;
+  if(!lookup?.matches(game.history))lookup=null;
   const captured=await game.pieceAt(...move.to);
   if(await game.pieceAt(...move.from)!==move.piece || (move.captured??null)!==captured || captured?.endsWith("W")
     || !await game.validatePattern(move.piece,move.from,move.to,captured))return false;
@@ -403,14 +404,14 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
   }
   if(await invariants.staticCaptureRestriction(move.to))return false;
   if(move.piece==="pawnsW" && !captured) {
-    const origin=originalSquare(game,move.from,move.piece);
+    const origin=lookup?lookup.originAt(move.from,move.piece):originalSquare(game,move.from,move.piece);
     if(origin)for(const p of await game.store.componentsFor(pointBounds(origin))) {
       if(whiteGuardianException(game.store.templates[p[1]].source,[origin[0]-p[2],origin[1]-p[3]],move.piece))return false;
     }
   }
   const confinement=marchConfinementCheck(invariants,{checkpoint});
-  if(!(await invariants.inspect(game,{move,isCurrent,afterCandidate:confinement})).ok)return false;
-  if(await invariants.newlyEnabledPawnViolation(game,move,{isCurrent,afterCandidate:confinement}))return false;
+  if(!(await invariants.inspect(game,{move,isCurrent,afterCandidate:confinement,lookup,decision})).ok)return false;
+  if(await invariants.newlyEnabledPawnViolation(game,move,{isCurrent,afterCandidate:confinement,lookup}))return false;
   if(localGate && move.piece==="queensW"){
     // An immediate capture on the gate pawn can clear another Black
     // actor's ray. White's following recapture would be one ply too late.
@@ -422,7 +423,7 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
           await confinement(after,changed,history,isCurrent))return false;
     }
   }
-  if(!await protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement)||!isCurrent())return false;
+  if(!await protectedTravellers(game,move,march,invariants,isCurrent,travelling,localGate,confinement,lookup)||!isCurrent())return false;
   // Retain a travelling queen's first otherwise admissible route step.
   // This candidate still fails. Other programmed progress takes priority.
   if(pin){
@@ -661,7 +662,7 @@ async function evadeMarchKingAttack(game,attack,accept,isCurrent){
   return null;
 }
 
-export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation,kingPositions=new WeakMap()}={}) {
+export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation,kingPositions=new WeakMap(),lookup,decision}={}) {
   if(!march?.part)return stop("The released queen has no recorded construction component.");
   const destination=marchDestination(game.store);
   if(!destination.halts.length && !destination.locks.length)return stop("This machine has no transition bishop lock for the march to reach.");
@@ -671,7 +672,7 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     if(checkpoint)await checkpoint();
     if(!isCurrent())return false;
     if(board!==game)invariants.inheritCheckedHistory(game,board);
-    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers});
+    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers,lookup:board===game?lookup:null,decision:board===game?decision:null});
   };
   const accept=(move,context)=>acceptOn(game,move,context);
   const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply};

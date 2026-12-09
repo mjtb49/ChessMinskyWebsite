@@ -1,4 +1,4 @@
-import {deviationRegions} from "../../analysis/components/black-deviation-regions.js";
+import {originalDeviationRegions} from "../../analysis/components/black-deviation-regions.js";
 import {unmovedWallQueen} from "../victory-march-state.js";
 
 const geometry=new WeakMap();
@@ -56,7 +56,7 @@ export function marchSideFaces(template) {
   if(geometry.has(template))return geometry.get(template);
   const faces=new Map(),board=template.pieceMap;
   if(/_state_(?:bottom|middle)\.txt$/.test(template.source)){
-    const region=deviationRegions(template);
+    const region=originalDeviationRegions(template);
     for(const [x,y,p] of template.pieces){
       if(p!=="pawnsB" || board.has(k(x,y+1)) || board.get(k(x,y-1))!=="pawnsW" ||
           board.get(k(x,y-2))!=="pawnsW")continue;

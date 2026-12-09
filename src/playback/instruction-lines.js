@@ -6,35 +6,63 @@ const cache = new WeakMap();
 const DELAY = "state_blocks/gate_bottom_to_top.txt";
 // Only linear-size semantic components participate in discovery. No pipe atoms,
 // occupancy queries, or hypothetical input destinations are enumerated here.
-function linesForState(manifest, templates, state, parts) {
+function linesForState(manifest, templates, state, parts, layouts) {
   const kind = state[6]?.[0];
-  if (kind === "increment" || kind === "readwhite") return incrementLineForState(manifest, templates, state, parts);
+  const increment = kind === "increment" || kind === "readwhite";
   const source = name => parts.find(part => templates[part[1]].source === name);
-  if (kind === "halt") {
-    const top = source("state_caps/halt_state_top.txt");
-    return top ? [buildHalt(manifest, templates, state, top)] : [];
-  }
-  if (kind !== "jump if zero & decrement" && kind !== "readblack") return [];
-  const stem = kind === "readblack" ? "black_input" : "jzdec";
+  if (!increment && !["jump if zero & decrement", "readblack", "halt"].includes(kind)) return [];
+  const stem = increment ? "inc" : kind === "halt" ? "halt" : kind === "readblack" ? "black_input" : "jzdec";
   const top = source(`state_caps/${stem}_state_top.txt`), middle = source(`misc/${stem}_state_middle.txt`);
   const bottom = source(`state_caps/${stem}_state_bottom.txt`);
-  const core = source(kind === "readblack" ? "state_blocks/black_input_gate.txt" : "state_blocks/jz.txt");
-  if (!top || !middle || !bottom || !core) return [];
+  const core = increment || kind === "halt" ? null : source(kind === "readblack" ? "state_blocks/black_input_gate.txt" : "state_blocks/jz.txt");
+  if (!top || (kind !== "halt" && (!middle || !bottom || (!increment && !core)))) return [];
   const delays = parts.filter(part => templates[part[1]].source === DELAY).sort((a,b) => a[3] - b[3]);
-  const branches = kind === "readblack" ? [null] : ["zero", "nonzero"];
-  return branches.map(branch => build(manifest, templates, state, top, middle, bottom, core, delays, branch));
+  // The graph uses only these templates, their relative placements, and the
+  // operand register. State names and successor addresses belong to playback.
+  const origin = top.slice(2);
+  const geometry = [top, middle, bottom, core, ...delays].filter(Boolean)
+    .map(([,id,x,y]) => [id, x-origin[0], y-origin[1]]);
+  const register = kind === "readblack" || kind === "halt" ? null : state[6][1];
+  const signature = geometry.every(part => part.every(Number.isSafeInteger))
+    ? JSON.stringify([kind,register,geometry]) : null;
+  const prior = signature && layouts.get(signature);
+  if (prior) return prior.map(reference => {
+    const {line} = reference;
+    const world = point => point.map((n,i) => n + origin[i]);
+    const square = name => {
+      const local = line.squares[name];
+      if (!local) throw new Error(`Unknown instruction square ${name}.`);
+      const result = world(local);
+      if (!result.every(Number.isSafeInteger)) throw new Error("Instruction coordinates are outside the exact integer range.");
+      return result;
+    };
+    const key = `${increment ? "INC" : line.id}:${state[0]}:${origin}`;
+    const instance = {...reference, key, component:top, origin, state, square};
+    if (reference.defenseTargets) {
+      instance.defenseTargets = Object.fromEntries(Object.entries(reference.defenseTargets).map(([name,point]) =>
+        [name,world(point.map((n,i) => n-reference.origin[i]))]));
+    }
+    return instance;
+  });
+  let lines;
+  if (increment) lines = incrementLineForState(manifest, templates, state, parts);
+  else if (kind === "halt") lines = [buildHalt(manifest, templates, state, top)];
+  else lines = (kind === "readblack" ? [null] : ["zero", "nonzero"])
+    .map(branch => build(manifest, templates, state, top, middle, bottom, core, delays, branch));
+  if (signature) layouts.set(signature,lines);
+  return lines;
 }
 
 export function instructionIndex(manifest, templates) {
   if (cache.get(manifest)?.templates === templates) return cache.get(manifest);
   const parts = instructionComponentsByState(manifest);
   const states = new Map((manifest.states ?? []).map(state => [state[0], state]));
-  const built = new Map();
+  const built = new Map(), layouts = new Map();
   const index = {
     templates,
     get(id) {
       if (!states.has(id)) return undefined;
-      if (!built.has(id)) built.set(id, linesForState(manifest, templates, states.get(id), parts.get(id) ?? []));
+      if (!built.has(id)) built.set(id, linesForState(manifest, templates, states.get(id), parts.get(id) ?? [], layouts));
       return built.get(id);
     },
     *values() {

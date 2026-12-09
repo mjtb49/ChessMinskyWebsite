@@ -18,7 +18,9 @@ function dividerOpenings(tile) {
     for(const {x,y} of marchSideFaces(tile).values())files.push([x,y,false]);
     const exterior=new Set(files.map(([u,v])=>[u,v].join()));
     for(const [u,v] of marchRoofPawns(tile))if(!exterior.has([u,v].join()))files.push([u,v,false,true]);
-    landingFiles.set(tile,files);
+    // The entrance preference belongs to the template. Thousands of placed
+    // copies can expose the same file when an outside queen looks across a row.
+    landingFiles.set(tile,files.map(([u,v,direct,gate])=>[u,v,direct,gate,besideMarchEntrance(tile,u,v)]));
   }
   return landingFiles.get(tile);
 }
@@ -223,13 +225,13 @@ export function horizontalWallDescent(game,march,travellers=[]) {
     for(const [id,x,y] of divider){
       const tile=store.templates[id];
       if(!ranges.some(r=>r.lo<x+tile.width && r.hi>=x))continue;
-      for(const [u,v,direct,throughGate] of dividerOpenings(tile)){
+      for(const [u,v,direct,throughGate,entrance] of dividerOpenings(tile)){
         if(file!==null&&x+u!==file)continue;
         if(Boolean(throughGate)!==gateTier)continue;
         const part=[null,id,x,y],localGate=throughGate?marchGateBelow(tile,part,u,v):null;
         if(throughGate&&!localGate)continue;
         const to=[x+u,y+v];
-        if(to[1]<hole[1]-1 && ranges.some(r=>r.lo<=to[0]&&r.hi>=to[0]))targets.push({to,part,direct,localGate,entrance:besideMarchEntrance(tile,u,v)});
+        if(to[1]<hole[1]-1 && ranges.some(r=>r.lo<=to[0]&&r.hi>=to[0]))targets.push({to,part,direct,localGate,entrance});
       }
     }
     targets.sort((a,b)=>Number(b.direct)-Number(a.direct)||Number(b.entrance)-Number(a.entrance)||Math.abs(a.to[0]-hole[0])-Math.abs(b.to[0]-hole[0])||b.to[1]-a.to[1]||a.to[0]-b.to[0]);

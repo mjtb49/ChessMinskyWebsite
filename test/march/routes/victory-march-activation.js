@@ -9,7 +9,7 @@ import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
-import {opensTransitionRoof} from "../../../src/march/routes/victory-march-exterior.js";
+import {continueOutside,opensTransitionRoof} from "../../../src/march/routes/victory-march-exterior.js";
 import {findEscortedMove} from "../../../src/march/victory-march-escort.js";
 
 function fixture() {
@@ -18,6 +18,44 @@ function fixture() {
     chunks:{"0,0":{}},lines:[],registerRays:{},markers:{whiteQueenStart:[1,1]}};
   return new SparseGame(new PositionStore(manifest,templates,"",{"0,0":[[0,0,0,0],[1,0,12,0]]}));
 }
+
+test("an unaligned exterior escort can rendezvous beside a hole billions of files from the preferred roof pawn",async()=>{
+  for(const x of [10003,1000000003,-1000000003]){
+    const side=Math.sign(x),hole=[x,-100],travellers=[hole,[-13*side,-102]];
+    const left=side>0?-10:x*4,right=side>0?x*4:10,halt=side>0?0:-6;
+    const template={source:"walls/top",width:2,height:2,pieces:[[1,1,"pawnsB"]],pieceMap:new Map([["1,1","pawnsB"]])};
+    const wallPiece=(file,rank)=>{
+      if(file<left||file>=right)return null;
+      if(rank===11&&file%2!==0)return "pawnsB";
+      if(rank===-100&&file!==x)return "pawnsW";
+      return null;
+    };
+    let queries=0;
+    const store={templates:[template,{source:"state_caps/halt_state_top.txt",pieces:[[0,0,"kingsB"]]}],
+      manifest:{overview:{walls:[["h",0,10,left,right]],components:[[1,halt,0]]},markers:{registerQueens:[[0,-500]]}},
+      componentsFor:async({minX:file})=>{
+        assert.ok(++queries<20,"Roof searches must skip impossible files");
+        return [[0,0,2*Math.floor(file/2),10]];
+      },
+      firstOccupiedOnSegment:async(a,b)=>{
+        for(const rank of [-100,11]){
+          if(a[1]===rank&&b[1]===rank){
+            const start=Math.max(left,Math.min(a[0],b[0])+1),end=Math.min(right,Math.max(a[0],b[0]));
+            for(let f=start;f<Math.min(end,start+2);f++)if(wallPiece(f,rank))return [f,rank];
+          }else if(rank>Math.min(a[1],b[1])&&rank<Math.max(a[1],b[1])){
+            const file=a[0]+(rank-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+            if(wallPiece(file,rank))return [file,rank];
+          }
+        }
+        return null;
+      }};
+    const game={store,history:[],removed:new Set(),dynamic:new Map(),pieceAt:async(file,rank)=>
+      travellers.some(([a,b])=>a===file&&b===rank)?"queensW":wallPiece(file,rank)};
+    const result=await continueOutside(game,{}, {hole,travellers,accept:async()=>true,isCurrent:()=>true});
+    assert.ok(result.ok,result.reason);
+    assert.deepEqual(result.move,{from:hole,to:[x-2*side,-102],piece:"queensW",captured:null});
+  }
+});
 
 test("moving into, leaving and being captured in another wall preserve original activation and Undo",async()=>{
   const game=fixture();

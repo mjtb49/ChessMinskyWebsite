@@ -12,6 +12,11 @@ while the active pair reunites and crosses the exterior. The assembled
 BLACK and JZDEC regressions follow this recovery through king capture.
 [Replays, counterplay and limits](march-escort-reunions.md)
 
+The Universal Minsky Machine and Halting Game Simulator have physical departure
+tests in INC, JZ, JZDEC and the START clock. The Simulator also reaches its
+BLACK instruction after 239,317 plies. [Component starts](march-component-starts.md)
+· [BLACK Input games](black-input-march-starts.md)
+
 In the November 29 counterplay runs, White captured a Black king in 719
 cases and reached an original transition lock pawn in all 124 kingless
 cases. The 843 cases include shared opening histories, physical forks
@@ -166,7 +171,7 @@ After each capture, White finds the same queen on her landing square and
 checks a route back to the turn she left. She then exits through the
 stepped wall and White reaches the king. [Clock-side captures](../test/march/clock/march-clock-side-recapture.js)
 
-The **final approach to HALT** starts when White breaches the lock directly above that HALT clock. The marked interior route runs through `(4,26)`, `(22,26)`, `(22,14)`, `(18,14)` and `(4,14)`. The leading free queen takes the state queen’s role. If a bishop holds its gate, White can take the undefended critical pawn, release a local helper and use it to capture the bishop. Once a queen reaches the fifth square, the bottom vertical pipe leads into HALT. An available king capture ends the game immediately. [Clock landmarks](../src/playback/component-lines.js) · [Four-state finish checks](../test/march/clock/march-halt-clock-records.js)
+The **final approach to HALT** starts when White breaches the lock directly above that HALT clock. The marked interior route runs through `(4,26)`, `(22,26)`, `(22,14)`, `(18,14)` and `(4,14)`. The leading free queen takes the state queen’s role. If a bishop holds its gate, White can take the undefended critical pawn, release a local helper and use it to capture the bishop. Once a queen reaches the fifth square, the bottom vertical pipe leads into HALT. An available king capture ends the game immediately. [Clock landmarks](../src/playback/machine-components.js) · [Four-state finish checks](../test/march/clock/march-halt-clock-records.js)
 
 At either horizontal gate, a Black guard pawn can advance twice. Capturing
 the bishop and then the pawn can pull the lead queen off the marked rank.

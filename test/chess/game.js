@@ -1,9 +1,58 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SparseGame } from "../../src/chess/game.js";
+import { SparseGame, historicalOccupancyFollows, readHistoricalPosition } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
 import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
+
+test("long Undo histories preserve ordered sparse edits, independent snapshots and branches", () => {
+  const game=gameWith([],{}), expected=[];
+  // Use different pawns so the changed board grows even on a short run.
+  for(let i=0;i<320;i++) {
+    if(i===186) {
+      game.removed.delete("0,0");
+      game.removed.add("0,0");
+      game.dynamic.delete("0,1");
+      game.dynamic.set("0,1","knightsW");
+      game.dynamic.set("2000,2","queensB");
+    }
+    expected.push(game.snapshot());
+    const piece=i%2?"pawnsB":"pawnsW",from=[i,0],to=[i,i%2?-1:1];
+    assert.ok(game.recordedMove(from,to,piece).ok);
+  }
+  for(const ply of [319,257,185,187,128,255,318]){
+    const before=game.history[ply].before;
+    assert.deepEqual([...before.removed],[...expected[ply].removed]);
+    assert.deepEqual([...before.dynamic],[...expected[ply].dynamic]);
+    assert.deepEqual(structuredClone(before),expected[ply]);
+  }
+  const [earlier,later]=game.history.slice(220,222);
+  assert.ok(historicalOccupancyFollows(earlier,later));
+  assert.deepEqual(readHistoricalPosition(earlier),expected[220]);
+  assert.ok(historicalOccupancyFollows(earlier,later));
+  earlier.to[0]++;
+  assert.ok(!historicalOccupancyFollows(earlier,later));
+  earlier.to[0]--;
+  assert.ok(!historicalOccupancyFollows(game.history[184],game.history[186]));
+  earlier.before.dynamic.set("edited","queensB");
+  assert.ok(!historicalOccupancyFollows(earlier,later));
+  assert.equal(readHistoricalPosition(earlier).dynamic.get("edited"),"queensB");
+  assert.deepEqual(structuredClone(Object.freeze(game.history[222].before)),expected[222]);
+  const changed=game.history[290].before;
+  changed.dynamic.set("copied","queensW");
+  assert.ok(!game.history[291].before.dynamic.has("copied"));
+  const detached=game.history.slice();
+  for(let i=319;i>=300;i--) {
+    assert.ok(game.undo());
+    assert.deepEqual(game.snapshot(),expected[i]);
+  }
+  game.restore(expected[139]);
+  assert.ok(game.recordedMove([777,0],[777,-1],"pawnsB").ok);
+  assert.deepEqual(game.history.at(-1).before,expected[139]);
+  game.reset();
+  assert.deepEqual(detached[290].before.dynamic.get("copied"),"queensW");
+  assert.deepEqual(structuredClone(detached[296].before),expected[296]);
+});
 
 test("the clock pawn follows the physical branch across a checkpoint, capture, Undo and Reset", async () => {
   const game = gameWith([["4,1","pawnsW"], ["0,5","rooksW"], ["8,5","rooksB"],

@@ -1,4 +1,5 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
+import {localReleaseHistory} from "./local-release-history.js";
 import {SparseGame} from "../../chess/game.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
@@ -213,12 +214,12 @@ export class WhiteContinuation {
     }
     return {area,setup:{parts,blackActorOwners,pieces:original.pieces.map(local)}};
   }
-  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed,accept}={}) {
+  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed,accept,checkpoint}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
     if(guardianCapture?.ok){
       const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history,{isCurrent});
       if(violation){
-        const alternative=await this.propose(game,{playback,isCurrent,committed,accept});
+        const alternative=await this.propose(game,{playback,isCurrent,committed,accept,checkpoint});
         if(alternative.ok)return alternative;
         return {...alternative,guardianCaptureRejected:true,analysis:{...alternative.analysis,
           guardianRejection:rejectedWhiteCapture(violation,guardianCapture).analysis}};
@@ -303,13 +304,14 @@ export class WhiteContinuation {
         if(this.localTemplates.size>8)this.localTemplates.delete(this.localTemplates.keys().next().value);
       }
       const template=this.localTemplates.get(templateKey);
-      const history=game.history.map(m=>({from:local(m.from),to:local(m.to),piece:m.piece,captured:m.captured,side:m.side,pass:m.pass}));
       const localGuardian=guardianCapture?{...guardianCapture,from:local(guardianCapture.from),to:local(guardianCapture.to),
         ...(guardianCapture.actorOrigin?{actorOrigin:local(guardianCapture.actorOrigin)}:{})}:null;
       const interiorSetup=await this.interiorSetup(game,part,bounds,repeat?.placements);
       if(!isCurrent())return stop("Position changed.");
       if(interiorSetup?.incomplete)return {ok:false,status:"context-required",guardianCaptureRejected:Boolean(localGuardian),...(committed?{jzDualGateCommitted:true}:{}),
         reason:"The adjoining interior geometry exceeds the local release inspection limit.",component:[...part]};
+      const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent});
+      if(!history||!isCurrent())return stop("Position changed.");
       const result=await this.planner.plan(board,{template,stateQueen:local(queen),stateQueenOrigin:local(origin),history,interiorSetup,immutableInteriorSetup:true,
         continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})},isCurrent);
       if(!isCurrent())return stop("Position changed.");

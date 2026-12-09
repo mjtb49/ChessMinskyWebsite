@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {isDeviationComponent,registerQueenBudget,deviationContext,deviationRegions,classifyDeviationSquare,serializeDeviationRegions,authoredDeviationGeometry} from "../../../src/analysis/components/black-deviation-regions.js";
+import {isDeviationComponent,registerQueenBudget,deviationContext,deviationRegions,originalDeviationRegions,originalDeviationRegionSteps,classifyDeviationSquare,serializeDeviationRegions,authoredDeviationGeometry} from "../../../src/analysis/components/black-deviation-regions.js";
 import {compileGateBishopEntranceGeometry} from "../../../src/strategy/white/gate-bishop-entrance.js";
 import {deviationRegionLayers} from "../../../src/review/deviations/black-deviation-review.js";
 import {componentLineBindings} from "../../../src/playback/component-lines.js";
@@ -12,6 +12,31 @@ import {whiteReleaseSafety} from "../../../src/strategy/release/white-queen-rele
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url),"utf8"));
 const bySource=new Map(templates.map(t=>[t.source,t]));
 const regions=new Map(templates.map(t=>[t.source,deviationRegions(t)]));
+
+test("original region caching shares only completed geometry for the same template",()=>{
+  const template={source:"edited-component",width:4,height:4,pieces:[]};
+  const cancelled=originalDeviationRegionSteps(template);
+  assert.equal(cancelled.next().done,false);
+  cancelled.return();
+  const resumed=originalDeviationRegionSteps(template);
+  assert.equal(resumed.next().done,false);
+  // The direct request finishes while the stepped caller is paused.
+  const original=originalDeviationRegions(template);
+  let step=resumed.next();
+  while(!step.done)step=resumed.next();
+  assert.equal(step.value,original);
+  assert.deepEqual(originalDeviationRegionSteps(template).next(),{done:true,value:original});
+  assert.ok(original.uncertain.has("2,2"));
+
+  const edited={...template,pieces:[[2,2,"pawnsW"]]};
+  const stages=originalDeviationRegionSteps(edited);
+  step=stages.next();
+  while(!step.done)step=stages.next();
+  assert.equal(originalDeviationRegions(edited),step.value);
+  assert.equal(step.value.uncertain.has("2,2"),false);
+  assert.deepEqual(deviationRegions(template,[[1,1]]).seeds,[[1,1]]);
+  assert.deepEqual(originalDeviationRegions(template).seeds,[]);
+});
 
 test("single-piece templates are excluded and transition components receive no register queens",()=>{
   for(const t of templates) {

@@ -128,15 +128,16 @@ export function gameMachineSnapshot(game, manifest = game.store.manifest) {
   return copySnapshot(saved.snapshot);
 }
 
-export function displayState(manifest, internalIndex) {
-  return manifest.states?.find((state) => state[0] === internalIndex)?.[1] ?? internalIndex;
+export function displayState(manifest, internalIndex, states) {
+  const state = states ? states.get(internalIndex) : manifest.states?.find(row => row[0] === internalIndex);
+  return state?.[1] ?? internalIndex;
 }
 
-export const stateLabel = (manifest, internalIndex) => manifest.stateNames?.[internalIndex] ?? `Z${displayState(manifest, internalIndex)}`;
+export const stateLabel = (manifest, internalIndex, states) => manifest.stateNames?.[internalIndex] ?? `Z${displayState(manifest, internalIndex, states)}`;
 const registerLabel = (index) => `R${Number(index) + 1}`;
 
-export function instructionText(manifest, instruction = []) {
-  const target = (link) => link?.[0] == null ? "?" : stateLabel(manifest, link[0]);
+export function instructionText(manifest, instruction = [], states) {
+  const target = (link) => link?.[0] == null ? "?" : stateLabel(manifest, link[0], states);
   switch (instruction[0]) {
     case "halt":
       return "HALT";

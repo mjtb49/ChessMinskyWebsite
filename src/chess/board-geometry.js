@@ -1,3 +1,13 @@
+export function firstAtLeast(values, field, minimum) {
+  let low = 0, high = values.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (values[mid][field] < minimum) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 // Endpoints are safe integers, but the displacement across the board can
 // exceed the exact range of Number. Keep the ordinary board on its fast path.
 export function sameDiagonal(from, to, dx = to[0] - from[0], dy = to[1] - from[1]) {

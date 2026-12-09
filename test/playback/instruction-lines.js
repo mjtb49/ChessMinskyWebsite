@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {PositionStore} from "../../src/chess/position-store.js";
 import {createInstructionDemo} from "../../src/playback/component-demo.js";
 import {machineSnapshot} from "../../src/playback/abstract-machine.js";
-import {instructionLines} from "../../src/playback/instruction-lines.js";
+import {instructionIndex,instructionLines} from "../../src/playback/instruction-lines.js";
 import {blackInputDestination,blackInputReservedOffsets,blackInputBlockedOffsets,isBlackInputSquare} from "../../src/playback/instruction-lines.js";
 import {registerGuidesFor} from "../../src/playback/abstract-machine.js";
 import {registerDestination} from "../../src/playback/inc-line.js";
@@ -16,6 +16,28 @@ async function source(t,id){
   const root=new URL(`../../src/data/positions/${id}/`,import.meta.url);
   return new PositionStore(JSON.parse(await readFile(new URL("manifest.json",root))),templates,root.href.replace(/\/$/,""));
 }
+
+test("translated instructions share their graph and retain each state's own guard and gate coordinates",async t=>{
+  for(const id of ["universal","game-simulator"]){
+    const {manifest}=await source(t,id);
+    const index=instructionIndex(manifest,templates),seen=new Set(),compared=new Set();
+    for(const lines of index.values())for(const instance of lines){
+      if(!seen.has(instance.line)){seen.add(instance.line);continue;}
+      if(compared.has(instance.line))continue;
+      const state=instance.state[0];
+      // Build this state first in an independent index, at its own origin.
+      const isolated=instructionIndex({...manifest,states:[instance.state]},templates).get(state)
+        .find(candidate=>candidate.line.id===instance.line.id);
+      assert.deepEqual(instance.line,isolated.line);
+      assert.equal(instance.key,isolated.key);
+      assert.deepEqual(instance.defenseTargets,isolated.defenseTargets);
+      for(const name of Object.keys(instance.line.squares))assert.deepEqual(instance.square(name),isolated.square(name));
+      compared.add(instance.line);
+    }
+    assert.ok(compared.size>=6,"Every repeatedly instantiated register and JZ branch uses translated coordinates");
+    assert.ok(seen.size<manifest.states.length/10,"Instructions share graphs across the large preset");
+  }
+});
 
 test("HALT matches the authored queen entry, pawn capture, checking move, and king capture with or without clock gates",async t=>{
   for(const id of ["collatz","collatz-false","game-simulator","universal","four-state-machine"]){

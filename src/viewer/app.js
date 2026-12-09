@@ -4,8 +4,6 @@ import { expandViewerTemplate } from "../chess/template-rows.js";
 import { SparseGame, colorOf, kindOf } from "../chess/game.js";
 import { pieceSources } from "../ui/cburnett-pieces.js";
 import {
-  componentDisplayName,
-  componentVisibleInOverview,
   coordinateForValue,
   diagonalDisplayName,
   guideCrossesMove,
@@ -132,14 +130,6 @@ const DETAIL_SCALE = 1.6;
 const PIECE_RENDER_SCALE = 9;
 const MIN_SCALE = 1e-9;
 const pieceImages = new Map();
-const overviewPalette = {
-  gray: ["rgba(219, 199, 168, .16)", "rgba(245, 230, 205, .62)"],
-  white: ["rgba(240, 217, 181, .2)", "rgba(250, 240, 222, .72)"],
-  black: ["rgba(38, 36, 33, .44)", "rgba(128, 116, 102, .65)"],
-  yellow: ["rgba(214, 174, 55, .24)", "rgba(239, 199, 79, .78)"],
-  orange: ["rgba(208, 119, 49, .3)", "rgba(239, 148, 72, .85)"],
-};
-
 let templates = [];
 let builtinTemplates = [];
 let packedBuiltinTemplates;
@@ -163,6 +153,7 @@ let landmarkAttackGame=null;
 let landmarkAttackVersion=-1;
 let programManifest=null;
 let programActiveItem=null;
+const programItems = new Map();
 let legalRequest = 0;
 let boardClickRequest = 0;
 let longRayRequest = 0;
@@ -488,42 +479,6 @@ function currentStateIndex() {
   return store && game ? currentMachineSnapshot().stateIndex : null;
 }
 
-function overviewLabelLines(
-  template,
-  stateIds,
-  connections,
-  diagonals,
-  stateInfo,
-  showKind,
-) {
-  if (/(^|\/)bishop_lock\.txt$/.test(template.source)) return ["Bishop Lock"];
-  if (/(^|\/)(wall_[^/]*|horizontal_white_input_connector)\.txt$/.test(template.source))
-    return [];
-  const displays = (stateIds ?? []).map((id) => stateInfo.get(id)?.[1] ?? id);
-  const lines = [];
-  if (displays.length)
-    lines.push(
-      `${displays.length === 1 ? "State" : "States"} ${displays.join(", ")}`,
-    );
-  if (showKind || connections?.length || diagonals?.length)
-    lines.push(componentDisplayName(template.source));
-  if (connections?.length) {
-    lines.push(
-      connections
-        .map(
-          ([from, to]) =>
-            `${stateInfo.get(from)?.[1] ?? from}→${stateInfo.get(to)?.[1] ?? to}`,
-        )
-        .join(" · "),
-    );
-  }
-  if (diagonals?.length)
-    lines.push(`crosses ${diagonals.map(diagonalDisplayName).join(", ")}`);
-  if (!lines.length && showKind)
-    lines.push(componentDisplayName(template.source));
-  return lines;
-}
-
 function drawOverviewLabel(lines, x, y, active) {
   if (!lines.length) return;
   const fontSize = lines.length === 1 ? 10 : 9;
@@ -553,175 +508,24 @@ function drawOverviewLabel(lines, x, y, active) {
   );
 }
 
-function appendOverviewComponentPath(template, x, y) {
-  if (template.hasHull && template.hull?.length > 2) {
-    template.hull.forEach(([pointX, pointY], index) => {
-      const screen = boardToScreen(x + pointX, y + pointY);
-      if (index === 0) context.moveTo(...screen);
-      else context.lineTo(...screen);
+let overviewModule, overviewLoading;
+function drawOverview(labels) {
+  if (!overviewModule) {
+    overviewLoading ??= import("./board-overview.js").then(module => {
+      overviewModule = module;
+      scheduleRender();
+    }).catch(error => {
+      overviewLoading = null;
+      console.error("Could not load the board overview", error);
+      setStatus("Could not load the board overview");
     });
-    context.closePath();
     return;
   }
-  const [left, top] = boardToScreen(x, y + template.height);
-  const [right, bottom] = boardToScreen(x + template.width, y);
-  context.rect(
-    left,
-    top,
-    Math.max(0.7, right - left),
-    Math.max(0.7, bottom - top),
-  );
-}
-
-function drawOverview(labels) {
-  const bounds = viewBounds(camera, 0.08);
-  const activeState = currentStateIndex();
-  const stateInfo = componentPlayback?.states ?? new Map(
-    (store.manifest.states ?? []).map((state) => [state[0], state]),
-  );
-
-  context.strokeStyle = "rgba(227, 211, 187, .42)";
-  context.lineWidth = Math.max(0.65, Math.min(1.8, camera.scale * 0.65));
-  context.beginPath();
-  for (const wall of store.manifest.overview?.walls ?? []) {
-    const [orientation, , fixed, start, end] = wall;
-    if (orientation === "v") {
-      context.moveTo(...boardToScreen(fixed, start));
-      context.lineTo(...boardToScreen(fixed, end));
-    } else {
-      context.moveTo(...boardToScreen(start, fixed));
-      context.lineTo(...boardToScreen(end, fixed));
-    }
-  }
-  context.stroke();
-
-  const componentGroups = new Map();
-  const componentLabels = [];
-  for (const [templateIndex, x, y, stateIds, connections, diagonals] of store
-    .manifest.overview?.components ?? []) {
-    const template = templates[templateIndex];
-    if (!componentVisibleInOverview(template.source)) continue;
-    if (
-      x > bounds.maxX ||
-      x + template.width < bounds.minX ||
-      y > bounds.maxY ||
-      y + template.height < bounds.minY
-    )
-      continue;
-    const [fill, stroke] =
-      overviewPalette[template.fillColor] ?? overviewPalette.gray;
-    const groupKey = `${template.fillColor}:${template.hasHull ? "hull" : "box"}`;
-    if (!componentGroups.has(groupKey))
-      componentGroups.set(groupKey, {
-        fill,
-        stroke,
-        lineWidth: template.hasHull ? 1.15 : 0.7,
-        components: [],
-      });
-    componentGroups.get(groupKey).components.push({ template, x, y });
-
-    const projectedWidth = template.width * camera.scale;
-    const projectedHeight = template.height * camera.scale;
-    const semantic =
-      stateIds?.length || connections?.length || diagonals?.length;
-    const projectedExtent = Math.max(projectedWidth, projectedHeight);
-    if ((semantic && projectedExtent >= 10) || projectedExtent >= 30) {
-      componentLabels.push({
-        template,
-        x,
-        y,
-        stateIds,
-        connections,
-        diagonals,
-        projectedExtent,
-      });
-    }
-  }
-
-  for (const group of componentGroups.values()) {
-    context.fillStyle = group.fill;
-    context.strokeStyle = group.stroke;
-    context.lineWidth = group.lineWidth;
-    context.beginPath();
-    for (const component of group.components) {
-      appendOverviewComponentPath(component.template, component.x, component.y);
-    }
-    context.fill();
-    context.stroke();
-  }
-
-  for (const {
-    template,
-    x,
-    y,
-    stateIds,
-    connections,
-    diagonals,
-    projectedExtent,
-  } of componentLabels) {
-    const [labelX, labelY] = boardToScreen(
-      x + template.width / 2,
-      y + template.height / 2,
-    );
-    const lines = overviewLabelLines(
-      template,
-      stateIds,
-      connections,
-      diagonals,
-      stateInfo,
-      projectedExtent >= 30,
-    );
-    labels.push(()=>drawOverviewLabel(lines,labelX,labelY,stateIds?.includes(activeState)));
-  }
-
-  const routeGroups = new Map();
-  for (const line of store.manifest.lines) {
-    const [a, b] = lineEndpoints(line);
-    if (!segmentIntersectsBounds([a, b], bounds)) continue;
-    const relevant = structuralLineIsActive(line, activeState);
-    const key = `${line[8]}:${relevant}`;
-    if (!routeGroups.has(key))
-      routeGroups.set(key, { category: line[8], relevant, segments: [] });
-    routeGroups.get(key).segments.push([a, b]);
-  }
-  for (const group of routeGroups.values()) {
-    context.strokeStyle =
-      group.category === "transition"
-        ? group.relevant
-          ? "rgba(231,165,55,.82)"
-          : "rgba(214,166,102,.13)"
-        : group.relevant
-          ? "rgba(85,182,200,.82)"
-          : "rgba(126,174,199,.13)";
-    context.lineWidth = group.relevant
-      ? Math.max(1.7, Math.min(3.2, camera.scale * 1.15))
-      : Math.max(0.45, Math.min(0.9, camera.scale * 0.35));
-    context.beginPath();
-    for (const [a, b] of group.segments) {
-      context.moveTo(...boardToScreen(a[0] + 0.5, a[1] + 0.5));
-      context.lineTo(...boardToScreen(b[0] + 0.5, b[1] + 0.5));
-    }
-    context.stroke();
-  }
-
-  context.save();
-  context.textAlign = "center";
-  context.textBaseline = "bottom";
-  for (const state of store.manifest.states ?? []) {
-    const [, displayIndex, minX, maxX, , maxY] = state;
-    if (maxX < bounds.minX || minX > bounds.maxX) continue;
-    const [x, y] = boardToScreen((minX + maxX) / 2, maxY + 0.5);
-    const active = state[0] === activeState;
-    labels.push(()=>{
-      context.save();
-      context.textAlign="center";context.textBaseline="bottom";
-      context.fillStyle=active?"#d59120":"rgba(244,234,217,.78)";
-      context.font=`${active?800:650} 11px system-ui, sans-serif`;
-      context.fillText(`${displayIndex}`,x,y-3);
-      context.restore();
-    });
-  }
-  context.restore();
+  overviewModule.drawOverview({
+    store, camera, context, bounds:viewBounds(camera, 0.08), activeState:currentStateIndex(),
+    stateInfo:componentPlayback?.states ?? new Map((store.manifest.states ?? []).map(state => [state[0],state])),
+    boardToScreen, drawOverviewLabel, lineEndpoints, segmentIntersectsBounds,
+  }, labels);
 }
 
 function drawStructuralGuides() {
@@ -2227,6 +2031,8 @@ function fitPosition() {
 function updateMachineUi() {
   if (!store || !game) return;
   const manifest = store.manifest;
+  const states = componentPlayback?.states;
+  const labelFor = id => stateLabel(manifest, id, states);
   const snapshot = currentMachineSnapshot();
   componentPlayback?.sync();
   const offLine = Boolean(componentPlayback?.paused) || !componentPlayback;
@@ -2243,12 +2049,12 @@ function updateMachineUi() {
     chapter && ["departure", "transition", "arrival"].includes(chapter.phase);
   const whiteDeparture =
     chapter?.phase === "departure" &&
-    manifest.states.find((state) => state[0] === chapter.state)?.[6]?.[0] ===
+    states?.get(chapter.state)?.[6]?.[0] ===
       "readwhite";
   let transitionFrom = chapter?.state;
   let transitionTo = chapter?.target;
   if (chapter?.phase === "arrival") {
-    const chapterIndex = componentPlayback.chapters.indexOf(shownChapter);
+    const chapterIndex = componentPlayback.chapters.length - (shownChapter === componentPlayback.chapters.at(-1) ? 1 : 2);
     // The snapshot may already name the destination at the arrival's last move.
     transitionFrom = componentPlayback.chapters[chapterIndex - 1]?.context.state;
     transitionTo = chapter.state;
@@ -2261,30 +2067,30 @@ function updateMachineUi() {
       : branch === "continue" ? chapter.target : null;
   }
   const active =
-    manifest.states.find((state) => state[0] === snapshot.stateIndex) ?? null;
+    states?.get(snapshot.stateIndex) ?? null;
   abstractMachineName.textContent =
     manifest.label ?? manifest.machine ?? "Minsky program";
   abstractState.textContent = offLine
     ? "Not following main line"
     : inTransition
-      ? `In transition\n${transitionFrom == null ? "?" : stateLabel(manifest, transitionFrom)} → ${transitionTo == null ? "?" : stateLabel(manifest, transitionTo)}`
+      ? `In transition\n${transitionFrom == null ? "?" : labelFor(transitionFrom)} → ${transitionTo == null ? "?" : labelFor(transitionTo)}`
       : active
-        ? stateLabel(manifest, active[0])
+        ? labelFor(active[0])
         : "in transit";
   abstractInstruction.textContent = offLine
     ? "The board is in manual play; its decoded values are not a verified machine execution."
     : chapter?.phase === "arrival"
-      ? `Approaching ${stateLabel(manifest, chapter.state)}. The program state changes on entry.`
+      ? `Approaching ${labelFor(chapter.state)}. The program state changes on entry.`
       : whiteDeparture
         ? shownChapter.playback.selectedBranch === "repeat"
-          ? `Returning to ${stateLabel(manifest, chapter.state)} for another increment.`
+          ? `Returning to ${labelFor(chapter.state)} for another increment.`
           : shownChapter.playback.selectedBranch === "continue"
-            ? `Leaving for ${stateLabel(manifest, chapter.target)}.`
+            ? `Leaving for ${labelFor(chapter.target)}.`
             : "White can choose to repeat this state or continue to the next state."
         : inTransition
-          ? `Travelling from ${stateLabel(manifest, chapter.state)} to ${stateLabel(manifest, chapter.target)}.`
+          ? `Travelling from ${labelFor(chapter.state)} to ${labelFor(chapter.target)}.`
           : active
-            ? instructionText(manifest, active[6])
+            ? instructionText(manifest, active[6], states)
             : "The state queen has not entered a state block yet.";
   abstractRegisters.forEach((element, index) => {
     element.textContent = offLine
@@ -2299,28 +2105,30 @@ function updateMachineUi() {
     const visibleStates = programStates(manifest);
     programPosition.textContent = `${manifest.states.length.toLocaleString()} state${manifest.states.length === 1 ? "" : "s"}`;
     const fragment = document.createDocumentFragment();
+    programItems.clear();
     for (const state of visibleStates) {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.state = state[0];
-      const label = stateLabel(manifest, state[0]);
+      const label = labelFor(state[0]);
       const boardLabel = `Z${state[1]}`;
       button.title = label === boardLabel ? `Locate state ${label}` : `Locate state ${label} (${boardLabel} on board)`;
       const name = document.createElement("b");
       name.textContent = `${label}:`;
       const instruction = document.createElement("span");
-      instruction.textContent = instructionText(manifest, state[6]);
+      instruction.textContent = instructionText(manifest, state[6], states);
       button.append(name, instruction);
       item.append(button);
       fragment.append(item);
+      programItems.set(state[0], item);
     }
     programList.replaceChildren(fragment);
     programManifest = manifest;
     programActiveItem = null;
   }
   const activeItem = offLine || snapshot.stateIndex == null ? null
-    : programList.querySelector(`button[data-state="${snapshot.stateIndex}"]`)?.parentElement;
+    : programItems.get(snapshot.stateIndex);
   if (activeItem !== programActiveItem) {
     programActiveItem?.classList.remove("active");
     activeItem?.classList.add("active");
@@ -2957,6 +2765,7 @@ async function stepNextMove() {
       try {
         result=await playback.next(null,{value:lineInput.value.trim(),squareOffset:inputSquareOffset.value},
           {isCurrent:()=>current()&&programmedPlay.current(decision)});
+        if(result.ok&&current())programmedPlay.checkpointMainline();
       } catch(error) {
         result={ok:false,input:true,message:error.message};
       }
@@ -3449,6 +3258,7 @@ const programmedPlay=new ProgrammedPlay({
       if(!isCurrent() || !await findWhiteKingCapture(activeGame,isCurrent))return null;
     }
     const {WhiteStrategy} = await import("../strategy/white/white-strategy.js");
+    if(!isCurrent())return null;
     if(!whiteOpponents.has(activeGame.store))whiteOpponents.set(activeGame.store,new WhiteStrategy(activeGame.store,null,{
       yieldControl:yieldViewerControl,useExposureWorker:true
     }));
@@ -3461,6 +3271,7 @@ function disposeWhiteResponder(previousStore) {
   // Invalidate the position-scoped promise before disposing its release worker.
   // A failed load may return to this store; a later check creates a fresh worker.
   programmedPlay.invalidate();
+  programmedPlay.cancelCheckpoint();
   const strategy=previousStore&&whiteOpponents.get(previousStore);
   strategy?.cancel?.();strategy?.dispose?.();
   if(previousStore)whiteOpponents.delete(previousStore);

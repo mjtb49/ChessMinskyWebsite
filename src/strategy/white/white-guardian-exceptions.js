@@ -49,8 +49,14 @@ export const whiteGuardianExceptions=Object.freeze([
     authority:"Manuscript main line and tracked state-queen identity"}),
 ]);
 
+const exceptionsBySource = new Map();
+for (const rule of whiteGuardianExceptions) {
+  if (!exceptionsBySource.has(rule.source)) exceptionsBySource.set(rule.source, []);
+  exceptionsBySource.get(rule.source).push(rule);
+}
+
 export function whiteGuardianException(source,origin,piece) {
-  return whiteGuardianExceptions.find(rule=>rule.source===source && rule.piece===piece
+  return exceptionsBySource.get(source)?.find(rule=>rule.piece===piece
     &&rule.origin[0]===origin[0]&&rule.origin[1]===origin[1])??null;
 }
 

@@ -11,3 +11,13 @@ export function componentName(source = "component") {
 export function componentLabel(source = "component") {
   return [...legacyComponentSource(source).split("/").slice(0, -1), componentName(source)].join(" · ");
 }
+
+export function componentDisplayName(source = "component") {
+  return componentName(source)
+    .replace(/^Transition (?!Entrance|Exit)/i, "")
+    .replace(/^Diagonal /i, "")
+    .replace(/Pipe-[LR] \(leak\)/i, "Leaky Crossing")
+    .replace(/State Block/i, "state")
+    .replace(/\s+/g, " ")
+    .trim();
+}

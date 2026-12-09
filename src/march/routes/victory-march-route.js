@@ -1,11 +1,12 @@
 import {besideMarchEntrance,crossesMarchInterior,floorFacesInterior,marchGateAt,marchGateBelow,roofOverInterior} from "../victory-march-interiors.js";
 import {BLACK_INPUT_VERTICAL_ENTRANCE} from "../../analysis/components/black-deviation-regions.js";
+import {firstAtLeast} from "../../chess/board-geometry.js";
 import {SparseGame} from "../../chess/game.js";
 import {marchSideFaces,activateMarchSide,exitsWallHole,outwardWallFace,perimeterPawnFace,wallHoleBreach} from "./victory-march-edge.js";
 import {bottomWall,horizontalWallDescent} from "./victory-march-descent.js";
 export {horizontalWallDescent} from "./victory-march-descent.js";
 import {allRegistersGone,findEscortedMove,liveMarchRegisters,loneTravellerOptions} from "../victory-march-escort.js";
-import {originalMarchSquare,unmovedWallQueen} from "../victory-march-state.js";
+import {marchOriginLookup,originalMarchSquare,unmovedWallQueen} from "../victory-march-state.js";
 import {whiteGuardianException} from "../../strategy/white/white-guardian-exceptions.js";
 
 // All coordinates in this module are physical world squares. Templates describe
@@ -171,17 +172,24 @@ export async function usesForbiddenMarchPipe(game,from,to) {
       if(!top || lo<top[2] || hi<=top[2])lines.push([line[1],lo,hi]);
     }
     const {file,lower,upper}=BLACK_INPUT_VERTICAL_ENTRANCE;
-    const finite=(manifest.overview?.components??[]).filter(([id])=>store.templates[id]?.source==="state_blocks/black_input_gate.txt")
-      .map(([,x,y])=>[x+file,y+lower,y+upper]);
+    const finite=new Map();
+    for(const [id,x,y] of manifest.overview?.components??[]){
+      if(store.templates[id]?.source!=="state_blocks/black_input_gate.txt")continue;
+      if(!finite.has(x+file))finite.set(x+file,[]);
+      finite.get(x+file).push([y+lower,y+upper]);
+    }
+    lines.sort((a,b)=>a[0]-b[0]);
     mask={source:manifest.lines,lines,finite,tiles:new Map()};pipeMasks.set(store,mask);
   }
   // This finite blue channel is wholly inside the BLACK input template.
   // A lateral challenge at its mouth does not travel along its file.
-  if(from[0]===to[0])for(const [x,lo,hi] of mask.finite){
-    if(x===from[0]&&Math.max(lo,Math.min(from[1],to[1]))<Math.min(hi,Math.max(from[1],to[1])))return true;
+  if(from[0]===to[0])for(const [lo,hi] of mask.finite.get(from[0])??[]){
+    if(Math.max(lo,Math.min(from[1],to[1]))<Math.min(hi,Math.max(from[1],to[1])))return true;
   }
-  for (const [x,lo,hi] of mask.lines) {
-    if (Math.min(from[0],to[0]) > x || Math.max(from[0],to[0]) < x) continue;
+  const minX=Math.min(from[0],to[0]), maxX=Math.max(from[0],to[0]);
+  for(let i=firstAtLeast(mask.lines,0,minX);i<mask.lines.length;i++){
+    const [x,lo,hi]=mask.lines[i];
+    if(x>maxX)break;
     let low,high;
     if (from[0] === to[0]) {
       low = Math.max(lo,Math.min(from[1],to[1])); high = Math.min(hi,Math.max(from[1],to[1]));
@@ -341,8 +349,8 @@ export function trackMarchVisitors(history,exits,exchange,initial,guardians) {
 
 const knownTravellers = new WeakMap();
 
-export function nativeMarchQueen(game,{part,sector},at,ply=game.history.length){
-  const origin=originalMarchSquare(game,at,"queensW",ply);
+export function nativeMarchQueen(game,{part,sector},at,ply=game.history.length,lookup){
+  const origin=lookup?lookup(at,"queensW",ply):originalMarchSquare(game,at,"queensW",ply);
   return Boolean(origin && sector && !equal(origin,game.store.manifest.markers?.whiteQueenStart) &&
     marchWallSector(game.store.templates[part[1]],local(part,origin))===sector);
 }
@@ -356,12 +364,12 @@ export function insideMarchPocket(store,pocket,at) {
 // in its own pocket. The geometry of this compulsory reply can coincide with
 // the escorts' departure diagonal. Check the physical identities, including
 // in saved games where the move carries no strategy annotation.
-function nativeGuardianPocket(game,ply,activations,count) {
+function nativeGuardianPocket(game,ply,activations,count,lookup) {
   const move=game.history[ply],arrival=game.history[ply-1];
   if(!["queensB","rooksB","bishopsB","pawnsB"].includes(move.captured) || !arrival?.from ||
       arrival.piece!==move.captured || !equal(arrival.to,move.to))return null;
-  const native=originalMarchSquare(game,move.from,move.piece,ply);
-  const actor=originalMarchSquare(game,move.to,move.captured,ply);
+  const native=lookup(move.from,move.piece,ply);
+  const actor=lookup(move.to,move.captured,ply);
   if(!native || !actor || equal(native,game.store.manifest.markers?.whiteQueenStart))return null;
   for(let i=count-1;i>=0;i--){
     const {part}=activations[i],template=game.store.templates[part[1]],origin=local(part,native);
@@ -389,17 +397,14 @@ export function marchTravelState(game,march) {
   if(cached?.store===game.store && cached.ply===march.ply)return cached;
   const activations=march.activations??[march], holes=[], upperGates=[], trackers=new Map();
   const guardians=new Map(),guardianMoves=new WeakSet();
-  const registers=new Set((game.store.manifest.markers?.registerQueens??[]).map(key)),intercepted=new Map();
+  const registers=game.store.manifest.markers?.registerQueens??[],intercepted=new Map();
+  const first=activations[0].ply,lookup=marchOriginLookup(game,first);
   let index=0, floorKeys=new Set(), roofKeys=new Set();
   const sideGates=[],wallHoles=[];
-  for(let i=0;i<game.history.length;i++) {
+  for(let i=first;i<game.history.length;i++) {
     const m=game.history[i];
     if(!m.from||!m.to)continue;
     const from=key(m.from),to=key(m.to);
-    if(m.captured==="queensB")registers.delete(to);
-    const register=m.piece==="queensB"&&registers.delete(from);
-    if(register)registers.add(to);
-    if(i<activations[0].ply)continue;
     const activation=i===activations[index]?.ply;
     if(activation) {
       const owner=activations[index++],{part}=owner;
@@ -422,7 +427,10 @@ export function marchTravelState(game,march) {
     intercepted.delete(from);
     const capturedEscort=intercepted.get(to);
     intercepted.delete(to);
-    if((register||m.piece==="pawnsB"||m.piece==="bishopsB")&&victim&&m.captured==="queensW")intercepted.set(to,victim);
+    if(victim&&m.captured==="queensW"){
+      const origin=m.piece==="queensB"?lookup(m.from,m.piece,i):null;
+      if(m.piece==="pawnsB"||m.piece==="bishopsB"||origin&&registers.some(at=>equal(at,origin)))intercepted.set(to,victim);
+    }
     if(m.piece!=="queensW")continue;
     const recaptured=capturedEscort&&["queensB","pawnsB","bishopsB"].includes(m.captured);
     const releasePly=(prior??(recaptured?capturedEscort:null))?.releasePly??activations[index-1].ply;
@@ -441,8 +449,8 @@ export function marchTravelState(game,march) {
     const ascending=dy>0 && Math.abs(dx)===dy && upperGates.some(([gx,gy])=>
       y<=gy && m.to[1]>=gy+2 && x+(gy-y)*Math.sign(dx)===gx);
     if(exiting||ascending||sideGates.some(edge=>sidePassage(m,edge))||
-        wallHoles.some(({breach,owner})=>exitsWallHole(m,breach)&&nativeMarchQueen(game,owner,m.from,i))){
-      const guard=nativeGuardianPocket(game,i,activations,index);
+        wallHoles.some(({breach,owner})=>exitsWallHole(m,breach)&&nativeMarchQueen(game,owner,m.from,i,lookup))){
+      const guard=nativeGuardianPocket(game,i,activations,index,lookup);
       if(guard){guardians.set(to,guard);guardianMoves.add(m);}
       else trackers.set(to,traveller);
     }

@@ -3,6 +3,7 @@ import test from "node:test";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {assemblyLayoutKey,assemblyPlacementKey,readIndexedAssembly} from "../../../src/march/victory-march-assembly-index.js";
 import {marchAssemblyIndex} from "../../../src/review/march/departures/march-assembly-index.js";
+import {placementDigest} from "../../../src/chess/placement-digest.js";
 import {marchSetupSignature,possiblePipeOccupant} from "../../../src/march/victory-march-confinement.js";
 
 test("reuse of original assembly candidates requires the exact ordered live chunks, geometry and lines", async t => {
@@ -35,6 +36,14 @@ test("reuse of original assembly candidates requires the exact ordered live chun
   assert.equal(await read(),null,"A generated pipe can change contact at a join");
   manifest.lines=[];
   assert.equal(await readIndexedAssembly(store,marchSetupSignature,()=>false),null);
+
+  manifest.chunks["0,0"].placementHash = await placementDigest(records);
+  const published = new PositionStore(manifest,templates,"./stock");
+  published.loadChunk = () => assert.fail("A published setup should not read a remote chunk");
+  assert.deepEqual(await readIndexedAssembly(published,marchSetupSignature,()=>true),{origins,changes});
+  // The same manifest can be passed to an editor with changed placements.
+  records[499][2]++;
+  assert.equal(await read(),null);
 });
 
 test("finite White pipe segments agree with enumerated pieces at their ends, gaps and intersections", async () => {

@@ -7,8 +7,8 @@ const sameSquare=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 // The sealed bishop lock permits one pawn to take the front queen on its
 // central file. Both positions of the exchange must be safe on their own.
 export function marchConfinementCheck(invariants,{onPendingRecapture,onThreatenedEscape,checkpoint}={}){
-  return (board,changed,history,isCurrent)=>marchConfinementViolation(board,changed,history,isCurrent,{
-    onPendingRecapture,onThreatenedEscape,checkpoint,
+  return (board,changed,history,isCurrent,{lookup}={})=>marchConfinementViolation(board,changed,history,isCurrent,{
+    onPendingRecapture,onThreatenedEscape,checkpoint,lookup,
     async checkRecapture(arrival,move){
       const last=arrival.history.at(-1);
       if(!last || !isCurrent() || await invariants.changedPositionViolation(arrival,[last.from,last.to],arrival.history,isCurrent))return false;

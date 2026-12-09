@@ -73,10 +73,24 @@ export function expandManifestTable([count,...encoded], width) {
 }
 
 export function expandViewerManifest([format, manifest], expectedId) {
-  if (format !== "minsky-viewer-manifest/1" || manifest?.id !== expectedId) throw Error("Unexpected viewer manifest");
-  return {...manifest, overview:{...manifest.overview, components:expandManifestTable(manifest.overview.components,6)},
+  if (!["minsky-viewer-manifest/1","minsky-viewer-manifest/2"].includes(format) || manifest?.id !== expectedId)
+    throw Error("Unexpected viewer manifest");
+  const result = {...manifest, overview:{...manifest.overview, components:expandManifestTable(manifest.overview.components,6)},
     lines:expandManifestTable(manifest.lines,11), states:expandManifestTable(manifest.states,7),
     stateEntries:expandManifestTable(manifest.stateEntries,5)};
+  if (format === "minsky-viewer-manifest/2") {
+    const rows = (items,width) => items?.[0] === "columns" ? expandManifestTable(items.slice(1),width) : items;
+    if (manifest.registerRays) result.registerRays = Object.fromEntries(
+      Object.entries(manifest.registerRays).map(([name,items]) => [name,rows(items,6)]));
+    if (manifest.markers) {
+      result.markers = {...manifest.markers};
+      for (const name of ["registerSquares","inputSquares"])
+        if (manifest.markers[name]) result.markers[name] = rows(manifest.markers[name],2);
+      if (manifest.markers.registerSquaresByRegister)
+        result.markers.registerSquaresByRegister = manifest.markers.registerSquaresByRegister.map(group => rows(group,2));
+    }
+  }
+  return result;
 }
 
 export async function readViewerManifest(entry,{signal}={}) {

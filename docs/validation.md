@@ -10,6 +10,55 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+## December 9 large-machine checks
+
+The final implementation suite passed all **2,539 tests**, with zero skipped. Full construction verification matched the six materialized hashes and ten larger piece counts and dimensions, including both clock settings for Universal and the Simulator. The assembled join index matched the independent scan of all 1,948 Universal and 2,520 Simulator lock targets. The working-tree size check passed with 27 tracked audit or log files totaling 5.94 MiB.
+
+White physically captured a Black king in all 65 newly sampled games on Universal and the Halting Game Simulator. Black used all three register queens, quiet threats and withdrawals, consecutive captures, local actors and ambushes. Sixty games started with a quiet move selected from 1,376 candidates. Five used a direct capture. The latest forks followed 2,001 and 4,001 actual main-line plies. Across those 24 games Black took five White queens and an independent replay checked all 2,144 Black turns for an available capture of a White king. At the clock deadline, all 250 additional deviations received safe resets. Other legal Black continuations remain open. [Games and per-machine results](march-opening-relays.md#large-machine-raids-after-677-781-and-891-plies)
+
+In a separate campaign, the state queen physically occupied INC State Top or JZ at 48 forks on Universal and the Simulator. White made a safe physical reply to all 2,604 admitted local Black departures. Of those, 169 began in the state queen's own named pocket. All 32 continuations selected for terminal play ended in White king capture. One Simulator exterior decision had examined 33,003 roof files. Restricting the first landing to squares both travellers could reach preserved the move and reduced decision time from 29.3 seconds to 170 ms. [INC and JZ games and search limits](march-component-starts.md)
+
+All 162 local departures at four further START clock and JZDEC State Top roots also received safe physical replies. The four games continued to completion ended in king capture 84–284 plies from departure. [Additional JZDEC and clock roots](march-component-starts.md#additional-jzdec-and-start-clock-departures)
+
+Across the six presets with a BLACK instruction, all 680 tested departures at the input gate received safe physical White replies, including 112 on the Simulator. White captured a king in all 26 sampled games with a king and the designated lock pawn in all five kingless games. All five Simulator games ended in king capture. Its first BLACK Input gate lies 239,317 physical plies from its published starting position with White input 1. Twenty plies later Black could capture the original state queen with register R1. White recaptured R1 with a pawn and took the Black king 82 plies from the departure. The Universal program has no BLACK instruction. [BLACK Input games and bounds](black-input-march-starts.md)
+
+For departures by White, 6,250 physical deviations on the two large presets reproduced the preceding replies. Another 19,370 follow-up moves after a state-queen sacrifice all received legal Black replies. Two king-shuttle lines reached the intended fifty-move draw. In 1,790 local JZ and BLACK-input continuations, an original non-state White queen physically moved within nine Black turns. [White departures](late-white-departures.md#large-preset-departures-at-seven-more-turns) · [Local release checks](release-frontier-probes.md)
+
+The separate register-attack search tested the first 768 external deployments and actual White replies on each of BLACK Input and HALT State Top. Neither run found a violation. Both stopped at the edge budget after two actual half-moves at most, with 355 and 134 pending positions respectively. The eight saved march recovery scenarios reproduced seven physical king captures and the kingless lock-pawn milestone in 119–593 plies. [Bounds and reproduction](audit-storage.md#december-9-browser-replays-and-register-probes)
+
+### Browser time for a programmed White response
+
+Chrome 158.0.8127.108 on Windows recomputed every White preview and played both sides through four physical king captures from the published Pages assets. Each replay opened a fresh browser profile with the network cache disabled. Times run from the preview request until the programmed move is available. The host also ran construction or regression checks during these measurements. The two 191-ply controls each had 55 White main-line previews. Their median and 95th-percentile times were 0.5 and 0.7 ms on Universal and 0.5 and 1.0 ms on the Simulator.
+
+| Complete game | Total plies | White replies after departure | Median ms | 95th percentile ms | Slowest ms | Slowest ply |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Universal register raid | 191 | 41 | 14.8 | 235.6 | 889 | 113 |
+| Simulator register raid | 191 | 41 | 16.5 | 287.7 | 1114 | 111 |
+| Simulator INC bishop | 365 | 178 | 28.4 | 135.2 | 1083 | 13 |
+| Universal JZ bishop | 405 | 194 | 34.0 | 169.7 | 566 | 19 |
+
+The matched local attacks below use the same local queen, attacker and destination in each column. Each cell gives the **first White decision in ms / range for decisions three through eight in ms**. The first call can fetch and initialize strategy and template data. Actual Black waits separate the White replies. The wide difference in total piece count had little effect on these later local replies.
+
+| Preset | Original pieces | INC bishop | JZ pawn | BLACK Input bishop |
+| --- | ---: | ---: | ---: | ---: |
+| Small BLACK I/O | 45,131 | — | — | 641 / 18–27 |
+| Small INC | 62,604 | 1512 / 14–20 | — | — |
+| Four-state | 214,180 | 602 / 16–22 | 622 / 15–48 | 539 / 24–28 |
+| Collatz True | 1,785,016 | 740 / 12–17 | 1039 / 18–46 | 643 / 16–21 |
+| Universal | 1,323,165,101 | 2438 / 20–30 | 679 / 19–43 | — |
+| Simulator | 2,106,382,126 | 552 / 13–30 | 1616 / 22–68 | — |
+
+The actual late Simulator forks have more than 239,000 physical moves to verify. During accelerated continuous play the two runs adopted 462 and 459 background checks. The cold controls first opened the responder at the fork. All eight physical White moves and their roles matched in both modes. The timer gap measures the longest delay between callbacks on an 8 ms page timer during a decision. A cold response or a complex release can still take seconds, and a full validation of editable history can delay input.
+
+| First Black move | Prefix plies | First reply, continuous play (s) | First reply, cold history (s) | Slowest of next 3, continuous (s) | Replies 5–8, continuous (ms) | Max timer gap, continuous (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Interior 6 bishop | 239,317 | 2.16 | 6.14 | 1.57 | 486–524 | 244 |
+| R1 captures the state queen | 239,337 | 2.39 | 6.47 | 2.32 | 591–677 | 1477 |
+
+Sharing checked main-line history shifts work into playback. At the bishop fork, accelerated play to the first departure took 154.71 s with checks and 117.32 s in the cold control. The cold control's replies five through eight took 226–246 ms at entry and 329–409 ms at the prompt. Preserving independently editable Undo snapshots carries a validation cost in the prepared runs. These are elapsed measurements under varying host load.
+
+Geometry queries use occupied chunks and ray intersections. Decisions also depend on the played history, local actors, safety checks and route search. The measured cases establish neither a universal timing bound nor a forced win against every Black continuation. [Benchmark commands and full records](audit-storage.md#december-9-browser-replays-and-register-probes)
+
 ## Victory march and playback stress tests
 
 The December 2 integration run passed all 2,503 Node tests, with zero skipped.
@@ -49,6 +98,46 @@ checked Black turns with 27,367 positions pending. Chrome and Edge exercised
 all six interfaces and 14 march collections. Firefox checked physical play,
 Undo, machine switching, the two strategy workers and a saved gate replay.
 [Generated machines](generated-machine-checks.md#generated-seeds-144-through-191) · [White and Black deviations](deviation-continuations.md) · [Release forks](march-release-pressure.md) · [Conditional register attacks](register-queen-audit.md#prepositioned-register-attacks-december-2-2026) · [Browser checks](state-machines.md)
+
+### December 9 Pages GUI checks
+
+Headless Chrome 158.0.8127.108 exercised all six interfaces in the local
+Pages build and opened all 13 published march collections. On Small INC the
+viewer showed a playable board and played its first move before requesting
+the overview or historical component names. Zooming out with the toolbar
+fetched each module once. The first visible component
+fill changed 33,273 canvas pixels. The regression checks for a visible paint
+and accepts different pixel counts at other viewport sizes.
+
+All ten viewer presets passed the state-jump and history checks. The browser
+replayed 25 state jumps across the presets. On both the Universal machine
+and the Halting Game Simulator, rewinding and playing
+forward reproduced the state, move preview and full displayed history at
+plies 96, 196 and 296. An independent playback run covered all ten presets,
+973 physical plies and 962 foreground decisions. It hid the tab near the
+start of each game, verified continued automatic play, exercised three
+viewport sizes, paused and reproduced the next preview after Undo and replay.
+Both single-side automatic selections also survived a tab switch and a
+manual opponent move. The Universal machine paused at ply 98, with a median
+decision of 16.1 ms and a 95th percentile of 35.4 ms. The Simulator paused
+at ply 97, with a median of 2.4 ms and a 95th percentile of 42.6 ms.
+
+Earlier builds had intermittent timeouts on this host. One DevTools command
+exceeded 60 seconds during a single-side check. Other runs timed out waiting
+for Small BLACK I/O or the clocked four-state machine to advance in a hidden
+tab. All of these cases passed on the final artifact. The timeouts' causes
+remain undetermined.
+[Build and browser records](audit-storage.md#december-9-preset-downloads)
+
+To reproduce against a fresh Pages build, run these commands from the
+repository root with Chrome available.
+
+```sh
+npm run build:pages
+node tools/web/check-browser-guis.js --built
+node tools/web/probe-state-navigation.js --built
+node tools/web/probe-viewer-transitions.js --built
+```
 
 ## Black deviations across several interiors
 

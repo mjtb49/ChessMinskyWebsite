@@ -1,4 +1,5 @@
-import {mayMarchSolo,findEscortedMove,loneTravellerOptions} from "../victory-march-escort.js";
+import {allRegistersGone,mayMarchSolo,findEscortedMove,loneTravellerOptions} from "../victory-march-escort.js";
+import {queenAligned,onBoardSegment} from "../../chess/board-geometry.js";
 import {activateMarchWall} from "./victory-march-route.js";
 import {marchDestination,nearestMarchHalt} from "./victory-march-destination.js";
 
@@ -62,26 +63,76 @@ export function outsideBottomOpening(store,hole,at){
 
 // Finite waypoints provide places for two queens to turn a corner while
 // retaining an actual guard ray. Edges can span the full height of a machine.
-async function escortRoute(game, pair, hole, target, roof, options) {
-  const {sideExit}=options;
+function exteriorGeometry(hole,roof,sideExit) {
   const goLeft=sideExit?sideExit<0:hole[0]-roof.left < roof.right-hole[0];
   const side = goLeft ? roof.left-3 : roof.right+3;
   const floor = hole[1], low=floor-4, high=roof.top+4;
-  const points = new Map();
   const outside = (a,b) => sideExit
     ? (a[0]-hole[0])*sideExit>=0 && (b[0]-hole[0])*sideExit>=0 || Math.min(a[1],b[1])>=roof.top
     : inExterior(a,b,roof,floor) || (same(a,hole) && b[1]<floor || same(b,hole) && a[1]<floor);
-  function add(at) {
-    if (same(at,hole) || outside(at,at)) points.set(at.join(),at);
-  }
-  for (const center of [...pair,[hole[0],low],[side,low],[side,high],[target[0],high],target]) {
-    for (const dx of [-1,0,1]) for (const dy of [-1,0,1]) add([center[0]+dx,center[1]+dy]);
+  return {side,low,high,outside};
+}
+
+function visitWaypoints(pair,hole,target,{side,low,high},visit) {
+  const fixed=[...pair,[hole[0],low],[side,low],[side,high]];
+  const centers=[...fixed,[target[0],high],target];
+  for (const [i,center] of centers.entries()) {
+    for (const dx of [-1,0,1]) for (const dy of [-1,0,1])
+      visit([center[0]+dx,center[1]+dy],i>=fixed.length?dx:null);
   }
   for (const [x,y] of pair) {
-    for (const row of [low,high]) for (const step of [-1,0,1]) add([x+step,row]);
-    for (const file of [side,target[0]]) for (const step of [-1,0,1]) add([file,y+step]);
+    for (const row of [low,high]) for (const step of [-1,0,1]) visit([x+step,row],null);
+    for (const [i,file] of [side,target[0]].entries()) for (const step of [-1,0,1]) visit([file,y+step],i?0:null);
   }
-  return findEscortedMove(game,pair,points.values(),target,{...options,allowedSegment:outside});
+}
+
+async function escortRoute(game,pair,hole,target,geometry,options) {
+  const points=new Map();
+  visitWaypoints(pair,hole,target,geometry,at=>{
+    if(same(at,hole)||geometry.outside(at,at))points.set(at.join(),at);
+  });
+  return findEscortedMove(game,pair,points.values(),target,{...options,allowedSegment:geometry.outside});
+}
+
+// Before an unaligned pair can make any progress, its first landing must
+// be on rays from both queens. When no fixed waypoint admits that first
+// step, only a finite set of roof files can supply it. Preserve the normal
+// BFS, target order and actual acceptance checks at each possible file.
+async function rendezvousFiles(game,pair,hole,target,geometry) {
+  if(pair.length!==2||queenAligned(...pair)||allRegistersGone(game))return null;
+  const files=new Set(),fixed=new Map(),variable=new Map(),removed=new Set(game.removed),dynamic=new Map(game.dynamic);
+  for(const at of pair){removed.add(at.join());dynamic.delete(at.join());}
+  visitWaypoints(pair,hole,target,geometry,(at,offset)=>{
+    if(offset===null){fixed.set(at.join(),at);return;}
+    const rank=at[1],offsets=variable.get(rank)??new Set();
+    offsets.add(offset);variable.set(rank,offsets);
+  });
+  const aligned=at=>pair.every(p=>!same(p,at)&&queenAligned(p,at));
+  for(const at of fixed.values()){
+    if(!aligned(at)||!geometry.outside(at,at)&&!same(at,hole))continue;
+    if(!pair.some((p,i)=>geometry.outside(p,at)&&!onBoardSegment(pair[1-i],p,at)))continue;
+    const piece=await game.pieceAt(...at);
+    if(piece){if(at[1]===target[1]&&piece.endsWith("B"))files.add(at[0]);continue;}
+    if(!await game.store.firstOccupiedOnSegment(pair[0],at,removed,dynamic)&&
+       !await game.store.firstOccupiedOnSegment(pair[1],at,removed,dynamic))return null;
+  }
+  for(const [rank,offsets] of variable){
+    // At least one queen is off this rank because the pair is unaligned.
+    const [x,y]=pair.find(p=>p[1]!==rank),dy=rank-y;
+    if(!Number.isSafeInteger(dy))return null;
+    for(const file of [x,x+dy,x-dy]){
+      if(!Number.isSafeInteger(file))return null;
+      if(aligned([file,rank]))for(const offset of offsets)files.add(file-offset);
+    }
+  }
+  return [...files];
+}
+
+function* nearestRoofFiles(preferred,left,right){
+  for(let distance=0;distance<=right-left;distance+=2){
+    if(preferred-distance>=left&&preferred-distance<right)yield preferred-distance;
+    if(distance&&preferred+distance<right&&preferred+distance>=left)yield preferred+distance;
+  }
 }
 
 export async function continueOutside(game, march, {hole,travellers,accept,isCurrent,sideExit=0,loneChecked=false,exchange,checkpoint,blocksSoloRoute}) {
@@ -107,24 +158,32 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
   let options={accept,isCurrent,sideExit,inTransition:false,loneChecked,exchange,checkpoint,blocksSoloRoute};
   if(travellers.length===1)options=loneTravellerOptions(game,options);
   const aboveRoof=travellers.some(at=>at[1]>=roof.top);
-  for(let distance=0;distance<=roof.x2-roof.x1;distance+=2){
-    for(const file of distance?[preferred-distance,preferred+distance]:[preferred]){
-      if(!isCurrent())return fail("Position changed.");
-      if(file<roof.x1||file>=roof.x2)continue;
-      const part=file>=initial[2]&&file<initial[2]+game.store.templates[initial[1]].width?initial:await section(file);
-      if(!part||oldSections.has(part[2]))continue;
-      const target=[file,y];
-      if(game.store.templates[part[1]].pieceMap.get([file-part[2],y-part[3]].join())!=="pawnsB")continue;
-      if(aboveRoof){
-        const opening=await activateMarchWall(game,part,target,travellers,{...options,march});
-        if(opening?.ok)return opening;
+  const pair=travellers.slice(0,2),geometry=exteriorGeometry(hole,roof,sideExit);
+  let candidates=nearestRoofFiles(preferred,roof.x1,roof.x2),attempts=0;
+  for(let next=candidates.next();!next.done;next=candidates.next()){
+    const file=next.value;
+    if(!isCurrent())return fail("Position changed.");
+    const part=file>=initial[2]&&file<initial[2]+game.store.templates[initial[1]].width?initial:await section(file);
+    if(!part||oldSections.has(part[2]))continue;
+    const target=[file,y];
+    if(game.store.templates[part[1]].pieceMap.get([file-part[2],y-part[3]].join())!=="pawnsB")continue;
+    if(aboveRoof){
+      const opening=await activateMarchWall(game,part,target,travellers,{...options,march});
+      if(opening?.ok)return opening;
+    }
+    if(travellers.length===1&&await blocksSoloRoute?.(game,travellers[0],target))continue;
+    if(await game.pieceAt(...target)!=="pawnsB")continue;
+    const move=await escortRoute(game,pair,hole,target,geometry,options);
+    if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
+      ?"Continue with the surviving queen around the machine to the isolated roof pawn."
+      :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};
+    if(!aboveRoof&&++attempts===2){
+      const files=await rendezvousFiles(game,pair,hole,target,geometry);
+      if(files){
+        const compare=(a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)||a-b;
+        candidates=files.filter(f=>f>=roof.x1&&f<roof.x2&&(f-preferred)%2===0&&compare(f,file)>0)
+          .sort(compare).values();
       }
-      if(travellers.length===1&&await blocksSoloRoute?.(game,travellers[0],target))continue;
-      if(await game.pieceAt(...target)!=="pawnsB")continue;
-      const move=await escortRoute(game,travellers.slice(0,2),hole,target,roof,options);
-      if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
-        ?"Continue with the surviving queen around the machine to the isolated roof pawn."
-        :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};
     }
   }
   return fail("No unused roof section offers a safe handoff from the current exterior position.");

@@ -49,11 +49,10 @@ export function gateGuardPawnRules(template) {
 // sacrifice, capture, or previous pawn displacement preserves the strict test
 // for genuinely released pawns; only the first quiet original guard push is
 // covered. Authored bishop phases and the tracked state queen are permitted.
-export function classifyBlackPawnObligation(template,move,{boardBefore,history=[],stateQueenSquares=[]}={}) {
+export function classifyBlackPawnObligation(template,move,{boardBefore,history=[],historyEnd=history.length,historyOffset=[0,0],stateQueenSquares=[]}={}) {
   if(move?.piece!=="pawnsB" || move.captured || !boardBefore?.get)return null;
   const rule=gateGuardPawnRules(template).find(r=>same(r.from,move.from)&&same(r.to,move.to));
   if(!rule || boardBefore.get(key(rule.from))!=="pawnsB" || boardBefore.get(key(rule.to)))return null;
-  if(history.some(m=>m.captured || m.deploy || same(m.from,rule.from) || same(m.to,rule.from)))return null;
   const record=checkedTemplates.get(template),bishopKeys=new Set(record.bishopGroups.flatMap(g=>g.map(key)));
   const stateQueens=new Set(stateQueenSquares.map(key));
   if(template.source==="transitions/fifty_move_rule_gate_start.txt")stateQueens.add("4,26");
@@ -63,21 +62,39 @@ export function classifyBlackPawnObligation(template,move,{boardBefore,history=[
     if(piece==="queensW" && stateQueens.has(square))continue;
     if(boardBefore.get(square)!==piece)return null;
   }
+  // Keep the original history in its coordinate system. In assembled play
+  // it can contain hundreds of thousands of moves in other placements.
+  const world=([x,y])=>[x+historyOffset[0],y+historyOffset[1]];
+  const guard=world(rule.from),byFile=new Map(),phases=[];
   for(const group of record.bishopGroups) {
     const present=group.filter(p=>boardBefore.get(key(p))==="bishopsB");
     if(present.length!==1)return null;
     // A bishop on an authored endpoint must be the original gate actor.
     const origin=group.find(p=>template.pieces.some(([x,y,piece])=>piece==="bishopsB" && x===p[0] && y===p[1]));
     if(!origin)return null;
-    let at=origin;
-    for(const prior of history)if(same(prior.from,at)) {
-      if(prior.piece!=="bishopsB" || !group.some(p=>same(p,prior.to)))return null;
-      at=prior.to;
+    const phase={at:world(origin),squares:group.map(world),present:world(present[0]),moved:false};
+    phases.push(phase);
+    for(const [x,y] of phase.squares){
+      let file=byFile.get(x);
+      if(!file)byFile.set(x,file=new Map());
+      if(!file.has(y))file.set(y,[]);
+      file.get(y).push(phase);
     }
-    // Snapshot arrangements may start in a different authored bishop phase.
-    // Without actor moves in history the exact phase comes from boardBefore.
-    if(history.some(m=>same(m.from,origin)) && !same(at,present[0]))return null;
   }
+  for(let i=0;i<historyEnd;i++){
+    const prior=history[i];
+    if(prior.captured || prior.deploy || same(prior.from,guard) || same(prior.to,guard))return null;
+    const related=prior.from && byFile.get(prior.from[0])?.get(prior.from[1]);
+    if(!related)continue;
+    for(const phase of related)if(same(prior.from,phase.at)){
+      if(prior.piece!=="bishopsB" || !phase.squares.some(p=>same(p,prior.to)))return null;
+      phase.at=prior.to;
+      phase.moved=true;
+    }
+  }
+  // Without a recorded move, snapshot arrangements can begin in either
+  // authored phase. Once a bishop moves its physical endpoint is binding.
+  if(phases.some(phase=>phase.moved&&!same(phase.at,phase.present)))return null;
   return {status:"deferred",kind:"gate-guard-pawn-push",source:template.source,
     from:[...rule.from],to:[...rule.to],bishopSquares:rule.bishopSquares.map(p=>[...p]),binding:rule.binding,
     manuscript:{section:"One-way gate analysis and universal gate blueprint",texLines:[291,324],pawn:"n19"},

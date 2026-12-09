@@ -4,6 +4,7 @@ import { expandPlacementRuns, readPlacementChunk } from "../../src/chess/placeme
 import {expandPlacementColumns} from "../../src/chess/placement-columns.js";
 import { packPlacements } from "../../tools/web/build-pages.js";
 import {packManifestTable} from "../../tools/web/pack-viewer-manifest.js";
+import {placementDigest} from "../../src/chess/placement-digest.js";
 
 const components = [
   [3, 4, 0, -2], [4, 4, 3, -3], [5, 4, 6, -4], [6, 2, 6, -4],
@@ -12,6 +13,21 @@ const components = [
 const packed = [[3, 4, 0, -2, 3, 3, -1], [6, 2, 6, -4], [7, 2, 6, -5], [9, 4, 2, 2, 3, 0, 0]];
 const metadata = { file: "chunks/1_2.json", packedFile: "chunks/1_2.runs.json", components: components.length };
 const store = { manifest: { chunks: { "1,2": metadata } }, baseUrl: "/project/data/positions/example" };
+
+test("an indexed placement load checks the ordered tuples in either representation", async t => {
+  const indexed = {...store,manifest:{chunks:{"1,2":{...metadata,placementHash:await placementDigest(components)}}}};
+  let canonical = components, requests = 0;
+  t.mock.method(globalThis,"fetch",async url => {
+    requests++;
+    return {ok:true,json:()=> url.endsWith(metadata.packedFile) ? packed.slice().reverse() : canonical};
+  });
+  assert.deepEqual(await readPlacementChunk(indexed,"1,2"),components);
+  assert.equal(requests,2);
+  canonical = components.slice().reverse();
+  assert.deepEqual(await readPlacementChunk(indexed,"1,2"),components);
+  assert.equal(requests,2,"Reconstructing evicted records should reuse the verified body");
+  await assert.rejects(readPlacementChunk({...indexed},"1,2"),/Reload the position/);
+});
 
 test("placement runs preserve ID gaps, template changes, overlaps and negative strides", () => {
   assert.deepEqual(packPlacements(components), packed);

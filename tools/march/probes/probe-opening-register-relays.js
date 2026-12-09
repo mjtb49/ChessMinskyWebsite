@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 import {SparseGame} from "../../../src/chess/game.js";
+import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
@@ -76,25 +77,53 @@ async function localAmbush(game,repeats){
   return {ply:game.history.length+1,candidates,selected:ranked[0]?.m};
 }
 
-export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening",startPlayback}={}){
+export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening",startPlayback,measure=false}={}){
   const game=startPlayback?.game??new SparseGame(store);
   const playback=startPlayback??await MachinePlayback.attach(game,{requireWhiteInput:true}),white=new WhiteStrategy(store);
   const controls=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>white,
     blackFor:()=>{throw Error("White departed from its recorded or programmed move");}});
   const spent=new Set(),attacks=[],trace=[],bandChanges=[],localTurns=[],repeats=new Map(),raidTurns=[];
-  let maxClock=0,firstActivation,nextAttack=true,rootPly,march;
+  const timings=measure?{white:[]}:null;
+  let maxClock=0,firstActivation,nextAttack=profile!=="local"&&profile!=="wait",rootPly,march;
   function finish(outcome,detail){
     return {index,profile,phase,rootPly,outcome,detail,firstActivation,maxClock,plies:game.history.length,
-      attacks,localTurns,...(profile==="raid"?{raidTurns}:{}),bandChanges,trace};
+      attacks,localTurns,...(profile==="raid"?{raidTurns}:{}),bandChanges,trace,...(timings?{timings}:{})};
+  }
+  async function takeWhiteKing(){
+    const win=await findBlackKingCapture(game);
+    if(!win)return null;
+    const result=await game.move(win.from,win.to);
+    if(!result.ok)throw Error(result.message);
+    trace.push({from:win.from,to:win.to,piece:win.piece,captured:"kingsW",clock:game.halfmoves});
+    return finish("Game ended",game.outcome);
   }
   try{
-    const invariants=await white.worldInvariants();
+    if(game.outcome)return finish("Game ended",game.outcome);
+    const setupStart=performance.now(),invariants=await white.worldInvariants();
+    if(timings)timings.invariantSetupMs=performance.now()-setupStart;
+    if(startPlayback){
+      const checked=await invariants.inspect(game);
+      if(!checked.ok)return finish("Invariant failure",checked.reason);
+    }
+    const initialWin=await takeWhiteKing();
+    if(initialWin)return initialWin;
     while(game.history.length<maxPlies){
       if(playback.needsWhiteInput){
         const input=playback.confirmWhiteInput(1);
         if(!input.ok)return finish("Missing input",input.message);
       }
+      const beginning=timings&&game.turn==="W"?performance.now():null;
       const action=await controls.refresh();
+      if(beginning!==null){
+        timings.white.push(performance.now()-beginning);
+        if(timings.white.length===1){
+          controls.invalidate();
+          const restart=performance.now(),repeat=await controls.refresh();
+          timings.repeatFirstMs=performance.now()-restart;
+          if(key(action)!==key(repeat)||action?.ok!==repeat?.ok||action?.role!==repeat?.role)
+            throw Error("Repeating the first decision changed its move or role");
+        }
+      }
       const black=game.turn==="B";
       let selected=null;
       if(black&&!rootPly){
@@ -114,7 +143,7 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
             ||order*(distance(a.to,last)-distance(b.to,last))||a.register-b.register||a.to[0]-b.to[0]||a.to[1]-b.to[1])[0];
         }
         if(selected){
-          if(!spent.size&&action.ok&&key(action)===key(selected))return finish("Recorded opening move");
+          if(!startPlayback&&!spent.size&&action.ok&&key(action)===key(selected))return finish("Recorded opening move");
           spent.add(selected.register);
           attacks.push({ply:game.history.length+1,candidates,selected});
         }
@@ -127,7 +156,7 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
           ||distance(a.to,last)-distance(b.to,last)||a.register-b.register)[0];
         raidTurns.push({ply:game.history.length+1,candidates,selected});
       }
-      if(black&&rootPly&&!selected&&(profile==="ambush"&&blackTurns<36||profile==="raid"&&blackTurns<64)){
+      if(black&&rootPly&&!selected&&((profile==="ambush"||profile==="local")&&blackTurns<36||profile==="raid"&&blackTurns<64)){
         const turn=await localAmbush(game,repeats);
         selected=turn.selected;
         if(selected)repeats.set(key(selected),(repeats.get(key(selected))??0)+1);
@@ -146,6 +175,10 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
       if(game.outcome)return finish(game.outcome.reason==="king-capture"&&game.outcome.winner==="W"?"White captured king":"Game ended",game.outcome);
       const checked=await invariants.inspect(game);
       if(!checked.ok)return finish("Invariant failure",checked.reason);
+      // The local ambush and register inventories omit remote actors. A
+      // physical capture takes precedence over their next move or a milestone.
+      const blackWin=await takeWhiteKing();
+      if(blackWin)return blackWin;
       march=await victoryMarchState(game);
       if(march?.part){
         firstActivation??=march.ply+1;

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {choicesAfterWhite,interpositionSquares,lateFirstVacancy,progressKey,selectCandidates} from "../../../tools/march/fixtures/march-counterplay.js";
 import {checkRoot,loadGames,replayGame} from "../../../tools/march/probes/probe-march-counterplay.js";
+import {openingRegisterGame} from "../../../tools/march/probes/probe-opening-register-relays.js";
+import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {captureBranchBoard} from "../../../src/review/march/captures/march-capture-branch.js";
 import {findBlackKingCapture} from "../../../src/chess/king-squares.js";
 import {SparseGame} from "../../../src/chess/game.js";
@@ -11,7 +13,19 @@ import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {marchKingsSafeAfter,marchMoveAllowed} from "../../../src/march/victory-march.js";
-import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
+import {presetStore,replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
+
+test("a register raid plays a distant physical king capture before selecting a first attack",async()=>{
+  const store=await presetStore("small-inc"),game=new SparseGame(store);
+  const playback=await MachinePlayback.attach(game);
+  assert.ok((await playback.next()).ok);
+  const king=[-910001,-810001],rook=[king[0]+17,king[1]];
+  game.dynamic.set(king.join(),"kingsW");
+  game.dynamic.set(rook.join(),"rooksB");
+  const report=await openingRegisterGame(store,0,"raid",{startPlayback:playback,inventory:true,maxPlies:3});
+  assert.equal(report.detail.winner,"B");
+  assert.deepEqual(report.trace.map(m=>[m.from,m.to,m.captured]),[[rook,king,"kingsW"]]);
+});
 
 test("register interpositions use integral interior squares and stop at the first blocker",()=>{
   const leg={from:[-3,5],to:[5,5]}, diagonal={dx:1,dy:1,distance:8};

@@ -24,6 +24,21 @@ test("sparse segment queries find fixed component blockers", async () => {
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
 });
 
+test("rays entering a join from either side see the same occupant as point lookup",async()=>{
+  const chunks={"1,0":[[2,1,22,0]],"0,0":[[1,0,15,0]]};
+  const store=new PositionStore({chunkSize:16,maxComponentWidth:26,maxComponentHeight:1,
+    lines:[],chunks:{"1,0":{},"0,0":{}}},[
+    {width:26,height:1,pieces:[[19,0,"pawnsB"]]},
+    {width:16,height:1,pieces:[[12,0,"rooksW"]]},
+  ],"",chunks);
+  const piece=await store.staticPieceAt(34,0);
+  assert.equal(piece,"pawnsB");
+  for (const [from,to] of [[60,10],[10,60],[600,-600],[-600,600]]) {
+    assert.deepEqual(await store.firstOccupiedOnSegment([from,0],[to,0]),
+      {x:34,y:0,piece,distance:Math.abs(34-from)});
+  }
+});
+
 test("a parallel pipe still blocks short moves when its far end is more than an exact displacement away",async()=>{
   const limit=Number.MAX_SAFE_INTEGER;
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
@@ -143,6 +158,94 @@ test("local ray queries on a large machine include offset pipes across the chunk
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,15]),{x:15,y:10,piece:"pawnsB",distance:10});
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,48]),{x:15,y:10,piece:"pawnsB",distance:10});
   assert.equal(store.linePieceLoci.size,1,"Both local and cross-chunk rays should leave distant pipe templates cold");
+});
+
+test("short attacks do not expand unrelated parallel pipes in the same placement chunk", async () => {
+  const templates=[{width:3,height:3,pieces:[[2,1,"pawnsB"]]}];
+  for (const [dx,dy] of [[0,1],[1,0],[1,1],[-1,1]]) {
+    const lines=Array.from({length:2000},(_,i)=>
+      [0,5000+dy*i,5000-dx*i,dx,dy,100,1,1]);
+    lines.push([0,31,32,dx,dy,8,1,1]);
+    const store=new PositionStore({chunkSize:16384,maxComponentWidth:3,maxComponentHeight:3,
+      chunks:{},lines},templates,"",{});
+    const from=[32-16*dx,32-16*dy],to=[32+16*dx,32+16*dy];
+    assert.deepEqual(await store.firstOccupiedOnSegment(from,to),{x:32,y:32,piece:"pawnsB",distance:16});
+    assert.equal(store.linePieceLoci.size,1);
+  }
+});
+
+test("a known dynamic blocker excludes distant static placement downloads",async()=>{
+  const store=new PositionStore({chunkSize:64,maxComponentWidth:1,maxComponentHeight:1,
+    lines:[],chunks:{"0,0":{},"15,0":{}}},[{width:1,height:1,pieces:[[0,0,"pawnsB"]]}],"",
+    {"0,0":[[0,0,14,0]]});
+  const dynamic=new Map([["16,0","queensW"]]);
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[1000,0],new Set(),dynamic),
+    {x:14,y:0,piece:"pawnsB",distance:14});
+  assert.deepEqual(await store.firstOccupiedOnSegment([0,0],[1000,0],new Set(["14,0"]),dynamic),
+    {x:16,y:0,piece:"queensW",distance:16});
+});
+
+test("the empty outer file of repeated wall tiles still masks the generated pipe",async()=>{
+  const placements=Array.from({length:2048},(_,y)=>[y,0,-26,y]);
+  const templates=[{width:8,height:1,pieces:[[1,0,"pawnsB"]]},{width:1,height:1,pieces:[[0,0,"pawnsW"]]}];
+  const store=new PositionStore({chunkSize:4096,maxComponentWidth:8,maxComponentHeight:1,
+    lines:[[1,-26,20,0,1,2040,0,0]],chunks:{"-1,0":{}}},templates,"",{"-1,0":placements});
+  const candidates=store.componentCandidates.bind(store);
+  let fixed=0;
+  store.componentCandidates=(groups,intersects,occupiedOnly)=>{
+    const result=candidates(groups,intersects,occupiedOnly);
+    if (occupiedOnly) fixed+=result.length;
+    return result;
+  };
+  assert.deepEqual(await store.firstOccupiedOnSegment([-26,0],[-26,3000]),
+    {x:-26,y:2048,distance:2048,piece:"pawnsW"});
+  assert.equal(fixed,0,"All fixed occupants are one file east");
+});
+
+test("long ray searches reuse physical pipe masks and recheck sparse edits across trial positions",async()=>{
+  const placements=Array.from({length:200},(_,i)=>[i,1,16+i,0]);
+  const store=new PositionStore({chunkSize:512,maxComponentWidth:1,maxComponentHeight:1,chunks:{"0,0":{}},
+    lines:[[0,32,-1,0,1,2,0,0],[0,216,-1,0,1,2,0,0]]},
+    [{width:1,height:1,pieces:[[0,0,"pawnsB"]]},{width:1,height:1,pieces:[]}],"",{"0,0":placements});
+  const maskAt=store.componentAtPoint.bind(store);
+  store.componentAtPoint=(candidates,x,y)=>{
+    assert.ok(candidates.length<32,"A pipe crossing should query only the nearby placement rectangles");
+    return maskAt(candidates,x,y);
+  };
+  const dynamic=new Map(),removed=new Set(),from=[0,0],to=[350,0];
+  const query=()=>store.firstOccupiedOnSegment(from,to,removed,dynamic);
+  assert.deepEqual(await query(),{x:216,y:0,distance:216,piece:"pawnsB"});
+  const initial=store.longSegments.size;
+  dynamic.set("100,0","rooksW");
+  assert.deepEqual(await query(),{x:100,y:0,distance:100,piece:"rooksW"});
+  dynamic.set("100,0","queensB");
+  assert.equal((await query()).piece,"queensB");
+  dynamic.delete("100,0"); removed.add("216,0");
+  assert.equal(await query(),null);
+  removed.clear();
+  assert.equal((await query()).x,216);
+  const original=store.segmentPieceLoci;
+  store.segmentPieceLoci=()=>assert.fail("The unrelated trial move cannot affect this segment");
+  dynamic.set("100,1","rooksW");
+  assert.equal((await query()).piece,"pawnsB");
+  assert.equal(store.longSegments.size,initial);
+  store.segmentPieceLoci=original;
+});
+
+test("a move during a long chunk lookup cannot poison the earlier position's cached ray",async()=>{
+  const store=storeWith({components:[[0,0,15,0]]}),removed=new Set();
+  store.staticPieceAt=async()=>null;
+  let started,resume;
+  const entering=new Promise(resolve=>started=resolve),waiting=new Promise(resolve=>resume=resolve);
+  store.loadChunk=async()=>{started();await waiting;return [[0,0,15,0]];};
+  const query=()=>store.firstOccupiedOnSegment([0,0],[100,0],removed);
+  const pending=query();
+  await entering;removed.add("15,0");resume();
+  const original=await pending;
+  assert.deepEqual(original,{x:15,y:0,distance:15,piece:"pawnsB"});
+  assert.equal(await query(),null);
+  removed.clear();
+  assert.deepEqual(await query(),original);
 });
 
 test("a ray crosses adjacent long pipe masks in either direction without walking their interior", async () => {

@@ -53,6 +53,26 @@ export class ProgrammedPlay {
   get bothAutomatic(){return this.automatic.B&&this.automatic.W;}
   get sideEnabled(){return Boolean(this.automatic[this.getGame()?.turn]);}
   isDummyMove(move){return this.records.get(move)?.kind==="dummy";}
+  cancelCheckpoint(){this.checkpointJob=null;}
+  checkpointMainline(){
+    const game=this.getGame(),ply=game?.history.length;
+    if(!ply||ply<2048||ply%512||this.checkpointJob?.game===game)return;
+    // At longer histories, space out the full-prefix reference copies so
+    // total bookkeeping grows linearly with the number of moves played.
+    const interval=2**Math.max(9,Math.floor(Math.log2(ply))-8);
+    if(ply%interval)return;
+    const playback=this.getPlayback();
+    if(!playback?.machine||playback.paused||playback.complete)return;
+    const job={game};
+    this.checkpointJob=job;
+    const current=()=>this.checkpointJob===job&&this.getGame()===game&&this.getPlayback()===playback&&
+      !playback.paused&&!playback.complete;
+    return yieldViewerControl().then(async()=>{
+      if(!current())return false;
+      const opponent=await this.whiteFor(game,{isCurrent:current});
+      return current()&&Boolean(await opponent?.checkpointHistory?.(game,current));
+    }).catch(()=>false).finally(()=>{if(this.checkpointJob===job)this.cancelCheckpoint();});
+  }
   current(action=this.action){const game=this.getGame();return Boolean(action&&action.game===game&&action.version===game?.positionVersion&&action.generation===this.generation);}
   async refresh() {
     if(this.current())return this.action;
@@ -165,6 +185,7 @@ export class ProgrammedPlay {
       this.records.set(played,{side:action.side,matches:matching||acceptedMainline,verified:Boolean(action.ok||action.blackInput),kind:playedKind,reason:selected.reason});
       if(this.historySummary?.prefixes.has(played))this.historySummary=null;
       this.invalidate();
+      if(playedKind==="mainline")this.checkpointMainline();
     }
     return result;
   }

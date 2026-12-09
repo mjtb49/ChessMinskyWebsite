@@ -74,6 +74,12 @@ blocking square can use its enclosed king. Undo restores the original
 piece's eligibility.
 [Non-state White deviations and replacement tests](white-piece-departures.md)
 
+At a state-queen departure, Black looks up the relevant bishop lines,
+register cues, pawn guards and opened gates in their original authored
+order. A current register value or previous JZDEC visit still determines
+which branch applies. A verified capture of the state queen can bypass
+this lookup. [Large-preset replies and bounds](late-white-departures.md#large-preset-departures-at-seven-more-turns)
+
 ### White's dummy moves in the machine viewer
 
 After White deviates, the viewer can suggest a physical move back to a marked

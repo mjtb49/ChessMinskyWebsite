@@ -1,5 +1,6 @@
 import {SparseGame,kindOf} from "../chess/game.js";
-import {authoredDeviationGeometry,BLACK_DEVIATION_REGION_VERSION,BLACK_INPUT_VERTICAL_ENTRANCE,deviationRegions,deviationRegionSteps} from "../analysis/components/black-deviation-regions.js";
+import {originalPieceAt,preparePieceHistoryForDecision,recordPieceOrigin} from "../chess/piece-origins.js";
+import {authoredDeviationGeometry,BLACK_DEVIATION_REGION_VERSION,BLACK_INPUT_VERTICAL_ENTRANCE,originalDeviationRegions,originalDeviationRegionSteps} from "../analysis/components/black-deviation-regions.js";
 import {compileBlackComponentBoundary} from "../analysis/components/black-component-boundary.js";
 import {BLACK_INTERIOR_PARTITION_VERSION,compileBlackInteriorPartition} from "../analysis/components/black-interior-partition.js";
 import {currentBlackComponentCriteriaMetadata} from "../analysis/components/black-component-criteria.js";
@@ -27,7 +28,7 @@ function localBoundary(t){
 
 function relativeModel(t,regions=null,boundary=null){
   if(geometry.has(t))return geometry.get(t);
-  regions??=deviationRegions(t);
+  regions??=originalDeviationRegions(t);
   if(!regions.interiorAreas.length&&!regions.corridors.size){geometry.set(t,null);return null;}
   boundary??=localBoundary(t);
   const areas=compileBlackInteriorPartition({boundary,regions});
@@ -39,7 +40,7 @@ function relativeModel(t,regions=null,boundary=null){
 async function prepareLocalModel(t,checkpoint){
   if(!checkpoint||geometry.has(t))return relativeModel(t);
   await checkpoint();
-  const stages=deviationRegionSteps(t);
+  const stages=originalDeviationRegionSteps(t);
   let step=stages.next();
   while(!step.done){await checkpoint();step=stages.next();}
   const regions=step.value;
@@ -382,8 +383,7 @@ export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>
   return null;
 }
 
-async function violationAt(board,state,history,at,piece,isCurrent,options){
-  const origin=originalAt(history,at,piece);
+async function violationAt(board,state,history,at,piece,origin,isCurrent,options){
   if(!origin)return null;
   const original=await originalActor(state,origin,piece,options.checkpoint);
   if(!original)return null;
@@ -459,6 +459,20 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
   const setup=!changed.length;
   const pristine=setup&&!history.length&&!board.dynamic.size&&!board.removed.size;
   if(pristine&&"initialViolation" in state)return state.initialViolation;
+  // On late activations many affected actors share a long prefix. Follow
+  // each physical identity once instead of replaying the prefix per actor.
+  const lookup=options.lookup?.matches(history)?options.lookup:
+    await preparePieceHistoryForDecision(history,isCurrent,options.checkpoint);
+  if(!isCurrent())return null;
+  let origins;
+  if(!lookup&&history.length>=128){
+    origins=new Map();
+    for(let i=0;i<history.length;i++){
+      if(i%4096===0&&options.checkpoint){await options.checkpoint();if(!isCurrent())return null;}
+      recordPieceOrigin(origins,history[i]);
+    }
+  }
+  const originAt=(at,piece)=>lookup?lookup.originAt(at,piece):origins?originalPieceAt(origins,at,piece):originalAt(history,at,piece);
   if(setup){
     if(!state.setup){
       let indexed;
@@ -474,17 +488,32 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
       if(!result||!isCurrent())return null;
       state.setup=result;
     }
-    changed=[...state.setup.changes,...[...new Set([...board.removed,...board.dynamic.keys()])].map(s=>s.split(",").map(Number))];
+    // Recorded shuttles leave sparse entries even after original pieces
+    // return home. Only a physical change to occupancy or identity can
+    // affect the original confinement geometry. Check same-kind swaps too.
+    changed=[...state.setup.changes];
+    for(const at of new Set([...board.removed,...board.dynamic.keys()])){
+      if(!isCurrent())return null;
+      const xy=at.split(",").map(Number),live=board.dynamic.get(at)??null;
+      if(live!==await state.initial.pieceAt(...xy)||live&&!same(originAt(xy,live),xy))changed.push(xy);
+    }
   }
-  if(state.setup){
+  if(state.setup?.lockTargets){
     for(const {target,pawn} of state.setup.lockTargets)if(board.dynamic.get(target)==="queensW")add(pawn,await board.pieceAt(...pawn));
   }else{
-    // A standalone changed-square check can precede the first full scan.
+    // On an indexed published board the distant locks need no placement
+    // reads. Only a moved White queen can currently offer this exchange.
+    // The same lookup handles a changed square before the first full scan.
+    state.lockSquares ??= new Map();
     for(const [at,piece] of board.dynamic)if(piece==="queensW"){
       const [x,y]=at.split(",").map(Number);
-      for(const [,i,ox,oy] of await board.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y}))
-        if(board.store.templates[i].source==="transitions/bishop_lock.txt"&&x===ox+4&&(y===oy+4||y===oy+12))
-          add([x+1,y+1],await board.pieceAt(x+1,y+1));
+      if(!state.lockSquares.has(at)){
+        const parts=await board.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
+        if(state.lockSquares.size>=8192)state.lockSquares.clear();
+        state.lockSquares.set(at,parts.some(([,i,ox,oy])=>board.store.templates[i].source==="transitions/bishop_lock.txt"
+          &&x===ox+4&&(y===oy+4||y===oy+12)));
+      }
+      if(state.lockSquares.get(at))add([x+1,y+1],await board.pieceAt(x+1,y+1));
     }
   }
   if(setup)for(const at of state.setup.origins)add(at,await board.pieceAt(...at));
@@ -513,7 +542,7 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
   for(const [at,piece] of candidates.values()){
     if(setup&&options.checkpoint)await options.checkpoint();
     if(!isCurrent())return null;
-    const bad=await violationAt(board,state,history,at,piece,isCurrent,checks);
+    const bad=await violationAt(board,state,history,at,piece,originAt(at,piece),isCurrent,checks);
     if(!bad)continue;
     // A Black actor that stayed inside its pocket has used its turn. White
     // can intercept that same actor before it can use its newly opened ray.

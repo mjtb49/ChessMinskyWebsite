@@ -74,5 +74,24 @@ export function packViewerManifest(manifest) {
   const components = packManifestTable(manifest.overview?.components,6), lines = packManifestTable(manifest.lines,11);
   const states = packManifestTable(manifest.states,7), stateEntries = packManifestTable(manifest.stateEntries,5);
   if (!components || !lines || !states || !stateEntries) return null;
-  return ["minsky-viewer-manifest/1",{...manifest, overview:{...manifest.overview,components}, lines, states, stateEntries}];
+  // Long lists of marked register squares and JZ rays also repeat at a
+  // regular stride. Keep short or irregular custom lists as plain rows.
+  function tableOrRows(rows, width) {
+    if (!Array.isArray(rows) || rows.length < 8) return rows;
+    const table = packManifestTable(rows, width);
+    if (!table) return rows;
+    const packed = ["columns", ...table];
+    return gzipSync(JSON.stringify(packed)).length < gzipSync(JSON.stringify(rows)).length ? packed : rows;
+  }
+  const result = {...manifest, overview:{...manifest.overview,components}, lines, states, stateEntries};
+  if (manifest.registerRays) result.registerRays = Object.fromEntries(
+    Object.entries(manifest.registerRays).map(([name, rows]) => [name, tableOrRows(rows, 6)]));
+  if (manifest.markers) {
+    result.markers = {...manifest.markers};
+    for (const name of ["registerSquares", "inputSquares"])
+      if (manifest.markers[name]) result.markers[name] = tableOrRows(manifest.markers[name], 2);
+    if (manifest.markers.registerSquaresByRegister)
+      result.markers.registerSquaresByRegister = manifest.markers.registerSquaresByRegister.map(rows => tableOrRows(rows, 2));
+  }
+  return ["minsky-viewer-manifest/2",result];
 }

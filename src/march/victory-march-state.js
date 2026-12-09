@@ -1,3 +1,5 @@
+import {preparePieceHistory} from "../chess/piece-origins.js";
+
 // A component belongs to the queen on its original square. An arriving queen
 // cannot activate her destination, even if she later leaves it again.
 const ownerByMove = new WeakMap();
@@ -16,15 +18,30 @@ export function unmovedWallQueen(game,part,from) {
 
 // Walk back the physical piece, including manually replayed moves without
 // annotations. A deployed actor or a replacement has no earlier identity.
-export function originalMarchSquare(game, at, piece, end = game.history.length) {
-  for (let i = end - 1; i >= 0; i--) {
+export function originalMarchSquare(game, at, piece, end = game.history.length, prefix) {
+  const start=prefix&&prefix.end<=end?prefix.end:0;
+  for (let i = end - 1; i >= start; i--) {
     const move = game.history[i];
     if (sameSquare(move.to, at)) {
       if (move.piece !== piece || !move.from || move.deploy) return null;
       at = move.from;
     } else if (sameSquare(move.from, at)) return null;
   }
-  return at;
+  return start?prefix.lookup.originAt(at,piece):at;
+}
+
+// Several travellers and captured local actors can require their identity
+// at different post-release plies. Validate the common prefix once within
+// this reconstruction and walk only the short individual suffixes.
+export function marchOriginLookup(game,start){
+  let prefix;
+  return (at,piece,end)=>{
+    if(prefix===undefined){
+      const lookup=preparePieceHistory(game.history,start);
+      prefix=lookup?{end:start,lookup}:null;
+    }
+    return originalMarchSquare(game,at,piece,end,prefix);
+  };
 }
 
 async function originalOwner(store, move) {

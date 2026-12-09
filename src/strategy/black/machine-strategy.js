@@ -12,6 +12,7 @@ import {SparseGame} from "../../chess/game.js";
 import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
+import {overviewPlacements} from "../../chess/overview-placements.js";
 import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
 import {MachinePlayback} from "../../playback/machine-line.js";
@@ -20,7 +21,8 @@ import {blackInputDestination,isBlackInputSquare} from "../../playback/instructi
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
 import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../../viewer/capture-overlay-cache.js";
-import {mainLineDefenseRules,prepareMainLineDefenseRules,applicableDefenseRules,bishopThreatRules,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
+import {mainLineDefenseRules,prepareMainLineDefenseRules,applicableDefenseRules,bishopThreatRules,bishopRulesForTargets,
+  bishopRulesFrom,registerRulesForPawn,registerRulesForQueen,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "../../review/components/connector-review-context.js";
 import {componentName} from "../../ui/component-names.js";
@@ -31,7 +33,7 @@ const inside=(p,b)=>p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.maxY
 const shift=(p,o)=>[p[0]+o[0],p[1]+o[1]];
 const boundsAt=(b,o)=>({minX:b.minX+o[0],maxX:b.maxX+o[0],minY:b.minY+o[1],maxY:b.maxY+o[1]});
 const cloneGame=(game,{rays=false}={})=>{
-  const g=new SparseGame(game.store);g.restore(structuredClone(game.snapshot()));g.history=[...game.history];
+  const g=new SparseGame(game.store);g.restore(game);g.history=[...game.history];
   // Only use for probes changed through move(), which invalidates affected
   // rays. Hypothetical captures that edit dynamic/removed directly must not
   // inherit these board-dependent answers. Never share pending visual work.
@@ -70,11 +72,18 @@ export const fiftyDefenses=[
   {pawn:[7,11],to:[10,14],other:[14,10]},
 ];
 
+const isLock=source=>source==="transitions/bishop_lock.txt";
+const isConnector=source=>source===HORIZONTAL_CONNECTOR;
+function locksBetween(store,from,to) {
+  return overviewPlacements(store,isLock,Math.min(from[0],to[0]),Math.max(from[0],to[0]),
+    Math.min(from[1],to[1]),Math.max(from[1],to[1])).sort((a,b)=>a.order-b.order).map(row=>row.part);
+}
+
 function crossedLocks(locks,from,to,rows) {
   const dx=to[0]-from[0],dy=to[1]-from[1],length=Math.max(Math.abs(dx),Math.abs(dy));
   if(!length || !rows.length || (dx && dy && Math.abs(dx)!==Math.abs(dy)))return [];
   const sx=Math.sign(dx),sy=Math.sign(dy),hits=[];
-  for(const lock of locks) {
+  for(const lock of typeof locks==="function"?locks(from,to):locks) {
     if(lock[1]+4<Math.min(from[0],to[0]) || lock[1]+4>Math.max(from[0],to[0])
       || lock[2]+rows[0]>Math.max(from[1],to[1]) || lock[2]+rows.at(-1)<Math.min(from[1],to[1]))continue;
     let distance=Infinity;
@@ -760,16 +769,14 @@ export class ReviewedBlackOpponent {
   captureKing(game,isCurrent=()=>true) {return findBlackKingCapture(game,isCurrent);}
   async nextLock(game,playback) {
     const index=playback?.deviation?.index;
-    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
+    const locks=(from,to)=>locksBetween(game.store,from,to);
     this.lockIssue=null;
     const rows=[8],progress=Number.isInteger(index)
       ? lockProgress(game,index,locks,rows) : {retreated:null,passed:new Map(),lastMove:null};
     if(progress.retreated)return lockMove(progress.retreated);
     const snapshot=gameMachineSnapshot(game),queen=snapshot.positions[0];
-    const connector=queen && (game.store.manifest.overview?.components??[]).find(p=>{
-      const t=game.store.templates[p[0]];
-      return t.source===HORIZONTAL_CONNECTOR && inside(queen,{minX:p[1],maxX:p[1]+t.width-1,minY:p[2],maxY:p[2]+t.height-1});
-    });
+    const connector=queen && overviewPlacements(game.store,isConnector,queen[0],queen[0],queen[1],queen[1])
+      .sort((a,b)=>a.order-b.order)[0]?.part;
     if(connector?.[3]?.length===1)progress.connectorState=connector[3][0];
     // Clock components sit below the preceding transition-exit lock. They
     // have no enclosing lock of their own: after a quiet clock deviation,
@@ -818,7 +825,7 @@ export class ReviewedBlackOpponent {
   async closeRetreatedLock(game,playback) {
     const index=playback?.deviation?.index;
     if(!Number.isInteger(index))return null;
-    const locks=(game.store.manifest.overview?.components??[]).filter(p=>game.store.templates[p[0]].source==="transitions/bishop_lock.txt");
+    const locks=(from,to)=>locksBetween(game.store,from,to);
     const {retreated}=lockProgress(game,index,locks,[8]);
     if(!retreated)return null;
     const move=lockMove(retreated);
@@ -956,7 +963,7 @@ export class ReviewedBlackOpponent {
       if(piece==="pawnsB")targets.push(to);
     }
     if(!targets.length)return kings;
-    const rules=this.defenseRules??[];
+    const rules=this.defenseRules??=mainLineDefenseRules(this.defensePlayback);
     if(this.registerPawnRules!==rules) {
       // A component names the same original pawn on many authored edges.
       const squares=new Set();
@@ -967,7 +974,7 @@ export class ReviewedBlackOpponent {
       this.registerPawnTargets=new Set(Array.from(squares,key));
       this.registerPawnRules=rules;
     }
-    const bishops=await bishopThreatRules(game,rules,queen,targets,{identify:true});
+    const bishops=await bishopThreatRules(game,bishopRulesForTargets(rules,targets),queen,targets,{identify:true});
     const result=[...kings];
     // Only pawns referenced by the main line need a reactive defense. Other
     // pawns are harmless or have the author's approved static recapture; a
@@ -982,7 +989,7 @@ export class ReviewedBlackOpponent {
     // snapshot. Harmless captures and ignorable-pawn moves must not erase an
     // already satisfied defense. Still require the original actor, its named
     // endpoint, and a clear live capture line (not merely any nearby bishop).
-    for(const pair of await bishopThreatRules(game,this.defenseRules??[],null,[to],{identify:true})) {
+    for(const pair of await bishopThreatRules(game,bishopRulesForTargets(this.defenseRules??[],[to]),null,[to],{identify:true})) {
       if(same(trackedActor(pair,game),pair.to)
         && await game.pieceAt(...pair.to)==="bishopsB"
         && await game.validatePattern("bishopsB",pair.to,to,"queensW"))return true;
@@ -991,8 +998,8 @@ export class ReviewedBlackOpponent {
     // queen already on JA/JB or X must not depend on a separate capture-policy
     // approval for the entire component (especially during a redesign audit).
     // This confirms only the critical pawn's guard; it approves no sacrifice.
-    for(const pair of applicableDefenseRules(this.defensePlayback,game)) {
-      if(pair.actor.piece!=="queensB" || !same(pair.instance.defenseTargets?.registerPawn,to))continue;
+    const matching=registerRulesForPawn(mainLineDefenseRules(this.defensePlayback),to);
+    for(const pair of applicableDefenseRules(this.defensePlayback,game,matching)) {
       const from=trackedActor(pair,game);
       if(!from || await game.pieceAt(...from)!=="queensB")continue;
       const type=pair.edge.to?.ray;
@@ -1097,11 +1104,13 @@ export class ReviewedBlackOpponent {
   async prescribedDefense(game,playback,queen,isCurrent) {
     if(!queen)return null;
     this.defensePlayback=playback;
-    const rules=applicableDefenseRules(playback,game),targets=[];
-    this.defenseRules=mainLineDefenseRules(playback);
+    const rules=mainLineDefenseRules(playback),targets=[];
+    this.defenseRules=rules;
     for(const target of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
-    const bishops=await bishopThreatRules(game,rules,queen,targets);
-    const registers=await registerThreatRules(game,rules,queen,this.leaks??=leakSquares(game.store));
+    const applicable=candidates=>applicableDefenseRules(playback,game,candidates);
+    const bishops=await bishopThreatRules(game,applicable(bishopRulesForTargets(rules,targets)),queen,targets);
+    const leaks=this.leaks??=leakSquares(game.store);
+    const registers=await registerThreatRules(game,applicable(registerRulesForQueen(rules,queen,leaks)),queen,leaks);
     // Once White has crossed the return square, restore an ordinary gate
     // before taking an otherwise free tempo. An unpassed opening must instead
     // cost White the next lock. Actual pawn threats below remain reactive;
@@ -1116,14 +1125,15 @@ export class ReviewedBlackOpponent {
         const square=key(move.from);
         if(!game.dynamic.has(square))departures.add(square);
       }
-      for(const rule of departures.size?rules:[]) {
+      const departedRules=applicable(bishopRulesFrom(rules,departures));
+      for(const rule of departedRules) {
         if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start) || !departures.has(key(rule.start)))continue;
         const from=trackedActor(rule,game),to=rule.start;
         if(!from || same(from,to))continue;
         const signature=JSON.stringify([from,to]);
         if(seen.has(signature))continue;seen.add(signature);
         if(!gateRestorationReady(game,rule))continue;
-        if(!rules.some(r=>same(r.start,rule.start) && same(r.to,from)))continue;
+        if(!departedRules.some(r=>same(r.start,rule.start) && same(r.to,from)))continue;
         if(await game.pieceAt(...from)!=="bishopsB" || await game.pieceAt(...to))continue;
         const probe=cloneGame(game,{rays:true});
         if(!(await probe.move(from,to)).ok || !await this.guarded(probe))continue;
@@ -1368,10 +1378,6 @@ export class ReviewedBlackOpponent {
     await playback?.prepare?.();
     if(!current())return stamped(stop("Position changed."));
     playback?.sync();
-    const rules=this.yieldControl?await prepareMainLineDefenseRules(playback,this.yieldControl,current):mainLineDefenseRules(playback);
-    if(!current())return stamped(stop("Position changed."));
-    this.defensePlayback=playback;
-    this.defenseRules=rules;
     if(playback && !playback.paused && !playback.complete) {
       if(playback.needsInput)return stamped({...stop("Black input needs a value and S-square offset. Enter them in the input controls and submit the move."),input:true});
       const choices=playback.choices;
@@ -1384,6 +1390,10 @@ export class ReviewedBlackOpponent {
     const deviationIndex=playback.deviation.index;
     if(Number.isInteger(deviationIndex) && game.history.slice(deviationIndex+1).some(m=>m.piece.endsWith("B") && !this.playedMoves.has(m)))
       return stamped(stop("Black has also deviated from this opponent's responses. Undo the manual Black move before resuming."));
+    if(this.defensePlayback!==playback) {
+      this.defensePlayback=playback;
+      this.defenseRules=null;
+    }
     const last=game.history.at(-1),queen=gameMachineSnapshot(game).positions[0];
     // Resume only a certificate whose actual capture and every later move still
     // match. White branches are selected by the move actually played.
@@ -1480,6 +1490,13 @@ export class ReviewedBlackOpponent {
     const stateQueenMoved=last?.piece==="queensW" && same(last.to,queen);
     if(!stateQueenMoved && !await this.harmlessWhiteMove(game,current))
       return stamped(stop("This White piece is not covered by an active refutation or an ignorable-pawn approval."));
+    // A verified sacrifice removes the state queen before her critical-pawn
+    // threats need an index. A certified physical wait still checks its board.
+    if(queen && !this.defenseRules) {
+      const rules=this.yieldControl?await prepareMainLineDefenseRules(playback,this.yieldControl,current):mainLineDefenseRules(playback);
+      if(!current())return stamped(stop("Position changed."));
+      this.defenseRules=rules;
+    }
     const fifty=await this.defendFifty(game,queen,current);
     if(fifty)return stamped(fifty);
     const defense=await this.prescribedDefense(game,playback,queen,current);

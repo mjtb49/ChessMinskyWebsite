@@ -23,6 +23,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | Reference | Contents |
 | --- | --- |
 | [White deviations](white-deviations.md) | Exact Black response order, critical defenses, capture approvals, pawn refutations and reviewer. |
+| [Large-preset White departures](late-white-departures.md#large-preset-departures-at-seven-more-turns) | Two successive queen departures at seven more turns on Universal and the simulator, post-sacrifice games, and timings for physical Black replies. |
 | [King and pawn departures](white-piece-departures.md) | Black replies to 321 non-state first moves on 14 boards, with exposed king walks, sheltered shuttles and edited bishop-lock replacements. |
 | [Sustained play after White sacrifices](sacrifice-waits.md) | Physical replies over ten presets, two-HALT king waits, and Small BLACK before and after three different numerical inputs. |
 | [White guardian roles](white-guardian-roles.md) | Exact White response order, actor identities, guardian selection and queen-release planning. |
@@ -38,6 +39,9 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Reuniting the marching queens](march-escort-reunions.md) | Two missing replies after register captures, the repaired escort policy, 1,496 counterplay branches and 62 games from component releases. |
 | [Register withdrawals](march-register-withdrawals.md) | All 135 surviving first register moves followed through 595 king captures and 43 kingless milestones, with exact long-ray checks for the escort. |
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
+| [December 9 large-machine checks](validation.md#december-9-large-machine-checks) | Browser timings for complete physical games, late register raids, clock defenses and the limits of the searches. |
+| [Departures in INC and JZ](march-component-starts.md) | Local Black departures while the state queen visits these components on both large machines, including attacks in her own pocket and escorted travel to HALT. |
+| [Departures in BLACK Input](black-input-march-starts.md) | Matched input-gate attacks on six presets, including the Simulator after 239,317 physical main-line plies and the register capture of its original state queen. |
 | [Quiet register starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture) | All three registers try threats and withdrawals before starting a capture sequence. The 120 played games cover all ten presets. |
 | [Generated machines](generated-machine-checks.md) | Opening and late register raids, comparison of physical playback with the machine interpreter, and terminal positions reached before a planned ambush. |
 | [Consecutive local and register captures](march-mixed-captures.md) | Black changes which piece captures on successive turns, including at recorded interceptions of a travelling White queen. |
@@ -89,7 +93,7 @@ npm run build:pages
 node tools/web/serve.js --built --project-path
 ```
 
-Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks and smaller viewer manifests for Universal and the Halting Game Simulator. It verifies that each compact representation expands to the full original data. Manuscripts, raw audit evidence, development tools and tests stay in the checkout.
+Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks for all presets, smaller viewer manifests for both Collatz machines, Universal and the Halting Game Simulator, and ray indexes for the latter two. It verifies that each compact representation expands to the full original data. Manuscripts, raw audit evidence, development tools and tests stay in the checkout.
 
 Compact positions store translated component instances, repeated pipe rays,
 register rays, bounds and semantic markers. The browser inspects local geometry
@@ -120,6 +124,7 @@ See the measured
 | `node tools/diagnostics/verify-exposed-defenses.js` | Count exposed squares by original pawn attacks and safe defenders, and replay the retained register witnesses. |
 | `node tools/diagnostics/benchmark-march-bishop.js` | Time the state queen's gate-bishop search and all White march turns in the reported four-state game. Add `--browser` to measure the first interception in Chrome. |
 | `node tools/diagnostics/benchmark-march-setup.js --built` | Measure cold whole-board confinement setup, responsiveness and chunk transfer on the four-state machine, Universal and Halting Game Simulator after building Pages. |
+| `node tools/diagnostics/benchmark-preset-march.js --built --samples TRACE.json` | Recompute every White preview of a saved stock register raid in Chrome and verify each physical move through king capture. |
 | `node tools/march/evidence/build-march-assembly-index.js --check` | Recompute all original joins on the two largest machines and compare them with the shipped assembly index. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
 | `node tools/march/probes/probe-victory-march.js --only=critical-crossing --timings` | Play the crossing example and report median, 95th-percentile and slowest White decision after activation. |
