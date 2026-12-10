@@ -4,6 +4,8 @@ import test from "node:test";
 import {expandExitSeeds} from "../../../src/review/march/departures/march-exit-seeds.js";
 import {restoreReleasePrefix} from "../../../src/review/march/departures/march-first-exit-replay.js";
 import {checkedTransitionPath} from "../../../src/march/routes/victory-march-transition-path.js";
+import {SparseGame} from "../../../src/chess/game.js";
+import {PositionStore} from "../../../src/chess/position-store.js";
 import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
@@ -14,6 +16,34 @@ import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.j
 const data=new URL("../../../src/data/",import.meta.url);
 const load=async name=>JSON.parse(await readFile(new URL(name+".json",data)));
 const seedData=load("march-first-exit-seeds").then(expandExitSeeds),materials=load("builder-pieces");
+
+test("successive route projections retain the travelling queen's identity and leave the physical board intact",async()=>{
+  const start=[1,1],target=[9,8],part=[0,0,0,0];
+  const template={source:"test/passage",width:20,height:20,pieces:[[...start,"queensW"],[12,12,"rooksW"],[16,19,"rooksB"]]};
+  const manifest={bounds:{minX:0,maxX:19,minY:0,maxY:19},chunkSize:32,chunks:{"0,0":{}},
+    maxComponentWidth:20,maxComponentHeight:20,lines:[],fiftyMoveRule:false};
+  const game=new SparseGame(new PositionStore(manifest,[template],"",{"0,0":[part]}));
+  const shuttle=[[[12,12],[12,13]],[[16,19],[16,18]],[[12,13],[12,12]],[[16,18],[16,19]]];
+  for(let ply=0;ply<512;ply++)assert.ok((await game.move(...shuttle[ply%4])).ok);
+  const before=game.snapshot(),tail=game.history.at(-1),projected=new Set();
+  const inside=(_,[x,y])=>y===1&&x>=1&&x<=4||x===4&&y>=1&&y<=5||
+    y===5&&x>=4&&x<=9||x===9&&y>=5&&y<=8;
+  const proposal=await checkedTransitionPath(game,{part},{actors:[start],owns:at=>String(at)===String(start)},
+    [{to:target,stage:"passage"}],(from,goal,via)=>({move:{from,to:via??goal.to,piece:"queensW",captured:null}}),
+    ()=>true,inside,{staticCaptureRestriction:()=>false},null,async(board,step,{lookup})=>{
+      assert.ok(lookup.matches(board.history));
+      assert.deepEqual(lookup.originAt(step.from,"queensW"),start);
+      assert.equal(await board.pieceAt(...step.from),"queensW");
+      assert.equal(lookup.originAt(start,"queensW"),null);
+      projected.add(board.history.length);
+      return board.validatePattern(step.piece,step.from,step.to,step.captured);
+    });
+  assert.ok(proposal);
+  assert.ok(projected.has(513)&&projected.has(514));
+  assert.equal(game.history.length,512);
+  assert.equal(game.history.at(-1),tail);
+  assert.deepEqual(game.snapshot(),before);
+});
 
 test("a remote register sacrifice leaves the previous visitor a checked route from the final unclocked lock into HALT",async()=>{
   const game=await replayRecovery("open-halt-port",true);

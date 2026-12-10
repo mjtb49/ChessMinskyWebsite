@@ -70,6 +70,28 @@ export function packManifestTable(rows, width) {
   return table;
 }
 
+// On the published grid both filenames follow from the coordinates and the
+// placement encoding. Preserve custom URLs and any additional metadata verbatim.
+function packChunks(chunks) {
+  const entries = Object.entries(chunks ?? {});
+  if (entries.length < 8) return;
+  const rows = [];
+  for (const [key,chunk] of entries) {
+    const at = key.split(",").map(Number);
+    if (!chunk || at.length !== 2 || !at.every(Number.isSafeInteger) || at.join() !== key) return;
+    const stem = "chunks/"+at.join("_");
+    const format = chunk.packedFile === stem+".runs.json" ? "runs"
+      : chunk.packedFile === stem+".columns.json" ? "columns" : null;
+    if (chunk.file !== stem+".json" || (Object.hasOwn(chunk,"packedFile") && !format)
+      || (Object.hasOwn(chunk,"placementHash") && (typeof chunk.placementHash!=="string" || !/^[a-f0-9]{64}$/.test(chunk.placementHash)))
+      || ![chunk.components,chunk.approximatePieces].every(n=>Number.isSafeInteger(n) && n>=0)
+      || Object.keys(chunk).some(k=>!["file","packedFile","placementHash","components","approximatePieces"].includes(k))) return;
+    rows.push([...at,chunk.components,chunk.approximatePieces,format,chunk.placementHash ?? null]);
+  }
+  const table = packManifestTable(rows,6);
+  if (gzipSync(JSON.stringify(table)).length < gzipSync(JSON.stringify(chunks)).length) return table;
+}
+
 export function packViewerManifest(manifest) {
   const components = packManifestTable(manifest.overview?.components,6), lines = packManifestTable(manifest.lines,11);
   const states = packManifestTable(manifest.states,7), stateEntries = packManifestTable(manifest.stateEntries,5);
@@ -93,5 +115,7 @@ export function packViewerManifest(manifest) {
     if (manifest.markers.registerSquaresByRegister)
       result.markers.registerSquaresByRegister = manifest.markers.registerSquaresByRegister.map(rows => tableOrRows(rows, 2));
   }
+  const chunks = packChunks(manifest.chunks);
+  if (chunks) return ["minsky-viewer-manifest/3",{...result,chunks}];
   return ["minsky-viewer-manifest/2",result];
 }

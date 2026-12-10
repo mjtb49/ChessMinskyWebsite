@@ -6,21 +6,24 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**89,532 gzip bytes**, down from 90,350 in the preceding build with
-scrollable move history. Machine playback loads the win, draw and
-deviation messages it displays. Its optional full status formatter now
-stays out of the initial download, saving 818 gzip bytes. The viewer fetches
-the position editor and clipboard worker client on first use.
-The Pages
+**90,156 gzip bytes**, 624 bytes above the December 9 build. The first
+move and its reply preview required no extra download. The two billion-piece
+presets now encode each regular chunk using its coordinates, counts,
+placement format and full geometry digest. The decoder reconstructs both
+filenames and preserves custom filenames and extra fields. The build
+compares every expanded record with the original.
+Universal's compressed manifest fell from 20,044 to 18,695 bytes and the
+Simulator's from 25,723 to 23,704. The viewer fetches the position
+editor and clipboard worker client on first use. The Pages
 build minifies scripts and styles while preserving module
-and worker URLs. On December 9, 2026, Chrome
+and worker URLs. On December 10, 2026, Chrome
 158.0.8127.108 loaded the site at a repository subpath, in a 1280 × 800
 window with its network cache disabled. Each row counts the additional
 HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 291,345 | 89,532 |
+| Open Small INC and wait for the first preview | 31 | 293,329 | 90,156 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
 | Enable reviewed capture squares after that move | 34 | 771,096 | 130,299 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
@@ -104,26 +107,22 @@ Times include local transfers, rendering and calculation through each preview.
 
 | Preset | Switch (ms) | First move and reply preview (ms) | Switch (gzip B) | First move and reply preview (gzip B) |
 | --- | ---: | ---: | ---: | ---: |
-| Small INC | 79 | 24 | 3,404 | 0 |
-| Small DEC | 60 | 18 | 3,708 | 0 |
-| Small BLACK I/O | 67 | 19 | 3,720 | 0 |
-| Small WHITE I/O | 72 | 20 | 3,432 | 0 |
-| Four-state | 96 | 33 | 5,123 | 0 |
-| Four-state with clock | 96 | 24 | 5,236 | 0 |
-| Collatz True | 179 | 27 | 6,667 | 0 |
-| Collatz False | 84 | 100 | 6,072 | 75 |
-| Universal Minsky Machine | 328 | 22 | 29,782 | 0 |
-| Halting Game Simulator | 197 | 104 | 33,984 | 1,559 |
+| Small INC | 118 | 23 | 3,404 | 0 |
+| Small DEC | 124 | 28 | 3,708 | 0 |
+| Small BLACK I/O | 153 | 20 | 3,720 | 0 |
+| Small WHITE I/O | 211 | 18 | 3,432 | 0 |
+| Four-state | 190 | 33 | 5,123 | 0 |
+| Four-state with clock | 219 | 20 | 5,236 | 0 |
+| Collatz True | 251 | 33 | 6,891 | 0 |
+| Collatz False | 77 | 70 | 6,072 | 75 |
+| Universal Minsky Machine | 321 | 40 | 28,433 | 0 |
+| Halting Game Simulator | 205 | 149 | 32,747 | 7,056 |
 
-The final timings include concurrent browser benchmarks on this host. The
-preceding history-check build measured 55 and 135 ms for the Universal and
-Simulator first moves and reply previews. The earlier naming-module build
-measured 18 and 119 ms. The Simulator transferred 35,543 gzip bytes across
-the switch and move in all three runs. Before splitting the
-component catalogue, three runs on the same host measured
-19–24 ms for the Universal first move and following preview and 102–118 ms on
-the simulator. These wall-clock times include other work on the host.
-[Download evidence and build fingerprint](audit-storage.md#december-9-preset-downloads)
+These end-to-end timings include other checks on the host. The switch
+and first move together transferred 28,433 bytes on Universal and 39,803
+on the Simulator. The corresponding December 9 measurements were 29,782
+and 35,543 bytes. Each total includes resources requested by the viewer in
+addition to the manifest. [December 10 checks](audit-storage.md#december-10-billion-piece-playback) · [Earlier download evidence](audit-storage.md#december-9-preset-downloads)
 
 An earlier browser benchmark played 977 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised

@@ -5,6 +5,86 @@ search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
 Git history as well as the working tree.
 
+## December 10 billion-piece playback
+
+A controlled Node 22.14.0 probe kept the board bounds, local pieces and physical Black opening fixed while varying a remote horizontal rank from 1 to 1,000,000,000 to 1,000,000,000,000 Black pawns. A single finite line and a one-pawn template represented the rank. The probe checked both endpoints, the midpoint, adjacent empty squares and the first blockers seen from both ends. With the played Black pawn move identified as the first departure, the actual `ProgrammedPlay` and `WhiteStrategy` produced and played the same BLACK Input guardian recapture at all three sizes. Adding a local reachable Black king to each version gave the same physical White queen capture of that king.
+
+| Programmed preview and physical move | Static square lookups | Cache misses | Segment queries | Ray queries | Distinct placement chunks |
+|---|---:|---:|---:|---:|---:|
+| Mandatory pawn recapture | 310 | 69 | 27 | 8 | 1 |
+| King capture | 215 | 66 | 28 | 8 | 1 |
+
+These call counts were identical at all three sizes within each fixture. The decisions made zero point reads on the remote pawns. This isolates the length of one remote generated rank on a short synthetic history. Additional intersecting geometry, many distinct placements and long march histories have separate costs. The probe used in-memory placement data and collected operation counts. Copy `remote-rank/dec10-remote-rank.mjs` from the December 10 archive to `.tmp/` and run `node .tmp/dec10-remote-rank.mjs`. Its complete `remote-rank/scale-*.json` record has SHA-256 `2c714434c1e21d7205e04f6b781211343e1b218d7ff34ca190e5d419cac380b4`.
+
+The ignored directory `audit-results/dec10-billion-playback/` holds the
+input, test and timing evidence. The paired Node 22.14.0 comparison against
+`f81455b` is `playback-d7798725322ac7ebb969f2dee4f491a0c0d8795a2c951668a66e2f65f8072c73.json`.
+It lists both input hashes and all nine retained timings for each machine.
+Copy `dec10-playback-bench.mjs` to `.tmp/` in this checkout and run it
+with Node. The script checks the decoded registers, state and queen
+positions at eight prefixes per machine, plus the evaluation after Undo.
+[Measurements](validation.md#december-10-billion-piece-checks)
+
+The six late local inventories and their comparison are indexed by
+`census-463ddb158b4c4b667ab05d86a916ab641aa854d3146b9755ed8051e46a552992.json`.
+The updated snapshot is under `runtime/node_modules/4a3d8edb48a9c0e5739849fc100468e5fb43cc6fa9449e270bdcec3901c5d9dd/`
+in the same directory. It contains the canonical source and complete traces.
+The baseline comparison used the [December 9 snapshot](#generated-seeds-192-through-207-and-viewer-history).
+Run these commands from either snapshot for the Black inventories, and from
+the updated snapshot for the White first and second moves.
+
+```sh
+node tools/march/probes/probe-component-first-replies.js universal 60011,60019,60111 4 23 5
+node tools/march/probes/probe-component-first-replies.js game-simulator 60011,60019,60111 1 23 5
+node tools/diagnostics/probe-white-queen-departures.js universal game-simulator --plies=60018,60110 --input=23,5
+```
+
+For the six local departures played through king capture, `late-terminal/index.json` in the December 10 archive has SHA-256 `b00525c398bd1d16362c648906b54c706701c3685dcc874d9499eed9dfc5f5f0`. It includes the commands to run from the updated snapshot, each Black departure and White reply, the inputs, the census and terminal record hashes, and the winner. The full terminal records are in the snapshot's `audit-results/victory-march/component-starts/abc9fbebd725a7b60d35861f8d2cb0b1eeecab2935847c1c83e628a8e971e772/`. The terminal and inventory probes use different entry files in the same frozen source tree. [Six games and their 800-ply bound](march-component-starts.md#returning-to-inc-and-jz-after-60000-plies)
+
+In the updated snapshot's `audit-results/white-queen-departures/`, the Universal
+record has SHA-256 `8364205bfd535cbc8a7e643604e502c93021e9969f1aa09a5b29227801d9f1f5`
+and the Simulator record `10af143af06c1bfa55ef667a7216b1daf29a656824e158a2ee269df7ee6677f5`.
+At plies 60,018 and 60,110, Universal had 17 and 17 first departures with 184
+and 182 second moves. The Simulator had 11 and 17 first departures with 101
+and 181 second moves. Black played a physical response in all 710 cases.
+The probes sampled distances 1, 3, 8 and 21 and the final two reachable
+squares on each queen ray. They checked the immediate physical winning
+reply on each resulting board and recovered the original position after Undo.
+[Bounds for Black's departures](march-component-starts.md#returning-to-inc-and-jz-after-60000-plies)
+
+The packed Simulator's three physical input-distance games are in
+`input-distance-74666adacf9ba923b92c26f0c20f203605b4f86e51cd72e20a47d002b17993cd.json`
+under `audit-results/dec10-billion-playback/`. Copy `dec10-distance.mjs`
+from there to `.tmp/`, build Pages, and run `node .tmp/dec10-distance.mjs`.
+The runner checks the archived prefix one physical ply at a time. It
+then checks each submitted value, the R1 return, the local pawn departure
+after Undo and the physical king capture within 500 further plies.
+[Input grid and browser timings](validation.md#input-distance-on-the-assembled-simulator)
+
+The 12 acceptance logs and their digest list are under `acceptance/` in
+the same archive. The list has SHA-256
+`a3273d7cb1c5b38b0fc6936417c83ba71accc496c8d2e595fa1926c773aa54e4`.
+It includes the 2,555-test TAP output, the build, construction and assembled
+checks, packed downloads and both browsers' six-GUI and 13-collection logs.
+The SHA-256 of the sorted packed-site path and file digest list is
+`03b4f3021d5edfab7e41b06dabd7da193ef72f03f3cfd6470fa32851472632c8`.
+
+The eight sequential Chrome 158.0.8127.108 games are indexed in
+`serial-9c777ba3d39e0549f0e4c213855477a78eb0c1e4aa40a094ed4930c1c3fb1c39.json`.
+The pooled summary is
+`pooled-f59477acb975b844cac01941b6ef73fed0e303409d27f866caa8ffc34b2d4d51.json`.
+Each sample records the physical ply, move role, timing, largest timer
+gap and geometry transfers. The full baseline site is in
+`baseline/node_modules/f81455b/` under the same archive. To replay a
+fresh trial, copy `dec10-packed-game.mjs` to `.tmp/`, build Pages and
+run `node .tmp/dec10-packed-game.mjs game-simulator repeat`. Substitute
+`universal` for the other preset or append `--baseline` for the previous
+site. The archive also contains the serial driver and pooling script.
+The earlier Universal comparison with other tests active is in
+`universal-before-9ebf2c8f42ac8b457ffe479853fb528f3618e051d1208306eee3e445452fa349.json`
+and `universal-after-f4de4de948214d131d1fca538c3ba8bda95b6313fa480544d702681506ef0a04.json`.
+[Timing table and bounds](validation.md#repeated-browser-timing-after-a-black-departure)
+
 ## Generated seeds 192 through 207 and viewer history
 
 The Node v22.14.0 index in `audit-results/dec09-followup-history/` is
@@ -141,6 +221,50 @@ node tools/march/probes/probe-march-component-starts.js game-simulator 239317 14
 node tools/march/probes/probe-march-component-starts.js game-simulator 239337 143298,-79 143294,-83 raid 1 17 3 800
 ```
 
+## Large-preset camera and pointer controls
+
+In Chrome 158 on Windows, the camera probe alternated the old and new
+renderers in four runs (old, new, new, old). Each run sampled 30 keyboard
+pans per preset at sprite scale, local overview and Fit after 12 warm-up
+frames. Each row below uses 60 paint samples and 58 frame intervals per
+renderer at Fit. No pan at any of the three scales requested a new
+programmed decision.
+
+| Preset | Median paint, old → new (ms) | p95 paint, old → new (ms) | p95 frame interval, old → new (ms) |
+| --- | ---: | ---: | ---: |
+| Universal Minsky Machine | 22.5 → 4.3 | 27.8 → 5.5 | 50.1 → 16.8 |
+| Halting Game Simulator | 27.7 → 4.5 | 32.3 → 7.0 | 50.1 → 33.3 |
+
+Across 18 before-and-after views, label contents, order and projected
+positions agreed. The comparisons included device pixel ratios 1 and 2,
+resize, state highlight changes and an empty view near the maximum safe
+integer coordinate. On both presets the displayed square under a held
+mouse drag stayed fixed through Q, wheel up, E and wheel down.
+
+Chrome played the recorded main line, made each departure by board clicks,
+let the opponent play automatically, and checked that Undo followed by Move
+replayed the same physical move, capture, clock and preview. Universal
+departures followed plies 24 and 418 for White, and 45 and 739 for Black.
+Simulator departures followed plies 36 and 470 for White, and 93 and 641
+for Black. Edge repeated the four earlier departures. The later Black
+departures took 3,021 ms (Universal) and 2,813 ms (Simulator) from the
+first preview request to its result in Chrome on a shared test host.
+Requesting those previews again after Undo took 151 and 174 ms. These
+are user-visible latencies and include dispatch and waiting.
+
+The ignored directory `audit-results/dec10-viewer-gestures/` contains
+the before/after source snapshots, input drivers, raw frames, pixel
+comparisons, and the final packed Chrome and Edge logs. Its index is
+`index-0ecd8bfc4a4eaf8afef5bf71cd9559e062434bef30748471a7c7e01f7233aaef.json`
+(SHA-256 in the filename). To repeat the camera comparison run
+`node .tmp/dec10-viewer-gestures.mjs --camera` from each archived
+`node_modules/runtime/` directory. From the project root, copy the saved
+drivers to `.tmp/` and run `node .tmp/dec10-viewer-gestures.mjs --games`
+with and without `--late` and `node .tmp/dec10-viewer-image-control.mjs`.
+The image control reads the reference renderer from commit `f81455b`.
+Both packed browsers passed all six GUIs and 13 march collections using
+`node tools/web/check-browser-guis.js --built`, with `CHROME_PATH` selecting Edge.
+
 ## December 9 browser replays and register probes
 
 The final cache-disabled Chrome runs, case inputs, per-move samples, registered source comparisons and full test log are in `audit-results/dec09-browser-march/`. The SHA-256 of their index is `39a700a30c6196bd0cade6a17aa31ee56aed7df23dfbdb3ebfd369620ddc4786` (file `index-<SHA-256>.json`). It records the 1,052-file build digest `51b3034d8b24c814510561223cc0bab95f5c53c8b5b72a1b7df3020349355c52`. The preceding comparison index in the same directory has SHA-256 `eef3d700744f6da7e44913606765a51216b91cb4288cc64b019e72a0cd16453d`. The guard differential used repository base `55826a2b514612cec51bc2fcd31f2e67e055b950`. All 112 physical White decisions at the 14 component forks matched the prior browser run by mover, departure, landing, capture, role and march stage. The two cold controls also reproduced all 16 prepared Simulator replies. [Per-game and per-component results](validation.md#browser-time-for-a-programmed-white-response)
@@ -205,7 +329,29 @@ node tools/march/probes/probe-march-component-starts.js universal 9 44762,8 4476
 node tools/march/probes/probe-march-component-starts.js game-simulator 309 66102,8 66103,9 local 3 17 3 800
 ```
 
+## December 10 editable Simulator histories
+
+The eight-reply BLACK-input comparisons, the 239,337-ply Undo recording
+control, the original failing regression and 207 passing targeted tests are
+in `audit-results/dec10-simulator-history/`. Its manifest SHA-256 is
+`cdda7131361dbd2b4d8f0927ed0d44997035a9125028edff9bca43d2be026afa`.
+The manifest identifies both working versions of the paired comparison,
+the final game and invariant source, runtime, host, physical fork and raw
+CPU profiles. Each pair compares all eight recorded White decisions,
+explanations and Black waits. The final pair reversed the order of board
+construction on the shared host. The separate recording check compares
+the current game with `f81455b9c488cf751fc8be8f15efb2092b43cc13`.
+Its per-iteration heap deltas include the previous iteration's allocations
+and do not establish per-board memory consumption.
+
+To repeat the paired result, place the archived
+`dec10-history-accepted-pair.mjs` next to the retained
+`.tmp/black-response-dec9/game-simulator-root.json` and run
+`node --max-old-space-size=7000 .tmp/black-response-dec9/dec10-history-accepted-pair.mjs`.
+[Measurements and search bounds](black-input-march-starts.md#editing-and-replaying-a-deep-simulator-history)
+
 ## December 9 preset downloads
+
 
 The cold-entry comparison with the full status formatter removed from the
 live machine's imports is in `audit-results/dec09-cold-playback-transfer/`.
@@ -3125,6 +3271,13 @@ foreach ($preset in 'universal','game-simulator') {
 ```
 
 The `large-preset-late`, `escort-direction-final` and preliminary `escort-direction-check` archives each keep their frozen code, tests, fixtures and inputs under `source/node_modules/runtime/`, which Node excludes from automatic test discovery. Their original evidence stays under `source/audit-results/`. The relocation preserved executable and fixture contents, including the release seeds. The relocated Universal deadline probe reproduced its recorded SHA-256.
+
+### Register-first departures and HALT-clock timing
+
+The six register openings and timing comparisons are archived under
+`audit-results/victory-march/deep-clock-route/`. The SHA-256 of its
+35-entry `index.json` is `2ad62860000adf97e115caba1bc7df3cbf399ad10c5ae1006419cd7a71680725`.
+The alternating Node comparison verified 260 files in each frozen source under `source/node_modules/`. The three march sources in its baseline came from Git revision `f81455b9c488cf751fc8be8f15efb2092b43cc13`. The remaining files match byte for byte. Run `node --max-old-space-size=4096 .tmp/dec10-clock-pair.mjs` to repeat the paired measurement from the checkout. The packed Chrome baseline and final timing records have SHA-256 `a7b6119730ed93cc1b125c7440d9bf09c5991d36f25b2f2133509ca5a6307e62` and `521e843ab7f459c1b6ffa18658c769b6892f568f2b031323b7760924efb39b8f`. The paired Node record is `a01e7477ad3df8ce00483b263377aa00164df5006b8bedebed593bb7e6a6f601`.
 
 ### Later INC, JZ, JZDEC and post-input Simulator departures
 

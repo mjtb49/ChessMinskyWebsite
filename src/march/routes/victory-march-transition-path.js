@@ -4,6 +4,7 @@ import {SparseGame} from "../../chess/game.js";
 import {marchLockSideClosed} from "./victory-march-lock.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {piecesInBounds} from "../../chess/position-store.js";
+import {appendPieceHistory,preparePieceHistoryForDecision} from "../../chess/piece-origins.js";
 import {activeMarchHalt,lockFlankProgress,marchDestination,marchLockCapture} from "./victory-march-destination.js";
 
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -261,8 +262,9 @@ function* transitionSearchBoxes(template,part,actors,targets,includeSource){
 
 // All landed squares and the full continuation are checked on the sparse
 // board. A caller may restrict the permitted region and the actual queen.
-export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,includeSource=true) {
+export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,includeSource=true,lookup) {
   const store=game.store,t=store.templates[march.part[1]];
+  if(lookup&&!lookup.matches(game.history))lookup=undefined;
   for(const {goal,bounds} of transitionSearchBoxes(t,march.part,active.actors,targets,includeSource)){
     if(!isCurrent())return null;
     if(goal.stage!=="halt" && await invariants.staticCaptureRestriction(goal.to))continue;
@@ -292,16 +294,26 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
     const queue=[goalId],parents=new Int32Array(board.length),depth=new Uint16Array(board.length),region=new Uint8Array(board.length);
     parents.fill(-1);parents[goalId]=goalId;
     async function verifiedTrail(move,next) {
+      // The first step was already checked on the actual board. Each later
+      // check can extend its exact predecessor instead of replaying the game.
+      if(lookup===undefined)lookup=await preparePieceHistoryForDecision(game.history,isCurrent,checkpoint);
+      if(!isCurrent())return false;
       const probe=new SparseGame(game.store);probe.restore(game.snapshot());
-      probe.history=[...game.history];
+      let trailLookup=lookup?.matches(game.history)?lookup:null;
+      probe.history=trailLookup?game.history:[...game.history];
       let from=move.move.from;
       for(let node=next;;node=parents[node]) {
         const to=pos(node),captured=await probe.pieceAt(...to);
         const step={from,to,piece:"queensW",captured};
-        if(node!==next && (captured!=="kingsB" && (await whitePieceAttackersAfter(probe,step)).length || !await acceptOn(probe,step,{travelling:true,inTransition:true})))return false;
+        if(node!==next && (captured!=="kingsB" && (await whitePieceAttackersAfter(probe,step)).length || !await acceptOn(probe,step,{travelling:true,inTransition:true,lookup:trailLookup})))return false;
         if(node===goalId)return true;
         probe.applySparseMove(from,to,"queensW",captured);
-        probe.history.push(step);from=to;
+        if(trailLookup){
+          const projected=appendPieceHistory(probe.history,step,trailLookup);
+          probe.history=projected.history;
+          trailLookup=projected.lookup;
+        }else probe.history.push(step);
+        from=to;
       }
     }
     for(let i=0;i<queue.length;i++){

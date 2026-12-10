@@ -183,7 +183,7 @@ export class ProgrammedPlay {
       if(this.getGame()!==game||!played||game.history[historyIndex]!==played)return {...result,cancelled:true};
       const playedKind=matching?action.kind:acceptedMainline?"mainline":"manual";
       this.records.set(played,{side:action.side,matches:matching||acceptedMainline,verified:Boolean(action.ok||action.blackInput),kind:playedKind,reason:selected.reason});
-      if(this.historySummary?.prefixes.has(played))this.historySummary=null;
+      if(this.historySummary?.prefixes.has(played)||this.historySummary?.departed.has(played))this.historySummary=null;
       this.invalidate();
       if(playedKind==="mainline")this.checkpointMainline();
     }
@@ -191,15 +191,21 @@ export class ProgrammedPlay {
   }
   historyEvaluation(history,deviationIndex) {
     let cache=this.historySummary;
-    if(!cache || cache.history!==history || cache.deviationIndex!==deviationIndex) {
-      cache={history,deviationIndex,prefixes:new WeakMap()};
+    if(!cache || cache.history!==history) {
+      cache={history,deviationIndex,prefixes:new WeakMap(),departed:new WeakMap()};
       this.historySummary=cache;
+    } else if(cache.deviationIndex!==deviationIndex){
+      cache.deviationIndex=deviationIndex;
+      cache.departed=new WeakMap();
     }
     // Undo pops physical move objects. A replayed branch has fresh moves.
     // Leave the tail live until the responder has attached its move record.
+    // A changed departure affects only that ply and later. The same verified
+    // prefix can lead into a new departure, or back onto the line after Undo.
+    const prefixesAt=i=>deviationIndex!=null&&i>=deviationIndex?cache.departed:cache.prefixes;
     let index=Math.max(0,history.length-1);
-    while(index && !cache.prefixes.has(history[index-1]))index--;
-    let state=index?cache.prefixes.get(history[index-1]):{};
+    while(index && !prefixesAt(index-1).has(history[index-1]))index--;
+    let state=index?prefixesAt(index-1).get(history[index-1]):{};
     for(;index<history.length;index++){
       const move=history[index],record=this.records.get(move);
       if(!state.first && (record?.matches===false || deviationIndex===index))
@@ -210,7 +216,7 @@ export class ProgrammedPlay {
       }
       if(!state.marchMilestone && move.whiteResponse?.marchMilestone)
         state={...state,marchMilestone:move.whiteResponse.marchMilestone};
-      if(index<history.length-1)cache.prefixes.set(move,state);
+      if(index<history.length-1)prefixesAt(index).set(move,state);
     }
     return state;
   }

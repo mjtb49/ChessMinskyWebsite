@@ -128,6 +128,26 @@ test("in-place edits to a witnessed physical move or historical occupancy are vi
   }
 });
 
+test("foreground and post-checkpoint moves retain independent witnesses for historical edits",async()=>{
+  for(const adopted of [false,true])for(const field of ["actor","occupancy"]){
+    const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+      [10,10,"queensW"],[12,12,"queensB"]]);
+    assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+    if(adopted)assert.ok(await rules.checkpointHistory(game));
+    assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+    assert.ok((await rules.inspect(game)).ok);
+    const tail=game.history.at(-1);
+    if(field==="actor"){tail.from[0]=5;tail.from[1]=5;tail.piece="rooksB";}
+    else tail.before.removed.add("6,5");
+    const failure=await rules.inspect(game);
+    assert.equal(failure.invariantFailure,true);
+    assert.equal(failure.analysis.recordedPly,field==="actor"?2:1);
+    if(field==="actor"){tail.from[0]=12;tail.from[1]=12;tail.piece="queensB";}
+    else tail.before.removed.delete("6,5");
+    assert.ok((await rules.inspect(game)).ok);
+  }
+});
+
 test("speculative move checks share an adopted root only until its edited history is verified for publication",async()=>{
   const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
     [10,10,"queensW"],[12,12,"queensB"]]);

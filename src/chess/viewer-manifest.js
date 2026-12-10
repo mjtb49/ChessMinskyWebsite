@@ -73,12 +73,26 @@ export function expandManifestTable([count,...encoded], width) {
 }
 
 export function expandViewerManifest([format, manifest], expectedId) {
-  if (!["minsky-viewer-manifest/1","minsky-viewer-manifest/2"].includes(format) || manifest?.id !== expectedId)
+  if (!["minsky-viewer-manifest/1","minsky-viewer-manifest/2","minsky-viewer-manifest/3"].includes(format) || manifest?.id !== expectedId)
     throw Error("Unexpected viewer manifest");
   const result = {...manifest, overview:{...manifest.overview, components:expandManifestTable(manifest.overview.components,6)},
     lines:expandManifestTable(manifest.lines,11), states:expandManifestTable(manifest.states,7),
     stateEntries:expandManifestTable(manifest.stateEntries,5)};
-  if (format === "minsky-viewer-manifest/2") {
+  if (format === "minsky-viewer-manifest/3") {
+    const chunks = {};
+    for (const [x,y,components,approximatePieces,packing,hash] of expandManifestTable(manifest.chunks,6)) {
+      const key = x+","+y, stem = "chunks/"+x+"_"+y;
+      if (![x,y,components,approximatePieces].every(Number.isSafeInteger) || components<0 || approximatePieces<0
+        || ![null,"runs","columns"].includes(packing) || (hash!==null && (typeof hash!=="string" || !/^[a-f0-9]{64}$/.test(hash))) || Object.hasOwn(chunks,key))
+        throw Error("Invalid manifest chunk");
+      const chunk = {file:stem+".json",components,approximatePieces};
+      if (hash!==null) chunk.placementHash = hash;
+      if (packing) chunk.packedFile = stem+"."+packing+".json";
+      chunks[key] = chunk;
+    }
+    result.chunks = chunks;
+  }
+  if (format !== "minsky-viewer-manifest/1") {
     const rows = (items,width) => items?.[0] === "columns" ? expandManifestTable(items.slice(1),width) : items;
     if (manifest.registerRays) result.registerRays = Object.fromEntries(
       Object.entries(manifest.registerRays).map(([name,items]) => [name,rows(items,6)]));

@@ -4,6 +4,7 @@ import {originalDeviationRegions} from "../../analysis/components/black-deviatio
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
 import {SparseGame} from "../../chess/game.js";
+import {appendPieceHistory,preparePieceHistory} from "../../chess/piece-origins.js";
 import {onBoardSegment,queenAligned} from "../../chess/board-geometry.js";
 import {marchConfinementViolation} from "../victory-march-confinement.js";
 import {victoryMarchState} from "../victory-march-state.js";
@@ -13,10 +14,10 @@ const points=[[4,26],[22,26],[22,14],[18,14],[4,14]];
 const critical=[[[7,23]],[[17,21],[23,25]],[[23,13]],[[15,11]],[[7,11]]];
 const gateOrigins=[[8,22],[12,26],[30,18],[24,12],[14,10],[10,14]];
 
-function* livingGateBishops(game,clock,template) {
+function* livingGateBishops(game,clock,template,lookup) {
   for(const origin of gateOrigins){
     if(template.pieceMap.get(key(origin))!=="bishopsB")continue;
-    const start=[clock[0]+origin[0],clock[1]+origin[1]],to=liveSquare(start,game.history,"bishopsB");
+    const start=[clock[0]+origin[0],clock[1]+origin[1]],to=liveSquare(start,game.history,"bishopsB",lookup);
     if(to && to[0]>=clock[0] && to[0]<clock[0]+template.width && to[1]>=clock[1] && to[1]<clock[1]+template.height)
       yield {origin,to};
   }
@@ -30,7 +31,7 @@ export async function haltClockResetShield(game,march,{clock},options) {
   const placed=game.store.manifest.overview.components.find(([id,x,y])=>x===clock[0]&&y===clock[1]&&
     game.store.templates[id].source.startsWith("transitions/fifty_move_rule_gate"));
   if(!placed)return null;
-  const bishops=Array.from(livingGateBishops(game,clock,game.store.templates[placed[0]]),b=>b.to);
+  const bishops=Array.from(livingGateBishops(game,clock,game.store.templates[placed[0]],options?.lookup),b=>b.to);
   const at=([x,y])=>[clock[0]+x,clock[1]+y];
   return clockShieldDefense(game,bishops,shieldGates(at),{...options,march});
 }
@@ -45,13 +46,14 @@ const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1],key=p=>p.join(",");
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const between=(p,a,b)=>queenAligned(a,p)&&onBoardSegment(p,a,b);
 
-function after(board,m){
-  const next=new SparseGame(board.store);next.restore(board.snapshot());next.history=[...board.history,m];
+function after(board,m,history=[...board.history,m]){
+  const next=new SparseGame(board.store);next.restore(board.snapshot());next.history=history;
   next.applySparseMove(m.from,m.to,m.piece,m.captured);return next;
 }
 
-function original(at,piece,history){
-  for(let i=history.length-1;i>=0;i--){
+function original(at,piece,history,lookup,end=history.length){
+  if(end===history.length&&lookup?.matches(history))return lookup.originAt(at,piece);
+  for(let i=end-1;i>=0;i--){
     const m=history[i];if(same(m.to,at)){if(m.piece!==piece)return null;at=m.from;}
     else if(same(m.from,at))return null;
   }
@@ -62,7 +64,7 @@ function original(at,piece,history){
 // continuations. If Black takes the locally released queen, a different
 // free queen can immediately capture the original guard pawn. Reconstruct
 // the evidence from the pre-capture board for both manual and proposed play.
-export async function verifiedHaltClockExchange(game,move,history,attackers,invariants,isCurrent,clocks){
+export async function verifiedHaltClockExchange(game,move,history,attackers,invariants,isCurrent,clocks,lookup){
   if(move.piece!=="queensW"||move.captured!=="bishopsB"||attackers.length!==1||attackers[0].piece!=="pawnsB")return false;
   const destination=marchDestination(game.store);
   for(const [,i,x,y] of clocks){
@@ -71,50 +73,59 @@ export async function verifiedHaltClockExchange(game,move,history,attackers,inva
     const gate=exchangeGate(at);if(!gate)continue;
     const upper=gate==="upper";
     const pawn=world(upper?[13,27]:[9,15]),reply=attackers[0];
-    if(!same(reply.from,pawn)||!same(original(pawn,"pawnsB",history),pawn))continue;
-    const bishop=original(move.to,"bishopsB",history);
+    if(!same(reply.from,pawn))continue;
+    if(!lookup?.matches(history))lookup=preparePieceHistory(history);
+    const criticalSquare=world(upper?[7,23]:[15,11]);
+    const releasedOrigin=world(releases.get(key(local(criticalSquare))).at(-1).slice(0,2));
+    const native=original(move.from,"queensW",history,lookup);
+    if(!same(native,releasedOrigin)||t.pieceMap.get(key(local(native)))!=="queensW"||same(native,game.store.manifest.markers?.whiteQueenStart))continue;
+    if(!same(original(pawn,"pawnsB",history,lookup),pawn))continue;
+    const bishop=original(move.to,"bishopsB",history,lookup);
     if(!bishop||!(upper?[[8,22],[12,26]]:[[14,10],[10,14]]).some(p=>same(world(p),bishop)))continue;
-    const native=original(move.from,"queensW",history);
-    if(!native||t.pieceMap.get(key(local(native)))!=="queensW"||same(native,game.store.manifest.markers?.whiteQueenStart))continue;
     const halt=destination.halts.find(p=>p[0]+22===x+4);if(!halt)continue;
     const before=new SparseGame(game.store);before.restore(game.snapshot());before.history=history;
     const march=await victoryMarchState(before,isCurrent);if(!march?.part)continue;
     const clockLock=destination.locks.find(([u,v])=>u===x&&v===y+t.height);
     const contact=finalClockContact(before,march,{clock:[x,y],halt,clockLock});
     if(!contact)continue;
-    const entry=history.findIndex((m,j)=>j>=contact.index&&m.piece==="queensW"&&same(m.to,world(points[0]))&&m.from[0]===x+4&&m.from[1]>m.to[1]);
-    if(entry<0)continue;
-    const criticalSquare=world(upper?[7,23]:[15,11]);
+    const entrance=world(points[0]),recent=history.slice(contact.index);
+    const entered=recent.findIndex(m=>m.piece==="queensW"&&same(m.to,entrance)&&m.from[0]===x+4&&m.from[1]>m.to[1]);
+    if(entered<0)continue;
+    const entry=entered+contact.index;
     const breach=history.findIndex(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&same(m.to,criticalSquare)&&same(m.from,world(points[upper?0:3])));
-    const releasedOrigin=world(releases.get(key(local(criticalSquare))).at(-1).slice(0,2));
-    if(breach<0||!same(original(criticalSquare,"pawnsB",history.slice(0,breach)),criticalSquare)||
-        !same(native,releasedOrigin)||history.findIndex(m=>m.piece==="queensW"&&same(m.from,native))<=breach)continue;
-    const landing=after(before,move),arrival=after(landing,reply);
-    for(const [board,m] of [[landing,move],[arrival,reply]]){
+    if(breach<0||!same(original(criticalSquare,"pawnsB",history,null,breach),criticalSquare)||
+        history.findIndex(m=>m.piece==="queensW"&&same(m.from,native))<=breach)continue;
+    const landingHistory=appendPieceHistory(history,move,lookup),landing=after(before,move,landingHistory.history);
+    const replyHistory=appendPieceHistory(landing.history,reply,landingHistory.lookup),arrival=after(landing,reply,replyHistory.history);
+    for(const [board,m,index] of [[landing,move,landingHistory.lookup],[arrival,reply,replyHistory.lookup]]){
       const changed=[m.from,m.to];
-      if(await invariants.changedPositionViolation(board,changed,board.history,isCurrent)||
-        await marchConfinementViolation(board,changed,board.history,isCurrent))return false;
+      if(await invariants.changedPositionViolation(board,changed,board.history,isCurrent,true,false,index)||
+        await marchConfinementViolation(board,changed,board.history,isCurrent,{lookup:index}))return false;
     }
-    for(const ray of await arrival.slidingRayLimits(move.to,"queensB",{captureType:"queensW"}))if(ray.capture){
+    // Both endpoints must lie in this clock. No eligible recapturer can be
+    // farther away than the longest file, rank or diagonal of the template.
+    for(const ray of await arrival.slidingRayLimits(move.to,"queensB",{captureType:"queensW",maxDistance:Math.max(t.width,t.height)-1}))if(ray.capture){
       const from=ray.blockerSquare,take={from,to:move.to,piece:"queensW",captured:"pawnsB"};
-      const [u,v]=local(from),other=original(from,"queensW",history);
+      const [u,v]=local(from),other=original(from,"queensW",history,lookup);
       if(u<0||u>=t.width||v<0||v>=t.height||!other||same(other,game.store.manifest.markers?.whiteQueenStart))continue;
       const movedHere=t.pieceMap.get(key(local(other)))==="queensW"&&history.some(m=>m.piece==="queensW"&&same(m.from,other))||
         history.slice(entry).some((m,j)=>m.piece==="queensW"&&same(m.to,world(points[0]))&&m.from[0]===x+4&&m.from[1]>m.to[1]&&
           same(liveSquare(m.to,history.slice(entry+j+1),"queensW"),from));
       if(!movedHere||!await arrival.validatePattern(take.piece,from,take.to,take.captured))continue;
-      if(await invariants.captureViolation(arrival,take,arrival.history,{isCurrent})||
+      if(await invariants.captureViolation(arrival,take,arrival.history,{isCurrent,lookup:replyHistory.lookup})||
         await invariants.actorMoveViolation(take,arrival.history)||(await whitePieceAttackersAfter(arrival,take)).length)continue;
-      const finish=after(arrival,take),changed=[from,take.to];
-      if(!await invariants.changedPositionViolation(finish,changed,finish.history,isCurrent)&&
-        !await marchConfinementViolation(finish,changed,finish.history,isCurrent)&&
-        !await invariants.newlyEnabledPawnViolation(arrival,take,{isCurrent,afterCandidate:marchConfinementViolation}))return true;
+      const finishHistory=appendPieceHistory(arrival.history,take,replyHistory.lookup);
+      const finish=after(arrival,take,finishHistory.history),changed=[from,take.to];
+      if(!await invariants.changedPositionViolation(finish,changed,finish.history,isCurrent,true,false,finishHistory.lookup)&&
+        !await marchConfinementViolation(finish,changed,finish.history,isCurrent,{lookup:finishHistory.lookup})&&
+        !await invariants.newlyEnabledPawnViolation(arrival,take,{isCurrent,afterCandidate:marchConfinementViolation,lookup:replyHistory.lookup}))return true;
     }
   }
   return false;
 }
 
-function liveSquare(origin,history,piece){
+function liveSquare(origin,history,piece,lookup){
+  if(lookup?.matches(history))return lookup.matchingPositionOf(origin,piece);
   let at=origin;
   for(const m of history){
     if(same(m.from,at)&&m.piece===piece)at=m.to;
@@ -143,7 +154,7 @@ for(const [id,cover,bend] of [["7,23",[5,25],[5,23]],["15,11",[17,13],[17,11]]])
 }
 
 export async function finalHaltClockMarch(game,march,active,contact,options){
-  const {clock,halt,lock,index,file}=contact,{accept,isCurrent,invariants,checkpoint,acceptOn}=options;
+  const {clock,halt,lock,index,file}=contact,{accept,isCurrent,invariants,checkpoint,acceptOn,lookup}=options;
   const at=([x,y])=>[clock[0]+x,clock[1]+y],loc=([x,y])=>[x-clock[0],y-clock[1]];
   const blocked=reason=>({ok:false,haltClockBlocked:true,reason});
   let shield=null,needsCover=false;
@@ -165,7 +176,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     for(const [j,m] of recent.entries()){
       if(m.piece!=="queensW"||m.to[1]<lockFoot[1]||Math.abs(m.to[0]-file)>1)continue;
       const live=liveSquare(m.to,recent.slice(j+1),"queensW");
-      if(live&&!same(original(live,"queensW",game.history),game.store.manifest.markers.whiteQueenStart))actors.set(key(live),live);
+      if(live&&!same(original(live,"queensW",game.history,lookup),game.store.manifest.markers.whiteQueenStart))actors.set(key(live),live);
     }
     const near=[...actors.values()].filter(p=>p[1]>=lockFoot[1]&&Math.abs(p[0]-file)<=1).sort((a,b)=>a[1]-b[1]);
     for(const from of near)if(from[0]===file){
@@ -253,7 +264,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     if(old>=0){
       const seq=releases.get(key(loc(game.history[old].to))),row=seq.at(-1),origin=at(row.slice(0,2));
       const moved=game.history.some((m,i)=>i>old&&m.piece==="queensW"&&same(m.from,origin)&&same(m.to,at(row.slice(2,4))));
-      const helper=moved&&liveSquare(origin,game.history,"queensW");
+      const helper=moved&&liveSquare(origin,game.history,"queensW",lookup);
       if(helper&&inClock(helper)){
         native.add(key(helper));if(!travellers.some(p=>same(helper,p)))travellers.push(helper);
         releaseHistory=game.history;capture=old;reused=true;
@@ -261,7 +272,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     }
   }
   const targets=[],bishops=[];let localGateSurvives=false;
-  for(const {origin,to} of livingGateBishops(game,clock,template)){
+  for(const {origin,to} of livingGateBishops(game,clock,template,lookup)){
     bishops.push(to);
     if(visited===0&&(same(origin,[8,22])||same(origin,[12,26]))||
         visited===3&&(same(origin,[14,10])||same(origin,[10,14])))localGateSurvives=true;
@@ -275,7 +286,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
   const clearLowerHelper=async()=>{
     if(await game.pieceAt(...at([16,9]))!=="pawnsW")return null;
     const blocker=at([16,10]),state=game.store.manifest.markers?.whiteQueenStart;
-    if(state&&await game.pieceAt(...blocker)==="queensW"&&same(original(blocker,"queensW",game.history),state)){
+    if(state&&await game.pieceAt(...blocker)==="queensW"&&same(original(blocker,"queensW",game.history,lookup),state)){
       for(const p of [[17,11],[17,10],[16,11]]){
         const move=await offer(blocker,at(p),"queensW","halt-clock-release","Move the original state queen aside so the lower wall pawn can advance.");
         if(move)return move;
@@ -348,14 +359,14 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     const inside=(_,p)=>inClock(p)&&(mask.interior.has(key(loc(p)))||mask.corridors.has(key(loc(p)))||holes.has(key(p)));
     const owned=new Set(actors.map(key));
     return checkedTransitionPath(game,march,{actors,owns:p=>owned.has(key(p))},goals,
-      (from,goal,via)=>offer(from,via??goal.to,"queensW",goal.stage,goal.reason),isCurrent,inside,invariants,checkpoint,acceptOn);
+      (from,goal,via)=>offer(from,via??goal.to,"queensW",goal.stage,goal.reason),isCurrent,inside,invariants,checkpoint,acceptOn,true,lookup);
   };
   if(unlocked){
     const sinceCapture=releaseHistory.slice(capture),lead=liveSquare(here,reused?part:sinceCapture,"queensW");
     const originOfHelper=at(releases.get(key(loc(sinceCapture[0].to))).at(-1).slice(0,2));
     const fresh=releasedFirst.filter(p=>{
       if(!native.has(key(p)))return false;
-      const origin=original(p,"queensW",game.history);
+      const origin=original(p,"queensW",game.history,lookup);
       return same(origin,originOfHelper)&&sinceCapture.some(m=>m.piece==="queensW"&&same(m.from,origin));
     });
     for(const m of sinceCapture){
@@ -423,7 +434,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
       if(!piece)continue;
       if(piece!=="queensW"||!inClock(blocker))break;
       if(!travellers.some(p=>same(p,blocker))&&
-        !same(original(blocker,piece,game.history),game.store.manifest.markers?.whiteQueenStart))break;
+        !same(original(blocker,piece,game.history,lookup),game.store.manifest.markers?.whiteQueenStart))break;
       const remaining=[...points.slice(visited).map(at),[file,halt[1]+16]];
       const parking=[...originalDeviationRegions(template).interior].map(k=>at(k.split(",").map(Number)))
         .filter(p=>queenAligned(blocker,p)&&!remaining.some((a,i)=>i>0&&between(p,remaining[i-1],a)))

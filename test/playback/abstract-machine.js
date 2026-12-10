@@ -51,6 +51,24 @@ test("the active state remains unchanged while the white queen is in transit", (
   assert.equal(snapshot.stateIndex, 0);
 });
 
+test("long state projections preserve half-open entrances and authored priority on overlapping files",()=>{
+  const points=[[109,20],[110,20],[205,-1],[205,21],[100,0],[200,0],[200,21],[105,7]];
+  const filler=Array.from({length:64},()=>({from:[8,8],to:[9,9]}));
+  for(const entries of [manifest.stateEntries, [...manifest.stateEntries].reverse(),
+    [[3,100,108,5,10],[4,100,110,0,20],...manifest.stateEntries]]){
+    const model={...manifest,stateEntries:entries};
+    const game={store:{manifest:model},history:[...filler]};
+    let from=model.markers.whiteQueenStart, expected=model.startState;
+    for(const to of points){
+      game.history.push({from,to});
+      expected=stateEntryAtPosition(entries,to)??expected;
+      assert.equal(gameMachineSnapshot(game).stateIndex,expected);
+      assert.equal(machineSnapshot(model,game.history).stateIndex,expected);
+      from=to;
+    }
+  }
+});
+
 test("live decoding reuses a played prefix and follows its replacement after Undo", () => {
   let reads = 0;
   const first = {get from() { reads++; return [105,10]; }, to: [0,0]};

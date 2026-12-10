@@ -32,6 +32,32 @@ export function stateEntryAtPosition(entries, position) {
     && position[1] >= entry[3] && position[1] < entry[4])?.[0] ?? null;
 }
 
+// Generated state entrances occupy disjoint file intervals in ascending order.
+// Older manifests use the whole state, and overlapping custom entries retain
+// their authored first-match order.
+function stateLocator(manifest, indexEntries) {
+  const entries = manifest.stateEntries;
+  if (!Array.isArray(entries)) return point => stateAtPosition(manifest.states ?? [],point);
+  if (!indexEntries || !entries.every((row,i)=>row[1]<row[2] && (!i || entries[i-1][2]<=row[1])))
+    return point => stateEntryAtPosition(entries,point);
+  let minRank=Infinity, maxRank=-Infinity;
+  for (const row of entries) {
+    minRank=Math.min(minRank,row[3]);
+    maxRank=Math.max(maxRank,row[4]);
+  }
+  return ([x,y]) => {
+    if (y<minRank || y>=maxRank) return null;
+    let low=0, high=entries.length;
+    while (low<high) {
+      const mid=Math.floor((low+high)/2);
+      if (entries[mid][2]<=x) low=mid+1;
+      else high=mid;
+    }
+    const row=entries[low];
+    return row && x>=row[1] && y>=row[3] && y<row[4] ? row[0] : null;
+  };
+}
+
 function valueForGuide(guide, position) {
   if (!guide?.base || !guide.ray || !position) return null;
   return valueAtCoordinate(guide.base, [guide.ray[2], guide.ray[3]], guide.spacing,
@@ -49,9 +75,8 @@ function initialSnapshot(manifest, guides) {
   return { positions, capturedPositions, registers, stateIndex };
 }
 
-function readMoves(manifest, guides, history, start, snapshot, end = history.length) {
+function readMoves(locateState, guides, history, start, snapshot, end = history.length) {
   const {positions, capturedPositions, registers} = snapshot;
-  const hasStateEntries = Array.isArray(manifest.stateEntries);
   for (let i = start; i < end; i++) {
     const move = history[i];
     const movingLandmark = positions.findIndex((position) => sameSquare(position, move.from));
@@ -64,9 +89,7 @@ function readMoves(manifest, guides, history, start, snapshot, end = history.len
     if (movingLandmark < 0) continue;
     positions[movingLandmark] = [...move.to];
     if (movingLandmark === 0) {
-      const enteredState = hasStateEntries
-        ? stateEntryAtPosition(manifest.stateEntries, move.to)
-        : stateAtPosition(manifest.states ?? [], move.to);
+      const enteredState = locateState(move.to);
       if (enteredState !== null) snapshot.stateIndex = enteredState;
     } else {
       const registerIndex = movingLandmark - 1;
@@ -80,7 +103,7 @@ function readMoves(manifest, guides, history, start, snapshot, end = history.len
 export function machineSnapshot(manifest, history = []) {
   const guides = registerGuidesFor(manifest);
   const moves = Array.isArray(history) ? history : Array.from(history);
-  return readMoves(manifest, guides, moves, 0, initialSnapshot(manifest, guides));
+  return readMoves(stateLocator(manifest,moves.length>=64), guides, moves, 0, initialSnapshot(manifest, guides));
 }
 
 const gameSnapshots = new WeakMap();
@@ -102,7 +125,8 @@ export function gameMachineSnapshot(game, manifest = game.store.manifest) {
   // played after Undo. A detached replay or a replacement game owns its cache.
   if (!saved || saved.manifest !== manifest || saved.history !== history) {
     const guides = registerGuidesFor(manifest);
-    saved = {manifest, history, guides, length: 0, snapshot: initialSnapshot(manifest, guides), checkpoints: new WeakMap()};
+    saved = {manifest, history, guides, locateState:stateLocator(manifest,true), length: 0,
+      snapshot: initialSnapshot(manifest, guides), checkpoints: new WeakMap()};
     gameSnapshots.set(game, saved);
   }
   if (saved.length > history.length || (saved.length && history[saved.length - 1] !== saved.tail)) {
@@ -115,12 +139,12 @@ export function gameMachineSnapshot(game, manifest = game.store.manifest) {
   }
   let boundary = saved.length - saved.length % checkpointInterval + checkpointInterval;
   while (boundary <= history.length) {
-    readMoves(manifest, saved.guides, history, saved.length, saved.snapshot, boundary);
+    readMoves(saved.locateState, saved.guides, history, saved.length, saved.snapshot, boundary);
     saved.checkpoints.set(history[boundary - 1], copySnapshot(saved.snapshot));
     saved.length = boundary;
     boundary += checkpointInterval;
   }
-  readMoves(manifest, saved.guides, history, saved.length, saved.snapshot);
+  readMoves(saved.locateState, saved.guides, history, saved.length, saved.snapshot);
   saved.length = history.length;
   saved.tail = history.at(-1);
   // Consumers can keep or edit a decoded position. Its arrays must stay

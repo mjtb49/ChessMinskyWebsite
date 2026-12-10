@@ -158,6 +158,49 @@ defense on this first decision. Historical inspection still depends on
 the length of the editable game. All timing samples are single runs per
 condition on a shared host.
 
+### Editing and replaying a deep Simulator history
+
+The invariant checker now keeps an independent copy of the physical move
+fields and pre-move position whenever it examines a ply. Previously, an edit
+to a move already checked in the foreground could escape detection because
+the recorded and checked entries were the same object. This also affected
+new plies appended after a background checkpoint. Changing either the former
+position of a pawn blockade or the recorded departure of a blocked Black rook
+now forces replay from the first changed ply. Restoring the original entry
+restores the original verdict.
+
+In long histories, each unopened Undo position shares an immutable board
+checkpoint and a count of physical changes. The checker verifies the original
+move still exposes that checkpoint. Reading, assigning or redefining the
+public position still supports ordinary mutable maps, clock edits, cloning,
+and Undo. Later validation compares the actual public position whenever it
+has been exposed or replaced.
+
+Two paired Node 22 runs on the 2,106,382,126-piece Simulator replayed
+239,317 main-line plies, then physically moved the BLACK-input bishop
+from `(143278,-22)` to `(143279,-21)`. Each pair alternated which board
+calculated first. The control explicitly read every main-line Undo position.
+Both boards independently checked their histories, produced the same eight
+White moves and explanations, and played the same eight physical Black waits.
+
+| Median over the six wall shuffles after the initial two replies | Exposed Undo positions | Ordinary live positions |
+| --- | ---: | ---: |
+| Wall time, first pair | 613 ms | 325 ms |
+| Final prefix comparison, first pair | 158 ms | 70 ms |
+| Wall time, repeat under heavier load | 1,375 ms | 808 ms |
+| Process CPU time, repeat | 578 ms | 376 ms |
+| Final prefix comparison, repeat | 402 ms | 177 ms |
+
+These are complete strategy previews on already assembled positions.
+The benchmark ran on a shared Windows host, with separate construction
+and prefix verification for each board. A fully editable history still
+requires reading its checked moves before publishing a decision.
+A separate check recorded the same 239,337 main-line plies twice with
+each Undo implementation and compared the full resulting sparse boards.
+Recording used 31.5–33.4 seconds of process CPU in the original and
+32.2–32.9 seconds in the revised implementation.
+[Probe inputs, source and raw measurements](audit-storage.md#december-10-editable-simulator-histories)
+
 ## Reproduction
 
 ```sh

@@ -25,6 +25,25 @@ test("the Game Simulator round-trips its entire public manifest with a substanti
   assert.ok(gzipSync(compact).length < gzipSync(raw).length/3);
 });
 
+test("grid metadata retains chunk order, formats and digests, including fallback for custom metadata",()=>{
+  const chunks={};
+  for(let i=-16;i<16;i++){
+    const stem="chunks/"+i+"_"+(-i);
+    const chunk={file:stem+".json",components:100+i,approximatePieces:2000-i};
+    if(i%3)chunk.packedFile=stem+(i%2?".runs.json":".columns.json");
+    if(i%2)chunk.placementHash="a".repeat(64);
+    chunks[[i,-i].join()]=chunk;
+  }
+  const manifest={id:"grid",states:[],stateEntries:[],overview:{components:[]},lines:[],chunks};
+  const packed=packViewerManifest(manifest);
+  assert.equal(packed[0],"minsky-viewer-manifest/3");
+  assert.deepEqual(Object.entries(expandViewerManifest(packed,"grid").chunks),Object.entries(chunks));
+  for(const custom of [{packedFile:"special/packed.json"},{extra:"retained"},{placementHash:"edited"}]){
+    const edited={...manifest,chunks:{...chunks,"0,0":{...chunks["0,0"],...custom}}};
+    assert.deepEqual(expandViewerManifest(packViewerManifest(edited),"grid"),edited);
+  }
+});
+
 test("the viewer uses one advertised manifest, falls back to source JSON and preserves aborted loads",async t=>{
   const entry={id:"machine",viewerManifest:"manifest.viewer-example.json"};
   const raw={id:entry.id,lines:[],states:[],stateEntries:[],overview:{components:[],walls:[]},chunks:{}};

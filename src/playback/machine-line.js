@@ -111,10 +111,8 @@ export class MachinePlayback {
   get whiteInputKey() { return this.chapters.at(-1)?.context.whiteInputKey; }
   get whiteInputCount() { return this.whiteInputs.get(this.whiteInputKey)?.count ?? null; }
   get whiteInputEntry() {
-    const key=this.whiteInputKey;
-    // Arrival precedes the input stop; repeat chapters share the original entry.
-    return key ? this.chapters.find(chapter=>chapter.context.whiteInputKey===key
-      && ["gate","instruction"].includes(chapter.context.phase))?.playback : null;
+    const chapter=this.chapters.at(-1);
+    return chapter?.context.whiteInputKey ? this.chapters[chapter.inputEntryIndex]?.playback : null;
   }
   get whiteInputMovePending() {
     const entry=this.whiteInputEntry;
@@ -143,7 +141,9 @@ export class MachinePlayback {
   }
   automaticWhiteChoice() {
     const count=this.whiteInputCount ?? this.whiteIterations;
-    if(this.needsWhiteInput || count===null || this.choices.length!==2 || !this.choices.some(move=>move.edge.id==="white-repeat"))return null;
+    if(this.needsWhiteInput || count===null || this.paused || this.game.outcome)return null;
+    const active=this.active, edges=active?.instance.line.nodes[active.node].edges;
+    if(edges?.length!==2 || !edges.some(edge=>edge.id==="white-repeat"))return null;
     return this.whiteIteration<count?"white-repeat":"white-continue";
   }
   get explanation() {
@@ -256,7 +256,14 @@ export class MachinePlayback {
         const previous=this.chapters.at(-1);
         const entered=previous?.context.phase==="arrival" && (context.phase==="gate" || context.phase==="instruction");
         const visit=(previous?.visit ?? 0)+(entered?1:0);
-        this.chapters.push({playback,context,visit});
+        const chapter={playback,context,visit};
+        if(context.whiteInputKey){
+          // Repeats share the first prompted chapter. Keep its index on this
+          // branch so Undo and a speculative route each use their own playback.
+          const entry=previous?.context.whiteInputKey===context.whiteInputKey?previous.inputEntryIndex:undefined;
+          chapter.inputEntryIndex=entry??(["gate","instruction"].includes(context.phase)?this.chapters.length:undefined);
+        }
+        this.chapters.push(chapter);
         this.stopped = null;
       }
     } catch (error) {

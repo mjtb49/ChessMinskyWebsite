@@ -22,6 +22,8 @@ function sameEntries(current,expected) {
 }
 
 const savedPositions=new WeakMap();
+const recordedPositions=new WeakMap();
+const unreadBefore=Symbol("unread Undo position");
 const sealedBoards=new WeakMap();
 const privateCheckpoint=Symbol("private replay position");
 function boardAtStep({group,count}) {
@@ -61,15 +63,54 @@ function savedPosition(position) {
   return saved && Object.getOwnPropertyDescriptor(position,"removed")?.get===boardFields.removed.get
     && Object.getOwnPropertyDescriptor(position,"dynamic")?.get===boardFields.dynamic.get ? saved : null;
 }
-export function readHistoricalPosition(move) {
-  const before=move.before,saved=savedPosition(before);
+// A public move still exposes a normal, independently editable Undo position.
+// Until anyone reads it, even its clock and board properties are private.
+// A single descriptor check detects deletion or redefinition of move.before.
+const recordedBefore={
+  enumerable:true,configurable:true,
+  get(){
+    const saved=recordedPositions.get(this);
+    if(saved.publicBefore===unreadBefore){
+      const before=Object.defineProperties({turn:saved.turn,halfmoves:saved.halfmoves,outcome:saved.outcome},boardFields);
+      savedPositions.set(before,saved);
+      saved.publicBefore=before;
+      publishBefore(this,before);
+    }
+    return saved.publicBefore;
+  },
+  set(before){
+    if(Object.isFrozen(this))throw new TypeError("The move is frozen");
+    recordedPositions.get(this).publicBefore=before;
+    publishBefore(this,before);
+  },
+};
+function publishBefore(move,before){
+  const field=Object.getOwnPropertyDescriptor(move,"before");
+  if(field?.configurable&&field.get===recordedBefore.get&&field.set===recordedBefore.set)
+    Object.defineProperty(move,"before",{value:before,writable:true,configurable:true,enumerable:field.enumerable});
+}
+function unopened(move,saved=recordedPositions.get(move)){
+  return saved?.publicBefore===unreadBefore&&Object.getOwnPropertyDescriptor(move,"before")?.get===recordedBefore.get?saved:null;
+}
+// With a verified consecutive physical move, the replay board already has
+// this occupancy. Only the editable turn, clock and outcome need restoring.
+export function readHistoricalPosition(move,previous) {
+  const record=unopened(move),before=record??move.before,saved=record??savedPosition(before);
+  if(saved&&previous&&followsPrevious(saved,previous))return {turn:before.turn,halfmoves:before.halfmoves,outcome:before.outcome};
   return saved ? {...boardAtStep(saved),turn:before.turn,halfmoves:before.halfmoves,outcome:before.outcome} : before;
 }
 // A speculative replay owns its coordinates and pre-move occupancy while the
 // public history stays editable. Compact snapshots can share the immutable
 // checkpoint even when a caller later exposes or edits the original maps.
+export function copyHistoricalMovePosition(move) {
+  const record=unopened(move);
+  return record?copyPosition(record,record):copyHistoricalPosition(move.before);
+}
 export function copyHistoricalPosition(before) {
-  const saved=savedPosition(before);
+  return copyPosition(before,savedPosition(before));
+}
+function copyPosition(before,saved){
+  if(!before)return null;
   const copy=saved?Object.create(privateBoardFields):{};
   copy.turn=before.turn;copy.halfmoves=before.halfmoves;copy.outcome=before.outcome;
   if(saved)copy[privateCheckpoint]=saved;
@@ -82,6 +123,13 @@ const privateBoardFields={
   get removed(){return boardAtStep(this[privateCheckpoint]).removed;},
   get dynamic(){return boardAtStep(this[privateCheckpoint]).dynamic;},
 };
+export function matchesHistoricalMovePosition(copy,move) {
+  if(!move)return false;
+  const expected=copy[privateCheckpoint];
+  if(expected?.move===move&&unopened(move,expected))
+    return copy.turn===expected.turn&&copy.halfmoves===expected.halfmoves&&copy.outcome===expected.outcome;
+  return matchesHistoricalPosition(copy,move.before);
+}
 export function matchesHistoricalPosition(copy,actual) {
   if(!actual||copy.turn!==actual.turn||copy.halfmoves!==actual.halfmoves||copy.outcome!==actual.outcome)return false;
   const expected=copy[privateCheckpoint],current=savedPosition(actual);
@@ -89,19 +137,23 @@ export function matchesHistoricalPosition(copy,actual) {
   const a=expected?boardAtStep(expected):copy,b=current?boardAtStep(current):actual;
   return sameEntries(a.removed,b.removed)&&sameEntries(a.dynamic,b.dynamic);
 }
-export function historicalOccupancyFollows(previous,move) {
-  const current=savedPosition(move.before),prior=savedPosition(previous?.before);
+function followsPrevious(current,previous) {
+  const prior=unopened(previous)??savedPosition(previous?.before);
   if (!current || !prior || current.group!==prior.group || current.count!==prior.count+1) return false;
   const [from,to,piece,captured]=current.group.steps[prior.count];
   return isSquare(previous.from) && keyOf(...previous.from)===from && isSquare(previous.to) && keyOf(...previous.to)===to
     && previous.piece===piece && previous.captured===captured;
 }
+export function historicalOccupancyFollows(previous,move) {
+  return followsPrevious(unopened(move)??savedPosition(move.before),previous);
+}
 
 // Old Undo positions share an immutable board and up to 127 physical changes.
 // Once exposed, a snapshot owns ordinary mutable Set/Map instances, including
 // across Undo, structuredClone, scenario edits and subsequent game branches.
-function historicalPosition(game,from,to,piece,captured) {
-  if (game.history.length<128 || game.dynamic.size+game.removed.size<128) return game.snapshot();
+function historicalMove(game,from,to,piece,captured) {
+  const move={from,to,piece,captured};
+  if (game.history.length<128 || game.dynamic.size+game.removed.size<128) return {...move,before:game.snapshot()};
   let state=game.undoCheckpoint;
   if (!state || state.group.steps.length===128
       || !sameEntries(game.removed,state.removed) || !sameEntries(game.dynamic,state.dynamic)) {
@@ -109,12 +161,11 @@ function historicalPosition(game,from,to,piece,captured) {
     state=game.undoCheckpoint={group,removed:new Set(game.removed),dynamic:new Map(game.dynamic)};
   }
   const {group}=state, count=group.steps.length;
-  const before=Object.defineProperties({turn:game.turn,halfmoves:game.halfmoves,outcome:game.outcome},boardFields);
-  savedPositions.set(before,{group,count});
+  recordedPositions.set(move,{group,count,move,publicBefore:unreadBefore,turn:game.turn,halfmoves:game.halfmoves,outcome:game.outcome});
   const step=[keyOf(...from),keyOf(...to),piece,captured];
   group.steps.push(step);
   updateOccupancy(state.removed,state.dynamic,...step);
-  return before;
+  return Object.defineProperty(move,"before",recordedBefore);
 }
 
 export class SparseGame {
@@ -442,11 +493,11 @@ export class SparseGame {
   }
 
   commitMove(from,to,piece,captured) {
-    const before = historicalPosition(this,from,to,piece,captured);
+    const move = historicalMove(this,from,to,piece,captured);
     this.applySparseMove(from, to, piece, captured);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;
     const movingColor = this.turn;
-    this.history.push({ from, to, piece, captured, before });
+    this.history.push(move);
     this.turn = other(this.turn);
     if (kindOf(captured) === "king") {
       this.outcome = { result: "win", winner: movingColor, reason: "king-capture" };

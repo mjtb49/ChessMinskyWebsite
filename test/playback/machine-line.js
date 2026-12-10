@@ -342,6 +342,17 @@ test("WHITE configured iterations and state checkpoints survive Undo and restart
   assert.deepEqual(branches,["repeat","repeat","continue"]);
   assert.equal(p.whiteIteration,1);
   const boundaries=p.stateBoundaries;assert.equal(boundaries.length,4);
+  const expectedEntry=p.chapters.find(c=>c.context.whiteInputKey===p.whiteInputKey &&
+    ["gate","instruction"].includes(c.context.phase)).playback;
+  const chapters=p.chapters;
+  let visits=0;
+  p.chapters=new Proxy(chapters,{get(rows,key){
+    if(typeof key==="string" && /^\d+$/.test(key))visits++;
+    return Reflect.get(rows,key);
+  }});
+  assert.equal(p.whiteInputEntry,expectedEntry);
+  assert.equal(visits,2,"read the current chapter and the original prompt");
+  p.chapters=chapters;
   const target=boundaries.at(-2);
   while(game.history.length>target)assert.equal(game.undo(),true);
   assert.equal(p.visit,2,"A direct rewind is visible before preparing the chapter again");

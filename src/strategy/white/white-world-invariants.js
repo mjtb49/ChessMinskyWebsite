@@ -1,4 +1,4 @@
-import {SparseGame,historicalOccupancyFollows,readHistoricalPosition,copyHistoricalPosition,matchesHistoricalPosition} from "../../chess/game.js";
+import {SparseGame,readHistoricalPosition,copyHistoricalMovePosition,matchesHistoricalMovePosition} from "../../chess/game.js";
 import {appendPieceHistory,originalPieceAt,recordPieceOrigin} from "../../chess/piece-origins.js";
 import {yieldViewerControl} from "../../playback/programmed-play.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
@@ -19,12 +19,17 @@ const adjacent=[...orthogonal,...diagonal];
 const replayOrigins=new WeakMap();
 const checkpointSource=Symbol("checked physical move");
 const candidateDecisions=new WeakMap();
+function witnessedEntry(move){
+  if(move[checkpointSource])return move;
+  return {[checkpointSource]:move,from:move.from&&[...move.from],to:move.to&&[...move.to],piece:move.piece,
+    captured:move.captured,deploy:move.deploy,pass:move.pass,before:copyHistoricalMovePosition(move)};
+}
+const matchesPoint=(a,b)=>a===b||a?.length===2&&b?.length===2&&same(a,b);
 function matchesEntry(checked,actual){
   if(checked===actual)return true;
-  return checked[checkpointSource]===actual&&actual&&!actual.deploy&&!actual.pass&&
-    checked.piece===actual.piece&&checked.captured===actual.captured&&actual.from?.length===2&&actual.to?.length===2&&
-    same(checked.from,actual.from)&&same(checked.to,actual.to)&&
-    matchesHistoricalPosition(checked.before,actual.before);
+  return checked[checkpointSource]===actual&&actual&&checked.deploy===actual.deploy&&checked.pass===actual.pass&&
+    checked.piece===actual.piece&&checked.captured===actual.captured&&matchesPoint(checked.from,actual.from)&&matchesPoint(checked.to,actual.to)&&
+    (checked.before?matchesHistoricalMovePosition(checked.before,actual):!actual.before);
 }
 function originalOrigin(at,piece,history){
   const replay=replayOrigins.get(history);
@@ -73,10 +78,10 @@ function rewindReplay(state,history,shared=0){
   replayOrigins.set(state.refs,{origins:new Map(prior.origins),lastKing:prior.lastKing});
   return true;
 }
-// An adopted background prefix has independent copies of the moves and
-// their editable Undo positions. Let a long initial comparison yield while
+// The replay owns copies of the moves and their editable Undo positions.
+// Let a long initial comparison yield while
 // the viewer is considering a move. Its final check runs without a yield.
-async function compareAdoptedPrefix(state,history,current,checkpoint){
+async function compareCheckedPrefix(state,history,current,checkpoint){
   let shared=0;
   while(shared<state.refs.length){
     const end=Math.min(shared+2048,state.refs.length);
@@ -192,29 +197,30 @@ export class WhiteWorldInvariants {
     if(this.staticTargets.size>512)this.staticTargets.delete(this.staticTargets.keys().next().value);
     return target;
   }
-  async captureViolation(game,move,history,{candidate=true,isCurrent=()=>true}={}){
+  async captureViolation(game,move,history,{candidate=true,isCurrent=()=>true,lookup}={}){
     if(!move.piece?.endsWith("W")||!move.captured?.endsWith("B")||move.captured==="kingsB")return null;
     const {restriction,unrestricted}=await this.captureTarget(move.to);
     if(restriction)return {kind:"static-capture-restriction",from:move.from,to:move.to,piece:move.piece,
       restriction,reason:staticCaptureRestrictionReason(restriction)};
     const stateQueenOrigin=this.store.manifest.markers?.whiteQueenStart;
-    const stateQueen=move.piece==="queensW"&&stateQueenOrigin&&same(originalOrigin(move.from,"queensW",history),stateQueenOrigin);
+    if(!lookup?.matches(history))lookup=null;
+    const stateQueen=move.piece==="queensW"&&stateQueenOrigin&&same(lookup?lookup.originAt(move.from,"queensW"):originalOrigin(move.from,"queensW",history),stateQueenOrigin);
     const last=history.at(-1);
     if(candidate&&move.captured!=="queensB"){
       const bishopRecapture=!stateQueen&&move.captured==="bishopsB"&&last?.piece==="bishopsB"&&last.captured==="pawnsW"&&same(last.to,move.to);
       const pawn=[move.from[0],move.from[1]+1];
       if(bishopRecapture||!same(move.to,pawn)&&await game.pieceAt(...pawn)==="pawnsB"){
-        const reply=await this.newlyEnabledPawnViolation(game,move,{history,onlyPush:!bishopRecapture,isCurrent});if(reply)return reply;
+        const reply=await this.newlyEnabledPawnViolation(game,move,{history,onlyPush:!bishopRecapture,isCurrent,lookup});if(reply)return reply;
       }
     }
-    if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history,isCurrent}):null;
+    if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history,isCurrent,lookup}):null;
     if(stateQueen&&move.captured==="pawnsB"){
       for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history))
         return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,
           reason:"The state queen cannot capture a Black pawn defended by an original mobile gate bishop."};
     }
     if(move.piece?.endsWith("W")&&move.captured==="queensB"){
-      const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false,includeHistory:false});
+      const contexts=await this.queenTargetDefenses(game,move.to,{history,isCurrent,includeDefenderChain:false,includeHistory:false,lookup});
       if(!isCurrent())return null;
       const unsafe=contexts.find(context=>context.defense?.unsafeInOriginalPosition),incomplete=contexts.find(context=>context.incomplete);
       if(unsafe)return {kind:"unsafe-exposed-queen-capture",from:[...move.from],to:[...move.to],piece:move.piece,
@@ -235,7 +241,7 @@ export class WhiteWorldInvariants {
       // The target can be arbitrarily far outside the drawn exposure halo.
       // Its capturer still must not vacate a pawn-blocking origin and thereby
       // free an original Black piece on the next turn.
-      const reply=await this.newlyEnabledPawnViolation(game,move,{history,isCurrent});if(reply)return reply;
+      const reply=await this.newlyEnabledPawnViolation(game,move,{history,isCurrent,lookup});if(reply)return reply;
     }
     if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
     const entranceException=Boolean(await this.captureException(move));
@@ -264,7 +270,7 @@ export class WhiteWorldInvariants {
         this.store.templates[id].source.startsWith("transitions/fifty_move_rule_gate"));
       if(clocks.length){
         const {verifiedHaltClockExchange}=await import("../../march/clock/victory-march-halt-clock.js");
-        if(await verifiedHaltClockExchange(game,move,history,attackers,this,isCurrent,clocks))return null;
+        if(await verifiedHaltClockExchange(game,move,history,attackers,this,isCurrent,clocks,lookup))return null;
       }
     }
     return defenders.length?{kind:"defended-gate-bishop-capture",from:[...move.from],to:[...move.to],piece:move.piece,defenders}:null;
@@ -450,9 +456,10 @@ export class WhiteWorldInvariants {
     let sliceStart=performance.now();
     for(let i=branch.history.length;i<length;i++){
       const entry=history[i];
-      if(!entry?.before||entry.before.outcome||entry.deploy||entry.pass||entry.from?.length!==2||entry.to?.length!==2)return false;
-      branch.history.push({[checkpointSource]:entry,from:[...entry.from],to:[...entry.to],piece:entry.piece,captured:entry.captured,
-        before:copyHistoricalPosition(entry.before)});
+      if(!entry||entry.deploy||entry.pass||entry.from?.length!==2||entry.to?.length!==2)return false;
+      const checked=witnessedEntry(entry);
+      if(!checked.before||checked.before.outcome)return false;
+      branch.history.push(checked);
       if(i%128===0&&performance.now()-sliceStart>=8){
         await yieldViewerControl();if(!current())return false;sliceStart=performance.now();
       }
@@ -492,9 +499,9 @@ export class WhiteWorldInvariants {
       // Only an intermediate candidate on this decision's actual board. The
       // final proposal and a subsequent play each check the complete prefix.
       shared=state.refs.length;
-    }else if(beginDecision&&yieldCheckpoint&&state?.copiedLength>=2048&&!state.pending){
+    }else if(beginDecision&&yieldCheckpoint&&state?.refs.length>=2048&&!state.pending){
       const guard=decisionGuard(game,state,isCurrent),current=()=>guard(game,this.histories.get(game));
-      shared=await compareAdoptedPrefix(state,game.history,current,yieldCheckpoint);
+      shared=await compareCheckedPrefix(state,game.history,current,yieldCheckpoint);
       if(shared<0||!current())return cancelled();
     }
     if(!state||state.pending||!rewindReplay(state,game.history,shared)){
@@ -505,14 +512,14 @@ export class WhiteWorldInvariants {
     let lastYield=performance.now();
     for(let index=state.refs.length;index<game.history.length;index++){
       state.pending=true;
-      const played=game.history[index],prior=state.refs;
+      const played=witnessedEntry(game.history[index]),prior=state.refs;
       const fail=(violation,extra)=>{
         if(state.refs.length===index)state.refs.push(played);
         state.pending=false;return state.failure=failed(violation,extra);
       };
-      if(played.before){
-        const before=historicalOccupancyFollows(prior.at(-1),played)?null:readHistoricalPosition(played);
-        if(before&&!equalPosition(state.probe,before)){
+      const before=readHistoricalPosition(played,prior.at(-1));
+      if(before){
+        if(before.removed&&!equalPosition(state.probe,before)){
           state.physical=false;
           const changed=[...new Set([...state.probe.removed,...state.probe.dynamic.keys(),...before.removed,...before.dynamic.keys()])]
             .map(at=>at.split(",").map(Number));
@@ -521,7 +528,7 @@ export class WhiteWorldInvariants {
           if(!isCurrent())return cancelled();
           if(violation)return fail(violation,{setup:true,recordedPly:index});
         }
-        state.probe.turn=played.before.turn;state.probe.halfmoves=played.before.halfmoves;state.probe.outcome=played.before.outcome;
+        state.probe.turn=before.turn;state.probe.halfmoves=before.halfmoves;state.probe.outcome=before.outcome;
       }
       const movedActor=await this.actorMoveViolation(played,prior);
       if(!isCurrent())return cancelled();
@@ -556,14 +563,14 @@ export class WhiteWorldInvariants {
       if(!allowPendingKingCapture){const last=game.history.at(-1);
         if(last?.piece==="kingsB"){const violation=await this.changedPositionViolation(game,[last.from,last.to],game.history,isCurrent,false);
           if(violation)return failed(violation);}}
-      if(beginDecision&&state.copiedLength>=2048){
+      if(beginDecision){
         const token={};
         candidateDecisions.set(token,decisionGuard(game,state,isCurrent));
         return {ok:true,decision:token};
       }
       return {ok:true};
     }
-    const forbidden=await this.captureViolation(game,move,game.history,{isCurrent});
+    const forbidden=await this.captureViolation(game,move,game.history,{isCurrent,lookup});
     if(!isCurrent())return cancelled();if(forbidden)return failed(forbidden,{rejectedCandidate:move});
     const movedActor=await this.actorMoveViolation(move,game.history);
     if(!isCurrent())return cancelled();if(movedActor)return failed(movedActor,{rejectedCandidate:move});

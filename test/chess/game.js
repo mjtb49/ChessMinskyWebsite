@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SparseGame, historicalOccupancyFollows, readHistoricalPosition } from "../../src/chess/game.js";
+import { SparseGame, historicalOccupancyFollows, readHistoricalPosition, copyHistoricalMovePosition, matchesHistoricalMovePosition } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
 import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
 
@@ -52,6 +52,36 @@ test("long Undo histories preserve ordered sparse edits, independent snapshots a
   game.reset();
   assert.deepEqual(detached[290].before.dynamic.get("copied"),"queensW");
   assert.deepEqual(structuredClone(detached[296].before),expected[296]);
+});
+
+test("adopted Undo positions observe public reads, replacements, redefinitions and frozen moves",()=>{
+  const game=gameWith([],{}),snapshots=[];
+  for(let i=0;i<206;i++){
+    if(i>=200)snapshots.push(game.snapshot());
+    assert.ok(game.recordedMove([i,0],[i,i%2?-1:1],i%2?"pawnsB":"pawnsW").ok);
+  }
+  const moves=game.history.slice(200),copies=moves.map(copyHistoricalMovePosition);
+  moves.forEach((move,i)=>assert.ok(matchesHistoricalMovePosition(copies[i],move)));
+  const [unread,exposed,clock,frozen,sealed,replaced]=moves;
+  const edited=structuredClone(snapshots[0]);edited.removed.add("outside");
+  Object.defineProperty(unread,"before",{value:edited,configurable:true});
+  assert.equal(matchesHistoricalMovePosition(copies[0],unread),false);
+  const retained=exposed.before;
+  Object.defineProperty(retained,"dynamic",{value:new Map([["outside","queensB"]]),configurable:true});
+  assert.equal(matchesHistoricalMovePosition(copies[1],exposed),false);
+  clock.before.halfmoves++;
+  assert.equal(matchesHistoricalMovePosition(copies[2],clock),false);
+  Object.freeze(frozen);
+  assert.deepEqual(structuredClone(frozen).before,snapshots[3]);
+  assert.ok(matchesHistoricalMovePosition(copies[3],frozen));
+  assert.throws(()=>{frozen.before=edited;},TypeError);
+  Object.seal(sealed);sealed.before=edited;
+  assert.equal(sealed.before,edited);
+  assert.equal(matchesHistoricalMovePosition(copies[4],sealed),false);
+  replaced.before=structuredClone(snapshots[5]);
+  assert.ok(matchesHistoricalMovePosition(copies[5],replaced));
+  delete replaced.before;
+  assert.equal(matchesHistoricalMovePosition(copies[5],replaced),false);
 });
 
 test("the clock pawn follows the physical branch across a checkpoint, capture, Undo and Reset", async () => {

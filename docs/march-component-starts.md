@@ -93,6 +93,37 @@ The other JZ branch brought the state queen into three pockets absent from the S
 
 White's guardian immediately recaptured in all three games. The Interior 8 game included two further rook captures by Black. In the Interior 3 game Black later took a White queen. White still physically captured the king in both games. [Full records](audit-storage.md#later-inc-jz-jzdec-and-post-input-simulator-departures)
 
+### Returning to INC and JZ after 60,000 plies
+
+On each large machine, the state queen occupied the following local squares
+on three later Black turns. The world placements and state numbers differed
+between the machines. Universal used four WHITE iterations and the Simulator
+used one. Each root had one recorded continuation in addition to the genuine
+departures below.
+
+| Played prefix | State queen | First departures on each machine, in original Interior order | White replies on each machine |
+|---:|---|---|---|
+| 60,011 | JZDEC State Top (184,40), Interior 6 | 8, 8, 8, 8, 10, 4, 8 | 48 queen-release moves, 6 guardian captures |
+| 60,019 | JZ (48,70), Interior 6 | 9, 6, 10, 6, 25, 4, 2, 1 | 54 queen-release moves, 9 guardian captures |
+| 60,111 | INC State Top (136,40), Interior 5 | 8, 8, 8, 10, 4 | 34 queen-release moves, 4 guardian captures |
+
+All 310 first departures produced safe physical replies. The full inventory
+on the preceding and updated implementations matched on actors, squares,
+captures and outcomes. This comparison checks the first response and immediate
+Black king-capture threat. In the updated Node run the three root medians,
+in table order, were 1,982, 1,769 and 1,130 ms on Universal and 1,896,
+938 and 1,511 ms on the Simulator. Other checks were running concurrently.
+
+On the frozen updated runtime, we then played one departure per root to the end of the game. The two presets used different attackers at each corresponding root. The first White response matched the inventory on the piece, both squares, captured piece and role in all six games.
+
+| Prefix | Universal departure and subsequent Black policy | Plies to king capture | Simulator departure and subsequent Black policy | Plies to king capture |
+|---:|---|---:|---|---:|
+| 60,011 | Interior 6 pawn advance, ambush | 174 | Interior 7 bishop takes pawn, far | 172 |
+| 60,019 | Interior 8 pawn takes rook, raid | 126 | Interior 5 bishop takes pawn, ambush | 172 |
+| 60,111 | Interior 3 bishop takes pawn, far | 174 | Interior 5 pawn advance, raid | 124 |
+
+White physically captured a Black king in all six games, covering 942 plies from departure and 471 programmed White replies. The three bishop captures and the pawn's rook capture drew immediate guardian recaptures. After both quiet pawn advances the state queen took a Black pawn. Black made 27 further captures across the six games. The highest quiet clock was 29. Each game allowed up to 800 additional plies after the opening departure. The raids included register and local attacks for up to 64 Black turns, ambushes added local attacks for up to 36, and the far policy preferred distant register targets before physical waits. [Frozen inventories, terminal traces and reproduction commands](audit-storage.md#december-10-billion-piece-playback)
+
 ### Simulator BLACK Input after accepting 23
 
 With one WHITE iteration, Black played the recorded input value 23 at offset 5 on ply 239,338, sending R1 to world (508197,−364978). We tested the next three Black turns while the original state queen was still inside the input block. Every first departure among the original local Black actors received a safe physical reply. The 139 replies comprised 113 state-queen release moves and 26 guardian captures. The inventory also identified one recorded continuation per root.
@@ -154,3 +185,39 @@ node tools/march/probes/probe-component-first-replies.js game-simulator 11,15,17
 ```
 
 The terminal command accepts an exact preset, prefix, Black departure and Black destination, then optional policy, White count, Black value, offset and post-departure ply limit. The sweep accepts a preset and increasing comma-separated odd prefixes, followed by the same optional inputs. The raw output records actual moves, world and local placement coordinates and original actor identities. Success on these selected branches does not establish a win against every Black continuation. [Evidence, checksums and runtime provenance](audit-storage.md#inc-and-jz-component-starts-on-the-two-largest-presets)
+
+## Register-first departures and HALT-clock verification
+
+Black opened six further games by using an original register queen to take a White pawn while the state queen occupied an INC or JZ pocket. Each root used four WHITE iterations. We inventoried the legal captures at the end of the three register queens' rays and played one selected capture per root. R1 continued with register raids and local contact attacks. R2 tried register captures and local ambushes. R3 preferred distant targets on subsequent register turns. The continuation limit was 800 physical plies after the opening capture.
+
+| Machine | Main-line prefix | State queen's pocket | Register | Available opening captures | Plies from departure to king capture |
+|---|---:|---|---|---:|---:|
+| Universal | 6,811 | INC Interior 5 | R1 | 6 | 82 |
+| Universal | 7,619 | JZ Interior 6 | R2 | 4 | 170 |
+| Universal | 7,911 | INC Interior 5 | R3 | 5 | 170 |
+| Simulator | 7,419 | JZ Interior 6 | R1 | 4 | 122 |
+| Simulator | 11,011 | INC Interior 5 | R2 | 4 | 170 |
+| Simulator | 16,119 | JZ Interior 6 | R3 | 4 | 170 |
+
+White recaptured the invading register queen immediately in every game. At Universal ply 6,811 R1 went from (−134,−289381) to (111295,−177952). The guardian queen from (111296,−177953) took R1. At Simulator ply 7,419 R1 went from (−214,−364173) to (143371,−220588), and White recaptured from (143372,−220589). Black made 22 further captures across the six games. Replaying all six after the clock and route changes reproduced all 442 White responses and every physical Black move through king capture, covering 884 plies from departure. The highest quiet clock was 27.
+
+At the HALT clock White must verify three hypothetical plies for a guarded bishop exchange, including the guard pawn's recapture and the second White queen's answer. The verifier now checks the identity of the released helper before reconstructing the breach. It follows the original pieces through each projected ply and looks for a legal recapturing queen within that clock's width and height. For multi-step routes, the programmed responder extends the checked piece identities at each physical landing. A regression follows a three-bend passage after 512 real shuttling plies and checks the queen's original square at successive hypothetical turns.
+
+Chrome 158 replayed the same Simulator BLACK Input departure on two successive packed builds. With a fresh browser session and network cache disabled in each run, both matched all 239,343 main-line moves, the 174 further physical plies, and all 87 programmed White decisions through king capture. The prefix took 101.8 and 96.9 seconds. All 462 and 460 scheduled history checkpoints respectively finished. Times below are rounded elapsed milliseconds, with other tests sharing the host.
+
+| Packed Simulator decision | Previous build | Updated build |
+|---|---:|---:|
+| First response, ply 239,345 | 1,959 | 3,477 |
+| Median of the following 86 replies | 483 | 375 |
+| 95th percentile of the following 86 | 1,596 | 1,036 |
+| Slowest of the following 86 | 2,008 | 1,960 |
+| Exposed R1 capture, ply 239,347 | 1,610 | 1,960 |
+| HALT-clock escort, ply 239,501 | 1,596 | 1,093 |
+| HALT-clock escort, ply 239,503 | 1,607 | 936 |
+| Largest gap in an 8 ms UI timer during any reply | 392 | 338 |
+
+Each run fetched 73 distinct placement chunks (43,565 encoded bytes) and one ray index (2,955 bytes) over the complete game. Neither needed a new geometry request on any of the five White turns between plies 239,497 and 239,505. The updated build reduced the later median and p95 on this game. The cold first response and the R1 capture took longer on this pair of runs, and individual deep tactical decisions still took seconds. [Physical traces, timing samples and reproduction](audit-storage.md#register-first-departures-and-halt-clock-timing)
+
+In a separate Node comparison, two frozen runtimes in one process differed only in the three changed march files. Both replayed the same 239,517 plies. We alternated calculation order and recomputed each of the five decisions surrounding the HALT-clock escort five times per version. All previews matched. The median of those 25 decisions was 1,987 ms before and 2,039 ms after. At ply 239,501 the respective ranges were 2,519–12,807 ms and 3,269–9,291 ms, with medians of 6,105 and 7,060 ms. The host was serving other extensive tests. The first state-queen release before march activation also measured slower (1,418 to 1,969 ms). The isolated measurements did not establish a consistent elapsed-time gain from these three files.
+
+The final source CPU profile at ply 239,501 still attributed 471 ms of sampled time to identifying the original queens on an earlier register-capture board. Rewinding the invariant replay accounted for 243 ms, and finding the tracked Black king accounted for 221 ms. Those costs depend on the played history even though the five browser decisions needed no new stock geometry.

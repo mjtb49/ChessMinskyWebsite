@@ -24,8 +24,10 @@ switch during the calculation supersedes it and cancels that timer.
 The evaluation tracks the first deviator, whether the responder followed its
 prescription, and a played lock-pawn milestone. It reuses the result for a
 retained history prefix and checks the latest physical move again while its
-response record can still arrive. Undo follows the surviving moves. A new
-recorded departure index starts a fresh comparison.
+response record can still arrive. Undo follows the surviving moves. Changing
+the recorded departure reuses the evaluation before that ply and rechecks
+the affected moves. Each WHITE chapter identifies the original input prompt
+by its index in that branch, including after a repeat or an Undo.
 [Long-history and rewind measurements](audit-storage.md#replacing-a-position-during-loading)
 
 After 2,048 physical plies on a machine's main line, playback periodically
@@ -117,6 +119,22 @@ on a copy of the 521-state Halting Game Simulator. In Chrome 158, over 20
 edits per machine in an unthrottled desktop session, median input-handler
 time fell from 31.4 to 2.9 ms for Universal and from 39.5 to 3.2 ms for
 the simulator. [Browser regression](../tools/web/probe-viewer-replacements.js)
+
+### Panning the machine overview
+
+The board renderer retains component and route paths for the current store,
+zoom and active state. A margin of one quarter of the viewport on each side
+lets nearby pans translate the paths. Changing the zoom or active state, or
+leaving the margin, rebuilds them. The renderer draws dense overviews into
+one reusable image when the padded area fits within 4,194,304 physical
+pixels. Larger displays can use the same vector paths directly. The renderer
+projects the visible labels again on each frame to keep the text sharp.
+
+On the two largest presets, 60 Chrome whole-machine pans per preset took
+4.3 ms median JavaScript paint time for Universal and 4.5 ms for the
+Simulator, down from 22.5 and 27.7 ms. The camera checks also exercised the
+mouse-held zoom anchor and checked that panning reused the position's
+programmed decision. [Browser samples, controls and limits](audit-storage.md#large-preset-camera-and-pointer-controls)
 
 ## Response policies and physical milestones
 

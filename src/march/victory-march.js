@@ -478,10 +478,10 @@ function marchGoals(store,march) {
   if(!goalCache.has(key))goalCache.set(key,transitionGoals(store,target));
   return goalCache.get(key);
 }
-function transitionQueens(game,march) {
+function transitionQueens(game,march,lookup) {
   const queens=[];
   const owns=(at,history,sector=null)=>{
-    const origin=originalSquare({history},at,"queensW");
+    const origin=lookup?.matches(history)?lookup.originAt(at,"queensW"):originalSquare({history},at,"queensW");
     if(!origin || same(origin,game.store.manifest.markers?.whiteQueenStart) || !inPart(game.store,origin,march.part))return false;
     const template=game.store.templates[march.part[1]],local=[origin[0]-march.part[2],origin[1]-march.part[3]];
     return template.pieceMap.get(local.join())==="queensW" && (!sector || marchWallSector(template,local)===sector);
@@ -495,7 +495,7 @@ function transitionQueens(game,march) {
   return {actors:queens,owns};
 }
 
-async function transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply) {
+async function transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply,lookup) {
   const queens=active.actors;
   // A remote compulsory capture can change the latest activation while an
   // earlier queen is still advancing through the breached HALT clock.
@@ -529,7 +529,7 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   const contact=finalClockContact(game,march,layout);
   if(contact){
     const {finalHaltClockMarch}=await import("./clock/victory-march-halt-clock.js");
-    const route=await finalHaltClockMarch(game,march,active,contact,{accept,isCurrent,invariants,checkpoint,acceptOn,clockGuardReply});
+    const route=await finalHaltClockMarch(game,march,active,contact,{accept,isCurrent,invariants,checkpoint,acceptOn,clockGuardReply,lookup});
     if(route)return route;
   }
   if(!queens.length)return null;
@@ -678,10 +678,10 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     if(checkpoint)await checkpoint();
     if(!isCurrent())return false;
     if(board!==game)invariants.inheritCheckedHistory(game,board);
-    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers,lookup:board===game?lookup:null,decision:board===game?decision:null});
+    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers,lookup:board===game?lookup:context?.lookup,decision:board===game?decision:null});
   };
   const accept=(move,context)=>acceptOn(game,move,context);
-  const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply};
+  const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply,lookup};
   async function progress(board){
     const pins=new Map();
     const check=(position,move,context)=>acceptOn(position,move,context,position===board?pins:undefined);
@@ -764,7 +764,7 @@ export async function marchEscortRecapture(game,march,to,accept) {
   return null;
 }
 
-async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply,blocksSoloRoute}) {
+async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply,blocksSoloRoute,lookup}) {
   const exchange=await marchExchangeState(game,march);
   for(const key of [...exchange.pending.keys()].reverse()) {
     const recapture=await marchEscortRecapture(game,march,key.split(",").map(Number),accept);
@@ -772,11 +772,11 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
     // A second capture can consume the last survivor. The wall still has
     // its vacancy and can release a replacement pair when no recapture exists.
   }
-  const active=transitionQueens(game,march);
+  const active=transitionQueens(game,march,lookup);
   const assault=committed=>choosePipeAssault(game,march,{...active,isCurrent,
     check:(board,move)=>acceptOn(board,move,{travelling:true})},committed);
   const ongoing=await assault(true);
-  const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply);
+  const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply,lookup);
   if(endgame?.clockExitBlocked||endgame?.haltClockBlocked)return endgame;
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
     accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,blocksSoloRoute,exchange:await marchExchangeState(board,march)

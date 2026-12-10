@@ -10,6 +10,125 @@ different questions and publish their own bounds and unresolved cases.
 | [Ordinary confinement](black-deviation-results.md) | Do local Black actors stay confined, including after a White queen gains a move? The [larger central JZ searches](black-deviation-local-followup.md) record their own policy and limits. |
 | [Register attacks](register-queen-audit.md) | Can an outside queen enter an interior, free an immobile non-pawn or enable a pawn to reach the bottom edge within the declared model? |
 
+## December 10 billion-piece checks
+
+The Universal and Simulator histories used for playback comparisons contain
+19,119 and 239,343 main-line plies before Black's departure. Against commit
+`f81455b`, a cold reconstruction of the machine state from those physical
+moves fell from 12.05 to 3.16 ms and from 368.19 to 71.46 ms respectively.
+The program now locates the state queen's entrance by its file and rank.
+Custom overlapping entrances retain their original first-match order.
+
+On the Simulator, identifying the first deviator after an already displayed
+main line took 0.02 ms and read two move records. The earlier evaluation
+took 87.01 ms and read 239,344. Undo restored the main-line evaluation in
+both versions. These are medians of nine alternating Node 22.14.0 trials.
+They measure the display's account of who departed and the machine projection
+separately from selecting a chess response.
+[Benchmark and recorded histories](audit-storage.md#december-10-billion-piece-playback)
+
+The earlier and updated responders produced identical safe physical moves
+for 310 first Black departures after 60,011, 60,019 and 60,111 plies on the
+two machines. In a separate sweep, 62 first and 648 second White departures
+all received physical Black replies. White physically captured a Black
+king in all 12 selected games, six beginning with a register move and six
+with a local departure. Together these games cover 1,826 plies after
+departure, including 913 programmed White replies.
+[Component and register games](march-component-starts.md#returning-to-inc-and-jz-after-60000-plies) · [White departure evidence](audit-storage.md#december-10-billion-piece-playback)
+
+All 2,555 implementation tests passed with zero skipped. The full
+construction verifier matched the expected counts and dimensions in both
+clock configurations. The assembled checks reproduced the 66 deferred
+gate-guard cases and all 56 boundary moves that become illegal in the
+assembled board. Editing an already checked historical move or its saved
+board now causes the responder to recheck the blockade it affected.
+[Editable-history tests](black-input-march-starts.md) · [Verification logs](audit-storage.md#december-10-billion-piece-playback)
+
+At whole-machine zoom, median paint time during a pan fell from 22.5 to
+4.3 ms on Universal and from 27.7 to 4.5 ms on the Simulator. The p95
+interval between displayed frames fell from 50.1 to 16.8 and 33.3 ms
+respectively. None of the pans requested a programmed move. The packed
+site passed all six GUIs and 13 march collections in both Chrome and Edge.
+Eight manual departures in Chrome also reproduced the opponent's automatic
+reply after Undo and Move.
+[Camera and pointer measurements](audit-storage.md#large-preset-camera-and-pointer-controls)
+
+### Repeated browser timing after a Black departure
+
+Chrome replayed the same two games on `f81455b` and the updated packed
+site. Each build ran twice per machine in fresh browser sessions. Universal
+departed after 19,119 main-line plies and the Simulator after 239,343.
+Every run matched all 87 programmed White moves and the physical king
+capture. The median, p95 and maximum below pool the 86 later decisions
+from each run, giving 172 per row. Times are elapsed milliseconds.
+
+| Machine and build | First reply in each run | Later median | Later p95 | Later maximum | Longest UI timer gap |
+|---|---:|---:|---:|---:|---:|
+| Universal, previous | 428 / 308 | 75 | 213 | 461 | 119 |
+| Universal, updated | 323 / 418 | 79 | 193 | 572 | 143 |
+| Simulator, previous | 645 / 1,672 | 463 | 1,654 | 3,844 | 679 |
+| Simulator, updated | 679 / 4,266 | 540 | 1,499 | 2,759 | 729 |
+
+With the full test suite finished, the trials ran one at a time on the same
+shared Windows host. The p95 fell on both machines while both pooled
+medians increased. On the Simulator the number of later decisions taking
+at least a second fell from 21 to 16. All scheduled background checks
+completed. Each complete game used the same placement chunks on both
+builds, 94 for Universal and 73 for the Simulator.
+
+In an earlier pair with other tests running, the updated Universal took
+4,016 ms on an exposed-register capture and had a 2,444 ms UI timer gap.
+The updated Simulator's first reply took 3,477 ms in that comparison.
+These cases and the serial runs still exceed a single-digit millisecond
+target. The Simulator profile attributes part of the cost to recovering
+the original escort queens and checking editable history before publishing
+the move.
+[Reproduction and raw timings](audit-storage.md#december-10-billion-piece-playback) · [Simulator timing by physical ply](march-component-starts.md#register-first-departures-and-halt-clock-verification)
+
+### Input distance on the assembled Simulator
+
+Chrome replayed 239,337 recorded plies on the 2,106,382,126-piece board.
+At the BLACK prompt it tried three values with offset 5. R1 physically
+reached the designated S square in each case and returned to the R1 ray
+on ply 239,364. The displayed register value matched the submitted integer.
+The timing of the S move includes physical validation and playback.
+
+| Input | R1 landing on S | S move | Median of following 26 main-line plies | Median of 174 White replies after the pawn departure |
+|---:|---|---:|---:|---:|
+| 23 | (508197, −364978) | 2.2 ms | 0.7 ms | 439 ms |
+| 1,000,000,007 | (40000507557, −40000364338) | 2.2 ms | 0.7 ms | 522 ms |
+| 1,000,000,000,039 | (40000000508837, −40000000365618) | 1.3 ms | 0.5 ms | 467 ms |
+
+After verifying each assignment, the test used Undo to return to ply
+239,343. Black advanced the original Interior 1 pawn from (143281,−109)
+to (143281,−110) and played the programmed physical waits thereafter.
+All 174 White replies had the same coordinates and roles in the three
+games. White captured the king on (25,19) on ply 239,691 each time.
+The S moves fetched zero placement chunks. The three values ran in the
+same tab in the order shown. The larger values reused previously downloaded
+geometry. The largest timer gap during a tactical reply was 397 ms.
+[Input-distance trace and reproduction](audit-storage.md#december-10-billion-piece-playback)
+
+A separate fixed-board control changed just the number of remote physical
+pawns, from one to a billion and then a trillion. At every size the same
+mandatory BLACK-input recapture used 310 static lookups, 27 segment
+queries, eight ray queries and one local placement chunk. A second board
+with a reachable Black king produced the same terminal queen capture
+at every size, with 215 static lookups, 28 segment queries, eight ray
+queries and one local chunk. The two tests check the physical endpoints,
+midpoint and adjacent empty squares of the generated rank.
+[Controlled geometry tests](audit-storage.md#december-10-billion-piece-playback)
+
+The stock presets have indexes for their kings and assembled placements.
+A custom position without those indexes can require a scan of its
+placements. Checking a new capture square also follows adjacent files of
+original Black pawns to detect a blockade across component boundaries.
+The longest such file within a stock template has 16 pawns, on files 23
+and 25 of the two ordinary transition entrances. The stock vertical pipe
+contains no Black pawns. A custom arrangement with a longer uninterrupted
+pawn file takes more work on its first capture check.
+[Capture check](../src/strategy/white/white-world-invariants.js) · [King lookup](../src/chess/king-squares.js)
+
 ## December 9 follow-up
 
 All 2,547 implementation tests passed with zero skipped. The five-position

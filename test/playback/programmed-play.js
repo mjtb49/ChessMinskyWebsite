@@ -35,6 +35,7 @@ test("adherence reuses retained history and rechecks the tail, changed departure
   assert.equal(reads,522,"a redraw only rechecks the last physical move");
   playback.deviation={index:510};
   assert.ok(c.evaluate().unverifiedReply);
+  assert.equal(reads,524,"changing the departure only rechecks the affected plies");
   c.records.set(game.history.at(-1),{matches:true,verified:true});
   assert.equal(c.evaluate().kind,"strategy");
   const milestone={square:[1,3],ply:512};
@@ -45,6 +46,22 @@ test("adherence reuses retained history and rechecks the tail, changed departure
   game.history.splice(511);
   game.history.push({piece:"queensB"});
   assert.ok(c.evaluate().unverifiedReply);
+  playback.deviation=null;
+  assert.equal(c.evaluate().kind,"mainline");
+});
+
+test("moving the departure earlier and later uses the correct surviving responder history",()=>{
+  const {game,playback,controller:c}=fixture();
+  for(let i=0;i<1000;i++)game.history.push({piece:i%2?"pawnsB":"pawnsW"});
+  c.evaluate();
+  for(const index of [997,900,995,999,896]){
+    playback.deviation={index};
+    const result=c.evaluate();
+    assert.equal(result.firstDeviator,index%2?"B":"W");
+    assert.equal(Boolean(result.unverifiedReply),index<999);
+  }
+  game.history.length=897;
+  assert.equal(c.evaluate().firstDeviator,"W");
   playback.deviation=null;
   assert.equal(c.evaluate().kind,"mainline");
 });
