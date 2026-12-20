@@ -24,7 +24,13 @@ function roofGeometry(store) {
     if (corner.source.includes("top_left")) interiorLeft=Math.max(...side)+1;
     else interiorRight=Math.min(...side);
   }
-  const roof = {left,right,x1,x2,interiorLeft,interiorRight,bottom:y+1,top:y+info.height-1,template};
+  // The foot of a side wall can be well below the opening. The occupied
+  // board bounds also include outside register stations beyond the floor.
+  let base=Infinity;
+  for(const [id,,rank] of overview.components)
+    if(/wall_bottom_(left|right)_corner/.test(store.templates[id].source))base=Math.min(base,rank);
+  const roof = {left,right,x1,x2,interiorLeft,interiorRight,bottom:y+1,top:y+info.height-1,template,
+    base:base===Infinity?-Infinity:base};
   roofByStore.set(store,roof);
   return roof;
 }
@@ -68,7 +74,7 @@ function exteriorGeometry(hole,roof,sideExit) {
   const side = goLeft ? roof.left-3 : roof.right+3;
   const floor = hole[1], low=floor-4, high=roof.top+4;
   const outside = (a,b) => sideExit
-    ? (a[0]-hole[0])*sideExit>=0 && (b[0]-hole[0])*sideExit>=0 || Math.min(a[1],b[1])>=roof.top
+    ? (a[0]-hole[0])*sideExit>=0 && (b[0]-hole[0])*sideExit>=0 || inExterior(a,b,roof,roof.base)
     : inExterior(a,b,roof,floor) || (same(a,hole) && b[1]<floor || same(b,hole) && a[1]<floor);
   return {side,low,high,outside};
 }
@@ -98,8 +104,8 @@ async function escortRoute(game,pair,hole,target,geometry,options) {
 // be on rays from both queens. When no fixed waypoint admits that first
 // step, only a finite set of roof files can supply it. Preserve the normal
 // BFS, target order and actual acceptance checks at each possible file.
-async function rendezvousFiles(game,pair,hole,target,geometry) {
-  if(pair.length!==2||queenAligned(...pair)||allRegistersGone(game))return null;
+async function rendezvousFiles(game,pair,hole,target,geometry,exchange) {
+  if(pair.length!==2||queenAligned(...pair)||allRegistersGone(game,exchange))return null;
   const files=new Set(),fixed=new Map(),variable=new Map(),removed=new Set(game.removed),dynamic=new Map(game.dynamic);
   for(const at of pair){removed.add(at.join());dynamic.delete(at.join());}
   visitWaypoints(pair,hole,target,geometry,(at,offset)=>{
@@ -159,6 +165,16 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
   if(travellers.length===1)options=loneTravellerOptions(game,options);
   const aboveRoof=travellers.some(at=>at[1]>=roof.top);
   const pair=travellers.slice(0,2),geometry=exteriorGeometry(hole,roof,sideExit);
+  // A register exchange may finish beyond the opposite corner. Use that
+  // side's vertical leg without changing what counts as an exterior move.
+  if(sideExit && !aboveRoof){
+    if(pair.every(at=>at[0]<roof.left))geometry.side=roof.left-3;
+    if(pair.every(at=>at[0]>roof.right))geometry.side=roof.right+3;
+  }
+  // If neither traveller starts in any admitted half-plane or the opening,
+  // no roof file can supply a legal first leg. Let the caller try clearance.
+  if(!aboveRoof && pair.every(at=>!same(at,hole)&&!geometry.outside(at,at)))
+    return fail("No surviving traveller can start an exterior move here.");
   let candidates=nearestRoofFiles(preferred,roof.x1,roof.x2),attempts=0;
   for(let next=candidates.next();!next.done;next=candidates.next()){
     const file=next.value;
@@ -178,7 +194,7 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
       ?"Continue with the surviving queen around the machine to the isolated roof pawn."
       :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};
     if(!aboveRoof&&++attempts===2){
-      const files=await rendezvousFiles(game,pair,hole,target,geometry);
+      const files=await rendezvousFiles(game,pair,hole,target,geometry,exchange);
       if(files){
         const compare=(a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)||a-b;
         candidates=files.filter(f=>f>=roof.x1&&f<roof.x2&&(f-preferred)%2===0&&compare(f,file)>0)

@@ -66,11 +66,15 @@ function savedPosition(position) {
 // A public move still exposes a normal, independently editable Undo position.
 // Until anyone reads it, even its clock and board properties are private.
 // A single descriptor check detects deletion or redefinition of move.before.
+// A regular playback never exposes an editable Undo snapshot. Avoid a
+// WeakSet lookup for every earlier main-line move until one is opened.
+let exposedPlaybackMoves;
 const recordedBefore={
   enumerable:true,configurable:true,
   get(){
     const saved=recordedPositions.get(this);
     if(saved.publicBefore===unreadBefore){
+      if(saved.locked)(exposedPlaybackMoves??=new WeakSet()).add(this);
       const before=Object.defineProperties({turn:saved.turn,halfmoves:saved.halfmoves,outcome:saved.outcome},boardFields);
       savedPositions.set(before,saved);
       saved.publicBefore=before;
@@ -90,7 +94,28 @@ function publishBefore(move,before){
     Object.defineProperty(move,"before",{value:before,writable:true,configurable:true,enumerable:field.enumerable});
 }
 function unopened(move,saved=recordedPositions.get(move)){
-  return saved?.publicBefore===unreadBefore&&Object.getOwnPropertyDescriptor(move,"before")?.get===recordedBefore.get?saved:null;
+  return saved?.publicBefore===unreadBefore&&(saved.locked||Object.getOwnPropertyDescriptor(move,"before")?.get===recordedBefore.get)?saved:null;
+}
+
+// The main viewer can finish a recorded ply once playback has attached
+// its metadata. Own the coordinates, since the route can reuse its arrays.
+// Only the physical move is fixed. Reading and editing an older Undo board
+// still makes that board subject to the full occupancy comparison.
+export function lockPlaybackMove(move) {
+  const saved=unopened(move);
+  if(!saved || saved.locked || Object.isFrozen(move))return;
+  move.from=Object.freeze([...move.from]);
+  move.to=Object.freeze([...move.to]);
+  Object.freeze(move);
+  saved.locked=true;
+}
+export function lockedPlaybackMove(move) {
+  return recordedPositions.get(move)?.locked ? move : null;
+}
+// A caller that retained the locked reference can compare a prefix
+// without bringing every separate Undo board into memory.
+export function sameLockedPlaybackMove(fixed,actual) {
+  return fixed && fixed===actual && !exposedPlaybackMoves?.has(fixed);
 }
 // With a verified consecutive physical move, the replay board already has
 // this occupancy. Only the editable turn, clock and outcome need restoring.
@@ -154,7 +179,10 @@ export function historicalOccupancyFollows(previous,move) {
 // across Undo, structuredClone, scenario edits and subsequent game branches.
 function historicalMove(game,from,to,piece,captured) {
   const move={from,to,piece,captured};
-  if (game.history.length<128 || game.dynamic.size+game.removed.size<128) return {...move,before:game.snapshot()};
+  // Even a long shuttle on a small board must not leave the invariant
+  // checker comparing two public maps on every earlier ply.
+  if (!game.compactUndo && game.history.length<16 && game.dynamic.size+game.removed.size<128)
+    return {...move,before:game.snapshot()};
   let state=game.undoCheckpoint;
   if (!state || state.group.steps.length===128
       || !sameEntries(game.removed,state.removed) || !sameEntries(game.dynamic,state.dynamic)) {
@@ -297,23 +325,28 @@ export class SparseGame {
     // Register incursions and marching queens can both leave the original
     // drawing. A globally cached empty ray must include those sparse pieces.
     let bounds;
-    const rayEnd=(dx,dy)=>{
-      if(!bounds){
+    const rayEnd=(dx,dy,extentBounds=null)=>{
+      if(Number.isSafeInteger(maxDistance) && maxDistance<Number.MAX_SAFE_INTEGER){
+        const end=[from[0]+dx*(maxDistance+1),from[1]+dy*(maxDistance+1)];
+        if(end.every(Number.isSafeInteger))return end;
+      }
+      if(!extentBounds&&!bounds){
         bounds=this.store.manifest.bounds ? {...this.store.manifest.bounds} : {
           minX:Number.MIN_SAFE_INTEGER,minY:Number.MIN_SAFE_INTEGER,
           maxX:Number.MAX_SAFE_INTEGER,maxY:Number.MAX_SAFE_INTEGER,
         };
         for(const square of this.dynamic.keys()){
-          const [x,y]=square.split(",").map(Number);
+          const [x,y]=this.store.coordinatesOf?.(square)??square.split(",").map(Number);
           bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);
           bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);
         }
       }
+      const {minX,minY,maxX,maxY}=extentBounds??bounds;
       const axisDistances = [];
-      if (dx > 0) axisDistances.push(bounds.maxX - from[0]);
-      if (dx < 0) axisDistances.push(from[0] - bounds.minX);
-      if (dy > 0) axisDistances.push(bounds.maxY - from[1]);
-      if (dy < 0) axisDistances.push(from[1] - bounds.minY);
+      if (dx > 0) axisDistances.push(maxX - from[0]);
+      if (dx < 0) axisDistances.push(from[0] - minX);
+      if (dy > 0) axisDistances.push(maxY - from[1]);
+      if (dy < 0) axisDistances.push(from[1] - minY);
       const extent = Math.min(Math.max(1, Math.min(...axisDistances) + 2),maxDistance+1);
       const end = [from[0] + dx * extent, from[1] + dy * extent];
       if (extent < Number.MAX_SAFE_INTEGER - 2 && end.every(Number.isSafeInteger)) return end;
@@ -321,13 +354,30 @@ export class SparseGame {
       // one step outside the playable range (±2^53 is exactly representable).
       const limit = BigInt(Number.MAX_SAFE_INTEGER);
       let steps = Number.isFinite(maxDistance) ? BigInt(maxDistance) + 1n : 2n * limit + 1n;
-      for (const [origin, delta, min, max] of [[from[0],dx,bounds.minX,bounds.maxX],[from[1],dy,bounds.minY,bounds.maxY]]) {
+      for (const [origin, delta, min, max] of [[from[0],dx,minX,maxX],[from[1],dy,minY,maxY]]) {
         if (!delta) continue;
         const edge = delta > 0 ? Math.min(Number.MAX_SAFE_INTEGER,max) : Math.max(Number.MIN_SAFE_INTEGER,min);
         const span = (BigInt(edge) - BigInt(origin)) * BigInt(delta) + 1n;
         if (span < steps) steps = span > 0n ? span : 1n;
       }
       return from.map((n,i) => Number(BigInt(n) + BigInt(i ? dy : dx) * steps));
+    };
+    const search=(dx,dy,options)=>{
+      const query=Number.isFinite(maxDistance) ? this.store.firstOccupiedOnSegment
+        : this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
+      const read=end=>query.call(this.store,from,end,this.removed,this.dynamic,options);
+      // The first blocker inside the construction also blocks any farther
+      // exterior piece. In a crowded pocket, defer inspecting thousands of
+      // remote dynamic squares until a ray actually leaves the drawing.
+      if(!bounds&&this.dynamic.size>=128&&!Number.isFinite(maxDistance)&&this.store.manifest.bounds){
+        const inner=rayEnd(dx,dy,this.store.manifest.bounds);
+        return Promise.resolve(read(inner)).then(hit=>{
+          if(hit||this.positionVersion!==version)return hit;
+          const end=rayEnd(dx,dy);
+          return inner[0]===end[0]&&inner[1]===end[1]?null:read(end);
+        });
+      }
+      return read(rayEnd(dx,dy));
     };
     return Promise.all(directions.map(async ([dx, dy]) => {
       const cacheKey = `${from[0]},${from[1]}:${dx},${dy}`;
@@ -336,9 +386,7 @@ export class SparseGame {
       let blocker;
       if(cached)blocker=cached.blocker;
       else if(background || Number.isFinite(maxDistance)) {
-        const query=Number.isFinite(maxDistance) ? this.store.firstOccupiedOnSegment
-          : this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
-        blocker=await query.call(this.store,from,rayEnd(dx,dy),this.removed,this.dynamic,{checkpoint});
+        blocker=await search(dx,dy,{checkpoint});
         check();
         // A found nearest blocker is globally valid. An empty short segment
         // is NOT proof that the entire ray is empty (including for legality).
@@ -347,8 +395,7 @@ export class SparseGame {
       }
       else {
         if(!this.rayPending.has(pendingKey)) {
-          const query=this.store.firstOccupiedOnRay ?? this.store.firstOccupiedOnSegment;
-          this.rayPending.set(pendingKey,Promise.resolve(query.call(this.store,from,rayEnd(dx,dy),this.removed,this.dynamic)));
+          this.rayPending.set(pendingKey,Promise.resolve(search(dx,dy)));
         }
         try {blocker=await this.rayPending.get(pendingKey);}
         finally {this.rayPending.delete(pendingKey);}

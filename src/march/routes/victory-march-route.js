@@ -390,18 +390,30 @@ export function marchTravellingSquares(game,march) {
   return marchTravelState(game,march).squares;
 }
 
+// Extend a physical prefix only within one activation. Keep the openings,
+// guardian identities and pending interceptions together so an Undo,
+// an alternative reply and a projected follow-up can branch independently.
 export function marchTravelState(game,march) {
-  const last=game.history.at(-1);
+  const {history}=game,last=history.at(-1);
   if(!last || !march?.part)return {squares:[],travellers:new Map(),guardians:new Map(),guardianMoves:new WeakSet()};
-  const cached=knownTravellers.get(last);
-  if(cached?.store===game.store && cached.ply===march.ply)return cached;
-  const activations=march.activations??[march], holes=[], upperGates=[], trackers=new Map();
-  const guardians=new Map(),guardianMoves=new WeakSet();
-  const registers=game.store.manifest.markers?.registerQueens??[],intercepted=new Map();
+  const release=history[march.ply],activations=march.activations??[march];
   const first=activations[0].ply,lookup=marchOriginLookup(game,first);
-  let index=0, floorKeys=new Set(), roofKeys=new Set();
-  const sideGates=[],wallHoles=[];
-  for(let i=first;i<game.history.length;i++) {
+  let previous;
+  for(let n=history.length;n>march.ply&&n>=history.length-2;n--){
+    const cached=knownTravellers.get(history[n-1]);
+    if(!cached || cached.length!==n || cached.release!==release ||
+        cached.state.store!==game.store || cached.state.ply!==march.ply)continue;
+    if(n===history.length)return cached.state;
+    if(cached.index===activations.length)previous=cached;
+    break;
+  }
+  const holes=previous?[...previous.holes]:[],upperGates=previous?[...previous.upperGates]:[];
+  const trackers=new Map(previous?.state.travellers),guardians=new Map(previous?.state.guardians);
+  const guardianMoves=new Set(previous?.state.guardianMoves);
+  const registers=game.store.manifest.markers?.registerQueens??[],intercepted=new Map(previous?.intercepted);
+  let index=previous?.index??0,floorKeys=previous?.floorKeys??new Set(),roofKeys=previous?.roofKeys??new Set();
+  const sideGates=previous?.sideGates??[],wallHoles=previous?.wallHoles??[];
+  for(let i=previous?.length??first;i<history.length;i++) {
     const m=game.history[i];
     if(!m.from||!m.to)continue;
     const from=key(m.from),to=key(m.to);
@@ -433,8 +445,9 @@ export function marchTravelState(game,march) {
     }
     if(m.piece!=="queensW")continue;
     const recaptured=capturedEscort&&["queensB","pawnsB","bishopsB"].includes(m.captured);
-    const releasePly=(prior??(recaptured?capturedEscort:null))?.releasePly??activations[index-1].ply;
-    const traveller={square:m.to,releasePly};
+    const departure=prior??(recaptured?capturedEscort:null);
+    const releasePly=departure?.releasePly??activations[index-1].ply;
+    const traveller={square:m.to,releasePly,wallExit:departure?.wallExit??!m.captured};
     if(prior || recaptured){trackers.set(to,traveller);continue;}
     if(pocket){
       if(insideMarchPocket(game.store,pocket,m.to)){
@@ -448,6 +461,10 @@ export function marchTravelState(game,march) {
     const exiting=!activation && dy<0 && holes.some(([hx,hy])=>y>=hy && m.to[1]<=hy && x+(y-hy)*Math.sign(dx)===hx);
     const ascending=dy>0 && Math.abs(dx)===dy && upperGates.some(([gx,gy])=>
       y<=gy && m.to[1]>=gy+2 && x+(gy-y)*Math.sign(dx)===gx);
+    // Taking the flank pawn beyond a prepared upper rook vacancy also
+    // completes the exit. A compulsory capture in the pocket does not.
+    if(ascending && m.captured==="pawnsB" && upperGates.some(([hx,hy])=>
+        m.to[1]===hy+2 && Math.abs(m.to[0]-hx)===2 && exitsUpperFace(m,[hx,hy+2])))traveller.wallExit=true;
     if(exiting||ascending||sideGates.some(edge=>sidePassage(m,edge))||
         wallHoles.some(({breach,owner})=>exitsWallHole(m,breach)&&nativeMarchQueen(game,owner,m.from,i,lookup))){
       const guard=nativeGuardianPocket(game,i,activations,index,lookup);
@@ -456,7 +473,7 @@ export function marchTravelState(game,march) {
     }
   }
   const state={store:game.store,ply:march.ply,squares:[...trackers.values()].map(item=>item.square),travellers:trackers,guardians,guardianMoves};
-  knownTravellers.set(last,state);
+  knownTravellers.set(last,{length:history.length,release,state,index,holes,upperGates,floorKeys,roofKeys,sideGates,wallHoles,intercepted});
   return state;
 }
 
@@ -759,7 +776,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
   }
   if(survivor&&!blackUpper)options=loneTravellerOptions(game,options);
   else if(travellers.length<2) {
-    const soloAvailable=allRegistersGone(game);
+    const soloAvailable=allRegistersGone(game,options.exchange);
     const departing=soloAvailable||survivor?loneTravellerOptions(game,options):options;
     if(travellers.length===1 && travellers[0][1]===y) {
       const first=travellers[0],d=Math.sign(first[0]-x);
@@ -810,7 +827,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
         const target=[x+d*2,y];
         const occupant=await game.pieceAt(...target);
         const originalBreach=history.some(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&equal(m.to,target)&&exitsUpperFace(m,entry.target));
-        if(!originalBreach||occupant&&!(occupant==="queensB"&&liveMarchRegisters(game)?.has(key(target))))continue;
+        if(!originalBreach||occupant&&!(occupant==="queensB"&&liveMarchRegisters(game,options.exchange)?.has(key(target))))continue;
         // After an exchange, an empty diagonal may need another escort.
         // A remaining register can also occupy the original breach. Add
         // a native queen from a different ray so the departure gains a
@@ -898,7 +915,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
   return null;
 }
 
-function sidePassage(m,{x,y,d}) {
+export function sidePassage(m,{x,y,d}) {
   if(m.piece!=="queensW" || (m.from[0]-x)*d>0 || (m.to[0]-x)*d<0)return false;
   const horizontal=(x-m.from[0])*d;
   return horizontal>=0 && m.from[1]+horizontal*Math.sign(m.to[1]-m.from[1])===y;
@@ -908,7 +925,14 @@ function sideActivation(template,part,move,history,start,end) {
   if(!move?.from)return null;
   if(/^misc\/wall_hole_[lr]\.txt$/.test(template.source) && !wallHoleBreach(template,part,move)){
     const face=perimeterPawnFace(template,part,move);
-    if(face && history.slice(0,end).some(m=>m.captured==="pawnsW" && m.to[0]===face.x && m.to[1]===face.y))return {...face,perimeter:true};
+    // The pawn can leave its file to take a register outside. A second
+    // register taking that pawn opens exactly the same diagonal for the
+    // native queen as a direct capture of the pawn on the perimeter.
+    if(face)for(let i=end-1;i>=0;i--){
+      const m=history[i];
+      if(m.captured==="pawnsW" && m.to[0]===face.x && m.to[1]===face.y ||
+          m.piece==="pawnsW" && m.from[0]===face.x && m.from[1]===face.y)return {...face,perimeter:true};
+    }
   }
   for(const f of marchSideFaces(template).values()){
     const edge={x:part[2]+f.x,y:part[3]+f.row,d:f.d};
@@ -924,7 +948,7 @@ function sideActivation(template,part,move,history,start,end) {
 async function followSideActivation(game,march,edge,options) {
   const {x,y,d}=edge,hole=[x,y],history=game.history.slice(march.ply);
   const travellers=trackMarchVisitors(history,m=>sidePassage(m,edge),options.exchange,[],marchTravelState(game,march).guardians);
-  const solo=travellers.length===1 && (allRegistersGone(game)||options.exchange?.survivors.has(key(travellers[0])));
+  const solo=travellers.length===1 && (allRegistersGone(game,options.exchange)||options.exchange?.survivors.has(key(travellers[0])));
   if(travellers.length<2 && !solo){
     for(const distance of [1,2,3])for(const dy of [0,1,-1]){
       const from=[x-d*distance,y+dy*distance],to=travellers.length?hole:[x+d,y-dy];
@@ -1038,7 +1062,7 @@ async function leaveHole(game,march,hole,pushIndex,options,release=false) {
   const limit = options.inTransition?1:2;
   if(travellers.length===1 && options.exchange?.survivors.has(key(travellers[0])))options=loneTravellerOptions(game,options);
   else if (travellers.length < limit) {
-    const soloAvailable=!options.inTransition&&allRegistersGone(game);
+    const soloAvailable=!options.inTransition&&allRegistersGone(game,options.exchange);
     const departing=soloAvailable?loneTravellerOptions(game,options):options;
     if(parked && travellers.length===1 && equal(travellers[0],hole) && options.acceptOn){
       for(const dx of [-1,1]){
@@ -1180,10 +1204,19 @@ export async function approachLowerWall(game,march,hole,travellers,history,optio
       const nextOn=async board=>{
         const next=horizontalWallDescent(board,march,travellers);
         const checked={...options,accept:(move,context)=>options.acceptOn(board,move,context)};
-        for await(const target of next.approaches(hole,false,options.isCurrent,false,hole[0])){
-          if(await board.pieceAt(...target.to)!=="pawnsB")continue;
-          const route=await navigatePair(board,travellers,hole,target.to,checked,false,target);
-          if(route)return route;
+        // The hole may face solid wall. In that case the first usable
+        // receiving file is offset. Try its alternate launch squares
+        // before searching every possible descent around the blocker.
+        for(const file of [hole[0],null]){
+          let first;
+          for await(const target of next.approaches(hole,false,options.isCurrent,false,file)){
+            if(first&&!equal(first,target.to))break;
+            if(await board.pieceAt(...target.to)!=="pawnsB")continue;
+            first=target.to;
+            const route=await navigatePair(board,travellers,hole,target.to,checked,false,target);
+            if(route)return route;
+          }
+          if(first || !options.isCurrent())break;
         }
         return null;
       };

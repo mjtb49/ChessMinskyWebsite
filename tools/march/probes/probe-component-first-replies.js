@@ -14,7 +14,7 @@ import {inspectComponentDeparture} from "./probe-march-component-starts.js";
 const [preset,plyText,whiteText="2",blackText="17",offsetText="3"]=process.argv.slice(2);
 const plies=plyText.split(",").map(Number),whiteInput=Number(whiteText),blackValue=Number(blackText),offset=Number(offsetText);
 assert.ok(plies.every((n,i)=>Number.isSafeInteger(n)&&n%2===1&&n>0&&(!i||n>plies[i-1])));
-const store=await presetStore(preset),game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
+const store=await presetStore(preset),game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true,lockHistory:true});
 const white=new WhiteStrategy(store),invariants=await white.worldInvariants(),roots=[];
 try{
   for(const ply of plies){
@@ -66,6 +66,9 @@ const directory=new URL("../../../audit-results/victory-march/component-starts/"
 const body=JSON.stringify({preset,plies,whiteInput,blackValue,offset,roots,runtime,node:process.version});
 const hash=createHash("sha256").update(body).digest("hex");
 await mkdir(directory,{recursive:true});
-await writeFile(new URL(preset+"_all_"+plies+"_"+hash+".json",directory),body);
+// The full list belongs in the hashed body. A representative survey can
+// easily exceed the filesystem's limit for a single filename.
+const span=plies.length===1?String(plies[0]):plies[0]+"-"+plies.at(-1)+"x"+plies.length;
+await writeFile(new URL(preset+"_all_"+span+"_"+hash+".json",directory),body);
 console.log(preset,hash);
 if(roots.some(r=>r.branches.some(b=>!["Safe physical reply","Recorded continuation"].includes(b.outcome))))process.exitCode=1;

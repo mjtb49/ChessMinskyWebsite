@@ -9,7 +9,7 @@ import {instructionLines} from "../../playback/instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "../../analysis/components/black-deviation-regions.js";
 import {whiteGuardianException,isUnrestrictedWhiteCaptureSquare} from "../white/white-guardian-exceptions.js";
 import {cachedWhiteCapturePolicy,compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "../white/white-strategy.js";
-import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "../../analysis/components/release-invariants.js";
+import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove,releaseHistoryLocations} from "../../analysis/components/release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
 import {whiteReleaseInteriorTargets} from "./release-interior-targets.js";
 import {repeatGateWallMove} from "./repeat-gate-clearance.js";
@@ -117,10 +117,10 @@ function attacks(board,from,piece,to) {
   return true;
 }
 
-export function whiteReleaseSafety(board,{template,stateQueen,regions=null,history=[],baseline=null,actorLocations}={}) {
+export function whiteReleaseSafety(board,{template,stateQueen,regions=null,history=[],baseline=null,actorLocations,setupLocations}={}) {
   regions??=regionsFor(template);
   baseline??=invariantsFor(template);
-  const bounds=boundsOf(template),violations=[...checkReleaseInvariants(board,{baseline,history,actorLocations}).violations];
+  const bounds=boundsOf(template),violations=[...checkReleaseInvariants(board,{baseline,history,actorLocations:actorLocations??setupLocations}).violations];
   // Only the two authored original actors waive blue planning restrictions.
   // Their descriptors retain joined-component offsets, and replaying identity
   // prevents a captured actor's replacement from inheriting the exemption.
@@ -147,7 +147,7 @@ export function whiteReleaseSafety(board,{template,stateQueen,regions=null,histo
 function safeMove(board,move,options,{nonStateQueenEndpoint=false,onRejectedSafety=null}={}) {
   if(!legalWhiteReleaseMove(board,move))return null;
   if(whiteCaptureViolation(board,move,options.policy,options))return null;
-  const invariants=checkReleaseMove(board,move,{stateQueen:options.stateQueen,baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations});
+  const invariants=checkReleaseMove(board,move,{stateQueen:options.stateQueen,baseline:options.baseline??invariantsFor(options.template),history:options.history??[],actorLocations:options.actorLocations??options.setupLocations});
   if(!invariants.ok)return null;
   const result=boardMove(board,move.from,move.to),stateQueen=same(move.from,options.stateQueen)?move.to:options.stateQueen;
   // Losing the state queen after the endpoint or an explicitly permitted
@@ -1146,6 +1146,15 @@ export function chooseWhiteQueenRelease(board,options={}) {
 function checkedWhiteQueenRelease(board,options) {
   const terminal=chooseWhiteKingCapture(board,{history:options.history??[],stateQueenOrigins:[options.stateQueenOrigin??options.continuation?.stateQueenOrigin??options.stateQueen].filter(Boolean)});
   if(terminal)return terminal;
+  // Every candidate starts at this same setup. Reconstruct the original
+  // actor locations once while still replaying each candidate's moves and
+  // checking its actual occupancy. Leave explicit actor and exemption
+  // assignments alone, including callers that supply a joined baseline.
+  if(options.history?.length>=512&&!options.actorLocations&&options.template?.pieces&&board?.get){
+    const baseline=options.baseline??invariantsFor(options.template);
+    const setupLocations=releaseHistoryLocations(board,options.history,baseline);
+    options={...options,setupLocations};
+  }
   const context=options.checkInteriorTargets!==undefined||options.interiorSetup===null||!options.template?.pieces?options:
     {...options,regions:options.regions??regionsFor(options.template),baseline:options.baseline??invariantsFor(options.template)};
   const targets=whiteReleaseInteriorTargets(context,board);
@@ -1208,13 +1217,29 @@ function recoverGateFile(board,options,continuation) {
   const plan=detour?continuation.resumeCandidate:continuation;
   if(!queen||!plan?.endpoint||!["blockade-pawn","critical-gate-pawn","critical-fork-pawn"].includes(plan.opening?.kind))return null;
   const [sidestep,...wall]=plan.sequence.slice(plan.cursor);
-  if(sidestep?.piece!=="queensW"||sidestep.captured)return null;
+  if(sidestep?.piece!=="queensW")return null;
   const checked=sequence=>{
     const start={board,stateQueen:queen,sequence:[],cleared:historicalClearance(options.template,history).initialCleared};
     if(sequence.length>options.limits.maxWhiteMoves||!validClearanceSuffix(start,sequence,options))return null;
     return {...plan,sequence,cursor:1,endpoint:sequence.at(-1)};
   };
 
+  // A guardian recapture can vacate the very square from which a Black
+  // pawn guards the next named capture. Remove that advanced defender
+  // only if the queen can then take the same target and the *entire*
+  // original clearance still works, including the native queen's move.
+  if(sidestep.captured){
+    if(detour || !same(queen,sidestep.from) || sidestep.captured!=="pawnsB")return null;
+    const [x,y]=sidestep.to;
+    for(const dx of [-1,1]){
+      const to=[x+dx,y+1];
+      if(board.get(key(to))!=="pawnsB" || !history.some(m=>m.piece==="pawnsB"&&same(m.to,to)))continue;
+      const capture={from:queen,to,piece:"queensW",captured:"pawnsB"};
+      const route=checked([capture,{...sidestep,from:to},...wall]);
+      if(route)return route;
+    }
+    return null;
+  }
   const returnTarget=detour&&same(sidestep.from,continuation.returnSquare)?sidestep.from:
     continuation.bishopDetour&&same(sidestep.from,queen)?sidestep.to:null;
   if(returnTarget&&last?.piece==="pawnsB"){
@@ -1251,7 +1276,7 @@ function chooseWhiteQueenReleaseCandidate(board,options={}) {
   const stationaryActors=new Set(templateIndex(template).stationary
     .map(({origin,piece})=>tracked(origin,piece,history)).filter(Boolean).map(key));
   const normalized={...options,stateQueen:current,stateQueenOrigin:origin,stationaryActors,regions:options.regions??regionsFor(template)};
-  const invariantState=checkReleaseInvariants(board,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations});
+  const invariantState=checkReleaseInvariants(board,{baseline:options.baseline??invariantsFor(template),history,actorLocations:options.actorLocations??options.setupLocations});
   if(!invariantState.ok)return fail("The original Black confinement invariant is already violated; no continuation may treat the released piece as safe.",
     {status:"release-invariant-violation",invariantFailure:true,analysis:{stage:"release-invariants",violations:invariantState.violations}});
   if(options.jzProgress)return committedDualGateReply(board,normalized,options.jzProgress,limits);

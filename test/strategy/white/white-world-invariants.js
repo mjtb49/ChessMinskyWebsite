@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
 import {chooseWhiteCapture,compileWhiteCapturePolicy,whiteCaptureViolation} from "../../../src/strategy/white/white-strategy.js";
@@ -125,6 +125,26 @@ test("in-place edits to a witnessed physical move or historical occupancy are vi
     const failure=await rules.inspect(game);
     assert.equal(failure.invariantFailure,true);
     assert.equal(failure.analysis.recordedPly,edit==="actor"?1:0);
+  }
+});
+
+test("a fixed playback move still detects an edited Undo board and a replaced history entry",async()=>{
+  for(const replace of [false,true]){
+    const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+      [10,10,"queensW"],[12,12,"queensB"]]);
+    for(let n=0;n<24;n++){
+      const [x,y,piece]=n%2?[12,12,"queensB"]:[10,10,"queensW"],step=n%4<2?0:1;
+      assert.ok(game.recordedMove([x+step,y],[x+1-step,y],piece).ok);
+      lockPlaybackMove(game.history[n]);
+    }
+    assert.ok(Object.isFrozen(game.history[18]));
+    assert.ok(await rules.checkpointHistory(game));
+    assert.ok((await rules.inspect(game)).ok);
+    if(replace)game.history[18]={...game.history[18],piece:"rooksB",from:[5,5]};
+    else game.history[18].before.removed.add("6,5");
+    const result=await rules.inspect(game);
+    assert.equal(result.invariantFailure,true);
+    assert.equal(result.analysis.recordedPly,replace?19:18);
   }
 });
 

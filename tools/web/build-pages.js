@@ -6,50 +6,23 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { expandPlacementRuns } from "../../src/chess/placement-codec.js";
 import { expandPlacementColumns } from "../../src/chess/placement-columns.js";
+import { packPlacements } from "../../src/chess/placement-runs.js";
 import { minimumIndexedPlacements } from "../../src/march/victory-march-confinement.js";
 import { expandViewerManifest } from "../../src/chess/viewer-manifest.js";
 import { packManifestTable, packViewerManifest } from "./pack-viewer-manifest.js";
 import {placementOriginBounds, packRayChunkIndex} from "./pack-ray-chunks.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
-import {reviewAssets} from "./review-assets.js";
+import {packCaptureOverlay,reviewAssets} from "./review-assets.js";
 import {publishExposures} from "./publish-exposures.js";
 import {publishReleaseRegions} from "./publish-release-regions.js";
+import {bundleViewer, viewerImports} from "./bundle-viewer.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
 const output = path.join(root, "build");
 const marker = ".minsky-pages-build";
 
-// Compress only adjacent tuples with the same template, consecutive IDs,
-// and a constant coordinate stride. Singletons and pairs keep their old shape.
-export function packPlacements(placements) {
-  const result = [];
-  let index = 0;
-  while (index < placements.length) {
-    const first = placements[index];
-    const [id, template, x, y] = first;
-    const next = placements[index + 1];
-    let end = index + 1;
-    if (next && next[0] === id + 1 && next[1] === template) {
-      const dx = next[2] - x, dy = next[3] - y;
-      end++;
-      while (end < placements.length) {
-        const candidate = placements[end], offset = end - index;
-        if (candidate[0] !== id + offset || candidate[1] !== template ||
-            candidate[2] !== x + offset * dx || candidate[3] !== y + offset * dy) break;
-        end++;
-      }
-      if (end - index >= 3) {
-        result.push([...first, end - index, dx, dy]);
-        index = end;
-        continue;
-      }
-    }
-    result.push(first);
-    index++;
-  }
-  return result;
-}
+export {packPlacements};
 
 async function optimizePositions() {
   const catalog = JSON.parse(await readFile(path.join(output, "data/positions.json"), "utf8"));
@@ -61,16 +34,17 @@ async function optimizePositions() {
     const manifestPath = path.join(folder, "manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
     const indexed = Object.values(manifest.chunks).reduce((sum, chunk) => sum + chunk.components, 0) >= minimumIndexedPlacements;
+    if(indexed)manifest.placementEncoding="placement-runs/1";
     const originBounds = new Map();
     for (const [key,chunk] of Object.entries(manifest.chunks)) {
       const raw = await readFile(path.join(folder, chunk.file));
       const placements = JSON.parse(raw);
+      const runs = packPlacements(placements);
       if (indexed) {
-        chunk.placementHash = createHash("sha256").update(JSON.stringify(placements)).digest("hex");
+        chunk.placementHash = createHash("sha256").update(JSON.stringify(runs)).digest("hex");
         originBounds.set(key,placementOriginBounds(placements));
       }
       const ordinaryBytes = gzipSync(raw).length;
-      const runs = packPlacements(placements);
       let packed = JSON.stringify(runs), packedBytes = gzipSync(packed).length;
       let columns = false;
       // Separate columns expose regular ID gaps and strides even when
@@ -124,6 +98,14 @@ async function optimizePositions() {
     manifestWire += originalBytes; compactWire += bytes; compactCount++;
   }
   await writeFile(path.join(output,"data/positions.json"),JSON.stringify(catalog));
+  // The viewer always opens the first catalog entry. Let the browser
+  // start its board description alongside the catalog and template data.
+  const first=catalog.positions[0], html=path.join(output,"index.html");
+  const href="./data/positions/"+first.id+"/"+(first.viewerManifest??"manifest.json");
+  const preload='<link rel="preload" as="fetch" crossorigin href="./data/positions.json" />';
+  const page=await readFile(html,"utf8");
+  assert.ok(page.includes(preload),"Missing viewer catalog preload");
+  await writeFile(html,page.replace(preload,preload+"\n    "+preload.replace("./data/positions.json",href)));
   console.log(`${compactCount} compact viewer manifests with gzip: ${manifestWire} → ${compactWire} bytes.`);
   console.log(`${tuples.toLocaleString("en-US")} placements, ${count} optimized chunks. ` +
     `All chunk bodies with gzip: ${rawWire} → ${fastWire} bytes. Packed alternatives add ${added} raw bytes.`);
@@ -161,6 +143,9 @@ async function publishReviewIndex() {
   const bundle = await readFile(path.join(output, "data/reviews/component-redesign-reviews.json"));
   await mkdir(folder, {recursive: true});
   for (const [filename, body] of reviewAssets(bundle)) await writeFile(path.join(folder, filename), body);
+  const overlay=path.join(output,"data/reviews/capture-redesign-overlay.json");
+  const raw=await readFile(overlay,"utf8");
+  await writeFile(overlay,packCaptureOverlay(JSON.parse(raw)));
 }
 
 async function bundleReleaseWorker(bundle, file, options) {
@@ -209,6 +194,7 @@ async function build() {
   const exposureAssets = await publishExposures(output);
   const releaseRegions = await publishReleaseRegions(output);
   const minify = {format: "esm", target: "es2022", minify: true, charset: "utf8", legalComments: "inline"};
+  const redirect = viewerImports(source);
   // Preserve every module URL, including relative worker and data URLs.
   for (const name of await readdir(output, {recursive: true})) {
     const loader = path.extname(name).slice(1);
@@ -218,13 +204,17 @@ async function build() {
       await writeFile(file, await bundleReleaseWorker(bundle, file, minify));
       continue;
     }
-    const {code} = await transform(await readFile(file, "utf8"), {
-      ...minify, sourcefile: name, loader,
+    const contents = await readFile(file, "utf8");
+    const options = {
+      ...minify,
       ...(path.basename(name) === "white-exposure-worker.js" ? {define: {PUBLISHED_EXPOSURES: JSON.stringify(exposureAssets)}} : {}),
       ...(path.basename(name) === "release-region-geometry.js" ? {define: {PUBLISHED_RELEASE_REGIONS: JSON.stringify(releaseRegions)}} : {}),
-    });
+    };
+    const linked = loader === "js" && await redirect(bundle,options,name,contents);
+    const code = linked || (await transform(contents,{...options,sourcefile:name,loader})).code;
     await writeFile(file, code);
   }
+  await bundleViewer(bundle, minify, source, output);
   await copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(output, "THIRD_PARTY_NOTICES.md"));
   await optimizePositions();
   await publishReviewIndex();

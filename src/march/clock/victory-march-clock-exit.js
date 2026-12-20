@@ -1,5 +1,5 @@
 import {originalDeviationRegions,interiorAreaAt} from "../../analysis/components/black-deviation-regions.js";
-import {lockFlankProgress} from "../routes/victory-march-destination.js";
+import {lockFlankProgress,locksByDistance,locksInRange} from "../routes/victory-march-destination.js";
 import {chooseMarchHoles,liftMarchFloorRook,marchWallSector} from "../routes/victory-march-route.js";
 import {checkedTransitionPath} from "../routes/victory-march-transition-path.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
@@ -14,8 +14,7 @@ const directions=[[1,0],[-1,0],[0,1],[0,-1]];
 function locksAhead(layout,from){
   const source=from[0],destination=layout.clockLock[0]+4;
   const low=Math.min(source,destination),high=Math.max(source,destination);
-  return layout.locks.filter(([x])=>x+4>=low&&x+4<=high)
-    .sort((a,b)=>Math.abs(a[0]+4-source)-Math.abs(b[0]+4-source));
+  return locksByDistance(layout.locks,source,low,high);
 }
 
 // The stepped right shoulder and bottom shelf lie inside the rectangular
@@ -37,7 +36,7 @@ export async function firstClockExit(game,march,active,layout,options){
   const {store}=game,[,i,x,y]=march.part,t=store.templates[i];
   const first=march.activations?.[0]??march;
   if(first.part[1]!==i||first.part[2]!==x||first.part[3]!==y)return null;
-  const lock=layout.locks.find(([u,v])=>u===x&&v>=y+t.height-1&&v<=y+t.height+4);
+  const lock=locksInRange(layout.locks,x+4).find(([,v])=>v>=y+t.height-1&&v<=y+t.height+4);
   if(!lock)return null;
   const onward=layout.clockLock&&!same(lock,layout.clockLock);
   if(!onward){
@@ -47,7 +46,7 @@ export async function firstClockExit(game,march,active,layout,options){
   const history=game.history.slice(first.ply);
   const place=([a,b])=>[x+a,y+b],external=exterior(t);
   const outside=([a,b])=>external(a-x,b-y);
-  const {accept,ready,isCurrent,inside,invariants,checkpoint,acceptOn}=options;
+  const {accept,ready,isCurrent,inside,invariants,checkpoint,acceptOn,lookup}=options;
   const offer=async(from,to,piece,stage,reason)=>{
     if(!isCurrent()||await game.pieceAt(...from)!==piece)return null;
     const captured=await game.pieceAt(...to),move={from,to,piece,captured};
@@ -62,13 +61,15 @@ export async function firstClockExit(game,march,active,layout,options){
     // After passing the next lock, keep the search local to her current leg.
     const nearClock=actors.some(([file])=>file>=x-9&&file<=x+t.width+9);
     return checkedTransitionPath(game,march,{actors,owns:at=>owned.has(at.join())},targets,ready,isCurrent,
-      (s,at)=>inside(s,at)&&scope(at),invariants,checkpoint,acceptOn,!onward||nearClock);
+      (s,at)=>inside(s,at)&&scope(at),invariants,checkpoint,acceptOn,!onward||nearClock,lookup);
   };
   async function approach(actors,scope){
     const locks=onward?locksAhead(layout,actors[0]):[lock];
     for(const next of locks){
       if(!isCurrent())return null;
-      const {pawns}=lockFlankProgress(game,next,first.ply);
+      const pawns=lookup?.matches(game.history)
+        ? [3,5].map(dx=>lookup.matchingPositionOf([next[0]+dx,next[1]+4],"pawnsB"))
+        : lockFlankProgress(game,next,first.ply).pawns;
       const flanks=pawns.filter(Boolean);
       if(onward)flanks.sort((a,b)=>Math.abs(a[0]-actors[0][0])-Math.abs(b[0]-actors[0][0]));
       const goals=[];

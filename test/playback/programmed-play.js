@@ -342,7 +342,7 @@ test("White-only automatic mainline crosses component boundaries without invokin
   const root=new URL("../../src/data/positions/small-inc/",import.meta.url);
   const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
   const game=new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
-  const playback=await MachinePlayback.attach(game,{validateMoves:false});
+  const playback=await MachinePlayback.attach(game,{validateMoves:false,lockHistory:true});
   const c=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,
     blackFor:()=>{throw Error("Mainline must stay available");},whiteFor:()=>({proposeKingCapture:async()=>null,propose:()=>{throw Error("White mainline is not a deviation");}})});
   c.setAutomatic("W",true);
@@ -354,6 +354,12 @@ test("White-only automatic mainline crosses component boundaries without invokin
     if(game.turn==="W")await controls.play();else await c.move(action.from,action.to);
   }
   controls.pause();assert.equal(game.history.length,100);assert.ok(components.size>1);
+  assert.equal(c.evaluate().kind,"mainline");
+  assert.ok(Object.isFrozen(game.history.at(-1)),"manual moves share the viewer's completed history");
+  assert.ok(Object.isFrozen(game.history.at(-2)),"automatic moves are complete too");
+  assert.ok(playback.previous());
+  c.invalidate();
+  assert.equal((await c.move()).ok,true);
   assert.equal(c.evaluate().kind,"mainline");
 });
 

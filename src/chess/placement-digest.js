@@ -15,12 +15,12 @@ export async function digestText(text) {
 // verified wire bodies independently so a second ray can reconstruct them
 // without downloading or hashing the same field again. This cache is bounded
 // even on a custom publication with arbitrarily many distinct chunks.
-const verifiedBodies = new WeakMap();
+const verifiedBodies = new WeakMap(),sourceBodies=new WeakMap();
 const maxBodyChars = 1024 * 1024;
-function rememberBody(store,hash,body,packed) {
+function rememberBody(caches,store,hash,body,packed) {
   if (body.length > maxBodyChars) return;
-  let cache = verifiedBodies.get(store);
-  if (!cache) { cache = {entries:new Map(), size:0}; verifiedBodies.set(store,cache); }
+  let cache = caches.get(store);
+  if (!cache) { cache = {entries:new Map(), size:0}; caches.set(store,cache); }
   if (cache.entries.has(hash)) return;
   while (cache.size + body.length > maxBodyChars) {
     const oldest = cache.entries.keys().next().value;
@@ -31,8 +31,8 @@ function rememberBody(store,hash,body,packed) {
   cache.size += body.length;
 }
 
-export function cachedPlacementBody(store,hash) {
-  const cache = verifiedBodies.get(store)?.entries;
+function cachedBody(caches,store,hash) {
+  const cache = caches.get(store)?.entries;
   const prior = cache?.get(hash);
   if (prior) {
     cache.delete(hash);
@@ -41,10 +41,18 @@ export function cachedPlacementBody(store,hash) {
   return prior;
 }
 
+export const cachedPlacementBody=(store,hash)=>cachedBody(verifiedBodies,store,hash);
+
+// The development server serves literal placements without a digest. Cache
+// their compact representation for this position only, separately from
+// verified bodies. These entries cannot supply a published layout.
+export const cachedSourceRecords=(store,url)=>cachedBody(sourceBodies,store,url)?.body;
+export const rememberSourceRecords=(store,url,records)=>rememberBody(sourceBodies,store,url,JSON.stringify(records),true);
+
 export async function verifyPlacementBody(store,key,hash,records,packed) {
   const canonical = JSON.stringify(records);
   if (await digestText(canonical) !== hash)
     throw new Error(`The placement data for ${key} has changed. Reload the position.`);
-  rememberBody(store,hash,packed ? JSON.stringify(packed) : canonical,Boolean(packed));
+  rememberBody(verifiedBodies,store,hash,packed ? JSON.stringify(packed) : canonical,Boolean(packed));
   return records;
 }

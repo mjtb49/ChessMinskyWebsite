@@ -3,7 +3,7 @@ import {expandPlacementRuns} from "./placement-codec.js";
 
 // Each base row starts one literal or a run of consecutive placements.
 // Only the runs need a row index, length and two coordinate strides.
-export function expandPlacementColumns([, table, strides], expectedCount) {
+export function placementColumnRecords([, table, strides], expectedCount) {
   const rows = table?.[0];
   if (!Number.isSafeInteger(rows) || rows < 0 || rows > expectedCount ||
       (!strides && rows !== expectedCount) || (strides && strides[0] > rows)) {
@@ -18,5 +18,9 @@ export function expandPlacementColumns([, table, strides], expectedCount) {
     records[index].push(count, dx, dy);
     previous = index;
   }
-  return expandPlacementRuns(records, expectedCount);
+  return records;
+}
+
+export function expandPlacementColumns(packed, expectedCount) {
+  return expandPlacementRuns(placementColumnRecords(packed, expectedCount), expectedCount);
 }

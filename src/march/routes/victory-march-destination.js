@@ -1,7 +1,55 @@
+import {firstAtLeast} from "../../chess/board-geometry.js";
+
 const layouts = new WeakMap();
+const lockIndexes = new WeakMap();
 const checkedHistories = new WeakMap();
 const flankHistories = new WeakMap();
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+
+export const diagonalJunction=source=>/^transitions\/diagonal_(?:turn|merger)_[lr]\.txt$/.test(source);
+
+// Keep placement order for ties (including two locks on the same file).
+// The list of components is fixed. Which flanks are still closed is live.
+function lockIndex(locks){
+  if(!lockIndexes.has(locks)){
+    const entries=locks.map((lock,order)=>({file:lock[0]+4,lock,order}));
+    lockIndexes.set(locks,entries.sort((a,b)=>a.file-b.file));
+  }
+  return lockIndexes.get(locks);
+}
+
+// Files below refer to the central pipe, four files into the template.
+export function locksInRange(locks,low,high=low){
+  const index=lockIndex(locks);
+  return index.slice(firstAtLeast(index,"file",low),firstAtLeast(index,"file",high+1)).map(e=>e.lock);
+}
+
+export function locksNear(locks,actors,radius){
+  if(!actors.length)return [];
+  const index=lockIndex(locks),near=new Set();
+  for(const [x] of actors){
+    for(let i=firstAtLeast(index,"file",x-radius);i<index.length && index[i].file<=x+radius;i++)
+      near.add(index[i]);
+  }
+  return [...near].sort((a,b)=>a.order-b.order).map(e=>e.lock);
+}
+
+// Search outwards from a queen. In the common case only the nearest lock
+// is needed, even when there are thousands more between her and HALT.
+export function* locksByDistance(locks,file,low=-Infinity,high=Infinity){
+  const index=lockIndex(locks);
+  const first=firstAtLeast(index,"file",low),end=firstAtLeast(index,"file",high+1);
+  let right=Math.max(first,Math.min(end,firstAtLeast(index,"file",file))),left=right-1;
+  while(left>=first||right<end){
+    const a=left>=first?file-index[left].file:Infinity;
+    const b=right<end?index[right].file-file:Infinity;
+    const distance=Math.min(a,b);
+    const tied=[];
+    while(left>=first && file-index[left].file===distance)tied.push(index[left--]);
+    while(right<end && index[right].file-file===distance)tied.push(index[right++]);
+    for(const entry of tied.sort((a,b)=>a.order-b.order))yield entry.lock;
+  }
+}
 
 // A flank pawn can move before the approaching queen arrives. Keep the
 // original identities even if another pawn later occupies the old square.
@@ -48,7 +96,8 @@ export function finalClockContact(game,march,{clock,halt,clockLock:lock}){
 // These are original placements. A pawn that steps off its lock still belongs to it.
 export function marchDestination(store) {
   if (layouts.has(store)) return layouts.get(store);
-  const halts = [], locks = [], lockPawns = new Map();
+  const halts = [], locks = [];
+  const types = [];
   const kings = store.manifest.kings?.black;
   const indexedKings = kings && new Set(kings.map(at => at.join()));
   for (const [id, x, y] of store.manifest.overview?.components ?? []) {
@@ -59,13 +108,17 @@ export function marchDestination(store) {
       if (hasKing) halts.push([x, y]);
     }
     if (template.source !== "transitions/bishop_lock.txt") continue;
-    const lock = [x, y];
-    locks.push(lock);
-    for (const [dx, dy, piece] of template.pieces) {
-      if (piece === "pawnsB") lockPawns.set([x + dx, y + dy].join(), lock);
-    }
+    locks.push([x,y]);
+    types.push(template);
   }
   halts.sort((a, b) => a[0] - b[0]);
+  // Only kingless play uses the original pawn milestone. Do not expand
+  // every pawn of every lock in a physical king-capture game.
+  const lockPawns=new Map();
+  if(!halts.length)for(const [i,lock] of locks.entries()){
+    for (const [dx,dy,piece] of types[i].pieces)
+      if(piece==="pawnsB")lockPawns.set([lock[0]+dx,lock[1]+dy].join(),lock);
+  }
   const layout = {halts, locks, lockPawns};
   layouts.set(store, layout);
   return layout;

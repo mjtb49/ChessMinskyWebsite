@@ -46,7 +46,8 @@ test("the main viewer takes the entrance bishop on ply 85 and continues through 
       assert.ok(result.ok,result.message);assert.equal(game.halfmoves,m.halfmoveClock);
       assert.equal(game.history.at(-1).captured,m.captured??null);
     }
-    assert.equal(game.history.length,139);assert.equal(game.outcome.reason,"king-capture");
+    assert.equal(game.history.length,129);assert.equal(game.outcome.reason,"king-capture");
+    assert.deepEqual(game.history.at(-1).to,[25,19]);
     assert.equal(game.outcome.winner,"W");assert.equal(playback.deviation.index,69);
   }finally{white.dispose();}
 });

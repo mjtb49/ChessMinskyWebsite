@@ -73,6 +73,19 @@ test("a fixed blockade square binds a replacement target in a later phase, excep
   assert.equal(chooseWhiteQueenReleaseResponse(current,{template:pristine,policy},{choose:()=>quiet}).reply,quiet);
 });
 
+test("the gate identity lookup agrees with full policies for every construction template",async()=>{
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  const store=new PositionStore({chunks:{},lines:[]},templates,"");
+  const strategy=new WhiteStrategy(store);
+  for(const t of templates){
+    const gates=await strategy.policyFor(t,{gateOnly:true});
+    const policy=await strategy.policyFor(t);
+    assert.deepEqual(gates.gateBishopOrigins,policy.gateBishopOrigins,t.source);
+    assert.deepEqual(gates.mobileGateBishopOrigins,policy.mobileGateBishopOrigins,t.source);
+  }
+  strategy.dispose();
+});
+
 test("a spare gate square identifies the relocated original bishop only when its original square is empty",()=>{
   const original={...template([[2,2,"bishopsB"],[5,3,"pawnsB"],[4,3,"rooksW"]]),
     gateBishopGroups:[[[2,2],[3,3]]]};

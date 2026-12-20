@@ -89,7 +89,7 @@ export class WhiteReleasePlanner {
     this.worker?.terminate();this.worker=null;this.sent=null;
   }
   dispose(){this.cancel();this.worker?.terminate();this.worker=null;this.sent=null;}
-  async plan(board,options,isCurrent) {
+  async plan(board,options,isCurrent,shared=null) {
     this.cancel();
     if(typeof Worker==="undefined") {
       const {localWhiteMainLineMove}=await import("../release/white-queen-release.js");
@@ -121,9 +121,12 @@ export class WhiteReleasePlanner {
         const liveOutside=reuseSetup&&(setup.cropBounds
           ?{cropBounds:setup.cropBounds,outsideChanges:setup.outsideChanges}
           :{additionalOccupancy:setup.additionalOccupancy});
-        worker.postMessage({board,options:{...options,template:reuseTemplate?undefined:options.template,regions:reuseTemplate?undefined:options.regions,
-          interiorSetup:reuseSetup?liveOutside:setup},reuseTemplate,reuseSetup:Boolean(reuseSetup)});
-        this.sent={worker,template:options.template,regions:options.regions,setup};
+        const prefix=shared&&shared.length<=options.history?.length&&shared.every((m,i)=>options.history[i]===m)?shared:null;
+        const reuseHistory=Boolean(prefix&&previous?.prefix===prefix);
+        const history=reuseHistory?options.history.slice(prefix.length):options.history;
+        worker.postMessage({board,options:{...options,history,template:reuseTemplate?undefined:options.template,regions:reuseTemplate?undefined:options.regions,
+          interiorSetup:reuseSetup?liveOutside:setup},reuseTemplate,reuseSetup:Boolean(reuseSetup),reuseHistory,prefixLength:prefix?.length??0});
+        this.sent={worker,template:options.template,regions:options.regions,setup,prefix};
       }catch(error){finish(error.message,true);}
     });
   }
@@ -134,7 +137,7 @@ export class WhiteReleasePlanner {
 export class WhiteContinuation {
   constructor(store,worldRules=new WhiteWorldInvariants(store,{policyFor:compileWhiteCapturePolicy})){
     this.store=store;this.worldRules=worldRules;this.leaks=null;this.planner=new WhiteReleasePlanner();
-    this.geometry=new Map();this.localTemplates=new Map();
+    this.geometry=new Map();this.localTemplates=new Map();this.releaseHistory={share:typeof Worker!=="undefined"};
   }
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
@@ -247,12 +250,13 @@ export class WhiteContinuation {
       minY:bounds.minY-anchor[3],maxY:bounds.maxY-anchor[3]};
     return {area,originalCounts,cropBounds,setup:{parts,blackActorOwners,pieces}};
   }
-  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed,accept,checkpoint}={}) {
+  async propose(game,{playback=null,isCurrent=()=>true,guardianCapture=null,committed,accept,checkpoint,lookup}={}) {
     const terminal=await chooseWhiteKingCaptureInGame(game,{isCurrent});if(terminal)return terminal;
+    if(!lookup?.matches(game.history))lookup=null;
     if(guardianCapture?.ok){
-      const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history,{isCurrent});
+      const violation=await this.worldRules.captureViolation(game,guardianCapture,game.history,{isCurrent,lookup});
       if(violation){
-        const alternative=await this.propose(game,{playback,isCurrent,committed,accept,checkpoint});
+        const alternative=await this.propose(game,{playback,isCurrent,committed,accept,checkpoint,lookup});
         if(alternative.ok)return alternative;
         return {...alternative,guardianCaptureRejected:true,analysis:{...alternative.analysis,
           guardianRejection:rejectedWhiteCapture(violation,guardianCapture).analysis}};
@@ -262,18 +266,23 @@ export class WhiteContinuation {
     const origin=this.store.manifest.markers?.whiteQueenStart;
     if(!origin)return stop("No tracked state queen is available for a release continuation.");
     let loss;
-    const queen=tracked(origin,game.history,"queensW",move=>{loss=move;});
-    if(committed===undefined)committed=await committedJzPlacement(game);
+    const queen=lookup?.positionOf(origin,"queensW")??tracked(origin,game.history,"queensW",move=>{loss=move;});
+    if(committed===undefined)committed=await committedJzPlacement(game,lookup);
     if(!isCurrent())return stop("Position changed.");
     const inCommittedPart=part=>part&&part[1]===committed[1]&&part[2]===committed[2]&&part[3]===committed[3];
-    const previous=game.history.findLast(m=>m.whiteResponse?.release&&(!committed||inCommittedPart(m.whiteResponse.component)))?.whiteResponse;
+    const start=lookup?.quietPrefix?.(origin)?.length??0;
+    let previous;
+    for(let i=game.history.length-1;i>=start;i--){
+      const response=game.history[i].whiteResponse;
+      if(response?.release&&(!committed||inCommittedPart(response.component))){previous=response;break;}
+    }
     if(committed&&guardianCapture){
       const template=this.store.templates[committed[1]],local=p=>p&&[p[0]-committed[2],p[1]-committed[3]];
       const target=local(guardianCapture.to),last=game.history.at(-1);
       const regions=guardianCapture.captured==="pawnsB"?await releaseRegionsForTemplate(template):null;
       const required=mandatoryJzGuardian({...guardianCapture,to:target},{...last,to:local(last?.to)},regions);
       const localBishop=!required&&guardianCapture.captured==="bishopsB"&&target[0]>=0&&target[0]<template.width&&target[1]>=0&&target[1]<template.height
-        &&await this.worldRules.mobileGateBishop(guardianCapture.to,game.history);
+        &&await this.worldRules.mobileGateBishop(guardianCapture.to,game.history,lookup);
       if(!required&&!localBishop)guardianCapture=null;
     }
     if(guardianCapture&&!previous?.component&&!committed)return guardianCapture;
@@ -344,13 +353,13 @@ export class WhiteContinuation {
       if(!isCurrent())return stop("Position changed.");
       if(interiorSetup?.incomplete)return {ok:false,status:"context-required",guardianCaptureRejected:Boolean(localGuardian),...(committed?{jzDualGateCommitted:true}:{}),
         reason:"The adjoining interior geometry exceeds the local release inspection limit.",component:[...part]};
-      const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent});
+      const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent,cache:this.releaseHistory});
       if(!history||!isCurrent())return stop("Position changed.");
       // The local planner's template omits optional custom gate groups. Keep
       // its own partition in that case, as in standalone component playback.
       const regions=source.gateBishopGroups?undefined:await releaseRegionsForTemplate(source);
       const result=await this.planner.plan(board,{template,regions,stateQueen:local(queen),stateQueenOrigin:local(origin),history,interiorSetup,immutableInteriorSetup:true,
-        continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})},isCurrent);
+        continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})},isCurrent,this.releaseHistory.prefix?.shared);
       if(!isCurrent())return stop("Position changed.");
       if(!result.ok&&(committed||result.invariantFailure||result.guardianCaptureRejected||result.status==="unsafe-guardian-capture"))
         return {...result,...(committed?{jzDualGateCommitted:true}:{}),component:[...part]};
@@ -361,7 +370,7 @@ export class WhiteContinuation {
         || !await game.validatePattern(result.piece,from,to,captured)) {
         diagnostic="The proposed local release is obstructed by the assembled position.";continue;
       }
-      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history,{isCurrent});
+      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history,{isCurrent,lookup});
       if(violation){diagnostic=violation.reason??"The assembled capture violates the White capture policy.";continue;}
       const unrestricted=captured&&unrestrictedWhiteCaptureSquares(source.source,interiorSetup?.parts).some(at=>same(at,result.to));
       if(!unrestricted&&result.piece==="queensW"&&same(from,queen)&&(await whiteQueenAttackersAfter(game,{...result,from,to})).length) {
@@ -380,7 +389,7 @@ export class WhiteContinuation {
     if(committed)return {...stop(diagnostic),jzDualGateCommitted:true,component:[...committed]};
     if(previous)return stop(`${diagnostic} The active release cannot safely continue with a recorded move.`);
     const fallback=await whiteMainLineContinuation(game,playback,{isCurrent});
-    if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history,{isCurrent});
+    if(fallback.ok){const violation=await this.worldRules.captureViolation(game,fallback,game.history,{isCurrent,lookup});
       if(violation)return rejectedWhiteCapture(violation,fallback);
       if(accept&&!await accept(fallback))return stop("The recorded continuation would expose a White king.");}
     return fallback.ok?fallback:stop(`${diagnostic} ${fallback.reason}`);

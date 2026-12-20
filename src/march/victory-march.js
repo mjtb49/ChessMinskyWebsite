@@ -1,4 +1,4 @@
-import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
+import {checkedMarchCrossing,crossesMarchInterior,marchGateAt,marchRecaptureGate} from "./victory-march-interiors.js";
 import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
 import {SparseGame,readHistoricalPosition} from "../chess/game.js";
@@ -7,13 +7,15 @@ import {firstAtLeast,queenAligned} from "../chess/board-geometry.js";
 import {gameClockPawnPosition} from "../chess/clock-pawn.js";
 import {findAttackOnWhiteKing} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
-import {forkMarchGame,marchConfinementCheck} from "./victory-march-history.js";
+import {forkMarchGame,marchConfinementCheck,marchHistoryFailure,pendingMarchDefense} from "./victory-march-history.js";
 import {whiteGuardianException} from "../strategy/white/white-guardian-exceptions.js";
 import {whitePieceAttackers,whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
 import {activateMarchWall,chooseMarchHole,chooseMarchHoles,chooseVictoryMarchRoute,returnedClockGate,marchTravellingSquares,marchTravelState,insideMarchPocket,marchWallSector,usesForbiddenMarchPipe,pipeCrossing,marchTransitComponent} from "./routes/victory-march-route.js";
 import {opensTransitionRoof} from "./routes/victory-march-exterior.js";
 import {choosePipeAssault} from "./routes/victory-march-lock.js";
-import {activeMarchHalt,nearestMarchHalt,marchDestination,firstMarchLockCapture,lockCaptureReason,finalClockContact} from "./routes/victory-march-destination.js";
+import {reachableTransitionGoals,transitionWindow} from "./routes/transition-goals.js";
+import {originalLockApproachLimits} from "./victory-march-confinement.js";
+import {activeMarchHalt,nearestMarchHalt,marchDestination,firstMarchLockCapture,lockCaptureReason,finalClockContact,diagonalJunction} from "./routes/victory-march-destination.js";
 
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
@@ -276,7 +278,8 @@ export async function marchExchangeState(game,march) {
       separatedPairs=remaining;
     }
   }
-  const state={start,length:end,last,survivors,pending,lost,recaptures,separatedPairs};
+  const registers=liveMarchRegisters(game,previous);
+  const state={start,length:end,last,survivors,pending,lost,recaptures,separatedPairs,registers};
   if(game.history.length===end && game.history[end-1]===last)exchanges.set(game,state);
   return state;
 }
@@ -379,17 +382,74 @@ async function protectedTravellers(game,move,march,invariants,isCurrent,travelli
 
 // The state queen keeps her gate-bishop capture after a native queen moves.
 // The eight first occupants include every bishop she could physically take.
-export async function marchStateQueenBishopCapture(game,from,{invariants,isCurrent},accept,defense) {
+export async function marchStateQueenBishopCapture(game,from,{invariants,isCurrent,lookup},accept,defense,threats) {
   if(defense&&(defense.piece!=="bishopsB"||!aligned(from,defense.target)))return null;
   if(await game.pieceAt(...from)!=="queensW")return null;
   const targets=defense?[defense.target]:(await game.slidingRayLimits(from,"queensW",{captureType:"bishopsB"}))
     .filter(ray=>ray.capture).map(ray=>ray.blockerSquare);
   for(const to of targets){
     if(!isCurrent())return null;
-    if(!await invariants.mobileGateBishop(to,game.history))continue;
+    if(!await invariants.mobileGateBishop(to,game.history,lookup))continue;
     const move={ok:true,from:[...from],to,piece:"queensW",captured:"bishopsB",actorOrigin:[...game.store.manifest.markers.whiteQueenStart],
       role:"gate-bishop-capture",reason:"Capture the original mobile gate bishop with the state queen before continuing the march."};
     if(await accept(move))return move;
+    if(threats && from[0]!==to[0] && from[1]!==to[1])threats.push(to);
+  }
+  return null;
+}
+
+// A guardian may start a different wall before the state queen completes
+// her local release. A defended bishop can return to take her on the
+// breached square and then escape. Keep the queen on her approach ray
+// where she can take the bishop AFTER it leaves its defender.
+async function guardBreach(game,march,from,bishops,{accept,clockGuardReply,invariants,isCurrent,checkpoint}) {
+  const entry=game.history.findLast(m=>same(m.to,from));
+  if(entry?.piece!=="queensW" || entry.captured!=="pawnsB" || !entry.from || !clockGuardReply)return null;
+  let needsGuard=false;
+  for(const bishop of bishops){
+    const threat=forkMarchGame(game);
+    invariants.inheritCheckedHistory(game,threat);
+    threat.turn="B";
+    if(!(await threat.move(bishop,from,{isCurrent})).ok)continue;
+    const failure=await marchHistoryFailure(threat,march,isCurrent,invariants,checkpoint);
+    if(!isCurrent())return null;
+    if(failure||pendingMarchDefense(threat)&&!await clockGuardReply(threat,from)){
+      needsGuard=true;
+      break;
+    }
+  }
+  if(!needsGuard)return null;
+  const dx=Math.sign(entry.from[0]-from[0]),dy=Math.sign(entry.from[1]-from[1]);
+  // The original take may be long. Only consider the finite pocket
+  // containing the breach, never a scan back down a remote file.
+  const parts=(await game.store.componentsFor(pointBounds(from))).filter(p=>inPart(game.store,from,p));
+  // A critical pawn may belong to a different interior from the state
+  // queen's approach square. On the way back only the approach pocket
+  // is needed. The departure itself is excluded from the segment test.
+  const gateAt=at=>parts.filter(p=>inPart(game.store,at,p)).map(p=>
+    marchGateAt(game.store.templates[p[1]],p,at[0]-p[2],at[1]-p[3])).find(Boolean);
+  const localGate=gateAt(entry.from)??gateAt(from);
+  const limit=Math.min(distance(entry.from,from),Math.max(0,...parts.map(([,id])=>{
+    const t=game.store.templates[id];return Math.max(t.width,t.height);
+  })));
+  for(let n=1;n<=limit && isCurrent();n++){
+    const to=[from[0]+n*dx,from[1]+n*dy];
+    if(await game.pieceAt(...to))break;
+    const move={from,to,piece:"queensW",captured:null};
+    if(!parts.some(p=>inPart(game.store,to,p)))break;
+    if((await whitePieceAttackersAfter(game,move)).length || !await accept(move,{localGate}))continue;
+    let safe=true;
+    for(const bishop of bishops){
+      const branch=forkMarchGame(game);
+      invariants.inheritCheckedHistory(game,branch);
+      if(!(await branch.move(from,to,{isCurrent})).ok){safe=false;break;}
+      if(!await branch.validatePattern("bishopsB",bishop,from,null))continue;
+      if(!(await branch.move(bishop,from,{isCurrent})).ok ||
+          await marchHistoryFailure(branch,march,isCurrent,invariants,checkpoint) ||
+          !await clockGuardReply(branch,from,to)){safe=false;break;}
+    }
+    if(safe && isCurrent())return {ok:true,...move,role:"victory-march",marchStage:"guard-breach",
+      reason:"Keep the state queen in reach of the breached square so she can take the returning gate bishop."};
   }
   return null;
 }
@@ -419,8 +479,10 @@ export async function marchMoveAllowed(game,move,march,{invariants,isCurrent=()=
     // A required capture by a local guardian may originate at the gate.
     // A queen physically travelling between walls must keep her whole ray
     // outside those chambers, including during a register interception.
-    if(crossesMarchInterior(game.store,move.from,move.to,localGate) && (!prescribedCapture || travelling ||
-        march?.part && marchTravellingSquares(game,march).some(p=>same(p,move.from))))return false;
+    const travellingCapture=!prescribedCapture || travelling ||
+      march?.part && marchTravellingSquares(game,march).some(p=>same(p,move.from));
+    if(travellingCapture && await checkedMarchCrossing(game.store,move.from,move.to,localGate,checkpoint,isCurrent))return false;
+    if(!isCurrent())return false;
     const owner=await newTransitOwner(game,move.from,march);
     if(owner && (pipeCrossing(owner) || !captured || !prescribedCapture))return false;
   }
@@ -557,13 +619,15 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   if(!queens.length)return null;
   if(source.startsWith("transitions/fifty_move_rule_gate")){
     const {firstClockExit}=await import("./clock/victory-march-clock-exit.js");
-    const exit=await firstClockExit(game,march,active,layout,{accept,ready,isCurrent,inside:transitionInterior,invariants,checkpoint,acceptOn});
+    const exit=await firstClockExit(game,march,active,layout,{accept,ready,isCurrent,inside:transitionInterior,invariants,checkpoint,acceptOn,lookup});
     if(exit)return exit;
   }
   const locally=(from,origin)=>[from[0]-origin[0],from[1]-origin[1]];
   const options={accept,isCurrent,inTransition:true};
-  for(const goal of layout.goals.filter(g=>g.stage==="halt"))
+  for(const goal of layout.goals){
+    if(goal.stage!=="halt")break;
     for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
+  }
   // In a fifty-move position the extra gate occupies the file below
   // the lock. Its central wall has a horizontal pawn immediately above
   // the outgoing file. A second entry uses the upper face of HALT itself.
@@ -572,7 +636,7 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
     const pending=await finishTransitionGate(game,march,active,accept,isCurrent);
     if(pending)return pending;
   }
-  if(source==="transitions/crossing.txt"){
+  if(source==="transitions/crossing.txt" || diagonalJunction(source)){
     const {continueDiagonalGate}=await import("./routes/victory-march-transition-wall.js");
     const landed=await continueDiagonalGate(game,march,active,layout,{accept,acceptOn,isCurrent,lookup});
     if(landed)return landed;
@@ -648,30 +712,23 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   // Prefer the furthest reachable manuscript waypoint. Try a two-leg route
   // only through an empty square inside the transition enclosure. Never
   // infer the legality of the second leg from an unplayed capture.
-  const goals=layout.halt?layout.goals:[...layout.goals].sort((a,b)=>
-    Math.min(...queens.map(from=>distance(from,a.to)))-Math.min(...queens.map(from=>distance(from,b.to))));
-  if(!layout.halt)for(const goal of goals) {
-    if(await game.pieceAt(...goal.to)!=="pawnsB")continue;
-    for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
-  }
   // Large assemblies can have thousands of lock waypoints. A queen still
   // enclosed by her native wall has the same eight first-leg limits for all
   // of them. Reject unreachable bends before inspecting their distant legs.
   const firstLegs=new Map();
-  let landings=goals.length>32?[]:null;
-  if(goals.length>32){
+  if(layout.goals.length>32){
     for(const from of queens){
       if(!isCurrent())return null;
       const rays=await game.slidingRayLimits(from,"queensW");
       firstLegs.set(from,rays);
-      // When the wall is nearly closed, only a handful of files, ranks and
-      // diagonals can lead to any goal. For open rays use the full bend search.
-      if(landings&&rays.reduce((n,r)=>n+r.distance,landings.length)<=32){
-        landings.push(from);
-        for(const {dx,dy,distance} of rays)for(let step=1;step<=distance;step++)
-          landings.push([from[0]+step*dx,from[1]+step*dy]);
-      }else landings=null;
     }
+  }
+  const candidates=await reachableTransitionGoals(game,layout.goals,firstLegs,originalLockApproachLimits(game.store));
+  const goals=layout.halt?candidates:[...candidates].sort((a,b)=>
+    Math.min(...queens.map(from=>distance(from,a.to)))-Math.min(...queens.map(from=>distance(from,b.to))));
+  if(!layout.halt)for(const goal of goals) {
+    if(await game.pieceAt(...goal.to)!=="pawnsB")continue;
+    for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
   }
   function reachable(from,to){
     const rays=firstLegs.get(from),length=distance(from,to);
@@ -681,7 +738,7 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
   }
   // Many lock pawns lie beyond the same bend. Its first physical blocker
   // obstructs every farther goal on that ray until this decision ends.
-  const secondLegBlockers=goals.length>32 && game.store.firstOccupiedOnSegment
+  const secondLegBlockers=layout.goals.length>32 && game.store.firstOccupiedOnSegment
     && game.validatePattern===SparseGame.prototype.validatePattern ? new Map() : null;
   async function clearSecondLeg(at,to,target,from){
     if(secondLegBlockers){
@@ -708,24 +765,61 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
     }
     return game.validatePattern("queensW",at,to,target);
   }
+  // Give the selected HALT lock its normal direct and one-bend approaches
+  // first. On a tall roof, a sideways step can expose a clear file to that
+  // lock even when it lies beyond the bounded local path search.
+  const roof=game.store.manifest.overview?.walls?.find(w=>w[0]==="h");
+  const roofLock=roof && march.part[1]===roof[1] && march.part[3]===roof[2] && layout.halt &&
+    (layout.clockLock??(layout.locks[0]?.[0]+4===layout.halt[0]+22 && layout.locks[0]));
+  const roofTemplate=roofLock && game.store.templates[march.part[1]];
+  const roofActors=roofLock && queens.filter(at=>at[1]===roof[2] && at[1]-roofLock[1]-4>transitionWindow(roofTemplate).span);
+  let pendingRoof=roofActors?.length;
+  const descend=async()=>{
+    const {descendFromRoof}=await import("./routes/victory-march-transition-path.js");
+    return descendFromRoof(game,roofActors,roofLock,roofTemplate.width,{ready,inside:transitionInterior,acceptOn,isCurrent,checkpoint,lookup});
+  };
+  const approach=async(from,goal,reply)=>{
+    if(layout.halt && goal.stage==="bishop-lock" && Math.abs(goal.to[0]-halt[0]-22)>Math.abs(from[0]-halt[0]-22)+2){
+      const {forwardLockPath}=await import("./routes/victory-march-transition-path.js");
+      const forward=await forwardLockPath(game,march,from,layout,ready,isCurrent,transitionInterior,invariants,checkpoint,acceptOn,lookup);
+      if(forward || !isCurrent())return forward;
+    }
+    return reply;
+  };
   for(const goal of goals) {
     if(!isCurrent())return null;
-    if(landings&&!landings.some(at=>queenAligned(at,goal.to)))continue;
+    if(pendingRoof && goal.stage==="bishop-lock" && Math.abs(goal.to[0]-roofLock[0]-4)>1){
+      pendingRoof=false;
+      const route=await descend();
+      if(route||!isCurrent())return route;
+    }
     const target=await game.pieceAt(...goal.to);
     if((!layout.halt || goal.stage==="bishop-lock") && target!=="pawnsB")continue;
     if(target==="queensW")continue;
-    for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
+    for(const from of queens){const direct=await ready(from,goal);if(direct)return approach(from,goal,direct);}
     for(const from of queens)for(const at of bends(from,goal.to,firstLegs.has(from)?at=>reachable(from,at):null)) {
       if(!transitionInterior(game.store,at) || recent.has(at.join()) || await game.pieceAt(...at))continue;
       if(!await clearSecondLeg(at,goal.to,target,from))continue;
-      const reply=await ready(from,goal,at);if(reply)return reply;
+      const reply=await ready(from,goal,at);if(reply)return approach(from,goal,reply);
     }
   }
+  if(pendingRoof){
+    const route=await descend();
+    if(route||!isCurrent())return route;
+  }
   const {transitionDetour}=await import("./routes/victory-march-transition-path.js");
-  const detour=await transitionDetour(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn);
+  const detour=await transitionDetour(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn,null,lookup);
   if(detour||!isCurrent())return detour;
-  const {approachTransitionGate}=await import("./routes/victory-march-transition-wall.js");
-  return approachTransitionGate(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn);
+  const {approachTransitionGate,resumeTransitionDiagonal}=await import("./routes/victory-march-transition-wall.js");
+  const nearby=await approachTransitionGate(game,march,active,layout,ready,isCurrent,transitionInterior,accept,invariants,checkpoint,acceptOn,lookup);
+  if(nearby || !isCurrent() || !diagonalJunction(source))return nearby;
+  // A compulsory capture can enter a pocket before the other natives
+  // finish moving the wall vacancy. Let them use that opening first.
+  const {travellers}=marchTravelState(game,march);
+  if(![...travellers.values()].some(t=>t.releasePly===march.ply&&t.wallExit))return null;
+  // An open floor can face a sealed triangle of diagonal pipes. Use an
+  // actual exit through the junction before opening another floor square.
+  return resumeTransitionDiagonal(game,march,active,layout,{accept,acceptOn,inside:transitionInterior,isCurrent,invariants,checkpoint,lookup});
 }
 
 async function evadeMarchKingAttack(game,attack,accept,isCurrent){
@@ -751,7 +845,7 @@ async function evadeMarchKingAttack(game,attack,accept,isCurrent){
   return null;
 }
 
-export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation,kingPositions=new WeakMap(),lookup,decision}={}) {
+export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>true,checkpoint,clockGuardReply,quietContinuation,kingPositions=new WeakMap(),lookup,decision,stateQueen,bishopThreats}={}) {
   if(!march?.part)return stop("The released queen has no recorded construction component.");
   const destination=marchDestination(game.store);
   if(!destination.halts.length && !destination.locks.length)return stop("This machine has no transition bishop lock for the march to reach.");
@@ -761,7 +855,7 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
     if(checkpoint)await checkpoint();
     if(!isCurrent())return false;
     if(board!==game)invariants.inheritCheckedHistory(game,board);
-    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,kingPositions,blockedTravellers,lookup:board===game?lookup:context?.lookup,decision:board===game?decision:null});
+    return marchMoveAllowed(board,move,march,{...context,invariants,isCurrent,checkpoint,kingPositions,blockedTravellers,lookup:board===game?lookup:context?.lookup,decision:board===game?decision:null});
   };
   const accept=(move,context)=>acceptOn(game,move,context);
   const options={accept,acceptOn,invariants,isCurrent,checkpoint,clockGuardReply,lookup};
@@ -780,7 +874,8 @@ export async function proposeVictoryMarch(game,march,{invariants,isCurrent=()=>t
       }
       return false;
     };
-    let proposal=await chooseMarchProgress(board,march,{...options,accept:acceptHere,acceptOn:check,blocksSoloRoute});
+    const guard=bishopThreats?.length && await guardBreach(board,march,stateQueen,bishopThreats,{...options,accept:acceptHere});
+    let proposal=guard||await chooseMarchProgress(board,march,{...options,accept:acceptHere,acceptOn:check,blocksSoloRoute});
     if(!proposal.ok && isCurrent()){
       const {attack}=await marchKingThreats(board,isCurrent,kingPositions);
       if(attack)proposal=await evadeMarchKingAttack(board,attack,acceptHere,isCurrent)??proposal;
@@ -859,13 +954,28 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   const assault=committed=>choosePipeAssault(game,march,{...active,isCurrent,
     check:(board,move)=>acceptOn(board,move,{travelling:true})},committed);
   const ongoing=await assault(true);
-  const endgame=ongoing??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply,lookup);
-  if(endgame?.clockExitBlocked||endgame?.haltClockBlocked)return endgame;
+  // Keep the initial vacancy moving in a turn or merger. Searching all
+  // nearby walls from inside the band cannot advance a boxed-in helper.
+  // Compulsory captures and committed lock assaults still come first.
+  const source=game.store.templates[march.part[1]].source;
+  let opening,shuffle;
+  if(!ongoing && diagonalJunction(source) && march.activations?.length===1 &&
+      ![...marchTravelState(game,march).travellers.values()].some(t=>t.wallExit)){
+    const options={accept,acceptOn,isCurrent,exchange,checkpoint,blocksSoloRoute};
+    opening=await chooseVictoryMarchRoute(game,march,options);
+    // A compulsory capture can have passed through the floor into a
+    // pocket. Check the original vacancy before treating that queen as
+    // free to travel through all of the surrounding transition passages.
+    const next=opening?.noLockApproach && isCurrent()
+      ? await chooseVictoryMarchRoute(game,march,{...options,resumeOpening:true}):opening;
+    if(next?.ok && ["shift-vacancy","clear-floor-rook","open-wall","open-upper-wall","leave-upper-wall"].includes(next.stage))shuffle=next;
+  }
+  const endgame=ongoing??shuffle??await transitionMarch(game,march,accept,isCurrent,active,invariants,checkpoint,acceptOn,clockGuardReply,lookup);
   const nextOn=async board=>chooseVictoryMarchRoute(board,march,{
     accept:(move,context)=>acceptOn(board,move,context),acceptOn,isCurrent,checkpoint,blocksSoloRoute,exchange:await marchExchangeState(board,march)
   });
   const needsEscort=async(board,pairs)=>{
-    if(!liveMarchRegisters(board)?.size)return false;
+    if(!liveMarchRegisters(board,exchange)?.size)return false;
     for(const pair of pairs)for(const at of pair){
       if(!exchange.survivors.has(at.join()) && !transitionInterior(board.store,at) &&
           !(await physicalQueenDefenders(board,at)).length)return true;
@@ -876,13 +986,37 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
   const retiredSplit=exchange.separatedPairs.some(([at])=>
     marchTravelState(game,march).travellers.get(at.join())?.releasePly!==march.ply);
   let result=endgame;
+  const blockedGate=endgame?.clockExitBlocked || endgame?.haltClockBlocked;
+  if(!endgame?.ok && (blockedGate || active.actors.length) && exchange.separatedPairs.length &&
+      isCurrent() && await needsEscort(game,exchange.separatedPairs)){
+    // A compulsory register capture far from the clock can separate an
+    // earlier escort. Even a pawn push inside the gate must wait for the
+    // guard to be restored. A local recapture can also activate a clock
+    // before contact with its lock. In either case verify the transition
+    // after reunion, including the critical pawn's cover, even if the
+    // active queen has no ordinary wall opening to continue.
+    const {rejoinMarchEscort}=await import("./victory-march-clearance.js");
+    const guarded=async(board,move,context)=>{
+      if(!await acceptOn(board,move,context))return false;
+      const contact=finalClockContact(board,march,marchGoals(board.store,march));
+      if(!contact)return true;
+      const {haltClockResetShield}=await import("./clock/victory-march-halt-clock.js");
+      const shield=await haltClockResetShield(board,march,contact,{invariants,isCurrent,checkpoint,acceptOn,clockGuardReply,lookup});
+      return !shield || shield.safe(move);
+    };
+    const resume=board=>transitionMarch(board,march,(move,context)=>acceptOn(board,move,context),
+      isCurrent,transitionQueens(board,march),invariants,checkpoint,acceptOn,clockGuardReply);
+    result=await rejoinMarchEscort(game,exchange.separatedPairs,{...recovery,acceptOn:guarded,nextOn:resume});
+  }
+  if(blockedGate && !result?.ok)return endgame;
   if(!result&&retiredSplit&&isCurrent()){
     // The active route cannot restore a previous wall's guard. Resolve that
     // separate exchange before searching for another exterior handoff.
     const {rejoinMarchEscort}=await import("./victory-march-clearance.js");
     result=await rejoinMarchEscort(game,exchange.separatedPairs,recovery);
   }
-  result??=isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,blocksSoloRoute}):null;
+  result??=opening??(isCurrent()?await chooseVictoryMarchRoute(game,march,{accept,acceptOn,isCurrent,exchange,checkpoint,blocksSoloRoute}):null);
+  if(!result?.ok && active.approachCrossing && isCurrent())result=await active.approachCrossing()??result;
   const blockedOpening=result?.noLockApproach;
   if(!result?.ok && isCurrent() && active.actors.length && game.store.templates[march.part[1]].source.startsWith("transitions/")){
     const {leaveTransitionGate}=await import("./routes/victory-march-gate-exit.js");

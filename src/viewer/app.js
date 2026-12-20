@@ -332,7 +332,7 @@ async function requestCamera(next, peek = null, followGame = null) {
   try {
     // Pan from the displayed board while a move's destination loads.
     if (peek || followGame) desiredCamera = { ...camera };
-    await store.ensureBounds(needed);
+    await store.ensureBounds(needed,true);
     if (request !== viewRequest) return;
     if (staleMove()) {
       desiredCamera = { ...camera };
@@ -2448,6 +2448,7 @@ async function loadPosition(id, builtPosition = null) {
     try {
       playback = await MachinePlayback.attach(nextGame, {
         validateMoves: validatePlayback.checked,
+        lockHistory: true,
         requireWhiteInput: true,
       });
     } catch (error) {
@@ -2699,6 +2700,7 @@ async function followMachineLine() {
   try {
     const playback = await MachinePlayback.attach(sourceGame, {
       validateMoves: validatePlayback.checked,
+      lockHistory: true,
       requireWhiteInput: true,
     });
     if (request !== lineRequest || game !== sourceGame) return;

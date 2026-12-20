@@ -234,13 +234,19 @@ export function progressKey(plies,activationPly) {
 // an opening or commenced its onward travel. Raw author transcripts do not
 // carry stages: treat their unannotated part as unknown for this extra test.
 export function lateFirstVacancy(game,march,source,start) {
-  const white=game.history.map((m,i)=>({m,i})).slice(march.ply+1).filter(({m})=>m.piece.endsWith("W"));
-  if (white.length<=40) return false;
   const preparing=new Set(["shift-vacancy","clear-floor-rook","open-wall","open-upper-wall","open-side-wall"]);
   const opening=new Set(["open-wall","open-upper-wall","open-side-wall","leave-wall","leave-upper-wall","leave-side-wall",
     "clock-exit","exterior","escort-wall","breach-wall","bishop-lock","halt-lock","halt-clock-entry"]);
-  const stage=({m,i})=>i<start?source[i].stage:m.whiteResponse?.marchStage;
-  const last=stage(white.at(-1));
-  if (!preparing.has(last) || (white.length===41 && opening.has(last))) return false;
-  return !white.slice(0,-1).some(row=>(row.i<start&&!source[row.i].role)||opening.has(stage(row))||row.m.whiteResponse?.marchTravel);
+  let count=0,last;
+  for(let i=game.history.length-1;i>march.ply;i--){
+    const m=game.history[i];
+    if(!m.piece.endsWith("W"))continue;
+    const stage=i<start?source[i].stage:m.whiteResponse?.marchStage;
+    count++;
+    if(count===1){
+      if(!preparing.has(stage))return false;
+      last=stage;
+    }else if((i<start&&!source[i].role)||opening.has(stage)||m.whiteResponse?.marchTravel)return false;
+  }
+  return count>40 && !(count===41 && opening.has(last));
 }

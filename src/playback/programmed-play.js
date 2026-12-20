@@ -1,3 +1,5 @@
+import {lockPlaybackMove} from "../chess/game.js";
+
 const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 export const sameProgrammedMove=(move,action)=>Boolean(action?.ok&&same(move.from,action.from)&&same(move.to,action.to));
 // Post an ordinary task so pointer events, rendering and playback timers can
@@ -182,6 +184,9 @@ export class ProgrammedPlay {
       const acceptedMainline=Boolean(playback&&!playback.paused&&action.kind!=="response");
       if(this.getGame()!==game||!played||game.history[historyIndex]!==played)return {...result,cancelled:true};
       const playedKind=matching?action.kind:acceptedMainline?"mainline":"manual";
+      // The reply now has its physical move and any strategy metadata.
+      // Later plans can compare this immutable entry even in a long march.
+      if(playback?.lockHistory)lockPlaybackMove(played);
       this.records.set(played,{side:action.side,matches:matching||acceptedMainline,verified:Boolean(action.ok||action.blackInput),kind:playedKind,reason:selected.reason});
       if(this.historySummary?.prefixes.has(played)||this.historySummary?.departed.has(played))this.historySummary=null;
       this.invalidate();

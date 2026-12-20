@@ -20,43 +20,65 @@ export function expandPlacementRuns(records, expectedCount) {
   return placements;
 }
 
-async function expandPacked(packed,count) {
-  if (packed[0] !== "placement-columns/1") return expandPlacementRuns(packed,count);
-  const {expandPlacementColumns} = await import("./placement-columns.js");
-  return expandPlacementColumns(packed,count);
+async function packedRecords(packed,count) {
+  if (packed[0] !== "placement-columns/1") return packed;
+  const {placementColumnRecords} = await import("./placement-columns.js");
+  return placementColumnRecords(packed,count);
 }
 
-export async function readPlacementChunk(store, key) {
+export async function readPlacementChunk(store, key, compact=false) {
   if (store.chunks) {
     if (!Object.hasOwn(store.chunks, key)) throw new Error(`Could not load position chunk ${key}`);
     return store.chunks[key];
   }
   const metadata = store.manifest.chunks[key];
   const hash = globalThis.crypto?.subtle && metadata.placementHash;
-  const verification = hash ? await import("./placement-digest.js") : null;
-  const prior = verification?.cachedPlacementBody(store,hash);
-  if (prior) {
-    const rows = JSON.parse(prior.body);
-    return prior.packed ? expandPacked(rows,metadata.components) : rows;
+  const source=store.manifest.partCount>=65536&&!store.manifest.placementEncoding&&!metadata.placementHash&&!metadata.packedFile;
+  const [verification,runs] = await Promise.all([
+    hash||source ? import("./placement-digest.js") : null,
+    source||store.manifest.placementEncoding==="placement-runs/1" ? import("./placement-runs.js") : null,
+  ]);
+  const count=metadata.components;
+  const url=store.baseUrl+"/"+metadata.file;
+  if(source){
+    const saved=verification.cachedSourceRecords(store,url);
+    if(saved)return runs.readPlacementRuns(JSON.parse(saved),count,compact);
+    const response=await fetch(url);
+    if(!response.ok)throw new Error(`Could not load position chunk ${key}`);
+    const rows=await response.json();
+    if(rows.length!==count||rows.some(row=>row.length!==4))throw Error("Invalid position placement");
+    const records=runs.packPlacements(rows);
+    const result=runs.readPlacementRuns(records,count,compact);
+    verification.rememberSourceRecords(store,url,records);
+    return result;
   }
+  const decode=async (body,packed,verified=false)=>{
+    if(runs){
+      if(!packed && body.some(row=>row.length!==4))throw Error("Invalid position placement");
+      const records=packed?await packedRecords(body,count):runs.packPlacements(body);
+      if(verification&&!verified)await verification.verifyPlacementBody(store,key,hash,records,packed?body:records);
+      return runs.readPlacementRuns(records,count,compact);
+    }
+    const records=packed?expandPlacementRuns(await packedRecords(body,count),count):body;
+    return verification&&!verified?verification.verifyPlacementBody(store,key,hash,records,packed?body:null):records;
+  };
+  const prior = verification?.cachedPlacementBody(store,hash);
+  if (prior) return decode(JSON.parse(prior.body),prior.packed,true);
   // Reject mixed deployments before using a chunk from an indexed board.
   // Both the packed and canonical representations describe the same tuples.
-  const checked = (records,packed) => verification
-    ? verification.verifyPlacementBody(store,key,hash,records,packed) : records;
   if (metadata.packedFile) {
     // A cached manifest may outlive its optimized asset across deployments.
     // The ordinary chunk always remains available at its published URL.
     try {
       const response = await fetch(`${store.baseUrl}/${metadata.packedFile}`);
       if (response.ok) {
-        const packed = await response.json();
-        return await checked(await expandPacked(packed,metadata.components),packed);
+        return await decode(await response.json(),true);
       }
     } catch {
       // Retry the canonical representation below.
     }
   }
-  const response = await fetch(`${store.baseUrl}/${metadata.file}`);
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`Could not load position chunk ${key}`);
-  return checked(await response.json());
+  return decode(await response.json(),false);
 }

@@ -7,26 +7,33 @@ const distance = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 
 // Require the actual capture of each marked register identity, even when a
 // different queen has subsequently occupied its former square.
-export function liveMarchRegisters(game) {
+export function liveMarchRegisters(game,exchange) {
   const markers=game.store.manifest.markers?.registerQueens;
   if(!Array.isArray(markers))return null;
-  const remaining=new Set(markers.map(key));
-  for(const move of game.history) {
+  // The escort search can test hundreds of destinations in one position.
+  // Keep the register locations with the other physical exchange state.
+  // A speculative board or Undo must match that prefix before extending it.
+  const prior=exchange?.registers && exchange.length<=game.history.length &&
+    exchange.last===game.history[exchange.length-1]?exchange:null;
+  if(prior?.length===game.history.length)return prior.registers;
+  const remaining=new Set(prior?.registers??markers.map(key));
+  for(let i=prior?.length??0;i<game.history.length;i++) {
+    const move=game.history[i];
     if(move.captured==="queensB"&&move.to)remaining.delete(key(move.to));
     if(move.piece==="queensB"&&move.from&&remaining.delete(key(move.from)))remaining.add(key(move.to));
   }
   return remaining;
 }
 
-export function allRegistersGone(game) {
-  return liveMarchRegisters(game)?.size===0;
+export function allRegistersGone(game,exchange) {
+  return liveMarchRegisters(game,exchange)?.size===0;
 }
 
 // An ordinary departing queen needs a partner. A queen who physically
 // recaptured an interceptor may complete this sortie alone, even when one
 // of the remaining registers could take her on the next turn.
 export function mayMarchSolo(game,square,exchange) {
-  return Boolean(square && exchange?.survivors?.has(key(square))) || allRegistersGone(game);
+  return Boolean(square && exchange?.survivors?.has(key(square))) || allRegistersGone(game,exchange);
 }
 
 export async function safeSoloLanding(game,move,exchange,localGate=null) {
@@ -34,7 +41,7 @@ export async function safeSoloLanding(game,move,exchange,localGate=null) {
   const attackers=await whitePieceAttackersAfter(game,move);
   if(!attackers.length)return true;
   if(!exchange?.survivors?.has(key(move.from)))return false;
-  const registers=liveMarchRegisters(game);
+  const registers=liveMarchRegisters(game,exchange);
   // A register exchange can leave just one visitor facing the prescribed
   // gate pawn. Permit the physical challenge by its own pocket's defenders.
   // The actual move still passes the independent local-reply confinement
@@ -171,7 +178,7 @@ export async function findEscortedMove(game,pair,sites,target,options) {
   // Two surviving queens can end a register exchange so far apart that the
   // next move cannot reunite them on a common guard ray. Once the last
   // register is gone either may continue independently on safe waypoints.
-  if(!solo&&isCurrent()&&allRegistersGone(game)){
+  if(!solo&&isCurrent()&&allRegistersGone(game,exchange)){
     for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
       const move=await findEscortedMove(game,[at],unique.values(),target,options);
       if(move)return move;

@@ -1,10 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {marchExchangeState} from "../../../src/march/victory-march.js";
+import {liveMarchRegisters,allRegistersGone} from "../../../src/march/victory-march-escort.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {replayFourStateRegisterMarch} from "../../helpers/march-replay.js";
+
+test("escort alternatives reuse the physical register identities through replacements, branches and Undo",async()=>{
+  let visits=0;
+  const start=[1,3],other=[2,4],moved=[2,3];
+  const history=[{from:start,to:moved,get piece(){visits++;return "queensB";}},
+    {from:[2,1],to:moved,piece:"rooksW",captured:"queensB"},
+    {from:other,to:moved,piece:"queensB",captured:"rooksW"}];
+  const game={store:{manifest:{markers:{registerQueens:[start,other]}}},history};
+  const march={ply:history.length};
+  const exchange=await marchExchangeState(game,march);
+  assert.deepEqual([...liveMarchRegisters(game,exchange)],[moved.join()]);
+  const scanned=visits;
+  for(let i=0;i<300;i++)assert.equal(allRegistersGone(game,exchange),false);
+  assert.equal(visits,scanned);
+  history.push({from:[3,2],to:moved,piece:"bishopsW",captured:"queensB"});
+  const taken=await marchExchangeState(game,march);
+  assert.equal(allRegistersGone(game,taken),true);
+  assert.equal(visits,scanned);
+  history.pop();
+  assert.equal(allRegistersGone(game,taken),false);
+  history.push({from:[3,2],to:[4,3],piece:"bishopsW"});
+  assert.equal(allRegistersGone(game,taken),false);
+  assert.equal(allRegistersGone(game,await marchExchangeState(game,march)),false);
+});
 
 test("a forced bishop recapture activates a different queen band while the exterior pair is split",async t=>{
   const game=await replayFourStateRegisterMarch(),strategy=new WhiteStrategy(game.store);

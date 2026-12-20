@@ -8,7 +8,7 @@ import {additionalReviewEntries,instructionReviewArrangements,createAdditionalRe
 import {configurationGuardContext,externalGuard,registerGuardRays} from "../../review/components/external-review-guards.js";
 import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
-import {SparseGame} from "../../chess/game.js";
+import {SparseGame,lockedPlaybackMove} from "../../chess/game.js";
 import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
@@ -27,7 +27,7 @@ import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "../../review/components/connector-review-context.js";
 import {componentName} from "../../ui/component-names.js";
 
-const key=p=>p.slice(0,2).join(","),point=k=>k.split(",").map(Number);
+const key=p=>p[0]+","+p[1],point=k=>k.split(",").map(Number);
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const inside=(p,b)=>p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.maxY;
 const shift=(p,o)=>[p[0]+o[0],p[1]+o[1]];
@@ -269,6 +269,37 @@ function liveWhiteRouteLocks(route,queen,templates) {
       && qx===Math.sign(dx)*distance && qy===Math.sign(dy)*distance;
   }));
   return matches.length===1 ? choice.branches[matches[0][0]] : route.locks;
+}
+
+// A quiet bishop shuttle can visit the same two squares thousands of
+// times. Keep all departures from the immutable recorded prefix once.
+// Check every reference before extending it and re-read any editable tail
+// and the actual occupancy on every call, including after Undo.
+const recordedDepartures=new WeakMap();
+function vacatedBishopSquares({history,dynamic}){
+  let saved=recordedDepartures.get(history);
+  if(saved){
+    for(let i=0;i<saved.refs.length;i++)if(history[i]!==saved.refs[i]){saved=null;break;}
+  }
+  if(!saved){
+    saved={refs:[],starts:new Set()};
+    recordedDepartures.set(history,saved);
+  }
+  let i=saved.refs.length;
+  for(;i<history.length&&lockedPlaybackMove(history[i]);i++){
+    const m=history[i];
+    if(m.piece==="bishopsB")saved.starts.add(key(m.from));
+    saved.refs.push(m);
+  }
+  const result=new Set();
+  for(const start of saved.starts)if(!dynamic.has(start))result.add(start);
+  for(;i<history.length;i++){
+    const m=history[i];
+    if(m.piece!=="bishopsB")continue;
+    const start=key(m.from);
+    if(!dynamic.has(start))result.add(start);
+  }
+  return result;
 }
 
 function gateRestorationReady(game,{start,to:blocking,cue}) {
@@ -909,7 +940,7 @@ export class ReviewedBlackOpponent {
     const response=await this.wait(game,playback);
     if(response.ok) {
       const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(response.from,response.to)).ok || !await this.guarded(probe))
+      if(!(await probe.move(response.from,response.to)).ok || !await this.guarded(probe,game))
         return stop("The proposed lock/king wait would not preserve the required defenses.");
       if(await findWhiteKingCapture(probe))
         return stop("The proposed wait would allow White to capture a Black king immediately.");
@@ -1029,9 +1060,13 @@ export class ReviewedBlackOpponent {
     if(rule && same(rule.at,rule.to) && await game.pieceAt(...rule.to)==="bishopsB" && await game.validatePattern("bishopsB",rule.to,to,"queensW"))return true;
     return Boolean(await this.strategy.at(game,to,{isCurrent}));
   }
-  async guarded(game) {
+  async guarded(game,beforeWait=null) {
     if(!game.store.manifest.markers?.whiteQueenStart)return true;
-    const queen=gameMachineSnapshot(game).positions[0];
+    // A single, noncapturing Black wait cannot move the White queen.
+    // Reuse her position but check all new sight lines on the probe.
+    const prior=beforeWait&&game.history.length===beforeWait.history.length+1&&
+      game.history.at(-2)===beforeWait.history.at(-1)&&!game.history.at(-1).captured;
+    const queen=gameMachineSnapshot(prior?beforeWait:game).positions[0];
     for(const to of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,to))return false;
     return true;
   }
@@ -1104,6 +1139,7 @@ export class ReviewedBlackOpponent {
     for(const [square,piece] of game.dynamic)if(piece==="bishopsB" && byOpen.has(square))candidates.add(byOpen.get(square));
     for(const rule of candidates) {
       if(!isCurrent())return stop("Position changed.");
+      if(game.dynamic.has(key(rule.to)))continue;
       if(!gateRestorationReady(game,rule))continue;
       if(!same(trackedActor(rule,game),rule.from) || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;
       const probe=cloneGame(game,{rays:true});
@@ -1132,11 +1168,7 @@ export class ReviewedBlackOpponent {
       const seen=new Set();
       // Only a bishop that left its original square can need restoration.
       // Test the possible origins together before tracing any identity.
-      const departures=new Set();
-      for(const move of game.history)if(move.piece==="bishopsB") {
-        const square=key(move.from);
-        if(!game.dynamic.has(square))departures.add(square);
-      }
+      const departures=vacatedBishopSquares(game);
       const departedRules=applicable(bishopRulesFrom(rules,departures));
       for(const rule of departedRules) {
         if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start) || !departures.has(key(rule.start)))continue;

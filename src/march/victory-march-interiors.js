@@ -1,4 +1,4 @@
-import {originalDeviationRegions,interiorAreaAt} from "../analysis/components/black-deviation-regions.js";
+import {originalDeviationRegions,originalDeviationRegionSteps,interiorAreaAt} from "../analysis/components/black-deviation-regions.js";
 import {overviewPlacements} from "../chess/overview-placements.js";
 
 const masks=new WeakMap();
@@ -102,13 +102,30 @@ export function marchRecaptureGate(game,at,march,interception=game.history.lengt
 }
 
 export function crossesMarchInterior(store,from,to,localGate=null) {
+  return crossingSteps(store,from,to,localGate,false).next().value;
+}
+
+// A long register recapture can touch several previously unseen gates.
+// Construct each immutable region in slices while the viewer is active.
+export async function checkedMarchCrossing(store,from,to,localGate,checkpoint,isCurrent){
+  if(!checkpoint)return crossesMarchInterior(store,from,to,localGate);
+  const steps=crossingSteps(store,from,to,localGate,true);
+  for(let step=steps.next();;step=steps.next()){
+    if(step.done)return step.value;
+    await checkpoint();
+    if(!isCurrent())return true;
+  }
+}
+
+function* crossingSteps(store,from,to,localGate,cooperative) {
   const dx=Math.sign(to[0]-from[0]),dy=Math.sign(to[1]-from[1]),steps=Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));
   // The interior scan steps one square at a time inside each gate. Keep
   // those step indices exact, even from the far side of the safe board.
   // Each subsegment includes its arrival square and excludes its departure.
   if(steps>2**52){
     const junction=[from[0]+dx*2**52,from[1]+dy*2**52];
-    return crossesMarchInterior(store,from,junction,localGate) || crossesMarchInterior(store,junction,to,localGate);
+    if(yield* crossingSteps(store,from,junction,localGate,cooperative))return true;
+    return yield* crossingSteps(store,junction,to,localGate,cooperative);
   }
   const boxes=overviewPlacements(store,isMachineGate,Math.min(from[0],to[0]),Math.max(from[0],to[0]),
     Math.min(from[1],to[1]),Math.max(from[1],to[1]));
@@ -122,6 +139,7 @@ export function crossesMarchInterior(store,from,to,localGate=null) {
     else if(dy<0){start=Math.max(start,sy-t.height+1);end=Math.min(end,sy);}
     else if(sy<0||sy>=t.height)continue;
     if(start>end)continue;
+    if(cooperative&&!masks.has(t))yield* originalDeviationRegionSteps(t);
     const region=interior(t);
     if(!region)continue;
     if(localGate?.[1]===id && localGate[2]===x && localGate[3]===y && localGate[4]){

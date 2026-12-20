@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
+import {arrangementBoard,BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
+import {compileAuditWhitePolicy,localAuditArrangements} from "../../../src/analysis/search/black-deviation-audit.js";
 import {finiteMoves} from "../../../src/chess/finite-review-board.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
@@ -9,11 +10,21 @@ import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {chooseWhiteQueenReleaseResponse} from "../../../src/strategy/release/white-queen-release-response.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+const {arrangements}=localAuditArrangements(templates);
 
 // Each entry is an actual White response after Black has spent a tempo.
 // The sandbox represents that tempo by an explicit pass. The assembled
 // viewer needs a physical move and uses a distant knight.
 const routes=[
+  ...["l","r"].flatMap(side=>[false,true].map(input=>({
+    name:`the ${side} entrance after a bishop sacrifice exposes an advancing defender${input?" with White input":""}`,
+    source:`transitions/transition_entrance_${side}${input?"_with_white_input":""}.txt`,queen:[22,11],
+    blackMoves:[[[22,15],[21,14]],[[21,14],[23,12]],[[24,12],[24,11]]],
+    destinations:[[23,10],[23,12],[24,11],[25,10],...(input?[[24,9],[25,10],[25,9]]:[[27,10],[26,10],[27,10],[27,9]])],
+    pieces:["queensW","pawnsW","queensW","queensW","queensW",...(input?["pawnsW","pawnsW"]:["queensW","pawnsW","bishopsW"])],
+    captures:["pawnsB","bishopsB","pawnsB","pawnsB",...(input?[null,null,null]:["pawnsB",null,null,null])],
+    liberated:[[26,7],input?[25,8]:[26,8]],
+  }))),
   {name:"BLACK Input's unguarded ag44 and ai44 pawns",source:"state_blocks/black_input_gate.txt",queen:[27,72],
     destinations:[[35,80],[37,80],[36,80]],captures:["pawnsB","pawnsB",null],manualPrefix:2},
   {name:"BLACK Input's ignored ninth-move queen sacrifice on af11",source:"state_blocks/black_input_gate.txt",queen:[31,44],
@@ -51,11 +62,25 @@ for(const route of routes)test(`live and sandbox follow ${route.name}`,async()=>
   const template=templates.find(t=>t.source===route.source),offset=[100,200],world=at=>at.map((n,i)=>n+offset[i]);
   const extras=route.setup??[],setup=extras.map(([at,piece])=>[at.join(),piece]);
   if(route.blackQueen)setup.push([route.blackQueen.join(),"queensB"]);
-  const session=new BlackDeviationSession({template,arrangement:{setup},stateQueen:route.queen,queenStops:[route.queen],queenBudget:route.blackQueen?1:0});
+  const context=arrangements.get(route.source)?.[0].context,arrangement={setup,context};
+  const policy=context?compileAuditWhitePolicy(template,arrangementBoard(template,arrangement),context):null;
+  const session=new BlackDeviationSession({template,arrangement,policy,stateQueen:route.queen,queenStops:[route.queen],queenBudget:route.blackQueen?1:0});
   const manifest={bounds:{minX:100,maxX:100+template.width,minY:200,maxY:200+template.height},chunkSize:512,
     maxComponentWidth:template.width,maxComponentHeight:template.height,chunks:{"0,0":{file:"memory"}},lines:[],states:[],
     markers:{whiteQueenStart:world(route.queen),registerQueens:route.blackQueen?[world(route.blackQueen)]:[]},kings:{white:[],black:[]}};
-  const store=new PositionStore(manifest,[template],"",{"0,0":[[0,0,...offset]]}),game=new SparseGame(store),strategy=new WhiteStrategy(store);
+  const tiles=[template],placements=[[0,0,...offset]];
+  // Both responders must see the same adjoining bishops and blockers.
+  for(const part of context?.parts??[]){
+    if(part.offset[0]===0&&part.offset[1]===0)continue;
+    const tile=templates.find(t=>t.source===part.source),[x,y]=world(part.offset);
+    placements.push([placements.length,tiles.length,x,y]);
+    tiles.push(tile);
+    manifest.bounds.maxX=Math.max(manifest.bounds.maxX,x+tile.width);
+    manifest.bounds.maxY=Math.max(manifest.bounds.maxY,y+tile.height);
+    manifest.maxComponentWidth=Math.max(manifest.maxComponentWidth,tile.width);
+    manifest.maxComponentHeight=Math.max(manifest.maxComponentHeight,tile.height);
+  }
+  const store=new PositionStore(manifest,tiles,"",{"0,0":placements}),game=new SparseGame(store),strategy=new WhiteStrategy(store);
   game.dynamic.set(world(route.queen).join(),"queensW");
   if(route.blackQueen)game.dynamic.set(world(route.blackQueen).join(),"queensB");
   for(const [at,piece]of extras)game.dynamic.set(world(at).join(),piece);
@@ -82,7 +107,7 @@ for(const route of routes)test(`live and sandbox follow ${route.name}`,async()=>
     }
     assert.ok(played.ok,played.message);
     const reply=await strategy.propose(game);
-    assert.ok(reply.ok,reply.reason);assert.equal(reply.piece,route.pieces?.[index]??"queensW");
+    assert.ok(reply.ok,`White move ${index+1} to ${to} failed. ${reply.reason}`);assert.equal(reply.piece,route.pieces?.[index]??"queensW");
     assert.deepEqual(reply.to,world(to));assert.equal(reply.captured,route.captures[index]);
     assert.deepEqual(world(local.turn.white.from),reply.from);
     assert.deepEqual(local.turn.white.to,to);assert.equal(local.turn.white.captured,reply.captured);

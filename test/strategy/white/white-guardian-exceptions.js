@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {whiteGuardianExceptions,validateWhiteGuardianExceptions} from "../../../src/strategy/white/white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares,whiteCaptureViolation} from "../../../src/strategy/white/white-strategy.js";
+import {WhiteStrategy,compileWhiteCapturePolicy,chooseWhiteCapture,whiteGuardianSquares,whiteCaptureViolation} from "../../../src/strategy/white/white-strategy.js";
 import {chooseWhiteQueenRelease} from "../../../src/strategy/release/white-queen-release.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
@@ -12,6 +12,28 @@ import {authoredGateBishopGroups} from "../../../src/strategy/white/white-strate
 import {compileReleaseInvariants,checkReleaseMove,blackDefendersAfterWhiteCapture} from "../../../src/analysis/components/release-invariants.js";
 import {compileAuditWhitePolicy,horizontalDeviationContexts} from "../../../src/analysis/search/black-deviation-audit.js";
 import {boardMove,finiteMoves} from "../../../src/chess/finite-review-board.js";
+
+test("a long line of moved bishops retains its placement checks and still detects a new obligation",async()=>{
+  let queries=0;
+  const store={templates:[{source:"transitions/transition_entrance_l.txt",width:44,height:29}],
+    componentsFor:async({minX})=>{queries++;return minX<44?[[0,0,0,0]]:[];},
+    staticPieceAt:async()=>null};
+  const game=new SparseGame(store),white=new WhiteStrategy(store);
+  for(let i=100;i<2100;i++)game.dynamic.set(i+",18","bishopsB");
+  assert.deepEqual(await white.authoredCaptureTargets(game),[]);
+  const initial=queries;
+  assert.deepEqual(await white.authoredCaptureTargets(game),[]);
+  assert.equal(queries,initial);
+  game.dynamic.set("13,24","bishopsB");
+  assert.deepEqual(await white.authoredCaptureTargets(game),[[13,24]]);
+  assert.equal(queries,initial+1);
+  const before=game.snapshot();
+  game.dynamic.set("13,24","queensW");
+  assert.deepEqual(await white.authoredCaptureTargets(game),[]);
+  game.restore(before);
+  assert.deepEqual(await white.authoredCaptureTargets(game),[[13,24]]);
+  white.dispose();
+});
 
 test("JZ (52,43) permits a state-queen capture under multiple defenses without creating a standing obligation",async()=>{
   const source="state_blocks/jz.txt",from=[52,41],to=[52,43],piece="queensW";

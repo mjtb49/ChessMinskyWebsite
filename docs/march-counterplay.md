@@ -1,5 +1,8 @@
 # Victory march counterplay
 
+The [large-machine campaign](large-machine-handoff.md) describes the two-turn
+Black probes, delayed HALT attacks, retained witnesses and reproduction commands.
+
 This command studies how the live White responder continues after successive
 physical Black moves in an assembled position. It forks the 170-ply JZDEC
 transcript, the 228-ply transcript on the clocked four-state preset

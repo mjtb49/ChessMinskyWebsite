@@ -1,10 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {compileReleaseInvariants,releaseInvariantActorLocations,checkReleaseInvariants,checkReleaseMove,mobilityDestinations,pieceMobilityOffsets,blackDefendersAfterWhiteCapture} from "../../../src/analysis/components/release-invariants.js";
+import {compileReleaseInvariants,releaseInvariantActorLocations,releaseHistoryLocations,releaseSetupBoard,checkReleaseInvariants,checkReleaseMove,mobilityDestinations,pieceMobilityOffsets,blackDefendersAfterWhiteCapture} from "../../../src/analysis/components/release-invariants.js";
 import {finiteMoves,boardMove} from "../../../src/chess/finite-review-board.js";
 const boardOf=pieces=>new Map(pieces.map(([x,y,p])=>[`${x},${y}`,p]));
 const template=pieces=>({source:"synthetic/invariant.txt",pieces});
+
+test("the first physical touch recovers the same actor starts as undoing a long joined history",()=>{
+  const baseline={actors:[
+    {id:"2,2",piece:"bishopsB",origin:[2,2],gateBishop:true,setupSquares:[[2,2],[4,4]]},
+    {id:"6,8",piece:"rooksB",origin:[6,8],rookShuffle:true,setupSquares:[[6,8],[6,9]]},
+    {id:"1,2",piece:"rooksB",origin:[1,2],initiallyImmobile:true},
+  ]};
+  const board=boardOf([[4,4,"bishopsB"],[1,2,"rooksB"],[6,9,"rooksB"]]);
+  const history=Array.from({length:3000},(_,i)=>({from:[i,-1000],to:[i+1,-1000],piece:"queensW"}));
+  const check=()=>assert.deepEqual(releaseHistoryLocations(board,history,baseline),
+    releaseInvariantActorLocations(releaseSetupBoard(board,history),{baseline}));
+  check();
+  for(const entry of [{from:[4n,4n],to:[5,5],piece:"bishopsB"},
+      {from:[6,9],to:[6,8],piece:"rooksB"},{pass:true},
+      {from:[1,10],to:[1,2],piece:"queensW",captured:"rooksB"},
+      {from:null,to:[2,2],piece:"queensB",deploy:true},{from:[5,5],to:[4,4],piece:"bishopsB"}]){
+    history.push(entry);
+    if(entry.from)board.delete(entry.from.join());
+    if(entry.to)board.set(entry.to.join(),entry.piece);
+    check();
+  }
+});
 
 test("adjacent mobility witnesses exactly decide slider, jumper and king move existence",()=>{
   for(const piece of ["rooksB","bishopsB","queensB","knightsB","kingsB"]){

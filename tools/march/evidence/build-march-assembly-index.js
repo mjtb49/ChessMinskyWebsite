@@ -2,7 +2,49 @@ import assert from "node:assert/strict";
 import {readFile,writeFile} from "node:fs/promises";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {buildMarchAssemblySetup,marchSetupSignature,minimumIndexedPlacements} from "../../../src/march/victory-march-confinement.js";
-import {assemblyLayoutKey,assemblyPlacementKey} from "../../../src/march/victory-march-assembly-index.js";
+import {assemblyLayoutKey,assemblyPlacementKey,locksPerGroup,orderedLocks} from "../../../src/march/victory-march-assembly-index.js";
+
+// A queen bending onto a file or diagonal has to land before the first
+// occupant seen from the lock. A missing blocker never limits that ray.
+// Round up and group adjacent locks so only a few distinct reach limits
+// are needed to query a whole row of goals.
+async function lockApproaches(store) {
+  const groups=[];
+  for (const [i,[x,y]] of orderedLocks(store).entries()) {
+    const group=Math.floor(i/locksPerGroup);
+    if (groups[group]===0) continue;
+    let reach=groups[group]??1;
+    for (const file of [x+3,x+4,x+5]) for (const dx of [-1,0,1]) for (const dy of [-1,1]) {
+      const start=[file,y+4], end=n=>[file+n*dx,y+4+n*dy];
+      if (!end(65537).every(Number.isSafeInteger)) { reach=Infinity; continue; }
+      const hit=await store.firstOccupiedOnSegment(start,end(257))
+        ??await store.firstOccupiedOnSegment(start,end(65537));
+      reach=Math.max(reach,hit?.distance??Infinity);
+    }
+    groups[group]=Number.isFinite(reach)?2**Math.ceil(Math.log2(reach)):0;
+  }
+  return groups;
+}
+
+// The open register lanes can intersect thousands of generated pipes
+// whose anchors are masked by crossings. Measure the actual first fixed
+// obstacle in both directions once on the complete unedited board.
+async function registerLanes(store) {
+  const {minX,maxX,minY,maxY}=store.manifest.bounds;
+  const span=2*Math.max(maxX-minX,maxY-minY)+4,rows=[];
+  for(const [x,y] of store.manifest.markers?.registerQueens??[]){
+    const piece=await store.staticPieceAt(x,y);
+    for(const [dx,dy] of [[1,1],[1,-1],[0,1],[1,0]]){
+      const end=n=>[x+n*dx,y+n*dy];
+      if(![span,...end(span),...end(-span)].every(Number.isSafeInteger))continue;
+      const left=await store.firstOccupiedOnRay([x,y],end(-span));
+      const right=await store.firstOccupiedOnRay([x,y],end(span));
+      const low=left?.distance??span-1,high=right?.distance??span-1;
+      if(Math.max(low,high)>=8192)rows.push([x,y,dx,dy,-low,high,left?.piece??null,piece,right?.piece??null]);
+    }
+  }
+  return rows;
+}
 
 const data = new URL("../../../src/data/",import.meta.url);
 const json = async file => JSON.parse(await readFile(file,"utf8"));
@@ -21,7 +63,9 @@ for (const {id} of positions) {
   const placements = await assemblyPlacementKey(store,()=>true);
   const full = await buildMarchAssemblySetup(store);
   assert.deepEqual(placements.lockTargets,full.lockTargets);
-  rows.push("  "+JSON.stringify(layout)+":"+JSON.stringify([placements.hash,full.origins,full.changes]));
+  const approaches = await lockApproaches(store);
+  const lanes=await registerLanes(store);
+  rows.push("  "+JSON.stringify(layout)+":"+JSON.stringify([placements.hash,full.origins,full.changes,approaches,lanes]));
   console.log(id,full.origins.length+" actor origins,",full.changes.length+" contact squares,",full.lockTargets.length+" lock targets");
 }
 const path = new URL("../../../src/review/march/departures/march-assembly-index.js",import.meta.url);

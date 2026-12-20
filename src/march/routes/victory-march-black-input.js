@@ -13,7 +13,7 @@ export async function blackInputUpperHandoff(game,march,hole,pair,options) {
     ||!same(hole,at(32,72)))return null;
   const approach=at(36,79),target=at(37,80);
   const occupant=await game.pieceAt(...target);
-  const contested=occupant==="queensB"&&liveMarchRegisters(game)?.has(target.join())&&
+  const contested=occupant==="queensB"&&liveMarchRegisters(game,options.exchange)?.has(target.join())&&
     game.history.some(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&same(m.to,target));
   if(occupant==="pawnsB"||contested){
     // Open the diagonal to the upper-right pawn before committing a queen

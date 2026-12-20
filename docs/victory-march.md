@@ -38,11 +38,55 @@ cover the Black choices and horizons given in the three reports.
 
 ## From a vacancy to HALT
 
+### Interruptions on the two largest machines
+
+A release in one component can leave the state queen guarding a different
+gate. If a surviving bishop can take her and escape through the landing,
+White checks a retreat along the approach. The state queen may step back
+into the pocket she came from. White tests the bishop's capture on the
+vacated square and verifies an immediate legal recapture there. This check
+follows higher-priority captures and preserves the actual gate identity
+across a shared diagonal. It applies at clock gates and JZ gates, even when
+the approach and the target lie in different interiors.
+[Physical retreat games](../test/march/safety/march-gate-retreat.js)
+
+In a diagonal turn or merger the first vacancy can lead into a triangle
+bounded by pipes. White finishes a usable opening before searching for a
+distant crossing. A queen outside the wall can follow the component's
+diagonal to a receiving gate. Before committing to the ride, White checks
+the remaining release there, including the guard on the entrance pawn. If
+the native helper is blocked, the original state queen may be able to take
+this same verified route from the junction. A different guardian recapturing
+inside that gate does not replace the visitor. The next step is checked
+again on the changed board. The rule against activating a second crossing
+still applies.
+
+On the Simulator a straight descent from `(46,65660)` met a pipe at
+`(46,121)`. Sliding to `(18,65660)` first allowed a descent to `(18,79)`
+and a capture on `(21,76)`. The route finder can check a side step, long
+descent and final approach without enumerating every intervening rank.
+Between locks of different heights it tests the next lock toward HALT
+before accepting an easier step back toward the source. When a compulsory
+capture separates an escort at the HALT clock, White tries to rejoin the
+survivors while preserving the gate's required defenders.
+
+Side openings also depend on physical traffic. A pawn can vacate its file
+by capturing across it. A queen can pass through an opening and recapture
+a register beyond it in the same move. The next sortie can reuse a cleared
+strip or select a different receiving file if a previous sortie has opened
+the wall below. A traveller below the perimeter's bottom corners may cross
+outside the floor before ascending on either side.
+[Large-machine games](../test/march/routes/large-preset-march.js)
+and [escort recovery tests](../test/march/safety/march-rejoin-after-capture.js)
+exercise these cases.
+
+### Gate threats and wall openings
+
 In the unclocked four-state entrance game, the first wall queen moves on ply 83.
 Black's bishop lands on (331,64) on ply 84, attacking the undefended White
 pawn on (332,65) and threatening the entrance on (330,63). White's state
 queen takes it from (334,64) on ply 85. After Black's waiting moves,
-White takes the king on (25,18) on ply 139.
+White takes the king on (25,19) on ply 129.
 [Replay the bishop threat](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1&case=four-state-entrance-bishop)
 
 The same defense works in both orientations of the transition entrance, with
@@ -233,7 +277,7 @@ positions per game, plus a physical king wait at each position. This covers
 96 rook moves and 24 waits. In a third game the rook makes five moves between
 the wings and guards the remaining flank. White takes the side pawn on `(24,19)`
 and passes diagonally to `(21,16)`. The rook survives while White reaches the
-king on ply 297. [Unclocked rook obstruction](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-crossing-rook) · [Clocked rook capture](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/diagonal_turn_l.txt@441,294/interior-1&case=four-state-machine-fifty-ply-189-crossing-rook) · [Sustained rook patrol](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-patrol) · [Crossing regressions](../test/march/routes/march-crossing-rook.js)
+king on ply 283. [Unclocked rook obstruction](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-crossing-rook) · [Clocked rook capture](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine-fifty/transitions/diagonal_turn_l.txt@441,294/interior-1&case=four-state-machine-fifty-ply-189-crossing-rook) · [Sustained rook patrol](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html?collection=four&game=four-state-machine/transitions/diagonal_turn_l.txt@441,286/interior-1&case=four-state-machine-ply-153-rook-patrol) · [Crossing regressions](../test/march/routes/march-crossing-rook.js)
 
 In the fourth game White takes the flank pawn on local `(20,19)` at ply 223.
 Black moves the rook onto the newly vacated `(21,20)` at ply 224 and White

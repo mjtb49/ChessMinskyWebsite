@@ -24,6 +24,47 @@ test("sparse segment queries find fixed component blockers", async () => {
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
 });
 
+test("short rays ignore remote edits and recheck blockers on the ray, including restored positions", async () => {
+  const store = storeWith({components:[[0,0,12,0]]});
+  const removed = new Set(), dynamic = new Map();
+  for (let i=0;i<5000;i++) dynamic.set(i+",3000","queensW");
+  const decode=store.coordinatesOf.bind(store);
+  store.coordinatesOf = key => {
+    assert.ok(!key.endsWith(",3000"),"a remote sparse edit was decoded");
+    return decode(key);
+  };
+  for (const distance of [38,63,64,100,4096]) {
+    const first = () => store.firstOccupiedOnSegment([0,0],[distance,0],removed,dynamic);
+    dynamic.set(distance+",0","pawnsB"); // Endpoint is outside the open segment.
+    const initial = {x:12,y:0,distance:12,piece:"pawnsB"};
+    assert.deepEqual(await first(),initial);
+    removed.add("12,0");
+    assert.equal(await first(),null);
+    dynamic.set("24,0","rooksW");
+    dynamic.set("12,0","queensB");
+    assert.deepEqual(await first(),{...initial,piece:"queensB"});
+    dynamic.set("12,0","bishopsB");
+    assert.deepEqual(await first(),{...initial,piece:"bishopsB"});
+    dynamic.delete("12,0");
+    assert.deepEqual(await first(),{x:24,y:0,piece:"rooksW",distance:24});
+    removed.delete("12,0");
+    assert.deepEqual(await first(),initial);
+    dynamic.delete("24,0");
+    dynamic.delete(distance+",0");
+  }
+});
+
+test("diagonal sparse edit probing preserves order in both directions near the coordinate limit", async () => {
+  const store=storeWith(), dynamic=new Map(), limit=Number.MAX_SAFE_INTEGER;
+  for (let n=1;n<150;n++) dynamic.set((limit-n)+","+(n+1),"knightsB");
+  for (const n of [76,19]) dynamic.set((limit-n)+","+n,"queensB");
+  const a=[limit,0],b=[limit-100,100];
+  assert.deepEqual(await store.firstOccupiedOnSegment(a,b,new Set(),dynamic),
+    {x:limit-19,y:19,distance:19,piece:"queensB"});
+  assert.deepEqual(await store.firstOccupiedOnSegment(b,a,new Set(),dynamic),
+    {x:limit-76,y:76,distance:24,piece:"queensB"});
+});
+
 test("rays entering a join from either side see the same occupant as point lookup",async()=>{
   const chunks={"1,0":[[2,1,22,0]],"0,0":[[1,0,15,0]]};
   const store=new PositionStore({chunkSize:16,maxComponentWidth:26,maxComponentHeight:1,
@@ -230,6 +271,62 @@ test("long ray searches reuse physical pipe masks and recheck sparse edits acros
   assert.equal((await query()).piece,"pawnsB");
   assert.equal(store.longSegments.size,initial);
   store.segmentPieceLoci=original;
+});
+
+test("a cached clear segment ends at the earlier blocker and respects restored static occupants",async()=>{
+  const store=storeWith({components:[[0,0,3,0],[1,0,13,0],[2,0,15,0]]});
+  const removed=new Set(["3,0"]);
+  const dynamic=new Map([["11,0","rooksB"]]);
+  const read=()=>store.firstOccupiedOnSegment([0,0],[10000,0],removed,dynamic);
+  for(let i=0;i<1000;i++)removed.add(i+",100");
+  assert.equal((await read()).x,11);
+  dynamic.clear();
+  assert.equal((await read()).x,13);
+  const decode=store.coordinatesOf.bind(store);
+  let visits=0;
+  store.coordinatesOf=key=>{visits++;return decode(key);};
+  removed.add("500,80");
+  assert.equal((await read()).x,13);
+  assert.ok(visits<10,"another remote capture must not rescan the entire removal history");
+  dynamic.set("13,0","bishopsW");
+  assert.equal((await read()).piece,"bishopsW");
+  removed.add("13,0");
+  dynamic.delete("13,0");
+  assert.equal((await read()).x,15);
+  removed.add("15,0");
+  assert.equal(await read(),null);
+  dynamic.set("55,0","queensB");
+  assert.equal((await read()).x,55);
+  removed.delete("13,0");
+  assert.equal((await read()).x,13);
+  removed.clear();
+  assert.equal((await read()).x,3);
+});
+
+test("a known wall clips sparse edits on the same ray across shorter and longer open endpoints",async()=>{
+  const store=storeWith({components:[[0,0,13,0],[1,0,15,0]]});
+  const live=new Map(),removed=new Set();
+  for(let i=0;i<2000;i++)live.set(i+",100","pawnsB");
+  const read=(x,end)=>store.firstOccupiedOnSegment([x,0],[end,0],removed,live);
+  assert.equal((await read(0,40)).x,13);
+  const decode=store.coordinatesOf.bind(store);
+  let visits=0;
+  store.coordinatesOf=key=>{visits++;return decode(key);};
+  assert.equal((await read(0,1000000000)).x,13);
+  assert.ok(visits<10,"do not scan unrelated edits beyond the first known occupied wall");
+  live.set("13,0","queensW");
+  assert.equal((await read(0,50)).piece,"queensW");
+  live.set("9,0","pawnsB");
+  assert.equal((await read(0,90)).x,9);
+  live.delete("9,0");live.delete("13,0");removed.add("13,0");
+  assert.equal((await read(0,90)).x,15);
+  assert.equal((await read(-70,44)).x,15);
+  assert.equal(await read(-70,15),null,"the queried endpoint is excluded");
+  assert.equal(await read(-70,12),null);
+  assert.equal((await read(-70,16)).x,15);
+  removed.clear();
+  assert.equal((await read(-70,15)).x,13);
+  assert.equal((await read(100,0)).x,15);
 });
 
 test("a move during a long chunk lookup cannot poison the earlier position's cached ray",async()=>{

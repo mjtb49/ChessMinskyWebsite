@@ -20,7 +20,7 @@ async function openProgrammedGame(id) {
   const entry = catalog.positions.find(position => position.id === id);
   const store = new PositionStore(await readViewerManifest(entry), packed.map(expandViewerTemplate), "./data/positions/" + id);
   const game = new SparseGame(store);
-  const playback = await MachinePlayback.attach(game,{requireWhiteInput:true});
+  const playback = await MachinePlayback.attach(game,{requireWhiteInput:true,lockHistory:true});
   let white;
   const player = new ProgrammedPlay({
     getGame:()=>game, getPlayback:()=>playback,
@@ -202,17 +202,20 @@ for (const path of paths) {
   const record=JSON.parse(await readFile(path,"utf8"));
   const id=record.stockMachine??record.preset, {run}=record;
   assert.ok(id && run?.trace?.length && run.outcome === "White captured king", "Expected a stock physical king-capture game");
-  const rootPly=record.prefix??run.rootPly;
+  const rootPly=record.prefix??record.line?.length??run.rootPly;
+  const departure=record.departure;
   const trace=record.line ? [
     ...record.line.map(([from,to,piece,captured])=>({from,to,piece,captured})),
-    {from:record.from,to:record.to,piece:record.root.piece,captured:record.root.captured},
+    departure?{...departure,captured:departure.captured??null}:
+      {from:record.from,to:record.to,piece:record.root.piece,captured:record.root.captured},
     ...run.trace,
   ] : run.trace;
   assert.equal(trace.length,run.plies);
   await withBrowser(async ({open,evaluate,call}) => {
     await call("Network.setCacheDisabled",{cacheDisabled:true});
     await open("index.html");
-    const input = JSON.stringify({id,rootPly,trace,whiteInput:record.whiteInput,blackInput:record.blackValue,offset:record.offset});
+    const input = JSON.stringify({id,rootPly,trace,whiteInput:record.whiteInput,
+      blackInput:record.blackValue??record.blackInput?.value,offset:record.offset??record.blackInput?.squareOffset});
     await evaluate(`window.presetMarch = (${replay})(${input},${openProgrammedGame}); true`);
     const rows = [];
     let transfer;

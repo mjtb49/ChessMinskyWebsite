@@ -55,16 +55,17 @@ async function originalOwner(store, move) {
   return part;
 }
 
-export async function victoryMarchState(game, isCurrent = () => true) {
+export async function victoryMarchState(game, isCurrent = () => true, lookup) {
   const stateOrigin = game.store.manifest.markers?.whiteQueenStart;
   if (!stateOrigin) return null;
   const saved=progressByGame.get(game);
   const previous=saved?.length && game.history[saved.length-1]===saved.last ? saved : null;
-  const moved=new Set(previous?.moved??[stateOrigin.join()]);
+  const quiet=!previous&&lookup?.matches(game.history)&&lookup.quietPrefix?.(stateOrigin);
+  const moved=new Set(previous?.moved??[(quiet?.queen??stateOrigin).join()]);
   const activated=new Map(previous?.activated), activations=[...(previous?.activations??[])];
   let unowned=previous?.unowned??false;
   const end=game.history.length, last=game.history[end-1];
-  for (let ply=previous?.length??0; ply<end; ply++) {
+  for (let ply=previous?.length??quiet?.length??0; ply<end; ply++) {
     const move=game.history[ply];
     if (!move || !isCurrent()) return null;
     const to = move.to?.join();

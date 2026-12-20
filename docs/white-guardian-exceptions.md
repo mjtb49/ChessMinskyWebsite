@@ -117,6 +117,19 @@ first non-state queen has already moved.
 | Fifty-move gate (Figure 27) | At **2** `(22,26)` the state queen threatens both `(17,21)` (r23) and `(23,25)` (x27). The two bishop defenses are independent. |
 | Right diagonal turn and merger (`transitions/diagonal_turn_r.txt`, `transitions/diagonal_merger_r.txt`) | When the existing candidate offers the quiet state-queen sidestep `(24,10)` → `(22,12)`, prefer `(26,12)` if that move and the complete remaining White suffix pass every existing release and clearance-defense check. Otherwise keep the existing response. |
 
+An interruption can add a defender between two critical captures. In one
+assembled Transition Entrance game the state queen took `(23,10)`. A Black
+bishop took the White pawn on `(23,12)`, a White guardian recaptured, and
+the Black pawn on `(24,12)` advanced to `(24,11)`. That pawn now attacked both
+the queen and `(25,10)`. If an advanced Black pawn defends the next required
+critical pawn and the usual recovery fails, the state queen may first take
+the advanced pawn. She must then be able to take the original target and
+complete the remaining clearance on the resulting boards. Every step
+retains the capture restrictions and the original actor checks. Another
+Black interruption requires a fresh check. The
+[regressions](../test/strategy/white/manuscript-release-adapters.js) exercise
+both directions, with and without WHITE input, including adjoining geometry.
+
 On the JZ side routes (JA and JB), an absent critical pawn makes the first move quiet. A state queen
 already on one of the route squares uses its remaining suffix. Other occupants
 or unsafe moves block the candidate. The test inventory includes both critical

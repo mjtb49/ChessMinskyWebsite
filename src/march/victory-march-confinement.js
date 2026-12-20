@@ -12,6 +12,9 @@ const adjacent=[...straight,...diagonal],knights=[[1,2],[1,-2],[-1,2],[-1,-2],[2
 const same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
 const key=p=>p.join(","),plus=([x,y],[u,v])=>[x+u,y+v];
 const geometry=new WeakMap(),worlds=new WeakMap(),setupIndexes=new WeakMap();
+export function originalLockApproachLimits(store){
+  return worlds.get(store)?.setup?.approachLimits;
+}
 const directions=piece=>piece==="bishopsB"?diagonal:piece==="rooksB"?straight:piece==="knightsB"?knights:adjacent;
 const slider=piece=>["bishopsB","rooksB","queensB"].includes(piece);
 
@@ -500,7 +503,17 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
     }
   }
   if(state.setup?.lockTargets){
-    for(const {target,pawn} of state.setup.lockTargets)if(board.dynamic.get(target)==="queensW")add(pawn,await board.pieceAt(...pawn));
+    // Both lock bands place the capturing pawn at the same offset from
+    // its target. Only moved queens can offer the exchange. Keep placement
+    // order when several targets are occupied at once.
+    state.targetIndex??=new Map(state.setup.lockTargets.map(({target},index)=>[target,index]));
+    const offered=[];
+    for(const [at,piece] of board.dynamic)if(piece==="queensW"&&state.targetIndex.has(at))
+      offered.push(state.targetIndex.get(at));
+    for(const index of offered.sort((a,b)=>a-b)){
+      const {pawn}=state.setup.lockTargets[index];
+      add(pawn,await board.pieceAt(...pawn));
+    }
   }else{
     // On an indexed published board the distant locks need no placement
     // reads. Only a moved White queen can currently offer this exchange.

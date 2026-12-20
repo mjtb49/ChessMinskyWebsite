@@ -1,5 +1,6 @@
-import {SparseGame,readHistoricalPosition,copyHistoricalMovePosition,matchesHistoricalMovePosition} from "../../chess/game.js";
-import {appendPieceHistory,originalPieceAt,recordPieceOrigin} from "../../chess/piece-origins.js";
+import {SparseGame,readHistoricalPosition,copyHistoricalMovePosition,matchesHistoricalMovePosition,
+  lockedPlaybackMove,sameLockedPlaybackMove} from "../../chess/game.js";
+import {appendPieceHistory,checkpointPieceHistory,originalPieceAt,recordPieceOrigin} from "../../chess/piece-origins.js";
 import {yieldViewerControl} from "../../playback/programmed-play.js";
 import {whitePieceAttackersAfter} from "./white-mainline-continuation.js";
 import {pieceMobilityOffsets as offsets,allowedInvariantActorMove,gateBishopsGuardedBeforeCapture} from "../../analysis/components/release-invariants.js";
@@ -24,12 +25,21 @@ function witnessedEntry(move){
   return {[checkpointSource]:move,from:move.from&&[...move.from],to:move.to&&[...move.to],piece:move.piece,
     captured:move.captured,deploy:move.deploy,pass:move.pass,before:copyHistoricalMovePosition(move)};
 }
-const matchesPoint=(a,b)=>a===b||a?.length===2&&b?.length===2&&same(a,b);
+// This runs twice per verified ply. Once both coordinates are known to
+// exist, compare them directly without the nullable square helper.
+const matchesPoint=(a,b)=>a===b||a?.length===2&&b?.length===2&&a[0]===b[0]&&a[1]===b[1];
 function matchesEntry(checked,actual){
   if(checked===actual)return true;
   return checked[checkpointSource]===actual&&actual&&checked.deploy===actual.deploy&&checked.pass===actual.pass&&
     checked.piece===actual.piece&&checked.captured===actual.captured&&matchesPoint(checked.from,actual.from)&&matchesPoint(checked.to,actual.to)&&
     (checked.before?matchesHistoricalMovePosition(checked.before,actual):!actual.before);
+}
+function matchingPrefix({refs,fixed},history,start=0,end=refs.length){
+  for(let i=start;i<end;i++){
+    const move=history[i];
+    if(!sameLockedPlaybackMove(fixed[i],move)&&!matchesEntry(refs[i],move))return i;
+  }
+  return end;
 }
 function originalOrigin(at,piece,history){
   const replay=replayOrigins.get(history);
@@ -49,33 +59,45 @@ function replayState(store,previous){
   const probe=new SparseGame(store),refs=previous?[...previous.refs]:[];
   if(previous)probe.restore(previous.probe);
   const index=previous&&replayOrigins.get(previous.refs);
-  replayOrigins.set(refs,{origins:new Map(index?.origins),lastKing:index?.lastKing});
-  return {refs,probe,failure:null,physical:previous?.physical??true,checkpoints:[]};
+  replayOrigins.set(refs,{origins:new Map(index?.origins),actors:index?.actors===null?null:new Map(index?.actors),lastKing:index?.lastKing});
+  return {refs,fixed:previous?previous.fixed.slice():[],probe,failure:null,physical:previous?.physical??true,checkpoints:[]};
 }
 function appendPlayed(state,played){
   const index=replayOrigins.get(state.refs);
+  state.lookup=null;
   if(played.piece==="kingsB")index.lastKing={move:played,origin:originalOrigin(played.from,"kingsB",state.refs)};
-  recordPieceOrigin(index.origins,played);
+  // Only the checked physical replay can certify a protected actor's
+  // position and its earlier moves. Setups still need the full audit.
+  if(!state.physical)index.actors=null;
+  if(index.actors&&blackNonPawn(played.captured)){
+    const victim=originalOrigin(played.to,played.captured,state.refs);
+    if(victim)index.actors.set(key(victim),null);
+  }
+  const origin=recordPieceOrigin(index.origins,played);
+  if(index.actors&&origin&&blackNonPawn(played.piece))index.actors.set(key(origin),played.to);
+  state.fixed.push(lockedPlaybackMove(played[checkpointSource]));
   state.refs.push(played);
 }
 function checkpoint(state){
   const ply=state.refs.length,index=replayOrigins.get(state.refs);
   if(state.checkpoints.at(-1)?.ply===ply)return;
   state.checkpoints.push({ply,board:state.probe.snapshot(),physical:state.physical,
-    origins:new Map(index.origins),lastKing:index.lastKing});
+    origins:new Map(index.origins),actors:index.actors&&new Map(index.actors),lastKing:index.lastKing});
   if(state.checkpoints.length>4)state.checkpoints.shift();
 }
 function rewindReplay(state,history,shared=0){
-  while(shared<state.refs.length&&matchesEntry(state.refs[shared],history[shared]))shared++;
+  shared=matchingPrefix(state,history,shared);
   if(shared===state.refs.length)return true;
+  state.lookup=null;
   const prior=state.checkpoints.findLast(point=>point.ply<=shared);
   if(!prior)return false;
   state.refs.length=prior.ply;
+  state.fixed.length=prior.ply;
   state.copiedLength=Math.min(state.copiedLength??0,prior.ply);
   state.checkpoints=state.checkpoints.filter(point=>point.ply<=prior.ply);
   state.probe.restore(prior.board);
   state.failure=null;state.physical=prior.physical;
-  replayOrigins.set(state.refs,{origins:new Map(prior.origins),lastKing:prior.lastKing});
+  replayOrigins.set(state.refs,{origins:new Map(prior.origins),actors:prior.actors&&new Map(prior.actors),lastKing:prior.lastKing});
   return true;
 }
 // The replay owns copies of the moves and their editable Undo positions.
@@ -85,7 +107,8 @@ async function compareCheckedPrefix(state,history,current,checkpoint){
   let shared=0;
   while(shared<state.refs.length){
     const end=Math.min(shared+2048,state.refs.length);
-    for(;shared<end;shared++)if(!matchesEntry(state.refs[shared],history[shared]))return shared;
+    shared=matchingPrefix(state,history,shared,end);
+    if(shared<end)return shared;
     if(shared<state.refs.length){
       await checkpoint();
       if(!current())return -1;
@@ -142,21 +165,22 @@ export class WhiteWorldInvariants {
     if(this.baseline.size>2048)this.baseline.delete(this.baseline.keys().next().value);
     return immobile;
   }
-  async gateBishop(at,history){
-    const origin=originalOrigin(at,"bishopsB",history);if(!origin)return false;
+  async gateBishop(at,history,lookup){
+    const origin=lookup?.matches(history)?lookup.originAt(at,"bishopsB"):originalOrigin(at,"bishopsB",history);
+    if(!origin)return false;
     const signature=key(origin);if(this.gates.has(signature))return this.gates.get(signature);
     const [x,y]=origin,parts=await this.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y});
     let gate=false;
     for(const part of parts){const template=this.store.templates[part[1]];
       if(!template||x<part[2]||x>=part[2]+template.width||y<part[3]||y>=part[3]+template.height)continue;
-      const policy=await this.policyFor(template);
+      const policy=await this.policyFor(template,{gateOnly:true});
       if(policy?.gateBishopOrigins?.some(p=>same([p[0]+part[2],p[1]+part[3]],origin))){gate=true;break;}
     }
     this.gates.set(signature,gate);if(this.gates.size>512)this.gates.delete(this.gates.keys().next().value);
     return gate;
   }
-  async mobileGateBishop(at,history){
-    const origin=originalOrigin(at,"bishopsB",history);
+  async mobileGateBishop(at,history,lookup){
+    const origin=lookup?.matches(history)?lookup.originAt(at,"bishopsB"):originalOrigin(at,"bishopsB",history);
     return Boolean(origin&&await this.gateBishop(origin,[])
       &&await this.initial.pieceAt(...origin)==="bishopsB"&&!await this.initiallyImmobile(origin,"bishopsB"));
   }
@@ -215,7 +239,7 @@ export class WhiteWorldInvariants {
     }
     if(unrestricted)return move.captured==="queensB"?this.newlyEnabledPawnViolation(game,move,{history,isCurrent,lookup}):null;
     if(stateQueen&&move.captured==="pawnsB"){
-      for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history))
+      for(const defender of await whitePieceAttackersAfter(game,move))if(defender.piece==="bishopsB"&&await this.mobileGateBishop(defender.from,history,lookup))
         return {kind:"gate-bishop-defends-pawn",from:move.from,to:move.to,piece:move.piece,defender,
           reason:"The state queen cannot capture a Black pawn defended by an original mobile gate bishop."};
     }
@@ -243,19 +267,19 @@ export class WhiteWorldInvariants {
       // free an original Black piece on the next turn.
       const reply=await this.newlyEnabledPawnViolation(game,move,{history,isCurrent,lookup});if(reply)return reply;
     }
-    if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history))return null;
+    if(!move.piece?.endsWith("W")||move.captured!=="bishopsB"||!await this.gateBishop(move.to,history,lookup))return null;
     const entranceException=Boolean(await this.captureException(move));
     if(entranceException&&!stateQueen)return null;
     const attackers=await whitePieceAttackersAfter(game,move);
     let defenders=attackers;
     if(!stateQueen||entranceException){
-      const mobileTarget=attackers.some(actor=>actor.piece==="bishopsB")&&await this.mobileGateBishop(move.to,history);
+      const mobileTarget=attackers.some(actor=>actor.piece==="bishopsB")&&await this.mobileGateBishop(move.to,history,lookup);
       defenders=[];
       let waivedPartner=false;
       for(const attacker of attackers){
         // The actual post-capture ray counts only when White's departure
         // did not uncover it. Both bishops need original mobile identities.
-        const partner=mobileTarget&&attacker.piece==="bishopsB"&&gateBishopsGuardedBeforeCapture(move,attacker)&&await this.mobileGateBishop(attacker.from,history);
+        const partner=mobileTarget&&attacker.piece==="bishopsB"&&gateBishopsGuardedBeforeCapture(move,attacker)&&await this.mobileGateBishop(attacker.from,history,lookup);
         if(entranceException?partner:!partner||waivedPartner)defenders.push(attacker);
         if(partner)waivedPartner=true;
       }
@@ -355,6 +379,15 @@ export class WhiteWorldInvariants {
       {kind:"initially-immobile-black-piece-moved",piece:move.piece,origin:[...origin],from:[...move.from],
         moves:[{from:[...move.from],to:[...move.to],piece:move.piece}]}:null;
   }
+  async kingInsideShuffle(checked){
+    const last=replayOrigins.get(checked.refs).lastKing;
+    if(!last)return true;
+    if(last.inside===undefined){
+      const rule=last.origin&&await this.haltRule(last.origin,"kingsB");
+      last.inside=!rule||rule.squares.some(square=>same(square,last.move.to));
+    }
+    return last.inside;
+  }
   async couldUnblock(square){
     const id=key(square);
     if(this.blockingSquares.has(id))return this.blockingSquares.get(id);
@@ -381,7 +414,8 @@ export class WhiteWorldInvariants {
     // A setup must not make a protected original disappear and then call its
     // relocated replacement a new, already-mobile actor. Actual recorded
     // captures may remove an original; arbitrary sparse setup edits may not.
-    for(const origin of new Map(squares.map(at=>[key(at),at])).values()){
+    const replay=replayOrigins.get(history);
+    for(const [id,origin] of new Map(squares.map(at=>[key(at),at]))){
       if(!isCurrent())return null;
       const piece=await this.initial.pieceAt(...origin);
       if(!blackNonPawn(piece))continue;
@@ -391,7 +425,12 @@ export class WhiteWorldInvariants {
       const rookShuffle=piece==="rooksB"&&await this.haltRule(origin,piece);
       if(!immobile&&!gate&&!king&&!rookShuffle)continue;
       let at=origin,moved=false,forbiddenRookMove=null;
-      for(const played of history){
+      // actorMoveViolation already verified every move of a physical
+      // replay, including the HALT rook's shuttle. A lookahead with an
+      // unverified prefix can only use the shortcut for mobile actors.
+      if(replay?.actors)at=replay.actors.has(id)?replay.actors.get(id):origin;
+      else if(lookup && !immobile && !rookShuffle)at=lookup.matchingPositionOf(origin,piece);
+      else for(const played of history){
         if(same(played.from,at)&&played.piece===piece){
           if(rookShuffle&&!allowedInvariantActorMove({piece,rookShuffle},played))forbiddenRookMove??=played;
           at=played.to;moved=true;
@@ -426,10 +465,10 @@ export class WhiteWorldInvariants {
     }
     // A quiet White reply may be far from the escaped king. Check the pending
     // king obligation independently of the changed-square mobility window.
-    const replay=replayOrigins.get(history);
     const lastKing=replay?replay.lastKing?.move:lookup?history[lookup.lastKing]:history.findLast(move=>move.piece==="kingsB");
     if(lastKing&&await game.pieceAt(...lastKing.to)==="kingsB"){
-      const origin=replay?replay.lastKing.origin:originalOrigin(lastKing.from,"kingsB",history.slice(0,history.lastIndexOf(lastKing)));
+      const origin=replay?replay.lastKing.origin:lookup?lookup.originAt(lastKing.to,"kingsB")
+        :originalOrigin(lastKing.from,"kingsB",history.slice(0,history.lastIndexOf(lastKing)));
       const rule=origin&&await this.haltRule(origin,"kingsB");
       if(rule&&!rule.squares.some(square=>same(square,lastKing.to))&&(!allowPendingKingCapture||history.at(-1)!==lastKing))
         return {kind:"halt-king-left-shuffle",piece:"kingsB",origin:[...origin],from:[...lastKing.to]};
@@ -468,27 +507,32 @@ export class WhiteWorldInvariants {
     const result=await this.inspect(branch,{isCurrent:current});
     if(!result.ok||!current())return false;
     const checked=this.histories.get(branch);
-    if(checked.refs.length!==length||!checked.refs.every((entry,index)=>matchesEntry(entry,history[index]))){
+    if(checked.refs.length!==length||matchingPrefix(checked,history)!==length){
       if(seed)seed.copiedLength=0;
       return false;
     }
     checked.copiedLength=length;
     this.histories.set(game,checked);
+    checkpointPieceHistory(history,length);
     return true;
   }
   // A lookahead appends moves to the actual history. Copy the checked
   // prefix's board so advancing either history cannot affect the other.
   inheritCheckedHistory(game,branch){
     const checked=this.histories.get(game);
-    if(this.histories.has(branch)||branch.store!==this.store||!checked||checked.failure||
-      checked.refs.length!==game.history.length||!checked.refs.every((entry,i)=>matchesEntry(entry,game.history[i])&&game.history[i]===branch.history[i]))return;
-    if(!checked.pending)this.histories.set(branch,replayState(this.store,checked));
+    if(this.histories.has(branch)||branch.store!==this.store||!checked||checked.failure||checked.pending||
+      checked.refs.length!==game.history.length||branch.history.length<checked.refs.length)return;
+    for(let i=0;i<checked.refs.length;i++){
+      const move=game.history[i];
+      if(move!==branch.history[i]||!sameLockedPlaybackMove(checked.fixed[i],move)&&!matchesEntry(checked.refs[i],move))return;
+    }
+    this.histories.set(branch,replayState(this.store,checked));
   }
   finishDecision(game,decision){
     const state=this.histories.get(game);
     if(!candidateDecisions.get(decision)?.(game,state))return false;
     candidateDecisions.delete(decision);
-    return state.refs.every((entry,index)=>matchesEntry(entry,game.history[index]));
+    return matchingPrefix(state,game.history)===state.refs.length;
   }
   async inspect(game,{move=null,isCurrent=()=>true,allowPendingKingCapture=true,afterCandidate,lookup,
     beginDecision=false,decision,checkpoint:yieldCheckpoint}={}){
@@ -541,7 +585,7 @@ export class WhiteWorldInvariants {
       if(played.from&&played.to)state.probe.applySparseMove(played.from,played.to,played.piece,played.captured??null);
       appendPlayed(state,played);
       const violation=await this.changedPositionViolation(state.probe,[played.from,played.to].filter(Boolean),state.refs,isCurrent,true,
-        state.physical&&!replayOrigins.get(state.refs).lastKing&&!played.captured);
+        state.physical&&!played.captured&&await this.kingInsideShuffle(state));
       if(!isCurrent())return cancelled();
       if(violation)return fail(violation,{recordedPly:index+1});
       // Short Undo and alternate continuations normally differ at the tail.
@@ -554,7 +598,8 @@ export class WhiteWorldInvariants {
     if(coldLength>=256)checkpoint(state);
     // Explicit editor/setup overrides are not an excuse to redefine the
     // original baseline. Inspect their changed neighborhoods separately.
-    if(!equalPosition(state.probe,game)){
+    const sameBoard=equalPosition(state.probe,game);
+    if(!sameBoard){
       const changed=[...new Set([...game.removed,...game.dynamic.keys(),...state.probe.removed,...state.probe.dynamic.keys()])].map(at=>at.split(",").map(Number));
       const violation=await this.changedPositionViolation(game,changed,game.history,isCurrent);
       if(!isCurrent())return cancelled();if(violation)return failed(violation,{setup:true});
@@ -570,18 +615,26 @@ export class WhiteWorldInvariants {
       }
       return {ok:true};
     }
+    // A subsequently committed proposal still checks every editable history
+    // field above. If they match, its origin index is the same one already
+    // verified for that prefix. An append or rewind drops it immediately.
+    if(lookup?.matches(game.history)&&candidateDecisions.get(decision)?.(game,state))state.lookup=lookup;
+    else if(!lookup && state.lookup?.matches(game.history))lookup=state.lookup;
     const forbidden=await this.captureViolation(game,move,game.history,{isCurrent,lookup});
     if(!isCurrent())return cancelled();if(forbidden)return failed(forbidden,{rejectedCandidate:move});
     const movedActor=await this.actorMoveViolation(move,game.history);
     if(!isCurrent())return cancelled();if(movedActor)return failed(movedActor,{rejectedCandidate:move});
-    const probe=new SparseGame(this.store);probe.restore(game.snapshot());probe.applySparseMove(move.from,move.to,move.piece,move.captured??null);
+    const quiet=sameBoard && state.physical && !move.captured && move.piece?.endsWith("W")
+      && await game.pieceAt(...move.from)===move.piece && !await game.pieceAt(...move.to)
+      && await this.kingInsideShuffle(state);
+    const probe=new SparseGame(this.store);probe.restore(game);probe.applySparseMove(move.from,move.to,move.piece,move.captured??null);
     const changed=[move.from,move.to],after=appendPieceHistory(game.history,move,lookup);
-    const violation=await this.changedPositionViolation(probe,changed,after.history,isCurrent,true,false,after.lookup)
+    const violation=await this.changedPositionViolation(probe,changed,after.history,isCurrent,true,quiet,after.lookup)
       ?? await afterCandidate?.(probe,changed,after.history,isCurrent,{lookup:after.lookup});
     if(!isCurrent())return cancelled();return violation?failed(violation,{rejectedCandidate:move}):{ok:true};
   }
   async newlyEnabledPawnViolation(game,move,{history=game.history,isCurrent=()=>true,onlyPush=false,afterCandidate,lookup}={}) {
-    const after=new SparseGame(this.store);after.restore(game.snapshot());
+    const after=new SparseGame(this.store);after.restore(game);
     after.applySparseMove(move.from,move.to,move.piece,move.captured);
     const next=appendPieceHistory(history,move,lookup);
     // A new Black pawn move can arise only from the vacated White origin
@@ -596,7 +649,7 @@ export class WhiteWorldInvariants {
       if(!await after.validatePattern("pawnsB",reply.from,reply.to,captured)
         ||await game.validatePattern("pawnsB",reply.from,reply.to,beforeTarget))continue;
       const actual={...reply,piece:"pawnsB",captured,side:"B"};
-      const probe=new SparseGame(this.store);probe.restore(after.snapshot());
+      const probe=new SparseGame(this.store);probe.restore(after);
       probe.applySparseMove(reply.from,reply.to,"pawnsB",captured);
       const changed=[reply.from,reply.to],replyState=appendPieceHistory(next.history,actual,next.lookup);
       const violation=await this.changedPositionViolation(probe,changed,replyState.history,isCurrent,true,false,replyState.lookup)

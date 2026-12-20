@@ -10,10 +10,13 @@ export function trackReleaseInvariantActors(actors,starts,history=[],{onMove=nul
   const add=state=>{
     if(!state.at)return;
     const at=key(state.at);if(!locations.has(at))locations.set(at,new Set());locations.get(at).add(state);
-    if(historyOffset){
-      const [x,y]=state.at;
-      minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
-    }
+    const [x,y]=state.at;
+    // Both local and world histories can contain many unrelated moves.
+    // Use ordered comparisons so exact BigInt coordinates work too.
+    if(x<minX)minX=x;
+    if(x>maxX)maxX=x;
+    if(y<minY)minY=y;
+    if(y>maxY)maxY=y;
   };
   const remove=state=>{const at=key(state.at),entries=locations.get(at);entries.delete(state);if(!entries.size)locations.delete(at);};
   const states=actors.map(actor=>{const at=get(actor.id),state={actor,at:at?[...at]:null,captured:false,
@@ -25,7 +28,7 @@ export function trackReleaseInvariantActors(actors,starts,history=[],{onMove=nul
     if(!at)return;
     const x=at[0]-historyOffset[0],y=at[1]-historyOffset[1];
     if(x>=minX&&x<=maxX&&y>=minY&&y<=maxY)return locations.get(x+","+y);
-  }:at=>at&&locations.get(key(at));
+  }:at=>at&&at[0]>=minX&&at[0]<=maxX&&at[1]>=minY&&at[1]<=maxY?locations.get(key(at)):undefined;
   const local=at=>[at[0]-historyOffset[0],at[1]-historyOffset[1]];
   for(let index=0;index<history.length&&locations.size;index++){
     const row=history[index],from=locate(row.from),to=locate(row.to);

@@ -1,4 +1,5 @@
 import {SparseGame} from "../../chess/game.js";
+import {queenAligned} from "../../chess/board-geometry.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
 import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 
@@ -101,7 +102,7 @@ export async function whiteQueenAttackedAfter(game,move) {
 }
 
 export async function whitePieceAttackersAfter(game,move) {
-  const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+  const probe=new SparseGame(game.store);probe.restore(game instanceof SparseGame?game:game.snapshot());
   probe.applySparseMove(move.from,move.to,move.piece,await game.pieceAt(...move.to));
   return whitePieceAttackers(probe,move.to,move.piece);
 }
@@ -112,10 +113,12 @@ export async function whitePieceAttackers(board,target,victim) {
     targets.push(ray.blockerSquare);
   for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]])
     targets.push([target[0]+dx,target[1]+dy]);
-  // Register queens can move beyond the finite manifest's drawing bounds.
-  // Ray previews use those bounds; validate every displaced Black actor against
-  // the actual sparse segment as well, including blockers outside the crop.
-  for(const [at,piece]of board.dynamic)if(piece?.endsWith("B"))targets.push(at.split(",").map(Number));
+  // Include displaced attackers outside the drawing, even when a preview
+  // clips its rays. Knights already have their eight individual checks.
+  for(const [at,piece] of board.dynamic)if(piece?.endsWith("B") && piece!=="knightsB"){
+    const from=board.store?.coordinatesOf?.(at)??at.split(",").map(Number);
+    if(queenAligned(from,target))targets.push(from);
+  }
   const attackers=[];
   for(const from of new Map(targets.map(from=>[from.join(),from])).values()) {
     const piece=await board.pieceAt(...from);

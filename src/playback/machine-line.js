@@ -1,7 +1,7 @@
 import { ComponentPlayback, bindComponentLine, machineComponentBindings, fiftyRevisit } from "./machine-components.js";
 import { instructionIndex } from "./instruction-lines.js";
 import { gameMachineSnapshot, stateLabel } from "./abstract-machine.js";
-import { SparseGame } from "../chess/game.js";
+import { SparseGame, lockPlaybackMove } from "../chess/game.js";
 import { gameClockPawnPosition } from "../chess/clock-pawn.js";
 export { clockPawnPosition, clockPawnTarget } from "../chess/clock-pawn.js";
 import { isBlackInputSquare } from "./instruction-lines.js";
@@ -21,7 +21,7 @@ function approachDistance(instance, queen) {
 // uses forcing-component metadata and named squares, not pieces along pipes.
 // Merger through-routes and ordinary crossings need no separate chess moves.
 export class MachinePlayback {
-  static async attach(game,{validateMoves=true,requireWhiteInput=false}={}) {
+  static async attach(game,{validateMoves=true,requireWhiteInput=false,lockHistory=false}={}) {
     if (game.store.manifest.tutorial) throw new Error("Machine playback requires a full machine position.");
     // Audit the entire existing history from the generated start. Detaching and
     // reattaching cannot turn a deviation into an accepted new main-line entry.
@@ -45,6 +45,10 @@ export class MachinePlayback {
       session.sync();
     }
     session.requireWhiteInput=requireWhiteInput;
+    session.lockHistory=lockHistory;
+    // Recorded prefixes must be eligible for locking from their first
+    // move. The default editor still owns its early Undo boards directly.
+    game.compactUndo=lockHistory;
     return session;
   }
 
@@ -283,6 +287,7 @@ export class MachinePlayback {
       playback.validateMoves=this.validateMoves;
       const result = await playback.next(edgeId ?? this.automaticWhiteChoice(),input,{isCurrent});
       if (result.move) result.move.edge = {...result.move.edge,instance:playback.instance};
+      if (result.ok && this.lockHistory) lockPlaybackMove(this.game.history.at(-1));
       if (result.ok) await this.prepare();
       return result;
     } finally { this.busy = false; }

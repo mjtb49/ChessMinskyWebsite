@@ -1,5 +1,18 @@
 # Audit storage and reproduction
 
+## December 20 large machines
+
+The [campaign handoff](large-machine-handoff.md) records commands, limits,
+snapshot names and unfinished checks. The ignored `.tmp/dec20/` directory holds
+the input lists in `handoff-parameters.json`, logs and numbered source snapshots.
+Each snapshot's `audit-results/victory-march/large-games/` stores games under
+the runtime fingerprint with the content SHA-256 in the filename.
+The early inventory `.tmp/dec20/early.json` has SHA-256
+`76e49f2b5829e8cf62e43d0fc519553968b8a677df050e09edd8bcf33ad86f55`.
+The original assembly index is `.tmp/dec20/assembly-index-before.js.txt`,
+SHA-256 `fdaab83b06f227098d44c76ef461feb5ae67b15dec2d97245f7b28ed40e60670`.
+Keep snapshots and full histories local. Do not copy them into the test tree.
+
 The repository contains compact review publications. Complete audit output,
 search queues, checkpoints, runtime snapshots and verbose logs belong in
 ignored `audit-results/` or `.tmp/`, never in a commit. This policy applies to
@@ -2579,7 +2592,7 @@ The full R1 publication is `audit-results/victory-march/four-interiors-40036d9da
 The bishop, crossing-rook, HALT-clock and simulated-capture publications identify the R1 gallery used for their own results. The Pages build compares both board definitions to the authoring program and checks the digest on each dependent report. Optional full evidence files must match the published SHA-256 before the reviewer reads their games.
 
 The current four crossing-rook games are archived under
-`audit-results/victory-march/crossing-rook/e4aa9071526762bb38660875815291432991dec6fadbc8c31333726285370d07.json`.
+`audit-results/victory-march/crossing-rook/18e09bbe1f3784de16d6ae65285ecbb96033c567e8d3184736baf7257ba07c3b.json`.
 The six HALT-clock games are under
 `audit-results/victory-march/halt-clock/0b6e38891564a33b5fe5dc9226e090dd4beb14b7e5cf0a2cc66aff8cf3dd304f.json`.
 On these boards 84 HALT-chamber continuations ended in king capture within

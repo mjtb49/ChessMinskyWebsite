@@ -1,8 +1,37 @@
 import {geometryFingerprint} from "../review/components/capture-review.js";
 
 export const CAPTURE_OVERLAY_FORMAT="minsky-capture-overlay/v2";
+export const PACKED_CAPTURE_OVERLAY="minsky-capture-overlay/deltas-1";
+const expanded=new WeakMap();
+
+// The display table repeats the same relative capture many times. Restore
+// the original absolute squares, capture order and approval keys once.
+export function unpackCaptureOverlay({rows,moves,entries}){
+  let x=0,y=0;
+  const restored=rows.map(([dx,dy,...ids])=>{
+    x+=dx;y+=dy;
+    const captures=ids.map(id=>{
+      const [u,v,status,guard]=moves[id];
+      return {from:[x+u,y+v],safe:true,...(status?{chain:{status}}:{}),...(guard?{externalGuard:guard}:{})};
+    });
+    return [x+","+y,{safe:true,captures}];
+  });
+  const table={};
+  for(const [key,deltas] of Object.entries(entries)){
+    let id=0;
+    table[key]=deltas.map(delta=>id+=delta);
+  }
+  return {format:CAPTURE_OVERLAY_FORMAT,rows:restored,entries:table};
+}
 
 export function captureOverlayRows(overlay,key) {
+  if(overlay?.format===PACKED_CAPTURE_OVERLAY){
+    if(!expanded.has(overlay)){
+      try{expanded.set(overlay,unpackCaptureOverlay(overlay));}
+      catch{expanded.set(overlay,null);}
+    }
+    overlay=expanded.get(overlay);
+  }
   const entry=overlay?.entries?.[key];
   if(!Array.isArray(entry))return undefined;
   if(overlay.format==="minsky-capture-overlay/v1")return entry;

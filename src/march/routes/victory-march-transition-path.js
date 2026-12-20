@@ -5,11 +5,66 @@ import {marchLockSideClosed} from "./victory-march-lock.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {appendPieceHistory,preparePieceHistoryForDecision} from "../../chess/piece-origins.js";
-import {activeMarchHalt,lockFlankProgress,marchDestination,marchLockCapture} from "./victory-march-destination.js";
+import {activeMarchHalt,lockFlankProgress,locksByDistance,locksInRange,locksNear,marchDestination,marchLockCapture} from "./victory-march-destination.js";
+import {transitionWindow} from "./transition-goals.js";
 
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const kingSteps=directions,knightSteps=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+
+// A two-bend approach is useful only if we can complete both remaining
+// legs on the changed board. The actual Black reply is checked afresh.
+async function verifiedApproach(game,first,bend,target,acceptOn,isCurrent,lookup) {
+  const probe=new SparseGame(game.store);
+  probe.restore(game);
+  let history=game.history,trail=lookup,step=first.move;
+  for(const [to,captured] of [[bend,null],[target,"pawnsB"]]){
+    probe.applySparseMove(step.from,step.to,step.piece,step.captured);
+    const next=appendPieceHistory(history,step,trail);
+    probe.history=history=next.history;
+    trail=next.lookup;
+    step={from:step.to,to,piece:"queensW",captured};
+    if(!isCurrent()||await probe.pieceAt(...to)!==captured||
+        !await probe.validatePattern(step.piece,step.from,to,captured)||
+        (await whitePieceAttackersAfter(probe,step)).length||
+        !await acceptOn(probe,step,{travelling:true,inTransition:true,lookup:trail}))return false;
+  }
+  return isCurrent();
+}
+
+// The first roof opening can be interrupted by a register capture in a
+// different wall. The new band may then be above the *back* of a gate.
+// Look for a free file on the outside of either flank. The intermediate
+// ranks can be arbitrarily far apart; never expand the intervening strip.
+export async function descendFromRoof(game,actors,lock,width,{ready,inside,acceptOn,isCurrent,checkpoint,lookup}){
+  const [x,y]=lock, rank=y+4;
+  for(const side of [-1,1]){
+    const target=[x+4+side,rank];
+    if(await game.pieceAt(...target)!=="pawnsB")continue;
+    for(let n=1;n<=width;n++){
+      if(checkpoint)await checkpoint();
+      if(!isCurrent())return null;
+      const file=target[0]+side*n,foot=[file,rank];
+      // An occupied square cuts off every more distant horizontal approach.
+      if(await game.pieceAt(...foot))break;
+      if(!inside(game.store,foot))continue;
+      for(const from of actors){
+        const run=Math.abs(from[0]-file);
+        if(!run||from[1]<=rank)continue;
+        for(const row of [from[1],from[1]-run]){
+          const top=[file,row];
+          if(row<=rank||!inside(game.store,top)||await game.pieceAt(...top)||
+              !await game.validatePattern("queensW",from,top,null)||
+              !await game.validatePattern("queensW",top,foot,null))continue;
+          const first=await ready(from,{to:top,stage:"bishop-lock",
+            reason:"Move to a clear file below the roof to approach the bishop lock from the side."});
+          if(first && await verifiedApproach(game,first,foot,target,acceptOn,isCurrent,lookup))return first;
+        }
+      }
+    }
+  }
+  return null;
+}
 
 // The last release may be outside an already breached roof. On a kingless
 // machine, an earlier visitor inside can still take an original lock pawn,
@@ -33,7 +88,7 @@ export async function finishReachableLock(game,march,{accept,inside,isCurrent}) 
 // Follow the physical visitor through her previous landings so she can
 // finish the checked route. A replacement on her square has its own history.
 function* visitedLockFlanks(game,actors,locks,followVisits){
-  const flank=at=>locks.find(([x,y])=>at[1]===y+4&&Math.abs(at[0]-x-4)<=4);
+  const flank=at=>locksNear(locks,[at],4).find(([,y])=>at[1]===y+4);
   for(const actor of actors){
     const lock=flank(actor);
     if(lock)yield {actor,opened:lock,previous:false};
@@ -73,7 +128,11 @@ export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurr
       lockFlankProgress(game,opened,march.activations[0].ply).contact>=0;
     if(!finalPort && await marchLockSideClosed(game,opened,false))continue;
     if(!known.has(actor.join())&&!march.activations.some(band=>nativeMarchQueen(game,band,actor)))continue;
-    const remaining=locks.filter(([x])=>Math.abs(x+4-file)<Math.abs(opened[0]+4-file))
+    // Both flanks lie one file from the center. Skip even reading pawns
+    // that cannot belong to a search box centered on this traveller.
+    const {span}=transitionWindow(game.store.templates[march.part[1]]);
+    const remaining=locksNear(locks,[actor],span+1)
+      .filter(([x])=>Math.abs(x+4-file)<Math.abs(opened[0]+4-file))
       .sort((a,b)=>Math.abs(a[0]-opened[0])-Math.abs(b[0]-opened[0]));
     // At the last lock there is no closer lock to target. A surviving
     // visitor can resume through the open port directly into clockless HALT.
@@ -98,7 +157,8 @@ export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurr
       const staggered=[];
       for(const goal of goals.filter(g=>g.lockFile!==undefined)){
         const low=Math.min(opened[0],goal.lockFile),high=Math.max(opened[0],goal.lockFile);
-        const between=locks.filter(([x,y])=>x>low&&x<high&&(y+4<Math.min(actor[1],goal.to[1])||y+4>Math.max(actor[1],goal.to[1])));
+        const between=locksInRange(locks,low+5,high+3)
+          .filter(([,y])=>y+4<Math.min(actor[1],goal.to[1])||y+4>Math.max(actor[1],goal.to[1]));
         if(between.length)staggered.push({...goal,flankRanks:between.map(([,y])=>y+4)});
       }
       result=await search(staggered);
@@ -127,7 +187,55 @@ async function availableLockEntrance(game,at,isCurrent){
 // Search open queen rays backwards from the *physical* flank pawn. Occupied
 // original wall queens reached by this search are valid starting actors too:
 // an older queen in the pipe need not be the only queen that can use the hole.
-export async function transitionDetour(game,march,active,layout,ready,isCurrent,inside,accept,invariants,checkpoint,acceptOn,fallbackGoals=null) {
+async function nextLock(game,locks,from,halt,isCurrent){
+  const direction=halt?Math.sign(halt[0]+22-from[0]):0;
+  const ahead=locksByDistance(locks,from[0],direction>0?from[0]-4:-Infinity,direction<0?from[0]+4:Infinity);
+  for(const lock of ahead){
+    if(!isCurrent())return null;
+    if(await game.pieceAt(lock[0]+3,lock[1]+4)==="pawnsB"||await game.pieceAt(lock[0]+5,lock[1]+4)==="pawnsB")return lock;
+  }
+}
+
+// Two staggered locks can require a horizontal step on each side of the
+// change of rank. A one-bend route in the opposite direction may lead all
+// the way to the end of the machine. Try the nearer forward passage first.
+export async function forwardLockPath(game,march,from,{locks,halt},ready,isCurrent,inside,invariants,checkpoint,acceptOn,lookup){
+  if(!locksInRange(locks,from[0]-1,from[0]+1).some(([,y])=>from[1]===y+4))return null;
+  const lock=await nextLock(game,locks,from,halt,isCurrent);
+  if(!lock||Math.abs(lock[0]+4-halt[0]-22)>=Math.abs(from[0]-halt[0]-22))return null;
+  const targets=[];
+  for(const x of [3,5]){
+    const to=[lock[0]+x,lock[1]+4];
+    if(await game.pieceAt(...to)==="pawnsB")targets.push({to,stage:"bishop-lock",reason:"Change ranks and continue toward the HALT lock."});
+  }
+  const narrow=await staggeredApproach(game,march,from,lock,targets,ready,isCurrent,inside,acceptOn,lookup);
+  if(narrow||!isCurrent())return narrow;
+  const active={actors:[from],owns:p=>p[0]===from[0]&&p[1]===from[1]};
+  return checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,false,lookup);
+}
+
+async function staggeredApproach(game,march,from,lock,targets,ready,isCurrent,inside,acceptOn,lookup){
+  // When the next lock is lower, step diagonally over the shoulder of
+  // this one and descend to the next flank rank. Test this narrow family
+  // of paths before allocating the whole rectangle between the locks.
+  const {margin,reach}=transitionWindow(game.store.templates[march.part[1]]);
+  const dx=Math.sign(lock[0]+4-from[0]),drop=from[1]-lock[1]-4;
+  if(drop>0 && dx)for(const goal of targets){
+    if(distance(from,goal.to)>reach)continue;
+    for(let rise=1;rise<=margin && isCurrent();rise++){
+      const top=[from[0]+dx*rise,from[1]+rise];
+      const bend=[top[0]+dx*(drop+rise),goal.to[1]];
+      if(dx*(goal.to[0]-bend[0])<=0)break;
+      if(!inside(game.store,top)||!inside(game.store,bend)||!inside(game.store,goal.to)||
+          await game.pieceAt(...bend)||!await game.validatePattern("queensW",bend,goal.to,"pawnsB"))continue;
+      const first=await ready(from,goal,top);
+      if(first && await verifiedApproach(game,first,bend,goal.to,acceptOn,isCurrent,lookup))return first;
+    }
+  }
+  return null;
+}
+
+export async function transitionDetour(game,march,active,layout,ready,isCurrent,inside,accept,invariants,checkpoint,acceptOn,fallbackGoals=null,lookup) {
   const store=game.store,t=store.templates[march.part[1]];
   const haltSource=t.source==="state_caps/halt_state_top.txt";
 
@@ -141,20 +249,22 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
   const {locks=[],halt}=layout;
   const adjacent=new Set();
   for(const from of active.actors) {
-    const direction=halt?Math.sign(halt[0]+22-from[0]):0;
-    const ahead=locks.filter(lock=>!direction || (lock[0]+4-from[0])*direction>=-4)
-      .sort((a,b)=>Math.abs(a[0]+4-from[0])-Math.abs(b[0]+4-from[0]));
-    for(const lock of ahead){
-      if(await game.pieceAt(lock[0]+3,lock[1]+4)==="pawnsB"||await game.pieceAt(lock[0]+5,lock[1]+4)==="pawnsB"){
-        adjacent.add(lock);break;
-      }
-    }
+    const lock=await nextLock(game,locks,from,halt,isCurrent);
+    if(lock)adjacent.add(lock);
   }
   for(const lock of adjacent)for(const x of [3,5]){
     const to=[lock[0]+x,lock[1]+4];
     if(await game.pieceAt(...to)==="pawnsB")targets.push({to,stage:"bishop-lock",reason:"Round the transition wall to the exposed pawn on the side of the bishop lock."});
   }
-  const sourceLock=locks.find(([x,y])=>x+4===march.part[2]+4 && y>=march.part[3]+t.height-1 && y<=march.part[3]+t.height+4);
+  if(!fallbackGoals && halt && !haltSource && active.actors.length===1 && adjacent.size && targets.length){
+    const [from]=active.actors,[lock]=adjacent;
+    if(Math.abs(lock[0]+4-halt[0]-22)<Math.abs(from[0]-halt[0]-22) &&
+        locksInRange(locks,from[0]-1,from[0]+1).some(([,y])=>from[1]===y+4)){
+      const narrow=await staggeredApproach(game,march,from,lock,targets,ready,isCurrent,inside,acceptOn,lookup);
+      if(narrow||!isCurrent())return narrow;
+    }
+  }
+  const sourceLock=locksInRange(locks,march.part[2]+4).find(([,y])=>y>=march.part[3]+t.height-1 && y<=march.part[3]+t.height+4);
   if(sourceLock && t.source.startsWith("transitions/fifty_move_rule_gate") && await marchLockSideClosed(game,sourceLock,false) &&
       await availableLockEntrance(game,[sourceLock[0]+4,sourceLock[1]+4],isCurrent)){
     const [x,y]=sourceLock, file=x+4;
@@ -167,7 +277,7 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
   // Entrance and exit pipes meet the top of their lock. A queen arriving
   // through an interior floor can be on this file with both flanks sealed.
   if(/^transitions\/transition_(?:entrance|exit)/.test(t.source)) {
-    const lock=locks.find(([x,y])=>x+4===march.part[2]+22 && y+18===march.part[3]);
+    const lock=locksInRange(locks,march.part[2]+22).find(([,y])=>y+18===march.part[3]);
     if(lock && active.actors.some(p=>p[0]===lock[0]+4 && p[1]>lock[1]+12 && p[1]<march.part[3]+15) && await marchLockSideClosed(game,lock,true) &&
         await availableLockEntrance(game,[lock[0]+4,lock[1]+12],isCurrent)){
       const [ox,oy]=lock,file=ox+4;
@@ -205,18 +315,18 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
   }
   // An intervening diagonal can enclose the band on its HALT-facing side.
   // A lock in the opposite direction may give the first physical way out.
-  const other=locks.filter(lock=>!adjacent.has(lock))
+  const other=locksNear(locks,active.actors,400).filter(lock=>!adjacent.has(lock))
     .map(lock=>({lock,distance:Math.min(...active.actors.map(p=>distance(p,[lock[0]+4,lock[1]+4])))}))
     .filter(item=>item.distance<=400).sort((a,b)=>a.distance-b.distance);
   for(const {lock} of other)for(const x of [3,5]){
     const to=[lock[0]+x,lock[1]+4];
     if(await game.pieceAt(...to)==="pawnsB")targets.push({to,stage:"bishop-lock",reason:"Take an accessible flank pawn to leave this transition passage."});
   }
-  return checkedTransitionPath(game,march,active,fallbackGoals??targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn);
+  return checkedTransitionPath(game,march,active,fallbackGoals??targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,true,lookup);
 }
 
 function* transitionSearchBoxes(template,part,actors,targets,includeSource){
-  const margin=9,reach=Math.max(template.width+128,400);
+  const {margin,reach}=transitionWindow(template);
   const cells=box=>(box.maxX-box.minX+1)*(box.maxY-box.minY+1);
   const boxFor=(root,target)=>({
     minX:Math.min(root[0],target[0])-margin,maxX:Math.max(root[0],target[0])+margin,
@@ -260,13 +370,102 @@ function* transitionSearchBoxes(template,part,actors,targets,includeSource){
   }
 }
 
+// A closed band can face dozens of pawns across the same sealed passage.
+// Flood the union of the bounded search rectangles once. Every intermediate
+// square on a queen route must be empty and connected to its source by
+// eight-neighbour steps. A queen can cross an attacked square but cannot
+// turn there. Attacks from the whole union count, including sliders
+// outside the smaller rectangles. Before the final capture nothing
+// can remove a defender or interpose a new blocker. Leaving the queen
+// in place can only underestimate those attacks. The ordered search still
+// verifies every leg, including captures, on its own original rectangle.
+async function connectedGoals(game,march,active,boxes,isCurrent,checkpoint){
+  if(boxes.length<2)return null;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,work=0;
+  for(const {bounds:b} of boxes){
+    minX=Math.min(minX,b.minX);minY=Math.min(minY,b.minY);
+    maxX=Math.max(maxX,b.maxX);maxY=Math.max(maxY,b.maxY);
+    work+=(b.maxX-b.minX+1)*(b.maxY-b.minY+1);
+  }
+  // A pawn one file outside a rectangle can close its only turning
+  // square. Include both ranks of knight attacks too, then confine
+  // the flood to the original search area.
+  minX-=2;minY-=2;maxX+=2;maxY+=2;
+  if(![minX,minY,maxX,maxY].every(Number.isSafeInteger))return null;
+  const width=maxX-minX+3,size=width*(maxY-minY+3);
+  // Keep the original narrow-strip search for widely separated targets.
+  if(size>400000||work<size*2||work<8000)return null;
+  const {pieces,truncated}=await piecesInBounds(game.store,{minX,minY,maxX,maxY},game.removed,game.dynamic,size);
+  if(truncated||!isCurrent())return null;
+  const index=(x,y)=>(y-minY+1)*width+(x-minX+1);
+  const walls=new Uint8Array(size),seen=new Uint8Array(size),queue=new Int32Array(size);
+  walls.fill(1,0,width);walls.fill(1,size-width);
+  for(let i=width;i<size-width;i+=width)walls[i]=walls[i+width-1]=1;
+  let end=0;
+  for(const [x,y,p] of pieces){
+    const k=index(x,y);
+    walls[k]=1;
+    if(p==="queensW"&&!seen[k]&&x>=minX+2&&y>=minY+2&&x<=maxX-2&&y<=maxY-2&&
+       (active.actors.some(at=>at[0]===x&&at[1]===y)||
+        active.owns([x,y],game.history,march.sector))){
+      queue[end++]=k;seen[k]=1;
+    }
+  }
+  for(const [x,y,p] of pieces){
+    if(!p.endsWith("B"))continue;
+    const k=index(x,y);
+    if(p==="pawnsB"){
+      walls[k-width-1] ||= 2;
+      walls[k-width+1] ||= 2;
+      continue;
+    }
+    if(p==="knightsB"){
+      for(const [dx,dy] of knightSteps)if(x+dx>=minX&&x+dx<=maxX&&y+dy>=minY&&y+dy<=maxY)
+        walls[k+dx+width*dy] ||= 2;
+      continue;
+    }
+    const first=p==="bishopsB"?4:0,last=p==="rooksB"?4:8;
+    for(let i=first;i<last;i++){
+      const step=directions[i][0]+directions[i][1]*width;
+      for(let j=k+step;walls[j]!==1;j+=step){
+        walls[j]=2;
+        if(p==="kingsB")break;
+      }
+    }
+  }
+  walls.fill(1,0,3*width);walls.fill(1,size-3*width);
+  for(let i=3*width;i<size-3*width;i+=width)walls[i+2]=walls[i+width-3]=1;
+  const steps=[1,-1,width,-width,width+1,width-1,1-width,-width-1];
+  for(let i=0;i<end;i++){
+    if(!(i%8192)&&checkpoint){await checkpoint();if(!isCurrent())return null;}
+    for(const d of steps){
+      let k=queue[i]+d;
+      while(walls[k]===2){seen[k]=1;k+=d;}
+      if(seen[k])continue;
+      seen[k]=1;
+      if(!walls[k])queue[end++]=k;
+    }
+  }
+  // Every individual box is contained in this complete, untruncated
+  // occupancy. Crop it for each search so the same walls and pipe masks
+  // need only be decoded once. Threats still use each box's own edges.
+  return {
+    reaches:([x,y])=>seen[index(x,y)],
+    inBox:b=>pieces.filter(([x,y])=>x>=b.minX&&x<=b.maxX&&y>=b.minY&&y<=b.maxY)
+  };
+}
+
 // All landed squares and the full continuation are checked on the sparse
 // board. A caller may restrict the permitted region and the actual queen.
 export async function checkedTransitionPath(game,march,active,targets,ready,isCurrent,inside,invariants,checkpoint,acceptOn,includeSource=true,lookup) {
   const store=game.store,t=store.templates[march.part[1]];
   if(lookup&&!lookup.matches(game.history))lookup=undefined;
-  for(const {goal,bounds} of transitionSearchBoxes(t,march.part,active.actors,targets,includeSource)){
+  const boxes=[...transitionSearchBoxes(t,march.part,active.actors,targets,includeSource)];
+  const connected=await connectedGoals(game,march,active,boxes,isCurrent,checkpoint);
+  const threatened=new Map();
+  for(const {goal,bounds} of boxes){
     if(!isCurrent())return null;
+    if(connected&&!connected.reaches(goal.to))continue;
     if(goal.stage!=="halt" && await invariants.staticCaptureRestriction(goal.to))continue;
     const [gx,gy]=goal.to;
     const width=bounds.maxX-bounds.minX+1,height=bounds.maxY-bounds.minY+1;
@@ -274,7 +473,8 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
     const inBounds=(x,y)=>x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY;
     const pos=i=>[bounds.minX+i%width,bounds.minY+Math.floor(i/width)];
     const board=new Array(width*height),danger=new Uint8Array(board.length);
-    const {pieces,truncated}=await piecesInBounds(store,bounds,game.removed,game.dynamic,board.length);
+    const {pieces,truncated}=connected?{pieces:connected.inBox(bounds)}
+      :await piecesInBounds(store,bounds,game.removed,game.dynamic,board.length);
     if(truncated)continue;
     for(const [x,y,p] of pieces)board[index(x,y)]=p;
     for(const [x,y,p] of pieces){
@@ -293,19 +493,38 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
     if(danger[goalId] && goal.stage!=="halt")continue;
     const queue=[goalId],parents=new Int32Array(board.length),depth=new Uint16Array(board.length),region=new Uint8Array(board.length);
     parents.fill(-1);parents[goalId]=goalId;
+    async function safeBends(start,next) {
+      // Only the last step can capture. On every intermediate landing the
+      // board differs from the original solely at the queen's source and
+      // destination. Several search rectangles often propose the same
+      // unsafe bend, including attacks from outside the cropped rectangle.
+      // Check those landings once before simulating the complete sequence.
+      if(next!==goalId)for(let node=parents[next];;node=parents[node]){
+        if(!isCurrent())return false;
+        const to=pos(node),id=start+">"+to;
+        if(!threatened.has(id)){
+          if(checkpoint)await checkpoint();
+          const king=node===goalId && await game.pieceAt(...to)==="kingsB";
+          threatened.set(id,!king && (await whitePieceAttackersAfter(game,{from:start,to,piece:"queensW"})).length>0);
+        }
+        if(threatened.get(id))return false;
+        if(node===goalId)break;
+      }
+      return true;
+    }
     async function verifiedTrail(move,next) {
       // The first step was already checked on the actual board. Each later
       // check can extend its exact predecessor instead of replaying the game.
       if(lookup===undefined)lookup=await preparePieceHistoryForDecision(game.history,isCurrent,checkpoint);
       if(!isCurrent())return false;
-      const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+      const probe=new SparseGame(game.store);probe.restore(game);
       let trailLookup=lookup?.matches(game.history)?lookup:null;
       probe.history=trailLookup?game.history:[...game.history];
       let from=move.move.from;
       for(let node=next;;node=parents[node]) {
         const to=pos(node),captured=await probe.pieceAt(...to);
         const step={from,to,piece:"queensW",captured};
-        if(node!==next && (captured!=="kingsB" && (await whitePieceAttackersAfter(probe,step)).length || !await acceptOn(probe,step,{travelling:true,inTransition:true,lookup:trailLookup})))return false;
+        if(node!==next && !await acceptOn(probe,step,{travelling:true,inTransition:true,lookup:trailLookup}))return false;
         if(node===goalId&&!goal.onArrival)return true;
         probe.applySparseMove(from,to,"queensW",captured);
         if(trailLookup){
@@ -333,6 +552,7 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
             const onLockFile=direct && goal.stage==="assemble-lock" && x===gx &&
               active.actors.some(q=>q[0]===x&&q[1]===y);
             if(onLockFile || active.owns(from,game.history,march.sector)){
+              if(!direct && !await safeBends(from,queue[i]))break;
               const move=await ready(from,goal,direct?null:step);
               if(move && (direct&&!goal.onArrival || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};
             }

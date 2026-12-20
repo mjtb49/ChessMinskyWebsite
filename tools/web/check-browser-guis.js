@@ -584,11 +584,11 @@ async function exerciseMarchCollection(kind){
     select("game","four-state-machine/transitions/transition_entrance_r.txt@308,54/interior-1");
     const bishop=()=>Array.from(el("trial").options).find(o=>o.text.includes("Gate bishop threatens"));
     await wait(bishop);select("trial",bishop().value);
-    await wait(()=>el("progress").textContent==="84 / 139");
+    await wait(()=>el("progress").textContent==="84 / 129");
     el("next").click();
     if(el("role").textContent!=="gate bishop capture")return false;
     el("end").click();
-    if(el("progress").textContent!=="139 / 139"||el("outcome").textContent!=="White captured the king")return false;
+    if(el("progress").textContent!=="129 / 129"||el("outcome").textContent!=="White captured the king")return false;
     for(const [position,origin,ply] of [["four-state-machine","440,199",210],["four-state-machine-fifty","440,207",244]]){
       const crossing=Array.from(el("game").options).find(o=>o.value.startsWith(position+"/transitions/crossing.txt@"+origin+"/"));
       if(!crossing)throw Error("Missing reviewed crossing at "+origin);

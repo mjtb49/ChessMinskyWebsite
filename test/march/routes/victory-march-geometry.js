@@ -10,7 +10,7 @@ import {transitionInterior} from "../../../src/march/victory-march.js";
 import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 import {deviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
-import {crossesMarchInterior} from "../../../src/march/victory-march-interiors.js";
+import {checkedMarchCrossing,crossesMarchInterior} from "../../../src/march/victory-march-interiors.js";
 import {overviewPlacements} from "../../../src/chess/overview-placements.js";
 import {crossingGeometryInventory} from "../../../tools/march/probes/probe-march-crossing-geometry.js";
 import {presetStore} from "../../helpers/march-replay.js";
@@ -59,7 +59,9 @@ test("the two large presets preserve every indexed pipe and pocket decision on 8
       const [i,x,y]=gates[(n*179)%gates.length],t=store.templates[i];
       const from=[x+(n*31)%(t.width+80)-40,y+(n*137)%(t.height+80)-40];
       const steps=n%97+1,dir=directions[n%4],to=from.map((v,k)=>v+steps*dir[k]);
-      const pocket=crossesMarchInterior(store,from,to),pipe=await usesForbiddenMarchPipe(game,from,to);
+      const pocket=await checkedMarchCrossing(store,from,to,null,async()=>{},()=>true);
+      assert.equal(pocket,crossesMarchInterior(store,from,to));
+      const pipe=await usesForbiddenMarchPipe(game,from,to);
       results[n]=Number(pocket)+2*Number(pipe);
     }
     assert.equal(createHash("sha256").update(results).digest("hex"),digest,id);

@@ -5,6 +5,31 @@ import { SparseGame, historicalOccupancyFollows, readHistoricalPosition, copyHis
 import { PositionStore } from "../../src/chess/position-store.js";
 import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
 
+test("enclosed rays avoid remote sparse work and an opened ray still includes exterior pieces",async()=>{
+  const store=new PositionStore({bounds:{minX:-10,maxX:10,minY:-10,maxY:10},chunkSize:128,
+    maxComponentWidth:1,maxComponentHeight:1,chunks:{},lines:[]},[],"");
+  const game=new SparseGame(store);
+  const dirs=[[1,0],[0,-1],[-1,0],[0,1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  game.dynamic.set("0,0","queensW");
+  for(const [x,y] of dirs)game.dynamic.set([x*4,y*4].join(),"pawnsB");
+  for(let i=100;i<500;i++)game.dynamic.set(i+",500","bishopsB");
+  game.dynamic.set("900,0","queensB");
+  const read=store.coordinatesOf.bind(store);
+  let visits=0;
+  store.coordinatesOf=key=>{if(key.endsWith(",500"))visits++;return read(key);};
+  const rays=()=>game.slidingRayLimits([0,0],"queensW");
+  assert.ok((await rays()).every(v=>v.capture&&v.distance===4));
+  assert.equal(visits,0);
+  const before=game.snapshot();
+  game.applySparseMove([4,0],[4,-1],"pawnsB",null);
+  const east=(await rays()).find(v=>v.dx===1&&v.dy===0);
+  assert.equal(east.distance,900);
+  assert.ok(east.capture);
+  assert.ok(visits>0);
+  game.restore(before);
+  assert.ok((await rays()).every(v=>v.capture&&v.distance===4));
+});
+
 test("long Undo histories preserve ordered sparse edits, independent snapshots and branches", () => {
   const game=gameWith([],{}), expected=[];
   // Use different pawns so the changed board grows even on a short run.

@@ -77,14 +77,14 @@ async function localAmbush(game,repeats){
   return {ply:game.history.length+1,candidates,selected:ranked[0]?.m};
 }
 
-export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening",startPlayback,measure=false}={}){
+export async function openingRegisterGame(store,index,profile,{maxPlies=800,inventory=false,phase="opening",startPlayback,whiteInput=1,measure=false,blackPolicy}={}){
   const game=startPlayback?.game??new SparseGame(store);
   const playback=startPlayback??await MachinePlayback.attach(game,{requireWhiteInput:true}),white=new WhiteStrategy(store);
   const controls=new ProgrammedPlay({getGame:()=>game,getPlayback:()=>playback,whiteFor:()=>white,
     blackFor:()=>{throw Error("White departed from its recorded or programmed move");}});
   const spent=new Set(),attacks=[],trace=[],bandChanges=[],localTurns=[],repeats=new Map(),raidTurns=[];
-  const timings=measure?{white:[]}:null;
-  let maxClock=0,firstActivation,nextAttack=profile!=="local"&&profile!=="wait",rootPly,march;
+  const timings=measure?{white:[],black:[]}:null;
+  let maxClock=0,firstActivation,nextAttack=!blackPolicy&&profile!=="local"&&profile!=="wait",rootPly,march;
   function finish(outcome,detail){
     return {index,profile,phase,rootPly,outcome,detail,firstActivation,maxClock,plies:game.history.length,
       attacks,localTurns,...(profile==="raid"?{raidTurns}:{}),bandChanges,trace,...(timings?{timings}:{})};
@@ -109,12 +109,13 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
     if(initialWin)return initialWin;
     while(game.history.length<maxPlies){
       if(playback.needsWhiteInput){
-        const input=playback.confirmWhiteInput(1);
+        const input=playback.confirmWhiteInput(whiteInput);
         if(!input.ok)return finish("Missing input",input.message);
       }
-      const beginning=timings&&game.turn==="W"?performance.now():null;
+      const beginning=timings?performance.now():null;
       const action=await controls.refresh();
-      if(beginning!==null){
+      if(beginning!==null&&game.turn==="B")timings.black.push(performance.now()-beginning);
+      else if(beginning!==null){
         timings.white.push(performance.now()-beginning);
         if(timings.white.length===1){
           controls.invalidate();
@@ -150,6 +151,13 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
         nextAttack=Boolean(selected)&&spent.size<3;
       }
       const blackTurns=(game.history.length-rootPly)/2;
+      if(black&&rootPly&&blackPolicy){
+        const turn=await blackPolicy(game,blackTurns,march,action,white);
+        if(turn) {
+          attacks.push({ply:game.history.length+1,...turn});
+          selected=turn.selected;
+        }
+      }
       if(black&&rootPly&&!selected&&profile==="raid"&&blackTurns<64){
         const candidates=await captures(game,new Set()),last=game.history.at(-1).to;
         selected=[...candidates].sort((a,b)=>priority[b.captured]-priority[a.captured]

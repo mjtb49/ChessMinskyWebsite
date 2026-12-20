@@ -133,6 +133,36 @@ export function releaseSetupBoard(board,history) {
   return before;
 }
 
+// Only setup squares can identify original actors. At a square touched by
+// play the first departure identifies its original occupant, and a first
+// arrival identifies the captured occupant (or an originally empty square).
+// This gives the same view as undoing the entire history, without rebuilding
+// thousands of remote squares for each local decision.
+export function releaseHistoryLocations(board,history,baseline){
+  const starts=new Map(),initial=new Map();
+  for(const actor of baseline.actors){
+    starts.set(actor.id,actor.origin);
+    for(const at of actor.setupSquares??[])starts.set(key(at),at);
+  }
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const [x,y] of starts.values()){
+    if(x<minX)minX=x;
+    if(y<minY)minY=y;
+    if(x>maxX)maxX=x;
+    if(y>maxY)maxY=y;
+  }
+  function remember(at,piece){
+    if(!at||at[0]<minX||at[0]>maxX||at[1]<minY||at[1]>maxY)return;
+    const square=key(at);
+    if(starts.has(square)&&!initial.has(square))initial.set(square,piece);
+  }
+  for(const move of history){
+    remember(move.from,move.piece);
+    remember(move.to,move.captured);
+  }
+  return releaseInvariantActorLocations({get:square=>initial.has(square)?initial.get(square):board.get(square)},{baseline});
+}
+
 function trackedActors(board,{baseline,history=[],actorLocations=null},actors=baseline.actors) {
   const starts=actorLocations??releaseInvariantActorLocations(releaseSetupBoard(board,history),{baseline});
   return trackReleaseInvariantActors(actors,starts,history);

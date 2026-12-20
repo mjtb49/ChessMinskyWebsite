@@ -90,6 +90,14 @@ function fingerprintGeometry(geometry) {
   return `white-v1:${text.length}:${(first>>>0).toString(16).padStart(8,"0")}${(second>>>0).toString(16).padStart(8,"0")}`;
 }
 
+function gateBishopRules(template,setupPieces,original=template.exposureTemplate??template) {
+  const groups=template.gateBishopGroups??authoredGateBishopGroups(template.source);
+  if(!groups.length)return {gateBishopOrigins:[],mobileGateBishopOrigins:[]};
+  const asBoard=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+  const setup=setupPieces?asBoard(setupPieces):template.pieceMap??asBoard(template.pieces);
+  return gateBishopStarts(original===template?setup:asBoard(original.pieces),setup,groups);
+}
+
 export function compileWhiteCapturePolicy(template) {
   const geometry=normalized(template),{width,height,source}=geometry;
   const bounds={minX:-1,minY:-1,maxX:width,maxY:height};
@@ -108,14 +116,10 @@ export function compileWhiteCapturePolicy(template) {
     })
     .sort((a,b)=>priorities.indexOf(a.piece)-priorities.indexOf(b.piece)
       || a.origin[1]-b.origin[1] || a.origin[0]-b.origin[0]);
-  const groups=template.gateBishopGroups??authoredGateBishopGroups(source);
   const exposureTemplate=template.exposureTemplate??template;
-  const asBoard=pieces=>new Map(pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
-  const setup=groups.length?asBoard(geometry.pieces):null;
   const policy={schemaVersion:WHITE_CAPTURE_POLICY_VERSION,geometryFingerprint:fingerprintGeometry(geometry),
     source,bounds,actors,kingOrigins:geometry.pieces.filter(p=>p[2]==="kingsB").map(p=>p.slice(0,2)),
-    ...(setup?gateBishopStarts(exposureTemplate===template?setup:asBoard(exposureTemplate.pieces),setup,groups)
-      :{gateBishopOrigins:[],mobileGateBishopOrigins:[]}),
+    ...gateBishopRules(template,geometry.pieces,exposureTemplate),
     captureExceptions:authoredWhiteCaptureExceptions(source),
     unrestrictedCaptureSquares:unrestrictedWhiteCaptureSquares(source,template.captureRestrictionContext?.parts),
     stateQueenOrigins:actors.filter(actor=>actor.role==="state-queen"&&actor.piece==="queensW").map(actor=>actor.origin),
@@ -135,7 +139,7 @@ export function compileWhiteCapturePolicy(template) {
   return policy;
 }
 
-const roleIndexes=new WeakMap(),identityIndexes=new WeakMap(),compiledRoles=new WeakMap();
+const roleIndexes=new WeakMap(),identityIndexes=new WeakMap(),compiledRoles=new WeakMap(),gateRules=new WeakMap();
 export function cachedWhiteCapturePolicy(template) {
   if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
   return compiledRoles.get(template);
@@ -263,9 +267,12 @@ function originalActorAt(origin,piece,history,lookup) {
 // manually played line. A guardian or an earlier move on the same coordinates
 // in a different gate does not identify this release.
 const jzPawnCapturePlacements=new WeakMap();
-export async function committedJzPlacement(game) {
+export async function committedJzPlacement(game,lookup) {
   let queen=game.store.manifest.markers?.whiteQueenStart;
-  for(const move of game.history){
+  const quiet=lookup?.matches(game.history)&&lookup.quietPrefix?.(queen);
+  if(quiet)queen=quiet.queen;
+  for(let i=quiet?.length??0;i<game.history.length;i++){
+    const move=game.history[i];
     if(!queen)break;
     if(!same(move.from,queen)){
       if(same(move.to,queen)&&move.captured)break;
@@ -580,7 +587,14 @@ export class WhiteStrategy {
       throw new Error("Unsupported White capture policy bundle version.");
     this.policyIndex=new Map((Array.isArray(bundle)?bundle:bundle.policies).map(policy=>[policy.geometryFingerprint,policy]));
   }
-  async policyFor(template) {
+  async policyFor(template,{gateOnly=false}={}) {
+    // A neighbouring Black actor can trigger a gate identity query on
+    // an otherwise untouched template. Use the same authored setup rules
+    // without compiling and sorting thousands of White guardians first.
+    if(gateOnly && this.suppliedPolicies===null && !template.exposureTemplate && !compiledRoles.has(template)){
+      if(!gateRules.has(template))gateRules.set(template,gateBishopRules(template));
+      return gateRules.get(template);
+    }
     if(this.suppliedPolicies===null)return cachedWhiteCapturePolicy(template);
     if(!this.fingerprints.has(template))this.fingerprints.set(template,whiteGeometryFingerprint(template));
     const policy=this.policyIndex.get(this.fingerprints.get(template));
@@ -591,31 +605,37 @@ export class WhiteStrategy {
     // editor placement there is a sparse override, even when Black's latest
     // move occurred elsewhere. Changed component footprints also cover local
     // fixtures with an already occupied target. Never scan the machine board.
-    const points=new Map(),last=game.history.at(-1);
-    for(const at of [last?.from,last?.to].filter(square))points.set(key(at),at);
-    for(const [at,piece]of game.dynamic)if(piece==="bishopsB"||piece==="pawnsB")points.set(at,at.split(",").map(Number));
-    const placements=await Promise.all([...points].map(([signature,[x,y]])=>{
+    const last=game.history.at(-1);
+    const points=new Set([last?.from,last?.to].filter(square).map(key));
+    for(const [at,piece] of game.dynamic)if(piece==="bishopsB"||piece==="pawnsB")points.add(at);
+    const pending=[];
+    for(const signature of points){
       const cached=this.captureExceptionQueries.get(signature);
-      if(cached)return cached;
+      if(cached===true)continue;
+      if(cached){pending.push(cached);continue;}
       // Find immutable placement rules once. A recurring Black shuttle
       // still checks the current occupants of every registered target below.
+      const [x,y]=this.store.coordinatesOf?.(signature)??signature.split(",").map(Number);
       const query=Promise.resolve(this.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y})).then(parts=>{
-        const rules=[];
         for(const [,id,ox,oy] of parts){
           const t=this.store.templates[id];
           if(!t||x<ox||x>=ox+t.width||y<oy||y>=oy+t.height)continue;
-          rules.push(...authoredWhiteCaptureExceptions(t.source,[ox,oy]));
+          for(const rule of authoredWhiteCaptureExceptions(t.source,[ox,oy]))
+            this.captureExceptionParts.set(key(rule.to),rule);
         }
-        return rules;
+        if(this.captureExceptionQueries.get(signature)===query)this.captureExceptionQueries.set(signature,true);
       }).catch(error=>{
         if(this.captureExceptionQueries.get(signature)===query)this.captureExceptionQueries.delete(signature);
         throw error;
       });
       this.captureExceptionQueries.set(signature,query);
-      if(this.captureExceptionQueries.size>512)this.captureExceptionQueries.delete(this.captureExceptionQueries.keys().next().value);
-      return query;
-    }));
-    for(const rules of placements)for(const rule of rules)this.captureExceptionParts.set(key(rule.to),rule);
+      pending.push(query);
+    }
+    // A long machine line can leave thousands of bishops on changed squares.
+    // Evict old visits only, never the active set midway through its own scan.
+    if(this.captureExceptionQueries.size>Math.max(512,2*points.size))
+      for(const at of this.captureExceptionQueries.keys())if(!points.has(at))this.captureExceptionQueries.delete(at);
+    if(pending.length)await Promise.all(pending);
     const targets=[];
     for(const rule of this.captureExceptionParts.values())if(rule.targets.includes(await game.pieceAt(...rule.to)))targets.push([...rule.to]);
     return targets.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
@@ -624,7 +644,7 @@ export class WhiteStrategy {
     await this.preparePolicies();
     if(!this.worldRules){const {WhiteWorldInvariants}=await import("./white-world-invariants.js");
       if(this.disposed)throw new Error("The White responder was disposed.");
-      this.worldRules??=new WhiteWorldInvariants(this.store,{policyFor:template=>this.policyFor(template),useExposureWorker:this.useExposureWorker});}
+      this.worldRules??=new WhiteWorldInvariants(this.store,{policyFor:(template,options)=>this.policyFor(template,options),useExposureWorker:this.useExposureWorker});}
     return this.worldRules;
   }
   async checkpointHistory(game,isCurrent){
@@ -710,21 +730,22 @@ export class WhiteStrategy {
     return result;
   }
   async #proposeChecked(game,{current,version,invariants,checkpoint,playback,decision}){
-    const march=await victoryMarchState(game,current);
+    const lookup=await preparePieceHistoryForDecision(game.history,current,checkpoint);
+    if(!current())return stop("Position changed.");
+    const march=await victoryMarchState(game,current,lookup);
     const previousLock=firstMarchLockCapture(game,march);
     if(previousLock)return {ok:false,marchMilestone:previousLock,reason:lockCaptureReason(previousLock)};
     const strategy=march?.part?await import("../../march/victory-march.js"):null;
+    if(!current())return stop("Position changed.");
     let defense;
     if(strategy){
       const {marchHistoryFailure,pendingMarchDefense}=await import("../../march/victory-march-history.js");
-      const failure=await marchHistoryFailure(game,march,current,invariants,checkpoint);
+      const failure=await marchHistoryFailure(game,march,current,invariants,checkpoint,lookup);
       if(failure)return failure;
       defense=pendingMarchDefense(game);
     }
     const kingPositions=new WeakMap();
     const stateStart=this.store.manifest.markers?.whiteQueenStart;
-    const lookup=await preparePieceHistoryForDecision(game.history,current,checkpoint);
-    if(!current())return stop("Position changed.");
     const options={invariants,isCurrent:current,checkpoint,kingPositions,lookup,decision};
     const stateQueen=stateStart&&originalActorAt(stateStart,"queensW",game.history,lookup);
     const activates=move=>!march&&move.piece==="queensW"&&Boolean(stateStart)&&!same(move.from,stateQueen);
@@ -735,34 +756,37 @@ export class WhiteStrategy {
     const accept=strategy?((move,context)=>(!defense||move.captured===defense.piece&&same(move.to,defense.target))
       &&strategy.marchMoveAllowed(game,move,march,{...options,prescribedCapture:true,...context})):safeActivation;
     const activatesBlock=strategy?(from=>strategy.activatesMarchBlock(game,from,march)):null;
-    const lockReply=defense?.move;
+    const lockReply=defense?.move,bishopThreats=[];
     if(lockReply && !await accept(lockReply))return stop("The required immediate recapture of the bishop-lock pawn is unavailable.");
     const capture=lockReply?{...lockReply,ok:true,role:"Bishop-lock recapture",marchStage:"bishop-lock-assault",
       reason:"Recapture the original lock pawn immediately on the entrance."}:await this.proposeCapture(game,{
       isCurrent:current,accept,activatesBlock,marching:Boolean(strategy),checkpoint,
-      stateBishop:strategy?(from=>strategy.marchStateQueenBishopCapture(game,from,options,accept,defense)):null,
+      stateBishop:strategy?(from=>strategy.marchStateQueenBishopCapture(game,from,options,accept,defense,bishopThreats)):null,
       [checkedPosition]:{game,version,invariants,lookup,decision,requiredTarget:defense?.target}});
     if(!current())return stop("Position changed.");
     if(capture.exposedQueenPriority&&!capture.ok)return capture;
     if(capture.invariantFailure&&!capture.analysis?.rejectedCandidate)return capture;
     let result=capture;
-    const activeRelease=!march&&game.history.some(move=>move.whiteResponse?.release);
-    const checkEndpoint=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.piece!=="queensW"&&capture.captured!=="kingsB"&&activeRelease;
     const routeStart=this.store.manifest.markers?.whiteQueenStart;
     const optionalCapture=capture.ok&&!capture.exposedQueenPriority&&!capture.authoredCaptureException&&capture.captured!=="kingsB";
-    const committed=!march&&optionalCapture?await committedJzPlacement(game):undefined;
+    let checkEndpoint=false;
+    if(!march&&optionalCapture&&capture.piece!=="queensW"){
+      const start=lookup?.quietPrefix(routeStart)?.length??0;
+      for(let i=game.history.length-1;i>=start;i--)if(game.history[i].whiteResponse?.release){checkEndpoint=true;break;}
+    }
+    const committed=!march&&optionalCapture?await committedJzPlacement(game,lookup):undefined;
     const quietReset=strategy&&game.halfmoves>=MARCH_CLOCK_RESET_HALFMOVES&&result.ok&&!result.captured&&result.piece!=="pawnsW";
     if(march&&(!result.ok||quietReset)) {
       if(defense)return {ok:false,invariantFailure:true,status:"march-confinement-violation",
         reason:defense.violation.reason+" White has no permitted immediate capture.",
         analysis:{stage:"march-confinement",recordedPly:game.history.length,violations:[defense.violation]}};
       const clockGuardReply=(board,target,from)=>this.canRecaptureClockBishop(board,target,from,march,options);
-      result=strategy?await strategy.proposeVictoryMarch(game,march,{...options,clockGuardReply,quietContinuation:quietReset?result:null})
+      result=strategy?await strategy.proposeVictoryMarch(game,march,{...options,clockGuardReply,stateQueen,bishopThreats,quietContinuation:quietReset?result:null})
         :stop("The moved White queen has no original component in this position.");
     } else if(!march&&(!capture.ok||checkEndpoint||committed) && routeStart && game.history.at(-1)?.piece?.endsWith("B")) {
       const {WhiteContinuation}=await import("./white-continuation.js");
       this.continuation??=new WhiteContinuation(this.store,invariants);
-      result=await this.continuation.propose(game,{isCurrent:current,checkpoint,playback,committed,accept:safeActivation,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
+      result=await this.continuation.propose(game,{isCurrent:current,checkpoint,playback,committed,lookup,accept:safeActivation,...(checkEndpoint||committed?{guardianCapture:capture}:{})});
       if(!result.ok&&checkEndpoint&&!committed&&!result.jzDualGateCommitted&&!result.invariantFailure&&!result.guardianCaptureRejected&&result.status!=="unsafe-guardian-capture")result=capture;
       if(!result.ok && capture.deferred&&!result.jzDualGateCommitted)result={...result,deferred:true,
         reason:`${capture.reason} ${result.reason}`};

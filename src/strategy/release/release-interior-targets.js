@@ -12,6 +12,7 @@ import {authoredGateBishopGroups} from "../white/white-strategy.js";
 export function createReleaseInteriorTargetChecker(initialBoard,{boundary,interiors}){
   if(interiors.areas.length<2)return null;
   const dependencies=new Map(),initialThreats=[];
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
   function targets(board,actor,at){
     const fromArea=interiors.actorAreas.get(actor.id),violations=[];
     if(!fromArea||!at||board.get(squareKey(at))!==actor.piece)return violations;
@@ -35,14 +36,23 @@ export function createReleaseInteriorTargetChecker(initialBoard,{boundary,interi
     };
     if(targets(observed,actor,start).length)initialThreats.push(actor);
     for(const square of reads){
-      if(!dependencies.has(square))dependencies.set(square,[]);
+      if(!dependencies.has(square)){
+        const [x,y]=squarePoint(square);
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+        minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+        dependencies.set(square,[]);
+      }
       dependencies.get(square).push(actor);
     }
   }
   return (board,history=[])=>{
     const candidates=new Set(initialThreats);
-    for(const move of history)for(const at of [move.from,move.to])if(at)
-      for(const actor of dependencies.get(squareKey(at))??[])candidates.add(actor);
+    function affected(at){
+      if(!at||at[0]<minX||at[0]>maxX||at[1]<minY||at[1]>maxY)return;
+      const actors=dependencies.get(squareKey(at));
+      if(actors)for(const actor of actors)candidates.add(actor);
+    }
+    for(const move of history){affected(move.from);affected(move.to);}
     const violations=[];
     for(const {actor,at} of trackReleaseInvariantActors([...candidates],boundary.actorLocations,history))
       if(at)violations.push(...targets(board,actor,at));

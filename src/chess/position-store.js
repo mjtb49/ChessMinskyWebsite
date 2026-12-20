@@ -128,6 +128,7 @@ export class PositionStore {
     this.occupiedComponentTrees = new WeakMap();
     this.templatePieceBounds = [];
     this.pipeMasks = new Map();
+    this.maskRuns = new WeakMap();
     this.longSegments = new Map();
     this.lineIndex = new Map();
     this.staticSquares = new Map();
@@ -300,11 +301,12 @@ export class PositionStore {
   // Many small crossings and wall sections share an origin chunk. Prune
   // contiguous batches, preserving placement order when rectangles overlap.
   // Include the generating anchors of pipe pieces displaced from their lines.
-  componentCandidates(groups, intersects, occupiedOnly=false) {
+  componentCandidates(groups, intersects, occupiedOnly=false, ray=null) {
     const trees=occupiedOnly ? this.occupiedComponentTrees : this.componentTrees;
     const result=[];
     for(const group of groups){
       if(group.length<32){result.push(...group);continue;}
+      const records=group.records??group;
       let tree=trees.get(group);
       if(!tree){
         const build=(start,end)=>{
@@ -321,11 +323,16 @@ export class PositionStore {
               minDifference=Math.min(minDifference,n.minDifference);maxDifference=Math.max(maxDifference,n.maxDifference);
             }
           }else for(let i=start;i<end;i++){
-            const [,id,x,y]=group[i],t=this.templates[id];
+            const [,id,x,y,count,dx,dy]=records[i],t=this.templates[id];
             let left=x,bottom=y,right=x+(t.width-1),top=y+(t.height-1);
             if (occupiedOnly) {
               const bounds=this.templateOccupiedBounds(id);
               left=x+bounds.left;right=x+bounds.right;bottom=y+bounds.bottom;top=y+bounds.top;
+            }
+            if(group.records && count){
+              const u=(count-1)*dx,v=(count-1)*dy;
+              if(u<0)left+=u;else right+=u;
+              if(v<0)bottom+=v;else top+=v;
             }
             minX=Math.min(minX,left);minY=Math.min(minY,bottom);
             maxX=Math.max(maxX,right);maxY=Math.max(maxY,top);
@@ -334,12 +341,18 @@ export class PositionStore {
           }
           return {start,end,minX,minY,maxX,maxY,minSum,maxSum,minDifference,maxDifference,children};
         };
-        tree=build(0,group.length);trees.set(group,tree);
+        tree=build(0,records.length);trees.set(group,tree);
       }
       const visit=n=>{
         if(!intersects(n))return;
         if(n.children){for(const child of n.children)visit(child);}
-        else for(let i=n.start;i<n.end;i++)result.push(group[i]);
+        else for(let i=n.start;i<n.end;i++){
+          const record=records[i];
+          if(!group.records || record.length===4){result.push(record);continue;}
+          const id=record[1],t=this.templates[id];
+          const box=occupiedOnly?this.templateOccupiedBounds(id):{left:0,right:t.width-1,bottom:0,top:t.height-1};
+          group.collect(record,box,intersects,result,ray);
+        }
       };
       visit(tree);
     }
@@ -396,50 +409,62 @@ export class PositionStore {
     }
     if (quickDistance === distance - 1) return null;
 
-    // Trial positions often ask about the same long segment while moving a
-    // queen elsewhere. Only sparse edits on the open segment affect its first
-    // occupant. Inspect their values on every lookup, including after Undo
-    // or an in-place edit to either collection.
-    const segmentKey=distance>=64 ? keyOf(...from)+">"+keyOf(...to) : null;
-    // Chunks and cooperative checkpoints may yield while another move or
-    // Undo edits these maps. Use precisely the sparse squares whose values
-    // were signed into a reusable answer, even if a stale caller finishes.
-    const absent=segmentKey ? new Set() : removed;
-    const replaced=segmentKey ? new Set() : dynamic;
-    let edits="";
-    if (segmentKey) {
-      for (const key of removed) {
-        const n=distanceOnRay(from,direction,...this.coordinatesOf(key));
-        if (n>0 && n<distance) { absent.add(key); edits+="-"+n; }
+    // A verified, still occupied wall also limits the search for new
+    // arrivals. A longer query on the same ray often ends at that wall
+    // too. Keep the open endpoint and the first unknown square distinct.
+    const segmentKey=distance>=32 ? keyOf(...from)+">"+direction : null;
+    const saved=segmentKey&&this.longSegments.get(segmentKey);
+    const cached=saved&&saved.absent.every(key=>removed.has(key))?saved:null;
+    const fixed=cached?.fixed;
+    const blocker=fixed&&!removed.has(keyOf(fixed.x,fixed.y))?fixed:null;
+    const liveLimit=blocker&&blocker.distance<distance?blocker.distance+1:distance;
+
+    // Find the first live edit in travel order. This bounds all fixed
+    // queries, including downloads. Spare a short ray the cost of scanning
+    // every piece that has moved elsewhere on a long replay.
+    let nearest=null;
+    if(liveLimit<=4096 && liveLimit<=dynamic.size){
+      for(let n=quickDistance+1;n<liveLimit;n++){
+        const x=from[0]+n*direction[0],y=from[1]+n*direction[1],key=keyOf(x,y);
+        if(dynamic.has(key)){nearest={x,y,piece:dynamic.get(key),distance:n};break;}
       }
+    }else for(const [key,piece] of dynamic){
+      const [x,y]=this.coordinatesOf(key);
+      const n=distanceOnRay(from,direction,x,y);
+      if(n>0 && n<liveLimit && (!nearest||n<nearest.distance))nearest={x,y,piece,distance:n};
+    }
+    const fixedDistance=nearest?.distance??distance;
+    if(cached){
+      // Additional removals cannot add a fixed blocker. The checked
+      // prefix is still empty if its old vacancies are still vacant in
+      // the original construction. A new dynamic arrival takes precedence
+      // even on the first occupied square. Never infer anything beyond a
+      // previous blocker that has since moved away.
+      if(fixedDistance<=cached.through)return nearest;
+      if(blocker)return {...blocker};
     }
 
-    let nearest = null;
+    // A cooperative checkpoint or chunk load may yield to a move or
+    // Undo. Keep the removals used by the search and its cache together.
+    const absent=segmentKey?new Set():removed;
+    if(segmentKey && fixedDistance<=4096 && fixedDistance<=removed.size){
+      for(let n=1;n<fixedDistance;n++){
+        const key=keyOf(from[0]+n*direction[0],from[1]+n*direction[1]);
+        if(removed.has(key))absent.add(key);
+      }
+    }else if(segmentKey)for(const key of removed){
+      const n=distanceOnRay(from,direction,...this.coordinatesOf(key));
+      if(n>0 && n<fixedDistance)absent.add(key);
+    }
     const consider = (x, y, piece) => {
-      const candidateDistance = distanceOnRay(from, direction, x, y);
-      if (candidateDistance === null || candidateDistance <= 0 || candidateDistance >= distance) return;
-      const key = keyOf(x, y);
-      if (absent.has(key) || replaced.has(key)) return;
-      if (!nearest || candidateDistance < nearest.distance) nearest = { x, y, piece, distance: candidateDistance };
+      const n = distanceOnRay(from, direction, x, y);
+      if(n>0 && n<distance && (!nearest||n<nearest.distance) && !absent.has(keyOf(x,y)))
+        nearest={x,y,piece,distance:n};
     };
-
-    for (const [key, piece] of dynamic) {
-      const [x, y] = this.coordinatesOf(key);
-      const candidateDistance = distanceOnRay(from, direction, x, y);
-      if (segmentKey && candidateDistance>0 && candidateDistance<distance) {
-        replaced.add(key); edits+="+"+candidateDistance+":"+piece;
-      }
-      if (candidateDistance !== null && candidateDistance > 0 && candidateDistance < distance
-        && (!nearest || candidateDistance < nearest.distance)) nearest = { x, y, piece, distance: candidateDistance };
+    if(segmentKey && this.indexedBlocker && !this.chunks){
+      const fixed=this.indexedBlocker(from,direction,fixedDistance,absent);
+      if(fixed!==undefined)return fixed??nearest;
     }
-    if (segmentKey) {
-      const cached=this.longSegments.get(segmentKey);
-      if (cached?.edits===edits) return cached.blocker && {...cached.blocker};
-    }
-
-    // A moved piece can already bound the search across an otherwise empty
-    // exterior. Do not fetch or decode fixed placements beyond that piece.
-    const fixedDistance=nearest?.distance ?? distance;
     let keys = this.segmentChunkKeys(from, direction, fixedDistance);
     if (!this.chunks && this.manifest.rayChunkIndex && keys.length>1) {
       const {publishedRayChunkKeys}=await import("./published-ray-chunks.js");
@@ -454,7 +479,7 @@ export class PositionStore {
       const [x,y]=this.coordinatesOf(a),[u,v]=this.coordinatesOf(b);
       return x-u || y-v;
     });
-    const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key)));
+    const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key,true)));
     const fewPlacements=componentGroups.reduce((count,group)=>count+group.length,0)<32;
     const difference=dx && dy && direction[0]===direction[1] ? from[0]-from[1] : null;
     const sum=dx && dy && direction[0]!==direction[1] ? from[0]+from[1] : null;
@@ -464,7 +489,7 @@ export class PositionStore {
       if (difference!==null && (difference<n.minDifference || difference>n.maxDifference)) return false;
       if (sum!==null && (sum<n.minSum || sum>n.maxSum)) return false;
       return rayBoxRange(from,direction,quickDistance+1,fixedDistance-1,n.minX,n.minY,n.maxX,n.maxY);
-    },true);
+    },true,{direction,limit:absent.size+2});
     // A long ray crosses many placement tiles. For a pipe intersection only
     // the rectangles at its anchor can mask it. Reuse the originating chunk
     // trees instead of walking the full ray's placements at every crossing.
@@ -479,7 +504,8 @@ export class PositionStore {
         const group=groupsByKey.get(key);
         if (group) groups.push(group);
       }
-      const nearby=this.componentCandidates(groups,n=>n.minX<=x && x<=n.maxX && n.minY<=y && y<=n.maxY);
+      const nearby=this.componentCandidates(groups,n=>n.minX<=x && x<=n.maxX && n.minY<=y && y<=n.maxY,
+        false,{masks:this.maskRuns});
       const mask=this.componentAtPoint(nearby,x,y);
       if (this.pipeMasks.size>=8192) this.pipeMasks.clear();
       this.pipeMasks.set(key,mask);
@@ -549,9 +575,22 @@ export class PositionStore {
             // Every anchor up to this rectangle's exit is masked. Stepping
             // square by square here can stall a move across a long wall.
             const [,id,ox,oy] = mask, template = this.templates[id];
-            const range = rayBoxRange([anchorX,anchorY],direction,0,end-start,
+            const range = rayBoxRange([anchorX,anchorY],direction,-Math.max(template.width,template.height),end-start,
               ox,oy,ox+(template.width-1),oy+(template.height-1));
-            start += range[1] + 1;
+            let skip=range[1]+1;
+            // Contiguous repetitions mask a collinear pipe in one interval.
+            // The interval along this exact ray can be shorter than the
+            // template width, especially near a diagonal corner.
+            const run=this.maskRuns.get(mask);
+            if(run){
+              const [id,,,,count,dx,dy]=run,[u,v]=direction,stride=Math.max(Math.abs(dx),Math.abs(dy));
+              if(u*dy===v*dx && stride<=skip-range[0]){
+                const index=mask[0]-id;
+                const ahead=u*dx<0||v*dy<0?index:count-1-index;
+                skip+=ahead*stride;
+              }
+            }
+            start+=skip;
             continue;
           }
           if (!absent.has(keyOf(x,y))) {
@@ -563,9 +602,10 @@ export class PositionStore {
     }
     if(checkpoint)await checkpoint();
     this.evict(new Set(this.originChunkKeys({ minX: to[0] - 4, maxX: to[0] + 4, minY: to[1] - 4, maxY: to[1] + 4 })));
-    if (segmentKey) {
+    if (segmentKey && absent.size<=128) {
       if (this.longSegments.size>=4096) this.longSegments.clear();
-      this.longSegments.set(segmentKey,{edits,blocker:nearest && {...nearest}});
+      const through=nearest?.distance??distance;
+      this.longSegments.set(segmentKey,{through,absent:[...absent],fixed:through<fixedDistance?{...nearest}:null});
     }
     return nearest;
   }
@@ -596,7 +636,7 @@ export class PositionStore {
   async componentsFor(bounds) {
     // Other simultaneous ray queries may evict these chunks before we
     // resume. Use the arrays returned for this request.
-    const groups = await this.ensureBounds(bounds);
+    const groups = await this.ensureBounds(bounds,true);
     return this.componentsInBounds(groups,bounds);
   }
 
@@ -632,7 +672,14 @@ export class PositionStore {
     this.pinnedChunkKeys = new Set(boundsList.flatMap((bounds) => bounds ? this.originChunkKeys(bounds) : []));
   }
 
-  async loadChunk(key) {
+  // Sharing the request does not force display, point and ray queries to
+  // materialize every placement needed by an explicit full-chunk reader.
+  async loadChunk(key,compact=false) {
+    const components=await this.chunkRecords(key);
+    return !compact && components.expand ? components.expand() : components;
+  }
+
+  async chunkRecords(key) {
     const cached = this.chunkCache.get(key);
     if (cached) {
       cached.used = ++this.clock;
@@ -641,7 +688,7 @@ export class PositionStore {
     if (this.chunkPromises.has(key)) return this.chunkPromises.get(key);
     const metadata = this.manifest.chunks[key];
     if (!metadata) return [];
-    const promise = readPlacementChunk(this, key)
+    const promise = readPlacementChunk(this, key,true)
       .then((components) => {
         this.chunkPromises.delete(key);
         this.chunkCache.set(key, { components, used: ++this.clock });
@@ -654,9 +701,9 @@ export class PositionStore {
     return promise;
   }
 
-  async ensureBounds(bounds) {
+  async ensureBounds(bounds,compact=false) {
     const keys = this.originChunkKeys(bounds);
-    const groups = await Promise.all(keys.map((key) => this.loadChunk(key)));
+    const groups = await Promise.all(keys.map((key) => this.loadChunk(key,compact)));
     this.evict(new Set(keys));
     return groups;
   }
@@ -759,7 +806,7 @@ export class PositionStore {
 
   async readStaticPiece(x, y) {
     const bounds = { minX: x, maxX: x, minY: y, maxY: y };
-    const components = this.nearbyComponents(await this.ensureBounds(bounds),[x,y],[0,0],0);
+    const components = this.nearbyComponents(await this.ensureBounds(bounds,true),[x,y],[0,0],0);
     for (const component of components) {
       const template = this.templates[component[1]];
       const localX = x - component[2], localY = y - component[3];

@@ -49,7 +49,7 @@ export function forkMarchGame(game){
 // position after White's recapture would miss that breach. Walk each actual
 // position once, starting at the first physical native-queen move. Undo or
 // replacement of a move invalidates its checked suffix.
-export async function marchHistoryFailure(game,march,isCurrent=()=>true,invariants,checkpoint){
+export async function marchHistoryFailure(game,march,isCurrent=()=>true,invariants,checkpoint,lookup){
   const first=march?.activations?.[0]?.ply;
   if(!Number.isInteger(first))return null;
   const history=game.history;
@@ -91,13 +91,16 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
     // An empty changed list checks the original component baselines and
     // every sparse setup difference on the activation board.
     const changed=i===first||game.restoredPlies?.has(m)?[]:[m.from,m.to].filter(Boolean);
-    const prefix=history.slice(0,i+1);
+    // The final physical ply shares the decision's verified board and
+    // origin map. Earlier positions still have their own shorter prefix.
+    const current=i+1===history.length && lookup?.matches(history);
+    const prefix=current?history:history.slice(0,i+1);
     let pending=null;
     const check=invariants?marchConfinementCheck(invariants,{checkpoint,
       onPendingRecapture:(move,violation)=>{pending={move,violation,piece:move.captured,target:move.to};},
       onThreatenedEscape:m.piece?.endsWith("B")?(violation=>{pending={violation,piece:m.piece,target:m.to};}):null
     }):marchConfinementViolation;
-    const violation=await check(position,changed,prefix,isCurrent);
+    const violation=await check(position,changed,prefix,isCurrent,current?{lookup}:undefined);
     if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
     state.end=i+1;state.last=m;state.pending=pending;
     if(violation){

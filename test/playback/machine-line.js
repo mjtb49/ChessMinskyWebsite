@@ -20,6 +20,23 @@ async function fullGame(t,id) {
   return new SparseGame(new PositionStore(manifest,templates,root.href.replace(/\/$/,"")));
 }
 
+test("the viewer can lock a recorded prefix and still undo it or replace its tail",async t=>{
+  const game=await fullGame(t,"universal");
+  for(const validateMoves of [true,false]){
+    game.reset();
+    const playback=await MachinePlayback.attach(game,{validateMoves,lockHistory:true});
+    for(let i=0;i<32;i++)assert.equal((await playback.next()).ok,true);
+    assert.ok(Object.isFrozen(game.history[0]));
+    const last=game.history.at(-1),snapshot=structuredClone(last);
+    assert.ok(Object.isFrozen(last)&&Object.isFrozen(last.from)&&Object.isFrozen(last.to));
+    assert.equal(playback.previous(),true);
+    assert.deepEqual(game.snapshot(),snapshot.before);
+    assert.equal((await playback.next()).ok,true);
+    assert.notEqual(game.history.at(-1),last);
+    assert.deepEqual(structuredClone(game.history.at(-1)),snapshot);
+  }
+});
+
 async function builtGame(file,fiftyMoveRule=true,initialValues) {
   const definition=JSON.parse(await readFile(bundledMachineUrl(file)));
   if(initialValues) {

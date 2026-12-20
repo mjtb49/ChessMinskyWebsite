@@ -1,6 +1,6 @@
 import {SparseGame,readHistoricalPosition} from "../../chess/game.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
-import {activeMarchHalt,marchDestination} from "./victory-march-destination.js";
+import {activeMarchHalt,locksNear,marchDestination} from "./victory-march-destination.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const locate=([x,y],[a,b])=>[x+a,y+b];
@@ -75,7 +75,7 @@ async function beganWithThree(game,index,march,landing,above,owns) {
 export async function choosePipeAssault(game,march,{actors,owns,check,isCurrent},committed) {
   if(!actors.length)return null;
   const {locks}=marchDestination(game.store),halt=activeMarchHalt(game.store,march);
-  for(const origin of locks) {
+  for(const origin of locksNear(locks,actors,2)) {
     const [x,y]=origin,left=!halt || halt[0]+22<=x+4;
     if(!actors.some(p=>p[0]===x+4 || p[0]>=x+3 && p[0]<=x+6 && p[1]>=y+4 && p[1]<=y+14))continue;
     for(const above of [false,true]) {
