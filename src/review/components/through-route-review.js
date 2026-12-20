@@ -22,7 +22,7 @@ export const throughRouteBindings = routes.flatMap(route=>[
   {...route,id:`${route.id}-reverse`,label:`Through-route · ${route.label} · reverse`,from:route.to,to:route.from},
 ]);
 
-export async function createThroughRouteCatalogue(templates, binding) {
+export async function createThroughRouteCatalogue(templates, binding, {fingerprintProbes=true}={}) {
   const template=templates.find(t=>t.source===binding.source);
   if(!template) throw new Error(`Missing through-route template: ${binding.source}`);
   const pieces=[];
@@ -76,7 +76,7 @@ export async function createThroughRouteCatalogue(templates, binding) {
     ],steps:[],effect:null,
     conditions:"Review the closed lock for all queen approaches and sacrifices. This is the post-closure defensive arrangement, not a new main-line stop. King waiting moves and required external guards remain obligations.",exceptions:exception});
   }
-  for(const item of cases) item.fingerprint=await geometryFingerprint({geometry,route:{from,to},item});
+  if(fingerprintProbes)for(const item of cases) item.fingerprint=await geometryFingerprint({geometry,route:{from,to},item});
   const catalogue=await groupBishopConfigurations({geometry,manifest,cases,generic:true,bindingId:binding.id,transit:true,componentSource:binding.source,
     route,reviewBounds:bounds,landmarks:{}},`${binding.source}:through:${binding.repeat?.join(",")??"component"}`);
   if(binding.source===BISHOP_LOCK_SOURCE) {

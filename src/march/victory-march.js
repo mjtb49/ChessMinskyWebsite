@@ -1,9 +1,9 @@
 import {crossesMarchInterior,marchRecaptureGate} from "./victory-march-interiors.js";
 import {MARCH_CLOCK_RESET_HALFMOVES,originalMarchSquare as originalSquare} from "./victory-march-state.js";
 import {liveMarchRegisters,safeSoloLanding} from "./victory-march-escort.js";
-import {SparseGame} from "../chess/game.js";
+import {SparseGame,readHistoricalPosition} from "../chess/game.js";
 import {preparePieceHistoryForDecision} from "../chess/piece-origins.js";
-import {queenAligned} from "../chess/board-geometry.js";
+import {firstAtLeast,queenAligned} from "../chess/board-geometry.js";
 import {gameClockPawnPosition} from "../chess/clock-pawn.js";
 import {findAttackOnWhiteKing} from "../chess/king-squares.js";
 import {queenBends as bends} from "../strategy/black/queen-bends.js";
@@ -64,18 +64,40 @@ export async function marchKingsSafeAfter(game,move,isCurrent,positions,onUncove
   return !threat && isCurrent();
 }
 
-// Stay strictly inside the side walls and below the roof. A queen at an
-// exterior corner or on top of the roof still needs a physical partner.
-export function transitionInterior(store,at) {
-  const manifest=store.manifest;
-  const roof=manifest.overview?.walls?.find(w=>w[0]==="h");
-  if(!roof)return false;
-  if(at[1]>roof[2])return false;
-  const sides=manifest.overview.walls.filter(w=>w[0]==="v").sort((a,b)=>a[2]-b[2]);
-  let state=manifest.states?.find(s=>at[0]>=s[2]&&at[0]<s[3]);
-  if(!state && manifest.states?.length && sides.length>=2 && at[0]>=sides[0][2]+store.templates[sides[0][1]].width && at[0]<sides.at(-1)[2]){
-    state=at[0]<manifest.states[0][2]?manifest.states[0]:manifest.states.at(-1);
+const transitionBounds=new WeakMap();
+function transitionState(store,bounds,file) {
+  const {states,ordered,left,right}=bounds;
+  const previous=bounds.state;
+  if(file===bounds.file || (ordered && previous && file>=previous[2] && file<previous[3]))return previous;
+  let state;
+  if(ordered) {
+    let index=firstAtLeast(states,3,file);
+    if(states[index]?.[3]===file)index++;
+    if(states[index] && file>=states[index][2])state=states[index];
+  } else {
+    // Overlapping or reordered custom intervals retain the first authored match.
+    state=states.find(s=>file>=s[2] && file<s[3]);
   }
+  if(!state && states.length && left && file>=left[2]+store.templates[left[1]].width && file<right[2]){
+    state=file<states[0][2]?states[0]:states.at(-1);
+  }
+  bounds.file=file;bounds.state=state;
+  return state;
+}
+
+// State files and the space between the inner side-wall edges share the
+// roof's inclusive rank. The exterior corners still require a partner.
+export function transitionInterior(store,at) {
+  let bounds=transitionBounds.get(store);
+  if(!bounds){
+    const walls=store.manifest.overview?.walls??[],states=store.manifest.states??[];
+    const roof=walls.find(w=>w[0]==="h"),sides=walls.filter(w=>w[0]==="v").sort((a,b)=>a[2]-b[2]);
+    const ordered=states.every((s,i)=>s[2]<s[3] && (!i || states[i-1][3]<=s[2]));
+    bounds={roof,left:sides.length>=2?sides[0]:null,right:sides.at(-1),states,ordered};
+    transitionBounds.set(store,bounds);
+  }
+  if(!bounds.roof || at[1]>bounds.roof[2])return false;
+  const state=transitionState(store,bounds,at[0]);
   if(!state)return false;
   // The top caps' staggered pawn line is three ranks below the last
   // vertical port. It faces into the transition area. HALT also has a
@@ -190,7 +212,7 @@ async function registerCaptureEscort(after,march,move,separatedPairs,survivors) 
     return;
   }
   const before=new SparseGame(after.store);
-  before.restore(move.before);
+  before.restore(readHistoricalPosition(move));
   const guards=(await physicalQueenDefenders(before,move.from)).filter(at=>
     !separatedPairs.some(pair=>pair.some(member=>same(at,member))));
   // A parked visitor often relies on a queen in the wall she just reached.
@@ -202,7 +224,7 @@ async function registerCaptureEscort(after,march,move,separatedPairs,survivors) 
 
 async function survivingEscortGuards(game,march,index,target) {
   const after=new SparseGame(game.store);
-  after.restore(game.history[index+1]?.before??game);
+  after.restore(readHistoricalPosition(game.history[index+1])??game);
   after.history=game.history.slice(0,index+1);
   const escorts=new Set(marchTravellingSquares(after,march).map(p=>p.join()));
   return (await physicalQueenDefenders(after,target)).some(p=>escorts.has(p.join()));
@@ -237,7 +259,7 @@ export async function marchExchangeState(game,march) {
     const queenTakesQueen=m.piece==="queensW" && m.captured==="queensB";
     if(separatedPairs.length || queenTakesQueen){
       const after=new SparseGame(game.store);
-      after.restore(game.history[i+1]?.before??game);after.history=game.history.slice(0,i+1);
+      after.restore(readHistoricalPosition(game.history[i+1])??game);after.history=game.history.slice(0,i+1);
       const remaining=[];
       let movedInPair=false;
       for(const pair of separatedPairs){
@@ -550,6 +572,11 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
     const pending=await finishTransitionGate(game,march,active,accept,isCurrent);
     if(pending)return pending;
   }
+  if(source==="transitions/crossing.txt"){
+    const {continueDiagonalGate}=await import("./routes/victory-march-transition-wall.js");
+    const landed=await continueDiagonalGate(game,march,active,layout,{accept,acceptOn,isCurrent,lookup});
+    if(landed)return landed;
+  }
   const inClockWall=clock && source.startsWith("transitions/fifty_move_rule_gate")
     && same(march.part.slice(2,4),clock);
   const inHaltWall=source==="state_caps/halt_state_top.txt";
@@ -627,14 +654,70 @@ async function transitionMarch(game,march,accept,isCurrent,active,invariants,che
     if(await game.pieceAt(...goal.to)!=="pawnsB")continue;
     for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
   }
+  // Large assemblies can have thousands of lock waypoints. A queen still
+  // enclosed by her native wall has the same eight first-leg limits for all
+  // of them. Reject unreachable bends before inspecting their distant legs.
+  const firstLegs=new Map();
+  let landings=goals.length>32?[]:null;
+  if(goals.length>32){
+    for(const from of queens){
+      if(!isCurrent())return null;
+      const rays=await game.slidingRayLimits(from,"queensW");
+      firstLegs.set(from,rays);
+      // When the wall is nearly closed, only a handful of files, ranks and
+      // diagonals can lead to any goal. For open rays use the full bend search.
+      if(landings&&rays.reduce((n,r)=>n+r.distance,landings.length)<=32){
+        landings.push(from);
+        for(const {dx,dy,distance} of rays)for(let step=1;step<=distance;step++)
+          landings.push([from[0]+step*dx,from[1]+step*dy]);
+      }else landings=null;
+    }
+  }
+  function reachable(from,to){
+    const rays=firstLegs.get(from),length=distance(from,to);
+    if(!rays||!Number.isSafeInteger(length))return true;
+    const dx=Math.sign(to[0]-from[0]),dy=Math.sign(to[1]-from[1]);
+    return rays.some(ray=>dx===ray.dx&&dy===ray.dy&&length<=ray.distance);
+  }
+  // Many lock pawns lie beyond the same bend. Its first physical blocker
+  // obstructs every farther goal on that ray until this decision ends.
+  const secondLegBlockers=goals.length>32 && game.store.firstOccupiedOnSegment
+    && game.validatePattern===SparseGame.prototype.validatePattern ? new Map() : null;
+  async function clearSecondLeg(at,to,target,from){
+    if(secondLegBlockers){
+      const dx=Math.sign(to[0]-at[0]),dy=Math.sign(to[1]-at[1]);
+      const key=`${at[0]},${at[1]}:${dx},${dy}`,axis=dx?0:1;
+      const known=secondLegBlockers.get(key);
+      if(known!==undefined){
+        // Adjacent remote goals can have the same rounded distance from the bend.
+        if((dx||dy)>0 ? to[axis]>known : to[axis]<known)return false;
+      }else{
+        // An open diagonal can reach thousands of remote bends, each aimed
+        // back at a different sealed lock. Either of the last two squares
+        // on this long leg can rule it out before loading the middle.
+        if(distance(from,at)>512 && distance(at,to)>512 &&
+            (await game.pieceAt(to[0]-dx,to[1]-dy) || await game.pieceAt(to[0]-2*dx,to[1]-2*dy)))return false;
+        const hit=await game.store.firstOccupiedOnSegment(at,to,game.removed,game.dynamic);
+        if(hit){
+          const coordinate=axis===0?hit.x:hit.y;
+          if(Number.isSafeInteger(coordinate))secondLegBlockers.set(key,coordinate);
+          return false;
+        }
+        if(target)secondLegBlockers.set(key,to[axis]);
+      }
+    }
+    return game.validatePattern("queensW",at,to,target);
+  }
   for(const goal of goals) {
     if(!isCurrent())return null;
-    if((!layout.halt || goal.stage==="bishop-lock") && await game.pieceAt(...goal.to)!=="pawnsB")continue;
-    if(await game.pieceAt(...goal.to)==="queensW")continue;
+    if(landings&&!landings.some(at=>queenAligned(at,goal.to)))continue;
+    const target=await game.pieceAt(...goal.to);
+    if((!layout.halt || goal.stage==="bishop-lock") && target!=="pawnsB")continue;
+    if(target==="queensW")continue;
     for(const from of queens){const direct=await ready(from,goal);if(direct)return direct;}
-    for(const from of queens)for(const at of bends(from,goal.to)) {
+    for(const from of queens)for(const at of bends(from,goal.to,firstLegs.has(from)?at=>reachable(from,at):null)) {
       if(!transitionInterior(game.store,at) || recent.has(at.join()) || await game.pieceAt(...at))continue;
-      if(!await game.validatePattern("queensW",at,goal.to,await game.pieceAt(...goal.to)))continue;
+      if(!await clearSecondLeg(at,goal.to,target,from))continue;
       const reply=await ready(from,goal,at);if(reply)return reply;
     }
   }
@@ -874,6 +957,11 @@ async function chooseMarchProgress(game,march,{accept,acceptOn,invariants,isCurr
       march.activations?.length>1 && !marchDestination(game.store).halts.length){
     const {finishReachableLock}=await import("./routes/victory-march-transition-path.js");
     result=await finishReachableLock(game,march,{accept,inside:transitionInterior,isCurrent})??result;
+  }
+  if(!result?.ok && blockedOpening && isCurrent() && game.store.templates[march.part[1]].source==="transitions/crossing.txt"){
+    const {resumeTransitionDiagonal}=await import("./routes/victory-march-transition-wall.js");
+    const context={accept,acceptOn,inside:transitionInterior,isCurrent,invariants,checkpoint,lookup};
+    result=await resumeTransitionDiagonal(game,march,active,marchGoals(game.store,march),context)??result;
   }
   if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
   if(!result?.ok)return result??stop("No checked route from the current wall to the transition locks is available.");

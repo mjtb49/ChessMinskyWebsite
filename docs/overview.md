@@ -41,6 +41,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). This serves the existing
 | [Register raids on the viewer presets](march-opening-relays.md#register-raids-on-the-ten-viewer-presets) | End-to-end games on all ten presets, including the 393-state Universal machine and 521-state Halting Game Simulator. |
 | [December 9 large-machine checks](validation.md#december-9-large-machine-checks) | Browser timings for complete physical games, late register raids, clock defenses and the limits of the searches. |
 | [December 10 billion-piece checks](validation.md#december-10-billion-piece-checks) | Later component departures, deep programmed replies, editable history checks and whole-machine pan measurements. |
+| [Simulator response times](simulator-response-time.md) | The one-second target through 10,000 full moves, complete games after INC and JZ attacks, and slow cold previews. |
 | [Departures in INC and JZ](march-component-starts.md) | Local Black attacks in the state queen's pocket, later visits to separate INC, JZ and JZDEC placements on the large machines, and physical games through king capture. |
 | [Departures in BLACK Input](black-input-march-starts.md) | Matched input-gate attacks on six presets, including the Simulator after 239,317 physical main-line plies and the register capture of its original state queen. |
 | [Quiet register starts](march-opening-relays.md#quiet-register-moves-before-the-first-capture) | All three registers try threats and withdrawals before starting a capture sequence. The 120 played games cover all ten presets. |

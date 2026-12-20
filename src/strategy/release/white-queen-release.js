@@ -8,7 +8,7 @@ import {componentLineBindings} from "../../playback/component-lines.js";
 import {instructionLines} from "../../playback/instruction-lines.js";
 import {authoredDeviationGeometry,deviationRegions,classifyDeviationSquare} from "../../analysis/components/black-deviation-regions.js";
 import {whiteGuardianException,isUnrestrictedWhiteCaptureSquare} from "../white/white-guardian-exceptions.js";
-import {compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "../white/white-strategy.js";
+import {cachedWhiteCapturePolicy,compileWhiteCapturePolicy,chooseWhiteCapture,chooseWhiteKingCapture,authoredGateBishopGroups,whiteCaptureViolation,rejectedWhiteCapture} from "../white/white-strategy.js";
 import {compileReleaseInvariants,checkReleaseInvariants,checkReleaseMove} from "../../analysis/components/release-invariants.js";
 import {nearestReleaseRayPieces} from "./release-ray-index.js";
 import {whiteReleaseInteriorTargets} from "./release-interior-targets.js";
@@ -219,7 +219,20 @@ function forcedEvasionPlan(board,options,continuation,limits,fixedTargets=null){
 
 function safeBishopCaptures(board,options){
   if(!options.stateQueen)return [];
-  const origins=releaseCapturePolicy(options).gateBishopOrigins??[],known=new Set();
+  let policy=options.policy??templateIndex(options.template).capturePolicies?.get(key(options.stateQueenOrigin??options.stateQueen));
+  // Phase setup can relocate an original gate bishop within its group. If
+  // none of those possible origins can now be captured, the state queen has
+  // no bishop detour and needs no guardian policy for this check.
+  if(!policy){
+    const groups=options.template.gateBishopGroups??authoredGateBishopGroups(options.template.source);
+    const reachable=groups.some(group=>group.some(origin=>{
+      const at=tracked(origin,"bishopsB",options.history??[]);
+      return at&&board.get(key(at))==="bishopsB"&&legalWhiteReleaseMove(board,{from:options.stateQueen,to:at,piece:"queensW"});
+    }));
+    if(!reachable)return [];
+    policy=releaseCapturePolicy(options);
+  }
+  const origins=policy.gateBishopOrigins??[],known=new Set();
   for(const origin of origins){const at=tracked(origin,"bishopsB",options.history??[]);if(at)known.add(key(at));}
   return [...known].filter(square=>board.get(square)==="bishopsB").map(square=>({from:options.stateQueen,to:point(square),piece:"queensW"}))
     .filter(move=>safeMove(board,move,options)).sort((a,b)=>a.to[1]-b.to[1]||a.to[0]-b.to[0]);
@@ -967,7 +980,12 @@ function releaseCapturePolicy(options){
   if(options.policy)return options.policy;
   const index=templateIndex(options.template),origin=options.stateQueenOrigin??options.stateQueen,originKey=key(origin);
   index.capturePolicies??=new Map();let policy=index.capturePolicies.get(originKey);
-  if(!policy){policy=compileWhiteCapturePolicy({...options.template,stateQueenOrigins:[origin]});index.capturePolicies.set(originKey,policy);
+  if(!policy){
+    const declared=options.template.stateQueenOrigins;
+    const matches=Array.isArray(declared)&&declared.length===1&&Array.isArray(declared[0])&&declared[0].length===2
+      &&Array.isArray(origin)&&origin.length===2&&same(declared[0],origin);
+    policy=matches?cachedWhiteCapturePolicy(options.template):compileWhiteCapturePolicy({...options.template,stateQueenOrigins:[origin]});
+    index.capturePolicies.set(originKey,policy);
     if(index.capturePolicies.size>8)index.capturePolicies.delete(index.capturePolicies.keys().next().value);}
   return policy;
 }

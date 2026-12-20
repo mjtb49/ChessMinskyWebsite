@@ -6,7 +6,7 @@ needs to draw and play the selected machine.
 ## Main viewer download
 
 A cold visit to Small INC through its first playable preview used
-**90,156 gzip bytes**, 624 bytes above the December 9 build. The first
+**90,171 gzip bytes**, 639 bytes above the December 9 build. The first
 move and its reply preview required no extra download. The two billion-piece
 presets now encode each regular chunk using its coordinates, counts,
 placement format and full geometry digest. The decoder reconstructs both
@@ -23,10 +23,16 @@ HTTP response-body bytes for that action.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 293,329 | 90,156 |
+| Open Small INC and wait for the first preview | 31 | 293,362 | 90,171 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 34 | 771,096 | 130,299 |
+| Enable reviewed capture squares after that move | 34 | 771,634 | 130,592 |
 | Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
+
+In the final all-presets pass, switching to Universal transferred a further
+28,595 gzip bytes and playing its first move took 29 ms with no further
+download. Switching to the Simulator transferred 31,453 gzip bytes. Its
+first move and reply took 68 ms and fetched 1,139 gzip bytes. These switches
+reused assets loaded earlier in the session.
 
 Assembled machines load the 22 transition and clock bindings they traverse.
 The full catalogue adds eight individual instruction gates and turns for reviews
@@ -60,7 +66,7 @@ piece records before it could start the clipboard write.
 On a machine with a Black king, the
 recorded line checks for a legal king capture with the sparse board. The full
 White strategy loads for a physical king capture, a deviation response or the
-background history check after 2,048 plies of machine play. Custom-machine
+background history check after 128 plies of machine play. Custom-machine
 validation loads when a saved machine exists or
 the player uses the editor.
 
@@ -331,9 +337,13 @@ chunk files. [Checks and reproduction](audit-storage.md#december-9-preset-downlo
 
 ## First programmed replies after a deviation
 
-The published White queen-release worker includes the local planner and its
-route tables in one module. Board geometry and capture-policy modules retain
-their shared URLs. In 20 alternating cold-cache selections across five
+The published White queen-release worker bundles its static imports and loads
+optional modules on demand. The page supplies the verified original interior
+regions and sparse updates around the local release board.
+[Simulator timing and transfer measurements](simulator-response-time.md)
+
+An earlier build bundled the local planner and its route tables while sharing
+board geometry and capture-policy module URLs. In 20 alternating cold-cache selections across five
 physical four-state branches, Chrome requested 42 resources during the first
 release decision, down from 53. Compressed response bodies totaled 64,911
 bytes, down from 66,321. Median decision time across the ten selections per

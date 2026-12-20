@@ -1,7 +1,10 @@
 import {activateMarchWall,marchWallSector} from "./victory-march-route.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
-import {transitionDetour} from "./victory-march-transition-path.js";
+import {checkedTransitionPath,transitionDetour} from "./victory-march-transition-path.js";
 import {overviewPlacements} from "../../chess/overview-placements.js";
+import {rayRange} from "../../chess/position-store.js";
+import {SparseGame} from "../../chess/game.js";
+import {appendPieceHistory} from "../../chess/piece-origins.js";
 
 const facesByPlacement=new WeakMap();
 const isTransitionGate=source=>/^transitions\/transition_(?:entrance|exit)/.test(source);
@@ -141,5 +144,161 @@ export async function approachTransitionGate(game,march,active,layout,ready,isCu
   }
   crossing.sort((a,b)=>near(a)-near(b));
   return crossing.length?detour(crossing):null;
+}
+
+// Two long pawn diagonals pass through each crossing. Their lengths are encoded
+// as runs. Inspect only the part inside the source and the actual gate rectangle
+// at the lower end; validate the entire intervening segment on the live board.
+function crossingDiagonals(store,part,halt) {
+  const [,id,x,y]=part,t=store.templates[id],bounds={minX:x,maxX:x+t.width-1,minY:y,maxY:y+t.height-1};
+  const lanes=[];
+  for(const index of store.visibleLineIndices(bounds)){
+    const line=store.manifest.lines[index],[tid,sx,sy,dx,dy,end]=line;
+    if(store.templates[tid].source!=="transitions/diagonal_pipe_quantum.txt" || Math.abs(dx)!==1 || Math.abs(dy)!==1)continue;
+    const range=rayRange(line,bounds);
+    if(!range)continue;
+    const last=dy<0?end:0,ex=sx+dx*last,ey=sy+dy*last;
+    if(ey>=y)continue;
+    for(const gate of overviewPlacements(store,isTransitionGate,ex-1,ex+1,ey-1,ey+1)){
+      const landings=[];
+      for(let gy=gate.y+gate.t.height-1;gy>=gate.y;gy--){
+        const gx=ex+(gy-ey)*dx*dy;
+        if(gx>=gate.x&&gx<gate.x+gate.t.width)landings.push([gx,gy]);
+      }
+      if(!landings.length)continue;
+      const stages=[];
+      for(let i=range[0];i<=range[1];i++)stages.push([sx+i*dx,sy+i*dy]);
+      const middle=[x+(t.width-1)/2,y+(t.height-1)/2];
+      stages.sort((a,b)=>distance(a,middle)-distance(b,middle));
+      lanes.push({stages,landings,gate,priority:halt?Math.abs(ex-halt[0]):ey});
+    }
+  }
+  return lanes.sort((a,b)=>a.priority-b.priority);
+}
+
+// A queen travelling down an open diagonal enters the same marked passage
+// as a state queen. The authored moves supply targets only. Each move still
+// needs the traveller's own capture permission and the actual gate occupants.
+async function receivingGateRelease(game,march,active,lanes,{accept,acceptOn,isCurrent,lookup}){
+  for(let i=game.history.length-1;i>march.ply;i--){
+    const arrival=game.history[i];
+    if(arrival.piece!=="queensW" || arrival.captured || !arrival.from)continue;
+    const lane=lanes.find(l=>l.landings.some(p=>same(p,arrival.to))&&l.stages.some(p=>same(p,arrival.from)));
+    if(!lane)continue;
+    const {x,y,t}=lane.gate;
+    const at=(u,v)=>[u+x,v+y];
+    const {WHITE_RELEASE_ROUTES}=await import("../../strategy/release/white-release-routes.js");
+    for(const route of WHITE_RELEASE_ROUTES[t.source]??[]){
+      if(!isCurrent())return null;
+      // Start with an authored pawn capture from the end of the diagonal.
+      // The visitor may stop one square short of the published staging square.
+      const [u,v,,,piece,captured]=route[0];
+      if(piece!=="queensW"||captured!=="pawnsB"||!lane.landings.some(p=>same(p,at(u,v))))continue;
+      const steps=route.map(([sx,sy,ex,ey,piece,captured],j)=>({from:j?at(sx,sy):arrival.to,to:at(ex,ey),piece,captured}));
+      const inside=p=>p&&p[0]>=x&&p[0]<x+t.width&&p[1]>=y&&p[1]<y+t.height;
+      let n=0,visitor=arrival.to;
+      for(let j=i+1;j<game.history.length && n<steps.length;j++){
+        const m=game.history[j],next=steps[n];
+        if(!m.piece)continue;
+        if(m.piece.endsWith("B")){
+          if(m.captured==="queensW"&&same(m.to,visitor)){n=steps.length;break;}
+        }else if(inside(m.from)||inside(m.to)){
+          if(m.piece!==next.piece||m.captured!==next.captured||!same(m.from,next.from)||!same(m.to,next.to)){n=steps.length;break;}
+          if(m.piece==="queensW"&&same(m.from,visitor))visitor=m.to;
+          n++;
+        }
+      }
+      if(n===steps.length||!active.owns(visitor,game.history,march.sector)||await game.pieceAt(...visitor)!=="queensW")continue;
+      const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+      let trail=lookup?.matches(game.history)?lookup:null;
+      probe.history=trail?game.history:[...game.history];
+      let first=null;
+      for(const move of steps.slice(n)){
+        const board=first?probe:game,travelling=move.piece==="queensW"&&same(move.from,visitor);
+        const context={travelling,inTransition:true,lookup:trail};
+        if(!isCurrent()||await board.pieceAt(...move.from)!==move.piece || await board.pieceAt(...move.to)!==move.captured ||
+          !await board.validatePattern(move.piece,move.from,move.to,move.captured) ||
+          move.piece==="queensW"&&(await whitePieceAttackersAfter(board,move)).length ||
+          !(first?await acceptOn(board,move,context):await accept(move,context))){first=null;break;}
+        first??={ok:true,move,stage:"diagonal-gate-release",travelling,inTransition:true,
+          reason:"Use the receiving gate's marked pawn and wall release after descending the diagonal."};
+        probe.applySparseMove(move.from,move.to,move.piece,move.captured);
+        if(trail){const next=appendPieceHistory(probe.history,move,trail);probe.history=next.history;trail=next.lookup;}
+        else probe.history.push(move);
+        if(travelling)visitor=move.to;
+      }
+      if(first)return first;
+    }
+  }
+  return null;
+}
+
+export async function continueDiagonalGate(game,march,active,layout,options){
+  const [,id,x,y]=march.part,t=game.store.templates[id];
+  if(t.source!=="transitions/crossing.txt")return null;
+  for(let i=game.history.length-1;i>march.ply;i--){
+    const m=game.history[i];
+    if(m.piece==="queensW"&&!m.captured&&m.to[1]<y&&m.from?.[0]>=x&&m.from[0]-x<t.width&&
+        m.from[1]>=y&&m.from[1]-y<t.height){
+      const lanes=crossingDiagonals(game.store,march.part,layout?.halt);
+      return receivingGateRelease(game,march,active,lanes,options);
+    }
+  }
+  return null;
+}
+
+export async function resumeTransitionDiagonal(game,march,active,layout,{accept,acceptOn,isCurrent,invariants,checkpoint,inside,lookup}) {
+  if(!active.actors.length||game.store.templates[march.part[1]].source!=="transitions/crossing.txt")return null;
+  const context={travelling:true,inTransition:true},stage="diagonal-transit",lanes=crossingDiagonals(game.store,march.part,layout?.halt);
+  const recent=new Set();
+  for(let i=game.history.length-1;i>=march.ply;i--){
+    const m=game.history[i];
+    if(m.captured||m.piece==="pawnsW"||m.piece==="pawnsB")break;
+    if(m.piece==="queensW")recent.add(m.from.join());
+  }
+  const step=async(board,from,to,history)=>{
+    if(!isCurrent() || !inside(board.store,to) || await board.pieceAt(...to) || !await board.validatePattern("queensW",from,to,null))return null;
+    const move={from,to,piece:"queensW",captured:null};
+    if((await whitePieceAttackersAfter(board,move)).length)return null;
+    if(!(board===game?await accept(move,context):await acceptOn(board,move,{...context,lookup:history})))return null;
+    return {ok:true,move,stage,...context};
+  };
+  const ride=async(board,from,lane,history)=>{
+    // Consecutive squares in this gate lie on the same ray. An occupied one
+    // also blocks every deeper quiet landing. Prefer the lowest reachable one.
+    const empty=[];
+    for(const to of lane.landings){
+      if(await board.pieceAt(...to))break;
+      empty.push(to);
+    }
+    for(const to of empty.reverse()){
+      if(!isCurrent())return null;
+      const move=await step(board,from,to,history);
+      if(move)return {...move,reason:"Follow the open transition diagonal down into its gate."};
+    }
+    return null;
+  };
+  for(const lane of lanes)for(const from of active.actors){
+    if(lane.stages.some(p=>same(p,from))&&active.owns(from,game.history,march.sector)){
+      const direct=await ride(game,from,lane,lookup);
+      if(direct||!isCurrent())return direct;
+    }
+  }
+  for(const lane of lanes){
+    const goals=[];
+    for(const to of lane.stages){
+      if(!isCurrent())return null;
+      if(recent.has(to.join()) || await game.pieceAt(...to))continue;
+      // These routes are quiet; no pawn on either attacking square can move
+      // during our projected staging sequence.
+      if(await game.pieceAt(to[0]-1,to[1]+1)==="pawnsB" || await game.pieceAt(to[0]+1,to[1]+1)==="pawnsB")continue;
+      goals.push({to,stage,reason:"Align with an open diagonal leading to a transition gate.",
+        onArrival:async(board,from,history)=>Boolean(await ride(board,from,lane,history))});
+    }
+    const ready=(from,goal,via)=>recent.has((via??goal.to).join())?null:step(game,from,via??goal.to,lookup);
+    const staged=await checkedTransitionPath(game,march,active,goals,ready,isCurrent,inside,invariants,checkpoint,acceptOn,true,lookup);
+    if(staged||!isCurrent())return staged;
+  }
+  return null;
 }
 

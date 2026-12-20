@@ -55,7 +55,7 @@ function lineIntersection(firstStart, firstDirection, secondStart, secondDirecti
     ? [firstDistance, secondDistance] : null;
 }
 
-function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
+export function rayBoxRange(from, direction, low, high, minX, minY, maxX, maxY) {
   const [x,y]=from,[dx,dy]=direction;
   if(dx===0){if(x<minX||x>maxX)return null;}
   else if(dx>0){low=Math.max(low,minX-x);high=Math.min(high,maxX-x);}

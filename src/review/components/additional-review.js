@@ -115,10 +115,10 @@ export function matchesReviewConfiguration(configuration,pieces) {
   return configuration.context.every(([square,piece])=>(board.get(square)??null)===piece);
 }
 
-export async function createAdditionalReviewCatalogue(templates,entry,arrangements=instructionReviewArrangements(templates)) {
+export async function createAdditionalReviewCatalogue(templates,entry,arrangements=instructionReviewArrangements(templates),{fingerprintProbes=true}={}) {
   const template=templates.find(t=>t.source===entry.source);
   if(!template) throw new Error(`Missing review source: ${entry.source}`);
-  const inherited=entry.source===INC_TOP ? await createPhaseCatalogue(templates,componentLineBindings.find(b=>b.source===INC_TOP)) : null;
+  const inherited=entry.source===INC_TOP ? await createPhaseCatalogue(templates,componentLineBindings.find(b=>b.source===INC_TOP),{fingerprintProbes:false}) : null;
   const queen=inherited?.manifest.markers.whiteQueenStart ?? [template.width+2,2];
   const bounds=inherited?.manifest.bounds ?? {minX:0,minY:0,maxX:template.width+4,maxY:Math.max(template.height,5)};
   const geometry=inherited?.geometry ?? {source:`Inventory review: ${entry.source}`,width:bounds.maxX+1,height:bounds.maxY+33,
@@ -177,7 +177,7 @@ export async function createAdditionalReviewCatalogue(templates,entry,arrangemen
     seen.add(fingerprint);
     item.configurationId=`bishops:${fingerprint}`; item.configurationFingerprint=fingerprint;
     if(connector) item.exceptions+=" "+catalogue.contextNote;
-    item.fingerprint=await geometryFingerprint({geometry,item});
+    if(fingerprintProbes)item.fingerprint=await geometryFingerprint({geometry,item});
     catalogue.cases.push(item);
     const moved=recipe.setup.filter(([,p])=>p==="bishopsB").map(([square])=>`B (${square})`);
     const contextLabel=context.filter(([,p])=>p==="queensB").map(([square])=>`register queen (${square})`);

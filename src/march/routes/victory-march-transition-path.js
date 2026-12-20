@@ -306,13 +306,14 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
         const to=pos(node),captured=await probe.pieceAt(...to);
         const step={from,to,piece:"queensW",captured};
         if(node!==next && (captured!=="kingsB" && (await whitePieceAttackersAfter(probe,step)).length || !await acceptOn(probe,step,{travelling:true,inTransition:true,lookup:trailLookup})))return false;
-        if(node===goalId)return true;
+        if(node===goalId&&!goal.onArrival)return true;
         probe.applySparseMove(from,to,"queensW",captured);
         if(trailLookup){
           const projected=appendPieceHistory(probe.history,step,trailLookup);
           probe.history=projected.history;
           trailLookup=projected.lookup;
         }else probe.history.push(step);
+        if(node===goalId)return goal.onArrival(probe,to,trailLookup);
         from=to;
       }
     }
@@ -333,7 +334,7 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
               active.actors.some(q=>q[0]===x&&q[1]===y);
             if(onLockFile || active.owns(from,game.history,march.sector)){
               const move=await ready(from,goal,direct?null:step);
-              if(move && (direct || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};
+              if(move && (direct&&!goal.onArrival || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};
             }
           }
           break;

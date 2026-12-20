@@ -1,10 +1,10 @@
-import {SparseGame} from "../chess/game.js";
+import {SparseGame,readHistoricalPosition} from "../chess/game.js";
 
 // Read future authored moves without changing the paused viewer, its input
 // choices, or any live pieces. Chapter identities and history prefixes also
 // distinguish repeated visits to the same marks.
 export function forkAtDeviation(game,playback) {
-  const index=playback?.deviation?.index, before=game.history[index]?.before;
+  const index=playback?.deviation?.index, before=readHistoricalPosition(game.history[index]);
   if(!before)return null;
   const shadow=new SparseGame(game.store);
   shadow.restore(before);shadow.history=game.history.slice(0,index);

@@ -13,6 +13,7 @@ import {placementOriginBounds, packRayChunkIndex} from "./pack-ray-chunks.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
 import {reviewAssets} from "./review-assets.js";
 import {publishExposures} from "./publish-exposures.js";
+import {publishReleaseRegions} from "./publish-release-regions.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
@@ -164,15 +165,14 @@ async function publishReviewIndex() {
 
 async function bundleReleaseWorker(bundle, file, options) {
   const workerDir = path.join(source, "strategy/white");
-  const releaseDir = path.join(source, "strategy/release");
   const relativeImports = {
     name: "release-worker-imports",
     setup(builder) {
       builder.onResolve({filter: /^\./}, args => {
         const resolved = path.resolve(args.resolveDir, args.path);
-        if (path.dirname(resolved) === releaseDir) return {path: resolved};
-        // The page and the worker share the same URLs for board and policy
-        // modules. Rebase external imports to the published worker location.
+        if(args.kind!=="dynamic-import")return {path:resolved};
+        // The worker has its own module graph. Include its static helpers in
+        // the first request and keep optional imports at their published URLs.
         const specifier = path.relative(workerDir, resolved).split(path.sep).join("/");
         return {path: specifier.startsWith(".") ? specifier : "./" + specifier, external: true};
       });
@@ -207,6 +207,7 @@ async function build() {
   await writeFile(path.join(output, marker), "");
   await cp(source, output, { recursive: true });
   const exposureAssets = await publishExposures(output);
+  const releaseRegions = await publishReleaseRegions(output);
   const minify = {format: "esm", target: "es2022", minify: true, charset: "utf8", legalComments: "inline"};
   // Preserve every module URL, including relative worker and data URLs.
   for (const name of await readdir(output, {recursive: true})) {
@@ -220,6 +221,7 @@ async function build() {
     const {code} = await transform(await readFile(file, "utf8"), {
       ...minify, sourcefile: name, loader,
       ...(path.basename(name) === "white-exposure-worker.js" ? {define: {PUBLISHED_EXPOSURES: JSON.stringify(exposureAssets)}} : {}),
+      ...(path.basename(name) === "release-region-geometry.js" ? {define: {PUBLISHED_RELEASE_REGIONS: JSON.stringify(releaseRegions)}} : {}),
     });
     await writeFile(file, code);
   }

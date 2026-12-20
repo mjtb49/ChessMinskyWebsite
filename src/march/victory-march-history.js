@@ -1,4 +1,4 @@
-import {SparseGame} from "../chess/game.js";
+import {SparseGame,readHistoricalPosition} from "../chess/game.js";
 import {marchConfinementViolation} from "./victory-march-confinement.js";
 
 const checkedGames=new WeakMap();
@@ -76,11 +76,15 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
     let position=game;
     if(i+1<history.length){
       position=new SparseGame(game.store);
-      if(history[i+1].before)position.restore(history[i+1].before);
+      // Reconstruct from the compact physical checkpoint. Accessing the
+      // public Undo maps here would expose them on every earlier move.
+      const before=readHistoricalPosition(history[i+1]);
+      if(before)position.restore(before);
       else{
         // Recorded test positions may supply only the initial snapshot.
-        if(history[first].before)position.restore(history[first].before);
-        for(const ply of history.slice(history[first].before?first:0,i+1))
+        const start=readHistoricalPosition(history[first]);
+        if(start)position.restore(start);
+        for(const ply of history.slice(start?first:0,i+1))
           if(ply.from&&ply.to)position.applySparseMove(ply.from,ply.to,ply.piece,ply.captured);
       }
     }

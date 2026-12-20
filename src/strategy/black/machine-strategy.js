@@ -366,11 +366,14 @@ export class MachineStrategy {
   useOverlay(overlay) {this.overlay=overlay;}
   async catalogue(entry) {
     if(!this.catalogues.has(entry.id)) this.catalogues.set(entry.id,(async()=>{
+      // Live sign-offs identify complete geometries and configurations. The
+      // separate per-probe fingerprint is used when recording manual reviews.
+      const options={fingerprintProbes:false};
       if(entry.id.startsWith("inventory:")) {
         this.recipes??=instructionReviewArrangements(this.store.templates);
-        return createAdditionalReviewCatalogue(this.store.templates,entry,this.recipes);
+        return createAdditionalReviewCatalogue(this.store.templates,entry,this.recipes,options);
       }
-      return entry.through ? createThroughRouteCatalogue(this.store.templates,entry.binding) : createPhaseCatalogue(this.store.templates,entry.binding);
+      return entry.through ? createThroughRouteCatalogue(this.store.templates,entry.binding,options) : createPhaseCatalogue(this.store.templates,entry.binding,options);
     })());
     return this.catalogues.get(entry.id);
   }
@@ -449,12 +452,12 @@ export class MachineStrategy {
     }
     return false;
   }
-  async context(game,placement,isCurrent=()=>true,{reactiveFifty=false,capturePolicy=false,mobilePawnsOnly=false}={}) {
+  async context(game,placement,isCurrent=()=>true,{reactiveFifty=false,capturePolicy=false,mobilePawnsOnly=false}={},windows=new Map()) {
     if(capturePolicy) {
       // Some fixtures also encode a local register queen (e.g. BLACK's X).
       // Prefer their exact signed configuration before using a reusable policy
       // from another snapshot with the same bishop arrangement.
-      const exact=await this.context(game,placement,isCurrent,{reactiveFifty});
+      const exact=await this.context(game,placement,isCurrent,{reactiveFifty},windows);
       if(exact || !isCurrent())return exact;
     }
     const {source,origin}=placement;
@@ -485,8 +488,18 @@ export class MachineStrategy {
       const core=cat.sequenceBounds??cat.contextBoundary??{minX:Math.min(0,32*(placement.repeat?.[0]??0))-offset[0],minY:-offset[1],
         maxX:template.width-1+Math.max(0,32*(placement.repeat?.[0]??0))-offset[0],maxY:template.height-1+(placement.repeat?32:0)-offset[1]};
       const bounds=boundsAt(core,worldOrigin);
-      const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
-      if(visible.truncated) return null;
+      // Several authored routes compare different approvals against the same
+      // physical window. Read its pieces once for this call and its exact pass.
+      const windowKey=[game.positionVersion,bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,...worldOrigin].join();
+      let window=windows.get(windowKey);
+      if(!window) {
+        const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
+        if(visible.truncated) return null;
+        const actual=new Map(visible.pieces.map(([x,y,p])=>[`${x-worldOrigin[0]},${y-worldOrigin[1]}`,p]));
+        if(queen)actual.delete(key(local(queen)));
+        window={visible,actual};windows.set(windowKey,window);
+      }
+      const {visible,actual}=window;
       // Include the whole finite preview, even beyond the visible core. A pipe
       // review cannot own component pawns or carry its annotations onto them.
       const pipeBounds=boundsAt(cat.manifest.bounds,worldOrigin);
@@ -495,8 +508,6 @@ export class MachineStrategy {
         return part[2]<=pipeBounds.maxX && part[2]+t.width>pipeBounds.minX
           && part[3]<=pipeBounds.maxY && part[3]+t.height>pipeBounds.minY;
       }) : [];
-      const actual=new Map(visible.pieces.map(([x,y,p])=>[`${x-worldOrigin[0]},${y-worldOrigin[1]}`,p]));
-      if(queen) actual.delete(key(local(queen)));
       const field=reviewField(cat,core),initial=[];
       for(const square of review.ignoredPawns) {
         if(!field.whitePawns.has(square))continue;
@@ -506,8 +517,8 @@ export class MachineStrategy {
       const ignoredWorld=new Set(initial.length ? trackWhitePawns(initial,game.history).keys() : []);
       const ignored=new Set([...ignoredWorld].map(k=>key(local(point(k)))));
       for(const configuration of cat.configurations??[]) {
+        if(!review.phaseReviews[configuration.id])continue;
         const item=cat.cases.find(c=>c.id===configuration.representative);
-        if(review.phaseReviews[configuration.id]!==await reviewPolicySignature(cat,item,review)) continue;
         const expected=expectedReviewBoard(field.base,item,core,cat.manifest.markers.whiteQueenStart);
         const observed=new Map(actual);
         if(reactiveFifty) {
@@ -542,6 +553,7 @@ export class MachineStrategy {
           // approved sacrifice square. Other missing bishops still mismatch.
           if(bishops(expected)!==bishops(actual))continue;
         }
+        if(review.phaseReviews[configuration.id]!==await reviewPolicySignature(cat,item,review))continue;
         const pieces=visible.pieces.map(([x,y,p])=>[...local([x,y]),p]);
         const probe=queen && inside(local(queen),core) ? local(queen) : cat.manifest.markers.whiteQueenStart;
         if(!pieces.some(p=>same(p,probe) && p[2]==="queensW")) {

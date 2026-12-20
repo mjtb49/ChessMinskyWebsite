@@ -21,7 +21,7 @@ async function neighbours(board,at,side) {
   return contacts;
 }
 
-async function assessWait(game,from,to,piece,{route=false,captured=null,checkPattern=true}={}) {
+async function assessWait(game,from,to,piece,{route=false,captured=null,checkPattern=true,rejection}={}) {
   if(!isSquare(from)||!isSquare(to))return null;
   if((await game.pieceAt(...to)??null)!==captured||(checkPattern&&!await game.validatePattern(piece,from,to,captured)))return null;
   const king="kings"+game.turn;
@@ -31,19 +31,35 @@ async function assessWait(game,from,to,piece,{route=false,captured=null,checkPat
   const probe=new SparseGame(game.store);
   probe.restore(game);
   probe.applySparseMove(from,to,piece,captured);
+  async function rejectsContact(point,occupant){
+    if(!occupant||occupant.endsWith(game.turn))return false;
+    if(await probe.validatePattern(occupant,point,to,piece))return true;
+    if(!route&&await probe.validatePattern(piece,to,point,occupant)
+      && !await game.validatePattern(piece,from,point,occupant)){
+      if(piece!==king)return true;
+      quality="safe-king";
+    }
+    return false;
+  }
+  // Successive waits by one piece may threaten a different pawn in the
+  // same wall. Prove that contact on this board before searching every ray.
+  // A missing enemy, an intervening blocker or an existing attack still
+  // needs the normal complete test.
+  if(rejection?.from&&same(from,rejection.from)){
+    const point=offset(to,rejection.delta);
+    if(isSquare(point)&&await rejectsContact(point,await probe.pieceAt(...point)))return null;
+  }
   const contacts=await neighbours(probe,to,game.turn);
   for(const delta of knights){
     const point=offset(to,delta),occupant=await probe.pieceAt(...point);
     if(occupant?.startsWith("knights")||piece.startsWith("knights"))contacts.push({point,piece:occupant});
   }
-  for(const target of contacts){
-    if(!target.piece||target.piece.endsWith(game.turn))continue;
-    if(await probe.validatePattern(target.piece,target.point,to,piece))return null;
-    if(!route&&await probe.validatePattern(piece,to,target.point,target.piece)
-      && !await game.validatePattern(piece,from,target.point,target.piece)){
-      if(piece!==king)return null;
-      quality="safe-king";
+  for(const target of contacts)if(await rejectsContact(target.point,target.piece)){
+    if(rejection){
+      rejection.from=from;
+      rejection.delta=[target.point[0]-to[0],target.point[1]-to[1]];
     }
+    return null;
   }
   // Only a slider looking through the vacated square can now attack a
   // different piece. Check both colours, including newly exposed kings.
@@ -136,7 +152,7 @@ export async function proposeDeviatorWait(game,isCurrent=()=>true,playback=null)
   if(!game.store?.manifest)return unavailable;
   const origins=await originalKingSquares(game.store,game.turn);
   if(!isCurrent())return null;
-  const seen=new Set(),king="kings"+game.turn;
+  const seen=new Set(),king="kings"+game.turn,rejection={};
   let hasLiveKing=false;
   for(const moves of [kingCandidates(game,origins),otherCandidates(game)]){
     let safeKing=null;
@@ -147,7 +163,7 @@ export async function proposeDeviatorWait(game,isCurrent=()=>true,playback=null)
       seen.add(key);
       if(await game.pieceAt(...move.from)!==move.piece)continue;
       if(move.piece===king)hasLiveKing=true;
-      const quality=await assessWait(game,move.from,move.to,move.piece);
+      const quality=await assessWait(game,move.from,move.to,move.piece,move.piece===king?undefined:{rejection});
       if(!isCurrent())return null;
       if(quality==="quiet"){
         if(move.piece===king)return {ok:true,...move};

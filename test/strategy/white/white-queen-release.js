@@ -495,6 +495,14 @@ test("a deferred guard-pawn push makes the gate bishop capture take priority",()
   assert.equal(reply.release.opening.kind,"unguarded-gate-bishop");replay(f,reply);
 });
 
+test("the release worker retains a supplied gate bishop identity outside the template's default groups",()=>{
+  const f=fixture("misc/inc_state_middle.txt",[154,17]),black=boardMove(f.board,[145,18],[145,17]);
+  const policy=compileWhiteCapturePolicy({...f.template,stateQueenOrigins:[f.stateQueen]});
+  const result=programmed(black.board,{...f,template:{...f.template,gateBishopGroups:[]},history:[black.move],policy});
+  assert.ok(result.ok,result.reason);
+  assert.deepEqual(result.from,[154,17]);assert.deepEqual(result.to,[146,17]);assert.equal(result.captured,"bishopsB");
+});
+
 test("an undefended bishop interrupts an existing pawn sequence before the next scripted move",()=>{
   const f=fixture("misc/inc_state_middle.txt",[154,17]),first=chooseWhiteQueenRelease(f.board,f);
   let applied=boardMove(f.board,first.from,first.to);f.board=applied.board;f.history.push(applied.move);f.stateQueen=first.to;

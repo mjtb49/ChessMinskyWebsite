@@ -188,3 +188,51 @@ geometry and loading sparse chunks. A first lock defense can also construct
 an index proportional to the number of authored rules. GUI preview reuse,
 network transfer and the other possible deviations have separate costs.
 [Evidence and commands](audit-storage.md#large-preset-deviations-at-seven-turns)
+
+## Early Simulator replies after White deviates
+
+Black reproduced 209 physical replies from 12 saved main-line positions, including
+77 captures of the state queen. The roots were plies 4, 14, 32, 54, 80, 108,
+146, 180, 210, 420, 782 and 1,250. The replay sampled 55 first departures and
+154 second moves. It selected the first, middle and last saved landings and
+examples of White captures, accepted sacrifices, bishop replies and register
+replies where available. Each reply matched the recorded move and explanation,
+left every Black king safe from immediate capture and survived Undo back to
+the fork. The sample ended after the second Black reply or the loss of the
+state queen.
+
+Counts are first/second queen landings, assigned to the first original
+component rectangle containing the landing. All omitted pockets had zero.
+
+| Component | Outside numbered pockets | Numbered interiors |
+| --- | ---: | --- |
+| START fifty-move gate | 1/4 | 1 (4/9), 3 (3/6) |
+| Fifty-move gate | 1/1 | 1 (0/4) |
+| INC top | 1/2 | 1 (6/22), 2 (4/10), 3 (2/6), 4 (0/3), 5 (1/5) |
+| INC middle | 0/1 | 3 (3/8) |
+| INC bottom | 0/1 | 1 (5/11) |
+| Bottom-to-top gate | 0/0 | 1 (0/1), 2 (5/12) |
+| JZDEC top | 1/5 | 1 (0/2), 4 (5/12), 5 (4/9), 6 (4/9) |
+| JZ block | 0/0 | 5 (1/0), 6 (4/11) |
+
+Building a local capture catalogue now replays each physical route prefix
+once and undoes it to explore the next branch. The reviewer retains every
+individual probe fingerprint. Live capture selection checks the signed
+geometry and configuration, and reuses the physical pieces when several
+routes inspect the same window during one decision. All 66 full catalogues
+matched the earlier version, including 672 probes and 157 configurations.
+
+| Simulator sacrifice | Cold before | Cold after | Repeated before | Repeated after |
+| --- | ---: | ---: | ---: | ---: |
+| Ply 4, START clock pawn takes queen on (66028,50) | 63.0 ms | 54.3 ms | 4.9 ms | 5.1 ms |
+| Ply 40, INC middle bishop takes queen on (65926,−220346) | 116.5 ms | 105.1 ms | 14.4 ms | 14.1 ms |
+
+The medians use five fresh Node 22.14.0 processes per revision and position,
+with three repetitions per process after playing and undoing the first reply.
+The cold catalogue portion fell from 18.0 to 9.1 ms and from 38.5 to 22.7 ms
+respectively. Across the separate 209-reply replay, decision times were
+14.7 ms at the median and 79.3 ms at the 95th percentile. The slowest was
+320.7 ms when Black first closed the next bishop lock after White's quiet
+departure from (66040,50) to (66039,50). That first lock reply still builds
+the index of authored defense rules. These Node measurements used local data
+and overlapped other checks. [Raw traces and reproduction](audit-storage.md#early-simulator-black-replies)

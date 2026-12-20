@@ -160,6 +160,15 @@ async function componentStart(spec,openGame,progress,prepareHistory,verifyUndo) 
 
 const paths = process.argv.slice(2).filter(arg => !arg.startsWith("--"));
 if (!paths.length) throw Error("Pass an opening-register-relay JSON file, or --starts with a JSON array of first departures.");
+const limitArg=process.argv.find(arg=>arg.startsWith("--max-ms="));
+const maxMs=limitArg?Number(limitArg.slice("--max-ms=".length)):null;
+if(limitArg&&!(Number.isFinite(maxMs)&&maxMs>0))throw Error("--max-ms must be positive.");
+function checkLatency(samples) {
+  if(maxMs===null)return;
+  const slow=samples.filter(row=>row.ms>maxMs);
+  console.log(JSON.stringify({maxMs,decisions:samples.length,overLimit:slow}));
+  if(slow.length)process.exitCode=1;
+}
 for (const path of paths) {
   if (process.argv.includes("--starts")) {
     const cases=JSON.parse(await readFile(path,"utf8"));
@@ -185,6 +194,7 @@ for (const path of paths) {
       } while (!state.result);
       const {result}=state;
       console.log(JSON.stringify({spec,browser:(await call("Browser.getVersion")).product,...result}));
+      checkLatency(result.samples.map(({ply,role,stage,elapsedMs})=>({ply,role,stage,ms:elapsedMs})));
       if (result.reason || !result.samples.length) process.exitCode=1;
     },{built:process.argv.includes("--built")});
     continue;
@@ -214,16 +224,19 @@ for (const path of paths) {
         transfer = counts;
         break;
       }
-      if (value.isWhite) rows.push(value);
+      rows.push(value);
     }
     function timing(samples) {
       const ranked = samples.slice().sort((a,b) => a.ms-b.ms);
       const at = p => Number(ranked[Math.ceil(p*ranked.length)-1].ms.toFixed(2));
       return !ranked.length ? null : {count:ranked.length,medianMs:at(.5),p95Ms:at(.95),maxMs:at(1),
-        worstPly:ranked.at(-1).ply, maxTimerGapMs:+Math.max(...ranked.map(row => row.maxGap)).toFixed(2)};
+        worstPly:ranked.at(-1).ply, maxTimerGapMs:+ranked.reduce((max,row)=>Math.max(max,row.maxGap),0).toFixed(2)};
     }
+    const white=rows.filter(row=>row.isWhite);
     console.log(JSON.stringify({id,browser:(await call("Browser.getVersion")).product,plies:trace.length, transfer,
-      mainLine:timing(rows.filter(row => row.ply<=rootPly)), replies:timing(rows.filter(row => row.ply>rootPly))}));
-    if (process.argv.includes("--samples")) console.log(JSON.stringify(rows));
+      mainLine:timing(white.filter(row => row.ply<=rootPly)), replies:timing(white.filter(row => row.ply>rootPly)),
+      allDecisions:timing(rows)}));
+    if (process.argv.includes("--samples")) console.log(JSON.stringify(white));
+    checkLatency(rows);
   },{built:process.argv.includes("--built")});
 }

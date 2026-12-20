@@ -104,6 +104,32 @@ test("a blocked or attacked HALT king leaves the dummy turn to another safe king
   assert.equal(game.history.length,0);assert.equal(await game.pieceAt(6,5),"knightsW");
 });
 
+test("successive waits recheck the actual enemy, path and original attack at a previous rejection offset",async()=>{
+  async function waiting(pieces){
+    const game=position(pieces);
+    game.turn="B";game.dynamic.set("10,10","queensB");
+    const rayFrom=game.store.firstOccupiedOnRay.bind(game.store),scanned=[];
+    game.store.firstOccupiedOnRay=(from,...rest)=>{scanned.push(from.join());return rayFrom(from,...rest);};
+    const move=await proposeDeviatorWait(game);
+    return {move,scanned};
+  }
+  const first=[15,11,"pawnsW"],second=[15,9,"pawnsW"];
+  const repeated=await waiting([first,second,[16,10,"pawnsW"]]);
+  // Both vertical steps would make a new capture five files to the right.
+  // The target five files right of the horizontal step was already attacked.
+  assert.deepEqual(repeated.move.to,[11,10]);
+  assert.ok(repeated.scanned.includes("10,11"));
+  assert.ok(!repeated.scanned.includes("10,9"));
+  assert.ok(repeated.scanned.includes("11,10"));
+  // Reusing the offset cannot rule out a wait across a blocker, nor one
+  // for which the corresponding enemy does not exist on this board.
+  for(const material of [[first,second,[12,9,"pawnsB"]],[first]]){
+    const checked=await waiting(material);
+    assert.deepEqual(checked.move.to,[10,9]);
+    assert.ok(checked.scanned.includes("10,9"));
+  }
+});
+
 for(const side of ["B","W"])test("a missing king index still finds an unmoved "+side+" king on its actual placement",async()=>{
   const piece="kings"+side;
   const templates=[

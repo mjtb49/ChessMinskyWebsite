@@ -30,9 +30,11 @@ the affected moves. Each WHITE chapter identifies the original input prompt
 by its index in that branch, including after a repeat or an Undo.
 [Long-history and rewind measurements](audit-storage.md#replacing-a-position-during-loading)
 
-After 2,048 physical plies on a machine's main line, playback periodically
-checks the actual history for White's capture and immobility restrictions in
-the background. A move can proceed while that check runs. The checker copies
+After 128 physical plies on a machine's main line, playback starts checking
+the actual history for White's capture and immobility restrictions in the
+background. It checks every 128 plies through the first 4,096, then every
+512 plies. The interval grows further on very long histories.
+A move can proceed while that check runs. The checker copies
 the move coordinates, actors, captures and pre-move positions, checks every
 new ply, and compares the completed prefix with the live history. The first
 Black departure can then reuse that prefix and inspect the remaining plies.

@@ -1,4 +1,4 @@
-import {SparseGame} from "../../chess/game.js";
+import {SparseGame,readHistoricalPosition} from "../../chess/game.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {activeMarchHalt,marchDestination} from "./victory-march-destination.js";
 
@@ -55,11 +55,13 @@ const starts=new WeakMap();
 // play and Undo need no role tag or irreversibly stored phase.
 async function beganWithThree(game,index,march,landing,above,owns) {
   const m=game.history[index];
-  if(m.piece!=="queensW" || !same(m.to,landing) || !column(m.from,landing,above) || !m.before)return false;
+  if(m.piece!=="queensW" || !same(m.to,landing) || !column(m.from,landing,above))return false;
+  const before=readHistoricalPosition(m);
+  if(!before)return false;
   const cached=starts.get(m);
   if(cached?.store===game.store && cached.ply===march.ply)return cached.ok;
   const probe=new SparseGame(game.store);
-  probe.restore(m.before);
+  probe.restore(before);
   const history=game.history.slice(0,index),queens=[];
   for(const [key,piece] of probe.dynamic)if(piece==="queensW") {
     const at=key.split(",").map(Number);

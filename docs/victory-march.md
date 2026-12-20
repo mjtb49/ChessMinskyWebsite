@@ -16,6 +16,16 @@ The Universal Minsky Machine and Halting Game Simulator have physical departure
 tests in INC, JZ, JZDEC and the START clock. The Simulator also reaches its
 BLACK instruction after 239,317 plies. [Component starts](march-component-starts.md)
 · [BLACK Input games](black-input-march-starts.md)
+· [Simulator timings and the transition-lock search](simulator-response-time.md)
+
+After a crossing in the transition area has released its queens, ordinary
+wall moves and lock approaches retain priority. If those routes run out, a
+native queen can take an existing open diagonal to the entrance or exit gate
+at its lower end. White verifies the whole segment and the receiving square
+on the actual board. At the gate, its authored pawn-release route can supply
+the next wall opening. The traveller must satisfy her own capture restrictions,
+and White checks the actual occupants again after each Black turn. This
+prescription uses the original transition pipe and the already-open crossing.
 
 In the November 29 counterplay runs, White captured a Black king in 719
 cases and reached an original transition lock pawn in all 124 kingless

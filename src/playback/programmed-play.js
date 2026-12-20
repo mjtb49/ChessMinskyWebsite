@@ -56,10 +56,10 @@ export class ProgrammedPlay {
   cancelCheckpoint(){this.checkpointJob=null;}
   checkpointMainline(){
     const game=this.getGame(),ply=game?.history.length;
-    if(!ply||ply<2048||ply%512||this.checkpointJob?.game===game)return;
+    if(!ply||ply%128||this.checkpointJob?.game===game)return;
     // At longer histories, space out the full-prefix reference copies so
     // total bookkeeping grows linearly with the number of moves played.
-    const interval=2**Math.max(9,Math.floor(Math.log2(ply))-8);
+    const interval=ply<4096?128:2**Math.max(9,Math.floor(Math.log2(ply))-8);
     if(ply%interval)return;
     const playback=this.getPlayback();
     if(!playback?.machine||playback.paused||playback.complete)return;

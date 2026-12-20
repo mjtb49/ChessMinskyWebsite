@@ -6,6 +6,7 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {onBoardSegment} from "../../../src/chess/board-geometry.js";
 import {findEscortedMove} from "../../../src/march/victory-march-escort.js";
+import {transitionInterior} from "../../../src/march/victory-march.js";
 import {queenBends} from "../../../src/strategy/black/queen-bends.js";
 import {deviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
 import {usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
@@ -13,6 +14,36 @@ import {crossesMarchInterior} from "../../../src/march/victory-march-interiors.j
 import {overviewPlacements} from "../../../src/chess/overview-placements.js";
 import {crossingGeometryInventory} from "../../../tools/march/probes/probe-march-crossing-geometry.js";
 import {presetStore} from "../../helpers/march-replay.js";
+
+test("transition state intervals preserve their original side-wall, gap and overlap boundaries",()=>{
+  const state=(from,to,top)=>[0,null,from,to,0,top];
+  const left=state(0,8,50),middle=state(8,14,80),right=state(18,22,60);
+  const walls=[["v",0,30],["h",0,100],["v",0,-10],["h",0,90]];
+  const board=(states,sides=walls)=>({templates:[{width:2}],manifest:{states,overview:{components:[],walls:sides}}});
+  const ordered=board([left,middle,right]);
+  // Revisit files and intervals after gaps. The left side includes its inner
+  // edge, the right side excludes it, and the first horizontal wall sets the roof.
+  for(const [file,rank,want] of [[-9,100,false],[-8,46,true],[-8,45,false],[7,46,true],
+    [8,75,false],[8,76,true],[13,100,true],[13,101,false],[14,55,false],[14,56,true],
+    [21,56,true],[22,56,true],[29,56,true],[30,100,false],[7,46,true],[14,56,true]]){
+    assert.equal(transitionInterior(ordered,[file,rank]),want,String([file,rank]));
+  }
+  const custom=board([middle,state(0,10,50),right]);
+  for(const [file,rank,want] of [[7,46,true],[8,46,false],[9,75,false],[9,76,true],
+    [7,46,true],[8,46,false],[-8,75,false],[14,56,true]]){
+    assert.equal(transitionInterior(custom,[file,rank]),want,String([file,rank]));
+  }
+  assert.equal(transitionInterior(board([left],[]),[1,50]),false);
+  assert.equal(transitionInterior(board([left],[["h",0,100]]),[-1,100]),false);
+  assert.equal(transitionInterior(board([],walls),[2,100]),false);
+  const halt=board([state(0,100,80)]);
+  halt.templates.push({source:"state_caps/halt_state_top.txt",pieces:[[25,19,"kingsB"]]});
+  halt.manifest.overview.components.push([1,20,0]);
+  for(const [file,rank,want] of [[41,20,false],[42,9,false],[42,10,true],[42,35,true],
+    [42,36,false],[43,24,false],[48,23,true],[49,23,false]]){
+    assert.equal(transitionInterior(halt,[file,rank]),want,String([file,rank]));
+  }
+});
 
 test("the two large presets preserve every indexed pipe and pocket decision on 8192 routes each",async()=>{
   // Fingerprints from the full-list reference scans, in original gate order.
@@ -75,6 +106,24 @@ test("distant escort routes distinguish a guarding queen from a blocker and a ne
   }
   assert.equal(onBoardSegment([max-2,max-3],[-max,-max],[max,max]),false);
   assert.equal(onBoardSegment([max-3,max-3],[-max,-max],[max,max]),true);
+});
+
+test("two-leg queen routes keep each legal bend and its priority after a first-leg filter",()=>{
+  const directions=[[1,0],[0,1],[1,1],[1,-1]];
+  const line=(from,to)=>directions.findIndex(([x,y])=>(to[0]-from[0])*y===(to[1]-from[1])*x);
+  const length=(from,to)=>Math.max(Math.abs(to[0]-from[0]),Math.abs(to[1]-from[1]));
+  const from=[0,0],withinFirstLeg=at=>length(from,at)<=3;
+  for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++){
+    const to=[dx,dy],expected=[];
+    for(let x=-12;x<=12;x++)for(let y=-12;y<=12;y++){
+      const at=[x,y],a=line(from,at),b=line(to,at);
+      if((!x&&!y)||(x===dx&&y===dy)||a<0||b<0||a===b)continue;
+      expected.push({at,length:length(from,at)+length(at,to),a,b});
+    }
+    const ordered=expected.sort((p,q)=>p.length-q.length||p.a-q.a||p.b-q.b).map(p=>p.at);
+    assert.deepEqual(queenBends(from,to),ordered);
+    assert.deepEqual(queenBends(from,to,withinFirstLeg),ordered.filter(withinFirstLeg));
+  }
 });
 
 test("two-leg queen routes keep their shortest-first order at distant board coordinates",()=>{

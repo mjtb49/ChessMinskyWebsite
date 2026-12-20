@@ -136,6 +136,10 @@ export function compileWhiteCapturePolicy(template) {
 }
 
 const roleIndexes=new WeakMap(),identityIndexes=new WeakMap(),compiledRoles=new WeakMap();
+export function cachedWhiteCapturePolicy(template) {
+  if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
+  return compiledRoles.get(template);
+}
 function actorIdentities(policy) {
   if(!identityIndexes.has(policy))identityIndexes.set(policy,new Map(policy.actors.map((actor,id)=>[key(actor.origin),id])));
   return identityIndexes.get(policy);
@@ -435,11 +439,7 @@ export function whiteCaptureViolation(board,move,policy,options={}){
   if(!move?.piece?.endsWith("W")||!square(move.to))return null;
   const captured=board.get(key(move.to));
   if(!black(captured)||captured==="kingsB")return null;
-  if(!policy){
-    const template=options.template;
-    if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
-    policy=compiledRoles.get(template);
-  }
+  if(!policy)policy=cachedWhiteCapturePolicy(options.template);
   const restriction=policy.staticCaptureSquares[key(move.to)];
   if(restriction)return {kind:"static-capture-restriction",to:move.to,from:move.from,piece:move.piece,captured,
     restriction,reason:staticCaptureRestrictionReason(restriction)};
@@ -581,10 +581,7 @@ export class WhiteStrategy {
     this.policyIndex=new Map((Array.isArray(bundle)?bundle:bundle.policies).map(policy=>[policy.geometryFingerprint,policy]));
   }
   async policyFor(template) {
-    if(this.suppliedPolicies===null) {
-      if(!compiledRoles.has(template))compiledRoles.set(template,compileWhiteCapturePolicy(template));
-      return compiledRoles.get(template);
-    }
+    if(this.suppliedPolicies===null)return cachedWhiteCapturePolicy(template);
     if(!this.fingerprints.has(template))this.fingerprints.set(template,whiteGeometryFingerprint(template));
     const policy=this.policyIndex.get(this.fingerprints.get(template));
     return policy?.schemaVersion===WHITE_CAPTURE_POLICY_VERSION?policy:null;

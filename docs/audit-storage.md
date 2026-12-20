@@ -797,6 +797,241 @@ foreach ($i in 0..8) { node tools/audits/compile-white-queen-release-audit.js --
 
 [Late queen games, pocket counts and response timing](late-white-departures.md) · [Queen-release scope](white-queen-release-results.md)
 
+## Short Simulator games and response times
+
+The ignored `audit-results/simulator-subsecond/` directory holds the browser
+drivers, exact input trace hashes, per-ply decisions, timings, Node CPU
+profiles and compact campaign indexes for the [Simulator response-time
+study](simulator-response-time.md). The 13 recorded games share prefixes.
+Each per-game file records its own prefix, Black's departure, both input
+values and the exact physical trace it used under `audit-results/victory-march/`.
+The 20,000-ply test uses the first 20,000 stored moves of the 239,343-ply
+BLACK Input prefix. Search output and raw timing records remain local.
+
+The final evidence inventory is `simulator-subsecond/evidence-index-integrated.json`,
+SHA-256 `0c077a79cd1281bfe5552a7c59d27ebf4fca8dc707f5e2ccb71147a26d96c564`.
+It lists 220 reports and drivers, 57 logs and the 38 changed runtime, tool
+and test files relative to revision `73cc7ef32ab7bd1e21b3daaf60503ddfd97c7ae1`.
+The source snapshot is under `simulator-subsecond/snapshots/60530fee637defdcb0db1ac81ad18a9ec948537ca4d86ce8caf10f2bcd8f9166/node_modules/runtime/`.
+The 21 final Chrome records share measured-module fingerprint
+`7e1b1d886aca1d250b04ca93560ce51048c77ddb32811a790bfc6bde30860109`.
+The validation logs include the 2,567 passing repository tests, full
+construction verification, six GUI checks and all 13 march collections in
+both Chrome and Edge, and the ten-preset transfer measurement.
+
+The final 18-run Chrome timing aggregate is
+`simulator-subsecond/campaign-summary-integrated.json`, SHA-256
+`c2b688ff25028d1a67526446a66c324b2f2638c9c67a40227f724d0624926bc0`.
+It references all individual trial hashes, original trace hashes, measured
+plies and the exact local inputs. The separate full-game Chrome records
+begin `fullfork-91-integrated-` and `longfork-15991-integrated-`.
+The three fresh Chrome sessions for the vacancy shift at ply 105 are in
+`ply105-packed-4babbb23f443e4fb815e59b303b7d1fe9507fe2a7845f7e7787cb83d7af629d1.json`
+under `simulator-subsecond/`, with SHA-256
+`4babbb23f443e4fb815e59b303b7d1fe9507fe2a7845f7e7787cb83d7af629d1`.
+The record includes each decision's timing, resource sizes, repeat previews
+and forced recomputations. The third session's CPU profile is
+`ply105-cold-chrome.cpuprofile`. After building Pages, copy the archived
+`short-sim-packed.mjs` and `ply105-packed.mjs` into `.tmp/` and run
+`node .tmp/ply105-packed.mjs`.
+
+The visible 641-ply native and throttled trials are under
+`early-sim-browser/integrated-native-641-run-` and
+`early-sim-browser/integrated-throttled-641-run-`, with respective SHA-256
+`3c0980707faf724580531045647035d80a987b2c9fd72c56abbb74711387b5c7` and
+`e639eb74c3c66a863d9055d53a2b5a0db02233b21908f866d8e4b8703e1c1ea0`.
+
+The quiet R2 departure after 15,991 Simulator plies previously stopped at
+ply 16,089. The final Node replay reproduced all 96 moves leading to that
+position, then played to the physical capture of the Black king at ply
+16,337. All 345 programmed plies after Black's departure matched the first
+complete handoff replay square for square. On the shared Windows host
+(Node 22.14.0), the 173 White decisions had a median of 82 ms, p95 of
+640 ms and maximum of 2,646 ms at the first response. The 33,300-square
+diagonal flight took 2,261 ms. Its previous 5,594 ms included evaluating
+long, obstructed approaches to other locks. For a route with two legs
+longer than 512 squares, the planner now checks the last two squares
+before the target for an obstruction before inspecting the distant segment.
+The SHA-256 of the full physical records under `simulator-subsecond/` are
+`6b60ac4f270c2fa0b5fb78631d9ee1f690695e45d8a6080128ef6c9cadb41b77`
+(final) and `4ab4616c17393a59161a6520b8ba3fe9759764695b4cc3469c9c59ffee569c32`
+(before this timing change).
+
+Four further probes started after the alignment at ply 16,093 or the landing
+at 16,095. Each replay matched the original 16 programmed plies square for
+square and matched their recorded roles and march stages. White then won all
+four continuations inside the additional 600-half-move limit. Every chosen
+move had a legal movement pattern, source piece and capture on its actual
+board. Each game had just the original crossing activation at `(35068,33381)`.
+
+| Black intervention | First White reply | Additional plies after original horizon | Physical White win at ply | First White decision | Later White median / p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| After alignment, crossing pawn takes a queen on `(35086,33398)` | Guardian queen takes pawn | 229 | 16,339 | 6,983 ms | 62 / 288 ms |
+| After alignment, register takes a pawn on `(143371,-220428)` | Queen takes exposed register | 155 | 16,265 | 9,981 ms | 102 / 546 ms |
+| After arrival, exit bishop takes a pawn on `(1789,105)` | Guardian takes bishop | 185 | 16,297 | 10,381 ms | 59 / 219 ms |
+| After arrival, register takes a pawn on `(143371,-220428)` | Queen takes exposed register | 155 | 16,267 | 8,276 ms | 63 / 480 ms |
+
+These are serial Node 22.14.0 measurements on a shared Windows host. Timing
+began at the programmed request, after restoring the 16,000-ply physical
+prefix and playing Black's intervention. Each branch created a fresh White
+strategy without the viewer's background history checkpoints. Its first
+decision therefore includes validating the restored history. The later
+median and p95 exclude that first decision. All four winning moves were
+queen captures of the Black king. The initial 16-ply evidence has SHA-256
+`f5142e0e82262ab23aaa2d882946398f07dd6ebf3389482c17c2f924b23008c0`.
+The 788-ply extended evidence index has SHA-256
+`7e58a165839b79da8407f666e2e906b22f72eb7dfbd7046f51fefef42637f248`
+and its driver/runtime fingerprint is
+`2ac9165516a0209fbdb75ac5d5e205bd69baa8a9ea12345fa9ee949a0f8d6d6f`.
+It identifies every per-branch summary and physical journal.
+
+On the two local-capture branches the penultimate Black decision originally
+took 9,054 and 10,479 ms. Rechecking the same moves after the Black wait
+change took 1,376 and 1,266 ms on the first request. Same-position repeats
+took 72–199 ms. Both register waits and both following king captures
+matched. The four previous physical Black waits also matched. The comparison
+has SHA-256 `02f729a4c4316e61c726c78b179640579483eca354320d148a8a381e8c27eebc`.
+
+Copy the archived scripts from `simulator-subsecond/diagonal-probe-sources/`
+to `.tmp/`. Run `node .tmp/longfork-remote-gate.mjs` and
+`node .tmp/diagonal-counterplay.mjs` for the original probe,
+`node --max-old-space-size=2048 .tmp/diagonal-counterplay-extended.mjs replay`
+for the longer games with a fresh evidence label, and
+`node .tmp/diagonal-counterplay-final-waits.mjs` for the two final waits.
+The stock-template regression checks both diagonal directions, occupied lower
+landing squares and a physical obstruction midway down the preferred route.
+[Mirrored handoff regression](../test/march/routes/victory-march-transition-diagonal.js)
+
+On the packed Simulator, the first White guardian recapture at ply 235
+downloaded 8 placement chunks (2,069 encoded bytes), down from 41 (14,031
+bytes). At ply 7,333 it downloaded 9 (4,164 bytes), down from 40 (13,793
+bytes). Both physical recaptures and clock resets matched. On seven additional
+initial or edited positions, the indexed and unrestricted searches returned
+the same five complete confinement violations and two clear results. Reversing
+the order of two edits changed the first reported violation in both searches.
+The 32-file index with comparison runs, scripts and reproduction commands is
+`simulator-subsecond/confinement-loads/index.json`, SHA-256
+`a23f06b51b714ba27dfe78734f09735f55a1fb07cd5bbd587d7e7cc42e67a1ee`.
+The seven-position witness comparison has SHA-256
+`cc2f02b195dd6204e47b5a2af11c2c8f84c11570a9af9d05d751dd963699e6ef`.
+
+The first exposed-register recapture at ply 7,421 took 1,195 ms in the
+campaign and 537 and 548 ms on two fresh uninstrumented reruns. Two profiles
+and a separate server trace cover the same physical move. All 22 server
+responses together transferred 66,449 encoded body bytes, including the
+worker's 113-byte exposure record. The local [ply-7,421 evidence index](../audit-results/simulator-subsecond/register7421/index.json)
+has SHA-256 `e00943eab02864480ceea2613134584cd212e288a063652d2b685514d7870461`.
+
+The local [two-preset camera index](../audit-results/simulator-subsecond/both-preset-camera/index.json)
+has SHA-256 `f563fb2143e629ec680197fe05dc7e0b2056af5111ef0577c2b8e900642b34bb`.
+It contains the packed-viewer driver, both runs, frame intervals, requests
+and programmed-action counters for all eight camera views.
+
+The [final Black waiting-move comparison](../audit-results/simulator-subsecond/final-black-wait/index.json)
+has SHA-256 `b53e121e83bbc5658af5bfd658068fa00886b7f78e47b28b59f9264639afa4f5`.
+At ply 16,336 the search tested the same 180 move patterns and chose the
+same register wait, with 96 physical rays instead of 376. At ply 4,454 both
+versions used 24 rays. White captured the king on the following move in
+both games. The local index contains both code snapshots and replay commands.
+
+The first 18-run index, before pruning physically unreachable transition
+bends, has SHA-256 `ec2ebae1759f3a0509db4023c2f6112e7bfc59603d12d3229f6d4218ec411810`.
+The corresponding index after checking the first legs has SHA-256
+`2846d8656465edd1da8fa230c2835626d4571088834603122c2e3b22963c9016`.
+The two matched shift-vacancy records are
+`fork-15991-final-dc8d39ebc7acc236e24b90c50dc7e31032d177fc88d485650bc886b4f6eee8d3.json`
+and `fork-15991-verified-35b1bd4c4f632fa415e1430087c5b22336d93b87412ca30b30707e0fcb8e2005.json`.
+The stock reachability regression and both actors' physical moves are in
+[the regression test](../test/march/routes/victory-march-blocked-bends.js).
+An additional 490-ply sample from the earlier copy of that diagonal turn
+has SHA-256 `05176bfceb82f43a2e8b786314c1898ce476f2d3a977225241840b83e1d8dfa9`.
+
+The escort comparison is indexed by `victory-march/short-simulator-escort/index.json`,
+SHA-256 `e9dc92efa53994c0a733d6bfa6b258277148b408ff582a7059dfbd640d79e679`.
+The release-worker comparison is indexed by `victory-march/short-simulator-release/index.json`,
+SHA-256 `7a876dec264341e134306355ef72cf18d5d596303e613e413193b4ca22fc2003`.
+The original ply-235 guardian profiles are indexed by `simulator-subsecond/guardian235/index.json`,
+SHA-256 `7274528ed8ae9d45149836b659b8a5e81af4e4b15956a3d8ef2084fe961eecd2`.
+[Visible clicks, Undo, throttled CPU and worker transfer](simulator-cold-deviations.md)
+
+To repeat the browser campaign from the project root, copy the archived
+`short-sim-*.mjs` drivers to `.tmp/`, build the site, and use a new run
+label. The label keeps trials from overwriting earlier records.
+
+```powershell
+npm run build:pages
+node .tmp/short-sim-batch.mjs new-trial
+node .tmp/short-sim-summary.mjs new-trial
+node .tmp/short-sim-packed.mjs longfork new-trial 15991
+node .tmp/short-sim-packed.mjs fullfork new-trial 91
+node .tmp/short-sim-packed.mjs deepinput new-trial
+node tools/diagnostics/benchmark-preset-march.js audit-results/simulator-subsecond/jz-start.json --starts --verify-undo --built --max-ms=1000
+node tools/march/probes/probe-component-first-replies.js game-simulator 37,219,235,7335 2 17 3
+node tools/march/probes/probe-component-first-replies.js game-simulator 91,641,15991 1 23 5
+```
+
+The four-root first-reply census has SHA-256
+`d6e9213438cfc4f96bcef94b4c366b385146790e7b9b0ca888ab3db1fa105afa`.
+The three-root census at 91, 641 and 15,991 has SHA-256
+`c421b1931eaaa5bb84a0c4e2a4b991f61348ab934ce55da80853de929f00d88b`.
+It checked the actual Black ply, White's played reply and the resulting
+position on every admitted deviation. After 37, 219, 235 and 7,335 plies
+there were 44, 63, 47 and 38 safe physical replies respectively. Each of the
+last three roots also admitted one recorded main-line continuation.
+
+## Early Simulator Black replies
+
+The Node 22.14.0 records and replay scripts are under
+`audit-results/white-queen-departures/dec10-early-black/`. The comparison
+substituted the four Black strategy and review modules from commit `73cc7ef`
+while holding the remaining checkout constant. The revised four-file map
+`sources.json` has SHA-256 `a1b5d69a72ad2b6ac981fd2b23f78f900d2cb3bb5694322630d4caddb3d536a5`.
+
+| File | Contents | SHA-256 |
+| --- | --- | --- |
+| `accepted-pair.json` | 20 fresh Node processes, each with a legal incoming deviation and four played/undone replies | `7d90aaff5b0e2c8d8b659f4863af20d385a0a433d16f99fb4c5008763116e5fd` |
+| `catalogues.json` | Full reviewer and live-policy digests for 30 phase, 11 through-route and 25 inventory catalogues | `0e6357dd11c94e598f7d75d54d08e0ec0649bd1dd8787d76087a5cd4121f2df9` |
+| `retained-5e96b05f…ad8904.json` | 209 played Black replies and their physical White departures | `5e96b05f98b586fb8725953e639f42bfbd4fecccd543e9321818020e01ad8904` |
+| `landing-counts.json` | First and second White landings by component and pocket | `68b48302df017298d7989ce9dcba44d648fb35bf42a14511db6511f98fede7f9` |
+
+Copy the archived `early-black-*.mjs` scripts to `.tmp/black-response-dec9/`.
+Run the following from the repository root. For the comparison, alternate
+baseline and revised in fresh processes five times per position. The
+standalone tracked profiler also accepts either coordinate pair.
+
+```powershell
+node .tmp/black-response-dec9/early-black-baseline.mjs
+node .tmp/black-response-dec9/early-black-catalogues.mjs
+node .tmp/black-response-dec9/early-black-pair.mjs baseline game-simulator 4 66028,50
+node .tmp/black-response-dec9/early-black-pair.mjs revised game-simulator 4 66028,50
+node .tmp/black-response-dec9/early-black-pair.mjs baseline game-simulator 40 65926,-220346
+node .tmp/black-response-dec9/early-black-pair.mjs revised game-simulator 40 65926,-220346
+node .tmp/black-response-dec9/early-black-retained.mjs
+node .tmp/black-response-dec9/early-black-pockets.mjs
+node tools/diagnostics/profile-black-response.js game-simulator 4 4 66028,50
+```
+
+[Component and pocket counts, timings and bounds](late-white-departures.md#early-simulator-replies-after-white-deviates)
+
+On the packed Universal site, Chrome 158.0.8127.108 replayed the retained
+INC State Top Interior 5 bishop raid from ply 709. All 793 physical plies
+matched, including White's 42 replies through king capture. Median, 95th
+percentile and maximum reply times were 16.3, 200.8 and 345.5 ms. The
+maximum came on the immediate queen recapture at ply 711. A separate fresh
+profile played 4,096 main-line plies and matched the reference moves for
+both sides. Programmed previews over both sides took 0.1, 0.3 and 83.8 ms
+at those same three points, with the maximum on the first move. The two
+profiles ran sequentially while other host checks were active.
+The complete-game and main-line sample files in this archive have SHA-256
+`1779367d6e0b57a43464f4c38cee2812a708deccab44e8feae0466462b087203` and
+`126f2086a4642b173089f781440927175340ba2512559a74d3cfd2e593942c92`.
+Run `node tools/diagnostics/benchmark-preset-march.js --built --samples`
+with the stock Universal ply-709 raid record
+`b897c44b7f9ea920dc01a17b98836cffca08b64e61ce568d5e1701d9970737c2`
+from `audit-results/victory-march/component-starts/`. For the longer
+prefix, run the archived `early-black-universal-mainline.mjs` from
+`.tmp/black-response-dec9/`.
+
 ## White king and pawn departures
 
 The 28 complete records and ten repeated post-sacrifice reports are under

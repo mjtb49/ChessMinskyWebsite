@@ -8,8 +8,50 @@ import {WhiteContinuation,WhiteReleasePlanner} from "../../../src/strategy/white
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {whiteReleaseInteriorTargets} from "../../../src/strategy/release/release-interior-targets.js";
+import {classifyDeviationSquare,originalDeviationRegions} from "../../../src/analysis/components/black-deviation-regions.js";
+import {portableReleaseRegions,releaseGeometryKey,releaseRegionsForTemplate} from "../../../src/strategy/white/release-region-geometry.js";
+import {exposureDigest} from "../../../src/strategy/white/exposure-asset.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+
+test("published release partitions preserve every square of the original JZ and clock regions",()=>{
+  for(const source of ["state_blocks/jz.txt","transitions/fifty_move_rule_gate.txt"]){
+    const tile=templates.find(t=>t.source===source),actual=originalDeviationRegions(tile);
+    const portable=JSON.parse(JSON.stringify(portableReleaseRegions(actual)));
+    assert.deepEqual(portable.interiorAreas,actual.interiorAreas);
+    for(let x=-1;x<=tile.width;x++)for(let y=-1;y<=tile.height;y++)
+      assert.equal(classifyDeviationSquare(portable,[x,y]),classifyDeviationSquare(actual,[x,y]),source+" "+[x,y]);
+  }
+});
+
+test("release preparation verifies published bytes and falls back on the actual supplied template",async t=>{
+  const tile=templates.find(t=>t.source==="state_blocks/jz.txt");
+  for(const change of [{pieces:tile.pieces.slice(1)},{flags:{}},{gateBishopGroups:[]},{width:tile.width+1}])
+    assert.notEqual(releaseGeometryKey({...tile,...change}),releaseGeometryKey(tile));
+  const expected=portableReleaseRegions(originalDeviationRegions(tile));
+  const bytes=new TextEncoder().encode(JSON.stringify(expected)),digest=await exposureDigest(bytes);
+  const fingerprint=await exposureDigest(new TextEncoder().encode(releaseGeometryKey(tile)));
+  const originalIndex=Object.getOwnPropertyDescriptor(globalThis,"PUBLISHED_RELEASE_REGIONS");
+  t.after(()=>{
+    if(originalIndex)Object.defineProperty(globalThis,"PUBLISHED_RELEASE_REGIONS",originalIndex);
+    else delete globalThis.PUBLISHED_RELEASE_REGIONS;
+  });
+  globalThis.PUBLISHED_RELEASE_REGIONS={[fingerprint]:digest};
+  let corrupt=false,calls=0;
+  t.mock.method(globalThis,"fetch",async url=>{
+    calls++;
+    assert.ok(url.pathname.endsWith(digest+".json"));
+    return new Response(corrupt?"{}":bytes);
+  });
+  const stock={...tile};
+  assert.deepEqual(await releaseRegionsForTemplate(stock),expected);
+  await releaseRegionsForTemplate(stock);
+  corrupt=true;
+  assert.deepEqual(await releaseRegionsForTemplate({...tile}),expected);
+  const edited={...tile,pieces:tile.pieces.slice(1)};
+  assert.deepEqual(await releaseRegionsForTemplate(edited),portableReleaseRegions(originalDeviationRegions(edited)));
+  assert.equal(calls,2);
+});
 
 test("the WHITE repeat-gate worker gets its actual complete corridor only at the relevant phase",async()=>{
   const names=["transition_entrance_l_with_white_input","horizontal_white_input_connector","transition_exit_r_with_white_input"];
@@ -61,10 +103,16 @@ test("a live release at a component join keeps original owners and the actual di
   const continuation=new WhiteContinuation(store);
   async function current(){
     const interiorSetup=structuredClone(await continuation.interiorSetup(game,anchor,bounds));
+    const sparse=structuredClone(await continuation.interiorSetup(game,anchor,bounds,null,{sparseOutside:true}));
     const history=game.history.map(m=>({...m,from:local(m.from),to:local(m.to)}));
     const board=new Map(store.visiblePieces(bounds,game.removed,game.dynamic).pieces.map(([x,y,p])=>[local([x,y]).join(),p]));
     const check=whiteReleaseInteriorTargets({template:tile,interiorSetup,history},board);
-    return {setup:interiorSetup,threat:check(board,history).find(v=>v.piece==="bishopsB"&&v.origin.join()===[tile.width+40,55].join())};
+    const expected=check(board,history);
+    const compact=whiteReleaseInteriorTargets({template:tile,interiorSetup:sparse,history},board);
+    assert.deepEqual(compact(board,history),expected);
+    assert.ok(sparse.outsideChanges.length<=game.removed.size+game.dynamic.size);
+    assert.equal(sparse.additionalOccupancy,undefined);
+    return {setup:interiorSetup,threat:expected.find(v=>v.piece==="bishopsB"&&v.origin.join()===[tile.width+40,55].join())};
   }
   assert.equal((await game.move(translated([40,55]),translated([38,53]))).ok,true);
   assert.equal((await game.move(translated([34,52]),translated([36,53]))).ok,true);
@@ -82,6 +130,8 @@ test("a live release at a component join keeps original owners and the actual di
   assert.deepEqual(threat.to,[tile.width+36,55]);
   assert.ok(threat.fromArea.endsWith("/interior-5")&&threat.toArea.endsWith("/interior-7"));
   assert.equal(threat.actualMovePlayed,false);
+  game.undo();
+  assert.equal((await current()).threat,undefined,"Undo restores the original outside blocker");
 });
 
 test("live White responder follows the manuscript gate motif through its first non-state queen move and Undo",async()=>{
@@ -281,8 +331,8 @@ test("release worker reuses only original geometry and receives live outside blo
   t.after(()=>{if(old===undefined)delete globalThis.Worker;else globalThis.Worker=old;});
   globalThis.Worker=class{constructor(){worker=this;}postMessage(data){requests.push(data);}terminate(){}};
   const planner=new WhiteReleasePlanner(),template={source:"fixture",pieces:[]},parts=[{}],pieces=[[1,2,"pawnsB"]];
-  const send=async(template,setup)=>{
-    const result=planner.plan(new Map(),{template,interiorSetup:setup,immutableInteriorSetup:true},()=>true);
+  const send=async(template,setup,regions)=>{
+    const result=planner.plan(new Map(),{template,regions,interiorSetup:setup,immutableInteriorSetup:true},()=>true);
     worker.onmessage({data:{result:{ok:false}}});await result;
   };
   await send(template,{parts,pieces});
@@ -293,5 +343,15 @@ test("release worker reuses only original geometry and receives live outside blo
   assert.deepEqual(requests[1].options.interiorSetup,{additionalOccupancy});
   await send(template,{parts,pieces:[...pieces]});assert.equal(requests[2].reuseSetup,false);
   await send({...template},{parts,pieces});assert.equal(requests[3].reuseTemplate,false);assert.equal(requests[3].reuseSetup,false);
+  const regions={bounds:{minX:0,maxX:1,minY:0,maxY:1}};
+  const cropBounds=regions.bounds;
+  await send(template,{parts,pieces,cropBounds,outsideChanges:[]},regions);
+  const outsideChanges=[[3,4,null]];
+  await send(template,{parts,pieces,cropBounds,outsideChanges},regions);
+  assert.equal(requests[5].reuseTemplate,true);
+  assert.equal(requests[5].options.regions,undefined);
+  assert.deepEqual(requests[5].options.interiorSetup,{cropBounds,outsideChanges});
+  await send(template,{parts,pieces},{...regions});
+  assert.equal(requests[6].reuseTemplate,false);
   planner.dispose();
 });

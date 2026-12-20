@@ -66,6 +66,19 @@ test("moving the departure earlier and later uses the correct surviving responde
   assert.equal(c.evaluate().kind,"mainline");
 });
 
+test("the first background checks limit the unchecked suffix of a short main-line game",async()=>{
+  const {game,playback,controller}=fixture();
+  playback.machine=true;
+  const checked=[];
+  controller.whiteFor=async()=>({checkpointHistory(board){checked.push(board.history.length);return true;}});
+  for(let ply=1;ply<=4608;ply++){
+    game.history.push({piece:ply%2?"queensW":"queensB"});
+    const job=controller.checkpointMainline();
+    if(job)assert.ok(await job);
+  }
+  assert.deepEqual(checked,[...Array.from({length:32},(_,i)=>(i+1)*128),4608]);
+});
+
 test("long main-line play checks its physical history in the background and cancels disposed games",async()=>{
   const {game,playback,controller}=fixture();
   playback.machine=true;

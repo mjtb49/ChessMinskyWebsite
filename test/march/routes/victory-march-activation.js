@@ -138,6 +138,23 @@ test("a checked exterior waypoint search keeps the stationary queen on the actua
   assert.equal(alternatives,null);
 });
 
+test("the escort searches the same ordered detours after a rejected landing or a blocked movement ray",async()=>{
+  const a=[100,100],b=[102,100],near=[102,102],far=[104,100],target=[104,104];
+  // These sites align with the second queen only. They must not move her
+  // preferred common landing behind the more distant alternative.
+  const sites=[far,near,...Array.from({length:8},(_,i)=>[102,120+i])];
+  for(const reason of ["open","rejected","blocked"]){
+    const game=fixture();
+    game.dynamic.set(a.join(),"queensW");game.dynamic.set(b.join(),"queensW");
+    if(reason==="blocked")game.dynamic.set("102,101","pawnsB");
+    const move=await findEscortedMove(game,[a,b],sites,target,{
+      accept:m=>reason!=="rejected"||m.to.join()!==near.join(),isCurrent:()=>true,
+    });
+    assert.deepEqual(move?.from,b);
+    assert.deepEqual(move.to,reason==="open"?near:far);
+  }
+});
+
 test("vacating the last blocker across a diagonal seam would open the transition roof",async()=>{
   const game=fixture();
   game.store.manifest.overview={components:[],walls:[["h",0,0,0,25]]};

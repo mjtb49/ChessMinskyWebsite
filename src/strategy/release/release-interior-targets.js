@@ -78,10 +78,22 @@ export function whiteReleaseInteriorTargets(options,currentBoard){
     if(cacheable)geometryChecks.set(setup.pieces,cached);
   }
   const {check}=cached;
-  if(!check||!setup?.additionalOccupancy?.length)return check;
+  if(!check||(!setup?.cropBounds&&!setup?.additionalOccupancy?.length))return check;
   // Assembled release planning crops its move board. Outside pieces retain
   // their current occupancy unless the proposed continuation touches them.
-  const outside=boardOf(setup.additionalOccupancy);
+  let outside;
+  if(setup.cropBounds){
+    // The local move board takes precedence within its crop. The original
+    // surrounding pieces are immutable for this join, including across Undo.
+    const {minX,maxX,minY,maxY}=setup.cropBounds,signature=[minX,maxX,minY,maxY].join();
+    if(cached.crop!==signature){
+      cached.outside=boardOf(setup.pieces.filter(([x,y])=>x<minX||x>maxX||y<minY||y>maxY));
+      cached.crop=signature;
+    }
+    const original=cached.outside,changes=boardOf(setup.outsideChanges);
+    outside={get:at=>changes.has(at)?changes.get(at)??undefined:original.get(at),
+      has:at=>changes.has(at)?changes.get(at)!=null:original.has(at)};
+  }else outside=boardOf(setup.additionalOccupancy);
   return (board,postHistory)=>{
     const touched=new Set();
     for(const move of postHistory.slice(history.length))for(const at of [move.from,move.to])if(at)touched.add(squareKey(at));

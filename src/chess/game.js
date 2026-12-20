@@ -95,6 +95,7 @@ function unopened(move,saved=recordedPositions.get(move)){
 // With a verified consecutive physical move, the replay board already has
 // this occupancy. Only the editable turn, clock and outcome need restoring.
 export function readHistoricalPosition(move,previous) {
+  if(!move)return undefined;
   const record=unopened(move),before=record??move.before,saved=record??savedPosition(before);
   if(saved&&previous&&followsPrevious(saved,previous))return {turn:before.turn,halfmoves:before.halfmoves,outcome:before.outcome};
   return saved ? {...boardAtStep(saved),turn:before.turn,halfmoves:before.halfmoves,outcome:before.outcome} : before;

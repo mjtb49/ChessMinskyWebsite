@@ -110,8 +110,18 @@ export async function findEscortedMove(game,pair,sites,target,options) {
     return travel.get(edge);
   }
   const rejected=new Set();
-  function possibleRay(a,b) {
-    return queenAligned(squares[a],squares[b]) && rays.get(index(a,b))!==false;
+  // The queens revisit the same waypoints after a blocked ray or a rejected
+  // first move. Their geometric neighbors keep the original destination order.
+  const neighbors=[];
+  function alignedSites(from) {
+    if(!neighbors[from]){
+      const sites=new Set();
+      for(let to=0;to<squares.length;to++){
+        if(to!==from&&queenAligned(squares[from],squares[to]))sites.add(to);
+      }
+      neighbors[from]=sites;
+    }
+    return neighbors[from];
   }
   // Search in the original waypoint order, then check every physical ray
   // on the selected route. A failed movement or guard ray eliminates that
@@ -126,10 +136,14 @@ export async function findEscortedMove(game,pair,sites,target,options) {
       const state=queue[head];
       for (let actor=0;actor<state.pair.length;actor++) {
         const a=state.pair[actor],b=state.pair[1-actor];
-        for (let c=0; c<squares.length; c++) {
+        const moves=alignedSites(a),guards=solo?null:alignedSites(b);
+        const guardFirst=guards&&guards.size<moves.size;
+        const candidates=guardFirst?guards:moves,other=guardFirst?moves:guards;
+        for (const c of candidates) {
+          if(other&&!other.has(c))continue;
           const id=solo?c:index(b,c), edge=a*squares.length+c, first=state.first??edge;
-          if (c===a || c===b || seen.has(id) || rejected.has(first) || travel.get(edge)===false || !possibleRay(a,c)) continue;
-          if (solo ? soloLandings.get(c)===false : !possibleRay(b,c) || onBoardSegment(squares[b],squares[a],squares[c])) continue;
+          if (seen.has(id) || rejected.has(first) || travel.get(edge)===false || rays.get(index(a,c))===false) continue;
+          if (solo ? soloLandings.get(c)===false : rays.get(id)===false || onBoardSegment(squares[b],squares[a],squares[c])) continue;
           const next={pair:solo?[c]:[b,c],first,previous:state,from:a,guard:b,to:c};
           if (c===goal) {candidate=next;break;}
           seen.add(id);

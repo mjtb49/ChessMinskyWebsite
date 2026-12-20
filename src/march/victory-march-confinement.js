@@ -487,6 +487,7 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
       const result=indexed??await buildMarchAssemblySetup(board.store,isCurrent,options.checkpoint);
       if(!result||!isCurrent())return null;
       state.setup=result;
+      state.indexedSetup=Boolean(indexed);
     }
     // Recorded shuttles leave sparse entries even after original pieces
     // return home. Only a physical change to occupancy or identity can
@@ -517,6 +518,11 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
     }
   }
   if(setup)for(const at of state.setup.origins)add(at,await board.pieceAt(...at));
+  let sliderSearch,sliderBoxes;
+  if(setup&&changed.length&&state.indexedSetup&&!board.store.chunks&&board.store.manifest.rayChunkIndex){
+    sliderSearch=await import("./victory-march-slider-candidates.js");
+    sliderBoxes=await sliderSearch.marchSliderBoxes(board,isCurrent);
+  }
   {
     for(const at of changed){
       if(!isCurrent())return null;
@@ -530,6 +536,11 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
       }
       // Looking backwards from the changed square finds a distant slider
       // even when the blocker belonged to an adjoining construction part.
+      if(sliderBoxes){
+        const hits=await sliderSearch.marchSliderCandidates(board,at,sliderBoxes,isCurrent);
+        if(!isCurrent())return null;
+        if(hits){for(const [from,piece] of hits)add(from,piece);continue;}
+      }
       for(const ray of await board.slidingRayLimits(at,"queensW")){
         if(!ray.capture||!Number.isFinite(ray.distance))continue;
         const from=ray.blockerSquare,p=await board.pieceAt(...from);

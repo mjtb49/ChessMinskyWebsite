@@ -12,6 +12,10 @@ different questions and publish their own bounds and unresolved cases.
 
 ## December 10 billion-piece checks
 
+The [short Simulator timing study](simulator-response-time.md) follows 20,000
+consecutive main-line plies, complete deviation games and register forks
+near both interpretations of the 10,000-move limit.
+
 The Universal and Simulator histories used for playback comparisons contain
 19,119 and 239,343 main-line plies before Black's departure. Against commit
 `f81455b`, a cold reconstruction of the machine state from those physical

@@ -1,37 +1,49 @@
-const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
-function exactLegLength(a,b) {
-  const axis=a[0]===b[0]?1:0;
-  return BigInt(Math.max(a[axis],b[axis]))-BigInt(Math.min(a[axis],b[axis]));
+const directions = [[1, 0], [0, 1], [1, 1], [1, -1]];
+const intersections = [];
+for (const [ax, ay] of directions) {
+  for (const [bx, by] of directions) {
+    const determinant = ax * by - ay * bx;
+    if (determinant) intersections.push({ax, ay, bx, by, determinant});
+  }
 }
 
-// Intersections of ranks, files and diagonals give every change of direction
-// for a two-move queen transfer between fixed squares on the infinite board.
-export function queenBends(from,to) {
-  const directions=[[1,0],[0,1],[1,1],[1,-1]],result=new Map();
-  const distant=[...from,...to].some(n=>Math.abs(n)>Number.MAX_SAFE_INTEGER/4);
-  for(const a of directions)for(const b of directions) {
-    const determinant=a[0]*b[1]-a[1]*b[0];
-    if(!determinant)continue;
-    let at;
-    if(distant){
-      const numerator=(BigInt(to[0])-BigInt(from[0]))*BigInt(b[1])-
-        (BigInt(to[1])-BigInt(from[1]))*BigInt(b[0]);
-      if(numerator%BigInt(determinant)!==0n)continue;
-      const n=numerator/BigInt(determinant);
-      at=from.map((v,i)=>Number(BigInt(v)+n*BigInt(a[i])));
-    }else{
-      const n=((to[0]-from[0])*b[1]-(to[1]-from[1])*b[0])/determinant;
-      at=[from[0]+n*a[0],from[1]+n*a[1]];
-    }
-    if(at.every(Number.isSafeInteger)&&distance(at,from)&&distance(at,to))result.set(at.join(),at);
+// For very distant integer squares even subtracting the endpoints can round.
+function distantBends(from, to, accept) {
+  const [x, y] = from.map(BigInt);
+  const dx = BigInt(to[0]) - x, dy = BigInt(to[1]) - y;
+  const bends = [];
+  for (const {ax, ay, bx, by, determinant} of intersections) {
+    const det = BigInt(determinant);
+    const numerator = dx * BigInt(by) - dy * BigInt(bx);
+    if (numerator % det) continue;
+    const first = numerator / det;
+    const second = (dx * BigInt(ay) - dy * BigInt(ax)) / det;
+    if (!first || !second) continue;
+    const square = [Number(x + first * BigInt(ax)), Number(y + first * BigInt(ay))];
+    if (!square.every(Number.isSafeInteger) || (accept && !accept(square))) continue;
+    const length = (first < 0n ? -first : first) + (second < 0n ? -second : second);
+    bends.push({square, length});
   }
-  const bends=[...result.values()];
-  // Intersection with a rank, file or diagonal makes each leg at most
-  // twice the original Chebyshev distance. Longer totals can differ by one
-  // square even when both endpoint coordinates are ordinary safe integers.
-  if(distance(from,to)<=Number.MAX_SAFE_INTEGER/4){
-    return bends.sort((a,b)=>(distance(from,a)+distance(a,to))-(distance(from,b)+distance(b,to)));
+  return bends.sort((a, b) => Number(a.length - b.length)).map(b => b.square);
+}
+
+// Intersect the four lines through each endpoint. Away from the endpoints,
+// a square determines exactly one line through each, so all bends are unique.
+// Stable length order breaks ties in the original direction order.
+export function queenBends(from, to, accept = null) {
+  const [x, y] = from, [tx, ty] = to;
+  if (Math.max(Math.abs(x), Math.abs(y), Math.abs(tx), Math.abs(ty)) > Number.MAX_SAFE_INTEGER / 8) {
+    return distantBends(from, to, accept);
   }
-  const lengths=new Map(bends.map(b=>[b,exactLegLength(from,b)+exactLegLength(b,to)]));
-  return bends.sort((a,b)=>Number(lengths.get(a)-lengths.get(b)));
+  const dx = tx - x, dy = ty - y;
+  const bends = [];
+  for (const {ax, ay, bx, by, determinant} of intersections) {
+    const first = (dx * by - dy * bx) / determinant;
+    if (!first || !Number.isInteger(first)) continue;
+    const second = (dx * ay - dy * ax) / determinant;
+    if (!second) continue;
+    const square = [x + first * ax, y + first * ay];
+    if (!accept || accept(square)) bends.push({square, length: Math.abs(first) + Math.abs(second)});
+  }
+  return bends.sort((a, b) => a.length - b.length).map(b => b.square);
 }

@@ -2,11 +2,13 @@ import {digestText, placementDigest} from "./placement-digest.js";
 import {expandManifestTable} from "./viewer-manifest.js";
 
 const indexes = new WeakMap();
+const sources = new WeakMap();
 async function loadIndex(store) {
   const {manifest} = store;
-  const hash = /^ray-chunks-([a-f0-9]{64})\.json$/.exec(manifest.rayChunkIndex)?.[1];
+  const file = manifest.rayChunkIndex;
+  const hash = /^ray-chunks-([a-f0-9]{64})\.json$/.exec(file)?.[1];
   if (!hash || !globalThis.crypto?.subtle) return null;
-  const response = await fetch(store.baseUrl + "/" + manifest.rayChunkIndex);
+  const response = await fetch(store.baseUrl + "/" + file);
   if (!response.ok) return null;
   const text = await response.text();
   if (await digestText(text) !== hash) return null;
@@ -21,13 +23,31 @@ async function loadIndex(store) {
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key).push([t,x,y,u,v]);
   }
+  sources.set(groups,{file,id,identity});
+  return groups;
+}
+
+function publishedGroups(store) {
+  if (!indexes.has(store)) indexes.set(store,loadIndex(store).catch(() => null));
+  return indexes.get(store);
+}
+
+// Ruling out a piece on an entire ray requires coverage of every placement.
+// The ordinary chunk filter can still use partial tables one chunk at a time.
+export async function completePublishedRayGroups(store) {
+  const {manifest} = store;
+  if (store.chunks || !manifest.rayChunkIndex) return null;
+  const groups = await publishedGroups(store), source = sources.get(groups);
+  if (!source || manifest.id !== source.id || manifest.rayChunkIndex !== source.file ||
+      groups.size !== source.identity.length || Object.keys(manifest.chunks).length !== source.identity.length ||
+      source.identity.some(([key,hash]) => !/^[a-f0-9]{64}$/.test(hash) || manifest.chunks[key]?.placementHash !== hash))
+    return null;
   return groups;
 }
 
 export async function publishedRayChunkKeys(store,keys,from,direction,distance,withPipes,rayBoxRange) {
   if (store.chunks || !store.manifest.rayChunkIndex) return keys;
-  if (!indexes.has(store)) indexes.set(store,loadIndex(store).catch(() => null));
-  const groups = await indexes.get(store);
+  const groups = await publishedGroups(store);
   if (!groups) return keys;
   const pad = store.lineReach;
   return keys.filter(key => {
