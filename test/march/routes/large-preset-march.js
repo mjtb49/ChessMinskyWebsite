@@ -5,16 +5,16 @@ import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {originalMarchSquare,victoryMarchState} from "../../../src/march/victory-march-state.js";
-import {marchHistoryFailure} from "../../../src/march/victory-march-history.js";
+import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-march-history.js";
 import {marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {continueOutside} from "../../../src/march/routes/victory-march-exterior.js";
 import {presetStore} from "../../helpers/march-replay.js";
 
 const stores=new Map();
-async function replay(t,preset,input,attacks,limit,check){
+async function replay(t,preset,input,attacks,limit,check,{lockHistory=false,setup}={}){
   if(!stores.has(preset))stores.set(preset,await presetStore(preset));
   const store=stores.get(preset),game=new SparseGame(store);
-  const playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
+  const playback=await MachinePlayback.attach(game,{requireWhiteInput:true,lockHistory});
   const white=new WhiteStrategy(store);
   t.after(()=>white.dispose());
   const start=Math.min(...attacks.keys())-1;
@@ -26,8 +26,8 @@ async function replay(t,preset,input,attacks,limit,check){
   const invariants=await white.worldInvariants();
   while(!game.outcome&&game.history.length<limit){
     const ply=game.history.length+1;
-    if(game.turn==="B"){
-      const move=attacks.get(ply);
+    if(game.turn==="B"||setup?.has(ply)){
+      const move=game.turn==="B"?attacks.get(ply):setup.get(ply);
       const {from,to}=move?{from:move[0],to:move[1]}:await proposeDeviatorWait(game);
       const result=await game.move(from,to);assert.ok(result.ok,result.message);
     }else{
@@ -157,6 +157,56 @@ test("a diagonal turn follows the exit whose receiving wall can actually open",a
   assert.ok(arrival&&release&&lock);
 });
 
+for(const before of [true,false])test("a guarded exit with a blocked passage "+(before?"before":"after")+" landing",async t=>{
+  const guard=[[72396,104],[72394,102]],block=[[72397,105],[72397,104]];
+  const attacks=new Map([
+    [1790,[[39882,32605],[39881,32604]]],
+    [1832,before?guard:block],
+    [1834,before?block:guard]
+  ]);
+  let atLock=false;
+  await replay(t,"universal",2,attacks,1869,(_game,reply,ply)=>{
+    if(ply===1833)assert.deepEqual(reply.to,before?[72393,104]:[72394,103]);
+    if(!before&&ply===1835)assert.deepEqual(reply.to,[72393,104]);
+    if(ply===(before?1835:1837))assert.deepEqual([reply.to,reply.captured],[[72397,104],"pawnsB"]);
+    if(ply===(before?1837:1839))assert.deepEqual([reply.from,reply.to],[[72397,104],[72402,104]]);
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")atLock=true;
+  });
+  assert.ok(atLock);
+});
+
+test("a bishop can reopen the side pawn route while the visitor changes landings",async t=>{
+  const attacks=new Map([
+    [1790,[[39882,32605],[39881,32604]]],
+    [1834,[[72396,104],[72394,102]]],
+    [1836,[[72394,102],[72396,104]]]
+  ]);
+  await replay(t,"universal",2,attacks,1837,(_game,reply,ply)=>{
+    if(ply===1835)assert.deepEqual(reply.to,[72393,104]);
+    if(ply===1837)assert.deepEqual([reply.to,reply.captured],[[72393,103],"pawnsB"]);
+  });
+});
+
+test("after a rook falls the incoming visitor makes way for the newly activated upper wall",async t=>{
+  const attacks=new Map([
+    [1790,[[39882,32605],[39881,32604]]],
+    [1830,[[72396,104],[72394,102]]],
+    [1832,[[72397,105],[72397,104]]],
+    [1838,[[72394,102],[72398,106]]]
+  ]);
+  const centre=[72402,104];
+  let atLock=false;
+  await replay(t,"universal",2,attacks,1877,(_game,reply,ply)=>{
+    if(ply===1837)assert.deepEqual(reply.to,centre);
+    if(ply===1839)assert.deepEqual([reply.to,reply.captured],[[72398,106],"bishopsB"]);
+    if(ply===1847)assert.deepEqual([reply.from,reply.marchStage],[centre,"clear-travel-path"]);
+    if(ply===1849)assert.deepEqual([reply.from,reply.to],[[72400,106],centre]);
+    if(ply===1851)assert.deepEqual([reply.from,reply.marchStage],[centre,"assemble-lock"]);
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")atLock=true;
+  });
+  assert.ok(atLock);
+});
+
 test("the other end of the turn has a boxed-in helper and a state queen with an open diagonal",async t=>{
   const attacks=new Map([[1792,[[39880,32603],[39881,32604]]]]);
   let state,opened;
@@ -173,8 +223,8 @@ test("the other end of the turn has a boxed-in helper and a state queen with an 
   assert.ok(state&&opened);
 });
 
-test("a forced bishop recapture in the receiving gate preserves the visitor's checked release",async t=>{
-  const attacks=new Map([
+function turnAttacks(){
+  return new Map([
     [792,[[26925,23388],[26925,23387]]],
     [794,[[26922,23385],[26927,23390]]],
     [796,[[26928,23390],[26928,23389]]],
@@ -183,9 +233,20 @@ test("a forced bishop recapture in the receiving gate preserves the visitor's ch
     [802,[[26925,23387],[26925,23386]]],
     [804,[[26927,23387],[26927,23386]]],
     [806,[[26927,23386],[26927,23385]]],
-    [808,[[26927,23385],[26927,23384]]],
-    [822,[[50220,104],[50219,105]]],
-    [824,[[50221,105],[50221,104]]]
+    [808,[[26927,23385],[26927,23384]]]
+  ]);
+}
+
+test("a forced bishop recapture in the receiving gate preserves the visitor's checked release",async t=>{
+  const attacks=turnAttacks();
+  attacks.set(822,[[50220,104],[50219,105]]);
+  attacks.set(824,[[50221,105],[50221,104]]);
+  // Retain the physical position at the turn's own exit. The faster route
+  // through a crossing now takes play to a different gate.
+  const setup=new Map([
+    [817,[[26927,23375],[26929,23373]]],
+    [819,[[26931,23384],[26934,23387]]],
+    [821,[[26934,23387],[50218,103]]],
   ]);
   let release=0;
   await replay(t,"universal",1,attacks,853,(_game,reply,ply)=>{
@@ -193,8 +254,24 @@ test("a forced bishop recapture in the receiving gate preserves the visitor's ch
     if(ply===825)assert.deepEqual([reply.from,reply.to],[[50218,103],[50217,103]]);
     if(reply.marchStage==="diagonal-gate-release")release++;
     if(ply===853)assert.equal(reply.marchStage,"bishop-lock");
-  });
+  },{setup});
   assert.equal(release,9);
+});
+
+for(const ply of [900,902])test("a bishop interrupts the nearer exit "+(ply===900?"on arrival":"after the first capture"),async t=>{
+  const attacks=turnAttacks();
+  attacks.set(ply,[[3768,104],[3769,105]]);
+  attacks.set(ply+2,[[3767,105],[3767,104]]);
+  let atLock=false;
+  await replay(t,"universal",1,attacks,939,(_game,reply,index)=>{
+    if(index===899)assert.deepEqual(reply.to,[3770,103]);
+    if(index===ply+1)assert.deepEqual([reply.piece,reply.captured,reply.to],
+      [ply===900?"bishopsW":"queensW","bishopsB",[3769,105]]);
+    if(index===ply+3)assert.deepEqual([reply.from,reply.to],
+      [ply===900?[3770,103]:[3769,105],[3771,103]]);
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")atLock=true;
+  });
+  assert.ok(atLock);
 });
 
 test("a replacement side-wall queen crosses the hole while taking the last register",async t=>{
@@ -290,6 +367,34 @@ test("a side-wall recapturer returns below the floor after taking the last regis
   assert.equal(result.history.at(-1).captured,"pawnsB");
 });
 
+test("split escorts check distant roof captures and unfinished openings without scanning the roof",async t=>{
+  const store=await presetStore("game-simulator"),game=new SparseGame(store);
+  const read=store.componentsFor.bind(store);
+  let queries=0;
+  t.mock.method(store,"componentsFor",bounds=>{
+    assert.ok(++queries<100,"walked along the whole roof");
+    return read(bounds);
+  });
+  const y=65669,hole=[69683,-364052];
+  for(const [visitor,goal,stage] of [
+    [[72327,y+240001],72327,"breach-wall"],
+    [[72326,y],72325,"breach-wall"],
+    [[72326,y+72324],21379,"push-wall-pawn"],
+  ]){
+    game.reset();
+    const travellers=[[4,y+1274],visitor];
+    for(const at of travellers)game.dynamic.set(at.join(),"queensW");
+    if(stage==="push-wall-pawn")game.removed.add([goal,y].join());
+    const reply=await continueOutside(game,{},{
+      hole,travellers,isCurrent:()=>true,accept:()=>true
+    });
+    assert.ok(reply.ok,reply.reason);
+    assert.equal(reply.stage,stage);
+    assert.deepEqual(reply.move.to,[goal,y]);
+    assert.ok((await game.move(reply.move.from,reply.move.to)).ok);
+  }
+});
+
 test("both side exits admit the lower exterior but exclude squares inside the perimeter",async t=>{
   const store=await presetStore("game-simulator"),game=new SparseGame(store);
   const read=store.componentsFor.bind(store);
@@ -333,14 +438,29 @@ test("the upper exit from a remote merger includes the flank pawn beyond the roo
   assert.ok(release<=713);
 });
 
-test("a remote turn uses its exit before a crossing between two defended entrances",async t=>{
+test("a remote turn bypasses crossings between defended entrances for a nearer verified exit",async t=>{
   const attacks=new Map([[790,[[26924,23387],[26928,23383]]]]);
-  let lock;
-  await replay(t,"universal",1,attacks,867,(game,reply,ply)=>{
-    assert.notEqual(reply.marchStage,"transition-crossing");
-    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")lock??=ply;
+  let exit,lock;
+  const game=await replay(t,"universal",1,attacks,941,(_game,reply)=>{
+    if(reply.marchStage==="diagonal-gate-release")exit??=reply.from;
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")lock??=reply.to;
   });
-  assert.ok(lock<=867);
+  const crossings=(await victoryMarchState(game)).activations
+    .filter(a=>game.store.templates[a.part[1]].source==="transitions/crossing.txt");
+  assert.deepEqual([...new Set(crossings.map(a=>a.part.slice(2,4).join()))],["26796,23129"]);
+  assert.deepEqual(exit,[3770,103]);
+  assert.deepEqual(lock,[3763,76]);
+});
+
+test("a high Simulator junction chooses a shorter lock run and reaches the physical king",async t=>{
+  const attacks=new Map([[15992,[[-1495,-365374],[-1493,-365374]]]]);
+  let firstLock;
+  const game=await replay(t,"game-simulator",1,attacks,16349,(_game,reply)=>{
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")firstLock??=reply.to;
+  },{lockHistory:true});
+  assert.ok(firstLock?.[0]<2000);
+  assert.equal(game.outcome?.reason,"king-capture");
+  assert.equal(game.outcome.winner,"W");
 });
 
 test("staggered locks favor the passage toward HALT over a shorter move in the opposite direction",async t=>{
@@ -355,6 +475,34 @@ test("staggered locks favor the passage toward HALT over a shorter move in the o
   assert.ok(second-first<=6,"the next rank is reachable in three White turns");
 });
 
+test("a closed turn admits a distant crossing even when its rook changes guard twice",async t=>{
+  const attacks=new Map([
+    [8590,[[-94,-289341],[-93,-289341]]],
+    [8626,[[395,163],[394,163]]],
+    [8628,[[394,163],[396,163]]],
+    [8646,[[396,163],[395,163]]],
+  ]);
+  let approach,breach;
+  const game=await replay(t,"universal",2,attacks,8860,async(board,reply,ply)=>{
+    if(reply.marchStage!=="transition-crossing"||breach)return;
+    if(!approach){
+      assert.ok(reply.from[1]-reply.to[1]>22000);
+      assert.equal(reply.captured,null);
+      approach=reply.to;
+    }else{
+      assert.deepEqual(reply.from,approach);
+      assert.equal(reply.captured,"pawnsB");
+      breach=reply.to;
+    }
+  },{lockHistory:true});
+  assert.deepEqual(breach,[395,172]);
+  const {activations}=await victoryMarchState(game);
+  const crossings=activations.filter(a=>game.store.templates[a.part[1]].source==="transitions/crossing.txt");
+  assert.deepEqual([...new Set(crossings.map(a=>a.part.slice(2,4).join()))],["373,140"]);
+  assert.equal(game.outcome?.reason,"king-capture");
+  assert.equal(game.outcome.winner,"W");
+});
+
 test("the first crossing uses a verified exit without repeated sorties toward a defended entrance",async t=>{
   const attacks=new Map([[690,[[26866,23189],[26862,23185]]]]);
   let transits=0,opened=false;
@@ -364,4 +512,69 @@ test("the first crossing uses a verified exit without repeated sorties toward a 
     assert.notEqual(reply.marchStage,"clock-pawn");
   });
   assert.ok(opened&&transits>0&&transits<=5);
+});
+
+test("a bishop covering the queen release leaves the adjacent pawn and rook file available",async t=>{
+  const attacks=new Map([
+    [18890,[[-256,-289343],[-254,-289345]]],
+    [19004,[[3630,77],[3623,84]]],
+    [19006,[[3623,84],[3622,83]]]
+  ]);
+  let released=false,atLock=false;
+  await replay(t,"universal",3,attacks,19029,async(game,reply,ply)=>{
+    if(ply<19007)return;
+    assert.equal(await game.pieceAt(3620,85),"pawnsW","keep the screen on the bishop's diagonal");
+    if(reply.marchStage==="activate-wall"){
+      assert.deepEqual([reply.from,reply.to],[[3618,84],[3618,85]]);
+      released=true;
+    }
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")atLock=true;
+  },{lockHistory:true});
+  assert.ok(released&&atLock);
+});
+
+test("two guarded entrances let the crossing escort recapture or a guardian open the receiving wall",async t=>{
+  const attacks=new Map([[18890,[[-256,-289343],[-254,-289345]]]]);
+  const bishop=[3630,77],critical=[3620,87],offering=[3621,86];
+  const branches=new Set();
+  let firstLock;
+  await replay(t,"universal",3,attacks,19045,async(game,reply,ply,white)=>{
+    if(reply.marchStage==="bishop-lock"&&reply.captured==="pawnsB")firstLock??=ply;
+    const early=ply===19003;
+    const takingVisitor=reply.captured==="pawnsB"&&String(reply.to)===String(critical);
+    if(!early&&!takingVisitor)return;
+    // Fork the physical line without annotating the visitor's last move.
+    // Earlier, the bishop can instead offer itself before she even arrives.
+    const b=forkMarchGame(game),inv=await white.worldInvariants();
+    inv.inheritCheckedHistory(game,b);
+    const check=async()=>assert.equal(await marchHistoryFailure(b,await victoryMarchState(b),()=>true,inv),null);
+    assert.ok((await b.move(reply.from,reply.to)).ok);
+    await check();
+    const target=early?offering:critical;
+    assert.ok((await b.move(bishop,target)).ok);
+    await check();
+    for(let i=0;i<2;i++){
+      const step=await white.propose(b);
+      assert.ok(step.ok,step.reason);
+      if(i===0){
+        assert.deepEqual(step.to,target);
+        assert.equal(step.captured,"bishopsB");
+        assert.equal(step.piece,early?"pawnsW":"queensW");
+        if(!early)assert.ok(step.from[1]>20000,"the escort recaptures down the open diagonal");
+      }else{
+        assert.equal(step.piece,"queensW");
+        assert.deepEqual(step.to,early?[3620,85]:[3618,87]);
+      }
+      assert.ok((await white.play(b,step)).ok);
+      await check();
+      if(!i){
+        const wait=await proposeDeviatorWait(b);
+        assert.ok((await b.move(wait.from,wait.to)).ok);
+        await check();
+      }
+    }
+    branches.add(early?"offer":"take");
+  },{lockHistory:true});
+  assert.deepEqual([...branches],["offer","take"]);
+  assert.ok(firstLock<=19045,"Black can decline both exchanges");
 });

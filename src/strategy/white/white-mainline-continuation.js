@@ -1,5 +1,6 @@
 import {SparseGame} from "../../chess/game.js";
 import {queenAligned} from "../../chess/board-geometry.js";
+import {possibleRayEdits} from "../../chess/sparse-lines.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
 import {chooseWhiteKingCaptureInGame} from "./white-strategy.js";
 
@@ -115,7 +116,7 @@ export async function whitePieceAttackers(board,target,victim) {
     targets.push([target[0]+dx,target[1]+dy]);
   // Include displaced attackers outside the drawing, even when a preview
   // clips its rays. Knights already have their eight individual checks.
-  for(const [at,piece] of board.dynamic)if(piece?.endsWith("B") && piece!=="knightsB"){
+  for(const [at,piece] of possibleRayEdits(board.dynamic,target))if(piece?.endsWith("B") && piece!=="knightsB"){
     const from=board.store?.coordinatesOf?.(at)??at.split(",").map(Number);
     if(queenAligned(from,target))targets.push(from);
   }

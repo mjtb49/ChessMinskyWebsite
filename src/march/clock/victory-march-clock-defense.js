@@ -72,7 +72,7 @@ export async function clockShieldDefense(game,bishops,gates,{clockGuardReply,inv
           // creates neither an exposure worker nor a continuation planner.
           localPolicy=new WhiteStrategy(game.store);
         }
-        covered=await localPolicy.canRecaptureClockBishop(reply,pawn,requiredFrom,march,{isCurrent,checkpoint,invariants});
+        covered=await localPolicy.canRecaptureGateBishop(reply,pawn,requiredFrom,march,{isCurrent,checkpoint,invariants});
       }
       if(!covered||!isCurrent())break;
     }

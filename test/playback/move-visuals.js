@@ -104,6 +104,24 @@ test("Show last move keeps both visible sprites in place even when a panel cover
   }
 });
 
+test("Show last move keeps fractional framing beside a panel at distant register coordinates", () => {
+  const x=7_000_000_000_000_001, y=-x;
+  const viewport={width:400,height:300}, board={left:0,right:400,top:0,bottom:300};
+  const move={from:[x-8,y+1],to:[x,y-2]};
+  const panels=[{left:0,right:211,top:0,bottom:300}];
+  const camera=latestMoveCamera(move,viewport,board,panels,20,9);
+  assert.equal(camera.scale,20);
+  const left=at=>200+(at[0]-camera.x-(camera.fx??0))*camera.scale;
+  const top=at=>150-(at[1]-camera.y+1-(camera.fy??0))*camera.scale;
+  assert.equal(left(move.from),215.5);
+  assert.equal(left(move.to)+camera.scale,395.5);
+  assert.equal(top(move.from),110);
+  assert.equal(top(move.to)+camera.scale,190);
+  assert.strictEqual(latestMoveCamera(move,viewport,board,panels,20,9,camera),camera);
+  const shifted={...camera,fx:(camera.fx??0)+0.25};
+  assert.notStrictEqual(latestMoveCamera(move,viewport,board,panels,20,9,shifted),shifted);
+});
+
 test("Show last move reframes when either sprite is clipped, covered, or below sprite scale", () => {
   const viewport = { width: 180, height: 90 };
   const current = { x: 0, y: 0, scale: 9 };

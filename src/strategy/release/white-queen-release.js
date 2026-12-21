@@ -63,13 +63,13 @@ function tracked(origin,piece,history) {
   return at;
 }
 
-function originalQueenOrigin(from,original,history){
+function originalQueenOrigin(from,original,history,piece="queensW"){
   let at=from;
   for(let i=history.length-1;i>=0;i--){const move=history[i];
-    if(same(move.to,at)){if(move.piece!=="queensW"||!Array.isArray(move.from)||move.deploy)return null;at=move.from;}
+    if(same(move.to,at)){if(move.piece!==piece||!Array.isArray(move.from)||move.deploy)return null;at=move.from;}
     else if(same(move.from,at))return null;
   }
-  return original.get(key(at))==="queensW"?at:null;
+  return original.get(key(at))===piece?at:null;
 }
 
 // The speculative suffix contains only White moves. Preserve exact actor
@@ -1215,14 +1215,33 @@ function recoverGateFile(board,options,continuation) {
   const queen=options.stateQueen,history=options.history??[],last=history.at(-1);
   const detour=continuation.pendingContinuation&&continuation.bishopDetour;
   const plan=detour?continuation.resumeCandidate:continuation;
-  if(!queen||!plan?.endpoint||!["blockade-pawn","critical-gate-pawn","critical-fork-pawn"].includes(plan.opening?.kind))return null;
+  if(!queen||!plan?.endpoint)return null;
   const [sidestep,...wall]=plan.sequence.slice(plan.cursor);
-  if(sidestep?.piece!=="queensW")return null;
+  if(!sidestep)return null;
   const checked=sequence=>{
     const start={board,stateQueen:queen,sequence:[],cleared:historicalClearance(options.template,history).initialCleared};
     if(sequence.length>options.limits.maxWhiteMoves||!validClearanceSuffix(start,sequence,options))return null;
     return {...plan,sequence,cursor:1,endpoint:sequence.at(-1)};
   };
+
+  // A later register can follow the first queen into the cleared file.
+  // Take an attacking register only with a checked route back to the same
+  // wall queen. Keep the next waypoint, including when the capture reaches
+  // that waypoint itself. Original construction queens are separate actors.
+  if(!detour){
+    const {original,coordinates}=templateIndex(options.template);
+    for(const {from:to,piece} of nearestReleaseRayPieces(board,queen,coordinates).values()){
+      if(piece!=="queensB"||originalQueenOrigin(to,original,history,piece))continue;
+      const capture={from:queen,to,piece:"queensW",captured:piece};
+      const back={from:to,to:queen,piece:"queensW",captured:null};
+      const returning=[back,sidestep,...wall];
+      const direct=sidestep.piece==="queensW"&&same(sidestep.from,queen)&&same(sidestep.to,to)
+        ?wall:withoutQuietMove(returning,0,{keepNextDestination:true});
+      const route=direct&&checked([capture,...direct])||checked([capture,...returning]);
+      if(route)return route;
+    }
+  }
+  if(sidestep.piece!=="queensW"||!["blockade-pawn","critical-gate-pawn","critical-fork-pawn"].includes(plan.opening?.kind))return null;
 
   // A guardian recapture can vacate the very square from which a Black
   // pawn guards the next named capture. Remove that advanced defender

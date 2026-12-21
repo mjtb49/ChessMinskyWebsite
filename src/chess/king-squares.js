@@ -72,7 +72,7 @@ export function trackedKingSquare(start, piece, history, end) {
   return at;
 }
 
-async function kingTargets(game, side, preserveOriginalOrder = false) {
+async function kingTargets(game, side, preserveOriginalOrder = false, lookup) {
   const piece = "kings" + side, targets = new Map();
   function add(at) {
     if (Array.isArray(at) && at.length === 2 && at.every(Number.isSafeInteger)) targets.set(at.join(), at);
@@ -80,7 +80,8 @@ async function kingTargets(game, side, preserveOriginalOrder = false) {
   for (const origin of await originalKingSquares(game.store, side)) {
     // Black checks moved kings in their original order. White sorts current
     // targets by rank and file and can skip replaying the king's history.
-    if (preserveOriginalOrder && game.history.length) add(trackedKingSquare(origin, piece, game.history));
+    if (preserveOriginalOrder && game.history.length) add(lookup?.matches(game.history)
+      ? lookup.positionOf(origin,piece) : trackedKingSquare(origin, piece, game.history));
     if (!game.removed?.has(origin.join())) add(origin);
   }
   for (const [at, occupant] of game.dynamic ?? []) if (occupant === piece) add(at.split(",").map(Number));
@@ -107,11 +108,11 @@ export async function firstBlackCaptureOn(game, to, victim, current, screeningSq
   return null;
 }
 
-export async function findAttackOnWhiteKing(game, isCurrent = () => true, screeningSquares) {
+export async function findAttackOnWhiteKing(game, isCurrent = () => true, screeningSquares, lookup) {
   if (game.outcome || !isCurrent()) return null;
   const version = game.positionVersion;
   const current = () => isCurrent() && game.positionVersion === version;
-  for (const to of await kingTargets(game, "W", true)) {
+  for (const to of await kingTargets(game, "W", true, lookup)) {
     if (!current()) return null;
     if (await game.pieceAt(...to) !== "kingsW") continue;
     const capture = await firstBlackCaptureOn(game, to, "kingsW", current, screeningSquares);

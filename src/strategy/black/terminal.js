@@ -41,7 +41,7 @@ export async function immediateBlackDraw(game, isCurrent = () => true) {
     const piece = await game.pieceAt(...from);
     if (!["kingsB","queensB"].includes(piece) || await game.pieceAt(...to)) continue;
     const probe = new SparseGame(game.store);
-    probe.restore(game.snapshot());
+    probe.restore(game);
     probe.rayCache = new Map(game.rayCache);
     if ((await probe.move(from, to, {isCurrent})).ok && probe.outcome?.reason === "fifty-move" && isCurrent())
       return {ok:true, from, to, piece, captured:null, reason:"Play a waiting move to draw immediately by the 50-move rule."};

@@ -1,5 +1,23 @@
 # Audit storage and reproduction
 
+## December 21 large machines
+
+See the [campaign handoff](large-machine-handoff.md) for reproduction,
+limits, pending runs and follow-up. Local evidence lives in ignored
+`.tmp/dec21/`. Check `inputs32.json` and `return52.json` for opening
+lists and notes. Snapshot directories contain individual hashed games
+under `audit-results/victory-march/large-games/`. Browser samples use
+`real50-*.json`, with separate CPU profiles under `prof50-*`.
+The latest campaign inventory is incomplete. Selected SHA-256 digests
+follow.
+
+| Local file | SHA-256 |
+| --- | --- |
+| return52.json | bc8b6fb5185d2e347c2b3f42977cc6ed42fc6b9c078cc2275af8a515b497d08f |
+| deep50.json | 7ad525ea30a3edd69c64deb6c3975eb92108634d69b1316a7e4e8af4358262a9 |
+| clock46first.jsonl | f46728b73ca83011adea9999045ed46e95900d087e5717173b5bfd5aa26aa6a6 |
+| clock46both.jsonl | 37849fc2c386ec251e04385095febc95df3cdfedccd66dbb383040eaad994d08 |
+
 ## December 20 large machines
 
 The [campaign handoff](large-machine-handoff.md) records commands, limits,

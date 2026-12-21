@@ -569,6 +569,39 @@ test("an undefended input queen on X is captured before the same pawn-release ro
   assert.equal(reply.captured,"queensB");assert.deepEqual(reply.release.sequence.slice(0,4).map(m=>m.to),[[35,48],[35,80],[37,80],[36,80]]);replay(f,reply);
 });
 
+test("a second register following the BLACK input queen cannot strand the state queen at the wall",()=>{
+  const f=fixture("state_blocks/black_input_gate.txt",[31,44]);
+  f.stateQueenOrigin=f.stateQueen;
+  f.board.set("35,48","queensB");
+  // The second register enters along S after the first has been taken.
+  for(const [to,black] of [[[35,48],null],[[35,80],[[41,42],[35,48]]],[[37,80],[[35,48],[35,80]]]]){
+    const reply=programmed(f.board,f);
+    assert.ok(reply.ok,reply.reason);
+    assert.deepEqual(reply.to,to);
+    const white=boardMove(f.board,reply.from,reply.to);
+    f.board=white.board;f.history.push(white.move);f.stateQueen=to;f.continuation=reply.release;
+    if(!black){
+      assert.equal(f.board.has("41,42"),false);
+      f.board.set("41,42","queensB");
+      f.history.push({side:"B",piece:"queensB",deploy:true,to:[41,42]});
+    }else{
+      const step=boardMove(f.board,...black);
+      f.board=step.board;f.history.push(step.move);
+    }
+  }
+  const recovery=programmed(f.board,f);
+  assert.ok(recovery.ok,recovery.reason);
+  assert.equal(recovery.captured,"queensB");
+  assert.deepEqual(recovery.release.sequence.map(m=>m.to),[[35,80],[36,80],[37,80],[37,79]]);
+  replay(f,recovery);
+  const guarded=new Map(f.board);guarded.set("35,48","queensB");
+  const rejected=programmed(guarded,f);
+  assert.ok(!rejected.ok||!same(rejected.to,[35,80]),"the capture leaves the state queen attacked");
+  const blocked=new Map(f.board);blocked.set("37,79","knightsW");
+  const interrupted=programmed(blocked,f);
+  assert.ok(!interrupted.ok||!same(interrupted.to,[35,80]),"the forced clearance must still reach a wall queen");
+});
+
 test("critical-pipe pawn recapture remains live after the tracked state queen is captured",()=>{
   const f=fixture("misc/pipe_r_leak.txt",[19,37]);let continuation;
   for(let i=0;i<2;i++){

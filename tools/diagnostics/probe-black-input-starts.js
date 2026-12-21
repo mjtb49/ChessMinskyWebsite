@@ -14,13 +14,14 @@ import {physicalProbeFingerprint} from "../march/fixtures/march-physical-fingerp
 // Reach the first physical BLACK input block from the stock position. Only
 // the original state queen and the actual chapter can establish the root.
 const args=process.argv.slice(2),atPrompt=args.includes("--prompt");
-const [id,maxText="250000"]=args.filter(arg=>arg!=="--prompt"),limit=Number(maxText);
+const lockHistory=args.includes("--lock-history");
+const [id,maxText="250000"]=args.filter(arg=>arg!=="--prompt"&&arg!=="--lock-history"),limit=Number(maxText);
 assert.ok(id && Number.isSafeInteger(limit) && limit>0,"Provide a stock preset and optional positive main-line ply bound");
 const runtime=await physicalProbeFingerprint(import.meta.url),store=await presetStore(id),game=new SparseGame(store);
 const source="state_blocks/black_input_gate.txt";
 const blocks=store.manifest.overview.components.filter(row=>store.templates[row[0]].source===source);
 assert.ok(blocks.length,"The preset has no BLACK input block");
-const playback=await MachinePlayback.attach(game,{requireWhiteInput:true});
+const playback=await MachinePlayback.attach(game,{requireWhiteInput:true,lockHistory});
 let block,queen,chapter;
 while(game.history.length<limit && !game.outcome){
   chapter=playback.chapters.at(-1)?.context;
@@ -76,7 +77,7 @@ try {
   }
 }finally{white.dispose();}
 const failed=cases.filter(row=>row.issue||row.blackWin);
-const body=JSON.stringify({node:process.version,runtime,id,limit,atPrompt,source,queen,block,chapter,ply,recorded,prefix,
+const body=JSON.stringify({node:process.version,runtime,id,limit,atPrompt,...(lockHistory&&{lockHistory}),source,queen,block,chapter,ply,recorded,prefix,
   localCount:locals.length,registerCount:registers.length,cases});
 const hash=createHash("sha256").update(body).digest("hex");
 const dir=new URL("../../audit-results/victory-march/black-input-starts/"+runtime+"/",import.meta.url);

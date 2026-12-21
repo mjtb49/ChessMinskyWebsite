@@ -168,6 +168,32 @@ test("foreground and post-checkpoint moves retain independent witnesses for hist
   }
 });
 
+test("editing either compact board collection at the same size invalidates a decision's matching board",async()=>{
+  for(const field of ["removed","dynamic"]){
+    const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+      [10,10,"queensW"],[12,12,"queensB"]]);
+    game.compactUndo=true;
+    assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+    assert.ok(game.recordedMove([12,12],[13,12],"queensB").ok);
+    const {decision}=await rules.inspect(game,{beginDecision:true});
+    assert.ok(decision);
+    const move={from:[11,10],to:[11,11],piece:"queensW",captured:null};
+    assert.ok((await rules.inspect(game,{move,decision})).ok);
+    const size=game[field].size;
+    if(field==="removed"){
+      game.removed.delete("12,12");
+      game.removed.add("6,5");
+    }else{
+      game.dynamic.delete("13,12");
+      game.dynamic.set("6,5","queensW");
+    }
+    assert.equal(game[field].size,size);
+    const failure=await rules.inspect(game,{move,decision});
+    assert.equal(failure.invariantFailure,true);
+    assert.equal(failure.analysis.setup,true);
+  }
+});
+
 test("speculative move checks share an adopted root only until its edited history is verified for publication",async()=>{
   const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
     [10,10,"queensW"],[12,12,"queensB"]]);

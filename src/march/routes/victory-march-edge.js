@@ -15,23 +15,30 @@ export function outwardWallFace(store,part,direction){
 
 export function wallHoleBreach(template,part,capture){
   if(capture?.captured!=="queensB" || !/^misc\/wall_hole_[lr]\.txt$/.test(template.source))return null;
-  const [tx,y]=capture.to;
+  const [tx,ty]=capture.to;
   const cell=(a,b)=>template.pieceMap.get(k(a-part[2],b-part[3]));
   // The diagonal row of rooks meets a pawn file on the open side. Two
   // successive register attacks can remove the corner rook's pawn and
-  // the flank pawn beside it. The queen then recaptures beside the rook.
-  for(const d of [-1,1])for(const x of [tx,tx-d]){
+  // the flank pawn beside it. A rook taking the first register can
+  // itself be taken on the pawn square below its original seat. Match
+  // any of the three landings to the same original corner.
+  for(const d of [-1,1])for(const [x,y] of [[tx,ty],[tx-d,ty],[tx,ty+1]]){
     if(cell(x,y)!=="rooksW" || cell(x,y-1)!=="pawnsW" || cell(x,y+1)!=="queensW" ||
         cell(x+d,y)!=="pawnsW" || cell(x-d,y+1)!=="rooksW")continue;
-    return {d,front:[x,y],flank:[x+d,y],vacancy:[x,y+1],back:[x-d,y+1],mouth:[x+d,y-1],outside:[x+2*d,y-2]};
+    return {d,front:[x,y],flank:[x+d,y],foot:[x,y-1],vacancy:[x,y+1],back:[x-d,y+1],mouth:[x+d,y-1],outside:[x+2*d,y-2]};
   }
   return null;
 }
 
-export function exitsWallHole(move,{front,back,mouth,d}){
-  if(move.piece!=="queensW" || ![front,back].some(p=>p[0]===move.from?.[0]&&p[1]===move.from[1]))return false;
+export function exitsWallHole(move,{front,back,foot,mouth,d}){
+  if(move.piece!=="queensW"||!move.from)return false;
   const distance=(move.to[0]-mouth[0])*d;
-  return distance>=0 && move.to[1]===mouth[1]-distance;
+  if(distance<0)return false;
+  const from=p=>p[0]===move.from[0]&&p[1]===move.from[1];
+  // From below the rook the queen can take a register along the lower
+  // diagonal or straight through the mouth before returning to the seat.
+  if(from(foot))return move.to[1]===foot[1]||move.to[1]===foot[1]-distance-1;
+  return (from(front)||from(back))&&move.to[1]===mouth[1]-distance;
 }
 
 // Both the one-rank strip and the wall interrupted by a register diagonal

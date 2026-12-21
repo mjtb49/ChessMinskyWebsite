@@ -21,13 +21,13 @@ export function setupMachineStrategyUI({getGame,isBusy,render,pause,pieceImages}
     return load;
   }
   async function initializeOverlay(game) {
-    const analyzer=await initialize(game);
     // The signed display table is shared across machines. Each analyzer
     // still matches it against its own position and current approvals.
     overlayLoad??=fetch("./data/reviews/capture-redesign-overlay.json",{cache:"no-cache"})
       .then(r=>{if(!r.ok)throw new Error("Capture overlay unavailable.");return r.json();})
       .catch(()=>{overlayLoad=null;return null;});
-    analyzer.useOverlay(await overlayLoad);
+    const [analyzer,overlay]=await Promise.all([initialize(game),overlayLoad]);
+    analyzer.useOverlay(overlay);
     return analyzer;
   }
   function cancel() {

@@ -208,13 +208,13 @@ async function build() {
     const options = {
       ...minify,
       ...(path.basename(name) === "white-exposure-worker.js" ? {define: {PUBLISHED_EXPOSURES: JSON.stringify(exposureAssets)}} : {}),
-      ...(path.basename(name) === "release-region-geometry.js" ? {define: {PUBLISHED_RELEASE_REGIONS: JSON.stringify(releaseRegions)}} : {}),
     };
     const linked = loader === "js" && await redirect(bundle,options,name,contents);
     const code = linked || (await transform(contents,{...options,sourcefile:name,loader})).code;
     await writeFile(file, code);
   }
-  await bundleViewer(bundle, minify, source, output);
+  // The continuation bundle now includes the published region lookup.
+  await bundleViewer(bundle, {...minify, define: {PUBLISHED_RELEASE_REGIONS: JSON.stringify(releaseRegions)}}, source, output);
   await copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(output, "THIRD_PARTY_NOTICES.md"));
   await optimizePositions();
   await publishReviewIndex();

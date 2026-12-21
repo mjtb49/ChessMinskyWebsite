@@ -12,18 +12,18 @@ const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const kingSteps=directions,knightSteps=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 
-// A two-bend approach is useful only if we can complete both remaining
-// legs on the changed board. The actual Black reply is checked afresh.
-async function verifiedApproach(game,first,bend,target,acceptOn,isCurrent,lookup) {
+// A two-bend approach or a clearance is useful only if both remaining
+// legs work on the changed board. Check the actual Black reply afresh.
+export async function verifiedApproach(game,first,continuation,acceptOn,isCurrent,lookup) {
   const probe=new SparseGame(game.store);
   probe.restore(game);
   let history=game.history,trail=lookup,step=first.move;
-  for(const [to,captured] of [[bend,null],[target,"pawnsB"]]){
+  for(const {to,captured=null,from} of continuation){
     probe.applySparseMove(step.from,step.to,step.piece,step.captured);
     const next=appendPieceHistory(history,step,trail);
     probe.history=history=next.history;
     trail=next.lookup;
-    step={from:step.to,to,piece:"queensW",captured};
+    step={from:from??step.to,to,piece:"queensW",captured};
     if(!isCurrent()||await probe.pieceAt(...to)!==captured||
         !await probe.validatePattern(step.piece,step.from,to,captured)||
         (await whitePieceAttackersAfter(probe,step)).length||
@@ -58,7 +58,7 @@ export async function descendFromRoof(game,actors,lock,width,{ready,inside,accep
               !await game.validatePattern("queensW",top,foot,null))continue;
           const first=await ready(from,{to:top,stage:"bishop-lock",
             reason:"Move to a clear file below the roof to approach the bishop lock from the side."});
-          if(first && await verifiedApproach(game,first,foot,target,acceptOn,isCurrent,lookup))return first;
+          if(first && await verifiedApproach(game,first,[{to:foot},{to:target,captured:"pawnsB"}],acceptOn,isCurrent,lookup))return first;
         }
       }
     }
@@ -87,7 +87,7 @@ export async function finishReachableLock(game,march,{accept,inside,isCurrent}) 
 // A later band can still be cut off after a visitor clears an open lock.
 // Follow the physical visitor through her previous landings so she can
 // finish the checked route. A replacement on her square has its own history.
-function* visitedLockFlanks(game,actors,locks,followVisits){
+function* visitedLockFlanks(game,actors,locks,followVisits,start){
   const flank=at=>locksNear(locks,[at],4).find(([,y])=>at[1]===y+4);
   for(const actor of actors){
     const lock=flank(actor);
@@ -97,7 +97,8 @@ function* visitedLockFlanks(game,actors,locks,followVisits){
   for(const actor of actors){
     let at=actor;
     const seen=new Set([flank(actor)]);
-    for(let i=game.history.length-1;i>=0;i--){
+    // No original non-state queen moved before the first activation.
+    for(let i=game.history.length-1;i>=start;i--){
       const move=game.history[i];
       if(move.to?.[0]!==at[0]||move.to?.[1]!==at[1])continue;
       if(move.piece!=="queensW"||!move.from||move.deploy)break;
@@ -123,7 +124,8 @@ export async function resumeOpenedLock(game,march,{accept,acceptOn,inside,isCurr
   if(followVisits)for(const [square,piece] of game.dynamic){
     if(piece==="queensW"&&!known.has(square))actors.push(square.split(",").map(Number));
   }
-  for(const {actor,opened,previous} of visitedLockFlanks(game,actors,locks,followVisits)){
+  const first=march.activations?.[0]?.ply??0;
+  for(const {actor,opened,previous} of visitedLockFlanks(game,actors,locks,followVisits,first)){
     const finalPort=layout && !layout.clock && opened[0]+4===file &&
       lockFlankProgress(game,opened,march.activations[0].ply).contact>=0;
     if(!finalPort && await marchLockSideClosed(game,opened,false))continue;
@@ -176,10 +178,39 @@ async function availableLockEntrance(game,at,isCurrent){
   const existing=await game.pieceAt(...at);
   if(existing)return existing==="queensW";
   const probe=new SparseGame(game.store);
-  probe.restore(game.snapshot());
+  probe.restore(game);
   probe.dynamic.set(at.join(),"queensW");
   const bad=await marchConfinementViolation(probe,[at],game.history,isCurrent);
   return !bad || isMarchLockExchangeWitness(bad);
+}
+
+// A guardian recapture can activate the upper wall just as a visiting
+// queen reaches the pipe. She may have entered directly on a diagonal,
+// without using a wall vacancy. Move her aside only for a native queen
+// of the new band with a checked route down the now open file.
+async function clearLockFile(game,march,active,lock,ready,acceptOn,isCurrent,lookup){
+  const file=lock[0]+4,target=[file,lock[1]+14];
+  for(let y=target[1]+1;y<march.part[3]+15;y++){
+    const at=[file,y];
+    if(game.dynamic.get(at.join())!=="queensW")continue;
+    if(!march.activations.slice(0,-1).some(b=>nativeMarchQueen(game,b,at)))continue;
+    if(await game.pieceAt(...target)||!await marchLockSideClosed(game,lock,true)||
+        !await availableLockEntrance(game,[file,lock[1]+12],isCurrent))return null;
+    for(const from of active.actors){
+      if(!active.owns(from,game.history,march.sector,lookup)||
+          !await game.validatePattern("queensW",from,at,null))continue;
+      for(const [dx,dy] of directions){
+        if(!isCurrent())return null;
+        if(!dx)continue;
+        const to=[file+dx,y+dy];
+        if(await game.pieceAt(...to))continue;
+        const first=await ready(at,{to,stage:"clear-travel-path",
+          reason:"Move the earlier visitor aside so a queen of the active wall can enter the lock file."});
+        if(first&&await verifiedApproach(game,first,[{from,to:at},{to:target}],acceptOn,isCurrent,lookup))return first;
+      }
+    }
+  }
+  return null;
 }
 
 // A single geometrical bend does not suffice to get around the stepped clock
@@ -229,7 +260,7 @@ async function staggeredApproach(game,march,from,lock,targets,ready,isCurrent,in
       if(!inside(game.store,top)||!inside(game.store,bend)||!inside(game.store,goal.to)||
           await game.pieceAt(...bend)||!await game.validatePattern("queensW",bend,goal.to,"pawnsB"))continue;
       const first=await ready(from,goal,top);
-      if(first && await verifiedApproach(game,first,bend,goal.to,acceptOn,isCurrent,lookup))return first;
+      if(first && await verifiedApproach(game,first,[{to:bend},{to:goal.to,captured:"pawnsB"}],acceptOn,isCurrent,lookup))return first;
     }
   }
   return null;
@@ -278,7 +309,12 @@ export async function transitionDetour(game,march,active,layout,ready,isCurrent,
   // through an interior floor can be on this file with both flanks sealed.
   if(/^transitions\/transition_(?:entrance|exit)/.test(t.source)) {
     const lock=locksInRange(locks,march.part[2]+22).find(([,y])=>y+18===march.part[3]);
-    if(lock && active.actors.some(p=>p[0]===lock[0]+4 && p[1]>lock[1]+12 && p[1]<march.part[3]+15) && await marchLockSideClosed(game,lock,true) &&
+    const onFile=lock&&active.actors.some(p=>p[0]===lock[0]+4 && p[1]>lock[1]+12 && p[1]<march.part[3]+15);
+    if(lock&&!onFile&&!fallbackGoals&&march.activations?.length>1){
+      const clearance=await clearLockFile(game,march,active,lock,ready,acceptOn,isCurrent,lookup);
+      if(clearance)return clearance;
+    }
+    if(onFile && await marchLockSideClosed(game,lock,true) &&
         await availableLockEntrance(game,[lock[0]+4,lock[1]+12],isCurrent)){
       const [ox,oy]=lock,file=ox+4;
       const queued=active.actors.filter(p=>p[0]===file && p[1]>=oy+14 && p[1]<=oy+20);
@@ -379,7 +415,7 @@ function* transitionSearchBoxes(template,part,actors,targets,includeSource){
 // can remove a defender or interpose a new blocker. Leaving the queen
 // in place can only underestimate those attacks. The ordered search still
 // verifies every leg, including captures, on its own original rectangle.
-async function connectedGoals(game,march,active,boxes,isCurrent,checkpoint){
+async function connectedGoals(game,march,active,boxes,isCurrent,checkpoint,lookup){
   if(boxes.length<2)return null;
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,work=0;
   for(const {bounds:b} of boxes){
@@ -407,7 +443,7 @@ async function connectedGoals(game,march,active,boxes,isCurrent,checkpoint){
     walls[k]=1;
     if(p==="queensW"&&!seen[k]&&x>=minX+2&&y>=minY+2&&x<=maxX-2&&y<=maxY-2&&
        (active.actors.some(at=>at[0]===x&&at[1]===y)||
-        active.owns([x,y],game.history,march.sector))){
+        active.owns([x,y],game.history,march.sector,lookup))){
       queue[end++]=k;seen[k]=1;
     }
   }
@@ -461,7 +497,7 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
   const store=game.store,t=store.templates[march.part[1]];
   if(lookup&&!lookup.matches(game.history))lookup=undefined;
   const boxes=[...transitionSearchBoxes(t,march.part,active.actors,targets,includeSource)];
-  const connected=await connectedGoals(game,march,active,boxes,isCurrent,checkpoint);
+  const connected=await connectedGoals(game,march,active,boxes,isCurrent,checkpoint,lookup);
   const threatened=new Map();
   for(const {goal,bounds} of boxes){
     if(!isCurrent())return null;
@@ -551,7 +587,7 @@ export async function checkedTransitionPath(game,march,active,targets,ready,isCu
             // formation directly so it clears the route for the new band.
             const onLockFile=direct && goal.stage==="assemble-lock" && x===gx &&
               active.actors.some(q=>q[0]===x&&q[1]===y);
-            if(onLockFile || active.owns(from,game.history,march.sector)){
+            if(onLockFile || active.owns(from,game.history,march.sector,lookup)){
               if(!direct && !await safeBends(from,queue[i]))break;
               const move=await ready(from,goal,direct?null:step);
               if(move && (direct&&!goal.onArrival || await verifiedTrail(move,queue[i])))return {...move,reason:direct?goal.reason:"Move along a clear, safe passage around the transition wall."};

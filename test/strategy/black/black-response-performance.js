@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {PositionStore} from "../../../src/chess/position-store.js";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {MachineStrategy,ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
 import {mainLineDefenseRules,prepareMainLineDefenseRules,registerThreatRules,trackedActor,registerRulesForQueen,
-  bishopRulesForTargets,bishopRulesFrom,registerRulesForPawn} from "../../../src/strategy/black/main-line-defense.js";
+  bishopRulesForTargets,bishopRulesFrom,registerRulesForPawn,liveDefenseRules,prepareLiveDefenseRules} from "../../../src/strategy/black/main-line-defense.js";
 
 test("indexed register cues, long sight lines, leaks and bishop diagonals retain authored order",()=>{
   const rules=Array.from({length:160},(_,i)=>({actor:{piece:"bishopsB"},start:[0,i],to:[100,i],cue:[0,i]}));
@@ -27,6 +27,29 @@ test("indexed register cues, long sight lines, leaks and bishop diagonals retain
   assert.deepEqual(bishopRulesForTargets(rules,[[90,24],[110,24]]).map(rule=>rule.to),[[100,14],[100,34]]);
 });
 
+test("a reachable leak selects only its named diagonal and follows register movement and Undo",async()=>{
+  const queen=[6,0],register=[2,2];
+  const manifest={markers:{whiteQueenStart:queen,registerQueens:[register]},states:[],
+    registerRays:{A:[[0,0,1,1]],B:[[0,1,1,1]]}};
+  const game=new SparseGame({manifest,staticPieceAt:()=>null,firstOccupiedOnSegment:()=>null});
+  const make=(ray,cue)=>({actor:{piece:"queensB"},edge:{to:{ray}},cue,
+    instance:{manifest,state:[3],line:{registerIndex:0}}});
+  const primary=make("A",[7,3]),parallel=make("B",[6,1]),due=make("B",queen);
+  const rules=[primary,...Array.from({length:140},()=>parallel),due];
+  const leaks=[{point:[6,6],part:[0,0,0,[3]]}];
+  const check=async expected=>{
+    const selected=registerRulesForQueen(rules,queen,leaks,game);
+    assert.deepEqual(selected,expected);
+    assert.deepEqual(await registerThreatRules(game,selected,queen,leaks),await registerThreatRules(game,rules,queen,leaks));
+  };
+  await check([due]);
+  game.turn="B";
+  assert.ok(game.recordedMove(register,[2,3],"queensB").ok);
+  await check([primary,due]);
+  assert.ok(game.undo());
+  await check([due]);
+});
+
 test("interactive defense indexing can cancel without publishing a prefix and preserves synchronous order",async()=>{
   const instance={line:{actors:{guard:{piece:"bishopsB",start:"0"}},nodes:{
     a:{edges:[{actor:"stateQueen",to:"1",next:"b"}]},b:{edges:[{actor:"guard",to:"2"}]},
@@ -45,6 +68,43 @@ test("interactive defense indexing can cancel without publishing a prefix and pr
   let completed;
   const interactive=await prepareMainLineDefenseRules(shared,()=>{completed=mainLineDefenseRules(shared);},()=>true);
   assert.equal(interactive,completed);
+});
+
+test("translated defense lookups preserve order, duplicate cues, cancellation and distant diagonals",async()=>{
+  const line={squares:{at:[0,0],from:[1,1],to:[2,2],cue:[4,0]},actors:{
+    gate:{piece:"bishopsB",start:"from"},register:{piece:"queensB",external:true},
+  },nodes:{
+    a:{edges:[{actor:"stateQueen",to:"at",next:"b"}]},
+    b:{edges:[{actor:"gate",to:"to"},{actor:"gate",to:"to"},{actor:"register",to:"cue"}]},
+    c:{edges:[{actor:"stateQueen",to:"cue",next:"d"}]},d:{edges:[{actor:"gate",to:"from"}]},
+  }};
+  let bound=0;
+  const instances=Array.from({length:160},(_,i)=>{
+    const origin=[i*15,-i*14];
+    return {origin,line,square(name){
+      if(name==="from"||name==="to")bound++;
+      return line.squares[name].map((n,j)=>origin[j]+n);
+    }};
+  });
+  const playback={machine:true,states:new Map(instances.map((s,i)=>[i,s])),active:{instance:instances[91]},
+    parts:new Map([[0,[...instances,{...instances[42]}]]])};
+  let current=true;
+  assert.equal(await prepareLiveDefenseRules(playback,()=>{current=false;},()=>current),null);
+  const index=await prepareLiveDefenseRules(playback,()=>{},()=>true);
+  assert.equal(liveDefenseRules(playback),index);
+  assert.equal(bound,0,"Preparing the live index should not bind distant bishops");
+  const starts=new Set(["1,1","631,-587","1366,-1273"]);
+  const selected=bishopRulesFrom(index,starts);
+  assert.equal(selected.length,6);
+  assert.equal(selected[0].instance,instances[91],"The active instance precedes its ordinary placement");
+  assert.ok(bound<=8,"Only the selected starts and an overlapping copy are expanded");
+  const full=mainLineDefenseRules(playback);
+  assert.deepEqual(selected,bishopRulesFrom(full,starts));
+  const far=Number.MAX_SAFE_INTEGER;
+  for(const p of [[0,0],[650,-604],[1367,-1272],[far,-far+4],[far,far-29]]){
+    assert.deepEqual(bishopRulesForTargets(index,[p]),bishopRulesForTargets(full,[p]));
+    assert.deepEqual(registerRulesForQueen(index,p,[]),registerRulesForQueen(full,p,[]));
+  }
 });
 
 test("register-pawn indexing retains only original targets and rechecks actual threats",async()=>{
@@ -109,10 +169,48 @@ test("one bishop departure does not replay the history for every stationary gate
   let visits=0;
   game.history.push({get from(){visits++;return [1,1];},to:[2,2],piece:"bishopsB"});
   const opponent=new ReviewedBlackOpponent({});
-  opponent.criticalThreats=async()=>[];
+  game.slidingRayLimits=async()=>[];
   opponent.guarded=async()=>true;
   assert.equal(await opponent.prescribedDefense(game,playback,[0,0],()=>true),null);
   assert.ok(visits<10,"Unrelated native origins should share one departure check");
+});
+
+test("locked shuttles, Undo and a replacement branch preserve the bishop that actually opened",async()=>{
+  const squares={left:[0,0],near:[1,0],closed:[2,0],open:[3,1],passed:[4,0],far:[0,3],out:[1,4]};
+  const manifest={markers:{whiteQueenStart:squares.left,registerQueens:[]},registerRays:{},states:[],fiftyMoveRule:false};
+  const initial=new Map([["0,0","queensW"],["2,0","bishopsB"],["0,3","bishopsB"]]);
+  const game=new SparseGame({manifest,staticPieceAt:(x,y)=>initial.get([x,y].join())??null,firstOccupiedOnSegment:()=>null});
+  game.compactUndo=true;
+  const instance={square:name=>squares[name],line:{actors:{gate:{piece:"bishopsB",start:"closed"}},nodes:{
+    a:{edges:[{actor:"stateQueen",to:"near",next:"b"}]},b:{edges:[{actor:"gate",to:"open"}]},
+    c:{edges:[{actor:"stateQueen",to:"passed",next:"d"}]},d:{edges:[{actor:"gate",to:"closed"}]},
+  }}};
+  const playback={active:{instance}},opponent=new ReviewedBlackOpponent({});
+  const check=()=>opponent.prescribedDefense(game,playback,game.history.at(-1).to,()=>true);
+  const play=(from,to)=>{
+    assert.ok(game.recordedMove(squares[from],squares[to],game.turn==="W"?"queensW":"bishopsB").ok);
+    lockPlaybackMove(game.history.at(-1));
+  };
+  for(let i=0;i<1024;i++){
+    play("left","near");play("far","out");play("near","left");play("out","far");
+  }
+  play("left","near");
+  assert.equal(await check(),null);
+  const cross=async()=>{
+    play("closed","open");play("near","passed");
+    const reply=await check();
+    assert.equal(reply?.ok,true,reply?.reason);
+    assert.deepEqual([reply.from,reply.to],[squares.open,squares.closed]);
+    assert.equal(game.undo()&&game.undo(),true);
+  };
+  await cross();
+  play("far","out");play("near","left");
+  assert.equal(await check(),null,"The replacement branch leaves the gate in place");
+  assert.equal(game.undo()&&game.undo(),true);
+  play("closed","open");play("near","left");
+  assert.equal(await check(),null,"An opening without a forward passage must stay open");
+  assert.equal(game.undo()&&game.undo(),true);
+  await cross();
 });
 
 test("defense probes reuse unchanged rays and invalidate only rays affected by the tested move",async()=>{

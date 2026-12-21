@@ -33,9 +33,16 @@ function firstBlackMove(board,from,piece){
   return mobilityDestinations(board,from,piece)[0]??null;
 }
 
-export function createDefenderSafetyContext(template,{board=boardOf(template),history=[],baseline=null,actorLocations=null,historyOffset=null}={}){
+export function createDefenderSafetyContext(template,{board=boardOf(template),history=[],baseline=null,actorLocations=null,historyOffset=null,lookup}={}){
   if(!baseline){baseline=safetyBaselines.get(template);if(!baseline){baseline=compileReleaseInvariants(template);safetyBaselines.set(template,baseline);}}
   const starts=actorLocations??new Map(baseline.actors.map(actor=>[actor.id,actor.origin]));
+  // An actor can have been captured or can have left and returned. Replay
+  // from its first possible contact, rather than testing only its landing.
+  if(!actorLocations&&historyOffset&&lookup?.firstTouchBlock&&lookup.matches(history)){
+    const world=baseline.actors.map(({origin:[x,y]})=>[x+historyOffset[0],y+historyOffset[1]]);
+    const start=lookup.firstTouchBlock(world);
+    if(start)history=history.slice(start);
+  }
   const trackedStates=trackReleaseInvariantActors(baseline.actors,starts,history,{historyOffset});
   const localQueens=new Set(trackedStates.filter(state=>state.actor.piece==="queensB"&&!state.captured&&state.at).map(state=>key(state.at)));
   const localReply=(square,piece)=>black(piece)&&(piece!=="queensB"||localQueens.has(square));
@@ -333,19 +340,33 @@ export function excludesExposure(template){
   return (template.source??"").startsWith("transitions/")||(template.source??"").startsWith("single_pieces/");
 }
 
+function originalPosition(template){
+  let position=originalControl.get(template);
+  if(!position){
+    const board=boardOf(template),bounds=exposureBounds(template);
+    // Custom joined templates can include origins beyond their own halo.
+    // Their attacks can enter at the edge, so retain the outward scan.
+    const outside=template.pieces.some(piece=>!inside(piece,bounds));
+    position={board,bounds,attacked:outside?whiteAttackedSquares(board,bounds):null};
+    originalControl.set(template,position);
+  }
+  return position;
+}
+
+export function originallyTrappedQueen(template,origin){
+  const {board}=originalPosition(template);
+  return board.get(key(origin))==="queensB"&&axes.every(([dx,dy])=>black(board.get(key([origin[0]+dx,origin[1]+dy]))));
+}
+
 // On an approach the register can only capture undefended White pieces.
 // Such a capture cannot uncover a new White attack: its slider would already
 // have defended the captured piece. Original Black occupants also stay put.
 export function canBeOriginallyExposed(template,target){
-  if(excludesExposure(template))return false;
-  let controlled=originalControl.get(template);
-  if(!controlled){
-    const board=boardOf(template);
-    controlled=whiteAttackedSquares(board,exposureBounds(template));
-    for(const [square,piece] of board)if(black(piece))controlled.delete(square);
-    originalControl.set(template,controlled);
-  }
-  return controlled.has(key(target));
+  if(excludesExposure(template)||!inside(target,exposureBounds(template)))return false;
+  const {board,bounds,attacked}=originalPosition(template),at=key(target);
+  if(black(board.get(at)))return false;
+  // A single register target needs only its incident rays and short jumps.
+  return attacked?attacked.has(at):whiteCapturersOf(board,target,{bounds}).length>0;
 }
 
 export function analyzeExposedSquares(template,{board=null,bounds=exposureBounds(template),defenderCount=null,exposed:exposedDomain=null,history=[],baseline=null,actorLocations=null}={}){
@@ -435,8 +456,14 @@ export function cachedExposedSquares(template){
   return templateCache.get(template);
 }
 
+// The local release worker and assembled responder check the same original
+// geometry. An impossible original exposure still needs live capture checks.
+export function originalExposureAt(template,target){
+  return templateCache.get(template)??(canBeOriginallyExposed(template,target)?cachedExposedSquares(template):null);
+}
+
 // Sandbox register queens can start far outside the local exposure domain.
 export function originallyExposedSquare(template,target){
-  return inside(target,exposureBounds(template))&&cachedExposedSquares(template).defenses.has(key(target));
+  return inside(target,exposureBounds(template))&&Boolean(originalExposureAt(template,target)?.defenses.has(key(target)));
 }
 

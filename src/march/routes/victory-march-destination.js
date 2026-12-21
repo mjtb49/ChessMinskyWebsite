@@ -55,14 +55,18 @@ export function* locksByDistance(locks,file,low=-Infinity,high=Infinity){
 // original identities even if another pawn later occupies the old square.
 // A queen passing below an already open lock can cross the entire port
 // in one move without stopping at its central square.
-export function lockFlankProgress(game,lock,first){
+export function lockFlankProgress(game,lock,first,lookup){
   let byLock=flankHistories.get(game);
   if(!byLock){byLock=new Map();flankHistories.set(game,byLock);}
   const k=[...lock,first].join(),h=game.history,center=lock[0]+4,below=lock[1]+3;
   let state=byLock.get(k);
   if(!state||state.length>h.length||state.last!==h[state.length-1]){
-    state={length:0,last:undefined,stateQueen:game.store.manifest.markers?.whiteQueenStart,
-      pawns:[3,5].map(dx=>[lock[0]+dx,lock[1]+4]),capture:-1,contact:-1};
+    const origin=game.store.manifest.markers?.whiteQueenStart;
+    const pawns=[3,5].map(dx=>[lock[0]+dx,lock[1]+4]);
+    // A continuous state-queen path cannot enter as a traveller. A quiet
+    // Black pawn can still move, so stop before either flank was touched.
+    const quiet=lookup?.matches(h)&&lookup.quietPrefix?.(origin,Math.min(first,lookup.firstTouchBlock(pawns)));
+    state={length:quiet?.length??0,last:undefined,stateQueen:quiet?.queen??origin,pawns,capture:-1,contact:-1};
     byLock.set(k,state);
   }
   for(let i=state.length;i<h.length;i++){
@@ -87,9 +91,9 @@ export function lockFlankProgress(game,lock,first){
 }
 
 // A release in an unrelated clock does not commit White to the final gate.
-export function finalClockContact(game,march,{clock,halt,clockLock:lock}){
+export function finalClockContact(game,march,{clock,halt,clockLock:lock},lookup){
   if(!clock||!halt||!lock)return null;
-  const first=march.activations?.[0]?.ply??march.ply,index=lockFlankProgress(game,lock,first).contact;
+  const first=march.activations?.[0]?.ply??march.ply,index=lockFlankProgress(game,lock,first,lookup).contact;
   return index<0?null:{clock,halt,lock,index,first,file:clock[0]+4};
 }
 

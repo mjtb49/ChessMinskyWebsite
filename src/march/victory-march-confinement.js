@@ -358,7 +358,7 @@ export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>
   const parts=await board.store.componentsFor({minX:pawn[0],maxX:pawn[0],minY:pawn[1],maxY:pawn[1]});
   if(!parts.some(([,i,x,y])=>x===v.componentOrigin[0]&&y===v.componentOrigin[1]&&
     board.store.templates[i].source===v.source&&board.store.templates[i].pieceMap.get(key([5,upper?13:5]))==="pawnsB"))return null;
-  const probe=new SparseGame(board.store);probe.restore(board.snapshot());probe.history=[...history];
+  const probe=new SparseGame(board.store);probe.restore(board);probe.history=[...history];
   if(v.occupied){
     if(last?.piece!=="pawnsB"||last.captured!=="queensW"||!same(last.from,v.origin)||!same(last.to,target))return null;
   }else{

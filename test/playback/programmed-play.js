@@ -77,6 +77,18 @@ test("the first background checks limit the unchecked suffix of a short main-lin
     if(job)assert.ok(await job);
   }
   assert.deepEqual(checked,[...Array.from({length:32},(_,i)=>(i+1)*128),4608]);
+  // No redraw happened above. The first status request after a deviation
+  // should still use the background prefix and recheck its live tail.
+  let reads=0;
+  const get=controller.records.get.bind(controller.records);
+  controller.records.get=move=>{reads++;return get(move);};
+  playback.deviation={index:4608};
+  game.history.push({piece:"pawnsW"},{piece:"pawnsB"});
+  assert.ok(controller.evaluate().unverifiedReply);
+  assert.equal(reads,3);
+  game.history.length=4608;
+  playback.deviation=null;
+  assert.equal(controller.evaluate().kind,"mainline");
 });
 
 test("long main-line play checks its physical history in the background and cancels disposed games",async()=>{

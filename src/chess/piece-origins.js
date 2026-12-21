@@ -36,7 +36,7 @@ function physical(move) {
 function sameRows({rows,fixed,start},history) {
   for(let i=0;i<rows.length;i++){
     const m=history[i+start];
-    if(fixed[i]){
+    if(fixed[i]!==null){
       if(fixed[i]!==m)return false;
       continue;
     }
@@ -146,7 +146,16 @@ function compose(blocks){
     if(saved?.piece===piece)return saved.value;
     let value=at;
     if(operation==="origin"){
-      for(let i=blocks.length-1;i>=0&&value;i--)value=originalPieceAt(blocks[i].origins,value,piece);
+      // Most blocks never touched this square. Reuse its coordinate key
+      // until a move in the block takes us back to a different square.
+      let square=key;
+      for(let i=blocks.length-1;i>=0;i--){
+        const entry=blocks[i].origins.get(square);
+        if(entry===undefined)continue;
+        value=entry?.piece===piece?entry.origin:null;
+        if(!value)break;
+        square=value.join(",");
+      }
     }else{
       for(const block of blocks){
         if(!value)break;
@@ -161,11 +170,11 @@ function compose(blocks){
     match:(at,piece)=>resolve(at,piece,matching,"match")};
 }
 
-function quietPrefix(blocks,origin){
+function quietPrefix(blocks,origin,limit=Infinity){
   if(!origin)return null;
   let queen=origin,length=0;
   for(const block of blocks){
-    if(block.start!==length||block.firstQueen&&!same(block.firstQueen,queen))break;
+    if(block.start!==length||block.quietEnd>limit||block.firstQueen&&!same(block.firstQueen,queen))break;
     length=block.quietEnd;
     queen=block.queen??queen;
   }
@@ -193,11 +202,36 @@ function* prepareHistory(history,end,cooperative=false){
   cache.delete(boundary);
   cache.set(boundary,base);
   if(cache.size>2)cache.delete(cache.keys().next().value);
+  return indexedHistory(history,end,base,boundary);
+}
+
+function indexedHistory(history,end,base,boundary){
   const tail=indexInterval(history,boundary,end);
   if(!tail)return null;
+  const matches=scopeFor(history,end);
   return {
-    matches:scopeFor(history,end),
-    quietPrefix:origin=>quietPrefix([...base.blocks,tail],origin),
+    matches,
+    // Confinement checks both plies of the last exchange during the same
+    // decision. Slice our own verified history, never a caller's branch.
+    // If the cut crosses a block boundary the ordinary lookup rebuilds it.
+    prefix(length){
+      if(!Number.isInteger(length)||length<boundary||length>=end||!matches(history))return null;
+      const prefix=history.slice(0,length);
+      return {history:prefix,lookup:indexedHistory(prefix,length,base,boundary)};
+    },
+    // Both endpoints of every physical move are in its block's origin
+    // map, even if a piece subsequently returned to its original square.
+    // Before the first such block all these actors are still untouched.
+    firstTouchBlock(starts){
+      const keys=starts.map(at=>at.join(","));
+      for(const block of base.blocks)if(keys.some(key=>block.origins.has(key)))return block.start;
+      return boundary;
+    },
+    quietPrefix:(origin,limit)=>quietPrefix([...base.blocks,tail],origin,limit),
+    hasLockedMove(index,move){
+      const block=index>=boundary?tail:base.blocks[Math.floor(index/blockLength)];
+      return !!move&&block?.fixed[index-block.start]===move;
+    },
     lastKing:Math.max(base.lastKing,tail.lastKing),
     originAt(at,piece){
       const present=originalPieceAt(tail.origins,at,piece);
@@ -228,6 +262,8 @@ export function appendPieceHistory(history,move,lookup){
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
   return {history:next,lookup:{
     matches:scopeFor(next,next.length),
+    firstTouchBlock:lookup.firstTouchBlock,
+    quietPrefix:lookup.quietPrefix,
     lastKing:moved==="kingsB"?history.length:lookup.lastKing,
     originAt(at,piece){
       if(same(at,to))return piece===moved?lookup.originAt(from,piece):null;

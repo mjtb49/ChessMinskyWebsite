@@ -2,6 +2,42 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { PositionStore, piecesInBounds } from "../../src/chess/position-store.js";
+import { SparseGame } from "../../src/chess/game.js";
+import {alignedLeakSquares,leakSquares} from "../../src/chess/overview-placements.js";
+import {queenAligned} from "../../src/chess/board-geometry.js";
+
+test("aligned leak lookups preserve placement order, ownership, and exact diagonal keys",()=>{
+  const hi=Number.MAX_SAFE_INTEGER;
+  const points=[[12,3],[2,1],[9,9],[5,3],[2,3],[-1,0],[6,-1],[2,1],[0,3],
+    [hi-200,hi-110],[hi-200,hi-109],[hi-150,100-hi],[hi-150,101-hi]];
+  const components=points.map(([x,y],i)=>[i%2,x-(i%2?19:11),y-21,["S"+i]]);
+  components.splice(4,0,[2,0,0]);
+  const store={manifest:{overview:{components}},templates:["pipe_l_leak","pipe_r_leak","pipe_l"].map(name=>({source:"misc/"+name+".txt"}))};
+  const all=leakSquares(store);
+  assert.deepEqual(all.map(leak=>leak.point),points);
+  for(const at of [[2,3],[2,1],[hi-210,hi-100],[hi-160,90-hi],[3,3]])for(const fileOnly of [true,false]){
+    const expected=all.filter(({point})=>at.join()!==point.join()&&(fileOnly?at[0]===point[0]:queenAligned(at,point)));
+    assert.deepEqual(alignedLeakSquares(store,at,{fileOnly}),expected);
+  }
+});
+
+test("a dense leak line stops at the actual blockers and retains ties in placement order",()=>{
+  const points=[];
+  for(let n=41;n>=-41;n--)points.push([n,n],[n,-n],[0,n],[n,0]);
+  points.splice(3,0,[4,-4],[-7,-7]);
+  const components=points.map(([x,y],i)=>[0,x-11,y-21,["S"+i]]);
+  const store={manifest:{overview:{components}},templates:[{source:"misc/pipe_l_leak.txt"}]};
+  const all=leakSquares(store),at=[0,0];
+  for(const [left,right] of [[7,4],[12,3],[2,14]]){
+    const rays=[[-left,0],[right,0],[0,-left],[0,right],[-left,-left],[right,right],[-left,left],[right,-right]]
+      .map((blockerSquare,i)=>({blockerSquare,capture:i%2===0}));
+    for(const fileOnly of [true,false]){
+      const expected=all.filter(({point:[x,y]})=>(!fileOnly||x===0)&&(x||y)!==0&&(x||y)>=-left&&(x||y)<=right);
+      assert.deepEqual(alignedLeakSquares(store,at,{fileOnly,rays}),expected);
+    }
+  }
+  assert.deepEqual(alignedLeakSquares(store,at),all.filter(({point:[x,y]})=>x||y));
+});
 
 function storeWith({ components = [], lines = [] } = {}) {
   const templates = [{ width: 1, height: 1, pieces: [[0, 0, "pawnsB"]] }];
@@ -327,6 +363,51 @@ test("a known wall clips sparse edits on the same ray across shorter and longer 
   removed.clear();
   assert.equal((await read(-70,15)).x,13);
   assert.equal((await read(100,0)).x,15);
+});
+
+test("long rays use only edits on their own line and follow live edits, forks and Undo",async()=>{
+  const store=storeWith({components:[[0,0,13,0],[1,0,10,10]]});
+  const game=new SparseGame(store);
+  for(let i=1;i<=2000;i++){
+    game.dynamic.set(i+",-5000","rooksW");
+    game.removed.add(i+",-6000");
+  }
+  game.removed.add("13,0");
+  game.dynamic.set("300,0","queensW");
+  const read=(board,x,y,from=[0,0])=>store.firstOccupiedOnSegment(from,[x,y],board.removed,board.dynamic);
+  assert.equal((await read(game,1e9,0)).x,300);
+  const decode=store.coordinatesOf.bind(store);
+  let visits=0;
+  store.coordinatesOf=key=>{visits++;return decode(key);};
+  const fork=new SparseGame(store);fork.restore(game);
+  fork.dynamic.set("180,0","queensB");
+  fork.dynamic.delete("300,0");
+  fork.dynamic.set("150,-150","bishopsB");
+  game.dynamic.set("0,-230","rooksB");
+  assert.equal((await read(fork,1e9,0)).x,180);
+  assert.equal((await read(game,1e9,0)).x,300);
+  assert.equal(await read(game,1e9,-1e9),null);
+  assert.equal((await read(fork,1e9,-1e9)).x,150);
+  assert.equal((await read(game,0,-1e9)).y,-230);
+  assert.equal(await read(fork,0,-1e9),null);
+  fork.removed.delete("13,0");
+  assert.equal((await read(fork,1e9,0)).x,13);
+  assert.equal((await read(game,1e9,0)).x,300);
+  assert.ok(visits<50,`Only aligned candidates should be checked, got ${visits} coordinate lookups`);
+  assert.ok((await game.move([300,0],[300,300])).ok);
+  assert.equal(await read(game,1e9,0),null);
+  assert.equal((await read(game,1e9,1e9)).x,10);
+  game.removed.add("10,10");
+  assert.equal((await read(game,1e9,1e9)).x,300);
+  assert.ok(game.undo());
+  assert.equal((await read(game,1e9,1e9)).x,10);
+  assert.equal((await read(game,1e9,0)).x,300);
+  game.dynamic.clear();game.removed.clear();
+  for(let i=0;i<5000;i++)game.dynamic.set(i+",200","knightsB");
+  assert.equal((await read(game,1e9,0)).x,13);
+  const high=Number.MAX_SAFE_INTEGER;
+  game.dynamic.set([high-80,high-78].join(),"queensB");
+  assert.equal((await read(game,high-2,high,[high-200,high-198])).distance,120);
 });
 
 test("a move during a long chunk lookup cannot poison the earlier position's cached ray",async()=>{

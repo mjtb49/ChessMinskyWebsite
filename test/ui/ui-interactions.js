@@ -16,12 +16,13 @@ import {componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,queenMove
 import {ProgrammedPlay} from "../../src/playback/programmed-play.js";
 import {canCopyPosition} from "../../src/viewer/position-export.js";
 import {attachMoveHistory} from "../../src/viewer/move-history.js";
-import {zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
+import {roundedBoardAxis,shiftBoardCamera,squareCamera,zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
 
 // Exercise the actual canvas handlers and playback action with a lightweight UI
 // surface; the chess rules and machine playback still run their production code.
 const app=(await readFile(new URL("../../src/viewer/app.js",import.meta.url),"utf8")).replaceAll("\r\n","\n");
 function loadFunctions(scope,names) {
+  Object.assign(scope,{roundedBoardAxis,shiftBoardCamera,squareCamera});
   scope.lineRequest??=0;
   scope.lastMoveHighlight??=null;
   scope.programmedPlay??=new ProgrammedPlay({getGame:()=>scope.game,getPlayback:()=>scope.componentPlayback,
@@ -317,7 +318,7 @@ test("pawn forward and capture options reach the highlight renderer without slid
   assert.equal(ui.legalMoves.length,2);
   ui.context={save:noop,restore:noop,beginPath:noop,stroke:noop,setLineDash:noop,fill:noop,
     arc:(x,y)=>dots.push([x,y])};
-  ui.boardToScreen=(x,y)=>[x,y];
+  ui.boardToScreen=(x,y,offset=0)=>[x+offset,y+offset];
   loadFunctions(ui,["drawLegalMoves"]);
   ui.drawLegalMoves();
   assert.deepEqual(dots,[[.5,1.5],[1.5,1.5]]);
@@ -342,6 +343,76 @@ async function machineUi(t,id) {
   playback.whiteIterations=1;
   return {ui,playback,game,animations,messages};
 }
+
+test("a distant legal ray joins its continuation at the square center and clips both ends",()=>{
+  const ui=board(),lines=[];
+  const x=7_000_000_000_000_001,y=-x;
+  ui.selected=[0,y];ui.selectedPiece="queensW";
+  ui.context={save:noop,restore:noop,beginPath:noop,stroke:noop,setLineDash:noop,
+    moveTo:(a,b)=>lines.push([a,b]),lineTo:(a,b)=>lines.push([a,b])};
+  ui.viewportSize=()=>({width:320,height:240});
+  ui.camera={x,y,scale:32};
+  loadFunctions(ui,["boardToScreen","viewBounds","visibleRayRange","drawLegalMoves"]);
+  const draw=distance=>{
+    lines.length=0;
+    ui.legalRays=[{dx:1,dy:0,distance,open:true}];
+    ui.drawLegalMoves();
+    return lines;
+  };
+  assert.deepEqual(draw(x),[[-16,104],[176,104],[176,104],[368,104]]);
+  assert.deepEqual(draw(x+1_000),[[-16,104],[368,104]]);
+  assert.deepEqual(draw(x-1_000),[[-16,104],[368,104]]);
+});
+
+test("a click in the last pixel of a distant register square still selects that file and rank",async()=>{
+  const ui=board();
+  ui.viewportSize=()=>({width:900,height:600});
+  loadFunctions(ui,["screenToBoard","boardToScreen"]);
+  let clicked;
+  ui.strategyUi.inspect=point=>{clicked=Array.from(point);return true;};
+  for(const x of [4000000000508597,Number.MAX_SAFE_INTEGER-8,-Number.MAX_SAFE_INTEGER+8]){
+    const y=-x;
+    ui.camera={x,y,scale:32};
+    for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
+      const [left,bottom]=ui.boardToScreen(x+dx,y+dy);
+      for(const inset of [1,16,31]){
+        await ui.handleCanvasClick(left+inset,bottom-inset);
+        assert.deepEqual(clicked,[x+dx,y+dy]);
+      }
+    }
+  }
+});
+
+test("distant one-pixel pans and held zooms preserve the exact square under the mouse",()=>{
+  const handlers=new Map();
+  const canvas={classList:{add:noop,remove:noop},setPointerCapture:noop,
+    addEventListener:(name,fn)=>handlers.set(name,fn),getBoundingClientRect:()=>({left:11,top:21})};
+  const x=4000000000508597,y=-4000000000365378;
+  const ui=loadFunctions({canvas,MIN_SCALE:1e-9,drag:null,zoomBoardCamera,desiredCamera:{x,y,scale:32},
+    viewportSize:()=>({width:900,height:600}),queueCoordinateReadout:square=>{ui.readout=Array.from(square,Math.floor);}},
+    ["boardToScreen","screenToBoard","viewBounds"]);
+  const normalizeStart=app.indexOf("const normalizeCamera =");
+  vm.runInContext(app.slice(normalizeStart,app.indexOf("\nfunction queueCamera",normalizeStart)),ui);
+  ui.queueCamera=next=>{ui.camera=ui.desiredCamera=ui.normalize(next);};
+  ui.normalize=vm.runInContext("normalizeCamera",ui);
+  const start=app.indexOf('canvas.addEventListener("pointerdown",');
+  vm.runInContext(app.slice(start,app.indexOf('\ndocument.querySelector("#zoom-in")',start)),ui);
+  const fire=(name,dx,dy)=>handlers.get(name)({clientX:461+dx,clientY:321+dy,pointerId:6,deltaY:-73,preventDefault:noop});
+  const verify=(dx,dy)=>{
+    const [left,bottom]=ui.boardToScreen(x,y);
+    assert.ok(Math.abs(left+ui.camera.scale*31/32-450-dx)<1e-8);
+    assert.ok(Math.abs(bottom-ui.camera.scale*31/32-300-dy)<1e-8);
+    assert.deepEqual(ui.readout,[x,y]);
+  };
+  fire("pointerdown",31,-31);
+  for(let n=1;n<=10;n++){
+    fire("pointermove",31+n,-31-n);
+    verify(31+n,-31-n);
+    if(n===4)ui.zoomMainBoard(1.25);
+    if(n===7)fire("wheel",31+n,-31-n);
+    verify(31+n,-31-n);
+  }
+});
 
 test("wheel zoom stays still at both limits and preserves the cursor anchor when reaching a limit",()=>{
   let wheel;

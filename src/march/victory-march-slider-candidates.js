@@ -1,5 +1,6 @@
 import {rayBoxRange} from "../chess/position-store.js";
 import {completePublishedRayGroups} from "../chess/published-ray-chunks.js";
+import {editKeysOnLine} from "../chess/sparse-lines.js";
 
 const directions = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const isSlider = piece => piece === "bishopsB" || piece === "rooksB" || piece === "queensB";
@@ -46,12 +47,6 @@ export async function marchSliderBoxes(board,isCurrent) {
       boxes[i].push(box);
     }
   }
-  // A moved or deployed slider may lie completely outside the drawing.
-  for (const [square,piece] of board.dynamic) if (isSlider(piece)) {
-    const [x,y] = square.split(",").map(Number), point = [x,y,x,y];
-    if (piece !== "bishopsB") boxes[0].push(point);
-    if (piece !== "rooksB") boxes[1].push(point);
-  }
   return boxes;
 }
 
@@ -67,6 +62,18 @@ export async function marchSliderCandidates(board,at,boxes,isCurrent) {
       if (![box[0]-at[0],box[1]-at[1],box[2]-at[0],box[3]-at[1]].every(Number.isSafeInteger)) return null;
       const range = rayBoxRange(at,direction,1,Infinity,...box);
       if (range) farthest = Math.max(farthest,range[1]);
+    }
+    // A moved slider can lie outside every placement. Recheck only edits
+    // on this line when a large replay has a sparse index. Use the actual
+    // piece and direction even when a sibling fork supplied the key.
+    const edits=editKeysOnLine(board.dynamic,at,direction)??board.dynamic.keys();
+    for(const square of edits){
+      const piece=board.dynamic.get(square);
+      if(piece!=="queensB"&&piece!==(i>=4?"bishopsB":"rooksB"))continue;
+      const [x,y]=board.store.coordinatesOf(square),dx=x-at[0],dy=y-at[1];
+      if(!Number.isSafeInteger(dx)||!Number.isSafeInteger(dy))return null;
+      const distance=direction[0]?dx*direction[0]:dy*direction[1];
+      if(distance>farthest&&dx===distance*direction[0]&&dy===distance*direction[1])farthest=distance;
     }
     if (!farthest) { ends.push(null); continue; }
     const exclusive = farthest+1, end = at.map((v,j) => v+direction[j]*exclusive);

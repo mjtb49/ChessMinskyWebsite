@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove,privatePlaybackMove} from "../../../src/chess/game.js";
 import {MachinePlayback} from "../../../src/playback/machine-line.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
 import {ProgrammedPlay,sameProgrammedMove} from "../../../src/playback/programmed-play.js";
@@ -117,6 +117,40 @@ test("forked march histories preserve mandatory replies and failures independent
     assert.deepEqual(restoredFailure,await check(game));
     assert.equal(await defended.pieceAt(110,17),null);
   }finally{white.dispose();}
+});
+
+test("a cold march replay keeps the compact Undo boards private and checks each restored position",async()=>{
+  for(const changed of ["none","exposed","restored"]){
+    const game=new SparseGame(fixture.store),white=new WhiteStrategy(fixture.store);
+    game.compactUndo=true;
+    try{
+      // The first activation is ply 83. Change only a historical board
+      // before White's next turn and remove that edit one ply later.
+      for(const [i,m] of moves.entries()){
+        if(changed==="restored"&&(i===86||i===87)){
+          const snap=game.snapshot();
+          if(i===86)snap.dynamic.set("110,17","queensW");
+          else snap.dynamic.delete("110,17");
+          game.restore(snap);
+        }
+        assert.ok((await game.move(m.from,m.to)).ok);
+        lockPlaybackMove(game.history.at(-1));
+      }
+      assert.equal(await game.pieceAt(110,17),null);
+      // The board before ply 84 determines the activation audit. Opening
+      // its editable maps must break the chain of compact snapshots.
+      if(changed==="exposed")game.history[83].before.dynamic.set("110,17","queensW");
+      const march=await victoryMarchState(game);
+      const failure=await marchHistoryFailure(game,march,()=>true,await white.worldInvariants());
+      if(changed==="none")assert.equal(failure,null);
+      else{
+        assert.equal(failure?.status,"march-confinement-violation");
+        assert.equal(failure.analysis.recordedPly,changed==="exposed"?83:86);
+        assert.deepEqual(failure.analysis.violations[0].to,[110,17]);
+      }
+      assert.ok(game.history.every((move,i)=>changed==="exposed"&&i===83||privatePlaybackMove(move,i)));
+    }finally{white.dispose();}
+  }
 });
 
 test("restoring an edited square rechecks its confinement even after another pair of moves",async()=>{

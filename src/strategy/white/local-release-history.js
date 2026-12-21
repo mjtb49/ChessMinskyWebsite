@@ -1,8 +1,57 @@
 import {lockedPlaybackMove} from "../../chess/game.js";
 
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
-const key=at=>at[0]+","+at[1];
+// Pack ordinary world coordinates without allocating two strings per ply.
+// The signed square fits exactly in 52 bits. Keep the whole integer range
+// for distant registers by using the ordinary key outside this square.
+const half=2**25;
+const key=([x,y])=>x>=-half&&x<half&&y>=-half&&y<half?x*(2*half)+y:x+","+y;
 const validSquare=at=>Array.isArray(at)&&at.length===2&&Number.isSafeInteger(at[0])&&Number.isSafeInteger(at[1]);
+
+// The site already checks the physical main line in the background.
+// Give each original mover and each square it visits a small integer ID.
+// A square visited by two different pieces has two different visit IDs.
+// The foreground operation still verifies every recorded reference and
+// chooses which excursions to remove for the actual adjoining region.
+const prepared=new WeakMap();
+function tracks(){
+  return {refs:[],locations:new Map(),actors:[],movers:[],visits:[],size:0};
+}
+
+function extend(index,step){
+  const from=key(step.from),to=key(step.to),{locations,actors}=index;
+  if(locations.get(to))return false;
+  let actor=locations.get(from);
+  if(actor===undefined){
+    const origin=index.size++;
+    actor={piece:step.piece,id:actors.length,start:index.movers.length,from,origin,points:new Map([[from,origin]])};
+    actors.push(actor);
+  }
+  if(!actor||actor.piece!==step.piece)return false;
+  locations.set(from,null);locations.set(to,actor);
+  let visit=actor.points.get(to);
+  if(visit===undefined)actor.points.set(to,visit=index.size++);
+  index.movers.push(actor.id);
+  index.visits.push(visit);
+  return true;
+}
+
+export function checkpointReleaseHistory(history,end=history.length){
+  if(end<1024||end>history.length)return;
+  let index=prepared.get(history);
+  if(!index&&!lockedPlaybackMove(history[end-1]))return;
+  if(!index || index.refs.length>end || index.refs.at(-1)!==history[index.refs.length-1]){
+    index=tracks();prepared.set(history,index);
+  }
+  // Do not turn a single late background checkpoint into a long task.
+  const limit=Math.min(end,index.refs.length+4096);
+  for(let i=index.refs.length;i<limit;i++){
+    const step=history[i];
+    if(!lockedPlaybackMove(step)||step.captured||step.whiteResponse||step.deploy||step.pass||
+        !validSquare(step.from)||!validSquare(step.to)||!extend(index,step))return;
+    index.refs.push(step);
+  }
+}
 
 // A release can need the same prefix again on several successive turns.
 // Only reuse indices after verifying every move reference and every
@@ -23,7 +72,7 @@ function matchesPrefix(history,prior){
 // plies, or a pawn move. In editable histories stop at first local contact.
 // In recorded playback retain each visit separately and check all surviving
 // actor identities in chronological order before accepting the reduction.
-export async function localReleaseHistory(history,offset,bounds,setup,stateOrigin,{checkpoint,isCurrent=()=>true,cache}={}){
+export async function localReleaseHistory(history,offset,bounds,setup,stateOrigin,{checkpoint,isCurrent=()=>true,cache,lookup}={}){
   const local=at=>at?at.map((n,i)=>n-offset[i]):null;
   const translate=m=>({from:local(m.from),to:local(m.to),piece:m.piece,captured:m.captured,side:m.side,pass:m.pass});
   const n=history.length;
@@ -49,64 +98,91 @@ export async function localReleaseHistory(history,offset,bounds,setup,stateOrigi
     if(checkpoint){await checkpoint();if(!isCurrent())return null;}
     return translatedSuffix(prior.refs.length,prior.shared?.slice()??prior.retained.map(i=>translate(history[i])));
   }
-  const preserve=new Set();
+  // The existing origin index already certified the quiet moves and the
+  // uninterrupted state-queen path. Check identity at each slot, including
+  // after a yield. A replacement invalidates the rest of that shortcut.
+  if(prepared.has(history))checkpointReleaseHistory(history);
+  let index=prepared.get(history);
+  let certified=lookup?.hasLockedMove&&lookup.matches(history)?lookup.quietPrefix(stateOrigin)?.length??0:0;
+  const preserve=new Uint8Array(n);
+  const editable=[];
   let end=0,queen=stateOrigin;
   for(;end<n;end++){
     if(checkpoint&&end%2048===0){await checkpoint();if(!isCurrent())return null;}
     const m=history[end];
-    if(!validSquare(m.from)||!validSquare(m.to)||m.captured||m.pass||m.deploy||m.whiteResponse)break;
-    if(inside(m.from)||inside(m.to)){
-      if(!lockedPlaybackMove(m))break;
-      preserve.add(end-2);preserve.add(end-1);preserve.add(end);
+    if(index && end<index.refs.length && index.refs[end]!==m){
+      if(prepared.get(history)===index)prepared.delete(history);
+      index=null;
     }
+    if(end<certified&&!lookup.hasLockedMove(end,m))certified=end;
+    if(end>=certified&&(!validSquare(m.from)||!validSquare(m.to)||m.captured||m.pass||m.deploy||m.whiteResponse))break;
+    const fixed=end<certified||lockedPlaybackMove(m);
+    if(inside(m.from)||inside(m.to)){
+      if(!fixed)break;
+      preserve.fill(1,Math.max(0,end-2),end+1);
+    }
+    if(!fixed)index=null;
+    if(!fixed&&cache)editable.push([end,[...m.from],[...m.to],m.piece,m.side]);
     if(m.piece==="queensW"){
-      if(!same(m.from,queen))break;
+      if(end>=certified&&!same(m.from,queen))break;
       queen=m.to;
     }else if(m.piece!=="pawnsW"&&m.piece!=="queensB"&&m.piece!=="bishopsB")break;
   }
   end-=2;
   if(end<512)return translatedSuffix(0);
-  const locations=new Map(),origins=new Map();
+  // A speculative branch may have a short or edited prefix. Never
+  // append its editable tail to the index held by the background job.
+  if(!index||index.refs.length<end)index=tracks();
+  for(let i=index.movers.length;i<end;i++){
+    if(checkpoint&&i%2048===0){await checkpoint();if(!isCurrent())return null;}
+    if(!extend(index,history[i]))return translatedSuffix(0);
+  }
+  const {movers,visits,actors}=index;
+  const last=new Int32Array(index.size).fill(-2);
+  const top=new Int32Array(actors.length).fill(-1);
+  const floor=new Int32Array(actors.length).fill(-1);
+  const previous=new Int32Array(end),occupied=new Map();
+  for(const actor of actors){
+    if(actor.start>=end)break;
+    occupied.set(actor.from,actor.id);
+    last[actor.origin]=-1;
+  }
+  // Each actor has a stack of surviving plies, linked by previous.
+  // -1 is the original square and -2 is a square not on the stack.
+  let dropped=false;
   for(let i=0;i<end;i++){
     if(checkpoint&&i%2048===0){await checkpoint();if(!isCurrent())return null;}
-    const m=history[i],from=key(m.from),to=key(m.to);
-    let actor=locations.get(from);
-    if(!actor){
-      if(locations.has(from))return translatedSuffix(0);
-      actor={piece:m.piece,path:[],visits:new Map([[from,0]])};origins.set(from,actor);
-    }
-    if(actor.piece!==m.piece||locations.get(to))return translatedSuffix(0);
-    locations.set(from,null);locations.set(to,actor);
-    // A later return to an exterior square must not erase a local visit.
-    if(preserve.has(i))actor.visits.clear();
-    const previous=actor.visits.get(to);
-    if(previous===undefined){
-      actor.path.push({i,from,to,actor});actor.visits.set(to,actor.path.length);
+    const actor=movers[i],visit=visits[i],earlier=last[visit];
+    if(preserve[i])floor[actor]=i;
+    if(earlier<floor[actor]){
+      previous[i]=top[actor];
+      top[actor]=last[visit]=i;
     }else{
-      // Pawn clearances remain explicit even on imported nonstandard lines.
-      if(m.piece==="pawnsW")return translatedSuffix(0);
-      while(actor.path.length>previous)actor.visits.delete(actor.path.pop().to);
+      if(actors[actor].piece==="pawnsW")return translatedSuffix(0);
+      dropped=true;
+      while(top[actor]!==earlier){
+        const j=top[actor];
+        last[visits[j]]=-2;
+        top[actor]=previous[j];
+      }
     }
   }
-  const retained=new Map();
-  for(const actor of origins.values())for(const entry of actor.path)retained.set(entry.i,entry);
-  if(retained.size===end)return translatedSuffix(0);
-  const occupied=new Map(origins),result=[],indices=[];
+  if(!dropped)return translatedSuffix(0);
+  const retained=new Uint8Array(end),result=[],indices=[];
+  for(const head of top)for(let i=head;i>=0;i=previous[i])retained[i]=1;
   for(let i=0;i<end;i++){
     if(checkpoint&&i%2048===0){await checkpoint();if(!isCurrent())return null;}
-    const row=retained.get(i);if(!row)continue;
-    const {from,to,actor}=row;
+    if(!retained[i])continue;
+    const actor=movers[i];
+    const from=key(history[i].from),to=key(history[i].to);
     // Two excursions can temporarily exchange squares. Only use the
     // reduced prefix when every retained mover has its original identity.
     if(occupied.get(from)!==actor||occupied.has(to))return translatedSuffix(0);
     occupied.delete(from);occupied.set(to,actor);result.push(translate(history[i]));indices.push(i);
   }
   if(cache && lockedPlaybackMove(history[end-1])){
-    const refs=history.slice(0,end),editable=[];
-    for(let i=0;i<end;i++)if(!lockedPlaybackMove(refs[i])){
-      const m=refs[i];
-      editable.push([i,[...m.from],[...m.to],m.piece,m.side]);
-    }
+    const refs=history.slice(0,end);
+    while(editable.length&&editable.at(-1)[0]>=end)editable.pop();
     // The viewer may share immutable translated moves with its worker.
     // Other callers continue to receive their own editable copies.
     const shared=cache.share&&result.length>=128?Object.freeze(result.map(move=>{

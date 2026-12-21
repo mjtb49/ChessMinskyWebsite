@@ -1,9 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SparseGame, historicalOccupancyFollows, readHistoricalPosition, copyHistoricalMovePosition, matchesHistoricalMovePosition } from "../../src/chess/game.js";
+import { SparseGame, historicalOccupancyFollows, readHistoricalPosition, copyHistoricalMovePosition, matchesHistoricalMovePosition,
+  lockPlaybackMove, privatePlaybackMove, refreshPrivatePlaybackMoves } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
 import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
+
+test("opening an Undo board invalidates its slot on every sharing branch, even after the slot log wraps",()=>{
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  for(let i=0;i<320;i++){
+    assert.ok(game.recordedMove([i,0],[i,i%2?-1:1],i%2?"pawnsB":"pawnsW").ok);
+    lockPlaybackMove(game.history[i]);
+  }
+  const fixed=game.history.map(privatePlaybackMove),branch=fixed.slice();
+  assert.ok(fixed.every(Boolean));
+  assert.equal(privatePlaybackMove(fixed[7],8),null);
+  const version=refreshPrivatePlaybackMoves(fixed);
+  game.history[7].before.removed.add("4,5");
+  let visits=0;
+  const next=refreshPrivatePlaybackMoves(new Proxy(fixed,{get(array,key){visits++;return array[key];}}),version);
+  assert.ok(visits<10);
+  assert.equal(fixed[7],null);
+  assert.equal(fixed[8],game.history[8]);
+  for(const move of game.history.slice(9))void move.before;
+  refreshPrivatePlaybackMoves(fixed,next);
+  refreshPrivatePlaybackMoves(branch,version);
+  assert.equal(branch[7],null);
+  assert.equal(branch[8],game.history[8]);
+  assert.equal(branch[9],null);
+  assert.deepEqual(fixed,branch);
+});
 
 test("enclosed rays avoid remote sparse work and an opened ray still includes exterior pieces",async()=>{
   const store=new PositionStore({bounds:{minX:-10,maxX:10,minY:-10,maxY:10},chunkSize:128,
@@ -14,6 +41,7 @@ test("enclosed rays avoid remote sparse work and an opened ray still includes ex
   for(const [x,y] of dirs)game.dynamic.set([x*4,y*4].join(),"pawnsB");
   for(let i=100;i<500;i++)game.dynamic.set(i+",500","bishopsB");
   game.dynamic.set("900,0","queensB");
+  game.dynamic.set("-710,-710","rooksB");
   const read=store.coordinatesOf.bind(store);
   let visits=0;
   store.coordinatesOf=key=>{if(key.endsWith(",500"))visits++;return read(key);};
@@ -25,7 +53,12 @@ test("enclosed rays avoid remote sparse work and an opened ray still includes ex
   const east=(await rays()).find(v=>v.dx===1&&v.dy===0);
   assert.equal(east.distance,900);
   assert.ok(east.capture);
-  assert.ok(visits>0);
+  assert.equal(visits,0,"An opened file must not visit pieces on unrelated files");
+  game.applySparseMove([-4,-4],[-4,-5],"pawnsB",null);
+  const diagonal=(await rays()).find(v=>v.dx===-1&&v.dy===-1);
+  assert.equal(diagonal.distance,710,"An earlier ray's narrow bounds cannot clip a different direction");
+  assert.ok(diagonal.capture);
+  assert.equal(visits,0);
   game.restore(before);
   assert.ok((await rays()).every(v=>v.capture&&v.distance===4));
 });
@@ -77,6 +110,43 @@ test("long Undo histories preserve ordered sparse edits, independent snapshots a
   game.reset();
   assert.deepEqual(detached[290].before.dynamic.get("copied"),"queensW");
   assert.deepEqual(structuredClone(detached[296].before),expected[296]);
+});
+
+test("compact Undo detects same-size writes, reordered keys and replaced maps between moves",()=>{
+  const game=gameWith([],{}),expected=[];
+  game.compactUndo=true;
+  for(let i=0;i<320;i++){
+    game.removed.add(i+",8");
+    game.dynamic.set(i+",9","pawnsB");
+  }
+  function push(){
+    const i=expected.length;
+    expected.push(game.snapshot());
+    assert.ok(game.recordedMove([i,0],[i,i%2?-1:1],i%2?"pawnsB":"pawnsW").ok);
+  }
+  push();
+  push();
+  assert.ok(historicalOccupancyFollows(...game.history));
+  for(const edit of [
+    ()=>game.dynamic.set("10,9","bishopsB"),
+    ()=>{game.removed.delete("3,8");game.removed.add("3,8");},
+    ()=>{game.dynamic.delete("4,9");game.dynamic.set("4,9","pawnsB");},
+    ()=>game.applySparseMove([12,9],[12,8],"pawnsB",null),
+    ()=>{const keys=[...game.removed].reverse();game.removed.clear();for(const key of keys)game.removed.add(key);},
+    ()=>{game.dynamic=new Map(game.dynamic);game.dynamic.set("10,9","knightsB");},
+    ()=>game.dynamic.set("10,9","queensB"),
+    ()=>{game.removed=new Set(game.removed);game.removed.delete("5,8");},
+  ]){
+    edit();push();
+    assert.equal(historicalOccupancyFollows(...game.history.slice(-2)),false);
+  }
+  for(let i=expected.length-1;i>=0;i--){
+    assert.ok(game.undo());
+    const board=game.snapshot();
+    assert.deepEqual(board,expected[i]);
+    assert.deepEqual([...board.removed],[...expected[i].removed]);
+    assert.deepEqual([...board.dynamic],[...expected[i].dynamic]);
+  }
 });
 
 test("adopted Undo positions observe public reads, replacements, redefinitions and frozen moves",()=>{

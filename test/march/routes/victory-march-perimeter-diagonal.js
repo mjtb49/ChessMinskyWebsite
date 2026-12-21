@@ -207,6 +207,52 @@ for(const edge of [
   {side:"right",source:"misc/wall_hole_l.txt",step:1,staging:[1246,-1368],target:[376,-498]},
 ]){
   const {side,step,target:[x,y]}=edge;
+  // Two registers take the pawn under the corner rook and its recapturer.
+  // A third register can pull the new queen out before the ordinary exit.
+  for(const raid of [false,true])test(`the ${side} wall continues from below the rook after ${raid?"three":"two"} register attacks`,async()=>{
+    const game=await replayJzdecMarch(165),strategy=new WhiteStrategy(game.store);
+    const foot=[x,y-1],first=[-242,-1368],last=[1182,-1367];
+    const station=([,rank])=>[x+step*(foot[1]-rank),rank];
+    const start=step<0?[-242,-1367]:station(first);
+    const attacks=[[first,start],[registerB,station(registerB)],[start,foot],[station(registerB),foot]];
+    if(raid)attacks.push([last,station(last)]);
+    try{
+      let crossed=false,opened=false;
+      for(let turn=0;turn<50;turn++){
+        const wait=attacks[turn]?null:await proposeDeviatorWait(game);
+        const [from,to]=attacks[turn]??[wait.from,wait.to];
+        const played=await game.move(from,to);
+        assert.ok(played.ok,played.message);
+        const reply=await strategy.propose(game);
+        assert.ok(reply.ok,reply.reason);
+        if(turn===2||turn===3){
+          assert.deepEqual(reply.to,foot);
+          assert.equal(reply.piece,turn===2?"rooksW":"queensW");
+          assert.equal(reply.captured,"queensB");
+        }
+        if(turn===4){
+          assert.deepEqual(reply.from,foot);
+          assert.deepEqual(reply.to,raid?station(last):edge.target);
+          assert.equal(reply.captured,raid?"queensB":null);
+        }
+        const result=await strategy.play(game,reply);
+        assert.ok(result.ok,result.message);
+        if(raid&&turn===4||reply.marchStage==="leave-side-wall"){
+          const march=await victoryMarchState(game);
+          assert.equal(game.store.templates[march.part[1]].source,edge.source);
+          assert.ok(marchTravellingSquares(game,march).some(p=>p.join()===reply.to.join()));
+          crossed=true;
+        }
+        if(reply.marchStage==="breach-wall")opened=true;
+        if(result.marchMilestone){
+          assert.ok(opened&&crossed);
+          return;
+        }
+      }
+      assert.fail("White did not reach a lock after the register attacks");
+    }finally{strategy.dispose();}
+  });
+
   test(`a register taking the ${side} perimeter rook releases an escorted pair that opens the transition roof`,async()=>{
     const {game,strategy,play,march,origins}=await openPerimeter(edge);
     try{

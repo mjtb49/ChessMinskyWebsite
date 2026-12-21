@@ -1,5 +1,6 @@
 import {whitePieceAttackersAfter} from "../strategy/white/white-mainline-continuation.js";
 import {onBoardSegment,queenAligned} from "../chess/board-geometry.js";
+import {withoutPieces} from "../chess/sparse-lines.js";
 import {marchGateAt} from "./victory-march-interiors.js";
 
 const key = p => p.join();
@@ -74,8 +75,7 @@ export async function findEscortedMove(game,pair,sites,target,options) {
   const solo=pair.length===1;
   if (solo && !mayMarchSolo(game,pair[0],exchange) || !solo && pair.length!==2) return null;
   const accept=solo && !loneChecked?loneTravellerOptions(game,options).accept:options.accept;
-  const removed=new Set(game.removed), dynamic=new Map(game.dynamic);
-  for (const p of pair) {removed.add(key(p));dynamic.delete(key(p));}
+  const {removed,dynamic}=withoutPieces(game,pair);
   const unique=new Map([...pair,target,...sites].map(p=>[key(p),p]));
   const squares=[];
   for (const [square,p] of unique) {

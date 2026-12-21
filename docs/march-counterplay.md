@@ -3,6 +3,21 @@
 The [large-machine campaign](large-machine-handoff.md) describes the two-turn
 Black probes, delayed HALT attacks, retained witnesses and reproduction commands.
 
+For a timed sequence of Black attacks on a large machine, append
+`--attack=ply,fromX,fromY,toX,toY` once for each intervention after the
+initial departure. Use absolute even plies. Black uses the programmed
+physical wait between scheduled moves, then starts the named policy's
+attack budget. The runner checks that each intervention was actually
+played. This example guards the side pawn, blocks the central passage
+and takes a rook while the visitor occupies the lock file.
+
+```powershell
+node tools/march/probes/probe-large-march.js universal 1789/local/wait/380 128 11500 2 23 5 8 '--attack=1830,72396,104,72394,102' '--attack=1832,72397,105,72397,104' '--attack=1838,72394,102,72398,106'
+```
+
+Changing `wait` to `sustain` lets Black probe further after the rook
+capture. The total additional ply cap includes the scheduled portion.
+
 This command studies how the live White responder continues after successive
 physical Black moves in an assembled position. It forks the 170-ply JZDEC
 transcript, the 228-ply transcript on the clocked four-state preset

@@ -1,3 +1,6 @@
+import {SparseGame} from "../../chess/game.js";
+import {appendPieceHistory} from "../../chess/piece-origins.js";
+import {originalMarchSquare} from "../victory-march-state.js";
 import {originalDeviationRegions,interiorAreaAt} from "../../analysis/components/black-deviation-regions.js";
 import {lockFlankProgress,locksByDistance,locksInRange} from "../routes/victory-march-destination.js";
 import {chooseMarchHoles,liftMarchFloorRook,marchWallSector} from "../routes/victory-march-route.js";
@@ -54,14 +57,23 @@ export async function firstClockExit(game,march,active,layout,options){
         piece==="queensW"&&(await whitePieceAttackersAfter(game,move)).length||!await accept(move,{travelling:piece==="queensW"}))return null;
     return {ok:true,move,stage,reason,travelling:piece==="queensW"};
   };
-  const search=async(actors,targets,scope)=>{
+  const search=async(actors,targets,scope,clearance=null)=>{
     if(!actors.length)return null;
     const owned=new Set(actors.map(p=>p.join()));
     // A queen beside the clock can need to round its whole stepped wall.
     // After passing the next lock, keep the search local to her current leg.
     const nearClock=actors.some(([file])=>file>=x-9&&file<=x+t.width+9);
-    return checkedTransitionPath(game,march,{actors,owns:at=>owned.has(at.join())},targets,ready,isCurrent,
-      (s,at)=>inside(s,at)&&scope(at),invariants,checkpoint,acceptOn,!onward||nearClock,lookup);
+    let board=game,trail=lookup;
+    if(clearance){
+      board=new SparseGame(store);
+      board.restore(game);
+      board.applySparseMove(clearance.from,clearance.to,clearance.piece,clearance.captured);
+      const next=appendPieceHistory(game.history,clearance,lookup);
+      board.history=next.history;trail=next.lookup;
+    }
+    const firstStep=(from,goal,via)=>ready(from,goal,via,board,trail);
+    return checkedTransitionPath(board,march,{actors,owns:at=>owned.has(at.join())},targets,firstStep,isCurrent,
+      (s,at)=>inside(s,at)&&scope(at),invariants,checkpoint,acceptOn,!onward||nearClock,trail);
   };
   async function approach(actors,scope){
     const locks=onward?locksAhead(layout,actors[0]):[lock];
@@ -127,7 +139,9 @@ export async function firstClockExit(game,march,active,layout,options){
     const corner=await step([24,14],[24,15],"pawnsW","open-wall","Push the corner pawn into the vacancy below the released queen.");
     if(corner)return corner;
     let state=store.manifest.markers?.whiteQueenStart;
-    for(const m of game.history){
+    const indexed=lookup?.matches(game.history);
+    if(indexed)state=lookup.matchingPositionOf(state,"queensW");
+    else for(const m of game.history){
       if(m.piece==="queensW"&&same(m.from,state))state=m.to;
       else if(m.captured==="queensW"&&same(m.to,state))state=null;
     }
@@ -157,16 +171,42 @@ export async function firstClockExit(game,march,active,layout,options){
     // usual corner. Find a checked route back to the same critical pawn.
     const door=[23,13],regions=originalDeviationRegions(t),chamber=interiorAreaAt(regions,door);
     const inChamber=([a,b])=>interiorAreaAt(regions,[a-x,b-y])===chamber;
-    const pocket=active.actors.filter(at=>{
-      if(!active.owns(at,game.history,march.sector)||at[0]<=x+door[0])return false;
-      const original=t.pieceMap.get([at[0]-x,at[1]-y].join());
-      return inChamber(at)||at[0]===x+25&&original==="pawnsW";
-    });
+    const original=([a,b])=>t.pieceMap.get([a-x,b-y].join());
+    const face=at=>at[0]===x+25&&original(at)==="pawnsW";
+    const native=active.actors.filter(at=>at[0]>x+door[0]&&active.owns(at,game.history,march.sector));
+    const pocket=native.filter(at=>inChamber(at)||face(at));
+    const target=[{to:place(door),stage:"clock-side",
+      reason:"Bring the native queen from the bishop's breach to the clock gate's corner."}];
     if(pocket.length){
-      const rejoin=await search(pocket,[{to:place(door),stage:"clock-side",
-        reason:"Bring the native queen from the bishop's breach to the clock gate's corner."}],
-        at=>inChamber(at)||pocket.some(p=>same(p,at)));
+      const rejoin=await search(pocket,target,at=>inChamber(at)||pocket.some(p=>same(p,at)));
       if(rejoin)return rejoin;
+    }
+    // A recapture on the face can release a queen onto the guardian's
+    // original square. The guardian still occupies the opening. Check
+    // the whole route through the pocket after a proposed clearance,
+    // including the next bend which a one-square clearance can block.
+    for(const actor of native){
+      const piece=original(actor);
+      if(piece!=="bishopsW"&&piece!=="rooksW")continue;
+      const scope=at=>inChamber(at)||same(at,actor)||face(at);
+      const path=await search([actor],target,scope);
+      if(path)return path;
+      for(const [key,p] of game.dynamic){
+        if(p!==piece)continue;
+        const from=key.split(",").map(Number);
+        if(!face(from))continue;
+        const owner=indexed?lookup.originAt(from,piece):originalMarchSquare(game,from,piece);
+        if(!same(owner,actor))continue;
+        const steps=piece==="bishopsW"?[[1,-1],[1,1],[-1,-1],[-1,1]]:directions;
+        for(const [dx,dy] of steps)for(let n=1;n<Math.max(t.width,t.height)&&isCurrent();n++){
+          const to=[from[0]+dx*n,from[1]+dy*n];
+          if(!inChamber(to)||await game.pieceAt(...to))break;
+          const clear=await offer(from,to,piece,"clear-clock-passage",
+            "Move the recapturing guardian clear of the native queen's side passage.");
+          if(!clear||(await whitePieceAttackersAfter(game,clear.move)).length)continue;
+          if(await search([actor],target,scope,clear.move))return clear;
+        }
+      }
     }
     // A required capture elsewhere in the clock may take the traveller
     // off the marked side passage. Trace her physical identity back to the
@@ -189,6 +229,35 @@ export async function firstClockExit(game,march,active,layout,options){
           regions.interior.has([p[0]-x,p[1]-y].join()));
         if(rejoin)return rejoin;
         break;
+      }
+    }
+    // A pawn recapture on the opposite face can free a queen whose
+    // only safe step goes back into her wall. Finish the interrupted
+    // state-queen release in this pocket if no native passage worked.
+    // Read each vacancy anew, including pawn pushes made before activation.
+    const {WHITE_RELEASE_ROUTES}=await import("../../strategy/release/white-release-routes.js");
+    const release=WHITE_RELEASE_ROUTES[t.source]?.find(([r])=>r[5]==="pawnsB"&&same(r.slice(2,4),door));
+    if(release&&!await game.pieceAt(...place(door))){
+      for(let n=1;n<release.length;n++){
+        const [a,b,u,v,piece,capture]=release[n];
+        let from=place([a,b]);
+        const to=place([u,v]);
+        if(piece==="queensW"&&n!==release.length-1){
+          // She may already have stepped off the critical square to
+          // make way for a native queen. Only she may resume this take.
+          // A captured wall pawn's square can lie outside the original
+          // interior. Recognize her authored departure there as well.
+          if(!state||!same(state,from)&&(!capture||!inChamber(state)))continue;
+          from=state;
+        }
+        if(await game.pieceAt(...from)!==piece||await game.pieceAt(...to)!==capture)continue;
+        if(n===release.length-1){
+          const owner=indexed?lookup.originAt(from,piece):originalMarchSquare(game,from,piece);
+          if(!same(owner,from))continue;
+        }
+        const move=await offer(from,to,piece,"open-wall",
+          "Finish the interrupted release in the clock pocket to open another wall.");
+        if(move)return move;
       }
     }
   }

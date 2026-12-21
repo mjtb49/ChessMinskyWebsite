@@ -44,7 +44,7 @@ async function formation(game,squares,landing,above) {
 
 function clone(game) {
   const probe=new SparseGame(game.store);
-  probe.restore(game.snapshot());
+  probe.restore(game);
   probe.history=[...game.history];
   return probe;
 }

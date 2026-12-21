@@ -1,6 +1,7 @@
 import {gameMachineSnapshot,machineSnapshot} from "../../playback/abstract-machine.js";
 import {instructionRegisterRay,registerDestination} from "../../playback/inc-line.js";
-import {sameDiagonal} from "../../chess/board-geometry.js";
+import {queenLineKey,sameDiagonal} from "../../chess/board-geometry.js";
+export {leakSquares} from "../../chess/overview-placements.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const aligned=(a,b)=>a && b && !same(a,b) && (a[0]===b[0] || a[1]===b[1] || sameDiagonal(a,b));
@@ -27,37 +28,168 @@ function responseEdges(line) {
 
 // This is an index of authored responses, not a legal-move generator. In
 // particular, no destinations are taken from the review's bishop arrangements.
-function* authoredDefenseRules(playback) {
+function* defenseInstances(playback) {
   function* instances() {
     yield playback.active?.instance;
     for (const map of [playback.instructions, playback.parts, playback.routes])
       for (const group of map?.values() ?? []) yield* group;
   }
-  const visited = new Set(), seen = new Set();
+  const visited = new Set();
   for(const instance of instances()) {
     if (!instance || visited.has(instance)) continue;
     visited.add(instance);
     if(instance.binding?.id?.startsWith("fifty-"))continue; // explicit reactive clock rules
-    const {line}=instance, squares=new Map();
-    const square=name=>{
-      if(!squares.has(name))squares.set(name,instance.square(name));
-      return squares.get(name);
-    };
-    const scope=JSON.stringify([line.registerIndex,instance.state?.[0],line.branch]);
-    for(const response of responseEdges(line)) {
+    yield instance;
+  }
+}
+
+function* bindResponses(instance,edges,seen,bound) {
+  const {line}=instance,squares=new Map();
+  const square=name=>{
+    if(!squares.has(name))squares.set(name,instance.square(name));
+    return squares.get(name);
+  };
+  const scope=JSON.stringify([line.registerIndex,instance.state?.[0],line.branch]);
+  for(const response of edges) {
+    let entry=bound?.get(response);
+    if(!entry) {
       const {edge,actor}=response,cue=square(response.cue);
       const start=actor.start ? square(actor.start) : null;
       const to=typeof edge.to==="string" ? square(edge.to) : null;
       const signature=`${scope}:${cue}:${start}:${to??JSON.stringify(edge.to)}`;
-      if(!seen.has(signature)) {seen.add(signature);yield {instance,edge,actor,cue,start,to};}
+      entry={signature,rule:{instance,edge,actor,cue,start,to}};
+      bound?.set(response,entry);
     }
+    if(!seen.has(entry.signature)) {seen.add(entry.signature);yield entry.rule;}
   }
+}
+
+function* authoredDefenseRules(playback) {
+  const seen=new Set();
+  for(const instance of defenseInstances(playback))
+    yield* bindResponses(instance,responseEdges(instance.line),seen);
 }
 
 export function mainLineDefenseRules(playback) {
   if(!playback)return [];
   if(!cache.has(playback))cache.set(playback,Array.from(authoredDefenseRules(playback)));
   return cache.get(playback);
+}
+
+// MachinePlayback instances are translations of shared instruction and
+// component lines. A large machine can have tens of thousands of bishop
+// responses, but only a few of their placements can matter on one turn.
+// Keep the full ordered list for reviews, arbitrary bindings and small boards.
+const liveIndexes=new WeakMap(),localLayouts=new WeakMap();
+const localRange=p=>p?.length===2 && p.every(n=>Number.isSafeInteger(n)&&Math.abs(n)<2**50);
+
+function localLayout(line) {
+  if(localLayouts.has(line))return localLayouts.get(line);
+  const starts=new Set(),plus=new Set(),minus=new Set(),bishops=[],registers=[];
+  for(const response of responseEdges(line)){
+    const {actor,edge}=response;
+    if(actor.piece==="queensB"){
+      if(actor.start)return null; // Only external register actors have disjoint signatures.
+      registers.push(response);
+      continue;
+    }
+    const from=line.squares?.[actor.start],to=line.squares?.[edge.to];
+    if(!localRange(from)||!localRange(to))return null;
+    starts.add(from);
+    plus.add(to[0]+to[1]);
+    minus.add(to[0]-to[1]);
+    bishops.push(response);
+  }
+  const layout={starts,plus,minus,bishops,registers};
+  localLayouts.set(line,layout);
+  return layout;
+}
+
+class PlaybackDefenses {
+  registers=[];
+  starts=new Map();
+  placements=[];
+  pawnTargets=new Set();
+
+  *build(playback){
+    const seen=new Set();
+    for(const instance of defenseInstances(playback)){
+      const layout=localLayout(instance.line);
+      if(!layout||!localRange(instance.origin))return mainLineDefenseRules(playback);
+      const {registers,bishops,starts}=layout;
+      if(registers.length)for(const rule of bindResponses(instance,registers,seen)){
+        this.registers.push(rule);
+        indexRule(this.registerIndex??=emptyDefenseIndex(),rule,this.registers.length-1);
+      }
+      const pawn=instance.defenseTargets?.registerPawn;
+      if(pawn&&(registers.length||bishops.length))this.pawnTargets.add(pawn.join());
+      if(bishops.length){
+        const [x,y]=instance.origin;
+        const row={instance,layout,plus:x+y,minus:x-y,order:this.placements.length};
+        this.placements.push(row);
+        for(const [a,b] of starts)addIndex(this.starts,(x+a)+","+(y+b),row);
+      }
+      yield;
+    }
+    if(this.registerIndex)defenseIndexes.set(this.registers,this.registerIndex);
+    return this;
+  }
+
+  // Matching a diagonal or a start is only a filter. The original cue,
+  // actor, target and actual physical defense are checked by the same
+  // code as for the full list. Deduplicate in original traversal order.
+  select(rows,accept) {
+    const seen=new Set(),matches=[];
+    for(const row of rows)
+      for(const rule of bindResponses(row.instance,row.layout.bishops,seen,row.bound??=new Map()))
+        if(accept(rule))matches.push(rule);
+    return matches;
+  }
+  from(squares) {
+    const rows=new Set();
+    for(const square of squares)for(const row of this.starts.get(square)??[])rows.add(row);
+    return this.select([...rows].sort((a,b)=>a.order-b.order),r=>squares.has(r.start.join()));
+  }
+  forTargets(targets) {
+    const nearby=targets.filter(localRange).map(([x,y])=>[x+y,x-y]);
+    // Outside the exact translated range use the full geometric comparison.
+    const rows=nearby.length!==targets.length?this.placements:this.placements.filter(row=>
+      nearby.some(([sum,diff])=>row.layout.plus.has(sum-row.plus)||row.layout.minus.has(diff-row.minus)));
+    return this.select(rows,r=>targets.some(p=>same(r.to,p)||sameDiagonal(r.to,p)));
+  }
+}
+
+function useLayouts(playback){
+  return playback?.machine && playback.states?.size>=64 && !cache.has(playback);
+}
+export function liveDefenseRules(playback){
+  if(liveIndexes.has(playback))return liveIndexes.get(playback);
+  if(!useLayouts(playback))return mainLineDefenseRules(playback);
+  const steps=new PlaybackDefenses().build(playback);
+  let step;
+  do step=steps.next();while(!step.done);
+  liveIndexes.set(playback,step.value);
+  return step.value;
+}
+export async function prepareLiveDefenseRules(playback,yieldControl,isCurrent){
+  if(!isCurrent())return null;
+  if(liveIndexes.has(playback))return liveIndexes.get(playback);
+  if(!useLayouts(playback))return prepareMainLineDefenseRules(playback,yieldControl,isCurrent);
+  const steps=new PlaybackDefenses().build(playback);
+  let nextYield=0;
+  while(true){
+    const step=steps.next();
+    if(step.done){
+      if(!isCurrent())return null;
+      liveIndexes.set(playback,step.value);
+      return step.value;
+    }
+    if(performance.now()<nextYield)continue;
+    await yieldControl();
+    if(!isCurrent())return null;
+    if(liveIndexes.has(playback))return liveIndexes.get(playback);
+    nextYield=performance.now()+12;
+  }
 }
 
 export async function prepareMainLineDefenseRules(playback,yieldControl,isCurrent) {
@@ -156,14 +288,6 @@ function onRay(point,ray) {
   return Number.isSafeInteger(t) && t>=0 && point.every((v,i)=>v===ray[i]+t*ray[i+2]);
 }
 
-export function leakSquares(store) {
-  return (store.manifest.overview?.components??[]).flatMap(part=>{
-    const source=store.templates[part[0]].source;
-    const x=source==="misc/pipe_l_leak.txt" ? 11 : source==="misc/pipe_r_leak.txt" ? 19 : null;
-    return x===null ? [] : [{point:[part[1]+x,part[2]+21],part,source}];
-  });
-}
-
 // Bind targets once in the immutable construction, not in the changing live
 // component. The authored cue identifies a pairing; White need not be on that
 // cue, and later pieces on its sight line do not erase the pairing. Only the
@@ -226,14 +350,15 @@ const addIndex=(map,key,i)=>{
   map.get(key).push(i);
 };
 function axes([x,y]) {
-  // Use exact diagonal names for distant register targets as well.
-  return [x,y,Number.isSafeInteger(x+y)?x+y:BigInt(x)+BigInt(y),
-    Number.isSafeInteger(x-y)?x-y:BigInt(x)-BigInt(y)];
+  return [x,y,queenLineKey(x,y,2),queenLineKey(x,y,3)];
+}
+function emptyDefenseIndex() {
+  return {bishops:[new Map(),new Map()],starts:new Map(),cues:new Map(),
+    triggers:[new Map(),new Map(),new Map(),new Map()],leaks:new Map(),pawns:new Map()};
 }
 function defenseIndex(rules) {
   if(defenseIndexes.has(rules))return defenseIndexes.get(rules);
-  const index={bishops:[new Map(),new Map()],starts:new Map(),cues:new Map(),
-    triggers:[new Map(),new Map(),new Map(),new Map()],leaks:new Map(),pawns:new Map()};
+  const index=emptyDefenseIndex();
   for(const [i,rule] of rules.entries())indexRule(index,rule,i);
   defenseIndexes.set(rules,index);
   return index;
@@ -262,6 +387,7 @@ function inOrder(rules,groups) {
 
 export function bishopRulesForTargets(rules,targets) {
   if(!targets.length)return [];
+  if(rules instanceof PlaybackDefenses)return rules.forTargets(targets);
   if(rules.length<minimumIndexedRules)return rules;
   const {bishops}=defenseIndex(rules);
   return inOrder(rules,targets.flatMap(target=>axes(target).slice(2).map((value,k)=>bishops[k].get(value))));
@@ -269,27 +395,60 @@ export function bishopRulesForTargets(rules,targets) {
 
 export function bishopRulesFrom(rules,squares) {
   if(!squares.size)return [];
+  if(rules instanceof PlaybackDefenses)return rules.from(squares);
   if(rules.length<minimumIndexedRules)return rules.filter(rule=>rule.start && squares.has(rule.start.join()));
   const {starts}=defenseIndex(rules);
   return inOrder(rules,Array.from(squares,square=>starts.get(square)));
 }
 
 export function registerRulesForPawn(rules,pawn) {
+  if(rules instanceof PlaybackDefenses)rules=rules.registers;
   if(rules.length<minimumIndexedRules)return rules.filter(rule=>rule.actor.piece==="queensB" && same(rule.instance.defenseTargets?.registerPawn,pawn));
   return (defenseIndex(rules).pawns.get(pawn.join())??[]).map(i=>rules[i]);
 }
 
-export function registerRulesForQueen(rules,queen,leaks) {
+// A single open register diagonal can cross thousands of leaks. Ownership
+// alone would select every register move in every owning state. Bind the
+// leak to the actual named diagonal once, using the same geometry as the
+// final physical check below. Cues and direct threats remain independent.
+function leakGuards(index,rules,leak) {
+  const cache=index.guards??=new WeakMap();
+  if(cache.has(leak))return cache.get(leak);
+  const guards=[];
+  for(const state of leak.part[3]??[])for(const i of index.leaks.get(state)??[]){
+    const rule=rules[i],ray=guardingRay(rule);
+    if(leakOnRay(leak.point,ray))guards.push({i,ray});
+  }
+  cache.set(leak,guards);
+  return guards;
+}
+
+function leakOnRay(point,ray) {
+  return ray && (point[0]-ray[0])*ray[3]===(point[1]-ray[1])*ray[2];
+}
+
+export function registerRulesForQueen(rules,queen,leaks,game=null) {
+  if(rules instanceof PlaybackDefenses)rules=rules.registers;
   if(rules.length<minimumIndexedRules)return rules;
   const index=defenseIndex(rules),groups=[index.cues.get(queen.join())];
   axes(queen).forEach((value,k)=>groups.push(index.triggers[k].get(value)));
-  for(const leak of leaks)if(aligned(queen,leak.point)){
+  if(game && leaks.length){
+    const snapshot=gameMachineSnapshot(game),guards=[];
+    for(const leak of leaks)if(aligned(queen,leak.point))for(const {i,ray} of leakGuards(index,rules,leak)){
+      const rule=rules[i],from=trackedActor(rule,game,snapshot);
+      // Reaching this ray again would be a no-op, so the leak cannot
+      // supply a destination. Test the actual register on each turn.
+      if(from&&(rule.to||!onRay(from,ray)))guards.push(i);
+    }
+    groups.push(guards);
+  }else for(const leak of leaks)if(aligned(queen,leak.point)){
     for(const state of leak.part[3]??[])groups.push(index.leaks.get(state));
   }
   return inOrder(rules,groups);
 }
 
 export async function registerThreatRules(game,rules,queen,leaks) {
+  if(!rules.length)return [];
   const result=[],snapshot=gameMachineSnapshot(game);
   // Only a reachable leak owned by a rule's state can trigger that rule.
   const leaksByState=new Map();
@@ -325,7 +484,7 @@ export async function registerThreatRules(game,rules,queen,leaks) {
         // The prescribed destination must lie on this very leak's named
         // diagonal, not merely another queen axis through the component.
         const ray=guardingRay(rule);
-        if(!ray || (entry.point[0]-ray[0])*ray[3]!==(entry.point[1]-ray[1])*ray[2])continue;
+        if(!leakOnRay(entry.point,ray))continue;
         if(!await game.validatePattern("queensW",queen,entry.point,await game.pieceAt(...entry.point)))continue;
         required=true;leak=entry.point;break;
       }

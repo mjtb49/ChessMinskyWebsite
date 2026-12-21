@@ -12,7 +12,7 @@ export async function marchFromWallHole(game,march,options,offer){
   const {part,ply}=march,t=game.store.templates[part[1]];
   const breach=wallHoleBreach(t,part,game.history[ply]);
   if(!breach)return null;
-  const {d,front,flank,back,vacancy,mouth,outside}=breach;
+  const {d,front,flank,foot,back,vacancy,mouth,outside}=breach;
   const history=game.history.slice(ply+1);
   const atSeat=async at=>await game.pieceAt(...at)==="queensW" && nativeMarchQueen(game,march,at);
   const ready=trackMarchVisitors(history,(m,i)=>exitsWallHole(m,breach)&&nativeMarchQueen(game,march,m.from,ply+1+i),options.exchange);
@@ -33,7 +33,7 @@ export async function marchFromWallHole(game,march,options,offer){
     // A native queen can recapture a second register on the flank after
     // the corner rook has moved. Use the actual occupants of both seats
     // even if the lead was replaced before she first left the wall.
-    for(const from of [flank,back])if(await atSeat(from)){
+    for(const from of [flank,foot,back])if(await atSeat(from)){
       const lead=await offer(game,from,front,options,"guard-side-wall","Move the native lead queen to the breach so a second native queen can guard her.");
       if(lead)return lead;
     }

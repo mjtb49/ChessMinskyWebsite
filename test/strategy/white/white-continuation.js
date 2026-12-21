@@ -106,6 +106,7 @@ test("a live release at a component join keeps original owners and the actual di
     const sparse=structuredClone(await continuation.interiorSetup(game,anchor,bounds,null,{sparseOutside:true}));
     const history=game.history.map(m=>({...m,from:local(m.from),to:local(m.to)}));
     const board=new Map(store.visiblePieces(bounds,game.removed,game.dynamic).pieces.map(([x,y,p])=>[local([x,y]).join(),p]));
+    assert.deepEqual([...await continuation.localBoard(game,anchor,bounds)],[...board]);
     const check=whiteReleaseInteriorTargets({template:tile,interiorSetup,history},board);
     const expected=check(board,history);
     const compact=whiteReleaseInteriorTargets({template:tile,interiorSetup:sparse,history},board);
@@ -132,6 +133,35 @@ test("a live release at a component join keeps original owners and the actual di
   assert.equal(threat.actualMovePlayed,false);
   game.undo();
   assert.equal((await current()).threat,undefined,"Undo restores the original outside blocker");
+});
+
+test("cached release crops retain shared-square order, sparse replacements and physical limits",async t=>{
+  const bounds={minX:0,maxX:2,minY:0,maxY:1},anchor=[0,0,0,0];
+  const tiles=[{source:"a",width:3,height:2,pieces:[[0,1,"queensB"],[1,0,"pawnsB"]]},
+    {source:"b",width:3,height:2,pieces:[[1,0,"pawnsB"],[0,1,"rooksB"],[2,0,"rooksW"]]}];
+  const manifest={chunkSize:16,maxComponentWidth:3,maxComponentHeight:2,chunks:{"0,0":{}},lines:[]};
+  const store=new PositionStore(manifest,tiles,"",{"0,0":[anchor,[1,1,0,0]]});
+  const game=new SparseGame(store),continuation=new WhiteContinuation(store);
+  const visible=store.visiblePieces.bind(store);
+  let queries=0;
+  t.mock.method(store,"visiblePieces",(...args)=>{queries++;return visible(...args);});
+  for(const occupant of [null,"queensW","pawnsW",null]){
+    if(occupant)game.dynamic.set("0,1",occupant);
+    else game.dynamic.clear();
+    if(occupant==="queensW")game.removed.add("1,0");else game.removed.clear();
+    const actual=await continuation.localBoard(game,anchor,bounds);
+    const expected=visible(bounds,game.removed,game.dynamic).pieces.map(([x,y,p])=>[x+","+y,p]);
+    assert.deepEqual([...actual],[...new Map(expected)]);
+    actual.clear();
+  }
+  assert.equal(queries,1);
+  // A full original view can shrink after a capture.
+  const dense=new PositionStore(manifest,[{source:"dense",width:3,height:2,
+    pieces:Array(30000).fill([0,1,"knightsW"])}],"",{"0,0":[anchor]});
+  const planner=new WhiteContinuation(dense),position=new SparseGame(dense);
+  assert.equal(await planner.localBoard(position,anchor,bounds),null);
+  position.removed.add("0,1");
+  assert.equal((await planner.localBoard(position,anchor,bounds)).size,0);
 });
 
 test("live White responder follows the manuscript gate motif through its first non-state queen move and Undo",async()=>{

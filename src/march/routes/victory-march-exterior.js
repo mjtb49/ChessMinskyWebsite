@@ -1,5 +1,6 @@
-import {allRegistersGone,mayMarchSolo,findEscortedMove,loneTravellerOptions} from "../victory-march-escort.js";
+import {mayMarchSolo,findEscortedMove,loneTravellerOptions} from "../victory-march-escort.js";
 import {queenAligned,onBoardSegment} from "../../chess/board-geometry.js";
+import {withoutPieces} from "../../chess/sparse-lines.js";
 import {activateMarchWall} from "./victory-march-route.js";
 import {marchDestination,nearestMarchHalt} from "./victory-march-destination.js";
 
@@ -104,10 +105,10 @@ async function escortRoute(game,pair,hole,target,geometry,options) {
 // be on rays from both queens. When no fixed waypoint admits that first
 // step, only a finite set of roof files can supply it. Preserve the normal
 // BFS, target order and actual acceptance checks at each possible file.
-async function rendezvousFiles(game,pair,hole,target,geometry,exchange) {
-  if(pair.length!==2||queenAligned(...pair)||allRegistersGone(game,exchange))return null;
-  const files=new Set(),fixed=new Map(),variable=new Map(),removed=new Set(game.removed),dynamic=new Map(game.dynamic);
-  for(const at of pair){removed.add(at.join());dynamic.delete(at.join());}
+async function rendezvousFiles(game,pair,hole,target,geometry) {
+  if(pair.length!==2||queenAligned(...pair))return null;
+  const files=new Set(),fixed=new Map(),variable=new Map();
+  const {removed,dynamic}=withoutPieces(game,pair);
   visitWaypoints(pair,hole,target,geometry,(at,offset)=>{
     if(offset===null){fixed.set(at.join(),at);return;}
     const rank=at[1],offsets=variable.get(rank)??new Set();
@@ -131,7 +132,36 @@ async function rendezvousFiles(game,pair,hole,target,geometry,exchange) {
       if(aligned([file,rank]))for(const offset of offsets)files.add(file-offset);
     }
   }
-  return [...files];
+  return files;
+}
+
+// Above the roof a visitor can also open a file without an escorted
+// waypoint. In an intact pawn/pawn/rook stack the only possible first step
+// is a direct capture. Retain every changed stack for the other wall steps.
+async function addBreachFiles(game,travellers,roof,files) {
+  const {top,template,x1,x2}=roof,wall=game.store.templates[template];
+  for(const [x,y,piece] of wall.pieces){
+    if(y===wall.height-1 && piece==="pawnsB" &&
+        (wall.pieceMap.get([x,y-1].join())!=="pawnsW" || wall.pieceMap.get([x,y-2].join())!=="rooksW"))return false;
+  }
+  for(const keys of [game.removed,game.dynamic.keys()])for(const key of keys){
+    const [x,y]=key.split(",").map(Number);
+    if(y>=top-2&&y<=top)files.add(x);
+  }
+  for(const from of travellers){
+    const [x,y]=from,dy=top-y;
+    if(!dy){
+      // Only the first occupied square in either direction can be captured.
+      for(const end of [x1-1,x2]){
+        const hit=await game.store.firstOccupiedOnSegment(from,[end,top],game.removed,game.dynamic);
+        if(hit)files.add(hit.x);
+      }
+    }else{
+      if(![dy,x+dy,x-dy].every(Number.isSafeInteger))return false;
+      files.add(x);files.add(x+dy);files.add(x-dy);
+    }
+  }
+  return true;
 }
 
 function* nearestRoofFiles(preferred,left,right){
@@ -193,11 +223,11 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
     if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
       ?"Continue with the surviving queen around the machine to the isolated roof pawn."
       :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};
-    if(!aboveRoof&&++attempts===2){
-      const files=await rendezvousFiles(game,pair,hole,target,geometry,exchange);
-      if(files){
+    if(++attempts===2){
+      const files=await rendezvousFiles(game,pair,hole,target,geometry);
+      if(files&&(!aboveRoof||await addBreachFiles(game,travellers,roof,files))){
         const compare=(a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred)||a-b;
-        candidates=files.filter(f=>f>=roof.x1&&f<roof.x2&&(f-preferred)%2===0&&compare(f,file)>0)
+        candidates=[...files].filter(f=>f>=roof.x1&&f<roof.x2&&(f-preferred)%2===0&&compare(f,file)>0)
           .sort(compare).values();
       }
     }

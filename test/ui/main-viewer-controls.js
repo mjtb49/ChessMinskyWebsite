@@ -4,7 +4,7 @@ import vm from "node:vm";
 import {readFile} from "node:fs/promises";
 import {ProgrammedPlay,conciseProgrammedReason} from "../../src/playback/programmed-play.js";
 import {PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction} from "../../src/playback/playback-controls.js";
-import {boardCameraShortcut,zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
+import {boardCameraShortcut,roundedBoardAxis,shiftBoardCamera,squareCamera,zoomBoardCamera} from "../../src/ui/board-camera-shortcuts.js";
 import {SparseGame} from "../../src/chess/game.js";
 import {PositionStore} from "../../src/chess/position-store.js";
 import {findWhiteKingCapture} from "../../src/chess/king-squares.js";
@@ -28,6 +28,7 @@ function fixture(){
   node("#playback-speed").value="1";
   node("#animate-moves").checked=false;
   const scope={attachMoveHistory:()=>()=>{},ProgrammedPlay,conciseProgrammedReason,PlaybackClock,PlaybackControls,playbackTiming,playbackInputPrompt,keyboardPlaybackAction,boardCameraShortcut,zoomBoardCamera,componentFrame,latestMoveCamera,moveFitsCamera,visibleMovePath,MoveAnimation,queenMoveTour,runQueenMoveTour,console,performance,setTimeout,clearTimeout,
+    roundedBoardAxis,shiftBoardCamera,squareCamera,
     queueMicrotask:callback=>queued.push(callback),requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},devicePixelRatio:1,innerWidth:1000,innerHeight:700,
     document:{hidden:false,querySelector:selector=>selector==="dialog[open]"?null:node(selector),querySelectorAll:()=>[],getElementById:id=>node(`#${id}`),createElement:tag=>node(`new-${tag}`),addEventListener:(name,handler)=>listeners.set(name,handler)},
     Option:class {constructor(text,value){this.text=text;this.value=value;}},

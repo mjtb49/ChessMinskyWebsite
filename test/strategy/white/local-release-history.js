@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
-import {localReleaseHistory} from "../../../src/strategy/white/local-release-history.js";
+import {checkpointReleaseHistory,localReleaseHistory} from "../../../src/strategy/white/local-release-history.js";
 import {createGateDemo} from "../../../src/playback/component-demo.js";
 import {WhiteContinuation,WhiteReleasePlanner} from "../../../src/strategy/white/white-continuation.js";
 import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
 
 const offset=[80,90],bounds={minX:78,minY:88,maxX:110,maxY:120},origin=[1,1];
 const move=(piece,from,to,captured=null)=>({piece,from,to,captured});
@@ -43,6 +44,51 @@ test("a worker receives a frozen local prefix once and receives it again on a di
   assert.deepEqual(requests[2].options.history,changed);
   planner.dispose();
 });
+test("the release worker retains a large physical setup and prefix and preserves distant coordinates",async t=>{
+  const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
+  const {game,store,playback}=await createGateDemo(templates);
+  await playback.next();game.dynamic.set("1000,1000","knightsB");
+  assert.ok((await game.move([1000,1000],[1002,1001])).ok);
+  const continuation=new WhiteContinuation(store),planner=new WhiteReleasePlanner();
+  const originalWorker=globalThis.Worker,originalSelf=globalThis.self;
+  t.after(()=>{
+    planner.dispose();continuation.dispose();
+    if(originalWorker===undefined)delete globalThis.Worker;else globalThis.Worker=originalWorker;
+    if(originalSelf===undefined)delete globalThis.self;else globalThis.self=originalSelf;
+  });
+  let input;
+  continuation.planner.plan=async(board,options)=>{
+    input={board,options};
+    return {ok:false,invariantFailure:true};
+  };
+  await continuation.propose(game,{playback});
+  const {board,options}=input,requests=[];
+  const prefix=Array.from({length:1100},(_,i)=>move("pawnsW",[-3400,2000+i],[-3400,2001+i]));
+  const request=moves=>({...options,history:moves.concat(options.history)});
+  const expected=await planner.plan(board,request(prefix),()=>true);
+  assert.ok(expected.ok,expected.reason);
+  let reply;
+  globalThis.self={postMessage:r=>{reply=r;}};
+  await import("../../../src/strategy/white/white-continuation-worker.js");
+  globalThis.Worker=class{
+    postMessage(data){
+      requests.push(data);
+      self.onmessage({data:structuredClone(data)});
+      queueMicrotask(()=>this.onmessage({data:reply}));
+    }
+    terminate(){}
+  };
+  for(let i=0;i<2;i++)assert.deepEqual(await planner.plan(board,request(prefix),()=>true,prefix),expected);
+  assert.ok(requests[0].packedPrefix.values instanceof Int32Array);
+  assert.ok(requests[0].options.template.pieces.values instanceof Int32Array);
+  assert.equal(requests[1].reuseTemplate,true);
+  assert.equal(requests[1].reuseHistory,true);
+  const distant=prefix.map(({piece,from,to})=>move(piece,[2**40,from[1]],[2**40,to[1]]));
+  assert.deepEqual(await planner.plan(board,request(distant),()=>true,distant),expected);
+  assert.equal(requests[2].packedPrefix,null);
+  assert.equal(requests[2].options.history[0].from[0],2**40);
+});
+
 function distantLoop(){
   const rows=[];
   for(let n=0;n<280;n++)rows.push(move("queensW",[1,1],[1,2]),move("bishopsB",[6,6],[7,7]),
@@ -109,6 +155,75 @@ test("repeated recorded visits keep both local histories, adjacent plies and the
   assert.deepEqual(await compact(),wanted);
   history[0].pass=true;
   assert.deepEqual(await compact(),history.map(project),"edits before the locked portion cannot be skipped");
+});
+
+test("the verified release prefix respects replaced moves and large coordinates at both packing boundaries",async()=>{
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  const edge=2**25,high=Number.MAX_SAFE_INTEGER;
+  const rows=[...distantLoop(),...distantLoop()];
+  // These two origins would collide if a coordinate outside the packing
+  // range were allowed to carry into the adjacent file.
+  rows[91]=move("bishopsB",[0,edge],[1,edge+1]);
+  rows[93]=move("bishopsB",[1,-edge],[2,-edge+1]);
+  rows[321]=move("bishopsB",[high-1,high-1],[high,high]);
+  rows[323]=move("bishopsB",[high,high],[high-1,high-1]);
+  for(const row of rows){
+    assert.ok(game.recordedMove(row.from,row.to,row.piece).ok);
+    lockPlaybackMove(game.history.at(-1));
+  }
+  const history=game.history,lookup=preparePieceHistory(history);
+  checkpointReleaseHistory(history);
+  const projected=()=>localReleaseHistory(history,offset,bounds,null,origin,{lookup});
+  const compact=await projected();
+  assert.deepEqual(compact,await localReleaseHistory(history,offset,bounds,null,origin));
+  assert.deepEqual(compact.slice(0,2),[rows[91],rows[93]].map(project));
+  const prior=history[37];
+  history[37]={...prior,captured:"rooksW"};
+  assert.deepEqual(await projected(),history.map(project),"A matching tail alone cannot certify an edited prefix");
+  history[37]=prior;
+  assert.deepEqual(await projected(),compact);
+});
+
+test("background release paths survive a cancelled read, Undo, and a different same-length playback",async()=>{
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  const history=game.history,cache={};
+  function record({from,to,piece}){
+    assert.ok(game.recordedMove(from,to,piece).ok);
+    lockPlaybackMove(history.at(-1));
+  }
+  const rows=[...distantLoop(),...distantLoop()];
+  for(const [i,row] of rows.entries()){
+    record(row);
+    if(i%512===511)checkpointReleaseHistory(history);
+  }
+  const read=(options={})=>localReleaseHistory(history,offset,bounds,null,origin,{cache,...options});
+  const independent=()=>localReleaseHistory(history.slice(),offset,bounds,null,origin);
+  let slices=0;
+  assert.equal(await read({checkpoint:async()=>{slices++;},isCurrent:()=>slices<3}),null);
+  assert.equal(cache.prefix,undefined);
+  assert.deepEqual(await read(),await independent());
+  for(let i=0;i<32;i++)assert.ok(game.undo());
+  const afterUndo={},short=await read({cache:afterUndo});
+  assert.deepEqual(short,await independent());
+  const fork=rows.slice(-32);
+  fork[1]=move("bishopsB",[6,6],[100,100]);
+  fork[3]=move("bishopsB",[100,100],[6,6]);
+  for(const row of fork)record(row);
+  checkpointReleaseHistory(history);
+  assert.deepEqual(await read({cache:afterUndo}),[...short,...fork.map(project)]);
+  const branched=await read();
+  assert.ok(branched.length<40);
+  assert.deepEqual(branched,await independent());
+  assert.ok(branched.some(m=>m.to.join()==="20,10"));
+  const prior=history[4];
+  history[4]=move("queensW",origin,[1,2]);
+  assert.deepEqual(await read(),await independent());
+  history[4].to[0]++;
+  assert.deepEqual(await read(),history.map(project));
+  history[4]=prior;
+  assert.deepEqual(await read(),branched);
 });
 
 test("the physical INC worker returns the same complete release with a reduced exterior prefix",async t=>{

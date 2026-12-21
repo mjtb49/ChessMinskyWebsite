@@ -78,6 +78,24 @@ test("piece origins and positions match physical replay across captures, Undo, r
   assert.equal(preparePieceHistory(history),null);
 });
 
+test("a decision can check the previous ply without carrying over the last capture or king move",()=>{
+  const history=Array.from({length:4608},(_,i)=>({from:[i,0],to:[i+1,0],piece:"queensB"}));
+  history.push({from:[9,7],to:[9,6],piece:"kingsB"},{from:[4608,0],to:[4609,1],piece:"queensB",captured:"pawnsW"});
+  const full=preparePieceHistory(history);
+  const first=full.prefix(4608),prior=full.prefix(4609);
+  assert.equal(first.lookup.lastKing,-1);
+  assert.equal(prior.lookup.lastKing,4608);
+  assert.ok(prior.lookup.matches(prior.history));
+  assert.equal(prior.lookup.matches(history.slice(0,-1)),false);
+  assert.deepEqual(prior.lookup.positionOf([4609,1],"pawnsW"),[4609,1]);
+  assert.equal(full.positionOf([4609,1],"pawnsW"),null);
+  assert.deepEqual(prior.lookup.originAt([4608,0],"queensB"),[0,0]);
+  assert.deepEqual(full.originAt([4609,1],"queensB"),[0,0]);
+  assert.equal(full.prefix(4607),null);
+  history.pop();
+  assert.equal(full.prefix(4608),null);
+});
+
 test("cached recorded blocks distinguish a continuous state queen, other queens and edited replies",()=>{
   const game=new SparseGame({manifest:{}}),origin=[0,0],history=game.history;
   game.compactUndo=true;

@@ -17,7 +17,7 @@ globalThis.fetch=async url=>({ok:true,json:async()=>JSON.parse(await readFile(ne
 const raw=await readFile(new URL("../../src/data/reviews/component-redesign-reviews.json",import.meta.url),"utf8");
 const start=performance.now();
 const store=new PositionStore(manifest,templates,root.href.replace(/\/$/,"")),game=new SparseGame(store);
-const playback=await MachinePlayback.attach(game,{validateMoves:false,requireWhiteInput:true});
+const playback=await MachinePlayback.attach(game,{validateMoves:false,requireWhiteInput:true,lockHistory:true});
 const strategy=new MachineStrategy(store,raw),opponent=new ReviewedBlackOpponent(strategy);
 console.log(name,`${manifest.states.length} states; attached in ${(performance.now()-start).toFixed(0)} ms`);
 for(let i=0;i<Number(process.argv[3]??0);i++){

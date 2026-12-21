@@ -11,13 +11,13 @@ import {considerRayPiece} from "../../chess/nearest-ray-piece.js";
 import {clockPawnStart} from "../../chess/clock-pawn.js";
 import {findWhiteKingCapture, knightOffsets as steps, whiteCapturePriority as priorities} from "../../chess/king-squares.js";
 import {preparePieceHistoryForDecision} from "../../chess/piece-origins.js";
-import {cachedExposedSquares,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
+import {excludesExposure,originalExposureAt,originallyTrappedQueen,exposedDefenseAt,originallyExposedSquare,createDefenderSafetyContext,defenderCaptureSafety} from "./exposed-squares.js";
 import {staticCaptureRestrictions,staticCaptureRestrictionReason,pawnPushGuards} from "./static-capture-restrictions.js";
 import {MARCH_CLOCK_RESET_HALFMOVES,victoryMarchState} from "../../march/victory-march-state.js";
 import {firstMarchLockCapture,marchLockCapture,lockCaptureReason} from "../../march/routes/victory-march-destination.js";
 export const WHITE_CAPTURE_POLICY_VERSION = 15;
-const exposureTemplates=new WeakMap(),exposureOriginalBoards=new WeakMap(),portableGeometries=new WeakMap();
-const exposedMap=cachedExposedSquares;
+const exposureTemplates=new WeakMap(),portableGeometries=new WeakMap();
+const unexposed={defenses:new Map()};
 const key = p => `${p[0]},${p[1]}`;
 const same = (a,b) => a && b && a[0]===b[0] && a[1]===b[1];
 const square = p => Array.isArray(p) && p.length===2 && p.every(Number.isSafeInteger);
@@ -39,7 +39,7 @@ function protectsHaltApproach(board,approach,capture) {
   return haltApproachQueens(after,approach).length===0;
 }
 async function worldHaltApproachQueens(game,approach,capture=null) {
-  const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+  const probe=new SparseGame(game.store);probe.restore(game);
   if(capture)probe.applySparseMove(capture.from,capture.to,capture.piece,capture.captured);
   probe.applySparseMove(approach.from,approach.to,approach.piece,null);
   const result=[];
@@ -393,18 +393,16 @@ export async function chooseWhiteKingCaptureInGame(game,{isCurrent=()=>true}={})
 // from responding to a mobile register queen. Follow identity through history.
 export function registerQueenTargetDefense(board,to,policy,{history=[],remainingQueenBudget=null}={}) {
   if(!square(to)||board.get(key(to))!=="queensB")return null;
-  const template=exposureTemplates.get(policy)??policy?.exposureGeometry;if(!template)return null;
-  const exposure=exposedMap(template);if(exposure.excluded)return null;
-  let original=exposureOriginalBoards.get(template);
-  if(!original){original=new Map(template.pieces.map(([x,y,p])=>[`${x},${y}`,p]));exposureOriginalBoards.set(template,original);}
+  const template=exposureTemplates.get(policy)??policy?.exposureGeometry;if(!template||excludesExposure(template))return null;
   const origin=originalOriginAt(to,"queensB",history);
-  if(origin&&original.get(key(origin))==="queensB"&&axes.every(([dx,dy])=>black(original.get(key([origin[0]+dx,origin[1]+dy])))))return null;
+  if(origin&&originallyTrappedQueen(template,origin))return null;
+  const exposure=originalExposureAt(template,to)??unexposed;
   const initial=exposure.defenses.get(key(to));
   if(initial?.classification==="unsafe")return {...initial,unsafeInOriginalPosition:true,originallyExposed:true};
   const context=createDefenderSafetyContext(template,{board,history});
   const bounds={...policy.bounds};
   for(const [at]of board){const [x,y]=at.split(",").map(Number);bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);}
-  const current=exposedDefenseAt(template,to,{board,bounds,history,context,remainingQueenBudget});
+  const current=exposedDefenseAt(template,to,{board,bounds,history,context,remainingQueenBudget,original:exposure});
   return current?{...current,originallyExposed:Boolean(initial)}:null;
 }
 
@@ -780,7 +778,8 @@ export class WhiteStrategy {
       if(defense)return {ok:false,invariantFailure:true,status:"march-confinement-violation",
         reason:defense.violation.reason+" White has no permitted immediate capture.",
         analysis:{stage:"march-confinement",recordedPly:game.history.length,violations:[defense.violation]}};
-      const clockGuardReply=(board,target,from)=>this.canRecaptureClockBishop(board,target,from,march,options);
+      const clockGuardReply=(board,target,from,trail)=>this.canRecaptureGateBishop(board,target,from,march,
+        trail?.matches(board.history)?{...options,lookup:trail}:options);
       result=strategy?await strategy.proposeVictoryMarch(game,march,{...options,clockGuardReply,stateQueen,bishopThreats,quietContinuation:quietReset?result:null})
         :stop("The moved White queen has no original component in this position.");
     } else if(!march&&(!capture.ok||checkEndpoint||committed) && routeStart && game.history.at(-1)?.piece?.endsWith("B")) {
@@ -843,7 +842,7 @@ export class WhiteStrategy {
     for(const name of ["from","to","actorOrigin"])if(proposal[name])Object.freeze(proposal[name]);
     Object.freeze(proposal);this.proposals.set(proposal,game);return proposal;
   }
-  async canRecaptureClockBishop(board,target,from,march,options){
+  async canRecaptureGateBishop(board,target,from,march,options){
     const {isCurrent,checkpoint,invariants}=options;
     if(!isCurrent())return false;
     const {marchMoveAllowed,marchStateQueenBishopCapture}=await import("../../march/victory-march.js");
@@ -853,7 +852,8 @@ export class WhiteStrategy {
       &&marchMoveAllowed(board,move,march,{...options,prescribedCapture:true});
     const reply=await this.proposeCapture(board,{isCurrent,checkpoint,accept,marching:true,
       stateBishop:square=>(!from||same(square,from))&&marchStateQueenBishopCapture(board,square,options,accept,{piece:"bishopsB",target}),
-      [checkedPosition]:{game:board,version:board.positionVersion,invariants,requiredTarget:target,requiredFrom:from}});
+      [checkedPosition]:{game:board,version:board.positionVersion,invariants,requiredTarget:target,requiredFrom:from,
+        ...(options.lookup?.matches(board.history)&&{lookup:options.lookup})}});
     return isCurrent()&&reply.ok&&reply.captured==="bishopsB"&&same(reply.to,target);
   }
   async proposeCapture(game,{isCurrent=()=>true,accept=null,activatesBlock=null,marching=false,checkpoint,stateBishop,[checkedPosition]:checked}={}) {
@@ -915,7 +915,7 @@ export class WhiteStrategy {
       const parts=await game.store.componentsFor({minX:last.from[0],maxX:last.from[0],minY:last.from[1],maxY:last.from[1]});
       for(const part of parts) {
         const template=game.store.templates[part[1]],local=p=>p?.map((n,i)=>n-part[i+2]);
-        const move={...last,from:local(last.from),to:local(last.to)};
+        const move={piece:last.piece,captured:last.captured,from:local(last.from),to:local(last.to)};
         if(!gateGuardPawnRules(template).some(rule=>same(rule.from,move.from)&&same(rule.to,move.to)))continue;
         const board=new Map(template.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
         const bounds={minX:0,minY:0,maxX:template.width-1,maxY:template.height-1};
@@ -1095,6 +1095,13 @@ export class WhiteStrategy {
         ...(proposal.marchStage?{marchStage:proposal.marchStage,marchTravel:proposal.marchTravel===true}:{}),
         ...(proposal.release?{release:structuredClone(proposal.release)}:{}),
         ...(proposal.component?{component:[...proposal.component]}:{})};
+      // A played release with a planned wall-queen move is the first
+      // concrete demand for the march code. Load it during Black's reply.
+      // The next actual position still determines activation and legality.
+      if(this.yieldControl&&proposal.release?.endpoint?.piece==="queensW"&&!proposal.endpoint&&
+          !this.loadingMarch&&!globalThis.navigator?.connection?.saveData){
+        this.loadingMarch=import("../../march/victory-march.js").catch(()=>{this.loadingMarch=null;});
+      }
       if(proposal.marchMilestone) {
         result.marchMilestone=structuredClone(proposal.marchMilestone);
         result.message=lockCaptureReason(proposal.marchMilestone);

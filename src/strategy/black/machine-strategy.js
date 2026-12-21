@@ -12,7 +12,7 @@ import {SparseGame,lockedPlaybackMove} from "../../chess/game.js";
 import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds} from "../../chess/position-store.js";
-import {overviewPlacements} from "../../chess/overview-placements.js";
+import {alignedLeakSquares,overviewPlacements} from "../../chess/overview-placements.js";
 import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
 import {MachinePlayback} from "../../playback/machine-line.js";
@@ -21,8 +21,8 @@ import {blackInputDestination,isBlackInputSquare} from "../../playback/instructi
 import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
 import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../../viewer/capture-overlay-cache.js";
-import {mainLineDefenseRules,prepareMainLineDefenseRules,applicableDefenseRules,bishopThreatRules,bishopRulesForTargets,
-  bishopRulesFrom,registerRulesForPawn,registerRulesForQueen,registerThreatRules,trackedActor,leakSquares} from "./main-line-defense.js";
+import {liveDefenseRules,prepareLiveDefenseRules,applicableDefenseRules,bishopThreatRules,bishopRulesForTargets,
+  bishopRulesFrom,registerRulesForPawn,registerRulesForQueen,registerThreatRules,trackedActor} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "../../review/components/connector-review-context.js";
 import {componentName} from "../../ui/component-names.js";
@@ -914,6 +914,7 @@ export class ReviewedBlackOpponent {
   immediateFiftyMoveDraw(game,isCurrent=()=>true) {return immediateBlackDraw(game,isCurrent);}
   async waitWithRegister(game,accept=null) {
     const queen=gameMachineSnapshot(game).positions[0];
+    let leaks;
     for(const candidate of registerWaitCandidates(game.store.manifest,game.history)) {
       const {from,to}=candidate;
       if(await game.pieceAt(...from)!=="queensB" || await game.pieceAt(...to))continue;
@@ -924,7 +925,8 @@ export class ReviewedBlackOpponent {
       if(queen) {
         if(await probe.validatePattern("queensW",queen,to,"queensB"))continue;
         let lostGuard=false;
-        for(const leak of this.leaks??=leakSquares(game.store)) {
+        leaks??=alignedLeakSquares(game.store,queen,{rays:await game.slidingRayLimits(queen,"queensW")});
+        for(const leak of leaks) {
           if(!await game.validatePattern("queensW",queen,leak.point,await game.pieceAt(...leak.point)))continue;
           if(await game.validatePattern("queensB",from,leak.point,"queensW")
             && !await probe.validatePattern("queensB",to,leak.point,"queensW")){lostGuard=true;break;}
@@ -996,25 +998,23 @@ export class ReviewedBlackOpponent {
     return {...response,passCertificate:certificate,whitePass,
       ...(response.ok && complete ? {reason:`The approved refutation is complete. ${response.reason}`} : {})};
   }
-  async criticalThreats(game,queen) {
+  async criticalThreats(game,queen,rays=null) {
     if(!queen)return [];
     const targets=[],kings=[];
-    for(const ray of await game.slidingRayLimits(queen,"queensW")) if(ray.capture && Number.isFinite(ray.distance)) {
+    for(const ray of rays??await game.slidingRayLimits(queen,"queensW")) if(ray.capture && Number.isFinite(ray.distance)) {
       const to=ray.blockerSquare;
       const piece=await game.pieceAt(...to);
       if(piece==="kingsB")kings.push(to);
       if(piece==="pawnsB")targets.push(to);
     }
     if(!targets.length)return kings;
-    const rules=this.defenseRules??=mainLineDefenseRules(this.defensePlayback);
+    const rules=this.defenseRules??=liveDefenseRules(this.defensePlayback);
     if(this.registerPawnRules!==rules) {
       // A component names the same original pawn on many authored edges.
-      const squares=new Set();
-      for(const {instance} of rules) {
+      this.registerPawnTargets=rules.pawnTargets??new Set(rules.flatMap(({instance})=>{
         const pawn=instance.defenseTargets?.registerPawn;
-        if(pawn)squares.add(pawn);
-      }
-      this.registerPawnTargets=new Set(Array.from(squares,key));
+        return pawn?[key(pawn)]:[];
+      }));
       this.registerPawnRules=rules;
     }
     const bishops=await bishopThreatRules(game,bishopRulesForTargets(rules,targets),queen,targets,{identify:true});
@@ -1041,7 +1041,7 @@ export class ReviewedBlackOpponent {
     // queen already on JA/JB or X must not depend on a separate capture-policy
     // approval for the entire component (especially during a redesign audit).
     // This confirms only the critical pawn's guard; it approves no sacrifice.
-    const matching=registerRulesForPawn(mainLineDefenseRules(this.defensePlayback),to);
+    const matching=registerRulesForPawn(liveDefenseRules(this.defensePlayback),to);
     for(const pair of applicableDefenseRules(this.defensePlayback,game,matching)) {
       const from=trackedActor(pair,game);
       if(!from || await game.pieceAt(...from)!=="queensB")continue;
@@ -1152,13 +1152,14 @@ export class ReviewedBlackOpponent {
   async prescribedDefense(game,playback,queen,isCurrent) {
     if(!queen)return null;
     this.defensePlayback=playback;
-    const rules=mainLineDefenseRules(playback),targets=[];
+    const rules=liveDefenseRules(playback),targets=[];
     this.defenseRules=rules;
-    for(const target of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
+    const rays=await game.slidingRayLimits(queen,"queensW");
+    for(const target of await this.criticalThreats(game,queen,rays))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
     const applicable=candidates=>applicableDefenseRules(playback,game,candidates);
     const bishops=await bishopThreatRules(game,applicable(bishopRulesForTargets(rules,targets)),queen,targets);
-    const leaks=this.leaks??=leakSquares(game.store);
-    const registers=await registerThreatRules(game,applicable(registerRulesForQueen(rules,queen,leaks)),queen,leaks);
+    const leaks=alignedLeakSquares(game.store,queen,{rays});
+    const registers=await registerThreatRules(game,applicable(registerRulesForQueen(rules,queen,leaks,game)),queen,leaks);
     // Once White has crossed the return square, restore an ordinary gate
     // before taking an otherwise free tempo. An unpassed opening must instead
     // cost White the next lock. Actual pawn threats below remain reactive;
@@ -1537,7 +1538,7 @@ export class ReviewedBlackOpponent {
     // A verified sacrifice removes the state queen before her critical-pawn
     // threats need an index. A certified physical wait still checks its board.
     if(queen && !this.defenseRules) {
-      const rules=this.yieldControl?await prepareMainLineDefenseRules(playback,this.yieldControl,current):mainLineDefenseRules(playback);
+      const rules=this.yieldControl?await prepareLiveDefenseRules(playback,this.yieldControl,current):liveDefenseRules(playback);
       if(!current())return stamped(stop("Position changed."));
       this.defenseRules=rules;
     }

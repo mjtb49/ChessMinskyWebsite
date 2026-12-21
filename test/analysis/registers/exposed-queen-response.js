@@ -7,6 +7,8 @@ import {chooseWhiteQueenRelease} from "../../../src/strategy/release/white-queen
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
+import {createDefenderSafetyContext,originalExposureAt} from "../../../src/strategy/white/exposed-squares.js";
+import {appendPieceHistory,preparePieceHistory} from "../../../src/chess/piece-origins.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url),"utf8"));
 const blackInput=templates.find(t=>t.source==="state_blocks/black_input_gate.txt");
@@ -146,6 +148,48 @@ test("live White leaves a whole-chain unsafe queen even when one isolated bishop
   const forbidden=await (await strategy.worldInvariants()).inspect(game,{move:{from:[5,1],to:[4,2],piece:"bishopsW",captured:"queensB"}});
   assert.equal(forbidden.ok,false);assert.equal(forbidden.analysis.violations[0].kind,"unsafe-exposed-queen-capture");
   assert.equal(await game.pieceAt(3,1),"pawnsW","The pawn blocking Black's rook remains in place");
+});
+
+test("a register on the BLACK input prompt needs live safety even without original White control",()=>{
+  const template={...blackInput},board=boardOf(template),policy=compileWhiteCapturePolicy(template);
+  const target=[35,48],from=[31,44];
+  board.set(target.join(),"queensB");
+  board.set(from.join(),"queensW");
+  const current=registerQueenTargetDefense(board,target,policy);
+  assert.equal(current.originallyExposed,false);
+  assert.ok(current.captureChecks.some(check=>check.ok&&check.capture.from.join()===from.join()));
+  assert.equal(originalExposureAt(template,target),null,"no need to analyze all other squares");
+  board.set("39,42","queensB");
+  assert.ok(registerQueenTargetDefense(board,[39,42],policy).unsafeInOriginalPosition);
+  assert.deepEqual(registerQueenTargetDefense(board,target,policy),current);
+});
+
+test("indexed register defense retains an early rook excursion or capture across a translated history",()=>{
+  const template={source:"test/trapped-rook.txt",width:10,height:10,pieces:[[4,4,"rooksB"],
+    [3,4,"pawnsB"],[5,4,"pawnsB"],[4,3,"pawnsB"],[4,5,"pawnsB"]]};
+  const board=boardOf(template),origin=[104,204],offset=[100,200];
+  const compare=(history,lookup=preparePieceHistory(history))=>{
+    const options={board,history,historyOffset:offset};
+    const full=createDefenderSafetyContext(template,options);
+    const indexed=createDefenderSafetyContext(template,{...options,lookup});
+    assert.equal(indexed.protectedActorCount,full.protectedActorCount);
+    assert.deepEqual(indexed.check(board,new Set()),full.check(board,new Set()));
+    return indexed;
+  };
+  const history=Array.from({length:6200},(_,i)=>({from:[i%2,0],to:[1-i%2,0],piece:"queensB",captured:null}));
+  const initial=preparePieceHistory(history);
+  assert.ok(initial.firstTouchBlock([origin])>6000);
+  assert.equal(compare(history,initial).protectedActorCount,1);
+  const capture={from:[104,210],to:origin,piece:"queensW",captured:"rooksB"};
+  const branch=appendPieceHistory(history,capture,initial);
+  assert.equal(compare(branch.history,branch.lookup).protectedActorCount,0);
+  history[4095]={from:origin,to:[105,204],piece:"rooksB",captured:null};
+  history[4096]={from:[105,204],to:origin,piece:"rooksB",captured:null};
+  const back=compare(history);
+  assert.ok(back.check(board,new Set()).violations.some(v=>v.kind==="initially-immobile-black-piece-moved"));
+  history[4095]=capture;
+  history[4096]={from:[104,203],to:origin,piece:"rooksB",captured:"queensW"};
+  assert.equal(compare(history).protectedActorCount,0,"a replacement cannot inherit the original rook's identity");
 });
 
 test("the four BLACK anchors govern current finite White responses",()=>{

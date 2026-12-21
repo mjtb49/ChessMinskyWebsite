@@ -1,13 +1,14 @@
+import {shiftBoardCamera, squareCamera} from "./board-camera-shortcuts.js";
+
 // Presentation only: interpolation never enters the chess history or loads squares.
 export function componentFrame(instance, edge, viewport) {
   const id = edge?.block ?? "component";
   const bounds = instance.line.blocks?.[id] ?? instance.line.bounds;
   const width = bounds.maxX-bounds.minX+1, height = bounds.maxY-bounds.minY+1;
-  return { key: `${instance.key}:${id}`, camera: {
-    x: instance.origin[0]+(bounds.minX+bounds.maxX+1)/2,
-    y: instance.origin[1]+(bounds.minY+bounds.maxY+1)/2,
-    scale: Math.max(instance.line.minCameraScale ?? 2, Math.min(20, (viewport.height-180)/height, Math.max(160,viewport.width-660)/width)),
-  } };
+  const scale = Math.max(instance.line.minCameraScale ?? 2, Math.min(20, (viewport.height-180)/height, Math.max(160,viewport.width-660)/width));
+  return { key: `${instance.key}:${id}`, camera: shiftBoardCamera(
+    {x:instance.origin[0], y:instance.origin[1], scale},
+    (bounds.minX+bounds.maxX+1)/2, (bounds.minY+bounds.maxY+1)/2) };
 }
 
 // Maximal rectangles of unobscured board. A square is visible exactly when
@@ -50,8 +51,8 @@ function constrainScale(range, lo, hi, nextLo, nextHi, delta) {
 }
 
 function squareIsVisible([x, y], camera, viewport, board, panels) {
-  const left = viewport.width / 2 + (x - camera.x) * camera.scale;
-  const top = viewport.height / 2 - (y + 1 - camera.y) * camera.scale;
+  const left = viewport.width / 2 + (x - camera.x - (camera.fx ?? 0)) * camera.scale;
+  const top = viewport.height / 2 - (y - camera.y + 1 - (camera.fy ?? 0)) * camera.scale;
   const right = left + camera.scale, bottom = top + camera.scale;
   if (left < board.left || right > board.right || top < board.top || bottom > board.bottom) return false;
   return !panels.some(panel =>
@@ -82,11 +83,9 @@ export function latestMoveCamera(move, viewport, board, panels, preferredScale, 
     const room = (right - left) * (bottom - top);
     const zoomDifference = Math.abs(preferredScale - scale);
     if (!best || zoomDifference < best.zoomDifference || (zoomDifference === best.zoomDifference && room > best.room)) {
-      best = { zoomDifference, room, camera: {
-        x: move.to[0] + .5 + (viewport.width - (left + right)) / (2 * scale),
-        y: move.to[1] + .5 - (viewport.height - (top + bottom)) / (2 * scale),
-        scale,
-      } };
+      best = { zoomDifference, room, camera: shiftBoardCamera(squareCamera(move.to, scale),
+        (viewport.width - (left + right)) / (2 * scale),
+        -(viewport.height - (top + bottom)) / (2 * scale)) };
     }
   }
   // Prefer an uninterrupted view of the move. If necessary, its two ends
@@ -164,7 +163,7 @@ export function queenMoveTour(move, bounds, home, viewport) {
   if ((!clockPawn && move.piece !== "queensB") || (inside(move.from) && inside(move.to))) return null;
   const scale = 20;
   const endpoint = (point) => {
-    const camera = { x: point[0]+.5, y: point[1]+.5, scale };
+    const camera = squareCamera(point, scale);
     const local = { minX: camera.x-viewport.width/(2*scale), maxX: camera.x+viewport.width/(2*scale),
       minY: camera.y-viewport.height/(2*scale), maxY: camera.y+viewport.height/(2*scale) };
     return { camera, path: visibleMovePath(move.from,move.to,local) };

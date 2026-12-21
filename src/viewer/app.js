@@ -1,5 +1,5 @@
 import { PositionStore } from "../chess/position-store.js";
-import { boardCameraShortcut, zoomBoardCamera } from "../ui/board-camera-shortcuts.js";
+import { boardCameraShortcut, roundedBoardAxis, shiftBoardCamera, squareCamera, zoomBoardCamera } from "../ui/board-camera-shortcuts.js";
 import { expandViewerTemplate } from "../chess/template-rows.js";
 import { SparseGame, colorOf, kindOf } from "../chess/game.js";
 import { pieceSources } from "../ui/cburnett-pieces.js";
@@ -223,31 +223,31 @@ function viewportSize() {
   };
 }
 
-function screenToBoard(px, py, view = camera) {
+function screenToBoard(px, py, view = camera, square = false) {
   const { width, height } = viewportSize();
-  return [
-    view.x + (px - width / 2) / view.scale,
-    view.y - (py - height / 2) / view.scale,
-  ];
+  const dx = (px - width / 2) / view.scale + (view.fx ?? 0);
+  const dy = (height / 2 - py) / view.scale + (view.fy ?? 0);
+  if (square) return [roundedBoardAxis(view.x, dx, Math.floor), roundedBoardAxis(view.y, dy, Math.floor)];
+  return [view.x + dx, view.y + dy];
 }
 
-function boardToScreen(x, y, view = camera) {
+function boardToScreen(x, y, offset = 0) {
   const { width, height } = viewportSize();
   return [
-    width / 2 + (x - view.x) * view.scale,
-    height / 2 - (y - view.y) * view.scale,
+    width / 2 + (x - camera.x + offset - (camera.fx ?? 0)) * camera.scale,
+    height / 2 - (y - camera.y + offset - (camera.fy ?? 0)) * camera.scale,
   ];
 }
 
 function viewBounds(view = camera, overscan = 0) {
   const { width, height } = viewportSize();
-  const halfWidth = width / view.scale / 2;
-  const halfHeight = height / view.scale / 2;
+  const halfWidth = width / view.scale / 2 * (1 + overscan);
+  const halfHeight = height / view.scale / 2 * (1 + overscan);
   return {
-    minX: Math.floor(view.x - halfWidth - halfWidth * overscan),
-    maxX: Math.ceil(view.x + halfWidth + halfWidth * overscan),
-    minY: Math.floor(view.y - halfHeight - halfHeight * overscan),
-    maxY: Math.ceil(view.y + halfHeight + halfHeight * overscan),
+    minX: roundedBoardAxis(view.x, (view.fx ?? 0) - halfWidth, Math.floor),
+    maxX: roundedBoardAxis(view.x, (view.fx ?? 0) + halfWidth, Math.ceil),
+    minY: roundedBoardAxis(view.y, (view.fy ?? 0) - halfHeight, Math.floor),
+    maxY: roundedBoardAxis(view.y, (view.fy ?? 0) + halfHeight, Math.ceil),
   };
 }
 
@@ -266,6 +266,7 @@ function scheduleRender() {
 }
 
 const normalizeCamera = (next) => ({
+  ...next,
   x: Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, next.x)),
   y: Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, next.y)),
   scale: Math.min(84, Math.max(MIN_SCALE, next.scale)),
@@ -562,10 +563,10 @@ function drawStructuralGuides() {
     context.beginPath();
     for (const segment of group.segments) {
       context.moveTo(
-        ...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5),
+        ...boardToScreen(segment[0][0], segment[0][1], 0.5),
       );
       context.lineTo(
-        ...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5),
+        ...boardToScreen(segment[1][0], segment[1][1], 0.5),
       );
     }
     context.stroke();
@@ -577,10 +578,10 @@ function drawStructuralGuides() {
       context.beginPath();
       for (const segment of group.segments) {
         context.moveTo(
-          ...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5),
+          ...boardToScreen(segment[0][0], segment[0][1], 0.5),
         );
         context.lineTo(
-          ...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5),
+          ...boardToScreen(segment[1][0], segment[1][1], 0.5),
         );
       }
       context.stroke();
@@ -634,8 +635,8 @@ function drawGuides(labels) {
         if (!guideLineGroups.has(key))
           guideLineGroups.set(key, { type, relevant, close, segments: [] });
         guideLineGroups.get(key).segments.push([
-          [ray[0] + range[0] * ray[2] + 0.5, ray[1] + range[0] * ray[3] + 0.5],
-          [ray[0] + range[1] * ray[2] + 0.5, ray[1] + range[1] * ray[3] + 0.5],
+          [ray[0] + range[0] * ray[2], ray[1] + range[0] * ray[3]],
+          [ray[0] + range[1] * ray[2], ray[1] + range[1] * ray[3]],
         ]);
       }
       const labelDistance =
@@ -644,10 +645,10 @@ function drawGuides(labels) {
           range[1] - range[0],
           (22 + index * 11) / Math.max(camera.scale, MIN_SCALE),
         );
-      const labelX = ray[0] + labelDistance * ray[2] + 0.5;
-      const labelY = ray[1] + labelDistance * ray[3] + 0.5;
+      const labelX = ray[0] + labelDistance * ray[2];
+      const labelY = ray[1] + labelDistance * ray[3];
       const label = semanticRayLabel(type, index, ray, rays, states);
-      const [screenX, screenY] = boardToScreen(labelX, labelY);
+      const [screenX, screenY] = boardToScreen(labelX, labelY, 0.5);
       guideLabels.push({ type, label, screenX, screenY, relevant });
     });
   }
@@ -665,8 +666,8 @@ function drawGuides(labels) {
     context.setLineDash(group.close ? (group.relevant ? [7, 5] : [3, 9]) : []);
     context.beginPath();
     for (const [start, end] of group.segments) {
-      context.moveTo(...boardToScreen(...start));
-      context.lineTo(...boardToScreen(...end));
+      context.moveTo(...boardToScreen(...start, 0.5));
+      context.lineTo(...boardToScreen(...end, 0.5));
     }
     context.stroke();
     context.restore();
@@ -727,12 +728,12 @@ function drawSelectedGuide(labels) {
   context.lineWidth = 4;
   context.setLineDash([]);
   context.beginPath();
-  context.moveTo(...boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5));
-  context.lineTo(...boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5));
+  context.moveTo(...boardToScreen(segment[0][0], segment[0][1], 0.5));
+  context.lineTo(...boardToScreen(segment[1][0], segment[1][1], 0.5));
   context.stroke();
   const [labelX, labelY] = boardToScreen(
-    (segment[0][0] + segment[1][0]) / 2 + 0.5,
-    (segment[0][1] + segment[1][1]) / 2 + 0.5,
+    (segment[0][0] + segment[1][0]) / 2,
+    (segment[0][1] + segment[1][1]) / 2, 0.5,
   );
   const label=selectedGuide.label;
   labels.push(()=>drawOverviewLabel([label],labelX,labelY,true));
@@ -814,7 +815,7 @@ function drawLandmarks() {
       position[1] === moveAnimation.move.to[1]
     )
       continue;
-    const [x, y] = boardToScreen(position[0] + 0.5, position[1] + 0.5);
+    const [x, y] = boardToScreen(position[0], position[1], 0.5);
     const radius =
       camera.scale < DETAIL_SCALE
         ? 9
@@ -919,14 +920,14 @@ function drawLandmarkAttacks() {
       if (!range) continue;
       context.moveTo(
         ...boardToScreen(
-          attack.position[0] + ray.dx * range[0] + 0.5,
-          attack.position[1] + ray.dy * range[0] + 0.5,
+          attack.position[0] + ray.dx * range[0],
+          attack.position[1] + ray.dy * range[0], 0.5,
         ),
       );
       context.lineTo(
         ...boardToScreen(
-          attack.position[0] + ray.dx * range[1] + 0.5,
-          attack.position[1] + ray.dy * range[1] + 0.5,
+          attack.position[0] + ray.dx * range[1],
+          attack.position[1] + ray.dy * range[1], 0.5,
         ),
       );
     }
@@ -1081,7 +1082,7 @@ function drawConstructionSquares() {
         guide.spacing,
         value,
       );
-      const [screenX, screenY] = boardToScreen(x + 0.5, y + 0.5);
+      const [screenX, screenY] = boardToScreen(x, y, 0.5);
       if (camera.scale >= PIECE_RENDER_SCALE) {
         const [left, top] = boardToScreen(x, y + 1);
         context.fillStyle = `${color}${guide.relevant ? "48" : "18"}`;
@@ -1154,14 +1155,9 @@ function drawLegalMoves() {
       null,
     ]);
     if (!visibleRange) continue;
-    const distance = ray.infinite ? visibleRange[1] : ray.distance;
-    context.moveTo(...boardToScreen(selected[0] + 0.5, selected[1] + 0.5));
-    context.lineTo(
-      ...boardToScreen(
-        selected[0] + ray.dx * distance + 0.5,
-        selected[1] + ray.dy * distance + 0.5,
-      ),
-    );
+    const [start, end] = visibleRange;
+    context.moveTo(...boardToScreen(selected[0] + ray.dx * start, selected[1] + ray.dy * start, 0.5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * end, selected[1] + ray.dy * end, 0.5));
   }
   context.stroke();
   context.setLineDash([7, 7]);
@@ -1184,24 +1180,15 @@ function drawLegalMoves() {
       -1,
       null,
     ]);
-    if (!visibleRange) continue;
-    context.moveTo(
-      ...boardToScreen(
-        selected[0] + ray.dx * ray.distance + 0.5,
-        selected[1] + ray.dy * ray.distance + 0.5,
-      ),
-    );
-    context.lineTo(
-      ...boardToScreen(
-        selected[0] + ray.dx * visibleRange[1] + 0.5,
-        selected[1] + ray.dy * visibleRange[1] + 0.5,
-      ),
-    );
+    if (!visibleRange || ray.distance > visibleRange[1]) continue;
+    const start = Math.max(visibleRange[0], ray.distance);
+    context.moveTo(...boardToScreen(selected[0] + ray.dx * start, selected[1] + ray.dy * start, 0.5));
+    context.lineTo(...boardToScreen(selected[0] + ray.dx * visibleRange[1], selected[1] + ray.dy * visibleRange[1], 0.5));
   }
   context.stroke();
   context.setLineDash([]);
   for (const move of legalMoves) {
-    const [x, y] = boardToScreen(move.x + 0.5, move.y + 0.5);
+    const [x, y] = boardToScreen(move.x, move.y, 0.5);
     const special = move.specialNames?.length;
     if (camera.scale < DETAIL_SCALE && !special) continue;
     context.fillStyle = opponent
@@ -1581,8 +1568,8 @@ function drawMoveAnimation() {
     context.lineWidth = 2.5;
     context.setLineDash([]);
     context.beginPath();
-    context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
-    context.lineTo(...boardToScreen(point[0] + 0.5, point[1] + 0.5));
+    context.moveTo(...boardToScreen(path.from[0], path.from[1], 0.5));
+    context.lineTo(...boardToScreen(point[0], point[1], 0.5));
     context.stroke();
   }
   if (point) drawPiece(...point, animation.move.piece);
@@ -1896,7 +1883,8 @@ async function focusPlayback(force = false, edge = null, shownMove = game?.histo
     edge ?? componentPlayback.lastEdge ?? componentPlayback.choices[0]?.edge,
     region?.viewport ?? viewportSize(),
   );
-  const atFrame = camera.x === frame.camera.x && camera.y === frame.camera.y && camera.scale === frame.camera.scale;
+  const atFrame = camera.x === frame.camera.x && camera.y === frame.camera.y && camera.scale === frame.camera.scale &&
+    camera.fx === frame.camera.fx && camera.fy === frame.camera.fy;
   if (force || frame.key !== followedBlock || !atFrame) {
     followedBlock = frame.key;
     await requestCamera(frame.camera, null, game);
@@ -1911,8 +1899,8 @@ function drawMoveHighlight(move, played) {
   context.lineWidth = played ? 5 : 3;
   context.setLineDash(played ? [] : [7, 5]);
   context.beginPath();
-  context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
-  context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
+  context.moveTo(...boardToScreen(path.from[0], path.from[1], 0.5));
+  context.lineTo(...boardToScreen(path.to[0], path.to[1], 0.5));
   context.stroke();
   context.setLineDash([]);
   if (played) {
@@ -1924,7 +1912,7 @@ function drawMoveHighlight(move, played) {
     context.strokeRect(x + inset, y + inset, camera.scale - 2 * inset, camera.scale - 2 * inset);
   } else {
     context.beginPath();
-    context.arc(...boardToScreen(move.to[0] + 0.5, move.to[1] + 0.5),
+    context.arc(...boardToScreen(move.to[0], move.to[1], 0.5),
       Math.max(5, Math.min(12, camera.scale * 0.38)), 0, Math.PI * 2);
     context.stroke();
   }
@@ -1949,8 +1937,8 @@ function drawComponentPlayback(boardLabels) {
       context.lineWidth = 2;
       context.setLineDash([3, 6]);
       context.beginPath();
-      context.moveTo(...boardToScreen(path.from[0] + 0.5, path.from[1] + 0.5));
-      context.lineTo(...boardToScreen(path.to[0] + 0.5, path.to[1] + 0.5));
+      context.moveTo(...boardToScreen(path.from[0], path.from[1], 0.5));
+      context.lineTo(...boardToScreen(path.to[0], path.to[1], 0.5));
       context.stroke();
       context.setLineDash([]);
     }
@@ -2193,8 +2181,8 @@ function nearestVisibleGuide(px, py) {
   );
   let nearest = null;
   const consider = (candidate, segment) => {
-    const start = boardToScreen(segment[0][0] + 0.5, segment[0][1] + 0.5);
-    const end = boardToScreen(segment[1][0] + 0.5, segment[1][1] + 0.5);
+    const start = boardToScreen(segment[0][0], segment[0][1], 0.5);
+    const end = boardToScreen(segment[1][0], segment[1][1], 0.5);
     const distance = screenDistanceToSegment(px, py, start, end);
     if (distance <= 11 && (!nearest || distance < nearest.distance))
       nearest = { ...candidate, distance };
@@ -2259,7 +2247,7 @@ async function handleCanvasClick(px, py) {
   if (lineUiBusy || moveAnimation || renderHold) return;
   const request = ++boardClickRequest;
   const activeGame = game;
-  const [x, y] = screenToBoard(px, py, camera).map(Math.floor);
+  const [x, y] = screenToBoard(px, py, camera, true);
   if (strategyUi ? strategyUi.inspect([x,y]) : strategyInspect.checked) return;
   if (camera.scale >= PIECE_RENDER_SCALE) {
     const piece = await activeGame.pieceAt(x, y);
@@ -2532,13 +2520,10 @@ canvas.addEventListener("pointermove", (event) => {
     drag.moved ||= Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    if (dx || dy) queueCamera({
-      x: desiredCamera.x - dx / desiredCamera.scale,
-      y: desiredCamera.y + dy / desiredCamera.scale,
-      scale: desiredCamera.scale,
-    });
+    if (dx || dy) queueCamera(shiftBoardCamera(desiredCamera, -dx / desiredCamera.scale, dy / desiredCamera.scale));
   }
-  queueCoordinateReadout(screenToBoard(event.clientX, event.clientY, desiredCamera));
+  const rect = canvas.getBoundingClientRect();
+  queueCoordinateReadout(screenToBoard(event.clientX - rect.left, event.clientY - rect.top, desiredCamera, true));
 });
 canvas.addEventListener("pointerup", (event) => {
   if (!drag || drag.id !== event.pointerId) return;
@@ -2614,11 +2599,7 @@ landmarkButtons.forEach((button) => {
     if (!landmark) return;
     selectedGuide = null;
     clearPieceSelection();
-    queueCamera({
-      x: landmark.position[0] + 0.5,
-      y: landmark.position[1] + 0.5,
-      scale: Math.max(20, desiredCamera.scale),
-    });
+    queueCamera(squareCamera(landmark.position, Math.max(20, desiredCamera.scale)));
     setStatus(
       `${landmark.white ? "State" : landmark.label} queen${landmark.captured ? " capture square" : ""} located`,
       true,
@@ -2632,11 +2613,7 @@ function jumpToClockPawn() {
   if (!target) return;
   selectedGuide = null;
   clearPieceSelection();
-  queueCamera({
-    x: target.position[0] + 0.5,
-    y: target.position[1] + 0.5,
-    scale: Math.max(20, desiredCamera.scale),
-  });
+  queueCamera(squareCamera(target.position, Math.max(20, desiredCamera.scale)));
   setStatus(`50-move prevention pawn${target.captured ? " capture square" : ""} located`, true);
 }
 jumpLastMoveButton.onclick = () => {
@@ -2985,11 +2962,7 @@ valueJumpForm.addEventListener("submit", (event) => {
     setStatus("That value is beyond exact browser coordinates");
     return;
   }
-  queueCamera({
-    x: target[0] + 0.5,
-    y: target[1] + 0.5,
-    scale: Math.max(18, desiredCamera.scale),
-  });
+  queueCamera(squareCamera(target, Math.max(18, desiredCamera.scale)));
   setStatus(`${guide.name} value ${value.toLocaleString()} located`, true);
 });
 machineSelect.onchange = () =>
@@ -3029,11 +3002,8 @@ document.addEventListener("keydown", (event) => {
   if (game && boardCameraShortcut(event, {
     pan(dx, dy) {
       const { width, height } = viewportSize();
-      queueCamera({
-        x: desiredCamera.x + dx * width / (5 * desiredCamera.scale),
-        y: desiredCamera.y + dy * height / (5 * desiredCamera.scale),
-        scale: desiredCamera.scale,
-      });
+      const step = 1 / (5 * desiredCamera.scale);
+      queueCamera(shiftBoardCamera(desiredCamera, dx * width * step, dy * height * step));
     },
     zoom: zoomMainBoard,
     fit: fitPosition,
@@ -3269,7 +3239,7 @@ document.getElementById("strategy-alert-dismiss").onclick=()=>{document.getEleme
 nextMoveMessage.onclick=()=>{
   const action=programmedPlay.current()?programmedPlay.action:null;
   if(positionLoading||game?.outcome||!action?.ok||!Array.isArray(action.from))return;
-  queueCamera({x:action.from[0]+0.5,y:action.from[1]+0.5,scale:Math.max(32,desiredCamera.scale)});
+  queueCamera(squareCamera(action.from, Math.max(32,desiredCamera.scale)));
 };
 async function refreshProgrammedAction() {
   if(!game||positionLoading||lineUiBusy||renderHold)return;

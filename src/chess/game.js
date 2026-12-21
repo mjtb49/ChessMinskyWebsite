@@ -1,5 +1,6 @@
 import { keyOf, piecesInBounds } from "./position-store.js";
 import { clipBoardRay, sameDiagonal } from "./board-geometry.js";
+import { MovedPieces, VacatedSquares, editKeysOnLine, markRecordedBoard, stillRecorded } from "./sparse-lines.js";
 
 const colorOf = (piece) => piece?.endsWith("W") ? "W" : piece?.endsWith("B") ? "B" : null;
 const kindOf = (piece) => piece?.replace(/[WB]$/, "").replace(/s$/, "");
@@ -66,15 +67,17 @@ function savedPosition(position) {
 // A public move still exposes a normal, independently editable Undo position.
 // Until anyone reads it, even its clock and board properties are private.
 // A single descriptor check detects deletion or redefinition of move.before.
-// A regular playback never exposes an editable Undo snapshot. Avoid a
-// WeakSet lookup for every earlier main-line move until one is opened.
-let exposedPlaybackMoves;
+// Opening a locked move's Undo position can make it editable exactly once.
+// Keep only recent slot numbers, never references to old games. Opening one
+// position shouldn't require a WeakMap lookup for every other recorded ply.
+let exposureVersion=0;
+const openedSlots=new Uint32Array(256);
 const recordedBefore={
   enumerable:true,configurable:true,
   get(){
     const saved=recordedPositions.get(this);
     if(saved.publicBefore===unreadBefore){
-      if(saved.locked)(exposedPlaybackMoves??=new WeakSet()).add(this);
+      if(saved.locked)openedSlots[exposureVersion++%openedSlots.length]=saved.index;
       const before=Object.defineProperties({turn:saved.turn,halfmoves:saved.halfmoves,outcome:saved.outcome},boardFields);
       savedPositions.set(before,saved);
       saved.publicBefore=before;
@@ -112,10 +115,21 @@ export function lockPlaybackMove(move) {
 export function lockedPlaybackMove(move) {
   return recordedPositions.get(move)?.locked ? move : null;
 }
-// A caller that retained the locked reference can compare a prefix
-// without bringing every separate Undo board into memory.
-export function sameLockedPlaybackMove(fixed,actual) {
-  return fixed && fixed===actual && !exposedPlaybackMoves?.has(fixed);
+export function privatePlaybackMove(move,index) {
+  const saved=recordedPositions.get(move);
+  // A move copied or spliced to a different ply is always compared in full.
+  return saved?.locked&&saved.index===index&&saved.publicBefore===unreadBefore?move:null;
+}
+// Forks can share an Undo position. Recheck the slot against the actual move
+// on this branch, falling back to a scan if many positions were opened.
+export function refreshPrivatePlaybackMoves(fixed,version=0) {
+  if(exposureVersion-version>openedSlots.length){
+    for(let i=0;i<fixed.length;i++)if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=null;
+  }else for(;version<exposureVersion;version++){
+    const i=openedSlots[version%openedSlots.length];
+    if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=null;
+  }
+  return exposureVersion;
 }
 // With a verified consecutive physical move, the replay board already has
 // this occupancy. Only the editable turn, clock and outcome need restoring.
@@ -181,27 +195,24 @@ function historicalMove(game,from,to,piece,captured) {
   const move={from,to,piece,captured};
   // Even a long shuttle on a small board must not leave the invariant
   // checker comparing two public maps on every earlier ply.
-  if (!game.compactUndo && game.history.length<16 && game.dynamic.size+game.removed.size<128)
+  if (!game.compactUndo && game.history.length<16 && game.dynamic.size+game.removed.size<128) {
+    game.undoCheckpoint=undefined;
     return {...move,before:game.snapshot()};
-  let state=game.undoCheckpoint;
-  if (!state || state.group.steps.length===128
-      || !sameEntries(game.removed,state.removed) || !sameEntries(game.dynamic,state.dynamic)) {
-    const group={base:game.snapshot(),steps:[]};
-    state=game.undoCheckpoint={group,removed:new Set(game.removed),dynamic:new Map(game.dynamic)};
   }
-  const {group}=state, count=group.steps.length;
-  recordedPositions.set(move,{group,count,move,publicBefore:unreadBefore,turn:game.turn,halfmoves:game.halfmoves,outcome:game.outcome});
-  const step=[keyOf(...from),keyOf(...to),piece,captured];
-  group.steps.push(step);
-  updateOccupancy(state.removed,state.dynamic,...step);
+  let group=game.undoCheckpoint;
+  if (!group || group.steps.length===128 || !stillRecorded(game,group))
+    group=game.undoCheckpoint={base:game.snapshot(),steps:[]};
+  const count=group.steps.length;
+  recordedPositions.set(move,{group,count,move,index:game.history.length,publicBefore:unreadBefore,turn:game.turn,halfmoves:game.halfmoves,outcome:game.outcome});
+  group.steps.push([keyOf(...from),keyOf(...to),piece,captured]);
   return Object.defineProperty(move,"before",recordedBefore);
 }
 
 export class SparseGame {
   constructor(store) {
     this.store = store;
-    this.removed = new Set();
-    this.dynamic = new Map();
+    this.removed = new VacatedSquares();
+    this.dynamic = new MovedPieces();
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
@@ -243,8 +254,8 @@ export class SparseGame {
     this.rayCache.clear();
     // Snapshots may be reused by Undo and component reviews. A restored game
     // must own its sparse maps rather than mutate the caller's saved position.
-    this.removed = new Set(snapshot.removed);
-    this.dynamic = new Map(snapshot.dynamic);
+    this.removed = new VacatedSquares(snapshot.removed);
+    this.dynamic = new MovedPieces(snapshot.dynamic);
     this.turn = snapshot.turn;
     this.halfmoves = snapshot.halfmoves;
     this.outcome = snapshot.outcome;
@@ -331,15 +342,20 @@ export class SparseGame {
         if(end.every(Number.isSafeInteger))return end;
       }
       if(!extentBounds&&!bounds){
-        bounds=this.store.manifest.bounds ? {...this.store.manifest.bounds} : {
+        const aligned=editKeysOnLine(this.dynamic,from,[dx,dy]);
+        const outer=this.store.manifest.bounds ? {...this.store.manifest.bounds} : {
           minX:Number.MIN_SAFE_INTEGER,minY:Number.MIN_SAFE_INTEGER,
           maxX:Number.MAX_SAFE_INTEGER,maxY:Number.MAX_SAFE_INTEGER,
         };
-        for(const square of this.dynamic.keys()){
+        for(const square of aligned??this.dynamic.keys()){
+          if(aligned&&!this.dynamic.has(square))continue;
           const [x,y]=this.store.coordinatesOf?.(square)??square.split(",").map(Number);
-          bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);
-          bounds.minY=Math.min(bounds.minY,y);bounds.maxY=Math.max(bounds.maxY,y);
+          outer.minX=Math.min(outer.minX,x);outer.maxX=Math.max(outer.maxX,x);
+          outer.minY=Math.min(outer.minY,y);outer.maxY=Math.max(outer.maxY,y);
         }
+        // Only a scan of all edits is reusable for another direction.
+        if(aligned)extentBounds=outer;
+        else bounds=outer;
       }
       const {minX,minY,maxX,maxY}=extentBounds??bounds;
       const axisDistances = [];
@@ -543,6 +559,7 @@ export class SparseGame {
   commitMove(from,to,piece,captured) {
     const move = historicalMove(this,from,to,piece,captured);
     this.applySparseMove(from, to, piece, captured);
+    if(this.undoCheckpoint)markRecordedBoard(this,this.undoCheckpoint);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;
     const movingColor = this.turn;
     this.history.push(move);
@@ -565,7 +582,7 @@ export class SparseGame {
   undo() {
     const move = this.history.pop();
     if (!move) { this.cancelVisualRays(); return false; }
-    this.restore(move.before);
+    this.restore(readHistoricalPosition(move));
     return true;
   }
 

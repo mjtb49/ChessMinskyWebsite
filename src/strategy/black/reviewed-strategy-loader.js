@@ -6,38 +6,44 @@ async function readText(url) {
   return response.text();
 }
 
+async function loadIndex() {
+  const base = new URL("./data/reviews/by-geometry/index.json", document.baseURI);
+  const index = JSON.parse(await readText(base));
+  if (!index || Array.isArray(index) || typeof index !== "object"
+      || Object.entries(index).some(([key,file]) => !/^[a-f0-9]{64}$/.test(key) || !/^[a-f0-9]{64}\.json$/.test(file)))
+    throw new Error("Invalid approval index.");
+  return {base,index};
+}
+
 async function loadApprovals() {
-  const {parseReviewBundle} = await import("../../review/components/capture-review.js");
+  // The index is independent of the JS that verifies each arrangement.
+  const [{parseReviewBundle}, catalogue] = await Promise.all([
+    import("../../review/components/capture-review.js"),
+    loadIndex().catch(() => null),
+  ]);
   let complete;
   const fullBundle = () => complete ??= readText("./data/reviews/component-redesign-reviews.json")
     .then(raw => new Map(parseReviewBundle(raw).map(review => [review.fingerprint, review])))
     .catch(error => { complete = undefined; throw error; });
-  try {
-    const base = new URL("./data/reviews/by-geometry/index.json", document.baseURI);
-    const index = JSON.parse(await readText(base));
-    if (!index || Array.isArray(index) || typeof index !== "object"
-        || Object.entries(index).some(([key,file]) => !/^[a-f0-9]{64}$/.test(key) || !/^[a-f0-9]{64}\.json$/.test(file)))
-      throw new Error("Invalid approval index.");
-    const pending = new Map();
-    return {
-      get(fingerprint) {
-        if (!Object.hasOwn(index, fingerprint)) return undefined;
-        if (!pending.has(fingerprint)) {
-          const request = readText(new URL(index[fingerprint], base)).then(raw => {
-            const reviews = parseReviewBundle(raw);
-            if (reviews.length !== 1 || reviews[0].fingerprint !== fingerprint)
-              throw new Error("Incorrect approval geometry.");
-            return reviews[0];
-          }).catch(() => fullBundle().then(reviews => reviews.get(fingerprint)))
-            .catch(error => { pending.delete(fingerprint); throw error; });
-          pending.set(fingerprint, request);
-        }
-        return pending.get(fingerprint);
-      },
-    };
-  } catch {
-    return fullBundle();
-  }
+  if (!catalogue) return fullBundle();
+  const {base,index}=catalogue;
+  const pending = new Map();
+  return {
+    get(fingerprint) {
+      if (!Object.hasOwn(index, fingerprint)) return undefined;
+      if (!pending.has(fingerprint)) {
+        const request = readText(new URL(index[fingerprint], base)).then(raw => {
+          const reviews = parseReviewBundle(raw);
+          if (reviews.length !== 1 || reviews[0].fingerprint !== fingerprint)
+            throw new Error("Incorrect approval geometry.");
+          return reviews[0];
+        }).catch(() => fullBundle().then(reviews => reviews.get(fingerprint)))
+          .catch(error => { pending.delete(fingerprint); throw error; });
+        pending.set(fingerprint, request);
+      }
+      return pending.get(fingerprint);
+    },
+  };
 }
 
 // The overlay and Black's responder share the validated, read-only approvals.

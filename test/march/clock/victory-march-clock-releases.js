@@ -76,6 +76,100 @@ for(const fixture of releases)test("clock gate to lock and king after "+fixture.
   assert.fail("No Black king capture in 150 White turns");
 });
 
+function clockBreach(start,continuation){
+  const source="transitions/fifty_move_rule_gate"+(start?"_start":"")+".txt";
+  const setup=[["22,26","queensW"]];
+  if(!start)setup.push(["24,12",null],["30,18","bishopsB"]);
+  return prepareReleaseEscape({source,item:{stateQueenOrigin:[22,26],setup,witness:[
+    {side:"W",from:[22,26],to:[22,14],piece:"queensW"},
+    {side:"B",from:[30,18],to:[26,22],piece:"bishopsB"},
+    {side:"W",from:[22,14],to:[23,13],piece:"queensW",captured:"pawnsB"},
+    ...continuation,
+  ]}});
+}
+
+// A Black bishop takes a side pawn while the state queen is on the
+// critical square. The guardian recapture frees a native queen, but the
+// guardian itself occupies her exit. Both White pieces must clear the route.
+for(const push of [false,true])test("clock queen follows the state queen through a recaptured side opening after Black "+(push?"pushes":"waits"),async()=>{
+  const {game,strategy,king,march}=await clockBreach(false,[
+    {side:"B",from:[26,22],to:[25,21],piece:"bishopsB",captured:"pawnsW"},
+    {side:"W",from:[24,20],to:[25,21],piece:"bishopsW",captured:"bishopsB"},
+    {side:"B",from:[13,27],to:[13,26],piece:"pawnsB"},
+    {side:"W",from:[24,19],to:[24,20],piece:"queensW"},
+  ]);
+  const [,,x,y]=march.part,at=(a,b)=>[x+a,y+b],wait=[king[0],king[1]-1];
+  const locks=new Set(marchDestination(game.store).locks.flatMap(([a,b])=>[3,5].map(dx=>[a+dx,b+4].join())));
+  let traveller=at(24,20),cleared=false,through=false,entered=false,exited=false;
+  for(let turn=1;turn<=24;turn++){
+    const out=await game.pieceAt(...king)==="kingsB";
+    const black=push&&cleared&&!through?await game.move(at(25,22),at(25,21)):await game.move(out?king:wait,out?wait:king);
+    assert.ok(black.ok,black.message);
+    const plan=await strategy.propose(game);
+    assert.ok(plan.ok,plan.reason);
+    if(plan.piece==="bishopsW"){
+      assert.deepEqual(plan.from,at(25,21));
+      cleared=true;
+    }
+    if(plan.piece==="queensW"&&plan.from.join()===traveller.join()){
+      traveller=plan.to;
+      if(traveller.join()===at(25,21).join()){
+        assert.ok(cleared);
+        assert.equal(plan.captured,push?"pawnsB":null);
+        through=true;
+      }
+      if(traveller.join()===at(23,13).join())entered=true;
+      if(plan.marchStage==="clock-exit")exited=true;
+    }
+    const played=await strategy.play(game,plan);
+    assert.ok(played.ok,played.message);
+    if(plan.captured==="pawnsB"&&locks.has(plan.to.join())){
+      assert.ok(through&&entered&&exited);
+      assert.deepEqual(plan.to,traveller);
+      return;
+    }
+  }
+  assert.fail("The queen did not reach a bishop lock within 24 White turns");
+});
+
+// The gate bishop can also turn back and attack the opposite face. The
+// native queen then faces pawn attacks on all three steps onto file 22.
+// The state queen has already taken the pawns for the other release.
+for(const start of [false,true])test("a boxed clock queen allows the interrupted release to finish in "+(start?"START":"a later gate"),async()=>{
+  const {game,strategy,king,march}=await clockBreach(start,[
+    {side:"B",from:[26,22],to:[25,23],piece:"bishopsB"},
+    {side:"W",from:[23,13],to:[28,13],piece:"queensW",captured:"pawnsB"},
+    {side:"B",from:[25,23],to:[24,22],piece:"bishopsB",captured:"pawnsW"},
+    {side:"W",from:[23,21],to:[24,22],piece:"pawnsW",captured:"bishopsB"},
+    {pass:true},
+    {side:"W",from:[23,20],to:[23,21],piece:"pawnsW"},
+    {pass:true},
+    {side:"W",from:[24,19],to:[23,20],piece:"queensW"},
+  ]);
+  const [,,x,y]=march.part,wait=[king[0],king[1]-1];
+  let released=false;
+  for(let turn=1;turn<=110;turn++){
+    const out=await game.pieceAt(...king)==="kingsB";
+    const black=await game.move(out?king:wait,out?wait:king);
+    assert.ok(black.ok,black.message);
+    const plan=await strategy.propose(game);
+    assert.ok(plan.ok,plan.reason);
+    if(plan.piece==="queensW"&&plan.from.join()===[x+29,y+10].join()){
+      assert.deepEqual(plan.to,[x+28,y+11]);
+      released=true;
+    }
+    const played=await strategy.play(game,plan);
+    assert.ok(played.ok,played.message);
+    if(game.outcome){
+      assert.ok(released);
+      assert.equal(game.outcome.winner,"W");
+      assert.equal(plan.captured,"kingsB");
+      return;
+    }
+  }
+  assert.fail("The second release did not reach a king within 110 White turns");
+});
+
 // The stock builder groups HALT caps at the left. Give only the starting
 // chamber a kingless template to put a real destination to its right, or
 // live kings at equal distances either side of it. All moves are physical.

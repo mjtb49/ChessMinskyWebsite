@@ -22,6 +22,15 @@ export function queenAligned(a, b) {
   return a[0] === b[0] || a[1] === b[1] || sameDiagonal(a, b);
 }
 
+// Exact file, rank and diagonal keys for sparse queen-line indexes.
+export function queenLineKey(x,y,kind) {
+  if(kind===0)return x;
+  if(kind===1)return y;
+  const value=kind===2?x+y:x-y;
+  if(Number.isSafeInteger(value))return value;
+  return kind===2?BigInt(x)+BigInt(y):BigInt(x)-BigInt(y);
+}
+
 // Return the first square on the ray inside a finite viewport and the number
 // of steps left in view. Count locally when the origin is on the other side
 // of the exact-integer board.

@@ -1,6 +1,8 @@
 import {besideMarchEntrance,crossesMarchInterior,floorFacesInterior,marchGateAt,marchGateBelow,roofOverInterior} from "../victory-march-interiors.js";
 import {BLACK_INPUT_VERTICAL_ENTRANCE} from "../../analysis/components/black-deviation-regions.js";
 import {firstAtLeast} from "../../chess/board-geometry.js";
+import {withoutPieces} from "../../chess/sparse-lines.js";
+import {overviewPlacements} from "../../chess/overview-placements.js";
 import {SparseGame} from "../../chess/game.js";
 import {marchSideFaces,activateMarchSide,exitsWallHole,outwardWallFace,perimeterPawnFace,wallHoleBreach} from "./victory-march-edge.js";
 import {bottomWall,horizontalWallDescent} from "./victory-march-descent.js";
@@ -160,8 +162,8 @@ function rankAtFile(from,to,x) {
   return rise%width===0n?Number(BigInt(from[1])+rise/width):null;
 }
 
-export async function usesForbiddenMarchPipe(game,from,to) {
-  const {store} = game, manifest = store.manifest;
+function marchPipeMask(store){
+  const {manifest}=store;
   let mask=pipeMasks.get(store);
   if(!mask || mask.source!==manifest.lines){
     const top=manifest.overview?.components?.find(([i])=>/_state_top\.txt$/.test(store.templates[i].source));
@@ -181,6 +183,67 @@ export async function usesForbiddenMarchPipe(game,from,to) {
     lines.sort((a,b)=>a[0]-b[0]);
     mask={source:manifest.lines,lines,finite,tiles:new Map()};pipeMasks.set(store,mask);
   }
+  return mask;
+}
+
+async function pipeSpans(store,mask,x,base,size,k){
+  const parts=await store.componentsFor({minX:x,maxX:x,minY:base,maxY:base+size-1});
+  const spans=[];
+  for(const [,id,px,py] of parts){
+    const t=store.templates[id];
+    if(x<px || x>=px+t.width || py>=base+size || py+t.height<=base || t.source.startsWith("single_pieces/"))continue;
+    const channel=/misc\/pipe_[lr]_/.test(t.source) && x-px===(t.source.endsWith("/pipe_r_leak.txt")?19:11);
+    spans.push([py,py+t.height-1,channel]);
+  }
+  if(mask.tiles.size>=4096)mask.tiles.clear();
+  mask.tiles.set(k,spans);
+  return spans;
+}
+
+// Candidate ranks run from the highest departure down to the divider.
+export function firstRankBelow(ranks,level){
+  let low=0,high=ranks.length;
+  while(low<high){
+    const mid=Math.floor((low+high)/2);
+    if(ranks[mid]>=level)low=mid+1;
+    else high=mid;
+  }
+  return low;
+}
+
+// Bound many parallel staging rays at once. The nearest vertical pipe
+// stops each ray except beyond its ends or inside a possible component
+// opening. Keep those ranks for ordinary physical obstruction checks.
+export async function marchPipeBarrier(store,file,dx,dy,extent,ranks){
+  const mask=marchPipeMask(store),size=store.manifest.chunkSize??128;
+  const start=firstAtLeast(mask.lines,0,file+(dx>0?1:0));
+  for(let i=dx>0?start:start-1;i>=0&&i<mask.lines.length;i+=dx){
+    const [x,lo,hi]=mask.lines[i],distance=Math.abs(x-file);
+    if(distance>extent)break;
+    const shift=dy*distance;
+    if(ranks[0]+shift<lo||ranks.at(-1)+shift>hi)continue;
+    let cursor=firstRankBelow(ranks,hi-shift+1);
+    const end=firstRankBelow(ranks,lo-shift);
+    const outside=ranks.slice(0,cursor).concat(ranks.slice(end));
+    while(cursor<end){
+      const base=Math.floor((ranks[cursor]+shift)/size)*size,k=[x,base].join();
+      const spans=mask.tiles.get(k)??await pipeSpans(store,mask,x,base,size,k);
+      const next=Math.min(end,firstRankBelow(ranks,base-shift));
+      if(next<=cursor)return null;
+      for(const [a,b,channel] of spans){
+        if(channel)continue;
+        const stop=Math.min(next,firstRankBelow(ranks,a-shift));
+        for(let j=Math.max(cursor,firstRankBelow(ranks,b-shift+1));j<stop;j++)outside.push(ranks[j]);
+      }
+      cursor=next;
+    }
+    return {reach:distance-1,outside:outside.sort((a,b)=>b-a)};
+  }
+  return null;
+}
+
+export async function usesForbiddenMarchPipe(game,from,to) {
+  const {store}=game,manifest=store.manifest,mask=marchPipeMask(store);
   // This finite blue channel is wholly inside the BLACK input template.
   // A lateral challenge at its mouth does not travel along its file.
   if(from[0]===to[0])for(const [lo,hi] of mask.finite.get(from[0])??[]){
@@ -203,19 +266,7 @@ export async function usesForbiddenMarchPipe(game,from,to) {
     // already conclusive, even for a pipe a billion squares long.
     for (let y=low;y<=high;) {
       const size=manifest.chunkSize??128,base=Math.floor(y/size)*size,k=[x,base].join();
-      let spans=mask.tiles.get(k);
-      if(!spans){
-        const parts=await store.componentsFor({minX:x,maxX:x,minY:base,maxY:base+size-1});
-        spans=[];
-        for(const [,id,px,py] of parts){
-          const t=store.templates[id];
-          if(x<px || x>=px+t.width || py>=base+size || py+t.height<=base || t.source.startsWith("single_pieces/"))continue;
-          const channel=/misc\/pipe_[lr]_/.test(t.source) && x-px===(t.source.endsWith("/pipe_r_leak.txt")?19:11);
-          spans.push([py,py+t.height-1,channel]);
-        }
-        if(mask.tiles.size>=4096)mask.tiles.clear();
-        mask.tiles.set(k,spans);
-      }
+      const spans=mask.tiles.get(k)??await pipeSpans(store,mask,x,base,size,k);
       let coveredUntil=y-1;
       const tileEnd=Math.min(high,base+size-1);
       for(const [first,last,channel] of spans){
@@ -487,14 +538,18 @@ function departedOpening(game,march,after,crossed) {
   return false;
 }
 
+const possibleReceiver=source=>!marchTransitComponent(source);
 async function roofTargets(game,part,hole,travellers,localShelf=false,localGate=null) {
   const {store} = game, [hx,hy] = hole;
-  const placements = [[part[1],part[2],part[3]],...(store.manifest.overview?.components ?? [])];
+  const placements = [[part[1],part[2],part[3]]];
+  if(!localShelf&&!localGate){
+    const near=overviewPlacements(store,possibleReceiver,hx-4,hx+4,-Infinity,hy-1);
+    for(const row of near.sort((a,b)=>a.order-b.order))placements.push(row.part);
+  }
   // Compact overviews deliberately omit ordinary pipe crossings. The first
   // physical obstacle on each candidate approach file identifies such a wall
   // without loading a rectangle the height of the machine.
-  const removed=new Set(game.removed), dynamic=new Map(game.dynamic);
-  for(const at of travellers){removed.add(key(at));dynamic.delete(key(at));}
+  const {removed,dynamic}=withoutPieces(game,travellers);
   const floor=store.manifest.bounds.minY-2;
   for(let x=hx-4;x<=hx+4;x++) {
     const hit=await store.firstOccupiedOnSegment([x,hy-1],[x,floor],removed,dynamic);
@@ -573,7 +628,7 @@ export async function activateMarchWall(game,part,target,travellers,options) {
       "Move the recapturing queen into the pawn's old square so another native queen can take over.");
     if(clear){
       const board=new SparseGame(game.store);
-      board.restore(game.snapshot());board.history=[...game.history];
+      board.restore(game);board.history=[...game.history];
       board.commitMove(guardian,pawn,"queensW",null);board.turn="W";
       const checked={...options,accept:(move,context)=>options.acceptOn(board,move,context)};
       if(await fillVacancy(board,checked))return clear;
@@ -715,7 +770,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
       // isolated pawn can still be a restricted blockade target.
       if(!p.depth && options.acceptOn) {
         const after=new SparseGame(game.store);
-        after.restore(game.snapshot());
+        after.restore(game);
         const moved=await after.move(from,to);
         if(moved.ok) {
           after.history=[...game.history,after.history[0]];
@@ -802,7 +857,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
           "Advance the pawn that took the roof guard so the pair can use its diagonal.");
         if(clear&&options.acceptOn){
           const board=new SparseGame(game.store);
-          board.restore(game.snapshot());board.history=[...game.history];board.turn="W";
+          board.restore(game);board.history=[...game.history];board.turn="W";
           board.commitMove(clear.move.from,clear.move.to,"pawnsW",null);board.turn="W";
           const ready=await upperFaceRoute(board,march,faces,allowance-1,
             {...options,accept:(move,context)=>options.acceptOn(board,move,context)},toDivider);
@@ -906,8 +961,7 @@ async function upperFaceRoute(game,march,faces,allowance,options,toDivider=false
     if(committed)return null;
     // The visitor can descend from the upper staging rank. Ignore the
     // visitors themselves in this lookahead about the original shelf.
-    const removed=new Set(game.removed),dynamic=new Map(game.dynamic);
-    for(const at of travellers){removed.add(key(at));dynamic.delete(key(at));}
+    const {removed,dynamic}=withoutPieces(game,travellers);
     if(await game.store.firstOccupiedOnSegment([to[0],y+4],to,removed,dynamic))continue;
     const r=await navigatePair(game,travellers,[x,y],to,options,true);
     if(r)return r;
@@ -960,7 +1014,7 @@ async function followSideActivation(game,march,edge,options) {
         // Only leave a second native vacancy to form an escort that can
         // actually advance from this opening on the resulting board.
         const after=new SparseGame(game.store);
-        after.restore(game.snapshot());
+        after.restore(game);
         after.history=game.history.slice();
         after.commitMove(from,to,next.move.piece,next.move.captured);
         // Standalone geometry callers can omit a projected-board policy. The

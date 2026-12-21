@@ -1,5 +1,6 @@
 import { readPlacementChunk } from "./placement-codec.js";
 import { firstAtLeast, sameDiagonal } from "./board-geometry.js";
+import { editKeysOnLine } from "./sparse-lines.js";
 
 const keyOf = (x, y) => `${x},${y}`;
 const floorDiv = (value, divisor) => Math.floor(value / divisor);
@@ -423,15 +424,17 @@ export class PositionStore {
     // queries, including downloads. Spare a short ray the cost of scanning
     // every piece that has moved elsewhere on a long replay.
     let nearest=null;
-    if(liveLimit<=4096 && liveLimit<=dynamic.size){
+    const arrivals=liveLimit>64?editKeysOnLine(dynamic,from,direction):null;
+    if(liveLimit<=4096 && liveLimit<=(arrivals?.length??dynamic.size)){
       for(let n=quickDistance+1;n<liveLimit;n++){
         const x=from[0]+n*direction[0],y=from[1]+n*direction[1],key=keyOf(x,y);
         if(dynamic.has(key)){nearest={x,y,piece:dynamic.get(key),distance:n};break;}
       }
-    }else for(const [key,piece] of dynamic){
+    }else for(const key of arrivals??dynamic.keys()){
+      if(arrivals&&!dynamic.has(key))continue;
       const [x,y]=this.coordinatesOf(key);
       const n=distanceOnRay(from,direction,x,y);
-      if(n>0 && n<liveLimit && (!nearest||n<nearest.distance))nearest={x,y,piece,distance:n};
+      if(n>0 && n<liveLimit && (!nearest||n<nearest.distance))nearest={x,y,piece:dynamic.get(key),distance:n};
     }
     const fixedDistance=nearest?.distance??distance;
     if(cached){
@@ -447,12 +450,14 @@ export class PositionStore {
     // A cooperative checkpoint or chunk load may yield to a move or
     // Undo. Keep the removals used by the search and its cache together.
     const absent=segmentKey?new Set():removed;
-    if(segmentKey && fixedDistance<=4096 && fixedDistance<=removed.size){
+    const vacancies=segmentKey&&fixedDistance>64?editKeysOnLine(removed,from,direction):null;
+    if(segmentKey && fixedDistance<=4096 && fixedDistance<=(vacancies?.length??removed.size)){
       for(let n=1;n<fixedDistance;n++){
         const key=keyOf(from[0]+n*direction[0],from[1]+n*direction[1]);
         if(removed.has(key))absent.add(key);
       }
-    }else if(segmentKey)for(const key of removed){
+    }else if(segmentKey)for(const key of vacancies??removed){
+      if(vacancies&&!removed.has(key))continue;
       const n=distanceOnRay(from,direction,...this.coordinatesOf(key));
       if(n>0 && n<fixedDistance)absent.add(key);
     }

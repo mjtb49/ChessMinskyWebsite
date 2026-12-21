@@ -32,7 +32,7 @@ const steps={
 
 function afterClearance(board,{from,to,piece}){
   const after=new SparseGame(board.store);
-  after.restore(board.snapshot());after.history=[...board.history];
+  after.restore(board);after.history=[...board.history];
   after.commitMove(from,to,piece,null);after.turn="W";
   return after;
 }
@@ -180,7 +180,7 @@ export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,i
       const move={from,to,piece:"queensW",captured:null};
       if(!await accept(move,{travelling:true}))continue;
       const after=new SparseGame(game.store);
-      after.restore(game.snapshot());after.history=[...game.history];
+      after.restore(game);after.history=[...game.history];
       after.commitMove(from,to,"queensW",null);
       // At an adjoining middle wall an earlier visitor may block both new
       // escorts. If her only defender is one of those escorts, parking her

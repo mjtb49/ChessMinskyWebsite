@@ -338,7 +338,19 @@ async function departures(playback, family) {
   return {queen,owners:detail.queenOwners,candidates};
 }
 
-const [preset, specs, turnText="48", limitText="6000", whiteText="1", blackText="13", offsetText="3", extendText="0"] = process.argv.slice(2);
+// Reproduce a sequence of local interruptions before adaptive play.
+// The initial deviation still comes from the requested departure family.
+// Intervening turns use the viewer's physical wait, never a pass.
+const args=process.argv.slice(2),script=new Map();
+for(const arg of args)if(arg.startsWith("--attack=")){
+  const fields=arg.slice(9).split(",");
+  const [ply,x,y,u,v]=fields.map(Number);
+  assert.ok(fields.length===5&&fields.every(f=>/^-?\d+$/.test(f)&&Number.isSafeInteger(Number(f)))&&
+    ply>0&&ply%2===0&&!script.has(ply),"Use --attack=evenPly,fromX,fromY,toX,toY once per Black turn");
+  script.set(ply,{from:[x,y],to:[u,v]});
+}
+const [preset, specs, turnText="48", limitText="6000", whiteText="1", blackText="13", offsetText="3", extendText="0"] =
+  args.filter(arg=>!arg.startsWith("--attack="));
 const extensions=Number(extendText);
 assert.ok(Number.isInteger(extensions)&&extensions>=0&&extensions<=12);
 const turns=Number(turnText), limit=Number(limitText), whiteInput=Number(whiteText);
@@ -382,8 +394,19 @@ for (const {spec,ply,family,profile,index} of cases) {
     continue;
   }
   console.log("start",spec,root.owners.map(r=>r.source),key(departure),departure.piece,departure.captured??"-");
+  const attack=attacker(store,profile,index,turns);
+  const lastAttack=Math.max(0,...script.keys());
+  for(const at of script.keys())assert.ok(at>ply+1&&at<=ply+limit,"Scheduled attack outside the replay");
+  const blackPolicy=async(board,turn,march,wait,white)=>{
+    const at=board.history.length+1;
+    if(at>lastAttack)return attack(board,(at-lastAttack)/2-1,march,wait,white);
+    const fixed=script.get(at);
+    if(!fixed)return {programmedWait:true};
+    const piece=await board.pieceAt(...fixed.from),captured=await board.pieceAt(...fixed.to);
+    return {selected:{...fixed,piece,captured},scheduled:true};
+  };
   const run=await openingRegisterGame(store,index,profile,{startPlayback:playback,whiteInput,maxPlies:ply+limit,
-    measure:true,blackPolicy:attacker(store,profile,index,turns)});
+    measure:true,blackPolicy:script.size?blackPolicy:attack});
   // A speculative branch may never alter the real position or decision.
   for(const {trials,selected,ply:turn} of run.attacks)if(trials?.length){
     const prediction=trials[0],played=run.trace[turn-ply-2],reply=run.trace[turn-ply-1];
@@ -395,13 +418,21 @@ for (const {spec,ply,family,profile,index} of cases) {
       assert.equal(reply.captured??null,prediction.reply.captured??null);
     }
   }
-  const body=JSON.stringify({runtime,node:process.version,preset,spec,turns,limit,whiteInput,blackInput,extensions,root,line,departure,run});
+  const body=JSON.stringify({runtime,node:process.version,preset,spec,turns,limit,whiteInput,blackInput,extensions,
+    ...(script.size?{script:[...script]}:{}),root,line,departure,run});
   const digest=createHash("sha256").update(body).digest("hex");
   await writeFile(new URL(preset+"-"+spec.replaceAll("/","-")+"-"+digest+".json",dir),body);
   const sorted=run.timings.white.toSorted((a,b)=>a-b);
   console.log("finish",spec,run.outcome,run.plies-ply,run.maxClock,run.attacks.length,
     "White ms",...[.5,.95,1].map(q=>Math.round(sorted[Math.ceil(sorted.length*q)-1])),digest,run.detail??"");
   if (run.outcome!==(store.manifest.kings.black.length?"White captured king":"Lock pawn captured")) process.exitCode=1;
+  for(const [at,move] of script){
+    const played=run.trace[at-ply-2];
+    if(!played||key(played)!==key(move)){
+      console.error(spec,"Scheduled attack not played at ply",at,key(move));
+      process.exitCode=1;
+    }
+  }
   while(game.history.length>ply) assert.ok(playback.previous());
   await playback.prepare();
   assert.equal(playback.paused,null);

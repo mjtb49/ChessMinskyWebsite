@@ -47,14 +47,15 @@ const distance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
 const between=(p,a,b)=>queenAligned(a,p)&&onBoardSegment(p,a,b);
 
 function after(board,m,history=[...board.history,m]){
-  const next=new SparseGame(board.store);next.restore(board.snapshot());next.history=history;
+  const next=new SparseGame(board.store);next.restore(board);next.history=history;
   next.applySparseMove(m.from,m.to,m.piece,m.captured);return next;
 }
 
 function original(at,piece,history,lookup,end=history.length){
   if(end===history.length&&lookup?.matches(history))return lookup.originAt(at,piece);
-  for(let i=end-1;i>=0;i--){
-    const m=history[i];if(same(m.to,at)){if(m.piece!==piece)return null;at=m.from;}
+  let start=lookup?.matches(history)?lookup.firstTouchBlock([at]):0;
+  for(let i=end-1;i>=start;i--){
+    const m=history[i];if(same(m.to,at)){if(m.piece!==piece)return null;at=m.from;start=0;}
     else if(same(m.from,at))return null;
   }
   return at;
@@ -83,18 +84,20 @@ export async function verifiedHaltClockExchange(game,move,history,attackers,inva
     const bishop=original(move.to,"bishopsB",history,lookup);
     if(!bishop||!(upper?[[8,22],[12,26]]:[[14,10],[10,14]]).some(p=>same(world(p),bishop)))continue;
     const halt=destination.halts.find(p=>p[0]+22===x+4);if(!halt)continue;
-    const before=new SparseGame(game.store);before.restore(game.snapshot());before.history=history;
-    const march=await victoryMarchState(before,isCurrent);if(!march?.part)continue;
+    const before=new SparseGame(game.store);before.restore(game);before.history=history;
+    const march=await victoryMarchState(before,isCurrent,lookup);if(!march?.part)continue;
     const clockLock=destination.locks.find(([u,v])=>u===x&&v===y+t.height);
-    const contact=finalClockContact(before,march,{clock:[x,y],halt,clockLock});
+    const contact=finalClockContact(before,march,{clock:[x,y],halt,clockLock},lookup);
     if(!contact)continue;
     const entrance=world(points[0]),recent=history.slice(contact.index);
     const entered=recent.findIndex(m=>m.piece==="queensW"&&same(m.to,entrance)&&m.from[0]===x+4&&m.from[1]>m.to[1]);
     if(entered<0)continue;
     const entry=entered+contact.index;
-    const breach=history.findIndex(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&same(m.to,criticalSquare)&&same(m.from,world(points[upper?0:3])));
-    if(breach<0||!same(original(criticalSquare,"pawnsB",history,null,breach),criticalSquare)||
-        history.findIndex(m=>m.piece==="queensW"&&same(m.from,native))<=breach)continue;
+    const start=lookup?.firstTouchBlock([criticalSquare,native])??0;
+    const localHistory=history.slice(start);
+    const breach=localHistory.findIndex(m=>m.piece==="queensW"&&m.captured==="pawnsB"&&same(m.to,criticalSquare)&&same(m.from,world(points[upper?0:3])));
+    if(breach<0||!same(original(criticalSquare,"pawnsB",history,lookup,start+breach),criticalSquare)||
+        localHistory.findIndex(m=>m.piece==="queensW"&&same(m.from,native))<=breach)continue;
     const landingHistory=appendPieceHistory(history,move,lookup),landing=after(before,move,landingHistory.history);
     const replyHistory=appendPieceHistory(landing.history,reply,landingHistory.lookup),arrival=after(landing,reply,replyHistory.history);
     for(const [board,m,index] of [[landing,move,landingHistory.lookup],[arrival,reply,replyHistory.lookup]]){
@@ -108,7 +111,8 @@ export async function verifiedHaltClockExchange(game,move,history,attackers,inva
       const from=ray.blockerSquare,take={from,to:move.to,piece:"queensW",captured:"pawnsB"};
       const [u,v]=local(from),other=original(from,"queensW",history,lookup);
       if(u<0||u>=t.width||v<0||v>=t.height||!other||same(other,game.store.manifest.markers?.whiteQueenStart))continue;
-      const movedHere=t.pieceMap.get(key(local(other)))==="queensW"&&history.some(m=>m.piece==="queensW"&&same(m.from,other))||
+      const movedHere=t.pieceMap.get(key(local(other)))==="queensW"&&
+        history.slice(lookup?.firstTouchBlock([other])??0).some(m=>m.piece==="queensW"&&same(m.from,other))||
         history.slice(entry).some((m,j)=>m.piece==="queensW"&&same(m.to,world(points[0]))&&m.from[0]===x+4&&m.from[1]>m.to[1]&&
           same(liveSquare(m.to,history.slice(entry+j+1),"queensW"),from));
       if(!movedHere||!await arrival.validatePattern(take.piece,from,take.to,take.captured))continue;
@@ -230,7 +234,11 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
       template.pieceMap.get(key(loc(m.from)))==="queensW")native.add(key(m.to));
     if(local)vacated.add(from);
   }
-  for(let i=0;i<=index+entry;i++)trackNative(game.history[i]);
+  // A locked prefix with only the original state queen moving and no
+  // captures cannot have activated or removed a native helper.
+  const trail=lookup?.matches(game.history)?lookup:null;
+  const start=trail?.quietPrefix?.(stateOrigin)?.length??0;
+  for(let i=start;i<=index+entry;i++)trackNative(game.history[i]);
   let visited=0,lastVisit=0;
   for(let i=1;i<history.length;i++){
     trackNative(history[i]);
@@ -260,10 +268,11 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
   if(capture<0){
     // A queen can rejoin a leg that another queen already opened after
     // entry. The pawn and its helper keep their physical identities.
-    const old=game.history.findIndex(tookCritical);
-    if(old>=0){
+    let old=trail?.firstTouchBlock?.([here])??0;
+    while(old<game.history.length&&!tookCritical(game.history[old]))old++;
+    if(old<game.history.length){
       const seq=releases.get(key(loc(game.history[old].to))),row=seq.at(-1),origin=at(row.slice(0,2));
-      const moved=game.history.some((m,i)=>i>old&&m.piece==="queensW"&&same(m.from,origin)&&same(m.to,at(row.slice(2,4))));
+      const moved=game.history.slice(old+1).some(m=>m.piece==="queensW"&&same(m.from,origin)&&same(m.to,at(row.slice(2,4))));
       const helper=moved&&liveSquare(origin,game.history,"queensW",lookup);
       if(helper&&inClock(helper)){
         native.add(key(helper));if(!travellers.some(p=>same(helper,p)))travellers.push(helper);

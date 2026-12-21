@@ -71,6 +71,9 @@ export class ProgrammedPlay {
       !playback.paused&&!playback.complete;
     return yieldViewerControl().then(async()=>{
       if(!current())return false;
+      // Accelerated or hidden playback can skip the status panel for many
+      // moves. Keep its adherence summary current with the physical checks.
+      this.historyEvaluation(game.history,playback.deviation?.index);
       const opponent=await this.whiteFor(game,{isCurrent:current});
       return current()&&Boolean(await opponent?.checkpointHistory?.(game,current));
     }).catch(()=>false).finally(()=>{if(this.checkpointJob===job)this.cancelCheckpoint();});
@@ -197,7 +200,7 @@ export class ProgrammedPlay {
   historyEvaluation(history,deviationIndex) {
     let cache=this.historySummary;
     if(!cache || cache.history!==history) {
-      cache={history,deviationIndex,prefixes:new WeakMap(),departed:new WeakMap()};
+      cache={history,deviationIndex,prefixes:new WeakMap(),departed:new WeakMap(),length:0};
       this.historySummary=cache;
     } else if(cache.deviationIndex!==deviationIndex){
       cache.deviationIndex=deviationIndex;
@@ -208,7 +211,8 @@ export class ProgrammedPlay {
     // A changed departure affects only that ply and later. The same verified
     // prefix can lead into a new departure, or back onto the line after Undo.
     const prefixesAt=i=>deviationIndex!=null&&i>=deviationIndex?cache.departed:cache.prefixes;
-    let index=Math.max(0,history.length-1);
+    let index=Math.max(0,Math.min(history.length,cache.length)-1);
+    cache.length=history.length;
     while(index && !prefixesAt(index-1).has(history[index-1]))index--;
     let state=index?prefixesAt(index-1).get(history[index-1]):{};
     for(;index<history.length;index++){

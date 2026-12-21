@@ -61,6 +61,34 @@ inside that gate does not replace the visitor. The next step is checked
 again on the changed board. The rule against activating a second crossing
 still applies.
 
+If the gate stays closed, a pair of parallel diagonals can leave an open
+passage much longer than the local search window. White uses the first
+blocker of each long descending ray to locate gate and crossing faces
+within 350 squares of the far end. She checks a direct capture or one
+bend followed by a capture on the projected board. At Universal ply 8,589,
+the turn at `(22661,22514)` admits a move to `(395,219)` and a breach at
+`(395,172)`. The rook can still move between these steps. White checks
+the route again after each physical Black reply.
+
+When a first reachable crossing has an exit closer to HALT than both the
+junction and its own exit, White can use that crossing to avoid a long
+series of locks. At an exit, a bishop guarding the side pawn can leave
+the marked horizontal passage to the central release open. The visitor can
+return to the marked landing and clear intervening actors on the passage.
+Each capture and the rest of the route must pass the usual checks. If a
+bishop takes a rook and the recapture activates the upper wall, the visitor
+may be obstructing the new queens. Before moving her off the lock file,
+White checks a native queen's entry and descent on the changed board.
+
+If both diagonals lead to guarded entrances, a second native queen can
+cover the first pawn capture down the newly cleared diagonal. White checks
+the continuation if the bishop waits, the physical Black capture if it
+takes the visitor, and the escort's immediate eligible recapture. A guardian
+can also vacate the native queen's target before the visitor arrives.
+When a bishop covers the normal release square after two pawn captures,
+the other pawn, rook and queen file can provide an opening while the first
+file stays screened. See the [large-preset regressions](../test/march/routes/large-preset-march.js).
+
 On the Simulator a straight descent from `(46,65660)` met a pipe at
 `(46,121)`. Sliding to `(18,65660)` first allowed a descent to `(18,79)`
 and a capture on `(21,76)`. The route finder can check a side step, long
@@ -137,6 +165,13 @@ the visitor cleared the lower wall's pawn file before a register took
 another queen at (1076,-1475). After the recapture White used the cleared
 file and eventually reached the king. [Side-wall regression](../test/march/routes/victory-march-perimeter-diagonal.js)
 
+The corner rook on a register diagonal can take a register on the pawn
+square directly below it. If a second register takes the rook there, the
+native queen recaptures on that lower square. She can return to the rook's
+seat to bring out an escort. If she takes the last register along the lower
+diagonal or through the mouth, follow her actual landing outside the wall.
+Both mirrored corners are covered in the side-wall regression.
+
 At a perimeter roof with two diagonal exits, White follows the exit used by
 the surviving traveller. If Black captures the first queen and the replacement
 pair leaves on the opposite side, their own crossing determines the route.
@@ -155,6 +190,14 @@ continue moving the existing vacancy. On tall boards a roof and its nearest
 lock may be hundreds of ranks apart. The route search can follow a long,
 narrow passage between them while bounding the board area examined.
 [Transition recovery tests](../test/march/routes/march-transition-recovery.js)
+
+Register captures can split two visitors high above the transition roof.
+When no fixed waypoint can reunite them, a first guarded landing must lie
+on a queen ray from each visitor. White checks the resulting files in the
+usual order. She also retains every changed pawn or guardian stack and
+every possible direct breach, including the first blocker on each side
+of a queen on the roof rank. This avoids checking thousands of identical
+intact stacks between the visitors. [Large-preset route tests](../test/march/routes/large-preset-march.js)
 
 In Small JZDEC, the queen on `(185,-1308)` has recaptured the gate pawn
 that took her escort. A native guardian then captures the bishop on
@@ -216,7 +259,19 @@ A bishop can also take a pawn along the face of the clock's five-queen
 column. Its native recapturer can then be inside Interior 3. She searches
 from her actual square through that pocket to the critical pawn and
 continues through the side passage. The original state queen can clear
-either occupied turn.
+either occupied turn. A guardian can also recapture on that face, freeing
+the native queen while still blocking her exit. White checks the passage
+on the board after moving the guardian aside. For example, the bishop on
+`(25,21)` can clear to `(27,19)`. Stopping on `(26,20)` blocks the next
+bend. The quiet-move cycle check follows each physical queen so that a
+traveller can use the square another queen just cleared.
+
+An attack on the other face can instead release a queen onto `(23,20)`.
+Black pawns control all three approaches to file 22. When no safe passage
+works, White resumes the state queen's interrupted release from the actual
+occupancy. After the take on `(28,13)` she steps to `(27,12)`. The two
+pawns behind her advance and a new native queen leaves `(29,10)`. The
+same approach works in the START clock and the ordinary clock.
 
 A compulsory capture can pull the travelling queen out of this passage.
 In the regression, she leaves `(22,14)` to take the pawn that advanced to
@@ -364,6 +419,12 @@ On machines with two or three HALTs, a separate search allowed all chambers to d
 ## Recorded games
 
 The BLACK-input block contains a finite blue vertical passage on local file 35, ranks 51 through 79. It lies entirely inside the component. A traveller that reaches (35,80) can take the receiving pawn horizontally on (37,80) and clear the file for a native queen. The gate exception preserves the ban on descending through this passage.
+
+During the release itself, a second register can follow the first into a
+cleared file. The state queen may take it when the capture and the remaining
+steps to the same native queen are safe. White checks both continuing to
+the next waypoint directly and returning via the capture's origin. This
+does not grant a capture of an original construction queen.
 
 The roof can also be open before the march starts. When R1 leaves X for
 `(35,71)`, the local White guardian captures it there. If Black waits, that

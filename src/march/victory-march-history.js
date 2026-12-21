@@ -1,4 +1,5 @@
-import {SparseGame,readHistoricalPosition} from "../chess/game.js";
+import {SparseGame,historicalOccupancyFollows,privatePlaybackMove,readHistoricalPosition} from "../chess/game.js";
+import {originalPieceAt,recordPieceOrigin} from "../chess/piece-origins.js";
 import {marchConfinementViolation} from "./victory-march-confinement.js";
 
 const checkedGames=new WeakMap();
@@ -15,7 +16,7 @@ export function marchConfinementCheck(invariants,{onPendingRecapture,onThreatene
       if(await invariants.captureViolation(arrival,move,arrival.history,{isCurrent}) ||
           await invariants.actorMoveViolation(move,arrival.history))return false;
       const after=new SparseGame(arrival.store);
-      after.restore(arrival.snapshot());after.applySparseMove(move.from,move.to,move.piece,move.captured);
+      after.restore(arrival);after.applySparseMove(move.from,move.to,move.piece,move.captured);
       const changed=[move.from,move.to],afterHistory=[...arrival.history,move];
       return !await invariants.changedPositionViolation(after,changed,afterHistory,isCurrent)
         && !await marchConfinementViolation(after,changed,afterHistory,isCurrent)
@@ -40,7 +41,7 @@ export function forkMarchGame(game){
       checked.last===branch.history[checked.end-1]){
     // The branch starts its own restore generation. Editing or undoing
     // a move in either game must invalidate only that game's prefix.
-    checkedGames.set(branch,{...checked,restoreVersion:branch.historyRestoreVersion});
+    checkedGames.set(branch,{...checked,replay:null,restoreVersion:branch.historyRestoreVersion});
   }
   return branch;
 }
@@ -59,7 +60,32 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
     state={start:history[first],end:first,last:history[first-1],failure:null,pending:null,restoreVersion:game.historyRestoreVersion};
     checkedGames.set(game,state);
   }
-  if(state.failure)return state.failure;
+  if(state.failure||state.end===history.length)return state.failure;
+  // Opening a game partway through the march can require thousands of
+  // checks. Keep one private prefix and advance its physical identities
+  // after each ply. Normal play checks at most the last move of each side
+  // and can use the caller's indexed history directly.
+  let replay,sequence;
+  // The last ply was checked on the live board. Its preceding position
+  // is still useful at the next turn if these are consecutive private
+  // Undo records. Take sole ownership before any asynchronous check.
+  if(state.replay&&privatePlaybackMove(state.last,state.end-1)&&
+      historicalOccupancyFollows(state.last,history[state.end])){
+    replay=state.replay;
+    const {from,to,piece,captured}=state.last;
+    replay.applySparseMove(from,to,piece,captured);
+  }
+  state.replay=null;
+  if(history.length-state.end>2){
+    const prefix=history.slice(0,state.end),origins=new Map();
+    for(let i=0;i<prefix.length;i++){
+      if(checkpoint&&i%4096===0)await checkpoint();
+      if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
+      recordPieceOrigin(origins,prefix[i]);
+    }
+    const index={matches:h=>h===prefix,originAt:(at,piece)=>originalPieceAt(origins,at,piece)};
+    sequence={history:prefix,lookup:index,origins};
+  }
   for(let i=state.end;i<history.length;i++){
     if(checkpoint)await checkpoint();
     if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
@@ -75,12 +101,21 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
     }
     let position=game;
     if(i+1<history.length){
-      position=new SparseGame(game.store);
-      // Reconstruct from the compact physical checkpoint. Accessing the
-      // public Undo maps here would expose them on every earlier move.
-      const before=readHistoricalPosition(history[i+1]);
-      if(before)position.restore(before);
-      else{
+      // A compact Undo record omits the maps only when it verifies both
+      // the preceding physical move and a consecutive checkpoint step.
+      // An edited Undo position or a group boundary supplies its own maps.
+      const before=readHistoricalPosition(history[i+1],replay?m:undefined);
+      if(before){
+        replay??=new SparseGame(game.store);
+        if(before.removed)replay.restore(before);
+        else{
+          replay.applySparseMove(m.from,m.to,m.piece,m.captured);
+          replay.turn=before.turn;replay.halfmoves=before.halfmoves;replay.outcome=before.outcome;
+        }
+        position=replay;
+      }else{
+        replay=null;
+        position=new SparseGame(game.store);
         // Recorded test positions may supply only the initial snapshot.
         const start=readHistoricalPosition(history[first]);
         if(start)position.restore(start);
@@ -91,18 +126,23 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
     // An empty changed list checks the original component baselines and
     // every sparse setup difference on the activation board.
     const changed=i===first||game.restoredPlies?.has(m)?[]:[m.from,m.to].filter(Boolean);
-    // The final physical ply shares the decision's verified board and
-    // origin map. Earlier positions still have their own shorter prefix.
-    const current=i+1===history.length && lookup?.matches(history);
-    const prefix=current?history:history.slice(0,i+1);
+    // Use this decision's checked blocks for the current position and the
+    // shorter replay before Black moved. Keep a distinct tail for each.
+    if(sequence){
+      sequence.history.push(m);
+      recordPieceOrigin(sequence.origins,m);
+    }
+    const indexed=sequence??(lookup?.matches(history) && (i+1===history.length?{history,lookup}:lookup.prefix?.(i+1)));
+    const prefix=indexed?.history??history.slice(0,i+1);
     let pending=null;
     const check=invariants?marchConfinementCheck(invariants,{checkpoint,
       onPendingRecapture:(move,violation)=>{pending={move,violation,piece:move.captured,target:move.to};},
       onThreatenedEscape:m.piece?.endsWith("B")?(violation=>{pending={violation,piece:m.piece,target:m.to};}):null
     }):marchConfinementViolation;
-    const violation=await check(position,changed,prefix,isCurrent,current?{lookup}:undefined);
+    const violation=await check(position,changed,prefix,isCurrent,indexed?{lookup:indexed.lookup}:undefined);
     if(!isCurrent())return {ok:false,cancelled:true,reason:"Position changed."};
     state.end=i+1;state.last=m;state.pending=pending;
+    if(position===game&&privatePlaybackMove(m,i))state.replay=replay;
     if(violation){
       return state.failure={ok:false,invariantFailure:true,status:"march-confinement-violation",reason:violation.reason,
         analysis:{stage:"march-confinement",recordedPly:i+1,violations:[violation]}};

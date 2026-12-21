@@ -128,7 +128,7 @@ See the measured
 | `node tools/diagnostics/benchmark-march-setup.js --built` | Measure cold whole-board confinement setup, responsiveness and chunk transfer on the four-state machine, Universal and Halting Game Simulator after building Pages. |
 | `node tools/diagnostics/benchmark-preset-march.js --built --samples TRACE.json` | Recompute every White preview of a saved stock register raid in Chrome and verify each physical move through king capture. |
 | `node tools/diagnostics/benchmark-preset-march.js --built --starts --verify-undo CASES.json` | Time first departures using the saved Black input offset. Rewind and replay the first White response by exact manual match, including its sparse board and clock. |
-| `node tools/march/probes/probe-large-march-regressions.js` | Play 48 adverse openings from scratch on Universal and the Halting Game Simulator. A preset ID selects just that machine. |
+| `node tools/march/probes/probe-large-march-regressions.js` | Play 60 adverse openings from scratch on Universal and the Halting Game Simulator, including timed local interventions. A preset ID selects just that machine. |
 | `node tools/march/probes/probe-large-march.js universal sample/16/20261421/13800/3/tactical 150 9600 4 25 11 5` | Generate physical deviations and compare possible replies for up to two Black turns. Save the selected game, timings, branches and outcomes under ignored `audit-results/victory-march/large-games/`. |
 | `node tools/march/evidence/build-march-assembly-index.js --check` | Recompute all original joins on the two largest machines and compare them with the shipped assembly index. |
 | `node tools/march/probes/probe-march-bishop-defenses.js` | Check legal Black bishop landings inside each gate-bearing release fixture and play the prescribed interceptions on the assembled board. |
@@ -158,7 +158,7 @@ publication provenance and reproduction details.
 
 ## Validation and evidence
 
-See the [December 20 large-machine handoff](large-machine-handoff.md) for
+See the [large-machine campaign](large-machine-handoff.md) for
 the current changes, bounded results, outstanding replays and performance checks.
 
 Run checks relevant to the changed behavior, then the full implementation suite

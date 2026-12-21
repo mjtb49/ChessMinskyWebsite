@@ -3,7 +3,7 @@ import {localReleaseHistory} from "./local-release-history.js";
 import {SparseGame} from "../../chess/game.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
-import {leakSquares} from "../black/main-line-defense.js";
+import {alignedLeakSquares} from "../../chess/overview-placements.js";
 import {chooseWhiteKingCaptureInGame,committedJzPlacement,compileWhiteCapturePolicy,rejectedWhiteCapture} from "./white-strategy.js";
 import {WhiteWorldInvariants} from "./white-world-invariants.js";
 import {isDeviationComponent} from "../../analysis/components/black-deviation-regions.js";
@@ -45,7 +45,7 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
   };
   for(const attack of attackers){
     const branch=certificate.branches.find(b=>equalMove(b.capture,attack));if(!branch?.recapture||!branch.endpoint)return false;
-    const probe=new SparseGame(game.store);probe.restore(game.snapshot());
+    const probe=new SparseGame(game.store);probe.restore(game);
     const history=[...game.history];
     const apply=async actual=>{
       if(!isCurrent()||await probe.pieceAt(...actual.from)!==actual.piece
@@ -72,6 +72,39 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
     }
   }
   return isCurrent();
+}
+
+// A first release can send tens of thousands of triples and moves to
+// the worker. Use a typed array for regular rows. Unusual coordinates or
+// annotations keep the full structured clone, including on custom boards.
+function packRows(rows,moves=false){
+  if(!Array.isArray(rows)||rows.length<1024)return null;
+  const values=new Int32Array(rows.length*(moves?5:3)),types=[],ids=new Map();
+  let i=0;
+  for(const row of rows){
+    const piece=moves?row.piece:row[2];
+    let id=ids.get(piece);
+    if(id===undefined){
+      id=types.length;ids.set(piece,id);
+      types.push(moves?{piece,captured:row.captured,side:row.side,pass:row.pass}:piece);
+    }
+    const a=moves?row.from:row;
+    if(!a||!Object.is(a[0],a[0]|0)||!Object.is(a[1],a[1]|0))return null;
+    values[i++]=a[0];values[i++]=a[1];
+    if(moves){
+      const b=row.to,kind=types[id];
+      if(!b||a.length!==2||b.length!==2||!Object.is(b[0],b[0]|0)||!Object.is(b[1],b[1]|0)
+          ||row.captured!==kind.captured||row.side!==kind.side||row.pass!==kind.pass)return null;
+      values[i++]=b[0];values[i++]=b[1];
+    }else if(a.length!==3)return null;
+    values[i++]=id;
+  }
+  return {values,types};
+}
+
+function packGeometry(geometry){
+  const packed=packRows(geometry?.pieces);
+  return packed?{...geometry,pieces:packed}:geometry;
 }
 
 export class WhiteReleasePlanner {
@@ -123,9 +156,13 @@ export class WhiteReleasePlanner {
           :{additionalOccupancy:setup.additionalOccupancy});
         const prefix=shared&&shared.length<=options.history?.length&&shared.every((m,i)=>options.history[i]===m)?shared:null;
         const reuseHistory=Boolean(prefix&&previous?.prefix===prefix);
-        const history=reuseHistory?options.history.slice(prefix.length):options.history;
-        worker.postMessage({board,options:{...options,history,template:reuseTemplate?undefined:options.template,regions:reuseTemplate?undefined:options.regions,
-          interiorSetup:reuseSetup?liveOutside:setup},reuseTemplate,reuseSetup:Boolean(reuseSetup),reuseHistory,prefixLength:prefix?.length??0});
+        const pack=options.immutableInteriorSetup;
+        const packedPrefix=pack&&prefix&&!reuseHistory?packRows(prefix,true):null;
+        const history=reuseHistory||packedPrefix?options.history.slice(prefix.length):options.history;
+        const template=reuseTemplate?undefined:pack?packGeometry(options.template):options.template;
+        const interiorSetup=reuseSetup?liveOutside:pack?packGeometry(setup):setup;
+        worker.postMessage({board,options:{...options,history,template,regions:reuseTemplate?undefined:options.regions,interiorSetup},
+          packedPrefix,reuseTemplate,reuseSetup:Boolean(reuseSetup),reuseHistory,prefixLength:prefix?.length??0});
         this.sent={worker,template:options.template,regions:options.regions,setup,prefix};
       }catch(error){finish(error.message,true);}
     });
@@ -136,8 +173,9 @@ export class WhiteReleasePlanner {
 // fetches one local position at a time and never downloads an audit artifact.
 export class WhiteContinuation {
   constructor(store,worldRules=new WhiteWorldInvariants(store,{policyFor:compileWhiteCapturePolicy})){
-    this.store=store;this.worldRules=worldRules;this.leaks=null;this.planner=new WhiteReleasePlanner();
-    this.geometry=new Map();this.localTemplates=new Map();this.releaseHistory={share:typeof Worker!=="undefined"};
+    this.store=store;this.worldRules=worldRules;this.planner=new WhiteReleasePlanner();
+    this.geometry=new Map();this.crops=new Map();this.localTemplates=new Map();
+    this.releaseHistory={share:typeof Worker!=="undefined"};
   }
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
@@ -161,6 +199,46 @@ export class WhiteContinuation {
       bounds.maxX=Math.max(bounds.maxX,p[2]+t.width-1);bounds.maxY=Math.max(bounds.maxY,p[3]+t.height-1);
     }
     return {placements,bounds};
+  }
+  // Static components and generated pipes are immutable for this store.
+  // Cache a few exact crops. A larger join can enumerate crossing lines
+  // in another order, so only share rows when the bounds themselves match.
+  async originalCrop(bounds){
+    const id=[bounds.minX,bounds.maxX,bounds.minY,bounds.maxY].join();
+    if(this.crops.has(id))return this.crops.get(id);
+    const original={...await piecesInBounds(this.store,bounds,undefined,undefined,30000)};
+    this.crops.set(id,original);
+    if(this.crops.size>3)this.crops.delete(this.crops.keys().next().value);
+    return original;
+  }
+  async localBoard(game,part,bounds){
+    const crop=await this.originalCrop(bounds),ox=part[2],oy=part[3];
+    const local=(x,y)=>(x-ox)+","+(y-oy);
+    // A dense original crop can fall below the limit after captures.
+    if(crop.truncated){
+      const live=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
+      return live.truncated?null:new Map(live.pieces.map(([x,y,piece])=>[local(x,y),piece]));
+    }
+    if(!crop.rows||crop.ox!==ox||crop.oy!==oy){
+      crop.rows=crop.pieces.map(([x,y,piece])=>[x+","+y,local(x,y),piece]);
+      crop.ox=ox;crop.oy=oy;
+    }
+    // Preserve visiblePieces order and the physical row budget even when
+    // multiple placements have a piece on the same boundary square.
+    const board=new Map();
+    let count=0;
+    for(const [key,piece] of game.dynamic){
+      const p=this.store.coordinatesOf?.(key)??key.split(",").map(Number);
+      if(!inside(p,bounds))continue;
+      if(++count>=30000)return null;
+      board.set(local(...p),piece);
+    }
+    for(const [key,square,piece] of crop.rows){
+      if(game.removed.has(key)||game.dynamic.has(key))continue;
+      if(++count>=30000)return null;
+      board.set(square,piece);
+    }
+    return board;
   }
   // The release planner moves pieces within its original crop. A piece on
   // the adjacent side of a join can still attack an interior or block a ray.
@@ -224,7 +302,7 @@ export class WhiteContinuation {
       return {source:t.source,offset,width:t.width,height:t.height,regions:{bounds:regions.bounds,interiorAreas:regions.interiorAreas}};
     }));
     if(parts.reduce((n,part)=>n+part.regions.interiorAreas.length,0)<2)return {setup:null};
-    const original=await piecesInBounds(this.store,area,undefined,undefined,30000);
+    const original=await this.originalCrop(area);
     if(original.truncated)return {setup:{incomplete:true}};
     const local=([x,y,piece])=>[x-anchor[2],y-anchor[3],piece];
     if(parts.length===1)return {area,setup:{parts,pieces:original.pieces.map(local)}};
@@ -311,9 +389,8 @@ export class WhiteContinuation {
     }
     // Only aligned, actually reachable leak centres are considered. Their
     // remote pipe prefix is checked on the sparse live board, not a local crop.
-    if(discover&&queen)for(const leak of this.leaks??=leakSquares(this.store)) {
+    if(discover&&queen)for(const leak of alignedLeakSquares(this.store,queen,{fileOnly:true})) {
       if(!isCurrent())return stop("Position changed.");
-      if(queen[0]!==leak.point[0] || same(queen,leak.point))continue;
       if(await game.pieceAt(...leak.point)===null&&await game.validatePattern("queensW",queen,leak.point,null)) {
         const part=[-1,...leak.part.slice(0,3)];
         reachable.add(part.slice(1,4).join());parts.push(part);
@@ -334,11 +411,10 @@ export class WhiteContinuation {
       if(!committed&&!continuing&&!inside(anchor,crop)&&!reachable.has(signature))continue;
       this.planner.prepare?.();
       const repeat=await this.repeatGateGeometry(game,part,queen),bounds=repeat?.bounds??crop;
-      const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
-      if(visible.truncated){diagnostic="The local release fixture exceeds its piece budget.";continue;}
+      const board=await this.localBoard(game,part,bounds);
+      if(!board){diagnostic="The local release fixture exceeds its piece budget.";continue;}
       const local=p=>p?p.map((n,i)=>n-part[i+2]):null;
       const world=p=>p.map((n,i)=>n+part[i+2]);
-      const board=new Map(visible.pieces.map(([x,y,piece])=>[local([x,y]).join(),piece]));
       if(queen&&await game.pieceAt(...queen)==="queensW")board.set(local(queen).join(),"queensW");
       const templateKey=[part[1],...local(origin)].join();
       if(!this.localTemplates.has(templateKey)){
@@ -353,7 +429,7 @@ export class WhiteContinuation {
       if(!isCurrent())return stop("Position changed.");
       if(interiorSetup?.incomplete)return {ok:false,status:"context-required",guardianCaptureRejected:Boolean(localGuardian),...(committed?{jzDualGateCommitted:true}:{}),
         reason:"The adjoining interior geometry exceeds the local release inspection limit.",component:[...part]};
-      const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent,cache:this.releaseHistory});
+      const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent,cache:this.releaseHistory,lookup});
       if(!history||!isCurrent())return stop("Position changed.");
       // The local planner's template omits optional custom gate groups. Keep
       // its own partition in that case, as in standalone component playback.

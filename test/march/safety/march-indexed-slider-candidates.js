@@ -64,6 +64,11 @@ test("indexed march candidates preserve physical blocker and witness order acros
   board.applySparseMove([200,200],[-1800,-1800],"queensB",null);
   for (const p of [[0,0],[4,0],[300,300],[-400,0],[20,20],[-41,41],[1800,-1800]]) await compare(p);
   assert.ok((await compare([0,0])).some(([p]) => p.join() === "-1800,-1800"));
+  for(let i=0;i<500;i++)board.dynamic.set([i+20,4100].join(),"bishopsB");
+  board.applySparseMove([-1800,-1800],[-4000,-4000],"queensB",null);
+  assert.ok((await compare([0,0])).some(([p])=>p.join()==="-4000,-4000"));
+  board.applySparseMove([-4000,-4000],[0,-4500],"queensB",null);
+  assert.ok((await compare([0,0])).some(([p])=>p.join()==="0,-4500"));
   const boxes = await marchSliderBoxes(board,current);
   const last = Number.MAX_SAFE_INTEGER;
   assert.equal(await marchSliderCandidates(board,[last,0],boxes,current),null);

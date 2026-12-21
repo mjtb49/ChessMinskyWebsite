@@ -61,7 +61,7 @@ export async function leaveTransitionGate(game,march,active,options) {
       const next=index<0 ? path : path.slice(index+1);
       if(!next.length || index<0 && (!corridors.includes(path) || local[1]!==path[0][1]))continue;
       const probe=new SparseGame(game.store);
-      probe.restore(game.snapshot());
+      probe.restore(game);
       let from=actor,first=null;
       for(const square of next){
         const to=at(square),captured=await probe.pieceAt(...to),move={from,to,piece:"queensW",captured};

@@ -126,7 +126,7 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
         }
       }
       const black=game.turn==="B";
-      let selected=null;
+      let selected=null,programmedWait=false;
       if(black&&!rootPly){
         const visit=playback.chapters.at(-1)?.context;
         if(phase==="opening" || phase==="register-away"&&game.history.some(m=>m.piece==="queensB")
@@ -153,18 +153,22 @@ export async function openingRegisterGame(store,index,profile,{maxPlies=800,inve
       const blackTurns=(game.history.length-rootPly)/2;
       if(black&&rootPly&&blackPolicy){
         const turn=await blackPolicy(game,blackTurns,march,action,white);
-        if(turn) {
+        if(turn?.programmedWait)programmedWait=true;
+        else if(turn) {
           attacks.push({ply:game.history.length+1,...turn});
           selected=turn.selected;
         }
       }
-      if(black&&rootPly&&!selected&&profile==="raid"&&blackTurns<64){
+      // An explicit physical wait in a timed sequence must not be
+      // replaced by an opportunistic attack from another policy.
+      const ambush=black&&rootPly&&!selected&&!programmedWait;
+      if(ambush&&profile==="raid"&&blackTurns<64){
         const candidates=await captures(game,new Set()),last=game.history.at(-1).to;
         selected=[...candidates].sort((a,b)=>priority[b.captured]-priority[a.captured]
           ||distance(a.to,last)-distance(b.to,last)||a.register-b.register)[0];
         raidTurns.push({ply:game.history.length+1,candidates,selected});
       }
-      if(black&&rootPly&&!selected&&((profile==="ambush"||profile==="local")&&blackTurns<36||profile==="raid"&&blackTurns<64)){
+      if(ambush&&!selected&&((profile==="ambush"||profile==="local")&&blackTurns<36||profile==="raid"&&blackTurns<64)){
         const turn=await localAmbush(game,repeats);
         selected=turn.selected;
         if(selected)repeats.set(key(selected),(repeats.get(key(selected))??0)+1);

@@ -7,11 +7,26 @@ import {checkedTransitionPath} from "../../../src/march/routes/victory-march-tra
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
+import {quietQueenVisits} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {releasePressure} from "../../../tools/march/fixtures/release-pressure.js";
 import {checkRoot,loadGames,replayGame} from "../../../tools/march/probes/probe-march-counterplay.js";
 import {replayRecovery} from "../../../tools/march/probes/probe-march-recovery.js";
+
+test("quiet transition paths follow each queen through shared squares and stop at irreversible moves",()=>{
+  const a=[0,0],b=[1,1],c=[2,2],d=[0,2],e=[1,2],f=[2,1];
+  const queen=(from,to)=>({piece:"queensW",from,to,captured:null});
+  const path=[queen(a,b),queen(d,a),queen(b,c),queen(a,e),queen(f,b)];
+  const visited=quietQueenVisits(path,0);
+  assert.ok(visited(c,a)&&visited(c,b)&&visited(e,d)&&visited(e,a)&&visited(b,f));
+  assert.ok(!visited(b,a)&&!visited(b,d)&&!visited(c,d)&&!visited(e,b));
+  assert.ok(!quietQueenVisits(path,1)(c,a));
+  for(const reset of [{piece:"pawnsB"},{piece:"pawnsW"},{piece:"bishopsW",captured:"bishopsB"}]){
+    const after=quietQueenVisits([...path.slice(0,2),reset,...path.slice(2)],0);
+    assert.ok(after(c,b)&&after(e,a)&&!after(c,a)&&!after(e,d));
+  }
+});
 
 const data=new URL("../../../src/data/",import.meta.url);
 const load=async name=>JSON.parse(await readFile(new URL(name+".json",data)));
@@ -54,10 +69,14 @@ test("a remote register sacrifice leaves the previous visitor a checked route fr
   assert.ok(moves.slice(interrupt+1).some(m=>m.startsWith("22,67>22,")),"Follow the open file toward HALT");
 });
 
-async function playRelease(seeds,row,{depth=8,tail=152,pressure="capture"}={}) {
+async function releasePosition(seeds,row) {
   const [board,marker,removed,dynamic]=seeds.starts[row.start];
   const built=await createCustomPosition(seeds.positions[board],"release-escape",await materials);
-  const game=await restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
+  return restoreReleasePrefix(built,{marker,removed,dynamic,prefix:row.prefix.map(i=>seeds.plies[i])});
+}
+
+async function playRelease(seeds,row,{depth=8,tail=152,pressure="capture"}={}) {
+  const game=await releasePosition(seeds,row);
   const policy=new WhiteStrategy(game.store);
   try{
     const options={depth,tail,width:1,radius:0,scope:"contact",localOnly:true};
@@ -158,7 +177,28 @@ test("a traveller clears the opened lock for a later transition entrance band af
     assert.ok(crossing>clear,"A queen from the later band must be able to cross the now-open sixth rank");
     assert.equal(moves.at(-1).captured,"kingsB");
     const due=moves.filter((m,i)=>m.piece.endsWith("W") && moves[i-1]?.clock>=MARCH_CLOCK_RESET_HALFMOVES);
-    if(source==="transition_exit_with_white_input")assert.ok(due.length,"This pressure game must exercise the reset");
+    if(source==="transition_exit_with_white_input"){
+      // A shorter path can finish this pressure game well before a reset.
+      // Replay the quiet breach from its real prefix with the clock due.
+      const bend=moves.findIndex(m=>m.stage==="breach-gate"&&m.piece==="queensW"&&!m.captured);
+      assert.ok(bend>0);
+      const game=await releasePosition(seeds,row);
+      for(const m of moves.slice(0,bend)){
+        const result=await game.move(m.from,m.to);
+        assert.ok(result.ok,result.message);
+      }
+      assert.equal(game.turn,"W");
+      const policy=new WhiteStrategy(game.store);
+      try{
+        game.halfmoves=MARCH_CLOCK_RESET_HALFMOVES;
+        const reply=await policy.propose(game);
+        assert.ok(reply.ok,reply.reason);
+        assert.ok(reply.piece==="pawnsW"||reply.captured);
+        const played=await policy.play(game,reply);
+        assert.ok(played.ok,played.message);
+        assert.equal(game.halfmoves,0);
+      }finally{policy.dispose();}
+    }
     for(const move of due){
       assert.ok(move.piece==="pawnsW" || move.captured);
       assert.equal(move.clock,0);

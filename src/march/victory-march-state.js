@@ -7,6 +7,29 @@ const progressByGame = new WeakMap();
 const sameSquare = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 export const MARCH_CLOCK_RESET_HALFMOVES = 92;
 
+// Avoid cycling a traveller during a quiet sequence. A state queen or
+// helper clearing the passage must leave it usable by a *different* queen.
+// Follow each live queen back from her current square, even if her path
+// crosses another queen's path, until a pawn move or capture changes play.
+export function quietQueenVisits(history,since) {
+  const paths=new Map(),occupants=new Map();
+  for(let i=history.length-1;i>=since;i--){
+    const m=history[i];
+    if(m.captured||m.piece==="pawnsW"||m.piece==="pawnsB")break;
+    if(m.piece!=="queensW")continue;
+    const from=m.from.join(),to=m.to.join();
+    let path=occupants.get(to);
+    if(!path){
+      path=new Set();
+      paths.set(to,path);
+    }
+    occupants.delete(to);
+    occupants.set(from,path);
+    path.add(from);
+  }
+  return (from,to)=>paths.get(from.join())?.has(to.join())??false;
+}
+
 // Only a queen's first physical move can activate her original band. A
 // shuffle can leave another queen, or the same returning queen, on this square.
 export function unmovedWallQueen(game,part,from) {

@@ -1,11 +1,30 @@
 import {besideMarchEntrance,crossesMarchInterior,directDividerFile,marchGateBelow,roofOverInterior} from "../victory-march-interiors.js";
 import {marchSideFaces} from "./victory-march-edge.js";
-import {marchExteriorFloors,marchWallSector,marchRoofPawns,pipeCrossing,usesForbiddenMarchPipe} from "./victory-march-route.js";
+import {editKeysOnLine,withoutPieces} from "../../chess/sparse-lines.js";
+import {firstRankBelow,marchExteriorFloors,marchWallSector,marchRoofPawns,marchPipeBarrier,pipeCrossing,usesForbiddenMarchPipe} from "./victory-march-route.js";
 
 const key=p=>p.join(",");
 const equal=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 const middleWall=s=>s.endsWith("_state_middle.txt") || /^misc\/wall_(left|right)_t\.txt$/.test(s);
 export const bottomWall=s=>s.endsWith("_state_bottom.txt") || /^misc\/wall_bottom_(left|right)_corner\.txt$/.test(s);
+// The rank just below a component is eligible only if the component
+// itself starts below the launch. Its upper edge needs no extra gap.
+const stagingEdges=new WeakMap();
+function stagingRanks(store,divider,left,right){
+  if(stagingEdges.has(divider))return stagingEdges.get(divider);
+  const edges=new Map();
+  for(const [id,x,y] of store.manifest.overview?.components??[]){
+    const tile=store.templates[id];
+    if(x>right||x+tile.width<left)continue;
+    if(!pipeCrossing(tile.source)&&!tile.source.startsWith("state_blocks/"))continue;
+    if(!edges.has(y-1))edges.set(y-1,1);
+    edges.set(y+tile.height,0);
+  }
+  const sorted={ranks:[...edges.keys()].sort((a,b)=>b-a),gap:edges};
+  stagingEdges.set(divider,sorted);
+  return sorted;
+}
+
 const recent=new WeakMap();
 const dividersByStore=new WeakMap();
 const onwardByStore=new WeakMap();
@@ -54,9 +73,9 @@ function sightLines(game,travellers) {
     geometry={lines:new Map(),points:new Map(),pipes:new Map()};
     recent.set(store,geometry);
   }
-  const removed=new Set(game.removed),live=new Map(game.dynamic);
-  for(const p of travellers){removed.add(key(p));live.delete(key(p));}
-  const displaced=[...live.keys()].map(k=>k.split(",").map(Number));
+  const {removed,dynamic:live}=withoutPieces(game,travellers);
+  const coordinates=k=>store.coordinatesOf?.(k)??k.split(",").map(Number);
+  let displaced;
   const rays=new Map();
   async function occupant(p) {
     const k=key(p);
@@ -76,7 +95,10 @@ function sightLines(game,travellers) {
     // of the same files and ranks. Share known empty stretches across holes.
     const start=dx?dx*a[0]:dy*a[1];
     let nearest=extent;
-    for(const [x,y] of displaced){
+    const edits=editKeysOnLine(live,a,[dx,dy]);
+    // Forks can share an index, so only consider current occupants.
+    const points=edits?edits.filter(k=>live.has(k)).map(coordinates):(displaced??=[...live.keys()].map(coordinates));
+    for(const [x,y] of points){
       const d=dx?(x-a[0])*dx:(y-a[1])*dy;
       if(d>0 && d<nearest && x===a[0]+dx*d && y===a[1]+dy*d)nearest=d;
     }
@@ -130,7 +152,6 @@ export function horizontalWallDescent(game,march,travellers=[]) {
   const {store}=game,t=store.templates[march.part[1]],name=t.source;
   const sideWall=name==="misc/wall_vertical.txt"||/^misc\/wall_hole_[lr]\.txt$/.test(name)&&travellers.length>0;
   if(!sideWall&&!pipeCrossing(name)&&!name.startsWith("state_blocks/")&&!middleWall(name)&&!name.endsWith("_state_top.txt"))return null;
-  const parts=store.manifest.overview?.components??[];
   const {middle,bottom:lower,joinY}=machineDividers(store);
   const onMiddle=name.endsWith("_state_middle.txt") || (middleWall(name)&&march.part[3]===joinY);
   // A side strip just below the middle T is already in the register block,
@@ -152,44 +173,58 @@ export function horizontalWallDescent(game,march,travellers=[]) {
       const launch=[hx+dx*dy,hy-dy];
       if(await occupant(launch))continue;
       if(dy===2 && !await clear(hole,launch))continue;
-      starts.push({launch,base:launch});
+      starts.push({launch,ranks:[launch[1]]});
     }
-    for(const at of travellers)if(!starts.some(s=>equal(s.base,at)))starts.push({launch:at,base:at});
+    for(const at of travellers)if(!starts.some(s=>equal(s.launch,at)))starts.push({launch:at,ranks:[at[1]]});
     if(!extra)return starts;
-    const deeper=[];
-    // A close overhead band can obstruct the shallow horizontal ray. First
-    // descend alongside it (or to the nearest blocker), then try another
-    // rank or a diagonal. Component edges supply finite staging ranks.
+    const deeper=[],edges=stagingRanks(store,divider,left,right);
+    // Descend alongside an obstruction before turning. A blocker, interior
+    // or forbidden pipe between the launch and one base also excludes every
+    // deeper base on the same file. Find that boundary once.
     for(const {launch} of starts){
-      const d=await firstDistance(launch,[launch[0],bottom]);
-      const lowest=Math.max(bottom+1,Number.isFinite(d)?launch[1]-d+1:bottom+1);
-      const ranks=new Set([lowest,lowest+1,top+1,top+2]);
-      for(const [i,x,y] of parts){
-        const tile=store.templates[i];
-        if(y>=launch[1]||y+tile.height<lowest || x>right || x+tile.width<left)continue;
-        if(pipeCrossing(tile.source)||tile.source.startsWith("state_blocks/")){
-          ranks.add(y-1);ranks.add(y+tile.height);
+      const [x,y]=launch,d=await firstDistance(launch,[x,bottom]);
+      const low=Math.max(bottom+1,y-d+1);
+      let begin=firstRankBelow(edges.ranks,y);
+      if(edges.ranks[begin]===y-1&&edges.gap.get(y-1))begin++;
+      const ranks=edges.ranks.slice(begin,firstRankBelow(edges.ranks,low));
+      for(const rank of [low,low+1,top+1,top+2]){
+        if(rank<low||rank>=y)continue;
+        const i=firstRankBelow(ranks,rank);
+        if(ranks[i-1]!==rank)ranks.splice(i,0,rank);
+      }
+      if(!ranks.length)continue;
+      if(!await clear(launch,[x,ranks.at(-1)])){
+        let a=0,b=ranks.length-1;
+        while(a<b){
+          const m=Math.floor((a+b)/2);
+          if(await clear(launch,[x,ranks[m]]))a=m+1;
+          else b=m;
         }
+        ranks.length=a;
       }
-      for(const y of [...ranks].sort((a,b)=>b-a)){
-        const base=[launch[0],y];
-        if(y>=lowest&&y<launch[1]&&!await occupant(base)&&await clear(launch,base))deeper.push({launch,base});
-      }
+      if(ranks.length)deeper.push({launch,ranks});
     }
     return deeper;
   }
 
   async function raysFrom(starts,diagonal) {
-    const ranges=[];
-    for(const {launch,base} of starts)for(const dx of [-1,1]) {
-      const dy=diagonal?-1:0;
-      let extent=dx<0?base[0]-left:right-base[0];
-      if(diagonal)extent=Math.min(extent,base[1]-bottom-1);
+    const ranges=[],dy=diagonal?-1:0;
+    for(const {launch,ranks} of starts)for(const dx of [-1,1]) {
+      const x=launch[0],edge=dx<0?x-left:right-x;
+      const extent=diagonal?Math.min(edge,ranks[0]-bottom-1):edge;
       if(extent<0)continue;
-      const beyond=[base[0]+dx*(extent+1),base[1]+dy*(extent+1)];
-      const obstruction=await firstDistance(base,beyond);
-      const reach=Math.min(extent,obstruction-1);
-      ranges.push({launch,base,dx,dy,lo:base[0]+Math.min(0,dx*reach),hi:base[0]+Math.max(0,dx*reach)});
+      // The envelope can overestimate reach. Only the exact bends below
+      // decide legality. Avoid tracing thousands of rays between two pipes.
+      const barrier=ranks.length>32&&await marchPipeBarrier(store,x,dx,dy,extent,ranks);
+      let reach=barrier?barrier.reach:-1;
+      for(const y of barrier?barrier.outside:ranks){
+        const limit=diagonal?Math.min(edge,y-bottom-1):edge;
+        if(limit<=reach)continue;
+        const beyond=[x+dx*(limit+1),y+dy*(limit+1)];
+        const obstruction=await firstDistance([x,y],beyond);
+        reach=Math.max(reach,Math.min(limit,obstruction-1));
+      }
+      if(reach>=0)ranges.push({launch,ranks,barrier,dy,lo:x+Math.min(0,dx*reach),hi:x+Math.max(0,dx*reach)});
     }
     return ranges;
   }
@@ -217,7 +252,7 @@ export function horizontalWallDescent(game,march,travellers=[]) {
     }
     cache.set(key,false);return false;
   }
-  async function* approaches(hole,extra=false,isCurrent=()=>true,gateTier=false,file=null){
+  async function* approaches(hole,extra=false,isCurrent=()=>true,gateTier=false,file=null,seen=null){
     if(!divider.length)return;
     const starts=await departures(hole,extra);
     const horizontal=await raysFrom(starts,false),diagonals=await raysFrom(starts,true);
@@ -235,20 +270,34 @@ export function horizontalWallDescent(game,march,travellers=[]) {
       }
     }
     targets.sort((a,b)=>Number(b.direct)-Number(a.direct)||Number(b.entrance)-Number(a.entrance)||Math.abs(a.to[0]-hole[0])-Math.abs(b.to[0]-hole[0])||b.to[1]-a.to[1]||a.to[0]-b.to[0]);
-    for(const c of targets) {
+    nextTarget:for(const c of targets) {
       if(!isCurrent())return;
       const [x,y]=c.to;
-      if(!travellers.length&&await occupant(c.to)!=="pawnsB")continue;
+      if(seen?.has(key(c.to))||!travellers.length&&await occupant(c.to)!=="pawnsB")continue;
       const attempted=new Set();
-      for(const r of ranges){
-        if(x<r.lo||x>r.hi)continue;
-        const bend=[x,r.base[1]+r.dy*Math.abs(x-r.base[0])];
-        const shape=[...r.launch,...r.base,...bend].join();
-        if(attempted.has(shape))continue;
-        attempted.add(shape);
-        if(bend[1]<=y||await occupant(bend)||!await clear(bend,c.to)||!await clear(r.base,bend))continue;
-        if(!gateTier && !await onwardFromDivider(c,isCurrent))break;
-        yield {...c,launch:r.launch,bend,...(!equal(r.base,r.launch)?{preparation:r.base}:{})};
+      for(const range of ranges){
+        const {launch,dy,lo,hi,barrier}=range;
+        if(x<lo||x>hi)continue;
+        const width=Math.abs(x-launch[0]),shift=dy*width;
+        // A single ray around a pipe end must not reopen that file to
+        // thousands of other ranks still intercepted by the same pipe.
+        const ranks=barrier&&width>barrier.reach?barrier.outside:range.ranks;
+        // A receiving file blocked from above cannot accept a higher bend.
+        if(ranks[0]+shift<=y)continue;
+        const ceiling=ranks.length>1?y+await firstDistance(c.to,[x,launch[1]]):Infinity;
+        for(let i=firstRankBelow(ranks,ceiling-shift);i<ranks.length;i++){
+          const rank=ranks[i];
+          if(rank+shift<=y)break;
+          if(!isCurrent())return;
+          const base=[launch[0],rank],bend=[x,rank+shift];
+          const shape=[...launch,...base,...bend].join();
+          if(attempted.has(shape))continue;
+          attempted.add(shape);
+          if(await occupant(bend)||!await clear(bend,c.to)||!await clear(base,bend))continue;
+          if(!gateTier && !await onwardFromDivider(c,isCurrent))continue nextTarget;
+          yield {...c,launch,bend,...(!equal(base,launch)?{preparation:base}:{})};
+          if(seen)continue nextTarget;
+        }
       }
     }
   }
@@ -256,8 +305,7 @@ export function horizontalWallDescent(game,march,travellers=[]) {
     const k=[...hole,firstOnly,extra,gateTier].join();
     if(cache.has(k))return cache.get(k);
     const result=[],files=new Set();
-    for await(const approach of approaches(hole,extra,isCurrent,gateTier)){
-      if(files.has(key(approach.to)))continue;
+    for await(const approach of approaches(hole,extra,isCurrent,gateTier,null,files)){
       files.add(key(approach.to));result.push(approach);
       if(firstOnly)break;
     }

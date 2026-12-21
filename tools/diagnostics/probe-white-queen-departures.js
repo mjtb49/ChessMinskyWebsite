@@ -25,6 +25,7 @@ const [value,squareOffset]=option("input")?.split(",")??["7","17"];
 assert.ok(/^\d+$/.test(value) && /^\d+$/.test(squareOffset),"Use --input=value,offset");
 const input = {value,squareOffset:Number(squareOffset)};
 const radius = Number(option("ray-radius") ?? 0);
+const lockHistory=args.includes("--lock-history");
 assert.ok(Number.isSafeInteger(radius) && radius>=0,"Use a nonnegative integer for --ray-radius.");
 const templates = await read(new URL("templates.json", data));
 const approvals = await readFile(new URL("reviews/component-redesign-reviews.json", data), "utf8");
@@ -75,7 +76,7 @@ for (const id of ids) {
     [key, await read(new URL(chunk.file, preset))])));
   const store = new PositionStore(manifest, templates.templates, "", chunks);
   const game = new SparseGame(store);
-  const line = await MachinePlayback.attach(game, {requireWhiteInput:true});
+  const line = await MachinePlayback.attach(game, {requireWhiteInput:true,lockHistory});
   const strategy = new MachineStrategy(store, approvals);
   const branches = [], roots = [], prefix = [];
   for (let ply = 0; ply <= prefixes.at(-1) && !game.outcome && !line.complete; ply++) {
@@ -119,7 +120,7 @@ for (const id of ids) {
   }
   assert.equal(await physicalProbeFingerprint(import.meta.url), runtime, "Source changed during probe");
   const evidence = JSON.stringify({id, node:process.version, runtime, approvals:digest(approvals),input,
-    prefixes, ...(radius && {radius}), prefix, roots, branches});
+    prefixes, ...(radius && {radius}), ...(lockHistory&&{lockHistory}), prefix, roots, branches});
   const hash = digest(evidence);
   await writeFile(new URL(hash + ".json", directory), evidence);
   const counts = {};
