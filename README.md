@@ -7,9 +7,7 @@ The construction of the machine is broken down into the construction of various 
 
 # Visualizer Website
 
-This repository also contains code for an interactive companion to our paper. It allows one to open a machine, step through its instructions on the chessboard, and inspect how deviations from the strategy of the paper are refuted (or in some cases, are made equivalent to the main line). The refutations for the various possible deviations have been manually added and inspected, and should be exhaustive. Please report any unhandled or incorrectly handled refutation using GitHub's Issue system. The [machine catalogue](data/machines/README.md) explains each program, from the single-instruction examples to the Collatz games and universal machines. There is also an editor if you want to program your own Minsky machine with input and see it as a chess position. As the GUI of the website is mostly vibe-coded, there are some aspects we are currently not happy with, and some of the tools we used to manually program the refutations remain exposed in the main GUI. This should be fixed in a future update.
-
-[Read the paper (PDF)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess.pdf) · [Browse the source](papers/v1_26dec2026/) · [Download the full source with figures and bibliography (ZIP)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess-source.zip)
+This repository also contains code for an interactive companion to our paper. It allows one to open a machine, step through its instructions on the chessboard, and inspect how deviations from the strategy of the paper are refuted (or in some cases, are made equivalent to the main line). The refutations for the various possible deviations have been manually added and inspected, and should be exhaustive. Please report any unhandled or incorrectly handled refutation using GitHub's Issue system. The [machine catalogue](data/machines/README.md) explains each program, from the single-instruction examples to the Collatz games and universal machines. There is also an editor if you want to program your own Minsky machine with input and see it as a chess position. As the GUI of the website is mostly vibe-coded, there are some aspects we are currently not happy with, and some of the tools we used to manually program the refutations remain exposed in the main GUI. This should be improved in a future update.
 
 | Explore on GitHub Pages | What you can do |
 | --- | --- |
@@ -20,10 +18,15 @@ This repository also contains code for an interactive companion to our paper. It
 | [White guardians](https://mjtb49.github.io/ChessMinskyWebsite/white-guardian-review.html) | Inspect capture restrictions and the defenders of a square. |
 | [Victory march](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html) | Follow a queen release through to a king capture or the first bishop lock. |
 
-
-
 ## Run locally
 
 With Node.js 20 or later, run `npm run web` and open [localhost:4173](http://127.0.0.1:4173/). The checkout includes the playable positions and review evidence. No package installation is required.
 
 The [project overview](docs/overview.md) covers the code layout, commands and deployment. See the [manuscript guide](docs/manuscript.md) for the correspondence with the paper, the [state-machine guide](docs/state-machines.md) for control flow, and the [performance measurements](docs/lazy-generation.md) for download sizes.
+
+## Timeline of Events 
+Andreas and I began work on this project in the summer of 2023. By February 2024 a version of the construction was completed --- I gave a talk on this early version at the University of Toronto's graduate seminar, a recording is available at https://utoronto.zoom.us/rec/share/ExjT-BILSctKVPAZTKiRp3vjs7Vg5clzvCoc1YK8GJpRYmhWjT0niL1C9NRH9Vyz.GZg9vEGHwg2Vx_cu 
+Passcode: SzU9ZUBWk^. Since then we have wasted too much time tinkering with the construction trying to make the proof of its correctness simpler to communicate, and improving the paper. In fall of 2026 we began AI-assisted work on the visualizer website. On December 26, 2026 we were contacted by Marco Martin, who claims to have an AI-assisted result proving chess on an infinite board with finitely many pieces Turing complete, though not our stronger statement that chess is not even arithmetic, and so on December 26, 2026 we decided to make the current state of our work public to avoid anyone scooping our main result. 
+
+## AI usage statement
+The main construction of the paper, and in particular the placement of every chess piece, is the work of the authors, and was finalized before LLMs were competent at mathematics. Likewise the first few drafts of the paper were written without LLM assistance, and the current draft has only seen modest AI use for proofreading purposes only, the mathematical arguments and diagrams were all human generated. The visualizer website, on the other hand, is essentially entirely vibe-coded besides the manually added refutations for various lines.
