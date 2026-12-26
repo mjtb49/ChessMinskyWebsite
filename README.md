@@ -5,9 +5,9 @@ The construction of the machine is broken down into the construction of various 
 
 [Read the paper (PDF)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess.pdf) · [Browse the source](papers/v1_26dec2026/) · [Download the full source with figures and bibliography (ZIP)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess-source.zip)
 
-# Infinite chess and three-register Minsky machines
+# Visualizer Website
 
-Interactive companion to *A Counter Machine in Infinite Chess with Finitely Many Pieces* by Matthew Bolan and Andreas Tsevas. Open a machine, step through its instructions on the chessboard, or inspect a recorded deviation. The review tools include the assumptions and search bounds for their examples.
+This repository also contains code for an interactive companion to our paper. It allows one to open a machine, step through its instructions on the chessboard, and inspect how deviations from the strategy of the paper are refuted (or in some cases, are made equivalent to the main line). The refutations for the various possible deviations have been manually added and inspected, and should be exhaustive. Please report any unhandled or incorrectly handled refutation using GitHub's Issue system. The [machine catalogue](data/machines/README.md) explains each program, from the single-instruction examples to the Collatz games and universal machines. There is also an editor if you want to program your own Minsky machine with input and see it as a chess position. As the GUI of the website is mostly vibe-coded, there are some aspects we are currently not happy with, and some of the tools we used to manually program the refutations remain exposed in the main GUI. This should be fixed in a future update.
 
 [Read the paper (PDF)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess.pdf) · [Browse the source](papers/v1_26dec2026/) · [Download the full source with figures and bibliography (ZIP)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess-source.zip)
 
@@ -20,7 +20,7 @@ Interactive companion to *A Counter Machine in Infinite Chess with Finitely Many
 | [White guardians](https://mjtb49.github.io/ChessMinskyWebsite/white-guardian-review.html) | Inspect capture restrictions and the defenders of a square. |
 | [Victory march](https://mjtb49.github.io/ChessMinskyWebsite/victory-march-review.html) | Follow a queen release through to a king capture or the first bishop lock. |
 
-The [machine catalogue](data/machines/README.md) explains each program, from the single-instruction examples to the Collatz games and universal machines.
+
 
 ## Run locally
 
