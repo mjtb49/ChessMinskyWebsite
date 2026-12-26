@@ -31,8 +31,8 @@ async function measure() {
     previous = next;
   }
   const playable = () => el("line-next") && !el("line-next").disabled && !el("next-move-message").disabled;
-  await waitFor(() => el("machine-select")?.value === "small-inc" && playable());
-  record("Open Small INC");
+  await waitFor(() => el("machine-select")?.value === "four-state-machine-fifty" && playable());
+  record("Open four-state with 50-move rule");
   el("line-next").click();
   await waitFor(() => el("move-count").textContent === "1" && playable());
   record("First move");

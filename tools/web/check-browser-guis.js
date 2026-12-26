@@ -315,7 +315,8 @@ async function exerciseOffLineMoves({call,evaluate}) {
   }
   const stateCard=()=>evaluate('[document.getElementById("abstract-state").textContent,document.getElementById("abstract-instruction").textContent]');
   const activeState=()=>evaluate('document.querySelector("#program-list .active b")?.textContent');
-  assert.deepEqual(await stateCard(),["Z1","INC(R1, Z1)"]);
+  assert.equal(await evaluate('document.getElementById("machine-select").value'), "four-state-machine-fifty");
+  assert.deepEqual(await stateCard(),["Z3","JZDEC(R3, Z1, Z4)"]);
   assert.deepEqual(await evaluate('[...document.querySelectorAll("#abstract-registers small")].map(label=>label.textContent)'),["R1","R2","R3"]);
   await evaluate(`(()=>{const field=document.getElementById("machine-select");field.value="collatz-false";field.dispatchEvent(new Event("change"));})()`);
   await wait('document.querySelectorAll("#program-list button").length===18 && document.getElementById("abstract-state").textContent==="Z9"');

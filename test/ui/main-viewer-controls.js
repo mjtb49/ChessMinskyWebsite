@@ -23,6 +23,7 @@ function fixture(){
     fillRect(x,y,w,h){draw.push(["fill",x+w/2,y+h/2,this.fillStyle]);},arc(x,y){draw.push(["circle",x,y,this.strokeStyle]);}},{get:(o,k)=>o[k]??(()=>{})});
   const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",checked:false,hidden:false,disabled:false,textContent:"",dataset:{},style:{},
     classList:{toggle(){},add(){},remove(){}},getContext:()=>context,setPointerCapture(){},
+    focus(){scope.document.activeElement=this;},
     addEventListener(name,handler){listeners.set(id+" "+name,handler);},setAttribute(name,value){this[name]=value;},
     getBoundingClientRect:()=>({width:1000,height:700}),replaceChildren(){},append(){},querySelector:selector=>node(`${id} ${selector}`),scrollIntoView(){},close(){},contains(){return false;}});return nodes.get(id);};
   node("#playback-speed").value="1";
@@ -132,9 +133,13 @@ test("camera keys share the main viewer camera, leave playback keys available, a
   f.scope.document.querySelector=selector=>selector==="dialog[open]"?{}:lookup(selector);
   assert.equal(press("q"),false);
   f.scope.document.querySelector=lookup;
-  f.node("#position-actions").open=true;
-  assert.equal(press("w"),false);press("Escape");
-  assert.equal(f.node("#position-actions").open,false);
+  for(const menu of [f.node("#position-actions"),f.node("#paper")]){
+    menu.open=true;
+    assert.equal(press("w"),false);
+    press("Escape");
+    assert.equal(menu.open,false);
+    assert.equal(f.scope.document.activeElement,menu.querySelector("summary"));
+  }
   let next=0;vm.runInContext("nextLineButton",f.scope).click=()=>next++;
   assert.ok(press("ArrowRight"));assert.equal(next,1);
   assert.deepEqual(camera(),fitted);

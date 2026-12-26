@@ -21,7 +21,7 @@ await withBrowser(async ({open,evaluate,call})=>{
     const status=()=>el("status").querySelector("em").textContent;
     const select=id=>{picker.value=id;picker.dispatchEvent(new Event("change"));};
     const ready=id=>until(()=>picker.value===id && !next.disabled && !picker.disabled,"Expected first move for "+id);
-    await ready("small-inc");
+    await ready("four-state-machine-fifty");
     const events=[];
     const coldEditor=performance.getEntriesByType("resource").some(r=>r.name.includes("position-editor"));
     const coldForm=Boolean(el("editor-name"));

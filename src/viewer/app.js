@@ -21,7 +21,7 @@ import {
   stateTopCamera,
   stateLabel,
 } from "../playback/abstract-machine.js";
-import { CUSTOM_STORAGE_KEY, positionOptionLabel } from "./position-options.js";
+import { CUSTOM_STORAGE_KEY, defaultViewerPosition, positionOptionLabel } from "./position-options.js";
 import { attachMoveHistory } from "./move-history.js";
 import {
   canCopyPosition,
@@ -3167,7 +3167,7 @@ async function start() {
   const [packed, positions, firstManifest] = await Promise.all([
     readData("./data/viewer-templates.json"),
     catalogRequest,
-    catalogRequest.then(([first]) => readExampleManifest(first)),
+    catalogRequest.then(positions => readExampleManifest(defaultViewerPosition(positions))),
     loadPieceImages(),
   ]);
   templates = packed.map(expandViewerTemplate);
@@ -3184,9 +3184,10 @@ async function start() {
     storageError = error;
   }
   populateMachinePicker();
+  machineSelect.value = firstManifest.id;
   machineSelect.disabled = false;
   resize();
-  await loadPosition(catalog[0].id, {manifest: firstManifest, templates});
+  await loadPosition(firstManifest.id, {manifest: firstManifest, templates});
   if (storageError)
     setStatus(`Saved positions unavailable: ${storageError.message}`);
 }

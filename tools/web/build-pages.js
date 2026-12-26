@@ -9,6 +9,7 @@ import { expandPlacementColumns } from "../../src/chess/placement-columns.js";
 import { packPlacements } from "../../src/chess/placement-runs.js";
 import { minimumIndexedPlacements } from "../../src/march/victory-march-confinement.js";
 import { expandViewerManifest } from "../../src/chess/viewer-manifest.js";
+import { defaultViewerPosition } from "../../src/viewer/position-options.js";
 import { packManifestTable, packViewerManifest } from "./pack-viewer-manifest.js";
 import {placementOriginBounds, packRayChunkIndex} from "./pack-ray-chunks.js";
 import { bundledMachineUrl } from "../construction/node-machine-data.js";
@@ -99,9 +100,8 @@ async function optimizePositions() {
     manifestWire += originalBytes; compactWire += bytes; compactCount++;
   }
   await writeFile(path.join(output,"data/positions.json"),JSON.stringify(catalog));
-  // The viewer always opens the first catalog entry. Let the browser
-  // start its board description alongside the catalog and template data.
-  const first=catalog.positions[0], html=path.join(output,"index.html");
+  // Preload the opening board alongside the catalog and template data.
+  const first=defaultViewerPosition(catalog.positions), html=path.join(output,"index.html");
   const href="./data/positions/"+first.id+"/"+(first.viewerManifest??"manifest.json");
   const preload='<link rel="preload" as="fetch" crossorigin href="./data/positions.json" />';
   const page=await readFile(html,"utf8");
