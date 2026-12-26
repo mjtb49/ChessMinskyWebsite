@@ -2,7 +2,7 @@
 
 Interactive companion to *A Counter Machine in Infinite Chess with Finitely Many Pieces* by Matthew Bolan and Andreas Tsevas. Open a machine, step through its instructions on the chessboard, or inspect a recorded deviation. The review tools include the assumptions and search bounds for their examples.
 
-[Read the paper (PDF)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess.pdf) · [View main.tex](src/paper/main.tex) · [Download the full source with figures and bibliography (ZIP)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess-source.zip)
+[Read the paper (PDF)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess.pdf) · [View main.tex](main.tex) · [Download the full source with figures and bibliography (ZIP)](https://mjtb49.github.io/ChessMinskyWebsite/paper/infinite-chess-source.zip)
 
 | Explore on GitHub Pages | What you can do |
 | --- | --- |
