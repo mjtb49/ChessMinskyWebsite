@@ -24,9 +24,9 @@ With Node.js 20 or later, run `npm run web` and open [localhost:4173](http://127
 
 The [project overview](docs/overview.md) covers the code layout, commands and deployment. See the [manuscript guide](docs/manuscript.md) for the correspondence with the paper, the [state-machine guide](docs/state-machines.md) for control flow, and the [performance measurements](docs/lazy-generation.md) for download sizes.
 
-## Timeline of Events 
+# Timeline of Events 
 Andreas and I began work on this project in the summer of 2023. By February 2024 a version of the construction was completed --- I gave a talk on this early version at the University of Toronto's graduate seminar, a recording is available at https://utoronto.zoom.us/rec/share/ExjT-BILSctKVPAZTKiRp3vjs7Vg5clzvCoc1YK8GJpRYmhWjT0niL1C9NRH9Vyz.GZg9vEGHwg2Vx_cu 
 Passcode: SzU9ZUBWk^. Since then we have wasted too much time tinkering with the construction trying to make the proof of its correctness simpler to communicate, and improving the paper. In fall of 2026 we began AI-assisted work on the visualizer website. On December 26, 2026 we were contacted by Marco Martin, who claims to have an AI-assisted result proving chess on an infinite board with finitely many pieces Turing complete, though not our stronger statement that chess is not even arithmetic, and so on December 26, 2026 we decided to make the current state of our work public to avoid anyone scooping our main result. 
 
-## AI usage statement
+# AI usage statement
 The main construction of the paper, and in particular the placement of every chess piece, is the work of the authors, and was finalized before LLMs were competent at mathematics. Likewise the first few drafts of the paper were written without LLM assistance, and the current draft has only seen modest AI use for proofreading purposes only, the mathematical arguments and diagrams were all human generated. The visualizer website, on the other hand, is essentially entirely vibe-coded besides the manually added refutations for various lines.
