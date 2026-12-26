@@ -192,10 +192,11 @@ async function build() {
   await mkdir(output);
   await writeFile(path.join(output, marker), "");
   await cp(source, output, { recursive: true });
-  await mkdir(path.join(output, "paper"), { recursive: true });
   for (const [name, file] of paperFiles) {
     if (!(await lstat(file)).isFile()) throw new Error("Expected a paper file: " + name);
-    await copyFile(file, path.join(output, "paper", name));
+    const destination = path.join(output, name);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await copyFile(file, destination);
   }
   const exposureAssets = await publishExposures(output);
   const releaseRegions = await publishReleaseRegions(output);

@@ -92,7 +92,7 @@ async function serve(request, response, root, basePath) {
     // The development server derives the same files that the Pages build
     // writes to disk. Edits to the canonical approvals retire the old index.
     const reviewFile = root === ROOT && /^\/data\/reviews\/by-geometry\/(index\.json|[0-9a-f]{64}\.json)$/.exec(pathname)?.[1];
-    const paper = root === ROOT && pathname.startsWith("/paper/") && paperFiles.get(pathname.slice("/paper/".length));
+    const paper = root === ROOT && paperFiles.get(pathname.slice(1));
     const requested = paper || path.resolve(root, `.${reviewFile ? "/data/reviews/component-redesign-reviews.json" : pathname}`);
     if (!paper && !isInsideRoot(root, requested)) {
       reply(response, 403, "Forbidden");
