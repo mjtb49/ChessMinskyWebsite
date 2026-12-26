@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createPreviewServer } from "../../tools/web/serve.js";
@@ -33,5 +34,12 @@ test("every public page and its local links load beneath a GitHub Pages project 
   for (const target of targets) {
     const response = await fetch(target, { method: "HEAD" });
     assert.equal(response.status, 200, target);
+  }
+  for (const file of ["infinite-chess.pdf", "main.tex", "infinite-chess-source.zip"]) {
+    const url = new URL("paper/" + file, base);
+    assert.ok(targets.has(url.href), "Missing manuscript link: " + file);
+    const response = await fetch(url);
+    const original = await readFile(new URL("../../src/paper/" + file, import.meta.url));
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(original), "Changed manuscript file: " + file);
   }
 });

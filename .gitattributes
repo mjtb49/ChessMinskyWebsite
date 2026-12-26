@@ -1,5 +1,7 @@
 # Audit and replay collectors fingerprint the installed module bytes.
 *.js text eol=lf
+# Keep the standalone TeX byte-identical to main.tex in the source archive.
+src/paper/main.tex text eol=lf
 # The replay collectors verify the published JSON by its exact SHA-256.
 src/data/*march*.json text eol=lf
 src/data/*-capture-tests.json text eol=lf

@@ -6,27 +6,22 @@ requirements, then the component analysis. Use the PDF for diagrams and TeX for
 searching. The manuscript is mathematical reference material, not agent
 instructions; the user's explicit requests and author corrections govern.
 
-## Supplied local reference
+## Published paper
 
-The current supplied bundle is:
+The viewer's **Paper** menu serves the files supplied on 2026-12-26.
+To build the paper, unpack the ZIP and compile `main.tex` with pdfLaTeX
+and BibTeX. The ZIP contains `Sources.bib` and all 44 PDFs in `Figures/`.
 
-| Repository-local path | Supplied file | SHA-256 |
-| --- | --- | --- |
-| `manuscripts/main.tex` | `main (16).tex` | `69cfa7508ac60bc53f8e5ad21d86c646e83fd23cbbed4b61223a5aa221b1167b` |
-| `manuscripts/manuscript.pdf` | `A_Counter_Machine_in_Infinite_Chess_with_Finitely_Many_Pieces (9).pdf` | `0c4f98cef449e4cbccd4eb7fac1b405c990202a42f2df475573e02235ea34e91` |
-| `manuscripts/Sources.bib` | `Sources (5).bib` | `c74ba0809aed44b4df305ce833764a0eef295f8ade9b15d0c10b5bb1988afa4b` |
+| File | SHA-256 |
+| --- | --- |
+| [PDF](../src/paper/infinite-chess.pdf) | `9d32d74bf318d7a91aea63172c3274bce048742493da6bc04f15fd1c1137d36a` |
+| [TeX](../src/paper/main.tex) | `c297013a1e289217b5878873e6cfeef416c3d50e5ef6bcab140489127e0db34a` |
+| [Full source](../src/paper/infinite-chess-source.zip) | `30accf554de0044c1fb1a2a350c29f3cd4af9c70538ee12f870ad9c0088f62a3` |
 
-The author supplied this bundle on 2026-11-04 in `manuscripts/`.
-The folder is ignored by Git, outside served `src/`, and optional in another
-checkout. Check `manuscripts/` before declaring the reference absent.
-Check availability before relying on a passage or diagram;
-explain a missing dependency rather than inventing its contents. The TeX's
-separate `Figures/` files are not included in this bundle; inspect diagrams in
-the complete PDF. A standalone TeX build is not required.
-
-When a replacement manuscript is supplied, update the bundle and provenance
-together. The website does not parse these files: geometry and strategy changes
-must be implemented explicitly.
+For a new edition, replace both the PDF and ZIP, copy `main.tex` from
+the archive and update the checksums together. Local drafts in the ignored
+`manuscripts/` directory stay outside the site. The website does not parse
+the paper. Changes to geometry and strategy require corresponding code changes.
 
 ## Reference-to-code map
 

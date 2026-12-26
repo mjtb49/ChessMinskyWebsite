@@ -20,6 +20,9 @@ const CONTENT_TYPES = new Map([
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
   [".ico", "image/x-icon"],
+  [".pdf", "application/pdf"],
+  [".tex", "text/plain; charset=utf-8"],
+  [".zip", "application/zip"],
 ]);
 
 function isInsideRoot(root, filename) {

@@ -75,8 +75,24 @@
             Create New Position
           </button>
         </div>
-        <details id="playback-debug" class="viewer-debug">
-          <summary>Debugging tools</summary>
+        <details id="paper" name="viewer-resources" class="paper">
+          <summary>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+              <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+            </svg>
+            Paper
+          </summary>
+          <section class="paper-menu" aria-labelledby="paper-title">
+            <h2 id="paper-title">A Counter Machine in Infinite Chess with Finitely Many Pieces</h2>
+            <p>Matthew Bolan and Andreas Tsevas</p>
+            <a href="./paper/infinite-chess.pdf" target="_blank" rel="noopener">Read the paper (PDF) <span aria-hidden="true">↗</span></a>
+            <a href="./paper/main.tex" download>Download main.tex</a>
+            <a href="./paper/infinite-chess-source.zip" download>Download full source (ZIP)</a>
+            <small>Includes the TeX file, figures and bibliography.</small>
+          </section>
+        </details>
+        <details id="playback-debug" class="viewer-debug" name="viewer-resources">
+          <summary aria-label="Debugging tools">Debug<span>ging tools</span></summary>
           <div class="viewer-debug-menu">
             <label><input id="strategy-overlay" type="checkbox" /> Show green capture squares</label>
             <label><input id="strategy-inspect" type="checkbox" /> Inspect refutations (click board)</label>

@@ -71,6 +71,7 @@ const boardPattern = context.createPattern(boardTile, "repeat");
 const machineSelect = document.querySelector("#machine-select");
 const createPositionButton = document.querySelector("#create-position");
 const positionActions = document.querySelector("#position-actions");
+const paper = document.querySelector("#paper");
 const duplicatePositionButton = document.querySelector("#duplicate-position");
 const editPositionButton = document.querySelector("#edit-position");
 const deletePositionButton = document.querySelector("#delete-position");
@@ -2995,8 +2996,12 @@ document.addEventListener("visibilitychange", () => {
 });
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
-  if (positionActions.open) {
-    if (event.key === "Escape") positionActions.open = false;
+  if (positionActions.open || paper.open) {
+    if (event.key === "Escape") {
+      const menu = paper.open ? paper : positionActions;
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
     return;
   }
   if (game && boardCameraShortcut(event, {
@@ -3097,6 +3102,7 @@ editPositionButton.onclick = () => {
 };
 document.addEventListener("click", (event) => {
   if (!positionActions.contains(event.target)) positionActions.open = false;
+  if (!paper.contains(event.target)) paper.open = false;
 });
 
 let pendingDeleteId = null;
