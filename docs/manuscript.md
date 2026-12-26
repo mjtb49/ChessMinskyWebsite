@@ -14,9 +14,9 @@ and BibTeX. The ZIP contains `Sources.bib` and all 44 PDFs in `Figures/`.
 
 | File | SHA-256 |
 | --- | --- |
-| [PDF](../src/paper/infinite-chess.pdf) | `9d32d74bf318d7a91aea63172c3274bce048742493da6bc04f15fd1c1137d36a` |
-| [TeX](../src/paper/main.tex) | `c297013a1e289217b5878873e6cfeef416c3d50e5ef6bcab140489127e0db34a` |
-| [Full source](../src/paper/infinite-chess-source.zip) | `30accf554de0044c1fb1a2a350c29f3cd4af9c70538ee12f870ad9c0088f62a3` |
+| [PDF](../infinite-chess.pdf) | `9d32d74bf318d7a91aea63172c3274bce048742493da6bc04f15fd1c1137d36a` |
+| [TeX](../main.tex) | `c297013a1e289217b5878873e6cfeef416c3d50e5ef6bcab140489127e0db34a` |
+| [Full source](../infinite-chess-source.zip) | `30accf554de0044c1fb1a2a350c29f3cd4af9c70538ee12f870ad9c0088f62a3` |
 
 For a new edition, replace both the PDF and ZIP, copy `main.tex` from
 the archive and update the checksums together. Local drafts in the ignored

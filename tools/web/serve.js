@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
 import {reviewAssets} from "./review-assets.js";
+import {paperFiles} from "./paper-files.js";
 
 const ROOT = await realpath(fileURLToPath(new URL("../../src/", import.meta.url)));
 const HOST = "127.0.0.1";
@@ -91,13 +92,14 @@ async function serve(request, response, root, basePath) {
     // The development server derives the same files that the Pages build
     // writes to disk. Edits to the canonical approvals retire the old index.
     const reviewFile = root === ROOT && /^\/data\/reviews\/by-geometry\/(index\.json|[0-9a-f]{64}\.json)$/.exec(pathname)?.[1];
-    let filename = path.resolve(root, `.${reviewFile ? "/data/reviews/component-redesign-reviews.json" : pathname}`);
-    if (!isInsideRoot(root, filename)) {
+    const paper = root === ROOT && pathname.startsWith("/paper/") && paperFiles.get(pathname.slice("/paper/".length));
+    const requested = paper || path.resolve(root, `.${reviewFile ? "/data/reviews/component-redesign-reviews.json" : pathname}`);
+    if (!paper && !isInsideRoot(root, requested)) {
       reply(response, 403, "Forbidden");
       return;
     }
-    filename = await realpath(filename);
-    if (!isInsideRoot(root, filename)) {
+    let filename = await realpath(requested);
+    if (paper ? filename !== paper : !isInsideRoot(root, filename)) {
       reply(response, 403, "Forbidden");
       return;
     }

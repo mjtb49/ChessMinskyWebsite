@@ -16,6 +16,7 @@ import {packCaptureOverlay,reviewAssets} from "./review-assets.js";
 import {publishExposures} from "./publish-exposures.js";
 import {publishReleaseRegions} from "./publish-release-regions.js";
 import {bundleViewer, viewerImports} from "./bundle-viewer.js";
+import {paperFiles} from "./paper-files.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(root, "src");
@@ -191,6 +192,11 @@ async function build() {
   await mkdir(output);
   await writeFile(path.join(output, marker), "");
   await cp(source, output, { recursive: true });
+  await mkdir(path.join(output, "paper"), { recursive: true });
+  for (const [name, file] of paperFiles) {
+    if (!(await lstat(file)).isFile()) throw new Error("Expected a paper file: " + name);
+    await copyFile(file, path.join(output, "paper", name));
+  }
   const exposureAssets = await publishExposures(output);
   const releaseRegions = await publishReleaseRegions(output);
   const minify = {format: "esm", target: "es2022", minify: true, charset: "utf8", legalComments: "inline"};

@@ -97,7 +97,7 @@ node tools/web/serve.js --built --project-path
 
 Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks for all presets, smaller viewer manifests for both Collatz machines, Universal and the Halting Game Simulator, and ray indexes for the latter two. It verifies that each compact representation expands to the full original data.
 
-The viewer's **Paper** menu links to the [published manuscript files](manuscript.md#published-paper) in `src/paper/`. The build copies the PDF, TeX and full source ZIP unchanged. Local drafts in `manuscripts/`, raw audit evidence, development tools and tests stay in the checkout.
+The [published manuscript files](manuscript.md#published-paper) sit alongside `README.md` in the repository root. The build copies the PDF, TeX and full source ZIP unchanged to `build/paper/`. The local preview serves the same three files at the same URLs. Local drafts in `manuscripts/`, raw audit evidence, development tools and tests stay in the checkout.
 
 Compact positions store translated component instances, repeated pipe rays,
 register rays, bounds and semantic markers. The browser inspects local geometry
