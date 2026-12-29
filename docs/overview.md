@@ -108,7 +108,9 @@ editor and the green capture overlay load when opened. The main viewer checks
 for physical king captures before loading the White deviation strategy.
 Black’s responder and the overlay share approvals loaded for the local
 component geometry. At [diagonal joins](white-deviations.md#captures-at-diagonal-joins)
-they check the actual path and its adjoining pawn pair. White's
+they check the actual path and its adjoining pawn pair. The green overlay
+covers the visible diagonal with overlapping 33-tile reviews and checks
+the current occupants when reusing an approval. White's
 [guardian lookup](white-guardian-roles.md#guardian-order) includes original
 pawns on generated pipe tiles. The Pages build also prepares each template's original
 register defenses for on-demand use. At play time White checks the actual

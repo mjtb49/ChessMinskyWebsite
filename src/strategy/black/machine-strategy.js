@@ -439,13 +439,7 @@ export class MachineStrategy {
     // through to a generic pipe review inside that component.
     if(bounds.minX===bounds.maxX && bounds.minY===bounds.maxY
       && this.store.componentContainsPoint(parts,bounds.minX,bounds.minY))return result;
-    // Select a fixed-size window of repeated pipe quanta arithmetically. Never
-    // expand a pipe in proportion to its length or a register's value.
-    const indices=new Set(),size=this.store.manifest.chunkSize;
-    for(let x=Math.floor(bounds.minX/size);x<=Math.floor(bounds.maxX/size);x++)
-      for(let y=Math.floor(bounds.minY/size);y<=Math.floor(bounds.maxY/size);y++)
-        for(const i of this.store.linesForBounds({minX:x*size,minY:y*size}))indices.add(i);
-    for(const i of indices) {
+    for(const i of this.store.visibleLineIndices(bounds)) {
       const line=this.store.manifest.lines[i],t=this.store.templates[line[0]];
       if(!["misc/pipe_quantum.txt","transitions/diagonal_pipe_quantum.txt"].includes(t.source) || Math.abs(line[4])!==1 || line[5]<32)continue;
       let lo=0,hi=line[5];
@@ -454,10 +448,20 @@ export class MachineStrategy {
         else {lo=Math.max(lo,Math.ceil(Math.min((min-start)/d,(max-start)/d)));hi=Math.min(hi,Math.floor(Math.max((min-start)/d,(max-start)/d)));}
       }
       if(lo>hi)continue;
-      const n=Math.max(0,Math.min(line[5]-32,Math.floor((lo+hi)/2)-16)),anchor=line[4]>0?n:n+32;
-      const origin=[line[1]+anchor*line[3]-line[6],line[2]+anchor*line[4]-line[7]];
       const repeat=[line[3]*Math.sign(line[4]),1];
-      result.push({part:[`pipe:${i}:${anchor}`,line[0],...origin],source:t.source,origin,repeat});
+      // Keep point lookups centered. For a wider diagonal view, overlap
+      // adjacent 33-quantum reviews by one so every attacking pawn and
+      // landing occur together. Only visit windows intersecting this view.
+      // The viewer caps the field at 50,000 squares before rounding each
+      // edge to eight. Wider overview queries must stay constant per line.
+      const tiled=repeat[0] && hi-lo>30 && hi-lo<=256;
+      const first=tiled ? Math.floor(Math.max(0,lo-1)/32)*32 : Math.max(0,Math.floor((lo+hi)/2)-16);
+      for(let start=first;;start+=32) {
+        const n=Math.min(line[5]-32,start),anchor=line[4]>0?n:n+32;
+        const origin=[line[1]+anchor*line[3]-line[6],line[2]+anchor*line[4]-line[7]];
+        result.push({part:[`pipe:${i}:${anchor}`,line[0],...origin],source:t.source,origin,repeat});
+        if(!tiled || n+32>=line[5] || n+32>hi)break;
+      }
     }
     return result;
   }
@@ -612,7 +616,7 @@ export class MachineStrategy {
           const policyProbe=cat.manifest.markers.whiteQueenStart;
           const approvedBoard=expectedReviewBoard(field.base,item,core,policyProbe);
           if(approvedBoard.has(key(policyProbe)))continue;
-          policy={pieces:[...[...approvedBoard].map(([k,p])=>[...point(k),p]),[...policyProbe,"queensW"]],
+          policy={approvedBoard,actual,pieces:[...[...approvedBoard].map(([k,p])=>[...point(k),p]),[...policyProbe,"queensW"]],
             probe:policyProbe,ignored:new Set(review.ignoredPawns)};
         }
         const guardContext=configurationGuardContext(cat,item,review);
@@ -673,6 +677,9 @@ export class MachineStrategy {
     if(hypothetical && queen){hypothetical.dynamic.delete(key(queen));hypothetical.removed.add(key(queen));}
     for(const [k,c] of classes) {
       if(!inside(point(k),cat.captureBounds??context.core) || (target && k!==key(context.local(target))) || marks.get(k)==="unsafe") continue;
+      // A reference arrangement omits later moves. Its target must still
+      // accept the state queen and its local capturer must retain its role.
+      if(context.policy?.actual.get(k)?.endsWith("W"))continue;
       if(this.store.componentContainsPoint(maskedComponents,...context.world(point(k))))continue;
       const captures=[];
       for(const capture of c.captures.filter(c=>c.safe)) {
@@ -685,6 +692,7 @@ export class MachineStrategy {
         if(this.store.componentContainsPoint(maskedComponents,...from))continue;
         if(hypothetical) {
           const p=await game.pieceAt(...from);
+          if(context.policy && !capture.externalGuard && p!==context.policy.approvedBoard.get(key(capture.from)))continue;
           if(!p?.endsWith("B") || !await hypothetical.validatePattern(p,from,to,"queensW"))continue;
         }
         captures.push({...capture,worldFrom:from});
@@ -796,6 +804,7 @@ export class MachineStrategy {
     if(x===null)return null;
     const world=shift([x,21],context.placement.origin),local=context.local(world);
     if(target && !same(target,world))return null;
+    if(context.policy?.actual.get(key(local))?.endsWith("W"))return null;
     const snapshot=gameMachineSnapshot(game),probe=cloneGame(game);
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
     for(const queen of snapshot.positions.slice(1).filter(Boolean)) {

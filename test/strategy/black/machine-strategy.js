@@ -571,6 +571,9 @@ for(const side of ["L","R"])test(`guarding register queen accepts a sacrifice at
   }
   assert.ok(chosen,"Reach a guarded leak along the real main line");
   const queen=machineSnapshot(game.store.manifest,game.history).positions[0];
+  game.dynamic.set(chosen.point.join(),"pawnsW");
+  assert.equal(await strategy.at(game,chosen.point),null,"A guarded leak cannot receive the queen on a White pawn");
+  game.dynamic.delete(chosen.point.join());
   assert.equal((await game.move(queen,chosen.point)).ok,true);
   const square=await strategy.at(game,chosen.point);assert.ok(square,"The guarded centre is green");
   const capture=square.captures.find(c=>c.externalGuard==="guarded-leak");assert.ok(capture);

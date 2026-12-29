@@ -15,6 +15,43 @@ const directions=[[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]];
 const pipeSource=dx=>dx?"transitions/diagonal_pipe_quantum.txt":"misc/pipe_quantum.txt";
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
 
+test("the overlay covers consecutive pipe windows up to both joins in either storage direction",async()=>{
+  const overlay=JSON.parse(await readFile(new URL("../../../src/data/reviews/capture-redesign-overlay.json",import.meta.url)));
+  const game=new SparseGame(await presetStore("four-state-machine")),strategy=new MachineStrategy(game.store,reviews,overlay);
+  for(const [x,y,dx,length] of [[132,111,1,153],[659,112,-1,132],[264,109,1,88],[747,110,-1,177]]) {
+    const end=x+dx*(length-1),green=new Map();
+    const field={minX:Math.min(x,end),maxX:Math.max(x,end),minY:y,maxY:y+length-1};
+    for(const placement of await strategy.placements(field)) {
+      const result=await strategy.analyze(game,placement,{overlay:true});
+      for(const [k,v] of result?.green??[])green.set(k,v);
+    }
+    for(let i=0;i<length;i++) {
+      const to=[x+dx*i,y+i],from=[to[0]-dx,to[1]+1];
+      assert.deepEqual(green.get(to.join())?.captures[0].worldFrom,from,`Missing overlay capture at ${to}`);
+      assert.deepEqual((await strategy.at(game,to))?.captures[0].worldFrom,from,`Missing live capture at ${to}`);
+    }
+  }
+});
+
+test("a reused approval needs the reviewed capturer and room for the state queen",async()=>{
+  const game=new SparseGame(await presetStore("four-state-machine")),strategy=new MachineStrategy(game.store,reviews);
+  for(const to of [[133,112],[284,263],[286,265]]) {
+    const from=[to[0]-1,to[1]+1],square=await strategy.at(game,to);
+    const overlay=async()=>(await strategy.analyze(game,square.context.placement,{overlay:true}))?.green.has(to.join())??false;
+    assert.deepEqual(square.captures[0].worldFrom,from);
+    assert.ok(await overlay());
+    // Both the repeated pipe and the signed receiver can reuse a reference
+    // configuration after a pawn moves. Its original capture may be gone.
+    for(const [at,piece] of [[to,"pawnsW"],[from,"queensB"]]) {
+      game.dynamic.set(at.join(),piece);
+      assert.equal(await overlay(),false,`Unexpected overlay at ${to} after placing ${piece}`);
+      assert.equal(await strategy.at(game,to),null);
+      game.dynamic.delete(at.join());
+      assert.ok(await overlay());
+    }
+  }
+});
+
 test("the overlay and playable certificate agree at both ends of diagonal joins",async()=>{
   const overlay=JSON.parse(await readFile(new URL("../../../src/data/reviews/capture-redesign-overlay.json",import.meta.url)));
   for(const [preset,joins] of [

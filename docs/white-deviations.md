@@ -368,6 +368,13 @@ finite path. A nearby component's bishops belong to its own review even
 when they appear inside a pipe's rectangular window. The ordinary masks,
 explicit exclusions and checks on the live continuation still apply.
 
+On a long diagonal the overlay uses as many 33-tile reviews as the visible
+stretch needs. Consecutive windows share a tile so each attacking pawn and
+its landing appear together, in either direction. A single-square lookup
+still uses one window. When reusing an approved arrangement after pieces
+move, both lookups exclude targets occupied by another White piece and
+check that the local Black capturer has the reviewed piece type.
+
 ## Pawn refutations and pipe continuations
 
 The automatic local analyzer tries a pawn refutation when a capture frees a
@@ -451,6 +458,14 @@ labelled unknown without asserting that it differed from the strategy.
 Unsupported Black responses produce a centered **No programmed Black response**
 notification. Both sides' notifications clear when the game, position or
 input decision changes.
+
+One remaining manual position is the final Bishop Lock above HALT on the
+four-state machine. With two WHITE iterations and BLACK input 0, White can
+stop at local `(4,1)` on ply 361 or 363 without the clock, or 497 or 501
+with it. Both attacking pawns are inside the lock. The signed arrangement
+excludes both captures because the continuation exceeds the two-pawn
+analysis limit. The queen has passed the blocking square and there is no
+later lock on this route. The viewer leaves the reply to the players.
 
 Relevant implementation tests include `test/strategy/black/machine-strategy.js`,
 `test/strategy/black/gate-wait-priority.js`, `test/strategy/black/redesign-register-defense.js`,
