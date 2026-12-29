@@ -6,12 +6,12 @@ import {throughRouteBindings,createThroughRouteCatalogue} from "../../review/com
 import {createPhaseCatalogue} from "../../review/components/strategy-review.js";
 import {additionalReviewEntries,instructionReviewArrangements,createAdditionalReviewCatalogue} from "../../review/components/additional-review.js";
 import {configurationGuardContext,externalGuard,registerGuardRays} from "../../review/components/external-review-guards.js";
-import {pawnChainOptions,captureReviewOptions,supportsPawnChainReview} from "./pawn-chain-ports.js";
+import {captureReviewOptions,diagonalPawnPorts,lowerDiagonalPorts} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
 import {SparseGame,lockedPlaybackMove} from "../../chess/game.js";
 import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
-import {piecesInBounds} from "../../chess/position-store.js";
+import {piecesInBounds,rayContains} from "../../chess/position-store.js";
 import {alignedLeakSquares,overviewPlacements} from "../../chess/overview-placements.js";
 import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
 import {forkAtDeviation} from "../../playback/playback-fork.js";
@@ -32,6 +32,9 @@ const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const inside=(p,b)=>p[0]>=b.minX && p[0]<=b.maxX && p[1]>=b.minY && p[1]<=b.maxY;
 const shift=(p,o)=>[p[0]+o[0],p[1]+o[1]];
 const boundsAt=(b,o)=>({minX:b.minX+o[0],maxX:b.maxX+o[0],minY:b.minY+o[1],maxY:b.maxY+o[1]});
+const including=(bounds,...points)=>points.reduce(({minX,maxX,minY,maxY},[x,y])=>({
+  minX:Math.min(minX,x),maxX:Math.max(maxX,x),minY:Math.min(minY,y),maxY:Math.max(maxY,y),
+}),bounds);
 const cloneGame=(game,{rays=false}={})=>{
   const g=new SparseGame(game.store);g.restore(game);g.history=[...game.history];
   // Only use for probes changed through move(), which invalidates affected
@@ -423,7 +426,12 @@ export class MachineStrategy {
     const parts=await this.store.componentsFor(bounds),result=[];
     for(const part of parts) {
       const t=this.store.templates[part[1]];
-      if(part[2]>bounds.maxX || part[2]+t.width<=bounds.minX || part[3]>bounds.maxY || part[3]+t.height<=bounds.minY) continue;
+      if(part[2]>bounds.maxX || part[2]+t.width<=bounds.minX || part[3]>bounds.maxY || part[3]+t.height<=bounds.minY) {
+        // The last pawn of a diagonal can take on the first square beyond
+        // its own port. Include that owner even for a one-square query.
+        if(!diagonalPawnPorts[t.source]?.some(({at,direction})=>
+          inside([part[2]+at[0]+direction[0],part[3]+at[1]+1],bounds)))continue;
+      }
       if(this.entriesFor(t.source).length) result.push({part,source:t.source,origin:part.slice(2,4)});
     }
     // A placed component owns its whole rectangle, including empty squares.
@@ -577,7 +585,11 @@ export class MachineStrategy {
           // that every pawn still occupy its demonstration square. Keep the
           // immutable template/signature and bishop configuration checks;
           // verify the approved response's moves on the actual board later.
-          const bishops=board=>[...board].filter(([,p])=>p==="bishopsB").map(([k])=>k).sort().join(";");
+          // A turn's bishops can lie in the rectangular 33-quantum window
+          // without belonging to the pipe. Its own review still owns them.
+          const bishops=board=>[...board].filter(([k,p])=>p==="bishopsB"
+            && !(placement.repeat?.[0] && this.store.componentContainsPoint(pipeComponents,...world(point(k)))))
+            .map(([k])=>k).sort().join(";");
           // The sacrifice itself may have captured a configuration bishop.
           // `expected` already accounts for that exact last queen capture;
           // comparing the untouched reference board would reject its own
@@ -679,10 +691,64 @@ export class MachineStrategy {
       }
       if(captures.length) green.set(key(context.world(point(k))),{...c,captures,context,target:point(k),summaryOnly:overlay});
     }
+    await this.diagonalCaptures(game,context,cacheKey,green,{queen,target,overlay,isCurrent});
     const leak=await this.guardedLeak(game,context,isCurrent,target);
     if(leak)green.set(key(context.world(leak.target)),leak);
     for(const [k,c] of authorized)green.set(k,c);
     return {...context,green};
+  }
+  // An incoming capture uses the receiver's signed board plus the preceding
+  // pawn pair. A capture out into a pipe uses the departing board's handoff.
+  async diagonalCaptures(game,c,cacheKey,green,{queen,target,overlay,isCurrent}) {
+    const {source,origin}=c.placement;
+    if(!diagonalPawnPorts[source] && !lowerDiagonalPorts[source])return;
+    const policy=c.policy??c;
+    const joins=policy.options.handoffs.map(h=>({to:c.world([h.from[0]+h.direction[0],h.from[1]]),dx:h.direction[0],handoff:h}));
+    for(const {at,dx} of lowerDiagonalPorts[source]??[])joins.push({to:shift(at,origin),dx});
+    for(const {to,dx,handoff} of joins) {
+      if(!isCurrent() || (target && !same(to,target)) || green.has(key(to)))continue;
+      const from=[to[0]-dx,to[1]+1],white=[from[0],to[1]],prev=[from[0],to[1]-1];
+      // Check the actual finite path, including short pipes and rays stored
+      // in reverse. A similar-looking pawn beside an arbitrary edge won't do.
+      if(!this.store.pipeLinesNear(prev,to).some(i=>{
+        const line=this.store.manifest.lines[i];
+        return this.store.templates[line[0]].source==="transitions/diagonal_pipe_quantum.txt"
+          && rayContains(line,...prev) && rayContains(line,...to);
+      }))continue;
+      const parts=await this.store.componentsFor({minX:Math.min(from[0],to[0]),maxX:Math.max(from[0],to[0]),minY:prev[1],maxY:from[1]});
+      if(handoff && this.store.componentContainsPoint(parts,...to))continue;
+      const owner=this.store.componentAtPoint(parts,...from);
+      if([white,prev].some(p=>this.store.componentAtPoint(parts,...p)!==owner))continue;
+      const occupant=await game.pieceAt(...to);
+      if(occupant && (occupant!=="queensW" || !same(to,queen)))continue;
+      if(await game.pieceAt(...from)!=="pawnsB" || await game.pieceAt(...white)!=="pawnsW")continue;
+      const local=c.local(to),attacker=c.local(from),pawn=c.local(white),k=key(local);
+      // A direct join needs the departing component's approval too.
+      if(!handoff && owner) {
+        const placement={part:owner,source:this.store.templates[owner[1]].source,origin:owner.slice(2,4)};
+        const departure=await this.context(game,placement,isCurrent,{capturePolicy:true});
+        if(!departure?.options?.handoffs.some(h=>same(departure.world(h.to),from) && h.direction[0]===dx)
+          || departure.review.ignoredBlackPawns.has(key(departure.local(from)))
+          || departure.review.effectiveMarks(configurationKey(departure.item)).get(key(departure.local(to)))==="unsafe")continue;
+      }
+      const pieces=handoff?policy.pieces:[...policy.pieces,[...attacker,"pawnsB"],[...pawn,"pawnsW"]];
+      const bounds=including(c.cat.manifest.bounds,local,attacker,pawn);
+      // Cache only the local classification. Path, owners and live pieces
+      // above still have to match at each translated instance.
+      const detailKey=JSON.stringify([cacheKey,local,attacker]);
+      let classes=this.detailCache.get(detailKey);
+      if(!classes) {
+        classes=await classifyLocal([pieces,bounds,policy.probe,new Map([[k,[attacker]]]),policy.ignored,policy.options,{target:k}],isCurrent);
+        if(!classes || !isCurrent())return;
+        this.detailCache.set(detailKey,classes);
+        if(this.detailCache.size>64)this.detailCache.delete(this.detailCache.keys().next().value);
+      }
+      const capture=classes.get(k)?.captures[0];
+      if(!capture?.safe || !capture.chain || (handoff && capture.chain.handoff?.id!==handoff.id)
+        || c.review.effectiveMarks(configurationKey(c.item),classes).get(k)==="unsafe")continue;
+      const context={...c,previewBounds:bounds,...(c.policy?{policy:{...policy,pieces}}:{pieces})};
+      green.set(key(to),{safe:true,context,target:local,summaryOnly:overlay,captures:[{...capture,worldFrom:from}]});
+    }
   }
   async guardedJzCaptures(game,placement,isCurrent=()=>true,target=null) {
     const green=new Map();
@@ -769,7 +835,7 @@ export class MachineStrategy {
     if(square.summaryOnly)throw new Error("Load the square's detailed certificate before previewing its refutation.");
     const c=square.context;
     const policy=c.policy??c;
-    const preview=new CapturePreview(policy.pieces,c.cat.manifest.bounds,policy.probe,square.target,capture);
+    const preview=new CapturePreview(policy.pieces,c.previewBounds??c.cat.manifest.bounds,policy.probe,square.target,capture);
     if(c.placement?.repeat?.[0] && c.pipeComponents.length) {
       const dx=c.placement.repeat[0],owns=p=>this.store.componentContainsPoint(c.pipeComponents,...c.world(p));
       // A finite generic certificate may reach a component before its usual
@@ -1289,6 +1355,9 @@ export class ReviewedBlackOpponent {
           if(live)pieces.push([...local,live]);
         }
         const board=new Map(pieces.map(p=>[key(p),p[2]])),target=base.local(to);
+        // The arriving pawn can be on local file -1. Use the same physical
+        // extent for detecting the attack, checking the chain and replaying it.
+        const bounds=including(base.cat.manifest.bounds,base.local(from),target);
         const origins=trackWhitePawns(base.cat.geometry.pieces.map(([x,y,p])=>[...base.world([x,y-32]),p]),game.history);
         const ignoredWorld=ignoredPawnSquares(origins,new Set([...base.review.ignoredPawns].map(k=>key(base.world(point(k))))));
         const ignored=new Set([...ignoredWorld].map(k=>key(base.local(point(k)))));
@@ -1296,17 +1365,17 @@ export class ReviewedBlackOpponent {
         const context={...base,pieces,ignored,ignoredWorld,historyLength:game.history.length};
         // White's advance must not have freed a non-pawn even if the proposed
         // recapture would subsequently block it again.
-        if(pieces.some(p=>p[2].endsWith("W") && p[2]!=="pawnsW" && [...finiteMoves(p,p[2],board,base.cat.manifest.bounds,true,ignoredBlack)]
-          .some(k=>!finiteMoves(p,p[2],before,base.cat.manifest.bounds,true).has(k))))continue;
-        for(const attacker of blackThreats(pieces,base.cat.manifest.bounds,ignoredBlack).get(key(target))??[]) {
+        if(pieces.some(p=>p[2].endsWith("W") && p[2]!=="pawnsW" && [...finiteMoves(p,p[2],board,bounds,true,ignoredBlack)]
+          .some(k=>!finiteMoves(p,p[2],before,bounds,true).has(k))))continue;
+        for(const attacker of blackThreats(pieces,bounds,ignoredBlack).get(key(target))??[]) {
           const piece=board.get(key(attacker));
-          if(!finiteMoves(attacker,piece,board,base.cat.manifest.bounds).has(key(target)))continue;
-          const chain=analyzePawnChain(before,boardMove(board,attacker,target).board,base.cat.manifest.bounds,ignored,base.options);
+          if(!finiteMoves(attacker,piece,board,bounds).has(key(target)))continue;
+          const chain=analyzePawnChain(before,boardMove(board,attacker,target).board,bounds,ignored,base.options);
           if(!["contained","pipe-handoff"].includes(chain.status))continue;
           const capture={from:attacker,safe:true,chain,ignoredBlackPawns:[...ignoredBlack]};
           const classes=new Map([[key(target),{captures:[capture]}]]);
           if(base.review.effectiveMarks(configurationKey(base.item),classes).get(key(target))==="unsafe")continue;
-          const preview=new CapturePreview(pieces,base.cat.manifest.bounds,null,target,capture,{victim:"pawnsW"});
+          const preview=new CapturePreview(pieces,bounds,null,target,capture,{victim:"pawnsW"});
           if(!await this.verifyCertificate(game,preview,context,playback,isCurrent))continue;
           return {ok:true,from:base.world(attacker),to,reason:`Continue the pipe pawn chain through ${componentName(placement.source)}.`,
             startCertificate:{preview,context,baseline:certificate.baseline,flowIndex:certificate.flowIndex}};

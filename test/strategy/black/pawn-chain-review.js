@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {analyzePawnChain} from "../../../src/strategy/black/pawn-chain-review.js";
 import {boardMove,finiteMoves} from "../../../src/chess/finite-review-board.js";
 import {classifyQueenCaptures,CaptureReview,parseReviewBundle} from "../../../src/review/components/capture-review.js";
-import {diagonalPawnPorts,pawnChainOptions} from "../../../src/strategy/black/pawn-chain-ports.js";
+import {diagonalPawnPorts,lowerDiagonalPorts,pawnChainOptions} from "../../../src/strategy/black/pawn-chain-ports.js";
 import {throughRouteBindings,createThroughRouteCatalogue} from "../../../src/review/components/through-route-review.js";
 import {createPhaseCatalogue} from "../../../src/review/components/strategy-review.js";
 import {componentLineBindings} from "../../../src/playback/component-lines.js";
@@ -174,7 +174,15 @@ test("auto-classification uses chains but explicit red annotations still win",()
   assert.equal(r.effectiveMarks("c",next).has("1,1"),false);
   r.marks.set("1,1","unsafe"); assert.equal(r.effectiveMarks("c",next).get("1,1"),"unsafe");
 });
-test("named upper pipe ports match the construction flags",async()=>{
+test("named diagonal pipe ports match the construction flags",async()=>{
+  for(const [source,ports] of Object.entries(lowerDiagonalPorts)) {
+    const {flags}=JSON.parse(await readFile(new URL(`../../../data/components/${source}`,import.meta.url)));
+    for(const {at,dx} of ports) {
+      const dirs=dx===1?["northeast","southwest"]:["northwest","southeast"];
+      assert.ok([flags.path,flags.pathEntrance,flags.pathExit].some(group=>
+        dirs.some(dir=>group[dir].includes(at.join()))),`${source}: stale lower port ${at}`);
+    }
+  }
   for(const [source,ports] of Object.entries(diagonalPawnPorts)) {
     const data=JSON.parse(await readFile(new URL(`../../../data/components/${source}`,import.meta.url)));
     for(const p of ports) {

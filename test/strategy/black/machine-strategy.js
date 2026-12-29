@@ -681,6 +681,70 @@ async function pipeFixture(dx,length=1_000_000_000,crossing=false) {
   return {game,playback,strategy,opponent};
 }
 
+async function fourStateEntrance() {
+  const position=await fixture("four_state_machine",false),{playback}=position;
+  playback.whiteIterations=1;
+  for(let i=0;i<216;i++)assert.ok((await playback.next(null,playback.needsInput?0:null)).ok);
+  return position;
+}
+
+test("the entrance takes the state queen on the first pipe square and answers the freed pawn",async()=>{
+  const {game,playback,strategy,opponent}=await fourStateEntrance();
+  const target=[132,111],from=[131,112];
+  assert.ok((await game.move([110,89],target)).ok);
+  const before=game.snapshot(),proposal=await opponent.propose(game,playback);
+  assert.deepEqual(game.snapshot(),before);
+  assert.deepEqual(proposal.from,from,proposal.reason);
+  assert.deepEqual(proposal.to,target);
+  assert.ok(proposal.startCertificate.preview.nodes[1].handoff);
+  assert.ok((await opponent.play(game,proposal)).ok);
+  assert.equal(game.history.at(-1).captured,"queensW");
+  assert.ok((await game.move([131,111],from)).ok);
+  const reply=await opponent.propose(game,playback);
+  assert.deepEqual(reply.from,[132,113],reply.reason);
+  assert.deepEqual(reply.to,from);
+  assert.ok((await opponent.play(game,reply)).ok);
+  for(let i=0;i<3;i++)game.undo();
+  assert.deepEqual(game.snapshot(),before);
+  assert.equal((await opponent.play(game,proposal)).ok,false);
+  assert.deepEqual((await opponent.propose(game,playback)).from,from);
+  game.removed.add("133,114");
+  const blocked=await opponent.propose(game,playback);
+  assert.equal(blocked.ok,false);
+  assert.match(blocked.reason,/outgoing pipe collar/);
+  game.removed.delete("133,114");
+  const {review}=proposal.startCertificate.context;
+  review.phaseReviews={};
+  assert.equal(await strategy.at(game,target),null,"A pipe review cannot replace the unsigned entrance");
+});
+
+test("the final pipe advance into a turn can be one file outside its review board",async()=>{
+  const {game,playback,opponent}=await fourStateEntrance();
+  assert.ok((await game.move([110,89],[284,263])).ok);
+  for(const [from,to] of [[[283,264],[284,263]],[[284,265],[283,264]],[[285,266],[284,265]]]) {
+    const reply=await opponent.propose(game,playback);
+    assert.deepEqual(reply.from,from,reply.reason);
+    assert.deepEqual(reply.to,to);
+    assert.ok((await opponent.play(game,reply)).ok);
+    if(from[0]<285)assert.ok((await game.move([from[0],from[1]-1],from)).ok);
+    else {
+      const {preview,context}=reply.startCertificate;
+      assert.equal(context.placement.source,"transitions/diagonal_turn_r.txt");
+      assert.equal(context.local(to)[0],-1);
+      for(const node of preview.nodes)preview.goTo(node.id);
+    }
+  }
+});
+
+test("a missing receiver pawn cannot silently shorten a signed capture sequence",async()=>{
+  const {game,playback,opponent}=await fourStateEntrance();
+  assert.ok((await game.move([110,89],[285,264])).ok);
+  game.removed.add("285,265");
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,false);
+  assert.match(reply.reason,/285,265/);
+});
+
 test("an excluded crossing sacrifice at four-state step 157 closes the bishop lock",async()=>{
   const {game,playback,strategy,opponent}=await fixture("four_state_machine",false);
   for(let i=0;i<156;i++) {

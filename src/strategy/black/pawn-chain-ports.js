@@ -1,3 +1,9 @@
+// Both lower ports are shared by every diagonal turn, merger and crossing.
+// Directions here follow the pawn chain upwards, even on a descending route.
+export const lowerDiagonalPorts = Object.fromEntries(
+  ["crossing","diagonal_turn_l","diagonal_turn_r","diagonal_merger_l","diagonal_merger_r"]
+    .map(name=>["transitions/"+name+".txt",[{at:[0,0],dx:1},{at:[43,1],dx:-1}]]));
+
 // Upper diagonal ports copied from data/components/Transitions flags.
 // Tests compare these with the source flags; no exits inferred from bounds.
 export const diagonalPawnPorts = {

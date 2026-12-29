@@ -185,6 +185,13 @@ this order. Within a piece kind, sort by its **original** Y coordinate, then X.
 Joined fixtures and the live viewer use translated world coordinates for this
 comparison. Movement does not change a guardian's rank.
 
+For a pawn on a repeated pipe, the viewer recovers the original pipe tile
+using the same finite ray and component masks as the board. A pawn can
+therefore guard across a join even after moving. An inserted pawn on a
+masked tile gains no guardian role. On the unclocked four-state machine,
+the pawn at `(227,-1986)` can take a register on `(226,-1985)` immediately
+below a crossing, subject to the usual capture restrictions.
+
 | Rank | White piece | Capture geometry |
 | --- | --- | --- |
 | 1 | Wall queen | Rank, file and diagonal rays. |

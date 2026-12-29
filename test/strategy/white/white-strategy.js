@@ -6,6 +6,7 @@ import {compileWhiteCapturePolicy,chooseWhiteCapture,whiteGeometryFingerprint,Wh
 import {createWhiteGuardianSummary} from "../../../tools/catalog/compile-white-strategy.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
+import {presetStore} from "../../helpers/march-replay.js";
 import {finiteMoves} from "../../../src/chess/finite-review-board.js";
 import {chooseWhiteQueenReleaseResponse} from "../../../src/strategy/release/white-queen-release-response.js";
 
@@ -297,6 +298,47 @@ test("live guardian follows a displaced queen outside its original component",as
   assert.deepEqual(reply.from,[1,10]);assert.deepEqual(reply.actorOrigin,[1,1]);
   assert.equal((await f.strategy.play(f.game,reply)).ok,true);
   f.game.undo();reply=await f.strategy.propose(f.game);assert.deepEqual(reply.from,[1,10]);
+});
+
+test("a generated pipe pawn takes a register just below the four-state crossing",async()=>{
+  const store=await presetStore("four-state-machine"),game=new SparseGame(store),strategy=new WhiteStrategy(store);
+  assert.ok((await game.move([506,87],[506,23])).ok);
+  assert.ok((await game.move([-94,-2285],[206,-1985])).ok);
+  const release=await strategy.propose(game);
+  assert.deepEqual(release.to,[503,20]);
+  assert.ok((await strategy.play(game,release)).ok);
+  const target=[226,-1985],pawn=[227,-1986];
+  assert.ok((await game.move([206,-1985],target)).ok);
+  const reply=await strategy.propose(game);
+  assert.deepEqual(reply.from,pawn);
+  assert.deepEqual(reply.to,target);
+  assert.equal(reply.captured,"queensB");
+  assert.ok((await strategy.play(game,reply)).ok);
+  game.undo();
+  assert.deepEqual((await strategy.propose(game)).actorOrigin,pawn);
+});
+
+test("a pipe pawn can guard across a join only when its original anchor was unmasked",async()=>{
+  const pipe={source:"misc/pipe_quantum.txt",width:3,height:1,pieces:[[0,0,"pawnsW"],[2,0,"pawnsW"]]};
+  for(const masked of [true,false]){
+    const tile={...template([[6,7,"pawnsB"],[4,7,"rooksB"]]),width:masked?9:8};
+    const manifest={bounds:{minX:0,maxX:9,minY:0,maxY:7},chunkSize:16,maxComponentWidth:9,maxComponentHeight:8,
+      chunks:{"0,0":{}},lines:[[1,8,5,0,1,1,1,0]],kings:{white:[],black:[]}};
+    const store=new PositionStore(manifest,[tile,pipe],"",{"0,0":[[0,0,0,0]]});
+    const game=new SparseGame(store),strategy=new WhiteStrategy(store);
+    game.turn="B";
+    assert.equal(await game.pieceAt(7,5),masked?null:"pawnsW");
+    if(masked)game.dynamic.set("7,5","pawnsW");
+    assert.ok((await game.move([6,7],[6,6])).ok);
+    const reply=await strategy.propose(game);
+    if(masked){assert.equal(reply.ok,false,"An inserted pawn has no original guardian role");continue;}
+    assert.deepEqual(reply.from,[7,5]);
+    assert.ok((await strategy.play(game,reply)).ok);
+    assert.ok((await game.move([4,7],[5,7])).ok);
+    const second=await strategy.propose(game);
+    assert.deepEqual(second.from,[6,6]);
+    assert.deepEqual(second.actorOrigin,[7,5]);
+  }
 });
 
 test("live capture priority is global across component order and retains original coordinates",async()=>{

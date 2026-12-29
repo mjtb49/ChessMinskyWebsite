@@ -6,6 +6,7 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {reviewFingerprint} from "../../../src/review/components/review-configurations.js";
 import {reviewPolicySignature} from "../../../src/review/components/review-navigation.js";
+import {presetStore} from "../../helpers/march-replay.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
 const original=JSON.parse(await readFile(new URL("../../../src/data/positions/four-state-machine/manifest.json",import.meta.url)));
@@ -13,6 +14,36 @@ const reviews=await readFile(new URL("../../../src/data/reviews/component-redesi
 const directions=[[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]];
 const pipeSource=dx=>dx?"transitions/diagonal_pipe_quantum.txt":"misc/pipe_quantum.txt";
 const at=p=>({minX:p[0],maxX:p[0],minY:p[1],maxY:p[1]});
+
+test("the overlay and playable certificate agree at both ends of diagonal joins",async()=>{
+  const overlay=JSON.parse(await readFile(new URL("../../../src/data/reviews/capture-redesign-overlay.json",import.meta.url)));
+  for(const [preset,joins] of [
+    ["four-state-machine",[
+      [[131,112],[132,111]],[[660,113],[659,112]], // NE and NW entrances
+      [[394,155],[395,154]],[[483,244],[484,243]], // pipe and crossing into crossing
+      [[440,287],[441,286]],[[284,265],[285,264]], // crossing and pipe into turn
+    ]],
+    ["small-black-io",[[[88,128],[87,127]],[[87,129],[86,128]]]], // one free pipe square
+  ]) {
+    const game=new SparseGame(await presetStore(preset)),strategy=new MachineStrategy(game.store,reviews,overlay);
+    for(const [from,to] of joins) {
+      const square=await strategy.at(game,to);
+      assert.deepEqual(square?.captures[0].worldFrom,from,String(to));
+      const {placement}=square.context;
+      assert.ok(!placement.repeat,"A signed component owns the join");
+      const result=await strategy.analyze(game,placement,{overlay:true});
+      assert.deepEqual(result.green.get(to.join())?.captures[0].worldFrom,from);
+      const preview=strategy.preview(square);
+      for(const node of preview.nodes)preview.goTo(node.id);
+    }
+    const [from,to]=joins[0];
+    game.dynamic.set(to.join(),"pawnsW");
+    assert.equal(await strategy.at(game,to),null,"A different White occupant is not a sacrifice");
+    game.dynamic.delete(to.join());
+    game.removed.add(from.join());
+    assert.equal(await strategy.at(game,to),null,"Cached classifications cannot supply a missing pawn");
+  }
+});
 
 function fixture(direction,component,origin,center=[0,0],full=true) {
   const [dx,dy]=direction,library=[...(full?templates:templates.filter(t=>t.source===pipeSource(dx))),component];

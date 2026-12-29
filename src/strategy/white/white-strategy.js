@@ -978,41 +978,32 @@ export class WhiteStrategy {
       }
       // A guardian can have left its template. Trace the actual nearby piece
       // back to its origin to recover its role, identity and authored exception.
-      const nearbyByOrigin=new Map();
+      const guardians=[];
       for(const atKey of nearby) {
         if(checked?.requiredFrom&&atKey!==key(checked.requiredFrom))continue;
         const at=atKey.split(",").map(Number),piece=await game.pieceAt(...at);
         if(!white(piece))continue;
         const origin=originalOriginAt(at,piece,game.history,lookup);
-        if(origin)nearbyByOrigin.set(key(origin),at);
+        if(origin)guardians.push({origin,from:at});
       }
-      const groups=await Promise.all([...nearbyByOrigin.keys()].map(async atKey=>{
-        const [x,y]=atKey.split(",").map(Number);
-        return (await game.store.componentsFor({minX:x,maxX:x,minY:y,maxY:y})).filter(part=>{
-          const t=game.store.templates[part[1]];
-          return x>=part[2]&&x<part[2]+t.width&&y>=part[3]&&y<part[3]+t.height;
-        });
-      }));
-      const parts=[...new Map(groups.flat().map(part=>[part.join(","),part])).values()]
-        .sort((a,b)=>a[1]-b[1] || a[3]-b[3] || a[2]-b[2]);
-      const considered=new Set(),candidates=[];
-      for(const part of parts) {
+      // Rectangles alone miss generated pawns and can include an unrelated
+      // template covering the same square. Resolve each original occupant.
+      const parts=await Promise.all(guardians.map(({origin})=>game.store.readStaticPiece(...origin,{placement:true})));
+      const candidates=[];
+      for(const [i,part] of parts.entries()) {
+        if(!part)continue;
+        const {origin,from}=guardians[i];
         let policy;
         const template=game.store.templates[part[1]];
         try {policy=required&&invariants.policyFor?await invariants.policyFor(template):await this.policyFor(template);}
         catch(error){return stamped(stop(error.message));}
         if(!current())return stamped(stop("Position changed."));
         if(!policy){missingPolicy=true;continue;}
-        const identities=actorIdentities(policy);
-        for(const [originKey,from] of nearbyByOrigin) {
-          if(considered.has(originKey))continue;
-          const origin=originKey.split(",").map(Number),actorIndex=identities.get(key([origin[0]-part[2],origin[1]-part[3]]));
-          const actor=policy.actors[actorIndex];if(!actor?.enabled)continue;
-          considered.add(originKey);
-          if(excluded.some(start=>same(start,origin)) || !same(originalActorAt(origin,actor.piece,game.history,lookup),from)
-            || await game.pieceAt(...from)!==actor.piece)continue;
-          candidates.push({from,origin,actorIndex,actor,policy,part});
-        }
+        const actorIndex=actorIdentities(policy).get(key([origin[0]-part[2],origin[1]-part[3]]));
+        const actor=policy.actors[actorIndex];if(!actor?.enabled)continue;
+        if(excluded.some(start=>same(start,origin)) || !same(originalActorAt(origin,actor.piece,game.history,lookup),from)
+          || await game.pieceAt(...from)!==actor.piece)continue;
+        candidates.push({from,origin,actorIndex,actor,policy,part});
       }
       if(activatesBlock)for(const candidate of candidates) {
         candidate.newBlock=candidate.actor.piece==="queensW" && await activatesBlock(candidate.from);
@@ -1048,7 +1039,7 @@ export class WhiteStrategy {
         const {from,origin,actorIndex,actor,policy,part}=candidates[i];
         if(!allowedTargets.has(captured) || !await game.validatePattern(actor.piece,from,to,captured))continue;
         if(!current())return stamped(stop("Position changed."));
-        const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:origin,actorIndex,
+        const candidate={ok:true,from,to:[...to],piece:actor.piece,captured,actorOrigin:[...origin],actorIndex,
           geometryFingerprint:policy.geometryFingerprint,component:[...part],
           reason:"Capture Black's moved piece with its prescribed local White guardian."};
         if(register){

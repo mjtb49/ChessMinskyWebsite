@@ -350,6 +350,24 @@ arrangements reproduced all 3,672 ordered capture rows, including their
 capturer origins, chain outcomes and external guards. The existing authored
 exclusions therefore carry over to this geometry.
 
+## Captures at diagonal joins
+
+The last Black pawn at a signed upper port can capture the state queen on
+the first square of the adjoining diagonal. For example, on the unclocked
+four-state machine with BLACK input 0 and one WHITE iteration, play 216
+recorded plies and move the queen from `(110,89)` to `(132,111)`. The entrance
+pawn on `(131,112)` takes her. If White pushes `(131,111)` to `(131,112)`,
+the pipe pawn on `(132,113)` recaptures.
+
+At the other end, the signed crossing, turn or merger includes the incoming
+pawn pair when checking a capture on its first diagonal square. This also
+works with a single free pipe square between components. When two components
+meet directly, the departing port and receiving arrangement must both match.
+The green overlay and live responder check the same join against the actual
+finite path. A nearby component's bishops belong to its own review even
+when they appear inside a pipe's rectangular window. The ordinary masks,
+explicit exclusions and checks on the live continuation still apply.
+
 ## Pawn refutations and pipe continuations
 
 The automatic local analyzer tries a pawn refutation when a capture frees a

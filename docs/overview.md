@@ -107,7 +107,10 @@ geometry. The main viewer expands each template on first use. The position
 editor and the green capture overlay load when opened. The main viewer checks
 for physical king captures before loading the White deviation strategy.
 Black’s responder and the overlay share approvals loaded for the local
-component geometry. The Pages build also prepares each template's original
+component geometry. At [diagonal joins](white-deviations.md#captures-at-diagonal-joins)
+they check the actual path and its adjoining pawn pair. White's
+[guardian lookup](white-guardian-roles.md#guardian-order) includes original
+pawns on generated pipe tiles. The Pages build also prepares each template's original
 register defenses for on-demand use. At play time White checks the actual
 capturers and blocker replies on the current board. The position editor
 updates incoming state links as names change in long machine programs.

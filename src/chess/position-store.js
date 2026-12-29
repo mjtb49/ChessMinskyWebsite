@@ -809,7 +809,9 @@ export class PositionStore {
     return piece;
   }
 
-  async readStaticPiece(x, y) {
+  // Guardian identity needs the placement that supplied the piece, including
+  // a single generated pipe tile. Use the same precedence and anchor masks.
+  async readStaticPiece(x, y, options) {
     const bounds = { minX: x, maxX: x, minY: y, maxY: y };
     const components = this.nearbyComponents(await this.ensureBounds(bounds,true),[x,y],[0,0],0);
     for (const component of components) {
@@ -817,7 +819,7 @@ export class PositionStore {
       const localX = x - component[2], localY = y - component[3];
       if (localX < 0 || localY < 0 || localX >= template.width || localY >= template.height) continue;
       const piece = template.pieceMap.get(keyOf(localX, localY));
-      if (piece) return piece;
+      if (piece) return options?.placement ? component : piece;
     }
     const nearby=this.manifest.lines.length<256 ? this.linesForBounds(bounds) : this.pipeLinesNear([x,y],[x,y]);
     for (const lineIndex of nearby) {
@@ -827,7 +829,11 @@ export class PositionStore {
         const anchorX = x - (pieceX - line[6]);
         const anchorY = y - (pieceY - line[7]);
         if (rayContains(line, anchorX, anchorY)
-          && !this.componentContainsPoint(components, anchorX, anchorY)) return piece;
+          && !this.componentContainsPoint(components, anchorX, anchorY)) {
+          if (!options?.placement) return piece;
+          const index = Math.max(Math.abs(anchorX-line[1]), Math.abs(anchorY-line[2]));
+          return [`pipe:${lineIndex}:${index}`, line[0], x-pieceX, y-pieceY];
+        }
       }
     }
     return null;
@@ -923,4 +929,4 @@ export async function piecesInBounds(store, bounds, removed, dynamic, limit) {
   return store.visiblePieces(bounds, removed, dynamic, limit, components);
 }
 
-export { keyOf, rayRange };
+export { keyOf, rayContains, rayRange };
