@@ -9,18 +9,18 @@ instructions; the user's explicit requests and author corrections govern.
 ## Published paper
 
 The viewer's **Paper** menu links to the PDF, the [editable source
-directory](../papers/v1_26dec2026/) and the original Overleaf download.
-Version 1 contains `main.tex`, `Sources.bib` and 44 PDFs in `Figures/`.
+directory](../papers/v2_28dec2026_arxiv_version1/) and the source ZIP.
+Version 2 (28 December 2026) contains `main.tex`, `Sources.bib` and 44 PDFs in `Figures/`.
 Compile from inside the source directory so LaTeX can find the figures
 and BibTeX can read the bibliography.
 
 | File | SHA-256 |
 | --- | --- |
-| [PDF](../papers/v1_26dec2026.pdf) | `9d32d74bf318d7a91aea63172c3274bce048742493da6bc04f15fd1c1137d36a` |
-| [TeX](../papers/v1_26dec2026/main.tex) | `c297013a1e289217b5878873e6cfeef416c3d50e5ef6bcab140489127e0db34a` |
-| [Source ZIP](../papers/v1_26dec2026.zip) | `30accf554de0044c1fb1a2a350c29f3cd4af9c70538ee12f870ad9c0088f62a3` |
+| [PDF](../papers/v2_28dec2026_arxiv_version1.pdf) | `bfcb249207ee8c2c568951f9db05a466d36cfc4ff946cd40bb1c8850ccfb0a5f` |
+| [TeX](../papers/v2_28dec2026_arxiv_version1/main.tex) | `4f2c45240759213477f27a67983892e1ae639eb9f7a390280a4d506ce8fc5ddb` |
+| [Source ZIP](../papers/v2_28dec2026_arxiv_version1.zip) | `6834d432f22c3195c02c4570d1ed7c4ce5c31d10386e42787012ddfb04d248e3` |
 
-The authors' PDF was produced with pdfTeX. Tectonic 0.17.0 reports
+For version 1, the authors used pdfTeX. Tectonic 0.17.0 reports
 `Command \@thm already defined` in the original source. For a local
 Tectonic build, change both occurrences of `{thm}` to `{chessmain}`
 in a working copy, in the declaration on line 29 and the restatement on
@@ -30,13 +30,13 @@ line 90. Keep `{thm2}` and the reference labels unchanged. This yielded
 ### Publishing another edition
 
 1. Add a directory under `papers/` named for the new version and date,
-   following `v1_26dec2026`. Store the matching PDF and source ZIP beside
+   following `v2_28dec2026_arxiv_version1`. Store the matching PDF and source ZIP beside
    it with the same base name. Keep `main.tex` at the root of the ZIP.
 2. Prepend the new base name to `paperVersions` in
    [paper-files.js](../tools/web/paper-files.js). Keep earlier entries so
    their versioned URLs continue to work.
 3. Update the version, date and links in the [Paper menu](../src/index.html),
-   the source link in the [README](../README.md) and the checksums here.
+   the paper links in the [README](../README.md) and the links and checksums here.
    Run `npm run build:pages` and `node --test test/tooling/pages-links.js`.
 
 Local drafts in the ignored `manuscripts/` directory stay outside the site.

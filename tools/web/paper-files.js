@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 // Keep earlier editions available at their permanent URLs. Newest first.
-export const paperVersions = ["v1_26dec2026"];
+export const paperVersions = ["v2_28dec2026_arxiv_version1", "v1_26dec2026"];
 const current = paperVersions[0];
 const source = name => fileURLToPath(new URL("../../papers/" + name, import.meta.url));
 
