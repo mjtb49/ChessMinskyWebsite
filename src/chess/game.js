@@ -1,11 +1,21 @@
 import { keyOf, piecesInBounds } from "./position-store.js";
 import { clipBoardRay, sameDiagonal } from "./board-geometry.js";
-import { MovedPieces, VacatedSquares, editKeysOnLine, markRecordedBoard, stillRecorded } from "./sparse-lines.js";
+import { MovedPieces, VacatedSquares, editKeysOnLine } from "./sparse-lines.js";
 
 const colorOf = (piece) => piece?.endsWith("W") ? "W" : piece?.endsWith("B") ? "B" : null;
 const kindOf = (piece) => piece?.replace(/[WB]$/, "").replace(/s$/, "");
 const other = (color) => color === "W" ? "B" : "W";
 const isSquare = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isSafeInteger);
+
+// A long continuation should not copy the whole opening again on its
+// first push. Leave room for the private moves on each independent fork.
+const probeSpace=Array(64).fill(null);
+export function forkMoveHistory(history,end) {
+  if(end!==undefined || history.length<4096)return history.slice(0,end);
+  const copy=history.concat(probeSpace);
+  copy.length=history.length;
+  return copy;
+}
 
 function updateOccupancy(removed,dynamic,from,to,piece,captured) {
   if (!dynamic.delete(from)) removed.add(from);
@@ -27,8 +37,9 @@ const recordedPositions=new WeakMap();
 const unreadBefore=Symbol("unread Undo position");
 const sealedBoards=new WeakMap();
 const privateCheckpoint=Symbol("private replay position");
-function boardAtStep({group,count}) {
-  const removed=new Set(group.base.removed),dynamic=new Map(group.base.dynamic);
+function boardAtStep({group,count},onEdit) {
+  const removed=onEdit?new VacatedSquares(group.base.removed,onEdit):new Set(group.base.removed);
+  const dynamic=onEdit?new MovedPieces(group.base.dynamic,onEdit):new Map(group.base.dynamic);
   for(let i=0;i<count;i++) updateOccupancy(removed,dynamic,...group.steps[i]);
   return {removed,dynamic};
 }
@@ -122,12 +133,12 @@ export function privatePlaybackMove(move,index) {
 }
 // Forks can share an Undo position. Recheck the slot against the actual move
 // on this branch, falling back to a scan if many positions were opened.
-export function refreshPrivatePlaybackMoves(fixed,version=0) {
+export function refreshPrivatePlaybackMoves(fixed,version=0,witnesses) {
   if(exposureVersion-version>openedSlots.length){
-    for(let i=0;i<fixed.length;i++)if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=null;
+    for(let i=0;i<fixed.length;i++)if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=witnesses?.[i]??null;
   }else for(;version<exposureVersion;version++){
     const i=openedSlots[version%openedSlots.length];
-    if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=null;
+    if(fixed[i]&&!privatePlaybackMove(fixed[i],i))fixed[i]=witnesses?.[i]??null;
   }
   return exposureVersion;
 }
@@ -188,7 +199,7 @@ export function historicalOccupancyFollows(previous,move) {
   return followsPrevious(unopened(move)??savedPosition(move.before),previous);
 }
 
-// Old Undo positions share an immutable board and up to 127 physical changes.
+// Old Undo positions share an immutable board and a bounded list of changes.
 // Once exposed, a snapshot owns ordinary mutable Set/Map instances, including
 // across Undo, structuredClone, scenario edits and subsequent game branches.
 function historicalMove(game,from,to,piece,captured) {
@@ -200,8 +211,11 @@ function historicalMove(game,from,to,piece,captured) {
     return {...move,before:game.snapshot()};
   }
   let group=game.undoCheckpoint;
-  if (!group || group.steps.length===128 || !stillRecorded(game,group))
-    group=game.undoCheckpoint={base:game.snapshot(),steps:[]};
+  // On a long line, copying thousands of edits every 128 plies can keep
+  // more data alive in the Undo checkpoints than in the moves themselves.
+  if (!group || group.steps.length===group.limit)
+    group=game.undoCheckpoint={base:game.snapshot(),steps:[],
+      limit:game.removed.size+game.dynamic.size>=512?512:128};
   const count=group.steps.length;
   recordedPositions.set(move,{group,count,move,index:game.history.length,publicBefore:unreadBefore,turn:game.turn,halfmoves:game.halfmoves,outcome:game.outcome});
   group.steps.push([keyOf(...from),keyOf(...to),piece,captured]);
@@ -209,10 +223,28 @@ function historicalMove(game,from,to,piece,captured) {
 }
 
 export class SparseGame {
+  // Only a physical move knows exactly which rays can be retained. Edits
+  // through either public collection also invalidate pending decisions and
+  // the compact Undo log, even if they leave the number of pieces unchanged.
+  #moving=false;
+  #edited=collection=>{
+    if(!this.#moving && (collection===this.#removed || collection===this.#dynamic))this.#changedBoard();
+  };
+  #removed=new VacatedSquares(null,this.#edited);
+  #dynamic=new MovedPieces(null,this.#edited);
+  get removed(){return this.#removed;}
+  get dynamic(){return this.#dynamic;}
+  set removed(source){
+    this.#removed=new VacatedSquares(source,this.#edited);
+    this.#changedBoard();
+  }
+  set dynamic(source){
+    this.#dynamic=new MovedPieces(source,this.#edited);
+    this.#changedBoard();
+  }
+
   constructor(store) {
     this.store = store;
-    this.removed = new VacatedSquares();
-    this.dynamic = new MovedPieces();
     this.history = [];
     this.turn = "W";
     this.halfmoves = 0;
@@ -240,7 +272,7 @@ export class SparseGame {
     };
   }
 
-  restore(snapshot) {
+  #changedBoard() {
     this.undoCheckpoint=undefined;
     this.cancelVisualRays();
     this.positionVersion++;
@@ -252,10 +284,14 @@ export class SparseGame {
       this.historyRestoreVersion=this.positionVersion;
     }
     this.rayCache.clear();
+  }
+
+  restore(snapshot) {
+    this.#changedBoard();
     // Snapshots may be reused by Undo and component reviews. A restored game
     // must own its sparse maps rather than mutate the caller's saved position.
-    this.removed = new VacatedSquares(snapshot.removed);
-    this.dynamic = new MovedPieces(snapshot.dynamic);
+    this.#removed = new VacatedSquares(snapshot.removed,this.#edited);
+    this.#dynamic = new MovedPieces(snapshot.dynamic,this.#edited);
     this.turn = snapshot.turn;
     this.halfmoves = snapshot.halfmoves;
     this.outcome = snapshot.outcome;
@@ -426,7 +462,14 @@ export class SparseGame {
   }
 
   applySparseMove(from, to, piece, captured) {
-    updateOccupancy(this.removed,this.dynamic,keyOf(...from),keyOf(...to),piece,captured);
+    this.undoCheckpoint=undefined;
+    this.#movePiece(from,to,piece,captured);
+  }
+
+  #movePiece(from, to, piece, captured) {
+    this.#moving=true;
+    try { updateOccupancy(this.removed,this.dynamic,keyOf(...from),keyOf(...to),piece,captured); }
+    finally { this.#moving=false; }
     this.invalidateRays(from, to);
   }
 
@@ -558,8 +601,7 @@ export class SparseGame {
 
   commitMove(from,to,piece,captured) {
     const move = historicalMove(this,from,to,piece,captured);
-    this.applySparseMove(from, to, piece, captured);
-    if(this.undoCheckpoint)markRecordedBoard(this,this.undoCheckpoint);
+    this.#movePiece(from,to,piece,captured);
     this.halfmoves = kindOf(piece) === "pawn" || captured ? 0 : this.halfmoves + 1;
     const movingColor = this.turn;
     this.history.push(move);
@@ -582,7 +624,18 @@ export class SparseGame {
   undo() {
     const move = this.history.pop();
     if (!move) { this.cancelVisualRays(); return false; }
-    this.restore(readHistoricalPosition(move));
+    const saved=unopened(move);
+    if(saved){
+      // Reconstruct directly into new owned collections. Public Undo
+      // boards remain editable and must still go through restore().
+      const {removed,dynamic}=boardAtStep(saved,this.#edited);
+      this.#changedBoard();
+      this.#removed=removed;
+      this.#dynamic=dynamic;
+      this.turn=saved.turn;
+      this.halfmoves=saved.halfmoves;
+      this.outcome=saved.outcome;
+    }else this.restore(readHistoricalPosition(move));
     return true;
   }
 
@@ -590,8 +643,8 @@ export class SparseGame {
     this.undoCheckpoint=undefined;
     this.cancelVisualRays();
     this.positionVersion++;
-    this.removed.clear();
-    this.dynamic.clear();
+    this.#removed = new VacatedSquares(null,this.#edited);
+    this.#dynamic = new MovedPieces(null,this.#edited);
     this.history = [];
     this.restoredPlies=undefined;
     this.historyRestoreVersion=undefined;

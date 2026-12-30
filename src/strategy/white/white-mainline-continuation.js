@@ -41,7 +41,7 @@ export async function whiteMainLineContinuation(game,playback,{isCurrent=()=>tru
   const deviation=playback?.deviation;
   if(!deviation || !deviation.move.piece.endsWith("B"))
     return stop("An attached line with a Black deviation is needed for the recorded continuation.");
-  const route=forkAtDeviation(game,playback);
+  const route=forkAtDeviation(game,playback,{forwardOnly:true});
   if(!route)return stop("The deviation's starting position is unavailable.");
   const shadow=route.game;
   const history=game.history.slice(deviation.index);
@@ -102,8 +102,18 @@ export async function whiteQueenAttackedAfter(game,move) {
   return (await whiteQueenAttackersAfter(game,move)).length>0;
 }
 
+const knightSteps=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 export async function whitePieceAttackersAfter(game,move) {
-  const probe=new SparseGame(game.store);probe.restore(game instanceof SparseGame?game:game.snapshot());
+  const probe=new SparseGame(game.store);
+  // Every potential capture of the landing square, including a discovered
+  // attack through the departure square, uses one of these lines or jumps.
+  // Keep the full static board and avoid copying thousands of unrelated edits.
+  const board=game instanceof SparseGame?game:game.snapshot();
+  probe.restore(board.dynamic.size<256 && board.removed.size<256 ? board : {
+    removed:possibleRayEdits(board.removed,move.to,knightSteps),
+    dynamic:possibleRayEdits(board.dynamic,move.to,knightSteps),
+    turn:board.turn,halfmoves:board.halfmoves,outcome:board.outcome,
+  });
   probe.applySparseMove(move.from,move.to,move.piece,await game.pieceAt(...move.to));
   return whitePieceAttackers(probe,move.to,move.piece);
 }
@@ -112,7 +122,7 @@ export async function whitePieceAttackers(board,target,victim) {
   const targets=[];
   for(const ray of await board.slidingRayLimits(target,"queensW"))if(ray.capture&&Number.isFinite(ray.distance))
     targets.push(ray.blockerSquare);
-  for(const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]])
+  for(const [dx,dy] of knightSteps)
     targets.push([target[0]+dx,target[1]+dy]);
   // Include displaced attackers outside the drawing, even when a preview
   // clips its rays. Knights already have their eight individual checks.

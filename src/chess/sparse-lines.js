@@ -6,19 +6,11 @@ import {queenLineKey} from "./board-geometry.js";
 const lines=new WeakMap();
 const empty=[];
 
-// The compact Undo log describes the live board until another write.
-// Track both collections independently, including edits that preserve size
-// or only change insertion order. Snapshots and untracked maps never inherit
-// this mark, even when a fork shares the candidate lines.
-const recorded=new WeakMap();
-export function markRecordedBoard({removed,dynamic},group){
-  if(removed instanceof VacatedSquares && dynamic instanceof MovedPieces){
-    recorded.set(removed,group);
-    recorded.set(dynamic,group);
-  }
-}
-export function stillRecorded({removed,dynamic},group){
-  return recorded.get(removed)===group && recorded.get(dynamic)===group;
+// Editable collections can share candidate lines, never a live game's
+// invalidation callback. This also covers writes that preserve size.
+const edits=new WeakMap();
+function changed(collection) {
+  edits.get(collection)?.(collection);
 }
 
 function remember(index,key) {
@@ -35,7 +27,7 @@ function remember(index,key) {
 }
 
 function added(collection,key) {
-  recorded.delete(collection);
+  changed(collection);
   const index=lines.get(collection);
   if(!index)return;
   // Avoid retaining every key from a sequence of abandoned branches.
@@ -43,23 +35,51 @@ function added(collection,key) {
   else remember(index,key);
 }
 
+// Terminal checks run before every programmed move. Retain the kings in
+// Map insertion order, including any additional kings placed by an editor.
+const kings=new WeakMap();
+const isKing=piece=>piece==="kingsB"||piece==="kingsW";
+export function kingCandidates(pieces){
+  if(!(pieces instanceof MovedPieces)||pieces.size<128)return pieces??empty;
+  let found=kings.get(pieces);
+  if(!found){
+    found=new Map();
+    for(const [key,piece] of pieces)if(isKing(piece))found.set(key,piece);
+    kings.set(pieces,found);
+  }
+  return found.entries();
+}
+
 export class MovedPieces extends Map {
-  constructor(source){
+  constructor(source,onEdit){
     super();
+    if(onEdit)edits.set(this,onEdit);
     if(source)for(const [key,piece] of source)super.set(key,piece);
+    const found=kings.get(source);
+    if(found)kings.set(this,new Map(found));
     const index=lines.get(source);
     if(index)lines.set(this,index);
   }
   set(key,piece){
     added(this,key);
+    const found=kings.get(this);
+    if(found){
+      if(!isKing(piece))found.delete(key);
+      // A replacement may precede the other kings in the full map.
+      else if(this.has(key))kings.delete(this);
+      else found.set(key,piece);
+    }
     return super.set(key,piece);
   }
   delete(key){
-    recorded.delete(this);
-    return super.delete(key);
+    if(!super.delete(key))return false;
+    kings.get(this)?.delete(key);
+    changed(this);
+    return true;
   }
   clear(){
-    recorded.delete(this);
+    if(this.size)changed(this);
+    kings.delete(this);
     lines.delete(this);
     super.clear();
   }
@@ -69,7 +89,9 @@ export class MovedPieces extends Map {
 for(const name of ["getOrInsert","getOrInsertComputed"]){
   if(Map.prototype[name])Object.defineProperty(MovedPieces.prototype,name,{
     configurable:true,writable:true,value(key,value){
+      if(this.has(key))return Map.prototype[name].call(this,key,value);
       const result=Map.prototype[name].call(this,key,value);
+      kings.delete(this);
       added(this,key);
       return result;
     },
@@ -77,8 +99,9 @@ for(const name of ["getOrInsert","getOrInsertComputed"]){
 }
 
 export class VacatedSquares extends Set {
-  constructor(source){
+  constructor(source,onEdit){
     super();
+    if(onEdit)edits.set(this,onEdit);
     if(source)for(const key of source)super.add(key);
     const index=lines.get(source);
     if(index)lines.set(this,index);
@@ -88,11 +111,12 @@ export class VacatedSquares extends Set {
     return super.add(key);
   }
   delete(key){
-    recorded.delete(this);
-    return super.delete(key);
+    if(!super.delete(key))return false;
+    changed(this);
+    return true;
   }
   clear(){
-    recorded.delete(this);
+    if(this.size)changed(this);
     lines.delete(this);
     super.clear();
   }
@@ -113,7 +137,7 @@ export function withoutPieces(board,squares){
 
 // Only owned collections report additions. Ordinary editable maps supplied
 // to a store by a caller or a review retain the direct scan.
-export function editKeysOnLine(collection,[x,y],[dx,dy]){
+function editIndex(collection){
   if(collection.size<256 || !(collection instanceof MovedPieces || collection instanceof VacatedSquares))return null;
   let index=lines.get(collection);
   if(!index){
@@ -121,19 +145,38 @@ export function editKeysOnLine(collection,[x,y],[dx,dy]){
     for(const key of collection.keys())remember(index,key);
     lines.set(collection,index);
   }
+  return index;
+}
+
+export function editKeysOnLine(collection,[x,y],[dx,dy]){
+  const index=editIndex(collection);
+  if(!index)return null;
   const kind=!dx?0:!dy?1:dx===dy?3:2;
   return index.axes[kind].get(queenLineKey(x,y,kind))??empty;
 }
 
-// Each square other than the target belongs to at most one of these
-// four lines. Verify membership on this board before returning an edit.
-export function* possibleRayEdits(pieces,at){
+// Only visit the files or ranks crossing a local component. As with ray
+// lookups, siblings can share candidate keys but have different occupants.
+export function* editKeysInBand(collection,axis,low,high){
+  const index=Number.isSafeInteger(low)&&Number.isSafeInteger(high)&&high-low<collection.size
+    ? editIndex(collection) : null;
+  if(!index){yield* collection.keys();return;}
+  for(let i=low;i<=high;i++)for(const key of index.axes[axis].get(i)??empty)
+    if(collection.has(key))yield key;
+}
+
+// A projected attack needs every blocker and vacancy on the four complete
+// lines, plus the eight knight origins. The index is shared across branches,
+// so check membership in this particular collection before yielding.
+export function* possibleRayEdits(pieces,at,offsets=[]){
   const file=editKeysOnLine(pieces,at,[0,1]);
   if(!file){yield* pieces;return;}
+  const map=pieces instanceof Map;
   for(const keys of [file,editKeysOnLine(pieces,at,[1,0]),editKeysOnLine(pieces,at,[1,1]),editKeysOnLine(pieces,at,[1,-1])]){
-    for(const key of keys){
-      const piece=pieces.get(key);
-      if(piece)yield [key,piece];
-    }
+    for(const key of keys)if(pieces.has(key))yield map?[key,pieces.get(key)]:key;
+  }
+  for(const [dx,dy] of offsets){
+    const key=(at[0]+dx)+","+(at[1]+dy);
+    if(pieces.has(key))yield map?[key,pieces.get(key)]:key;
   }
 }

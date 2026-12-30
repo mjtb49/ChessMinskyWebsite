@@ -1,3 +1,4 @@
+import {indexReleasePrefix} from "../../analysis/components/release-actor-tracking.js";
 import {localWhiteMainLineMove} from "../release/white-queen-release.js";
 import {chooseWhiteQueenReleaseResponse} from "../release/white-queen-release-response.js";
 
@@ -37,6 +38,7 @@ self.onmessage=({data})=>{
     if(!reuseHistory)historyPrefix=packedPrefix?expandPrefix(packedPrefix):
       prefixLength?data.options.history.slice(0,prefixLength):null;
     if((reuseHistory||packedPrefix)&&historyPrefix?.length!==prefixLength)throw Error("Missing White release history");
+    indexReleasePrefix(historyPrefix,reuseHistory);
     const history=reuseHistory||packedPrefix?historyPrefix.concat(data.options.history):data.options.history;
     const options={...data.options,history,template,regions,interiorSetup:data.reuseSetup?
       {...setup,...received}:received};

@@ -1,3 +1,6 @@
+import {kingCandidates} from "./sparse-lines.js";
+import {lockedPlaybackMove} from "./game.js";
+
 const discovered = new WeakMap();
 
 async function findPlacedKings(store) {
@@ -40,36 +43,39 @@ export const whiteCapturePriority = ["queensW","pawnsW","rooksW","bishopsW","kni
 export const knightOffsets = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
 
 const kingHistories = new WeakMap();
-const checkpointInterval = 128;
 
 export function trackedKingSquare(start, piece, history, end) {
   if (!start) return start;
   if (!Array.isArray(history)) history = Array.from(history);
   const length = end ?? history.length;
-  let checkpoints;
-  let index = 0;
-  let at = start;
-  if (length >= checkpointInterval) {
-    let kings = kingHistories.get(history);
-    if (!kings) kingHistories.set(history, kings = new Map());
+  let index = 0, at = start, prefix;
+  if (length >= 128 && lockedPlaybackMove(history[0])) {
+    // Forks often share the whole recorded opening. A surviving last move
+    // alone cannot establish that the earlier moves still match.
+    let kings = kingHistories.get(history[0]);
+    if (!kings) kingHistories.set(history[0], kings = new Map());
     const key = piece + ":" + start.join();
-    checkpoints = kings.get(key);
-    if (!checkpoints) kings.set(key, checkpoints = new WeakMap());
-    // A surviving move identifies its branch even after Undo and replay to
-    // the same ply. An abandoned branch can be collected with its moves.
-    index = length - length % checkpointInterval;
-    while (index && !checkpoints.has(history[index - 1])) index -= checkpointInterval;
-    if (index) at = checkpoints.get(history[index - 1]);
-  }
-  for (; index < length; index++) {
-    const move = history[index];
-    if (at) {
-      if (move.from?.[0] === at[0] && move.from[1] === at[1] && move.piece === piece) at = move.to;
-      else if (move.to?.[0] === at[0] && move.to[1] === at[1] && move.captured) at = null;
+    prefix = kings.get(key);
+    if (prefix && prefix.refs.length <= length) {
+      while (index < prefix.refs.length && Object.is(history[index], prefix.refs[index])) index++;
     }
-    if (checkpoints && (index + 1) % checkpointInterval === 0) checkpoints.set(move, at);
+    if (prefix && index === prefix.refs.length) at = prefix.at;
+    else {
+      index = 0;
+      kings.set(key, prefix = {refs:[], at:[...start]});
+      at = prefix.at;
+    }
   }
-  return at;
+  for (; at && index < length; index++) {
+    const move = history[index];
+    if (move.from?.[0] === at[0] && move.from[1] === at[1] && move.piece === piece) at = move.to;
+    else if (move.to?.[0] === at[0] && move.to[1] === at[1] && move.captured) at = null;
+    if (prefix) {
+      if (!lockedPlaybackMove(move)) prefix = null;
+      else { prefix.refs.push(move); prefix.at = at; }
+    }
+  }
+  return at && [...at];
 }
 
 async function kingTargets(game, side, preserveOriginalOrder = false, lookup) {
@@ -77,14 +83,16 @@ async function kingTargets(game, side, preserveOriginalOrder = false, lookup) {
   function add(at) {
     if (Array.isArray(at) && at.length === 2 && at.every(Number.isSafeInteger)) targets.set(at.join(), at);
   }
+  // A moved king is always on the live board, including one originally
+  // placed by an editor. Replay its identity only to preserve Black's order.
+  const moved = [];
+  for (const [at, occupant] of kingCandidates(game.dynamic)) if (occupant === piece) moved.push(at.split(",").map(Number));
   for (const origin of await originalKingSquares(game.store, side)) {
-    // Black checks moved kings in their original order. White sorts current
-    // targets by rank and file and can skip replaying the king's history.
-    if (preserveOriginalOrder && game.history.length) add(lookup?.matches(game.history)
+    if (preserveOriginalOrder && game.history.length && (moved.length || !game.dynamic)) add(lookup?.matches(game.history)
       ? lookup.positionOf(origin,piece) : trackedKingSquare(origin, piece, game.history));
     if (!game.removed?.has(origin.join())) add(origin);
   }
-  for (const [at, occupant] of game.dynamic ?? []) if (occupant === piece) add(at.split(",").map(Number));
+  for (const at of moved) add(at);
   return [...targets.values()];
 }
 

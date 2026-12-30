@@ -79,14 +79,13 @@ Black now checks which bishop departure squares are vacant, then traces
 the identity of each candidate that could actually return. The existing
 live capture and gate-crossing checks still apply.
 
-The lock search also replayed the whole approach to reconstruct an
-instruction already available in the paused viewer. It now reads a copy
-of those chapters. When only a saved anchor is available, it rebuilds
-the approach from the physical moves. Historical passage through a lock
-matters for retreat priority only after a queen reaches that lock again.
-Black now limits the history comparison to those locks. For register
-defenses, an accessible pipe leak must belong to the rule's state before
-it can trigger a register intersection calculation.
+For the [next bishop lock](white-deviations.md#defenses-locks-and-special-squares),
+Black uses the paused viewer's chapter and the latest actual crossing.
+A matching private continuation can share the chapter. If only a saved
+anchor is available, Black verifies the past physical moves on a separate
+board. Neither case requires exploring possible future WHITE inputs.
+For register defenses, an accessible pipe leak must belong to the rule's
+state before it can trigger a register intersection calculation.
 
 For example, after 4,000 plies on Universal, White left (77330,62) for
 (77330,63). Black closed the lock from (77155,53) to (77154,52).

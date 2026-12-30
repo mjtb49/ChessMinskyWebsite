@@ -5,6 +5,39 @@ import { SparseGame, historicalOccupancyFollows, readHistoricalPosition, copyHis
   lockPlaybackMove, privatePlaybackMove, refreshPrivatePlaybackMoves } from "../../src/chess/game.js";
 import { PositionStore } from "../../src/chess/position-store.js";
 import { clockPawnTarget, gameClockPawnTarget } from "../../src/chess/clock-pawn.js";
+import { findBlackKingCapture } from "../../src/chess/king-squares.js";
+
+test("long compact games retain independent Undo boards across checkpoints, edits and forks",()=>{
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  const expected=new Map();
+  for(let i=0;i<1300;i++){
+    if([255,256,257,767,768,769,1279,1280,1281,1299].includes(i))expected.set(i,game.snapshot());
+    assert.ok(game.recordedMove([i,0],[i,i%2?-1:1],i%2?"pawnsB":"pawnsW").ok);
+    lockPlaybackMove(game.history[i]);
+  }
+  const saved=game.history[768].before;
+  assert.deepEqual(saved,expected.get(768));
+  const old=game.dynamic;
+  for(let i=1299;i>=255;i--){
+    assert.equal(game.undo(),true);
+    if(expected.has(i))assert.deepEqual(game.snapshot(),expected.get(i));
+    if(i===768){
+      saved.dynamic.clear();
+      saved.removed.clear();
+      assert.deepEqual(game.snapshot(),expected.get(i));
+    }
+  }
+  const previous=game.history.at(-1),version=game.positionVersion;
+  old.clear();
+  assert.equal(game.positionVersion,version);
+  game.dynamic.set("300,1","knightsB");
+  const branch=game.snapshot();
+  assert.ok(game.recordedMove([300,1],[301,3],"knightsB").ok);
+  assert.equal(historicalOccupancyFollows(previous,game.history.at(-1)),false);
+  assert.ok(game.undo());
+  assert.deepEqual(game.snapshot(),branch);
+});
 
 test("opening an Undo board invalidates its slot on every sharing branch, even after the slot log wraps",()=>{
   const game=new SparseGame({manifest:{}});
@@ -234,6 +267,31 @@ function gameWith(entries, { fiftyMoveRule = false } = {}) {
     staticPieceAt: async (x, y) => pieces.get(`${x},${y}`) ?? null,
   });
 }
+
+test("king searches skip unrelated edits and retain king order through replacements and forks",async()=>{
+  const game=gameWith([["1,2","knightsB"],["11,2","knightsB"]]);
+  game.turn="B";
+  for(let i=0;i<2000;i++)game.dynamic.set(i+",1000","pawnsB");
+  const target=async board=>(await findBlackKingCapture(board))?.to;
+  game.dynamic.set("0,0","pawnsB");
+  game.dynamic.set("10,0","kingsW");
+  assert.deepEqual(await target(game),[10,0]);
+  game.dynamic.set("3,1000","bishopsB");
+  game.dynamic[Symbol.iterator]=()=>assert.fail("rescanned the entire board for a king");
+  assert.deepEqual(await target(game),[10,0]);
+  delete game.dynamic[Symbol.iterator];
+  game.dynamic.set("0,0","kingsW"); // Replacing an occupant retains its earlier map order.
+  assert.deepEqual(await target(game),[0,0]);
+  const branch=new SparseGame(game.store);
+  branch.restore(game);
+  branch.dynamic.delete("0,0");
+  assert.deepEqual(await target(branch),[10,0]);
+  branch.dynamic.set("10,0","pawnsW");
+  assert.equal(await target(branch),undefined);
+  assert.deepEqual(await target(game),[0,0]);
+  game.dynamic.clear();
+  assert.equal(await target(game),undefined);
+});
 
 async function playKnightClock(game, count) {
   const positions = { W: [0, 0], B: [10, 10] };
@@ -578,6 +636,58 @@ test("ray caches survive unrelated moves but invalidate inserted, removed, and m
   await check([3,4],[3,3],"bishopsB",1);
   await check([0,5],[1,5],"rooksB",1);
   assert.equal(game.undo(),true);assert.equal(game.rayCache.size,0);
+});
+
+test("direct edits cannot leave a slider using the old blocker or an old empty ray",async()=>{
+  const store=new PositionStore({bounds:{minX:-10,maxX:10,minY:-10,maxY:10},chunkSize:128,
+    maxComponentWidth:1,maxComponentHeight:1,chunks:{"0,0":{}},lines:[]},
+    [{width:1,height:1,pieces:[[0,0,"pawnsB"]]}],"",{"0,0":[[0,0,4,0]]});
+  const game=new SparseGame(store);
+  const from=[0,0],to=[7,0];
+  game.dynamic.set("0,0","rooksW");
+  game.dynamic.set("3,1","pawnsB");
+  const check=async (blocker,capture=false)=>{
+    assert.equal(await game.validatePattern("rooksW",from,to,null),!blocker);
+    const east=(await game.slidingRayLimits(from)).find(ray=>ray.dx===1);
+    assert.deepEqual(east.blockerSquare,blocker);
+    assert.equal(east.capture,capture);
+  };
+  await check([4,0],true);
+  game.removed.add("4,0");
+  await check(null);
+  game.dynamic.delete("3,1");game.dynamic.set("3,0","pawnsB");
+  assert.equal((await game.move(from,to)).ok,false);
+  await check([3,0],true);
+  game.dynamic.set("3,0","pawnsW");
+  await check([3,0]);
+  const prior=game.dynamic;
+  game.dynamic=new Map([["0,0","rooksW"]]);
+  await check(null);
+  const version=game.positionVersion;
+  prior.clear();
+  assert.equal(game.positionVersion,version,"Detached collections no longer affect the board");
+  game.removed.clear();
+  await check([4,0],true);
+  game.removed=new Set(["4,0"]);
+  await check(null);
+  game.removed.delete("4,0");
+  await check([4,0],true);
+});
+
+test("a direct board edit invalidates pending moves and ray reads",async()=>{
+  const game=gameWith([["0,0","rooksW"]]);
+  let release,started;
+  const wait=new Promise(resolve=>release=resolve),checking=new Promise(resolve=>started=resolve);
+  game.store.firstOccupiedOnSegment=async()=>{started();await wait;return null;};
+  const move=game.move([0,0],[6,0]);
+  await checking;
+  const rays=game.slidingRayLimits([0,0],"rooksW");
+  game.dynamic.set("2,0","pawnsB");
+  release();
+  assert.equal((await move).ok,false);
+  await rays;
+  assert.equal(game.rayCache.size,0);
+  assert.equal(game.history.length,0);
 });
 
 test("in-flight ray work is shared and cannot cache stale geometry after a move",async()=>{

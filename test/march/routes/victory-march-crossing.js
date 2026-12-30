@@ -5,10 +5,34 @@ import {readFile} from "node:fs/promises";
 import {createCustomPosition} from "../../../src/viewer/custom-position.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
+import {coverCrossingRook} from "../../../src/march/routes/victory-march-crossing.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {chooseVictoryMarchRoute,usesForbiddenMarchPipe} from "../../../src/march/routes/victory-march-route.js";
 import {marchMoveAllowed} from "../../../src/march/victory-march.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
+
+test("the diagonal crossing tracks the original rook before activation and ignores a replacement",async()=>{
+  const store=new PositionStore({chunkSize:64,chunks:{},lines:[],markers:{}},[],"",{});
+  const march={part:[0,0,100,200],ply:6100};
+  const queen=[117,221],origin=[122,223],foot=[122,221];
+  for(const file of [121,123]){
+    const game=new SparseGame(store),target=[file,221];
+    game.dynamic.set(queen.join(),"queensW");game.dynamic.set(target.join(),"rooksB");
+    game.history=Array.from({length:6200},(_,i)=>({from:[i%2,0],to:[1-i%2,0],piece:"queensB",captured:null}));
+    game.history[4095]={from:origin,to:foot,piece:"rooksB",captured:null};
+    game.history[4096]={from:foot,to:target,piece:"rooksB",captured:null};
+    const check=async()=>{
+      const options={accept:async()=>true,isCurrent:()=>true},active={actors:[queen]};
+      const expected=await coverCrossingRook(game,march,active,options);
+      assert.deepEqual(await coverCrossingRook(game,march,active,{...options,lookup:preparePieceHistory(game.history)}),expected);
+      return expected;
+    };
+    assert.deepEqual((await check()).move.to,target);
+    game.history[4095]={from:[122,230],to:origin,piece:"queensW",captured:"rooksB"};
+    assert.equal(await check(),null);
+  }
+});
 
 test("an activated leaking crossing descends past the next closed crossing to the horizontal wall",async()=>{
   const data=name=>readFile(new URL("../../../src/data/"+name,import.meta.url),"utf8").then(JSON.parse);

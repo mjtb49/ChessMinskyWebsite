@@ -75,8 +75,25 @@ export async function findEscortedMove(game,pair,sites,target,options) {
   const solo=pair.length===1;
   if (solo && !mayMarchSolo(game,pair[0],exchange) || !solo && pair.length!==2) return null;
   const accept=solo && !loneChecked?loneTravellerOptions(game,options).accept:options.accept;
-  const {removed,dynamic}=withoutPieces(game,pair);
   const unique=new Map([...pair,target,...sites].map(p=>[key(p),p]));
+  async function independentMove(){
+    for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
+      const move=await findEscortedMove(game,[at],unique.values(),target,options);
+      if(move||!isCurrent())return move;
+    }
+    return null;
+  }
+  // A capture can separate the pair, in which case seek a reunion. A
+  // quiet solo step after the last register fell can also break alignment.
+  // Continue that safe route before trying to undo the step to reunite.
+  const previous=game.history.at(-2);
+  const continuing=!solo && previous?.piece==="queensW" && !previous.captured &&
+    !queenAligned(...pair) && pair.some(p=>key(p)===key(previous.to)) && allRegistersGone(game,exchange);
+  if(continuing){
+    const move=await independentMove();
+    if(move||!isCurrent())return move;
+  }
+  const {removed,dynamic}=withoutPieces(game,pair);
   const squares=[];
   for (const [square,p] of unique) {
     if(checkpoint){await checkpoint();if(!isCurrent())return null;}
@@ -175,14 +192,6 @@ export async function findEscortedMove(game,pair,sites,target,options) {
     if(solo&&await blocksSoloRoute?.(game,from,target))return null;
     rejected.add(candidate.first);
   }
-  // Two surviving queens can end a register exchange so far apart that the
-  // next move cannot reunite them on a common guard ray. Once the last
-  // register is gone either may continue independently on safe waypoints.
-  if(!solo&&isCurrent()&&allRegistersGone(game,exchange)){
-    for(const at of [...pair].sort((a,b)=>distance(a,target)-distance(b,target))){
-      const move=await findEscortedMove(game,[at],unique.values(),target,options);
-      if(move)return move;
-    }
-  }
+  if(!solo&&!continuing&&isCurrent()&&allRegistersGone(game,exchange))return independentMove();
   return null;
 }

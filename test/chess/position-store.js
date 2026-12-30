@@ -60,6 +60,21 @@ test("sparse segment queries find fixed component blockers", async () => {
     { x: 5, y: 0, piece: "pawnsB", distance: 5 });
 });
 
+test("an obsolete ray stops before requesting distant placement chunks", async () => {
+  const store=storeWith({components:[[0,0,12,0]]});
+  const controller=new AbortController();
+  let requests=0;
+  store.staticPieceAt=async x=>{
+    if(x===8)controller.abort();
+    return null;
+  };
+  store.loadChunk=async()=>{requests++;return [];};
+  await assert.rejects(store.firstOccupiedOnSegment([0,0],[100,0],new Set(),new Map(),{
+    checkpoint:()=>controller.signal.throwIfAborted(),
+  }),{name:"AbortError"});
+  assert.equal(requests,0);
+});
+
 test("short rays ignore remote edits and recheck blockers on the ray, including restored positions", async () => {
   const store = storeWith({components:[[0,0,12,0]]});
   const removed = new Set(), dynamic = new Map();
@@ -205,6 +220,25 @@ test("attack-ray searches expand only until the first blocker, including horizon
   assert.equal(await store.firstOccupiedOnRay([0,0],[1000000,0]),null);
 });
 
+test("rays returning from the exterior search sparse blockers without stepping across empty space",async()=>{
+  for(const [dx,dy] of [[1,0],[0,-1],[-1,1],[1,1]]){
+    const from=n=>[dx*n||0,dy*n||0],distance=4_000_000_000_000_000;
+    const store=storeWith();
+    store.manifest.bounds={minX:-10,maxX:10,minY:-10,maxY:10};
+    const dynamic=new Map([[from(-6).join(),"rooksB"],[from(-11).join(),"bishopsW"]]);
+    let calls=0;
+    const segment=store.firstOccupiedOnSegment.bind(store);
+    store.firstOccupiedOnSegment=(...args)=>{calls++;return segment(...args);};
+    for(const n of [11,6]){
+      calls=0;
+      const blocker=await store.firstOccupiedOnRay(from(-distance),from(10000),new Set(),dynamic);
+      assert.equal(blocker.distance,distance-n);
+      assert.ok(calls<=2,`${calls} overlapping reads of the same exterior`);
+      dynamic.delete(from(-n).join());
+    }
+  }
+});
+
 test("sparse segment queries intersect generated pipe loci algebraically", async () => {
   const store = storeWith({ lines: [[0, 3, -5, 0, 1, 10, 0, 0, "pipe", 0]] });
   assert.deepEqual(await store.firstOccupiedOnSegment([0, 0], [10, 0]),
@@ -235,6 +269,28 @@ test("local ray queries on a large machine include offset pipes across the chunk
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,15]),{x:15,y:10,piece:"pawnsB",distance:10});
   assert.deepEqual(await store.firstOccupiedOnSegment([15,0],[15,48]),{x:15,y:10,piece:"pawnsB",distance:10});
   assert.equal(store.linePieceLoci.size,1,"Both local and cross-chunk rays should leave distant pipe templates cold");
+});
+
+test("nearby point lookups share local geometry while preserving diagonal pipes and masks over a join",async()=>{
+  for(const x of [-16,0]){
+    const templates=[{width:3,height:1,pieces:[[0,0,"pawnsB"]]},{width:1,height:1,pieces:[]}];
+    const lines=Array.from({length:300},(_,i)=>[0,500+i,5,0,1,8,1,0]);
+    lines.push([0,x+3,13,1,1,3,1,0],[0,x+12,12,1,-1,1,1,0],[0,x+16,9,0,1,1,1,0]);
+    const key=(x/16+1)+",0";
+    const store=new PositionStore({chunkSize:16,maxComponentWidth:1,maxComponentHeight:1,chunks:{[key]:{}},lines},
+      templates,"",{[key]:[[0,1,x+16,9]]});
+    let queries=0;
+    const search=store.pipeLinesNear.bind(store);
+    store.pipeLinesNear=(...args)=>{queries++;return search(...args);};
+    assert.equal(await store.staticPieceAt(x+7,7),null);
+    assert.equal(await store.staticPieceAt(x+2,13),"pawnsB");
+    assert.deepEqual(await store.readStaticPiece(x+11,12,{placement:true}),["pipe:301:0",0,x+11,12]);
+    assert.equal(queries,1);
+    assert.equal(store.chunkCache.size,0);
+    assert.equal(await store.staticPieceAt(x+15,9),null);
+    assert.equal(await store.staticPieceAt(x+15,10),"pawnsB");
+    assert.equal(store.chunkCache.size,1);
+  }
 });
 
 test("short attacks do not expand unrelated parallel pipes in the same placement chunk", async () => {
@@ -307,6 +363,25 @@ test("long ray searches reuse physical pipe masks and recheck sparse edits acros
   assert.equal((await query()).piece,"pawnsB");
   assert.equal(store.longSegments.size,initial);
   store.segmentPieceLoci=original;
+});
+
+test("long open passages reuse hundreds of vacancies and recheck restored occupants",async()=>{
+  const store=storeWith({lines:[[0,1,0,1,0,599,0,0]]});
+  const removed=new Set(Array.from({length:500},(_,i)=>(i+1)+",0")),dynamic=new Map();
+  const search=()=>store.firstOccupiedOnSegment([0,0],[1000,0],removed,dynamic);
+  let queries=0;
+  const loci=store.segmentPieceLoci.bind(store);
+  store.segmentPieceLoci=(...args)=>{queries++;return loci(...args);};
+  assert.equal((await search()).x,501);
+  dynamic.set("408,0","queensB");
+  assert.equal((await search()).x,408);
+  dynamic.clear();
+  assert.equal((await search()).x,501);
+  assert.equal(queries,1);
+  removed.delete("271,0");
+  assert.equal((await search()).x,271);
+  removed.add("271,0");
+  assert.equal((await search()).x,501);
 });
 
 test("a cached clear segment ends at the earlier blocker and respects restored static occupants",async()=>{
@@ -408,6 +483,24 @@ test("long rays use only edits on their own line and follow live edits, forks an
   const high=Number.MAX_SAFE_INTEGER;
   game.dynamic.set([high-80,high-78].join(),"queensB");
   assert.equal((await read(game,high-2,high,[high-200,high-198])).distance,120);
+});
+
+test("a cached long ray keeps near vacancies across a yield and rechecks every live arrival",async()=>{
+  const store=storeWith({components:[[0,0,3,0],[1,0,15,0]]});
+  const removed=new Set(["3,0"]),live=new Map();
+  const read=options=>store.firstOccupiedOnSegment([0,0],[1e9,0],removed,live,options);
+  let steps=0;
+  await read({checkpoint:async()=>{if(++steps===6)removed.clear();}});
+  assert.equal((await read()).x,3);
+  removed.add("3,0");
+  assert.equal((await read()).x,15);
+  store.staticPieceAt=()=>assert.fail("Do not refetch the known empty prefix of a long ray");
+  for(let n=1;n<=8;n++){
+    live.set(n+",0","queensW");
+    assert.deepEqual(await read(),{x:n,y:0,distance:n,piece:"queensW"});
+    live.clear();
+  }
+  assert.equal((await read()).x,15);
 });
 
 test("a move during a long chunk lookup cannot poison the earlier position's cached ray",async()=>{
@@ -524,6 +617,30 @@ test("moved and restored pieces remain visible when static drawing reaches its l
   const visible = store.visiblePieces(bounds, new Set(), dynamic, 1);
   assert.deepEqual(visible.pieces, [[9, 0, "bishopsB"]]);
   assert.equal(visible.truncated, true);
+});
+
+test("dense fractional views keep moved and removed pieces in order across a pipe join and Undo", async () => {
+  const pawns = Array.from({length: 801}, (_, x) => [x, 6, "pawnsB"]);
+  const templates = [
+    {width: 501, height: 1, pieces: pawns.slice(0, 501).map(([x]) => [x, 0, "pawnsB"])},
+    {width: 1, height: 1, pieces: [[0, 0, "pawnsB"]]},
+  ];
+  const bounds = {minX: -0.5, maxX: 800.2, minY: 4.7, maxY: 6.1};
+  const store = new PositionStore({chunkSize: 1024, chunks: {"0,0": {}}, maxComponentWidth: 501,
+    maxComponentHeight: 1, lines: [[1, 0, 6, 1, 0, 800, 0, 0]]}, templates, "", {"0,0": [[0, 0, 0, 6]]});
+  const game = new SparseGame(store);
+  game.removed.add("499,6");
+  game.dynamic.set("500,6", "bishopsW");
+  game.dynamic.set("501,5", "queensW");
+  const view = limit => piecesInBounds(store, bounds, game.removed, game.dynamic, limit);
+  const original = await view();
+  assert.deepEqual(original.pieces, [[500, 6, "bishopsW"], [501, 5, "queensW"], ...pawns.slice(0, 499), ...pawns.slice(501)]);
+  assert.ok((await game.move([501, 5], [501, 6])).ok);
+  const after = await view();
+  assert.deepEqual(after.pieces, [[500, 6, "bishopsW"], [501, 6, "queensW"], ...pawns.slice(0, 499), ...pawns.slice(502)]);
+  assert.deepEqual(await view(502), {pieces: after.pieces.slice(0, 502), truncated: true});
+  assert.ok(game.undo());
+  assert.deepEqual(await view(), original);
 });
 
 test("overlapping fixed footprints mask diagonal pipe anchors while preserving visible gaps and draw order", async () => {

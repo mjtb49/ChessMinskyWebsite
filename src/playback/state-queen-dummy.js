@@ -30,7 +30,7 @@ function routeFor(game,playback){
   const anchor=game.history[playback.deviation.index],input=playback.whiteInputCount;
   let reader=routes.get(playback);
   if(!reader||reader.anchor!==anchor||reader.input!==input){
-    const route=forkAtDeviation(game,playback);
+    const route=forkAtDeviation(game,playback,{forwardOnly:true});
     if(!route)return null;
     reader={anchor,input,route,marks:[],finished:false,pending:null};
     routes.set(playback,reader);

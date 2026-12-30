@@ -1,4 +1,4 @@
-import {SparseGame} from "../chess/game.js";
+import {SparseGame,forkMoveHistory} from "../chess/game.js";
 import {onBoardSegment} from "../chess/board-geometry.js";
 import {marchExteriorFloors,marchTravellingSquares} from "./routes/victory-march-route.js";
 import {bottomWall} from "./routes/victory-march-descent.js";
@@ -32,7 +32,7 @@ const steps={
 
 function afterClearance(board,{from,to,piece}){
   const after=new SparseGame(board.store);
-  after.restore(board);after.history=[...board.history];
+  after.restore(board);after.history=forkMoveHistory(board.history);
   after.commitMove(from,to,piece,null);after.turn="W";
   return after;
 }
@@ -179,9 +179,7 @@ export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,i
       if(await game.pieceAt(...to) || !await game.validatePattern("queensW",from,to,null))continue;
       const move={from,to,piece:"queensW",captured:null};
       if(!await accept(move,{travelling:true}))continue;
-      const after=new SparseGame(game.store);
-      after.restore(game);after.history=[...game.history];
-      after.commitMove(from,to,"queensW",null);
+      const after=afterClearance(game,move);
       // At an adjoining middle wall an earlier visitor may block both new
       // escorts. If her only defender is one of those escorts, parking her
       // here ties the pair to this rank even after its path has been cleared.
@@ -199,7 +197,6 @@ export async function clearMarchObstruction(game,march,exchange,{accept,nextOn,i
       if(!independentlyGuarded && (temporary || repeating))continue;
       // Project the follow-up with no new obstruction. The live game
       // rechecks its move after Black's actual reply.
-      after.turn="W";
       const next=await nextOn(after);
       if(next?.ok && !(same(next.move.from,to) && same(next.move.to,from))){
         const result={ok:true,stage:"clear-travel-path",move,travelling:true,

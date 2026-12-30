@@ -4,15 +4,23 @@ import {SparseGame} from "../../chess/game.js";
 
 const same=(a,b)=>a[0]===b[0] && a[1]===b[1];
 
+// Nothing before the first touch of the rook or a wing pawn can affect
+// this replay. The first touch can predate the wall queen's activation.
+function firstCrossingBlock(game,lookup,[x,y]){
+  return lookup?.firstTouchBlock&&lookup.matches(game.history)
+    ?lookup.firstTouchBlock([[x,y],[x-2,y-4],[x+2,y-4]]):0;
+}
+
 // Once this rook reaches a cleared flank, it can take the side pawn and
 // then work its way out of the original crossing. Cover that capture before
 // opening the lower band. The reserve's actual ray and all ordinary White
 // capture checks still apply.
-export async function coverCrossingRook(game,march,active,{accept,isCurrent}){
+export async function coverCrossingRook(game,march,active,{accept,isCurrent,lookup}){
   const [, ,x,y]=march.part,origin=[x+22,y+23];
   let rook=origin,side=null;
   const openedSides=new Set();
-  for(const m of game.history){
+  for(let i=firstCrossingBlock(game,lookup,origin);i<game.history.length;i++){
+    const m=game.history[i];
     if(m.piece==="rooksB"&&same(m.from,rook)){
       rook=m.to;
       if(rook[1]===y+20&&(rook[0]===x+21||rook[0]===x+23))side=rook[0]-x;
@@ -208,8 +216,8 @@ export async function leaveCrossingBand(game,march,active,options,t) {
   // landing. A queen already through the pawn wall may pass its attack in
   // one move and take the central foot or one of the flanks directly.
   let rook=at([22,23]),rookMoved=false;
-  for(const m of game.history){
-    if(!rook)break;
+  for(let i=firstCrossingBlock(game,options.lookup,rook);rook&&i<game.history.length;i++){
+    const m=game.history[i];
     if(m.piece==="rooksB"&&same(m.from,rook)){rook=m.to;rookMoved=true;}
     else if(m.captured==="rooksB"&&same(m.to,rook))rook=null;
   }
@@ -292,14 +300,15 @@ export async function leaveCrossingBand(game,march,active,options,t) {
 export async function recoverCrossingVisitors(game,march,active,options){
   const {accept,acceptOn,isCurrent,invariants,checkpoint}=options;
   const t=game.store.templates[march.part[1]],at=(x,y)=>[march.part[2]+x,march.part[3]+y];
-  const native=await leaveCrossingBand(game,march,active,{accept,isCurrent,stalled:true},t);
+  const native=await leaveCrossingBand(game,march,active,{accept,isCurrent,lookup:options.lookup,stalled:true},t);
   if(native)return native;
   if(march.sector!==marchWallSector(t,[22,29])||!active.actors.length)return null;
   const floor=[at(21,16),at(23,16)],goals=[];
   for(const to of floor)if(await game.pieceAt(...to)==="pawnsB")goals.push({to,stage:"breach-gate",reason:"Reach the lower crossing pawn through the opened wing."});
   if(!goals.length)return null;
   let rook=at(22,23);
-  for(const m of game.history){
+  for(let i=firstCrossingBlock(game,options.lookup,rook);i<game.history.length;i++){
+    const m=game.history[i];
     if(m.piece==="rooksB"&&same(m.from,rook))rook=m.to;
     else if(m.captured==="rooksB"&&same(m.to,rook))return null;
   }

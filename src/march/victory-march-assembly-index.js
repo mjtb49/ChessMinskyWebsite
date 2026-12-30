@@ -72,14 +72,17 @@ export async function assemblyPlacementKey(store, isCurrent, checkpoint) {
 
 // A lane records the fixed occupants at both ends and at the original
 // register square. The open intervals contain no placement or pipe piece.
-// The caller bounds this search at the closest dynamic occupant. Decline
-// to answer beyond either end, including when its blocker was removed.
+// The caller bounds this search at the closest dynamic occupant. The
+// generator searches past the entire drawing in both directions. A null
+// end is therefore open even for a register moved arbitrarily far away.
+// Never extrapolate past an actual blocker, even after it was removed.
 export function fixedLaneBlocker(lanes,[x,y],[u,v],distance,removed){
   for(const [a,b,dx,dy,low,high,left,center,right] of lanes){
     if(dx*v!==dy*u)continue;
     const position=dx?x-a:y-b,sign=dx?u:v;
-    if(!Number.isSafeInteger(position)||position<low||position>high||a+position*dx!==x||b+position*dy!==y)continue;
-    const end=sign>0?high:low;
+    const min=left===null?-Infinity:low,max=right===null?Infinity:high;
+    if(!Number.isSafeInteger(position)||position<min||position>max||a+position*dx!==x||b+position*dy!==y)continue;
+    const end=sign>0?max:min;
     for(const n of [0,end]){
       const step=(n-position)*sign, piece=n===0?center:sign>0?right:left;
       if(step<=0||step>=distance||!piece)continue;

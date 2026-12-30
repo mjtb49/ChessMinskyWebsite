@@ -1,6 +1,7 @@
 import {whiteMainLineContinuation,whiteQueenAttackersAfter} from "./white-mainline-continuation.js";
 import {localReleaseHistory} from "./local-release-history.js";
-import {SparseGame} from "../../chess/game.js";
+import {indexReleasePrefix} from "../../analysis/components/release-actor-tracking.js";
+import {SparseGame,forkMoveHistory} from "../../chess/game.js";
 import {piecesInBounds} from "../../chess/position-store.js";
 import {unrestrictedWhiteCaptureSquares} from "./white-guardian-exceptions.js";
 import {alignedLeakSquares} from "../../chess/overview-placements.js";
@@ -46,7 +47,7 @@ export async function validateGuardedStateQueenMove(game,move,certificate,{templ
   for(const attack of attackers){
     const branch=certificate.branches.find(b=>equalMove(b.capture,attack));if(!branch?.recapture||!branch.endpoint)return false;
     const probe=new SparseGame(game.store);probe.restore(game);
-    const history=[...game.history];
+    const history=forkMoveHistory(game.history);
     const apply=async actual=>{
       if(!isCurrent()||await probe.pieceAt(...actual.from)!==actual.piece
         ||(await probe.pieceAt(...actual.to))!==(actual.captured??null)
@@ -123,6 +124,9 @@ export class WhiteReleasePlanner {
   }
   dispose(){this.cancel();this.worker?.terminate();this.worker=null;this.sent=null;}
   async plan(board,options,isCurrent,shared=null) {
+    // A previous position can finish loading its geometry after a newer
+    // request has started. Only a current request may supersede that work.
+    if(!isCurrent())return stop("Position changed.");
     this.cancel();
     if(typeof Worker==="undefined") {
       const {localWhiteMainLineMove}=await import("../release/white-queen-release.js");
@@ -130,7 +134,6 @@ export class WhiteReleasePlanner {
       const mainLineMove=options.mainLineMove===undefined?localWhiteMainLineMove(options.template,options.stateQueen,board):options.mainLineMove;
       return isCurrent()?chooseWhiteQueenReleaseResponse(board,{...options,mainLineMove}).reply:stop("Position changed.");
     }
-    if(!isCurrent())return stop("Position changed.");
     this.prepare();
     const worker=this.worker;
     return new Promise((resolve,reject)=>{
@@ -175,7 +178,7 @@ export class WhiteContinuation {
   constructor(store,worldRules=new WhiteWorldInvariants(store,{policyFor:compileWhiteCapturePolicy})){
     this.store=store;this.worldRules=worldRules;this.planner=new WhiteReleasePlanner();
     this.geometry=new Map();this.crops=new Map();this.localTemplates=new Map();
-    this.releaseHistory={share:typeof Worker!=="undefined"};
+    this.releaseHistory={share:true};
   }
   cancel(){this.planner.cancel();}
   dispose(){this.planner.dispose();}
@@ -425,42 +428,59 @@ export class WhiteContinuation {
       const template=this.localTemplates.get(templateKey);
       const localGuardian=guardianCapture?{...guardianCapture,from:local(guardianCapture.from),to:local(guardianCapture.to),
         ...(guardianCapture.actorOrigin?{actorOrigin:local(guardianCapture.actorOrigin)}:{})}:null;
-      const interiorSetup=await this.interiorSetup(game,part,bounds,repeat?.placements,{sparseOutside:true});
+      // The immutable region asset and the live surroundings are independent.
+      // Custom gate groups need the local planner's own partition.
+      const [interiorSetup,regions]=await Promise.all([
+        this.interiorSetup(game,part,bounds,repeat?.placements,{sparseOutside:true}),
+        source.gateBishopGroups?undefined:releaseRegionsForTemplate(source),
+      ]);
       if(!isCurrent())return stop("Position changed.");
       if(interiorSetup?.incomplete)return {ok:false,status:"context-required",guardianCaptureRejected:Boolean(localGuardian),...(committed?{jzDualGateCommitted:true}:{}),
         reason:"The adjoining interior geometry exceeds the local release inspection limit.",component:[...part]};
+      const prior=this.releaseHistory.prefix;
       const history=await localReleaseHistory(game.history,part.slice(2,4),bounds,interiorSetup,origin,{checkpoint,isCurrent,cache:this.releaseHistory,lookup});
       if(!history||!isCurrent())return stop("Position changed.");
-      // The local planner's template omits optional custom gate groups. Keep
-      // its own partition in that case, as in standalone component playback.
-      const regions=source.gateBishopGroups?undefined:await releaseRegionsForTemplate(source);
-      const result=await this.planner.plan(board,{template,regions,stateQueen:local(queen),stateQueenOrigin:local(origin),history,interiorSetup,immutableInteriorSetup:true,
-        continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})},isCurrent,this.releaseHistory.prefix?.shared);
-      if(!isCurrent())return stop("Position changed.");
-      if(!result.ok&&(committed||result.invariantFailure||result.guardianCaptureRejected||result.status==="unsafe-guardian-capture"))
-        return {...result,...(committed?{jzDualGateCommitted:true}:{}),component:[...part]};
-      if(!result.ok){diagnostic=result.reason??diagnostic;continue;}
-      if(localGuardian&&result.piece===localGuardian.piece&&same(result.from,localGuardian.from)&&same(result.to,localGuardian.to))return guardianCapture;
-      const from=world(result.from),to=world(result.to),captured=await game.pieceAt(...to);
-      if(await game.pieceAt(...from)!==result.piece || captured?.endsWith("W")
-        || !await game.validatePattern(result.piece,from,to,captured)) {
-        diagnostic="The proposed local release is obstructed by the assembled position.";continue;
-      }
-      const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history,{isCurrent,lookup});
-      if(violation){diagnostic=violation.reason??"The assembled capture violates the White capture policy.";continue;}
-      const unrestricted=captured&&unrestrictedWhiteCaptureSquares(source.source,interiorSetup?.parts).some(at=>same(at,result.to));
-      if(!unrestricted&&result.piece==="queensW"&&same(from,queen)&&(await whiteQueenAttackersAfter(game,{...result,from,to})).length) {
-        if(!await validateGuardedStateQueenMove(game,{...result,from,to,captured},result.guardedStateQueenMove??result.release?.guardedStateQueenMove,
-          {template:source,offset:[part[2],part[3]],isCurrent,worldRules:this.worldRules})){
-          diagnostic="The proposed release square is guarded on the assembled board without a validated capture-response continuation.";continue;
+      if(typeof Worker==="undefined")indexReleasePrefix(this.releaseHistory.prefix?.shared,prior===this.releaseHistory.prefix);
+      const options={template,regions,stateQueen:local(queen),stateQueenOrigin:local(origin),history,interiorSetup,immutableInteriorSetup:true,
+        continuation:continuing?previous.release:null,...(localGuardian?{guardianCapture:localGuardian}:{})};
+      for(;;){
+        const result=await this.planner.plan(board,options,isCurrent,this.releaseHistory.prefix?.shared);
+        if(!isCurrent())return stop("Position changed.");
+        if(!result.ok&&(committed||result.invariantFailure||result.guardianCaptureRejected||result.status==="unsafe-guardian-capture"))
+          return {...result,...(committed?{jzDualGateCommitted:true}:{}),component:[...part]};
+        if(!result.ok){if(!options.rejectedQueenLandings)diagnostic=result.reason??diagnostic;break;}
+        if(localGuardian&&result.piece===localGuardian.piece&&same(result.from,localGuardian.from)&&same(result.to,localGuardian.to))return guardianCapture;
+        const from=world(result.from),to=world(result.to),captured=await game.pieceAt(...to);
+        if(await game.pieceAt(...from)!==result.piece || captured?.endsWith("W")
+          || !await game.validatePattern(result.piece,from,to,captured)) {
+          diagnostic="The proposed local release is obstructed by the assembled position.";break;
         }
+        const violation=await this.worldRules.captureViolation(game,{...result,from,to,captured},game.history,{isCurrent,lookup});
+        if(violation){diagnostic=violation.reason??"The assembled capture violates the White capture policy.";break;}
+        const unrestricted=captured&&unrestrictedWhiteCaptureSquares(source.source,interiorSetup?.parts).some(at=>same(at,result.to));
+        if(!unrestricted&&result.piece==="queensW"&&same(from,queen)&&(await whiteQueenAttackersAfter(game,{...result,from,to})).length) {
+          if(!await validateGuardedStateQueenMove(game,{...result,from,to,captured},result.guardedStateQueenMove??result.release?.guardedStateQueenMove,
+            {template:source,offset:[part[2],part[3]],isCurrent,worldRules:this.worldRules})){
+            diagnostic="The proposed release square is guarded on the assembled board without a validated capture-response continuation.";
+            // A remote attacker is invisible to the crop. Retry the ordinary
+            // selector on this position only, never forbidding a later visit.
+            if(!isCurrent())return stop("Position changed.");
+            const rejected=options.rejectedQueenLandings??=new Set(),target=result.to.join();
+            if(rejected.has(target)||result.authoredCaptureException||result.exposedQueenPriority)break;
+            rejected.add(target);
+            continue;
+          }
+        }
+        // Local plans are candidates, not certificates for remote interference.
+        if(accept&&!await accept({...result,from,to,captured})){
+          diagnostic="The proposed release move would expose a White king.";break;
+        }
+        // A safe marked move can also be the local selector's fallback,
+        // including after rejecting a release guarded outside this crop.
+        if(result.role==="main-line-continuation")return {...result,from,to,captured,component:[...part]};
+        return {...result,from,to,captured,component:[...part],role:"queen-release",
+          reason:`${result.reason} Local candidate; full Black-response coverage is shown in the release reviewer.`};
       }
-      // Local plans are candidates, not certificates for remote interference.
-      if(accept&&!await accept({...result,from,to,captured})){
-        diagnostic="The proposed release move would expose a White king.";continue;
-      }
-      return {...result,from,to,captured,component:[...part],role:"queen-release",
-        reason:`${result.reason} Local candidate; full Black-response coverage is shown in the release reviewer.`};
     }
     if(committed)return {...stop(diagnostic),jzDualGateCommitted:true,component:[...committed]};
     if(previous)return stop(`${diagnostic} The active release cannot safely continue with a recorded move.`);

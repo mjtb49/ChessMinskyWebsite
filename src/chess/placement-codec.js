@@ -22,8 +22,44 @@ export function expandPlacementRuns(records, expectedCount) {
 
 async function packedRecords(packed,count) {
   if (packed[0] !== "placement-columns/1") return packed;
-  const {placementColumnRecords} = await import("./placement-columns.js");
+  const {placementColumnRecords} = await import("./viewer-manifest.js");
   return placementColumnRecords(packed,count);
+}
+
+function placementCodecs(check, runs) {
+  return Promise.all([
+    check ? import("./placement-digest.js") : null,
+    runs ? import("./placement-runs.js") : null,
+  ]);
+}
+
+export async function readViewerManifest(entry,{signal}={}) {
+  signal?.throwIfAborted();
+  const directory = "./data/positions/"+entry.id+"/";
+  if (entry.viewerManifest) {
+    try {
+      // On indexed boards the opening also needs the placement codecs.
+      // Start them alongside the manifest. The chunk loader checks actual
+      // metadata and reports any missing module if it is needed.
+      if (entry.placementEncoding === "placement-runs/1") placementCodecs(true, true).catch(() => {});
+      const [response,{expandViewerManifest}] = await Promise.all([
+        fetch(directory+entry.viewerManifest,{signal}), import("./viewer-manifest.js"),
+      ]);
+      if (response.ok) {
+        const packed = await response.json();
+        signal?.throwIfAborted();
+        return expandViewerManifest(packed,entry.id);
+      }
+    } catch (error) {
+      if (signal?.aborted || error?.name === "AbortError") throw error;
+    }
+  }
+  signal?.throwIfAborted();
+  const response = await fetch(directory+"manifest.json",{signal});
+  if (!response.ok) throw Error("Could not load position "+entry.id);
+  const manifest = await response.json();
+  signal?.throwIfAborted();
+  return manifest;
 }
 
 export async function readPlacementChunk(store, key, compact=false) {
@@ -34,10 +70,8 @@ export async function readPlacementChunk(store, key, compact=false) {
   const metadata = store.manifest.chunks[key];
   const hash = globalThis.crypto?.subtle && metadata.placementHash;
   const source=store.manifest.partCount>=65536&&!store.manifest.placementEncoding&&!metadata.placementHash&&!metadata.packedFile;
-  const [verification,runs] = await Promise.all([
-    hash||source ? import("./placement-digest.js") : null,
-    source||store.manifest.placementEncoding==="placement-runs/1" ? import("./placement-runs.js") : null,
-  ]);
+  const [verification,runs] = await placementCodecs(hash||source,
+    source||store.manifest.placementEncoding==="placement-runs/1");
   const count=metadata.components;
   const url=store.baseUrl+"/"+metadata.file;
   if(source){
@@ -64,6 +98,12 @@ export async function readPlacementChunk(store, key, compact=false) {
   };
   const prior = verification?.cachedPlacementBody(store,hash);
   if (prior) return decode(JSON.parse(prior.body),prior.packed,true);
+  const bundled=runs&&verification?.bundledRuns.get(metadata);
+  const inline=store.manifest.openingPlacements?.[key]??(bundled&&[[...bundled]]);
+  if(inline){
+    try{return await decode(inline,true);}
+    catch{ /* Fall back to the standalone asset. */ }
+  }
   // Reject mixed deployments before using a chunk from an indexed board.
   // Both the packed and canonical representations describe the same tuples.
   if (metadata.packedFile) {

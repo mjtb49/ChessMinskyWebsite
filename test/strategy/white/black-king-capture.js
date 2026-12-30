@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {PositionStore} from "../../../src/chess/position-store.js";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
 import {findWhiteKingCapture,trackedKingSquare} from "../../../src/chess/king-squares.js";
 import {ReviewedBlackOpponent} from "../../../src/strategy/black/machine-strategy.js";
 
@@ -79,6 +79,69 @@ test("original king tracking follows capture, Undo and a different king moving a
   assert.deepEqual(trackedKingSquare([0,0],"kingsW",game.history),[0,0]);
   assert.deepEqual(trackedKingSquare([5,0],"kingsW",game.history),[5,1]);
   await play([19,20],[18,18]);
+  assert.deepEqual((await opponent.captureKing(game)).to,[5,1]);
+});
+
+test("an earlier edit or replacement can change which king crossed a later checkpoint",()=>{
+  const move=(from,to,piece="kingsW")=>({from,to,piece});
+  const history=Array.from({length:384},(_,i)=>move([20,i%2],[20,1-i%2],"queensB"));
+  history[5]=move([0,0],[1,0]);
+  const king=()=>trackedKingSquare([0,0],"kingsW",history);
+  assert.deepEqual(king(),[1,0]);
+  history[5]=move([2,0],[1,0]);
+  assert.deepEqual(king(),[0,0]);
+  history[5].from[0]=0;
+  assert.deepEqual(king(),[1,0]);
+  history[19]={...move([1,50],[1,0],"rooksB"),captured:"kingsW"};
+  assert.equal(king(),null);
+  history[19].captured=null;
+  assert.deepEqual(king(),[1,0]);
+});
+
+test("shared recorded openings keep king identity on different branches and shorter histories",()=>{
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  const record=(a,b,piece)=>{
+    assert.ok(game.recordedMove(a,b,piece).ok);
+    lockPlaybackMove(game.history.at(-1));
+  };
+  for(let i=0;i<130;i++){
+    const d=i%2;
+    if(i===90)record([0,0],[1,0],"kingsW");
+    else record([20,d],[20,1-d],"queensW");
+    record([25,d],[25,1-d],"queensB");
+  }
+  const king=(h,end)=>trackedKingSquare([0,0],"kingsW",h,end);
+  const original=game.history,fork=original.slice();
+  fork[180]=original[184];
+  const result=king(original);
+  assert.deepEqual(result,[1,0]);
+  result[1]=7;
+  assert.deepEqual(king(original),[1,0]);
+  assert.deepEqual(king(fork),[0,0]);
+  assert.deepEqual(king(original,180),[0,0]);
+  assert.deepEqual(king(original),[1,0]);
+  const next={from:[1,0],to:[2,0],piece:"kingsW"};
+  original.push(next);
+  assert.deepEqual(king(original),[2,0]);
+  next.to[1]=1;
+  assert.deepEqual(king(original),[2,1]);
+});
+
+test("checking a stationary king never replays unrelated moves",async()=>{
+  const {game,opponent}=fixture([[15,0,"rooksB"]]);
+  game.history=Array.from({length:4096},()=>({get from(){assert.fail("the king never left its seat");}}));
+  assert.deepEqual((await opponent.captureKing(game)).to,[0,0]);
+});
+
+test("an editor king still has original priority after moving off an initially empty square",async()=>{
+  const {game,opponent}=fixture([[15,1,"rooksB"],[15,2,"rooksB"]]);
+  game.store.manifest.kings.white=[[4,1],[4,2]];
+  game.dynamic.set("4,1","kingsW");
+  game.dynamic.set("4,2","kingsW");
+  game.turn="W";
+  assert.ok((await game.move([4,1],[5,1])).ok);
+  assert.equal(game.removed.has("4,1"),false);
   assert.deepEqual((await opponent.captureKing(game)).to,[5,1]);
 });
 

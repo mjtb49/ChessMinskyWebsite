@@ -6,6 +6,7 @@ import {PositionStore} from "../../../src/chess/position-store.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {marchMoveAllowed,proposeVictoryMarch} from "../../../src/march/victory-march.js";
 import {firstMarchLockCapture} from "../../../src/march/routes/victory-march-destination.js";
+import {checkedTransitionPath} from "../../../src/march/routes/victory-march-transition-path.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
 const lock=templates.find(t=>t.source==="transitions/bishop_lock.txt");
@@ -79,6 +80,27 @@ for(const above of [false,true])for(const mode of ["take","wait","delay"]) {
     assert.ok(escaped,"A surviving wall queen reached the side.");
   });
 }
+
+test("a queen turning down a passage cannot invite the pawn behind her into an entrance",async()=>{
+  const part=[0,0,0,0],start=[7,4],to=[4,3];
+  const store=new PositionStore({chunkSize:64,maxComponentWidth:lock.width,maxComponentHeight:lock.height,
+    chunks:{"0,0":{}},lines:[],bounds:{minX:0,maxX:8,minY:0,maxY:17}},[lock],"",{"0,0":[part]});
+  const game=new SparseGame(store);
+  game.dynamic.set(start.join(),"queensW");
+  game.removed.add("3,4").add("5,4");
+  let rehearsals=0;
+  const path=()=>checkedTransitionPath(game,{part},{actors:[start],owns:at=>same(at,start)},
+    [{to,stage:"bishop-lock"}],(from,goal,via)=>({move:{from,to:via??goal.to,piece:"queensW",captured:null}}),
+    ()=>true,(_,[x,y])=>y===4&&x>=5&&x<=7||x===4&&y===3,{staticCaptureRestriction:()=>false},
+    null,async()=>{rehearsals++;return true;});
+  // After Q(5,4) followed by Q(4,3), the pawn on (5,5) could advance
+  // into (5,4) and immediately threaten the occupied entrance (4,3).
+  assert.equal(await path(),null);
+  assert.equal(rehearsals,0);
+  game.removed.add("5,5");
+  assert.deepEqual((await path()).move.to,[5,4]);
+  assert.equal(rehearsals,1);
+});
 
 test("one queen in a closed pipe has no multi-queen assault",async()=>{
   const {game,march,invariants}=await queue(true,1);

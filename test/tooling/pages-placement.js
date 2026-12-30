@@ -14,6 +14,34 @@ const packed = [[3, 4, 0, -2, 3, 3, -1], [6, 2, 6, -4], [7, 2, 6, -5], [9, 4, 2,
 const metadata = { file: "chunks/1_2.json", packedFile: "chunks/1_2.runs.json", components: components.length };
 const store = { manifest: { chunks: { "1,2": metadata } }, baseUrl: "/project/data/positions/example" };
 
+test("opening placements share the manifest request and keep the independent chunk fallback",async t=>{
+  const openingPlacements={"1,2":packed};
+  const opening={...store,manifest:{...store.manifest,openingPlacements}};
+  const urls=[];
+  t.mock.method(globalThis,"fetch",async url=>{urls.push(url);return {ok:true,json:()=>packed};});
+  assert.deepEqual(await readPlacementChunk(opening,"1,2"),components);
+  assert.deepEqual(urls,[]);
+  openingPlacements["1,2"]=packed.slice(1);
+  assert.deepEqual(await readPlacementChunk(opening,"1,2"),components);
+  assert.deepEqual(urls,[store.baseUrl+"/"+metadata.packedFile]);
+});
+
+test("inline opening columns verify the same placements as the independent files",async t=>{
+  const table=packManifestTable(packed.map(row=>row.slice(0,4)),4);
+  const strides=packManifestTable([[0,3,3,-1],[3,3,0,0]],4);
+  const openingPlacements={"1,2":["placement-columns/1",table,strides]};
+  const manifest={openingPlacements,placementEncoding:"placement-runs/1",
+    chunks:{"1,2":{...metadata,placementHash:await placementDigest(packed)}}};
+  const urls=[];
+  t.mock.method(globalThis,"fetch",async url=>{urls.push(url);return {ok:true,json:()=>packed};});
+  assert.deepEqual(await readPlacementChunk({...store,manifest},"1,2"),components);
+  assert.deepEqual(urls,[]);
+  // Even a well-formed table with the right count must pass the digest.
+  openingPlacements["1,2"][2]=packManifestTable([[0,3,-3,-1],[3,3,0,0]],4);
+  assert.deepEqual(await readPlacementChunk({...store,manifest},"1,2"),components);
+  assert.deepEqual(urls,[store.baseUrl+"/"+metadata.packedFile]);
+});
+
 test("an indexed placement load checks the ordered tuples in either representation", async t => {
   const indexed = {...store,manifest:{chunks:{"1,2":{...metadata,placementHash:await placementDigest(components)}}}};
   let canonical = components, requests = 0;

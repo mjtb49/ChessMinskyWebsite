@@ -38,12 +38,12 @@ export function createDefenderSafetyContext(template,{board=boardOf(template),hi
   const starts=actorLocations??new Map(baseline.actors.map(actor=>[actor.id,actor.origin]));
   // An actor can have been captured or can have left and returned. Replay
   // from its first possible contact, rather than testing only its landing.
+  let historyStart=0;
   if(!actorLocations&&historyOffset&&lookup?.firstTouchBlock&&lookup.matches(history)){
     const world=baseline.actors.map(({origin:[x,y]})=>[x+historyOffset[0],y+historyOffset[1]]);
-    const start=lookup.firstTouchBlock(world);
-    if(start)history=history.slice(start);
+    historyStart=lookup.firstTouchBlock(world);
   }
-  const trackedStates=trackReleaseInvariantActors(baseline.actors,starts,history,{historyOffset});
+  const trackedStates=trackReleaseInvariantActors(baseline.actors,starts,history,{historyOffset,historyStart});
   const localQueens=new Set(trackedStates.filter(state=>state.actor.piece==="queensB"&&!state.captured&&state.at).map(state=>key(state.at)));
   const localReply=(square,piece)=>black(piece)&&(piece!=="queensB"||localQueens.has(square));
   const states=trackedStates.filter(state=>state.actor.initiallyImmobile&&!state.actor.rookShuffle&&!state.captured);

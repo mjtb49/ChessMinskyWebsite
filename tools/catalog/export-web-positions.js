@@ -8,6 +8,8 @@ import { loadPieceLibrary } from "../construction/build-chess-machines.js";
 import { bundledMachineUrl, loadMachine } from "../construction/node-machine-data.js";
 import { PipeMode, StateMachineBuilder } from "../../src/construction/machine-builder.js";
 import { templateCatalog, addOverview, positionManifest } from "../../src/construction/web-position.js";
+import { packPlacements } from "../../src/chess/placement-runs.js";
+import { createPlacementIndex } from "../web/pack-ray-chunks.js";
 import { prepareBrowserBuilder } from "./prepare-browser-builder.js";
 import { packViewerTemplate } from "./pack-viewer-templates.js";
 
@@ -137,6 +139,17 @@ async function exportPosition(item, library, templates) {
   const chunkManifest = await spooler.finish();
 
   const manifest = positionManifest(item, builder, library, templates, spooler, chunkManifest, CHUNK_SIZE);
+  // The unbundled viewer can verify the same assembly as Pages without
+  // downloading every distant placement at the first queen release.
+  const index = createPlacementIndex(manifest);
+  if (index) {
+    for (const [key, chunk] of Object.entries(chunkManifest)) {
+      const placements = JSON.parse(await readFile(path.join(target, chunk.file), "utf8"));
+      index.add(key, placements, packPlacements(placements));
+    }
+    const {file, body} = index.finish();
+    await writeFile(path.join(target, file), body);
+  }
   const summary = builder.summary();
   const bounds = manifest.bounds;
   await writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest));

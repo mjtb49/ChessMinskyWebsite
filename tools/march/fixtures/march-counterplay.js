@@ -3,6 +3,7 @@ import {compileBlackComponentBoundary} from "../../../src/analysis/components/bl
 import {compileBlackInteriorPartition} from "../../../src/analysis/components/black-interior-partition.js";
 import {finiteBlackReplies} from "../../../src/chess/finite-review-board.js";
 import {piecesInBounds} from "../../../src/chess/position-store.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {machineSnapshot} from "../../../src/playback/abstract-machine.js";
@@ -26,6 +27,7 @@ export function interiorActors(template) {
 
 export async function localCandidates(game,parts) {
   const candidates = [];
+  let lookup;
   for (const [,id,ox,oy] of parts) {
     const template = game.store.templates[id], locals = interiorActors(template);
     if (!locals.length) continue;
@@ -38,13 +40,27 @@ export async function localCandidates(game,parts) {
       const actor=actors.get(square);
       if (actor && setup.dynamic.get(square)!==actor.piece) actors.delete(square);
     }
-    for (const move of game.history) {
+    // Untouched actors retain their original order. Replay from the
+    // first block touching this placement's actors so moves back home,
+    // replacements and captures keep their exact ordering as well.
+    if(lookup===undefined)lookup=game.history.length>=2048?preparePieceHistory(game.history):null;
+    const start=lookup?.firstTouchBlock(locals.map(({origin:[x,y]})=>[ox+x,oy+y]))??0;
+    let minX=ox,minY=oy,maxX=ox+template.width-1,maxY=oy+template.height-1;
+    const inside=([x,y])=>x>=minX&&x<=maxX&&y>=minY&&y<=maxY;
+    for(let i=start;i<game.history.length;i++){
+      const move=game.history[i];
+      if(!inside(move.from)&&!inside(move.to))continue;
       const from = move.from.join(), to = move.to.join(), actor = actors.get(from);
       actors.delete(to);
       if (actor) {
         if (actor.piece !== move.piece) throw Error("Local actor changed at " + from);
         actors.delete(from);
         actors.set(to,actor);
+        // Keep tracking an escaping actor when testing a failed line.
+        if(!inside(move.to)){
+          minX=Math.min(minX,move.to[0]);maxX=Math.max(maxX,move.to[0]);
+          minY=Math.min(minY,move.to[1]);maxY=Math.max(maxY,move.to[1]);
+        }
       }
     }
     const bounds = {minX:ox,minY:oy,maxX:ox+template.width-1,maxY:oy+template.height-1};

@@ -1,9 +1,19 @@
 import {preparePieceHistory} from "../chess/piece-origins.js";
+import {lockedPlaybackMove} from "../chess/game.js";
 
 // A component belongs to the queen on its original square. An arriving queen
 // cannot activate her destination, even if she later leaves it again.
 const ownerByMove = new WeakMap();
 const progressByGame = new WeakMap();
+// An editor can change a middle ply (or its Undo board) and retain both
+// the release and the last move. Invalidate all derived histories together
+// when the activation scan or physical replay discovers such an edit.
+const revisions = new WeakMap();
+export const marchHistoryRevision=game=>revisions.get(game);
+export function invalidateMarchHistory(game){
+  revisions.set(game,{});
+  progressByGame.delete(game);
+}
 const sameSquare = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 export const MARCH_CLOCK_RESET_HALFMOVES = 92;
 
@@ -32,11 +42,12 @@ export function quietQueenVisits(history,since) {
 
 // Only a queen's first physical move can activate her original band. A
 // shuffle can leave another queen, or the same returning queen, on this square.
-export function unmovedWallQueen(game,part,from) {
+export function unmovedWallQueen(game,part,from,lookup) {
   const square=[from[0]-part[2],from[1]-part[3]].join();
   return game.store.templates[part[1]].pieceMap.get(square)==="queensW" &&
     !sameSquare(from,game.store.manifest.markers?.whiteQueenStart) &&
-    !game.history.some(m=>sameSquare(m.from,from)||sameSquare(m.to,from));
+    !(lookup?.touched && lookup.matches(game.history)?lookup.touched(from):
+      game.history.some(m=>sameSquare(m.from,from)||sameSquare(m.to,from)));
 }
 
 // Walk back the physical piece, including manually replayed moves without
@@ -68,29 +79,50 @@ export function marchOriginLookup(game,start){
 }
 
 async function originalOwner(store, move) {
-  const cached = ownerByMove.get(move);
-  if (cached?.store === store) return cached.part;
   const [x, y] = move.from;
+  const cached = ownerByMove.get(move);
+  if (cached?.store === store && cached.x===x && cached.y===y) return cached.part;
   const parts = await store.componentsFor({minX:x, maxX:x, minY:y, maxY:y});
   const part = parts.find(([, template, dx, dy]) =>
     store.templates[template].pieceMap.get(`${x-dx},${y-dy}`) === "queensW");
-  ownerByMove.set(move, {store, part});
+  ownerByMove.set(move, {store, part, x, y});
   return part;
+}
+
+// The last move can survive a correction to an earlier departure. Compare
+// the suffix after the indexed state-queen path. Locked moves need only an
+// identity check. Editable moves need their original physical fields too.
+function sameProgress(saved,history,first,queen){
+  if(!saved||saved.first!==first||!sameSquare(saved.queen,queen)||saved.length>history.length)return false;
+  for(let i=first;i<saved.length;i++){
+    const old=saved.steps[i-first],move=history[i];
+    if(old===move)continue;
+    if(old.move!==move||!move||old.piece!==move.piece||old.captured!==move.captured||
+       !sameSquare(old.from,move.from)||!sameSquare(old.to,move.to))return false;
+  }
+  return true;
 }
 
 export async function victoryMarchState(game, isCurrent = () => true, lookup) {
   const stateOrigin = game.store.manifest.markers?.whiteQueenStart;
   if (!stateOrigin) return null;
+  if(!lookup?.matches(game.history))lookup=preparePieceHistory(game.history);
+  const quiet=lookup?.quietPrefix?.(stateOrigin);
+  const first=quiet?.length??0,queen=quiet?.queen??stateOrigin;
   const saved=progressByGame.get(game);
-  const previous=saved?.length && game.history[saved.length-1]===saved.last ? saved : null;
-  const quiet=!previous&&lookup?.matches(game.history)&&lookup.quietPrefix?.(stateOrigin);
-  const moved=new Set(previous?.moved??[(quiet?.queen??stateOrigin).join()]);
+  const previous=sameProgress(saved,game.history,first,queen)?saved:null;
+  if(saved?.activations.length&&!previous)invalidateMarchHistory(game);
+  const moved=new Set(previous?.moved??[queen.join()]);
   const activated=new Map(previous?.activated), activations=[...(previous?.activations??[])];
   let unowned=previous?.unowned??false;
   const end=game.history.length, last=game.history[end-1];
-  for (let ply=previous?.length??quiet?.length??0; ply<end; ply++) {
+  const steps=previous?.steps??[];
+  for (let ply=previous?.length??first; ply<end; ply++) {
     const move=game.history[ply];
     if (!move || !isCurrent()) return null;
+    steps[ply-first]=lockedPlaybackMove(move)??{move,piece:move.piece,captured:move.captured,
+      from:move.from?.slice(),to:move.to?.slice()};
+    if(move.captured!=="queensW"&&move.piece!=="queensW")continue;
     const to = move.to?.join();
     if (move.captured === "queensW") moved.delete(to);
     if (move.piece !== "queensW" || !move.from) continue;
@@ -115,7 +147,7 @@ export async function victoryMarchState(game, isCurrent = () => true, lookup) {
           }
         }
         if (!earlier || reentry) {
-          const activation={part, ply, origin:move.from, sector};
+          const activation={part, ply, origin:[...move.from], sector};
           activated.set(id,activation);
           activations.push(activation);
         }
@@ -124,7 +156,7 @@ export async function victoryMarchState(game, isCurrent = () => true, lookup) {
     moved.add(to);
   }
   if (!isCurrent() || game.history.length!==end || game.history[end-1]!==last) return null;
-  progressByGame.set(game,{length:end,last,moved,activated,activations,unowned});
+  progressByGame.set(game,{length:end,first,queen:[...queen],steps,moved,activated,activations,unowned});
   const latest = activations.at(-1);
   if (latest) return {...latest, activations};
   // Edited positions can contain queens with no original component. They

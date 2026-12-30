@@ -589,6 +589,41 @@ for(const side of ["L","R"])test(`guarding register queen accepts a sacrifice at
   assert.ok(!absent?.captures.some(c=>c.externalGuard==="guarded-leak"),"No fictitious remote queen");
 });
 
+test("capture queries reuse a completed worker and retire failed or cancelled searches",async t=>{
+  const {game,strategy}=await fixture(),q=game.store.manifest.markers.whiteQueenStart;
+  const placement=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));
+  const expected=await strategy.analyze(game,placement);
+  const target=[...expected.green.keys()][0];
+  const previous=globalThis.Worker,workers=[];
+  t.after(()=>{if(previous===undefined)delete globalThis.Worker;else globalThis.Worker=previous;});
+  let mode="normal",current=true;
+  globalThis.Worker=class {
+    constructor(){workers.push(this);}
+    postMessage(data){
+      if(mode==="fail")throw Error("Cannot send");
+      queueMicrotask(()=>{
+        if(mode==="cancel")current=false;
+        if(mode==="unreadable")this.onmessageerror();
+        else this.onmessage({data:{classes:classifyQueenCaptures(...data)}});
+      });
+    }
+    terminate(){this.terminated=true;}
+  };
+  const query=kind=>{
+    strategy.detailCache.clear();mode=kind;current=true;
+    return strategy.analyze(game,placement,{target:target.split(",").map(Number),isCurrent:()=>current});
+  };
+  for(let i=0;i<2;i++)assert.ok((await query("normal")).green.has(target));
+  assert.equal(workers.length,1);
+  assert.equal(workers[0].onmessage,null);
+  assert.equal(await query("cancel"),null);
+  assert.ok(workers[0].terminated);
+  await assert.rejects(query("fail"),/Cannot send/);
+  assert.ok(workers[1].terminated);
+  await assert.rejects(query("unreadable"),/capture/i);
+  assert.ok(workers[2].terminated);
+});
+
 test("compiled overlay equals full classification, survives quiet queen moves, and never starts a search worker",async()=>{
   const {game,strategy}=await fixture(),q=game.store.manifest.markers.whiteQueenStart;
   const placement=(await strategy.placements(around(q))).find(p=>p.source.includes("fifty_move_rule_gate_start"));

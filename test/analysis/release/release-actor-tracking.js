@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {trackReleaseInvariantActors} from "../../../src/analysis/components/release-actor-tracking.js";
+import {indexReleasePrefix,releaseActorAt,releasePrefix,trackReleaseInvariantActors} from "../../../src/analysis/components/release-actor-tracking.js";
 
 // Independent former implementation: follow each original actor through every
 // historical ply, without a spatial index or shared mutable tracking state.
@@ -49,6 +49,39 @@ test("indexed tracking agrees for every prefix of randomized original-identity h
       assert.deepEqual(trackReleaseInvariantActors(actors,starts,history),independentlyTracked(actors,starts,history),`scenario ${scenario}, prefix ${step+1}`);
     }
   }
+});
+
+test("quiet release histories preserve returning actors, later captures, observers and changed branches",()=>{
+  const actors=[{id:"gate",piece:"bishopsB",origin:[1,1],initiallyImmobile:true},
+    {id:"other",piece:"bishopsB",origin:[5,5]},
+    {id:"mismatch",piece:"queensB",origin:[1,1]}];
+  const starts=new Map(actors.map(actor=>[actor.id,actor.origin]));
+  const rows=Array.from({length:2048},(_,i)=>({piece:"bishopsB",from:i%2?[2,2]:[1,1],to:i%2?[1,1]:[2,2]}));
+  rows.push({piece:"queensW",from:[3,3],to:[2,2]},{piece:"bishopsB",from:[5,5],to:[6,6]});
+  indexReleasePrefix(rows);
+  assert.equal(releasePrefix(rows),null);
+  indexReleasePrefix(rows,true);
+  const history=rows.concat({piece:"queensW",from:[2,2],to:[6,6],captured:"bishopsB"},
+    {piece:"bishopsB",from:[1,1],to:[6,6],captured:"queensW"});
+  assert.ok(releasePrefix(history));
+  assert.equal(releaseActorAt([1,1],"queensB",rows),null);
+  assert.deepEqual(releaseActorAt([1,1],"bishopsB",rows),[1,1]);
+  assert.deepEqual(releaseActorAt([5,5],"bishopsB",rows),[6,6]);
+  assert.equal(releaseActorAt([5,5],"bishopsB",history),null);
+  const check=line=>assert.deepEqual(trackReleaseInvariantActors(actors,starts,line),independentlyTracked(actors,starts,line));
+  check(rows);check(history);
+  const visits=[];
+  trackReleaseInvariantActors(actors,starts,history,{onMove:(_state,_move,index)=>visits.push(index)});
+  assert.equal(visits.length,2050);
+  assert.equal(visits.at(-1),history.length-1);
+  history[1024]={...history[1024],to:[7,7]};
+  assert.equal(releasePrefix(history),null);
+  assert.deepEqual(releaseActorAt([1,1],"bishopsB",history),[7,7]);
+  check(history);check(rows);check(rows.slice(0,-1));
+  assert.equal(releasePrefix(rows.slice(0,-1)),null);
+  const captures=structuredClone(rows);captures[1500].captured="pawnsW";
+  indexReleasePrefix(captures,true);
+  assert.equal(releasePrefix(captures),null);
 });
 
 test("world-offset tracking follows actors beyond their original bounds and reports local shuttles and captures",()=>{

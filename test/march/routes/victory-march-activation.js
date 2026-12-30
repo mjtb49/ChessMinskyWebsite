@@ -9,6 +9,8 @@ import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
+import {marchExchangeState} from "../../../src/march/victory-march.js";
+import {firstMarchLockCapture,lockFlankProgress} from "../../../src/march/routes/victory-march-destination.js";
 import {continueOutside,opensTransitionRoof} from "../../../src/march/routes/victory-march-exterior.js";
 import {findEscortedMove} from "../../../src/march/victory-march-escort.js";
 
@@ -55,6 +57,43 @@ test("an unaligned exterior escort can rendezvous beside a hole billions of file
     assert.ok(result.ok,result.reason);
     assert.deepEqual(result.move,{from:hole,to:[x-2*side,-102],piece:"queensW",captured:null});
   }
+});
+
+test("correcting an earlier move changes march activation even with the same final move",async()=>{
+  const game=fixture();
+  assert.ok((await game.move([1,1],[0,0])).ok);
+  assert.ok((await game.move([2,5],[3,5])).ok);
+  assert.equal(await victoryMarchState(game),null);
+  const move=game.history[0];
+  move.from=[2,1];move.to=[2,0];
+  assert.equal((await victoryMarchState(game))?.part?.[0],0);
+  move.from=[13,1];move.to=[13,0];
+  assert.equal((await victoryMarchState(game))?.part?.[0],1);
+  game.history[0]={...move,from:[1,1],to:[0,0]};
+  assert.equal(await victoryMarchState(game),null);
+});
+
+test("editing a middle ply invalidates the register and lock history even if both endpoints survive",async()=>{
+  const game=fixture(),lock=[-1,-1];
+  game.store.manifest.markers.registerQueens=[[10,5]];
+  game.store.templates.push({source:"transitions/bishop_lock.txt",pieces:[[3,4,"pawnsB"]]});
+  game.store.manifest.overview={components:[[1,...lock]]};
+  game.history=[
+    {piece:"queensW",from:[2,1],to:[2,0]},
+    {piece:"queensB",from:[10,5],to:[10,6]},
+    {piece:"queensW",from:[2,0],to:[2,3],captured:"pawnsB"},
+    {piece:"rooksB",from:[2,5],to:[3,5]},
+  ];
+  async function check(register,contact){
+    const march=await victoryMarchState(game);
+    assert.deepEqual([...(await marchExchangeState(game,march)).registers],[register]);
+    assert.equal(lockFlankProgress(game,lock,march.ply).contact,contact);
+    assert.equal(firstMarchLockCapture(game,march)?.ply,contact<0?undefined:contact+1);
+  }
+  await check("10,6",2);
+  game.history[1].to[1]=7;
+  game.history[2]={piece:"queensW",from:[2,0],to:[3,0]};
+  await check("10,7",-1);
 });
 
 test("moving into, leaving and being captured in another wall preserve original activation and Undo",async()=>{

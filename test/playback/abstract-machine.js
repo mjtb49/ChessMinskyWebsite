@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {gameClockPawnTarget} from "../../src/chess/clock-pawn.js";
 
 import {
-  instructionText, machineSnapshot, gameMachineSnapshot, stateLabel, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
+  instructionText, machineSnapshot, gameMachineSnapshot, gameMachineSnapshotAt, forkMachineHistory, stateLabel, programStates, programWindow, stateAtPosition, stateEntryAtPosition, stateTopCamera,
 } from "../../src/playback/abstract-machine.js";
 
 const manifest = {
@@ -92,6 +93,64 @@ test("live decoding reuses a played prefix and follows its replacement after Und
   assert.deepEqual(gameMachineSnapshot(game), machineSnapshot(manifest, game.history));
   game.history = [];
   assert.deepEqual(gameMachineSnapshot(game), machineSnapshot(manifest));
+});
+
+test("a speculative route reuses the decoded prefix without moving the live cursor", () => {
+  let reads=0;
+  const first={get from(){reads++;return [105,10];},to:[0,0]};
+  const history=[first,...Array.from({length:600},()=>({from:[5,5],to:[6,5]}))];
+  const game={store:{manifest},history};
+  const earlier=gameMachineSnapshot(game);
+  history.push({from:[0,0],to:[205,10]});
+  const live=gameMachineSnapshot(game),before=reads;
+  const probe={store:game.store};
+  forkMachineHistory(game,probe,history.length-1);
+  assert.deepEqual(gameMachineSnapshot(probe),earlier);
+  probe.history.push({from:[0,0],to:[106,9]});
+  assert.deepEqual(gameMachineSnapshot(probe).positions[0],[106,9]);
+  assert.deepEqual(gameMachineSnapshot(game),live);
+  assert.equal(reads,before,"a fork should start at a retained checkpoint");
+  game.history=history.slice(1);
+  forkMachineHistory(game,probe);
+  assert.deepEqual(gameMachineSnapshot(probe),machineSnapshot(manifest,game.history));
+});
+
+test("earlier route crossings read the register on entry, including after Undo and a replacement branch",()=>{
+  const history=Array.from({length:394},()=>({from:[5,5],to:[6,5]}));
+  const game={store:{manifest},history};
+  history[126]={from:[0,0],to:[-40,-40]};
+  history[269]={from:[-40,-40],to:[0,0]};
+  for(const end of [0,126,127,128,269,270,394]){
+    const past=gameMachineSnapshotAt(game,end);
+    assert.deepEqual(past,machineSnapshot(manifest,history.slice(0,end)));
+    past.registers[0]=42;
+    assert.deepEqual(gameMachineSnapshot(game),machineSnapshot(manifest,history));
+  }
+  history.length=268;
+  history.push({from:[-40,-40],to:[-80,-80]},{from:[105,10],to:[205,10]});
+  assert.deepEqual(gameMachineSnapshotAt(game,269),machineSnapshot(manifest,history.slice(0,269)));
+  assert.deepEqual(gameMachineSnapshot(game),machineSnapshot(manifest,history));
+  for(const end of [-1,1.5,271])assert.throws(()=>gameMachineSnapshotAt(game,end),RangeError);
+});
+
+test("speculative route forks inherit the retained outside clock pawn and own their later checkpoints",()=>{
+  let reads=0;
+  const store={manifest:{markers:{clockPawnStart:[2,0]}}};
+  const move={get from(){reads++;return [2,0];},to:[2,1],piece:"pawnsW"};
+  const history=[move,...Array.from({length:509},()=>({from:[10,5],to:[11,5]}))];
+  const game={store,history},probe={store};
+  assert.deepEqual(gameClockPawnTarget(game),{position:[2,1],captured:false});
+  const first=reads;
+  for(const end of [-128,120.5,history.length+1])assert.throws(()=>gameClockPawnTarget(game,end),RangeError);
+  history.push({from:[2,1],to:[2,2],piece:"pawnsW"},{from:[3,3],to:[2,2],captured:"pawnsW"});
+  forkMachineHistory(game,probe,510);
+  assert.deepEqual(gameClockPawnTarget(game),{position:[2,2],captured:true});
+  probe.history.push({from:[10,5],to:[11,5]},{from:[2,1],to:[2,2],piece:"pawnsW"});
+  assert.deepEqual(gameClockPawnTarget(probe),{position:[2,2],captured:false});
+  assert.equal(reads,first,"an independent branch should not replay the opening");
+  probe.history.length=510;
+  assert.deepEqual(gameClockPawnTarget(probe),{position:[2,1],captured:false});
+  assert.deepEqual(gameClockPawnTarget(game),{position:[2,2],captured:true});
 });
 
 test("rewinding several chapters keeps the earlier decoded registers and capture squares", () => {

@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {expandExitSeeds} from "../../../src/review/march/departures/march-exit-seeds.js";
 import {restoreReleasePrefix} from "../../../src/review/march/departures/march-first-exit-replay.js";
-import {checkedTransitionPath} from "../../../src/march/routes/victory-march-transition-path.js";
+import {checkedTransitionPath,resumeOpenedLock} from "../../../src/march/routes/victory-march-transition-path.js";
 import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {MARCH_CLOCK_RESET_HALFMOVES} from "../../../src/march/victory-march.js";
@@ -86,6 +86,31 @@ async function playRelease(seeds,row,{depth=8,tail=152,pressure="capture"}={}) {
     return line.moves;
   }finally{policy.dispose();}
 }
+
+test("a later release can resume a visitor interrupted between the two flank captures",async()=>{
+  for(const side of [-1,1]){
+    const seat=[14+3*side,4],first=[14+side,4],other=[14-side,4];
+    const templates=[
+      {source:"test/wall",width:32,height:20,pieces:[[...seat,"queensW"],[24,11,"queensW"],[29,16,"rooksB"]]},
+      {source:"transitions/bishop_lock.txt",width:9,height:18,pieces:[[3,4,"pawnsB"],[5,4,"pawnsB"]]},
+      {source:"state_caps/halt_state_top.txt",width:30,height:18,pieces:[[25,17,"kingsB"]]}
+    ];
+    const parts=[[0,0,0,0],[1,1,10,0],[2,2,0,0]];
+    const manifest={bounds:{minX:0,maxX:31,minY:0,maxY:19},chunkSize:32,chunks:{"0,0":{}},
+      maxComponentWidth:32,maxComponentHeight:20,overview:{components:parts.map(p=>p.slice(1))},lines:[],markers:{}};
+    const game=new SparseGame(new PositionStore(manifest,templates,"",{"0,0":parts}));
+    for(const step of [[seat,first],[[29,16],[29,15]],[[24,11],[24,12]],[[29,15],[29,16]]])
+      assert.ok((await game.move(...step)).ok);
+    const activations=[{part:parts[0],sector:seat.join(),origin:seat,ply:0},
+      {part:parts[0],sector:"24,11",origin:[24,11],ply:2}];
+    const march={...activations[1],activations};
+    const resume=allowed=>resumeOpenedLock(game,march,{accept:()=>allowed,isCurrent:()=>true},true);
+    assert.equal(await resume(false),null);
+    const reply=await resume(true);
+    assert.deepEqual(reply?.move,{from:first,to:other,piece:"queensW",captured:"pawnsB"});
+    assert.ok((await game.move(first,other)).ok);
+  }
+});
 
 test("distant transition queens search their own narrow strips back to a lock",async()=>{
   const bounds=[];

@@ -1,5 +1,47 @@
 # Audit storage and reproduction
 
+## December 30 large machines
+
+[March results](victory-march.md#december-30-counterplay) and
+[browser timings](simulator-response-time.md#late-game-checks) used
+Node 22.14.0 on Windows. The local root is `.tmp/dec29/`. Each run log
+lists the game hashes in the snapshot's
+`audit-results/victory-march/large-games/` directory. The second batch
+ended early. Its logs include the last unfinished game. Only completed
+lines enter the totals.
+
+| File under the local root | Snapshot | SHA-256 |
+| --- | --- | --- |
+| heavy101U-game.log | s101 | `dacf34bad126717f03485ec224b1d4661c05f33cec499cdbd5504cfd0cf626f2` |
+| heavy101S-game.log | s101 | `024e22734ee93d855160025f2020daa1883e1c7f624c8acb3d181de4d68322f9` |
+| endure140U-game.log | s140 | `5b65eb6414a0d18ecdd3979f5fd3928cbe40338ebaf9456fc184dcf8194646ad` |
+| endure140S-game.log | s144 | `2d8517a6d07b31f6a582c3bf92d935c10be2d471d8319134144b22054b3a8733` |
+| chrome153-994159.json | s151 | `a292fe1207f547f0a6f60de89eed585adb07f07668e210b10336e18c125c9f4f` |
+| chrome153-918457.json | s151 | `380a217dff311ab47e8befb43338425302598f1dd4ef752ea8ffd24bf060f022` |
+| transfer168.log | s168 | `ed4a327f640dacbdbe497cc5f39940b5724347d9fde115105ccaf849db8b6e19` |
+
+For the first batch, run the following local probe in `s101`. For the
+second, use `s140` for Universal and `s144` for the Simulator. The two
+limits after the sample select attacks and additional plies. The final
+arguments set WHITE, BLACK, the input offset and the recorded extension setting.
+The full second-batch commands include the games outside the results.
+
+```sh
+node tools/march/probes/probe-stress.js universal sample/32/71521751/1070000/825000/new 128 26500 3 38201927177321 5 1
+node tools/march/probes/probe-stress.js game-simulator sample/32/71521752/1070000/825000/new 128 26500 3 38201927177321 5 1
+node tools/march/probes/probe-stress.js universal sample/32/39575198/1495000/1100000/endurance 164 30400 4 125679135679333 7 1
+node tools/march/probes/probe-stress.js game-simulator sample/32/39575199/1495000/1100000/endurance 164 30400 4 125679135679333 7 1
+```
+
+The current regression suite and download check work without the local
+snapshots. Run these commands from the repository root.
+
+```sh
+node --test test/strategy/black/lock-selection.js test/playback/white-deviator-route.js test/playback/deviator-wait.js test/march/routes/large-preset-march.js
+npm run build:pages
+node tools/web/measure-viewer.js --built --all-presets --exposures
+```
+
 ## December 21 large machines
 
 See the [campaign handoff](large-machine-handoff.md) for reproduction,

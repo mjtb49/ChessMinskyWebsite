@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
 import {gateGuardObligations,gateGuardPawnRules,classifyBlackPawnObligation,classifyExistingGateGuardObligation} from "../../../src/analysis/components/black-deviation-obligations.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url),"utf8"));
@@ -72,6 +74,31 @@ test("a late original guard push follows only its placement's bishop phases and 
   history[0]=elsewhere;
   history[history.length-2]={...gate,piece:"queensW"};
   assert.equal(classify(),null);
+});
+
+test("an indexed guard check keeps earlier gate visits, the editable tail and replaced playback moves",()=>{
+  const template=templates.find(t=>t.source==="state_caps/inc_state_top.txt"),boardBefore=boardOf(template);
+  const move={piece:"pawnsB",from:[17,41],to:[17,40]},game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  const history=game.history;
+  for(let i=0;i<4641;i++){
+    const [from,to,piece]=i===21?[[16,40],[12,36],"bishopsB"]:i%2?
+      [[1000,i],[1002,i+2],"bishopsB"]:[[1050,i/2],[1050,i/2+1],"pawnsW"];
+    assert.ok(game.recordedMove(from,to,piece).ok);lockPlaybackMove(history.at(-1));
+  }
+  history.push(move);
+  const lookup=preparePieceHistory(history);
+  const check=()=>classifyBlackPawnObligation(template,move,{boardBefore,history,historyEnd:history.length-1,lookup});
+  assert.equal(check(),null,"the original bishop moved in an earlier interval");
+  boardBefore.delete("16,40");boardBefore.set("12,36","bishopsB");
+  assert.equal(check()?.status,"deferred");
+  for(const i of [0,2750,4640]){
+    const saved=history[i];
+    history[i]={...saved,captured:"rooksW"};assert.equal(check(),null);
+    history[i]={...saved,to:move.from};assert.equal(check(),null);
+    history[i]=saved;
+  }
+  assert.equal(check()?.status,"deferred");
 });
 
 test("audit distinguishes an already-mobile original guard after sacrifices from a newly released pawn",()=>{

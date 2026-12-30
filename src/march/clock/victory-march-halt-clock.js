@@ -167,7 +167,7 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
     const captured=await game.pieceAt(...to);
     if(captured?.endsWith("W")||!await game.validatePattern(piece,from,to,captured))return null;
     const move={from,to,piece,captured},context={travelling:piece==="queensW",inTransition:true};
-    const attackers=piece==="queensW"?await whitePieceAttackersAfter(game,move):[];
+    const attackers=piece==="queensW"||stage==="halt-clock-clearance"?await whitePieceAttackersAfter(game,move):[];
     if(attackers.length&&(captured!=="bishopsB"||stage!=="halt-clock-bishop"||attackers.length!==1||attackers[0].piece!=="pawnsB"))return null;
     if(!await accept(move,context))return null;
     if(shield&&!await shield.safe(move)){needsCover=true;return null;}
@@ -254,12 +254,24 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
   const here=at(points[visited]),next=visited<4?at(points[visited+1]):[file,halt[1]+16];
   if(visited===4){
     const exit=history.findLastIndex((m,j)=>j>lastVisit&&m.piece==="queensW"&&same(m.from,here)&&m.to[0]===file&&m.to[1]<clock[1]);
-    if(exit>=0){
-      const front=liveSquare(history[exit].to,history.slice(exit+1),"queensW");
+    const front=exit<0?null:liveSquare(history[exit].to,history.slice(exit+1),"queensW");
+    if(front||game.dynamic.get(key(next))==="queensW"){
+      const {finishHaltChamber}=await import("./victory-march-halt-finish.js");
+      const finish=from=>finishHaltChamber(game,march,halt,from,offer,options);
       if(front){
-        const {finishHaltChamber}=await import("./victory-march-halt-finish.js");
-        return await finishHaltChamber(game,march,halt,front,offer,options)??blocked("The queen in HALT has no safe approach to its king.");
+        const move=await finish(front);if(move)return move;
       }
+      // A wall queen can already have descended before the lock breach.
+      // Follow her off the landing too, in case the next queen is boxed
+      // behind her after entering the same chamber.
+      for(let i=index+entry+lastVisit-1;i>=contact.first;i--){
+        const m=game.history[i];
+        if(m.piece!=="queensW"||!same(m.to,next)||m.from[0]!==file||m.from[1]<clock[1])continue;
+        const earlier=liveSquare(next,game.history.slice(i+1),"queensW");
+        if(!earlier||earlier[1]>=clock[1]||same(earlier,front)||same(original(earlier,"queensW",game.history,lookup),stateOrigin))continue;
+        const move=await finish(earlier);if(move)return move;
+      }
+      if(front)return blocked("The queen in HALT has no safe approach to its king.");
     }
   }
   const part=history.slice(lastVisit+1);
@@ -432,29 +444,36 @@ export async function finalHaltClockMarch(game,march,active,contact,options){
       reason:"Return the queen to the marked clock passage after her capture."})));
     if(rejoin)return rejoin;
   }
-  // The original state queen can still occupy a marked leg when a march
-  // returns to a previously visited clock. Park the actual blocking queen
-  // in the clock interior, leaving a verified onward move for the traveller.
+  // A travelling or state queen can occupy a marked leg. A compulsory
+  // capture can also leave a guardian there, even before the march reaches
+  // this clock. Only the actual capturer may move aside, never a replacement.
   for(const from of front){
     if(same(from,next))continue;
     const dx=Math.sign(next[0]-from[0]),dy=Math.sign(next[1]-from[1]);
     for(let n=1;n<=distance(from,next);n++){
       const blocker=[from[0]+n*dx,from[1]+n*dy],piece=await game.pieceAt(...blocker);
       if(!piece)continue;
-      if(piece!=="queensW"||!inClock(blocker))break;
-      if(!travellers.some(p=>same(p,blocker))&&
-        !same(original(blocker,piece,game.history,lookup),game.store.manifest.markers?.whiteQueenStart))break;
+      if(!piece.endsWith("W")||!inClock(blocker))break;
+      if(piece==="queensW"){
+        if(!travellers.some(p=>same(p,blocker))&&
+          !same(original(blocker,piece,game.history,lookup),stateOrigin))break;
+      }else{
+        const arrival=game.history.findLast(m=>same(m.to,blocker));
+        if(arrival?.piece!==piece||!arrival.captured||piece==="kingsW")break;
+      }
       const remaining=[...points.slice(visited).map(at),[file,halt[1]+16]];
       const parking=[...originalDeviationRegions(template).interior].map(k=>at(k.split(",").map(Number)))
-        .filter(p=>queenAligned(blocker,p)&&!remaining.some((a,i)=>i>0&&between(p,remaining[i-1],a)))
+        .filter(p=>(piece==="knightsW"||queenAligned(blocker,p))&&!remaining.some((a,i)=>i>0&&between(p,remaining[i-1],a)))
         .sort((a,b)=>distance(blocker,a)-distance(blocker,b));
       for(const to of parking){
         if(await game.pieceAt(...to))continue;
-        const clear=await offer(blocker,to,piece,"halt-clock-clearance","Move the blocking queen aside to clear the next marked clock square.");
+        const clear=await offer(blocker,to,piece,"halt-clock-clearance",piece==="queensW"
+          ?"Move the blocking queen aside to clear the next marked clock square."
+          :"Move the earlier capturer aside to clear the marked clock route.");
         if(!clear)continue;
         const probe=after(game,clear.move),captured=await probe.pieceAt(...next);
-        const onward={from,to:next,piece,captured};
-        if(!captured?.endsWith("W")&&await probe.validatePattern(piece,from,next,captured)&&
+        const onward={from,to:next,piece:"queensW",captured};
+        if(!captured?.endsWith("W")&&await probe.validatePattern(onward.piece,from,next,captured)&&
           !(await whitePieceAttackersAfter(probe,onward)).length&&await acceptOn(probe,onward,{travelling:true,inTransition:true}))return clear;
       }
       break;

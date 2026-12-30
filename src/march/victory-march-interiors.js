@@ -93,7 +93,11 @@ export function marchRecaptureGate(game,at,march,interception=game.history.lengt
     if(move.to?.join()===square)break;
   }
   if(index<start || game.history[index].piece!=="queensW")return null;
-  const owners=overviewPlacements(game.store,isMachineGate,at[0],at[0],at[1],at[1]).sort((a,b)=>a.order-b.order);
+  return marchGateOnBoard(game.store,at);
+}
+
+export function marchGateOnBoard(store,at) {
+  const owners=overviewPlacements(store,isMachineGate,at[0],at[0],at[1],at[1]).sort((a,b)=>a.order-b.order);
   for(const {id,x,y,t} of owners){
     const gate=marchGateAt(t,[null,id,x,y],at[0]-x,at[1]-y);
     if(gate)return gate;

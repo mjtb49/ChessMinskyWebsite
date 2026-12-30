@@ -1,3 +1,5 @@
+import { forkMoveHistory } from "../chess/game.js";
+import { forkClockPawnHistory } from "../chess/clock-pawn.js";
 import { repeatsValueAcrossSquares, valueAtCoordinate } from "../ui/guide-math.js";
 
 const sameSquare = (first, second) => first && second
@@ -118,6 +120,20 @@ function copySnapshot({positions, capturedPositions, registers, stateIndex}) {
   };
 }
 
+
+// A physical fork owns its cursor, checkpoints and all subsequent moves.
+// Start at a decoded move retained in the copied prefix, as on Undo.
+export function forkMachineHistory(game,fork,end) {
+  const history=fork.history=forkMoveHistory(game.history,end);
+  forkClockPawnHistory(game.history,history);
+  const saved=gameSnapshots.get(game);
+  if(!saved || saved.history!==game.history)return;
+  const length=Math.floor(Math.min(saved.length,history.length)/checkpointInterval)*checkpointInterval;
+  const tail=history[length-1],snapshot=saved.checkpoints.get(tail);
+  if(snapshot)gameSnapshots.set(fork,{...saved,history,length,tail,
+    snapshot:copySnapshot(snapshot),checkpoints:new WeakMap([[tail,snapshot]])});
+}
+
 export function gameMachineSnapshot(game, manifest = game.store.manifest) {
   const history = game.history;
   let saved = gameSnapshots.get(game);
@@ -150,6 +166,19 @@ export function gameMachineSnapshot(game, manifest = game.store.manifest) {
   // Consumers can keep or edit a decoded position. Its arrays must stay
   // independent of the next played move and of other consumers.
   return copySnapshot(saved.snapshot);
+}
+
+// Decode a past instruction entry without copying the prefix or winding back
+// the live cursor. Only checkpoints on this branch may seed the result.
+export function gameMachineSnapshotAt(game,end) {
+  if(!Number.isInteger(end) || end<0 || end>game.history.length)throw new RangeError("Invalid history prefix.");
+  const snapshot=gameMachineSnapshot(game),history=game.history;
+  if(end===history.length)return snapshot;
+  const {manifest,guides,locateState,checkpoints}=gameSnapshots.get(game);
+  let length=end-end%checkpointInterval;
+  while(length && !checkpoints.has(history[length-1]))length-=checkpointInterval;
+  const before=length ? copySnapshot(checkpoints.get(history[length-1])) : initialSnapshot(manifest,guides);
+  return readMoves(locateState,guides,history,length,before,end);
 }
 
 export function displayState(manifest, internalIndex, states) {

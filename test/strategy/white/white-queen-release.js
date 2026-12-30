@@ -552,6 +552,32 @@ test("JZ critical pawn continuation follows its side file to the queen wall",()=
   }
 });
 
+test("a distant pawn push on the same diagonal cannot block a local entrance clearance",()=>{
+  for(const hand of ["l","r"])for(const input of ["","_with_white_input"]){
+    const f=fixture(`transitions/transition_entrance_${hand}${input}.txt`,[22,11]);
+    if(input){
+      const ctx=horizontalDeviationContexts(f.template,templates)[0];
+      f.board=new Map(ctx.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
+      f.board.set(f.stateQueen.join(),"queensW");
+    }
+    // The local board has no wall or bishop route at that distant vacancy.
+    // The pawn still belongs to the physical history of the whole machine.
+    f.history.push({from:[125,110],to:[125,111],piece:"pawnsW"});
+    const bishop=boardMove(f.board,[22,15],[19,18]);
+    f.history.push(bishop.move);f.board=bishop.board;f.stateQueenOrigin=f.stateQueen;
+    const path=input?[[24,9],[25,10],[25,9],[25,8]]:[[27,10],[26,10],[27,10],[27,9],[26,8]];
+    for(const to of [[23,10],[25,10],...path]){
+      const reply=programmed(f.board,f);assert.ok(reply.ok,reply.reason);
+      assert.deepEqual(reply.to,to);
+      const played=boardMove(f.board,reply.from,to);
+      if(same(reply.from,f.stateQueen))f.stateQueen=to;
+      f.board=played.board;f.continuation=reply.release;
+      f.history.push(played.move,{side:"B",pass:true});
+    }
+    assert.equal(f.board.get(path.at(-1).join()),"queensW");
+  }
+});
+
 test("transition entrance blockade removal releases a queen without releasing its bishop",()=>{
   const f=fixture("transitions/transition_entrance_r.txt",[22,11]),reply=chooseWhiteQueenRelease(f.board,f);
   assert.equal(reply.ok,true);assert.equal(reply.release.sequence.length,6,"stop after the shorter clearance instead of capturing three unnecessary pawns");replay(f,reply);

@@ -5,7 +5,7 @@ import {SparseGame} from "../../../src/chess/game.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {validateGuardedStateQueenMove} from "../../../src/strategy/white/white-continuation.js";
-import {whiteQueenAttackersAfter} from "../../../src/strategy/white/white-mainline-continuation.js";
+import {whitePieceAttackers,whiteQueenAttackersAfter} from "../../../src/strategy/white/white-mainline-continuation.js";
 import {chooseWhiteQueenRelease} from "../../../src/strategy/release/white-queen-release.js";
 
 function fixture(template,origin){
@@ -41,6 +41,37 @@ test("a distant attacker absent from the local certificate prevents a guarded au
   game.dynamic.set("500,3","pawnsW");
   assert.equal((await whiteQueenAttackersAfter(game,move)).length,1,"The actual distant segment still respects blockers.");
   assert.equal(await validateGuardedStateQueenMove(game,move,certificate,{template}),true);
+});
+
+test("indexed attack projections retain discovered rays, edited knights and distant blockers",async()=>{
+  const {template}=example();
+  const {game}=fixture({...template,pieces:[...template.pieces,[4,5,"knightsB"],[3,2,"pawnsW"]]},[3,0]);
+  for(let i=0;i<512;i++){
+    game.dynamic.set((100+i)+",1000","bishopsB");
+    game.removed.add((100+i)+",1001");
+  }
+  game.dynamic.set("3,-100000000000033","rooksB");
+  game.dynamic.set("100000000000033,3","queensB");
+  game.dynamic.set("5,4","knightsB");
+  game.removed.add("4,5");
+  game.removed.add("3,2");
+  const check=async expected=>{
+    const full=new SparseGame(game.store);
+    full.restore(game);
+    full.applySparseMove(move.from,move.to,move.piece,null);
+    const projected=await whiteQueenAttackersAfter(game,move);
+    assert.deepEqual(projected,await whitePieceAttackers(full,move.to,move.piece));
+    assert.deepEqual(projected.map(m=>m.from.join()).sort(),expected.sort());
+  };
+  await check(["3,-100000000000033","100000000000033,3","5,4","7,7"]);
+  const branch=new SparseGame(game.store);
+  branch.restore(game);
+  branch.dynamic.set("1000,3","pawnsW");
+  game.removed.delete("3,2");game.removed.delete("4,5");
+  game.dynamic.set("4,4","pawnsW");game.dynamic.delete("5,4");
+  await check(["100000000000033,3","4,5"]);
+  game.dynamic.set("5000,3","pawnsW");
+  await check(["4,5"]);
 });
 
 test("a quiet offer cannot rely on a recapture forbidden by the original world blockade",async()=>{

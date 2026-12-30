@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {SparseGame} from "../../../src/chess/game.js";
-import {chooseMarchHole,marchWallSector} from "../../../src/march/routes/victory-march-route.js";
+import {chooseMarchHole,chooseMarchHoles,marchWallSector} from "../../../src/march/routes/victory-march-route.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {replayJzdecMarch} from "../../helpers/march-replay.js";
@@ -38,6 +38,18 @@ test("the JZDEC side release carries one vacancy through the bottom cap to the f
     }
     assert.fail("The floor must open within the 40-move vacancy budget");
   }finally{strategy.dispose();}
+});
+
+test("the JZDEC vacancy search skips disconnected bands and keeps the reachable floor in a mixed list",async()=>{
+  const game=await replayJzdecMarch(110),march=await victoryMarchState(game);
+  const remote=[[178,-1318],[35,-1350],[123,-1350]];
+  for(const at of remote)assert.equal(await game.pieceAt(...at),"pawnsW");
+  let visits=0;
+  const options={localGate:[...march.part,"interior-6"],accept:()=>true,checkpoint:async()=>{visits++;}};
+  assert.equal(await chooseMarchHoles(game,march,remote,options),null);
+  assert.equal(visits,0);
+  const route=await chooseMarchHoles(game,march,[...remote,[189,-1302]],options);
+  assert.deepEqual([route.move.from,route.move.to],[[207,-1298],[208,-1297]]);
 });
 
 test("a projected vacancy belongs to its own band even before its shuffle is added to history",async()=>{

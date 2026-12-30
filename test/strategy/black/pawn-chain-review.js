@@ -84,6 +84,22 @@ test("an escaping alternative or a newly freed non-pawn cannot be certified",()=
   const released=new Map(nonpawn); released.delete("2,2");
   assert.match(analyzePawnChain(nonpawn,released,bounds).reason,/Non-pawn/);
 });
+test("each pawn turn rechecks both ends of a lock closure and retains distant alternatives",()=>{
+  assert.match(analyze([...basic,[0,0,"knightsW"]]).reason,/knightsW/);
+  const pair=map([[0,0,"pawnsW"],[0,2,"pawnsB"],[10,0,"pawnsW"],[10,2,"pawnsB"]]);
+  const result=analyzePawnChain(pair,pair,bounds);
+  assert.equal(result.status,"contained");
+  assert.equal(result.branches.length,2);
+  for(const branch of result.branches)assert.equal(branch.moves.filter(m=>m.piece==="pawnsW").length,2);
+
+  for(const [from,to] of [[[10,1],[11,2]],[[13,3],[11,1]]]){
+    const board=map([[0,0,"pawnsW"],[0,3,"pawnsB"],[10,0,"pawnsW"],[10,1,"pawnsB"],[...from,"bishopsB"]]);
+    const line=analyzePawnChain(board,board,bounds,new Set(),{waitingLock:{from,to},maxActivePawns:1});
+    assert.equal(line.status,"unresolved");
+    assert.match(line.reason,/More than 1/,"The lock opens a push or offers a capture");
+  }
+});
+
 test("waiting does not rescue a line when a White alternative escapes",()=>{
   const pieces=[...basic,[4,2,"bishopsW"]];
   // Recapture opens the bishop's ray; waiting gives the pawn two moves.

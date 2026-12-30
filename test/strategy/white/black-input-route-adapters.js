@@ -86,6 +86,7 @@ test("Black can support X, sacrifice on 9 or enter the pipe at the assembled inp
     await move(register,[x[0]+x[1]-register[1],register[1]]);
     const to=local(31,33),reply=await white.propose(game,{playback});
     assert.equal(reply.role,"main-line-continuation",reply.reason);
+    assert.equal(reply.release,undefined);assert.doesNotMatch(reply.reason,/Local candidate/);
     assert.deepEqual(reply.from,nine);assert.deepEqual(reply.to,to);
     assert.equal(await game.pieceAt(...x),"queensB");
     await move(reply.from,reply.to);await move(local(23,33),local(27,29));

@@ -16,6 +16,9 @@ export async function digestText(text) {
 // without downloading or hashing the same field again. This cache is bounded
 // even on a custom publication with arbitrarily many distinct chunks.
 const verifiedBodies = new WeakMap(),sourceBodies=new WeakMap();
+// Optional one-run chunks from the ray index. These are only candidates
+// until the ordinary placement decoder checks the individual digest.
+export const bundledRuns=new WeakMap();
 const maxBodyChars = 1024 * 1024;
 function rememberBody(caches,store,hash,body,packed) {
   if (body.length > maxBodyChars) return;

@@ -122,6 +122,26 @@ test("long main-line play checks its physical history in the background and canc
   assert.equal(checks,2);
 });
 
+test("the full White response owns its single king check after a Black departure",async()=>{
+  for(const win of [false,true]){
+    const {controller,game}=fixture();
+    assert.ok((await controller.move()).ok);
+    assert.ok((await controller.move([2,3],[2,4])).ok);
+    let scans=0;
+    controller.whiteFor=()=>({
+      proposeKingCapture(){scans++;return win?{ok:true,terminalKingCapture:true,from:[0,1],to:[0,5]}:null;},
+      propose(){return this.proposeKingCapture()??{ok:true,from:[0,1],to:[0,2]};},
+      play:(board,proposal)=>board.move(proposal.from,proposal.to)
+    });
+    const action=await controller.refresh();
+    assert.equal(action.kind,"response");
+    assert.equal(Boolean(action.endsGame),win);
+    assert.ok((await controller.move(action.from,action.to)).ok);
+    assert.deepEqual(game.history.at(-1).to,win?[0,5]:[0,2]);
+    assert.equal(scans,1);
+  }
+});
+
 test("kingless main-line playback defers the responder and an edited king restores terminal priority", async () => {
   const {game, controller} = fixture();
   game.store.manifest = {kings: {black: []}};

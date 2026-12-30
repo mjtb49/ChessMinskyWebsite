@@ -181,6 +181,11 @@ export class MachinePlayback {
       .filter(({distance})=>distance!==Infinity).sort((a,b)=>a.distance-b.distance)[0]?.instance;
   }
 
+  instructionAt(state,registers) {
+    return this.instructions.get(state)?.find(({line})=>!line.branch
+      || line.branch===(registers[line.registerIndex]===0?"zero":"nonzero"));
+  }
+
   plan() {
     const manifest = this.game.store.manifest;
     const snapshot = gameMachineSnapshot(this.game);
@@ -205,8 +210,7 @@ export class MachinePlayback {
     }
     if (context.phase==="gate" || context.phase==="arrival") {
       const instruction = this.states.get(context.state)?.[6];
-      const instance = (this.instructions.get(context.state) ?? []).find(instance=>!instance.line.branch
-        || instance.line.branch===(snapshot.registers[instance.line.registerIndex]===0?"zero":"nonzero"));
+      const instance = this.instructionAt(context.state,snapshot.registers);
       if (!instance) throw new Error(`Recorded playback stops before ${stateLabel(manifest,context.state)}: ${instruction?.[0] ?? "unknown instruction"} has no recorded continuation here. Continue manually or Undo.`);
       const target=instruction[0]==="halt" ? null : instruction[0]==="readblack" ? instruction[1][0] : instruction[instance.line.branch==="nonzero"?3:2][0];
       return {instance,context:{phase:"instruction",state:context.state,target,whiteIteration:context.whiteIteration ?? 1,whiteInputKey:context.whiteInputKey}};

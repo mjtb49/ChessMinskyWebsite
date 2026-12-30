@@ -76,6 +76,7 @@ function exteriorGeometry(hole,roof,sideExit) {
   const floor = hole[1], low=floor-4, high=roof.top+4;
   const outside = (a,b) => sideExit
     ? (a[0]-hole[0])*sideExit>=0 && (b[0]-hole[0])*sideExit>=0 || inExterior(a,b,roof,roof.base)
+    : floor===roof.top ? inExterior(a,b,roof,roof.base)
     : inExterior(a,b,roof,floor) || (same(a,hole) && b[1]<floor || same(b,hole) && a[1]<floor);
   return {side,low,high,outside};
 }
@@ -93,11 +94,17 @@ function visitWaypoints(pair,hole,target,{side,low,high},visit) {
   }
 }
 
-async function escortRoute(game,pair,hole,target,geometry,options) {
+async function escortRoute(game,pair,hole,target,geometry,options,turns=false) {
   const points=new Map();
   visitWaypoints(pair,hole,target,geometry,at=>{
     if(same(at,hole)||geometry.outside(at,at))points.set(at.join(),at);
   });
+  // A distant capture can leave an escort on a file far from the usual
+  // corner. Allow the same guarded turn there as on the perimeter file.
+  if(turns)for(const [x] of pair)for(const dx of [-1,0,1])for(const dy of [-1,1]){
+    const at=[x+dx,geometry.high+dy];
+    if(geometry.outside(at,at))points.set(at.join(),at);
+  }
   return findEscortedMove(game,pair,points.values(),target,{...options,allowedSegment:geometry.outside});
 }
 
@@ -219,7 +226,9 @@ export async function continueOutside(game, march, {hole,travellers,accept,isCur
     }
     if(travellers.length===1&&await blocksSoloRoute?.(game,travellers[0],target))continue;
     if(await game.pieceAt(...target)!=="pawnsB")continue;
-    const move=await escortRoute(game,pair,hole,target,geometry,options);
+    let move=await escortRoute(game,pair,hole,target,geometry,options);
+    if(!move && !attempts && pair.length===2 && isCurrent())
+      move=await escortRoute(game,pair,hole,target,geometry,options,true);
     if(move)return {ok:true,move,stage:"exterior",travelling:true,reason:travellers.length===1
       ?"Continue with the surviving queen around the machine to the isolated roof pawn."
       :"Escort the queens around the machine to the isolated roof pawn beside the chosen lock."};

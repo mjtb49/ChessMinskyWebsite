@@ -1,6 +1,7 @@
-import {SparseGame,historicalOccupancyFollows,privatePlaybackMove,readHistoricalPosition} from "../chess/game.js";
-import {originalPieceAt,recordPieceOrigin} from "../chess/piece-origins.js";
+import {SparseGame,forkMoveHistory,historicalOccupancyFollows,privatePlaybackMove,readHistoricalPosition} from "../chess/game.js";
+import {appendPieceHistory,originalPieceAt,recordPieceOrigin} from "../chess/piece-origins.js";
 import {marchConfinementViolation} from "./victory-march-confinement.js";
+import {marchHistoryRevision} from "./victory-march-state.js";
 
 const checkedGames=new WeakMap();
 const sameSquare=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
@@ -8,25 +9,31 @@ const sameSquare=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 // The sealed bishop lock permits one pawn to take the front queen on its
 // central file. Both positions of the exchange must be safe on their own.
 export function marchConfinementCheck(invariants,{onPendingRecapture,onThreatenedEscape,checkpoint}={}){
-  return (board,changed,history,isCurrent,{lookup}={})=>marchConfinementViolation(board,changed,history,isCurrent,{
+  const check=(board,changed,history,isCurrent,{lookup}={})=>marchConfinementViolation(board,changed,history,isCurrent,{
     onPendingRecapture,onThreatenedEscape,checkpoint,lookup,
-    async checkRecapture(arrival,move){
+    async checkRecapture(arrival,move,lookup){
       const last=arrival.history.at(-1);
-      if(!last || !isCurrent() || await invariants.changedPositionViolation(arrival,[last.from,last.to],arrival.history,isCurrent))return false;
-      if(await invariants.captureViolation(arrival,move,arrival.history,{isCurrent}) ||
+      if(!last || !isCurrent() || await invariants.changedPositionViolation(arrival,[last.from,last.to],arrival.history,isCurrent,true,false,lookup))return false;
+      if(await invariants.captureViolation(arrival,move,arrival.history,{isCurrent,lookup}) ||
           await invariants.actorMoveViolation(move,arrival.history))return false;
       const after=new SparseGame(arrival.store);
       after.restore(arrival);after.applySparseMove(move.from,move.to,move.piece,move.captured);
-      const changed=[move.from,move.to],afterHistory=[...arrival.history,move];
-      return !await invariants.changedPositionViolation(after,changed,afterHistory,isCurrent)
-        && !await marchConfinementViolation(after,changed,afterHistory,isCurrent)
-        && !await invariants.newlyEnabledPawnViolation(arrival,move,{isCurrent,afterCandidate:marchConfinementViolation})
+      const changed=[move.from,move.to],next=appendPieceHistory(arrival.history,move,lookup,true);
+      return !await invariants.changedPositionViolation(after,changed,next.history,isCurrent,true,false,next.lookup)
+        && !await marchConfinementViolation(after,changed,next.history,isCurrent,{lookup:next.lookup})
+        && !await invariants.newlyEnabledPawnViolation(arrival,move,{isCurrent,lookup,afterCandidate:marchConfinementViolation})
         && isCurrent();
     }
   });
+  check.readOnlyHistory=true;
+  return check;
 }
 
-export function pendingMarchDefense(game){return checkedGames.get(game)?.pending??null;}
+function checkedHistory(game){
+  const state=checkedGames.get(game);
+  if(state?.restoreVersion===game.historyRestoreVersion && state?.revision===marchHistoryRevision(game))return state;
+}
+export function pendingMarchDefense(game){return checkedHistory(game)?.pending??null;}
 
 // Each sibling tests its own actual moves on an independent sparse board.
 // Retain the shared physical history and its already checked confinement
@@ -34,14 +41,14 @@ export function pendingMarchDefense(game){return checkedGames.get(game)?.pending
 export function forkMarchGame(game){
   const branch=new SparseGame(game.store);
   branch.restore(game);
-  branch.history=game.history.slice();
+  branch.history=forkMoveHistory(game.history);
   if(game.restoredPlies)branch.restoredPlies=new WeakSet(branch.history.filter(m=>game.restoredPlies.has(m)));
-  const checked=checkedGames.get(game);
-  if(checked&&checked.restoreVersion===game.historyRestoreVersion&&checked.end<=branch.history.length&&
+  const checked=checkedHistory(game);
+  if(checked&&checked.end<=branch.history.length&&
       checked.last===branch.history[checked.end-1]){
     // The branch starts its own restore generation. Editing or undoing
     // a move in either game must invalidate only that game's prefix.
-    checkedGames.set(branch,{...checked,replay:null,restoreVersion:branch.historyRestoreVersion});
+    checkedGames.set(branch,{...checked,replay:null,revision:marchHistoryRevision(branch),restoreVersion:branch.historyRestoreVersion});
   }
   return branch;
 }
@@ -54,10 +61,10 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
   const first=march?.activations?.[0]?.ply;
   if(!Number.isInteger(first))return null;
   const history=game.history;
-  let state=checkedGames.get(game);
-  if(!state || state.start!==history[first] || state.end>history.length || state.last!==history[state.end-1] ||
-      state.restoreVersion!==game.historyRestoreVersion){
-    state={start:history[first],end:first,last:history[first-1],failure:null,pending:null,restoreVersion:game.historyRestoreVersion};
+  let state=checkedHistory(game);
+  if(!state || state.start!==history[first] || state.end>history.length || state.last!==history[state.end-1]){
+    state={start:history[first],end:first,last:history[first-1],failure:null,pending:null,
+      revision:marchHistoryRevision(game),restoreVersion:game.historyRestoreVersion};
     checkedGames.set(game,state);
   }
   if(state.failure||state.end===history.length)return state.failure;
@@ -132,7 +139,7 @@ export async function marchHistoryFailure(game,march,isCurrent=()=>true,invarian
       sequence.history.push(m);
       recordPieceOrigin(sequence.origins,m);
     }
-    const indexed=sequence??(lookup?.matches(history) && (i+1===history.length?{history,lookup}:lookup.prefix?.(i+1)));
+    const indexed=sequence??(lookup?.matches(history) && (i+1===history.length?{history,lookup}:lookup.prefix?.(i+1,true)));
     const prefix=indexed?.history??history.slice(0,i+1);
     let pending=null;
     const check=invariants?marchConfinementCheck(invariants,{checkpoint,

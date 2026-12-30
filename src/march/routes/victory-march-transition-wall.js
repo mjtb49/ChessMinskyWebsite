@@ -7,7 +7,7 @@ import {overviewPlacements} from "../../chess/overview-placements.js";
 import {rayRange} from "../../chess/position-store.js";
 import {diagonalJunction} from "./victory-march-destination.js";
 import {SparseGame} from "../../chess/game.js";
-import {appendPieceHistory} from "../../chess/piece-origins.js";
+import {pieceHistoryTrail} from "../../chess/piece-origins.js";
 import {originalMarchSquare,quietQueenVisits} from "../victory-march-state.js";
 
 const facesByPlacement=new WeakMap();
@@ -318,7 +318,8 @@ function project(board,move,lookup){
   const probe=new SparseGame(board.store);
   probe.restore(board);
   probe.applySparseMove(move.from,move.to,move.piece,move.captured);
-  const next=appendPieceHistory(board.history,move,lookup);
+  // Keep the fixed prefix available to nested checks on this private branch.
+  const next=pieceHistoryTrail(board.history,lookup)(move);
   probe.history=next.history;
   return {probe,lookup:next.lookup};
 }
@@ -326,6 +327,7 @@ function project(board,move,lookup){
 // Check the whole remaining release on this board. A supported entry may
 // offer its first queen to exactly one bishop. All other landings stay safe.
 async function checkRelease(game,steps,visitor,{isCurrent,acceptOn,lookup},guard=null){
+  const advance=pieceHistoryTrail(game.history,lookup);
   let board=game,first=null;
   for(const move of steps){
     const travelling=move.piece==="queensW"&&visitor!==null&&same(move.from,visitor);
@@ -337,13 +339,13 @@ async function checkRelease(game,steps,visitor,{isCurrent,acceptOn,lookup},guard
         if(attacks.length!==1||!same(attacks[0].from,guard.from)||attacks[0].piece!=="bishopsB")return null;
       }else if(attacks.length)return null;
     }
-    if(!await acceptOn(board,move,{travelling,inTransition:true,lookup}))return null;
+    if(!await acceptOn(board,move,{travelling,inTransition:true,lookup,followPath:true}))return null;
     first??={ok:true,move,stage:"diagonal-gate-release",travelling,inTransition:true,
       reason:"Use the receiving gate's marked pawn and wall release after descending the diagonal."};
     if(move===steps.at(-1))break;
-    if(board===game){board=new SparseGame(game.store);board.restore(game);board.history=game.history;}
+    if(board===game){board=new SparseGame(game.store);board.restore(game);}
     board.applySparseMove(move.from,move.to,move.piece,move.captured);
-    const next=appendPieceHistory(board.history,move,lookup);
+    const next=advance(move);
     board.history=next.history;
     lookup=next.lookup;
     if(travelling)visitor=move.to;
@@ -557,7 +559,7 @@ async function stageDiagonal(game,march,active,lanes,options,onStage,since=march
     if(!isCurrent() || !inside(board.store,to) || await board.pieceAt(...to) || !await board.validatePattern("queensW",from,to,null))return null;
     const move={from,to,piece:"queensW",captured:null};
     if((await whitePieceAttackersAfter(board,move)).length)return null;
-    if(!await acceptOn(board,move,{...context,lookup:history}))return null;
+    if(!await acceptOn(board,move,{...context,lookup:history,followPath:true}))return null;
     return {ok:true,move,stage,...context};
   };
   const ride=(board,from,lane,history)=>onStage(board,from,lane,history,step);
@@ -579,7 +581,9 @@ async function stageDiagonal(game,march,active,lanes,options,onStage,since=march
         onArrival:async(board,from,history)=>Boolean(await ride(board,from,lane,history))});
     }
     const ready=(from,goal,via)=>revisits(from,goal.to)||via&&revisits(from,via)?null:step(game,from,via??goal.to,lookup);
-    const staged=await checkedTransitionPath(game,march,active,goals,ready,isCurrent,inside,invariants,checkpoint,acceptOn,true,lookup);
+    // A support queen can have a shorter quiet history than the first
+    // traveller. The passage check must use this stage's own start ply.
+    const staged=await checkedTransitionPath(game,march,{...active,revisits},goals,ready,isCurrent,inside,invariants,checkpoint,acceptOn,true,lookup);
     if(staged||!isCurrent())return staged;
   }
   // The other critical pawn in a turn can release a native queen behind

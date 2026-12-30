@@ -1,7 +1,9 @@
 import { PositionStore } from "../chess/position-store.js";
+import { readViewerManifest as readExampleManifest } from "../chess/placement-codec.js";
 import { boardCameraShortcut, roundedBoardAxis, shiftBoardCamera, squareCamera, zoomBoardCamera } from "../ui/board-camera-shortcuts.js";
 import { expandViewerTemplate } from "../chess/template-rows.js";
 import { SparseGame, colorOf, kindOf } from "../chess/game.js";
+import { findWhiteKingCapture } from "../chess/king-squares.js";
 import { pieceSources } from "../ui/cburnett-pieces.js";
 import {
   coordinateForValue,
@@ -853,7 +855,7 @@ async function refreshLandmarkAttackRays() {
         signal.addEventListener("abort",cancel,{once:true});
       });
       signal.throwIfAborted();
-    } while(moveAnimation || renderHold || lineUiBusy);
+    } while(positionLoading || moveAnimation || renderHold || lineUiBusy);
     if(store && game) {
       const currentGame=game,version=game.positionVersion,tail=game.history.at(-1);
       const current=()=>!signal.aborted && request===landmarkAttackRequest && currentGame===game
@@ -1253,6 +1255,7 @@ async function resolveLongRays() {
   const request = ++longRayRequest;
   const source = selected ? [...selected] : null;
   if (
+    positionLoading ||
     !source ||
     !selectedPiece ||
     !["bishop", "rook", "queen"].includes(kindOf(selectedPiece))
@@ -1365,7 +1368,7 @@ async function refreshLegalMoves({ announce = false } = {}) {
   const moves = await game.legalMovesInBounds(selected, bounds, {
     analysis: selectedAnalysis,
   });
-  if (request !== legalRequest) return;
+  if (request !== legalRequest || positionLoading) return;
   legalMoves = annotateSpecialMoves(moves);
   updateLegalRays(legalMoves, bounds);
   resolveLongRays().catch((error) =>
@@ -2373,14 +2376,12 @@ async function readData(url, options) {
   return response.json();
 }
 
-async function readExampleManifest(entry, options) {
-  if (!entry.viewerManifest) return readData(`./data/positions/${entry.id}/manifest.json`, options);
-  const {readViewerManifest} = await import("../chess/viewer-manifest.js");
-  return readViewerManifest(entry, options);
-}
 
 async function loadPosition(id, builtPosition = null) {
   positionLoadController?.abort();
+  // Retire old decoration before it competes with the replacement's loads.
+  landmarkAttackController?.abort();
+  game?.cancelVisualRays();
   lineRequest += 1;
   lineUiBusy = false;
   renderHold = false;
@@ -2448,7 +2449,7 @@ async function loadPosition(id, builtPosition = null) {
     renderHold = false;
     finishMoveAnimation();
     followedBlock = null;
-    const request = ++lineRequest;
+    lineRequest += 1;
     viewRequest += 1;
     componentPlayback = playback;
     noticeHistoryTail = null;
@@ -2475,10 +2476,6 @@ async function loadPosition(id, builtPosition = null) {
     });
     updateGameUi();
     await requestCamera(camera);
-    if (request !== lineRequest) return;
-    refreshLandmarkAttackRays().catch((error) =>
-      console.error("Could not resolve landmark attacks", error),
-    );
   } catch (error) {
     if (!controller.signal.aborted) throw error;
   } finally {
@@ -2489,6 +2486,9 @@ async function loadPosition(id, builtPosition = null) {
       refreshProgrammedAction();
       updatePlaybackUi();
       if (store) machineSelect.value = store.manifest.id;
+      // A failed replacement leaves the previous board and selection live.
+      if (game) refreshLandmarkAttackRays().catch(console.error);
+      if (selected) scheduleLegalRefresh();
     }
   }
 }
@@ -3210,7 +3210,6 @@ const programmedPlay=new ProgrammedPlay({
   whiteFor:async (activeGame,{kingCaptureOnly=false,isCurrent=()=>true}={})=>{
     if(whiteOpponents.has(activeGame.store))return whiteOpponents.get(activeGame.store);
     if(kingCaptureOnly){
-      const {findWhiteKingCapture}=await import("../chess/king-squares.js");
       if(!isCurrent() || !await findWhiteKingCapture(activeGame,isCurrent))return null;
     }
     const {WhiteStrategy} = await import("../strategy/white/white-strategy.js");

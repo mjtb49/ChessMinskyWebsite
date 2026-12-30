@@ -1,4 +1,5 @@
 import {SparseGame} from "../../chess/game.js";
+import {kingCandidates} from "../../chess/sparse-lines.js";
 import {findBlackKingCapture, originalKingSquares, trackedKingSquare} from "../../chess/king-squares.js";
 
 // The viewer can spread a proposal into its action. Preserve its originating
@@ -7,9 +8,11 @@ export const blackProposalGame = Symbol("Black proposal game");
 
 export async function enclosedBlackKingWait(game,accept=null) {
   for (const start of await originalKingSquares(game.store, "B")) {
-    const at = trackedKingSquare(start, "kingsB", game.history);
+    const home = game.removed?.has(start.join()) === false && !game.dynamic?.has(start.join())
+      && await game.pieceAt(...start) === "kingsB";
+    const at = home ? start : trackedKingSquare(start, "kingsB", game.history);
     if (!at || at[0] !== start[0] || Math.abs(at[1] - start[1]) > 1
-      || await game.pieceAt(...at) !== "kingsB") continue;
+      || !home && await game.pieceAt(...at) !== "kingsB") continue;
     for (const dy of [1, -1]) {
       const to = [at[0], at[1] + dy];
       if (Math.abs(to[1] - start[1]) > 1 || !Number.isSafeInteger(to[1]) || await game.pieceAt(...to)) continue;
@@ -23,7 +26,7 @@ export async function enclosedBlackKingWait(game,accept=null) {
 export async function canWaitWithRegister(game) {
   if ((game.store.manifest.states ?? []).some(state => state[6]?.[0] === "halt")) return false;
   if ((await originalKingSquares(game.store, "B")).length) return false;
-  for (const piece of game.dynamic.values()) if (piece === "kingsB") return false;
+  for (const [,piece] of kingCandidates(game.dynamic)) if (piece === "kingsB") return false;
   return Boolean(game.store.manifest.markers?.registerQueens?.length && game.store.manifest.registerRays);
 }
 

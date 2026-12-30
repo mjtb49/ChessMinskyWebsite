@@ -1,6 +1,7 @@
-import {gameMachineSnapshot,machineSnapshot} from "../../playback/abstract-machine.js";
+import {gameMachineSnapshot,gameMachineSnapshotAt} from "../../playback/abstract-machine.js";
 import {instructionRegisterRay,registerDestination} from "../../playback/inc-line.js";
 import {queenLineKey,sameDiagonal} from "../../chess/board-geometry.js";
+import {lockedPlaybackMove} from "../../chess/game.js";
 export {leakSquares} from "../../chess/overview-placements.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
@@ -108,6 +109,8 @@ function localLayout(line) {
 class PlaybackDefenses {
   registers=[];
   starts=new Map();
+  sums=new Map();
+  differences=new Map();
   placements=[];
   pawnTargets=new Set();
 
@@ -125,9 +128,11 @@ class PlaybackDefenses {
       if(pawn&&(registers.length||bishops.length))this.pawnTargets.add(pawn.join());
       if(bishops.length){
         const [x,y]=instance.origin;
-        const row={instance,layout,plus:x+y,minus:x-y,order:this.placements.length};
-        this.placements.push(row);
-        for(const [a,b] of starts)addIndex(this.starts,(x+a)+","+(y+b),row);
+        const order=this.placements.length;
+        this.placements.push({instance,layout});
+        for(const [a,b] of starts)addIndex(this.starts,(x+a)+","+(y+b),order);
+        for(const sum of layout.plus)addIndex(this.sums,x+y+sum,order);
+        for(const diff of layout.minus)addIndex(this.differences,x-y+diff,order);
       }
       yield;
     }
@@ -146,15 +151,13 @@ class PlaybackDefenses {
     return matches;
   }
   from(squares) {
-    const rows=new Set();
-    for(const square of squares)for(const row of this.starts.get(square)??[])rows.add(row);
-    return this.select([...rows].sort((a,b)=>a.order-b.order),r=>squares.has(r.start.join()));
+    const rows=inOrder(this.placements,Array.from(squares,square=>this.starts.get(square)));
+    return this.select(rows,r=>squares.has(r.start.join()));
   }
   forTargets(targets) {
-    const nearby=targets.filter(localRange).map(([x,y])=>[x+y,x-y]);
     // Outside the exact translated range use the full geometric comparison.
-    const rows=nearby.length!==targets.length?this.placements:this.placements.filter(row=>
-      nearby.some(([sum,diff])=>row.layout.plus.has(sum-row.plus)||row.layout.minus.has(diff-row.minus)));
+    const rows=targets.every(localRange)?inOrder(this.placements,targets.flatMap(([x,y])=>
+      [this.sums.get(x+y),this.differences.get(x-y)])):this.placements;
     return this.select(rows,r=>targets.some(p=>same(r.to,p)||sameDiagonal(r.to,p)));
   }
 }
@@ -212,10 +215,100 @@ export async function prepareMainLineDefenseRules(playback,yieldControl,isCurren
   return rules;
 }
 
-export function trackedActor(rule,game,snapshot=null) {
+// Check whole blocks of recorded moves by reference, including on a
+// hypothetical fork. Never reuse a replaced slot or an editable move.
+// The partial block is short and is always played through by each caller.
+const defenseBlocks=new WeakMap(),recentPrefixes=new WeakMap(),blockSize=1024;
+const square=at=>at[0]+","+at[1];
+function fixedBlock(history,start){
+  const last=history[start+blockSize-1];
+  if(!lockedPlaybackMove(last))return null;
+  let saved=defenseBlocks.get(last);
+  if(saved){
+    let i=0;
+    // Compare the move references directly. Object.is avoids inspecting
+    // each frozen object during long playback scans in Chromium.
+    while(i<blockSize&&Object.is(history[start+i],saved.moves[i]))i++;
+    if(i===blockSize)return saved;
+  }
+  const moves=history.slice(start,start+blockSize);
+  if(!moves.every(lockedPlaybackMove))return null;
+  const departures=new Set();
+  for(const move of moves)if(move.piece==="bishopsB")departures.add(square(move.from));
+  saved={moves,departures};
+  defenseBlocks.set(last,saved);
+  return saved;
+}
+
+// Compose moves backwards so that a capture followed by a replacement
+// never transfers the original piece's identity. A reviewed pawn origin
+// is lost on *any* landing there (trackWhitePawns), a bishop on capture.
+function destinations(block,piece){
+  if(block[piece])return block[piece];
+  const result=new Map(),pawn=piece==="pawnsW";
+  for(let i=blockSize-1;i>=0;i--){
+    const move=block.moves[i];
+    if(!pawn&&!move.captured&&move.piece!==piece)continue;
+    const to=square(move.to),destination=result.has(to)?result.get(to):move.to;
+    if(pawn||move.captured)result.set(to,null);
+    if(move.piece===piece)result.set(square(move.from),destination);
+  }
+  return block[piece]=result;
+}
+
+export function defenseHistory(history,knownOnly=false){
+  if(history.length<blockSize||!Array.isArray(history)||knownOnly&&!recentPrefixes.has(history[0]))return null;
+  const blocks=[];
+  let end=0;
+  while(end+blockSize<=history.length){
+    const block=fixedBlock(history,end);
+    if(!block)break;
+    blocks.push(block);end+=blockSize;
+  }
+  if(!end)return null;
+  // Share the composed result only after fixedBlock checked each slot.
+  // Keep one prefix per root, including across speculative copies.
+  const prior=recentPrefixes.get(history[0]);
+  if(prior?.blocks.length===blocks.length&&blocks.every((block,i)=>block===prior.blocks[i]))return prior.index;
+  const starts=new Set(),positions=new Map();
+  for(const block of blocks)for(const start of block.departures)starts.add(start);
+  const index={end,
+    position(at,piece){
+      if(!at)return null;
+      // A review can ask about the same original pawns on many branches.
+      // Cache only results of the verified blocks. An untouched actor must
+      // retain the caller's own coordinates, never a previous query array.
+      const id=piece+":"+square(at);
+      if(positions.has(id)){
+        const cached=positions.get(id);
+        return cached===undefined?at:cached;
+      }
+      let landing,key=square(at);
+      for(const block of blocks){
+        const map=destinations(block,piece);
+        if(!map.has(key))continue;
+        landing=map.get(key);
+        if(!landing)break;
+        key=square(landing);
+      }
+      if(positions.size>=4096)positions.clear();
+      positions.set(id,landing);
+      return landing===undefined?at:landing;
+    },
+    departures(dynamic,result){
+      for(const start of starts)if(!dynamic.has(start))result.add(start);
+    },
+  };
+  recentPrefixes.set(history[0],{blocks,index});
+  return index;
+}
+
+export function trackedActor(rule,game,snapshot=null,checked) {
   if(rule.actor.piece==="queensB")return (snapshot??gameMachineSnapshot(game)).positions[rule.instance.line.registerIndex+1]??null;
-  let at=rule.start;
-  for(const move of game.history) {
+  const prefix=rule.actor.piece==="bishopsB"&&(checked===undefined?defenseHistory(game.history):checked);
+  let at=prefix?prefix.position(rule.start,rule.actor.piece):rule.start;
+  for(let i=prefix?.end??0;at&&i<game.history.length;i++) {
+    const move=game.history[i];
     if(same(move.from,at) && move.piece===rule.actor.piece)at=move.to;
     else if(same(move.to,at) && move.captured)at=null;
   }
@@ -245,7 +338,7 @@ function branchAfterDeviation(playback,game,snapshot) {
     if(move.piece!=="queensW"||!same(move.to,queen))continue;
     const [x,y]=move.from;
     if(y>top&&queen[1]<=top&&x+Math.sign(queen[0]-x)*(y-top)===file){
-      const value=machineSnapshot(game.store.manifest,game.history.slice(0,i)).registers[instance.line.registerIndex];
+      const value=gameMachineSnapshotAt(game,i).registers[instance.line.registerIndex];
       if(Number.isSafeInteger(value))branch=value===0?"zero":"nonzero";
       break;
     }
@@ -256,7 +349,7 @@ function branchAfterDeviation(playback,game,snapshot) {
 }
 
 export function applicableDefenseRules(playback,game,rules=mainLineDefenseRules(playback)) {
-  if(!rules.length)return rules;
+  if(!rules.some(rule=>rule.instance.line.branch))return rules;
   const snapshot=gameMachineSnapshot(game),branches=new Map();
   for(const chapter of playback?.chapters??[]) {
     const instance=chapter.playback.instance;

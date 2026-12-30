@@ -1,5 +1,5 @@
-// Long scalar runs use [count, value]. Literal arrays in a manifest column
-// therefore use a separate column type from scalar data.
+// Runs use [count, value] or [count, repeating pattern]. Literal arrays
+// in a manifest column therefore use a separate type from scalar data.
 function vector(items, length) {
   if (!Array.isArray(items)) throw Error("Invalid manifest column");
   const result = new Array(length);
@@ -8,7 +8,10 @@ function vector(items, length) {
     if (Array.isArray(item)) {
       const [count, value] = item;
       if (!Number.isSafeInteger(count) || count < 1 || index + count > length) throw Error("Invalid manifest run");
-      result.fill(value,index,index+count);
+      if(Array.isArray(value)){
+        if(!value.length||value.length>count)throw Error("Invalid manifest pattern");
+        for(let j=0;j<count;j++)result[index+j]=value[j%value.length];
+      }else result.fill(value,index,index+count);
       index += count;
     } else {
       if (index >= length) throw Error("Invalid manifest column");
@@ -40,6 +43,7 @@ function expandColumn([type, data, first, second], count, groups) {
   }
   const values = vector(data,count);
   if (type === "values") return values;
+  if (type === "labels") return values.map(v=>v===null?null:[v]);
   if (type === "delta") return restoreDeltas(values);
   if (type === "group" && groups) return restoreDeltas(values,groups);
   if (type !== "lists" && type !== "pairs") throw Error("Unknown manifest column");
@@ -73,12 +77,13 @@ export function expandManifestTable([count,...encoded], width) {
 }
 
 export function expandViewerManifest([format, manifest], expectedId) {
-  if (!["minsky-viewer-manifest/1","minsky-viewer-manifest/2","minsky-viewer-manifest/3"].includes(format) || manifest?.id !== expectedId)
+  const grid = format === "minsky-viewer-manifest/3" || format === "minsky-viewer-manifest/4";
+  if ((!grid && !["minsky-viewer-manifest/1","minsky-viewer-manifest/2"].includes(format)) || manifest?.id !== expectedId)
     throw Error("Unexpected viewer manifest");
   const result = {...manifest, overview:{...manifest.overview, components:expandManifestTable(manifest.overview.components,6)},
     lines:expandManifestTable(manifest.lines,11), states:expandManifestTable(manifest.states,7),
     stateEntries:expandManifestTable(manifest.stateEntries,5)};
-  if (format === "minsky-viewer-manifest/3") {
+  if (grid) {
     const chunks = {};
     for (const [x,y,components,approximatePieces,packing,hash] of expandManifestTable(manifest.chunks,6)) {
       const key = x+","+y, stem = "chunks/"+x+"_"+y;
@@ -107,25 +112,24 @@ export function expandViewerManifest([format, manifest], expectedId) {
   return result;
 }
 
-export async function readViewerManifest(entry,{signal}={}) {
-  signal?.throwIfAborted();
-  const directory = "./data/positions/"+entry.id+"/";
-  if (entry.viewerManifest) {
-    try {
-      const response = await fetch(directory+entry.viewerManifest,{signal});
-      if (response.ok) {
-        const packed = await response.json();
-        signal?.throwIfAborted();
-        return expandViewerManifest(packed,entry.id);
-      }
-    } catch (error) {
-      if (signal?.aborted || error?.name === "AbortError") throw error;
-    }
+// Each base row starts one literal or a run of consecutive placements.
+// Only the runs need a row index, length and two coordinate strides.
+export function placementColumnRecords([, table, strides], expectedCount) {
+  const rows = table?.[0];
+  if (!Number.isSafeInteger(rows) || rows < 0 || rows > expectedCount ||
+      (!strides && rows !== expectedCount) || (strides && strides[0] > rows)) {
+    throw Error("Incomplete position chunk");
   }
-  signal?.throwIfAborted();
-  const response = await fetch(directory+"manifest.json",{signal});
-  if (!response.ok) throw Error("Could not load position "+entry.id);
-  const manifest = await response.json();
-  signal?.throwIfAborted();
-  return manifest;
+  const records = expandManifestTable(table, 4);
+  if (!strides) return records;
+  let previous = -1;
+  for (const [index, count, dx, dy] of expandManifestTable(strides, 4)) {
+    if (!Number.isSafeInteger(index) || index <= previous || index >= rows ||
+        !Number.isSafeInteger(dx) || !Number.isSafeInteger(dy)) throw Error("Invalid placement stride");
+    records[index].push(count, dx, dy);
+    previous = index;
+  }
+  return records;
 }
+
+export {readViewerManifest} from "./placement-codec.js";

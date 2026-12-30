@@ -33,6 +33,19 @@ export function clockPawnTarget(manifest,history=[]){
 const histories=new WeakMap();
 const interval=128;
 
+// A strategy fork owns a copy of the physical prefix. Seed only its
+// last known checkpoint, never the source's later moves or live cache.
+export function forkClockPawnHistory(history,prefix) {
+  const saved=histories.get(history);
+  if(!saved || prefix.length<interval)return;
+  for(let i=prefix.length-prefix.length%interval;i>0;i-=interval){
+    const tail=prefix[i-1];
+    if(!saved.checkpoints.has(tail))continue;
+    histories.set(prefix,{x:saved.x,y:saved.y,checkpoints:new WeakMap([[tail,saved.checkpoints.get(tail)]])});
+    break;
+  }
+}
+
 // Only cache physical histories. A move at a checkpoint identifies its
 // retained prefix after Undo. Arbitrary review iterables use clockPawnTarget.
 export function gameClockPawnTarget(game,end){
@@ -40,6 +53,7 @@ export function gameClockPawnTarget(game,end){
   if(!start)return null;
   const history=game.history;
   end??=history.length;
+  if(!Number.isSafeInteger(end) || end<0 || end>history.length)throw new RangeError("Invalid clock pawn history length.");
   let saved=histories.get(history);
   if(!saved || saved.x!==start[0] || saved.y!==start[1]){
     saved={x:start[0],y:start[1],checkpoints:new WeakMap()};

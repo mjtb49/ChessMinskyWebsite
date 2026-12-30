@@ -1,5 +1,6 @@
 // Author once in gadget-local squares; bind to parent templates without expanding
 // positions or relying on displayed state numbers / template array indices.
+import { editKeysInBand } from "../chess/sparse-lines.js";
 import { registerDestination, validateIncrementEntry } from "./inc-line.js";
 import { gameMachineSnapshot } from "./abstract-machine.js";
 import { blackInputDestination, isBlackInputSquare, validateInstructionEntry } from "./instruction-lines.js";
@@ -206,7 +207,14 @@ export class ComponentPlayback {
     // Inspect only sparse changes inside this gadget, not every starting piece.
     // Restored pieces may still be represented by sparse overrides.
     const bounds = instance.line.bounds;
-    const changed = validateMoves ? new Set([...game.removed, ...game.dynamic.keys()]) : [];
+    const changed = new Set();
+    if (validateMoves) {
+      const file=bounds.maxX-bounds.minX<=bounds.maxY-bounds.minY;
+      const axis=file?0:1, low=instance.origin[axis]+(file?bounds.minX:bounds.minY);
+      const high=instance.origin[axis]+(file?bounds.maxX:bounds.maxY);
+      for(const edits of [game.removed,game.dynamic])
+        for(const key of editKeysInBand(edits,axis,low,high))changed.add(key);
+    }
     for (const key of changed) {
       const world = key.split(",").map(Number);
       const [x, y] = [world[0] - instance.origin[0], world[1] - instance.origin[1]];

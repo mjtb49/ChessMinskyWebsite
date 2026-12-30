@@ -8,13 +8,12 @@ import {additionalReviewEntries,instructionReviewArrangements,createAdditionalRe
 import {configurationGuardContext,externalGuard,registerGuardRays} from "../../review/components/external-review-guards.js";
 import {captureReviewOptions,diagonalPawnPorts,lowerDiagonalPorts} from "./pawn-chain-ports.js";
 import {CapturePreview} from "../../review/components/capture-preview.js";
-import {SparseGame,lockedPlaybackMove} from "../../chess/game.js";
+import {SparseGame,readHistoricalPosition} from "../../chess/game.js";
 import {findBlackKingCapture,findWhiteKingCapture,firstBlackCaptureOn,originalKingSquares,trackedKingSquare} from "../../chess/king-squares.js";
 import {blackProposalGame,canWaitWithRegister,enclosedBlackKingWait,immediateBlackDraw,proposeBlackTerminal} from "./terminal.js";
 import {piecesInBounds,rayContains} from "../../chess/position-store.js";
 import {alignedLeakSquares,overviewPlacements} from "../../chess/overview-placements.js";
-import {gameMachineSnapshot} from "../../playback/abstract-machine.js";
-import {forkAtDeviation} from "../../playback/playback-fork.js";
+import {gameMachineSnapshot,gameMachineSnapshotAt,forkMachineHistory} from "../../playback/abstract-machine.js";
 import {MachinePlayback} from "../../playback/machine-line.js";
 import {gameClockPawnPosition} from "../../chess/clock-pawn.js";
 import {blackInputDestination,isBlackInputSquare} from "../../playback/instruction-lines.js";
@@ -22,7 +21,7 @@ import {finiteMoves,boardMove} from "../../chess/finite-review-board.js";
 import {analyzePawnChain} from "./pawn-chain-review.js";
 import {captureOverlayKey,captureOverlayRows,compactCaptureClasses} from "../../viewer/capture-overlay-cache.js";
 import {liveDefenseRules,prepareLiveDefenseRules,applicableDefenseRules,bishopThreatRules,bishopRulesForTargets,
-  bishopRulesFrom,registerRulesForPawn,registerRulesForQueen,registerThreatRules,trackedActor} from "./main-line-defense.js";
+  bishopRulesFrom,registerRulesForPawn,registerRulesForQueen,registerThreatRules,trackedActor,defenseHistory} from "./main-line-defense.js";
 import {registerWaitCandidates} from "./register-wait.js";
 import {HORIZONTAL_CONNECTOR} from "../../review/components/connector-review-context.js";
 import {componentName} from "../../ui/component-names.js";
@@ -35,8 +34,9 @@ const boundsAt=(b,o)=>({minX:b.minX+o[0],maxX:b.maxX+o[0],minY:b.minY+o[1],maxY:
 const including=(bounds,...points)=>points.reduce(({minX,maxX,minY,maxY},[x,y])=>({
   minX:Math.min(minX,x),maxX:Math.max(maxX,x),minY:Math.min(minY,y),maxY:Math.max(maxY,y),
 }),bounds);
-const cloneGame=(game,{rays=false}={})=>{
-  const g=new SparseGame(game.store);g.restore(game);g.history=[...game.history];
+const cloneGame=(game,{rays=false,positionOnly=false}={})=>{
+  const g=new SparseGame(game.store);g.restore(game);
+  if(!positionOnly)forkMachineHistory(game,g);
   // Only use for probes changed through move(), which invalidates affected
   // rays. Hypothetical captures that edit dynamic/removed directly must not
   // inherit these board-dependent answers. Never share pending visual work.
@@ -77,30 +77,25 @@ export const fiftyDefenses=[
 
 const isLock=source=>source==="transitions/bishop_lock.txt";
 const isConnector=source=>source===HORIZONTAL_CONNECTOR;
-function locksBetween(store,from,to) {
-  return overviewPlacements(store,isLock,Math.min(from[0],to[0]),Math.max(from[0],to[0]),
-    Math.min(from[1],to[1]),Math.max(from[1],to[1])).sort((a,b)=>a.order-b.order).map(row=>row.part);
+function along(from,to,point) {
+  const dx=to[0]-from[0],dy=to[1]-from[1],x=point[0]-from[0],y=point[1]-from[1];
+  const distance=dx ? x*Math.sign(dx) : y*Math.sign(dy);
+  return distance>=0 && distance<=Math.max(Math.abs(dx),Math.abs(dy))
+    && x===Math.sign(dx)*distance && y===Math.sign(dy)*distance ? distance : -1;
 }
 
-function crossedLocks(locks,from,to,rows) {
-  const dx=to[0]-from[0],dy=to[1]-from[1],length=Math.max(Math.abs(dx),Math.abs(dy));
-  if(!length || !rows.length || (dx && dy && Math.abs(dx)!==Math.abs(dy)))return [];
-  const sx=Math.sign(dx),sy=Math.sign(dy),hits=[];
-  for(const lock of typeof locks==="function"?locks(from,to):locks) {
-    if(lock[1]+4<Math.min(from[0],to[0]) || lock[1]+4>Math.max(from[0],to[0])
-      || lock[2]+rows[0]>Math.max(from[1],to[1]) || lock[2]+rows.at(-1)<Math.min(from[1],to[1]))continue;
-    let distance=Infinity;
-    for(const y of rows) {
-      const xDelta=lock[1]+4-from[0],yDelta=lock[2]+y-from[1],t=sx?xDelta/sx:yDelta/sy;
-      if(t>=0 && t<=length && xDelta===sx*t && yDelta===sy*t)distance=Math.min(distance,t);
-    }
-    if(Number.isFinite(distance))hits.push({lock,distance});
+function crossedLock(store,from,to) {
+  let latest=null,farthest=-1;
+  for(const {part} of overviewPlacements(store,isLock,Math.min(from[0],to[0]),Math.max(from[0],to[0]),
+    Math.min(from[1],to[1]),Math.max(from[1],to[1]))) {
+    const distance=along(from,to,lockMove(part).to);
+    if(distance>farthest){latest=part;farthest=distance;}
   }
-  return hits.sort((a,b)=>a.distance-b.distance).map(hit=>hit.lock);
+  return latest;
 }
 const lockMove=p=>({from:[p[1]+5,p[2]+9],to:[p[1]+4,p[2]+8]});
 
-async function lockBishopAt(game,lock,at) {
+async function lockBishopAt(game,lock,at,prefix) {
   if(await game.pieceAt(...at)!=="bishopsB")return false;
   // An isolated position may begin with its lock already closed. In either
   // layout the obligation belongs to the original bishop through captures,
@@ -108,149 +103,131 @@ async function lockBishopAt(game,lock,at) {
   const start=await game.store.staticPieceAt(...lock.from)==="bishopsB"?lock.from:lock.to;
   if(!game.dynamic.has(key(at)))return same(start,at);
   if(await game.store.staticPieceAt(...start)!=="bishopsB")return false;
-  return same(trackedActor({start,actor:{piece:"bishopsB"}},game),at);
+  return same(trackedActor({start,actor:{piece:"bishopsB"}},game,null,prefix),at);
+}
+// A lock belongs to the transition component immediately above it. The
+// native blocking square is on the component's vertical pipe through mark 2.
+const isTransition=source=>source.startsWith("transitions/transition_");
+function lockBelow(store,instance) {
+  if(!instance)return null;
+  const [x]=instance.square("2"),y=instance.origin[1]-1;
+  return overviewPlacements(store,isLock,x,x,y,y)
+    .find(row=>row.x+4===x && row.y+row.t.height===y+1)?.part;
 }
 
-// BLACK chooses a register value, not a route through its state. Read only the
-// fixed state-queen edges, without inventing or executing a numerical input.
-function blackInputRouteLock(playback,ahead) {
-  const active=playback.active,instance=active?.instance;
-  if(instance?.line.id!=="black-input-traversal")return null;
-  let node=active.node,queen=active.actors.stateQueen;
-  const visited=new Set();
-  while(!visited.has(node)) {
-    visited.add(node);
-    const edges=instance.line.nodes[node]?.edges;if(!edges)return null;
-    if(!edges.length) {
-      const state=playback.chapters.at(-1)?.context.state;
-      const departure=playback.choose((playback.parts.get(state)??[])
-        .filter(p=>p.binding.id.startsWith("transition-depart-")),queen);
-      if(!departure)return null;
-      const to=departure.square(departure.line.firstSquare??"1");
-      return ahead(queen,to)[0]??null;
-    }
-    if(edges.length!==1)return null;
-    const edge=edges[0];
-    if(edge.actor==="stateQueen") {
-      if(typeof edge.to!=="string")return null;
-      const to=instance.square(edge.to),hit=ahead(queen,to)[0];
-      if(hit)return hit;
-      queen=to;
-    }
-    node=edge.next;
+// Isolated locks have no transition above them. In that case the earlier
+// physical approach is the only evidence for the forward direction. Read
+// the editable history directly so a replaced move cannot imply a retreat.
+function isolatedRetreat(game,index,lock) {
+  let queen=game.store.manifest.markers.whiteQueenStart,approach;
+  const square=lockMove(lock).to;
+  for(let i=0;queen && i<=index;i++){
+    const move=game.history[i];
+    if(move.piece==="queensW" && same(move.from,queen)){
+      queen=move.to;
+      if(along(move.from,queen,square)<0)continue;
+      const direction=Math.sign(queen[1]-move.from[1]);
+      if(i===index)return direction && direction===-approach ? lock : null;
+      approach=direction;
+    }else if(move.captured && same(move.to,queen))queen=null;
   }
   return null;
 }
 
-const passedInDirection=(lock,from,to,passed)=>passed.has(lock)
-  && (passed.get(lock)===0 || passed.get(lock)===Math.sign(to[1]-from[1]));
-
-// The bishop's actual blocking square is the route checkpoint. A queen can
-// enter the surrounding guarded corridor without yet passing that square.
-// Retain their latest direction: a forward crossing advances past that lock,
-// whereas reversing through it makes it the closure target again. Replaying
-// actual history makes this independent of state labels, cached lookahead and
-// whether the queen stopped in the lock. No pipe squares are enumerated.
-function lockProgress(game,deviationIndex,locks,rows) {
-  let queen=game.store.manifest.markers.whiteQueenStart,retreated=null,lastMove=null,latest=null;
-  const forward=new Map(),passed=new Map();
-  // An earlier crossing only matters if a queen has reached the same lock
-  // since the deviation. Most first deviations stay inside their gate.
-  const crossings=new Map(),reached=new Set();
-  for(let i=Math.max(0,deviationIndex);i<game.history.length;i++) {
+function lockProgress(game,index) {
+  // Only the latest physical crossing matters. A repeat can make the very
+  // same lock a new target. Look up the original state queen and the register
+  // values at that crossing, before a later JZDEC can change its own branch.
+  const store=game.store;
+  for(let i=game.history.length-1;i>=index;i--) {
     const move=game.history[i];
-    if(move.piece!=="queensW")continue;
-    const hits=crossedLocks(locks,move.from,move.to,rows);
-    if(hits.length) {
-      crossings.set(move,hits);
-      for(const lock of hits)reached.add(lock);
-    }
+    if(move.piece!=="queensW" || !move.from)continue;
+    const lock=crossedLock(store,move.from,move.to);
+    if(!lock)continue;
+    const x=lock[1]+4,y=lock[2]+store.templates[lock[0]].height;
+    const component=overviewPlacements(store,isTransition,x,x,y,y).find(row=>row.y===y);
+    if(!component)return {lastMove:move,retreated:isolatedRetreat(game,i,lock),
+      issue:"The crossed bishop lock has no transition component."};
+    const snapshot=gameMachineSnapshotAt(game,i);
+    if(!same(move.from,snapshot.positions[0]))continue;
+    const outgoing=component.t.source.startsWith("transitions/transition_entrance");
+    const direction=Math.sign(move.to[1]-move.from[1]);
+    return {lastMove:move,lock,outgoing,state:component.part[3][0],registers:snapshot.registers,
+      retreated:direction===(outgoing?-1:1)?lock:null};
   }
-  if(!reached.size)return {retreated,passed,lastMove,latest};
-  for(const [i,move] of game.history.entries()) {
-    if(same(move.from,queen) && move.piece==="queensW") {
-      const direction=Math.sign(move.to[1]-move.from[1]);
-      const hits=i<deviationIndex?crossedLocks(reached,move.from,move.to,rows):crossings.get(move)??[];
-      for(const lock of hits) {
-        if(i>=deviationIndex) {
-          passed.set(lock,direction);lastMove=move;latest=lock;
-          retreated=direction && forward.get(lock)===-direction ? lock : null;
-        }
-        if(!forward.has(lock) || i<deviationIndex)forward.set(lock,direction);
-      }
-      queen=move.to;
-    } else if(same(move.to,queen) && move.captured)queen=null;
-  }
-  return {retreated,passed,lastMove,latest};
+  return {};
 }
 
-// Follow only authored moves, stopping at the first blocking square on each
-// WHITE route. A branch is counterfactual route metadata, never a live move or
-// an invented numerical input. The shared budget bounds all branch lookahead.
-async function recordedRouteLocks(line,locks,rows,progress,budget={left:512},sawLatest=!progress.latest,depth=0) {
-  const segments=[];
-  const ahead=(from,to)=>crossedLocks(locks,from,to,rows).filter(p=>{
-    if(p===progress.latest)sawLatest=true;
-    return !passedInDirection(p,from,to,progress.passed);
-  });
-  // Retain the reached component too: an off-line stop inside its rectangle
-  // still belongs to this corridor. Do not include a component beyond a lock.
-  const segment=(from,to,lock)=>[from,lock?lockMove(lock).to:to,lock?null:line.active.instance];
-  const result=lock=>({locks:[sawLatest?lock:progress.latest],segments});
-  while(budget.left-->0 && !line.paused && !line.complete) {
-    const choices=line.choices;
-    if(line.needsInput) {
-      const fixed=blackInputRouteLock(line,ahead);if(fixed)return result(fixed);
-    }
-    if(choices.length===2 && choices.every(c=>["white-repeat","white-continue"].includes(c.edge.id))) {
-      if(depth>=4)return {issue:"WHITE route lookahead exceeded its branch limit."};
-      const found=[],branches={},paths={};const whiteState=line.chapters.at(-1)?.context.state;
-      const instance=line.active.instance;
-      const originalSawLatest=sawLatest;
-      // Entering this state's horizontal connector commits White to repeat.
-      // Do not resurrect the earlier continue option at the deviation anchor.
-      const routes=progress.connectorState===whiteState ? choices.filter(c=>c.edge.id==="white-repeat") : choices;
-      for(const choice of routes) {
-        sawLatest=originalSawLatest;
-        const hit=ahead(choice.from,choice.to)[0];
-        paths[choice.edge.id]=[segment(choice.from,choice.to,hit)];
-        if(hit){branches[choice.edge.id]=result(hit).locks;found.push(...branches[choice.edge.id]);continue;}
-        const fork=await MachinePlayback.attach(cloneGame(line.game),{validateMoves:false});
-        const step=await fork.next(choice.edge.id);
-        if(!step.ok)return {issue:`Cannot follow the recorded WHITE route: ${step.message}`};
-        const next=await recordedRouteLocks(fork,locks,rows,progress,budget,sawLatest,depth+1);
-        if(!next.locks?.length)return next;
-        paths[choice.edge.id].push(...(next.segments??[]));
-        branches[choice.edge.id]=next.locks;found.push(...next.locks);
-      }
-      return {locks:[...new Set(found)],whiteState,whiteChoice:{instance,branches,paths},segments:[...segments,...Object.values(paths).flat()]};
-    }
-    if(!choices.length || (choices.length!==1 && !choices.every(m=>m.edge.equivalent)) || line.needsInput)
-      return {issue:`Route lookahead stopped at ${line.active?.instance.line.title??"an unknown component"}: ${line.needsInput?"Black input is required":choices.length>1?"an unresolved route choice":"no recorded continuation"}.`};
-    const move=choices[0];
-    if(move.piece==="queensW") {
-      const hit=ahead(move.from,move.to)[0];segments.push(segment(move.from,move.to,hit));
-      if(hit)return result(hit);
-    }
-    const step=await line.next();if(!step.ok)return {issue:step.message};
-  }
-  return {issue:"No next bishop lock was found within the recorded route lookahead."};
+const lockRoute=lock=>lock ? {locks:[lock]} : {issue:"No next bishop lock was identified on the recorded route."};
+const isDeparture=instance=>instance.binding.id.startsWith("transition-depart-");
+const isArrival=instance=>instance.binding.id.startsWith("transition-arrive-");
+const isRepeat=instance=>instance.binding.id.startsWith("transition-arrive-white-repeat-");
+
+// WHITE can still change its choice until physically committed. Record only
+// the two paths from this entrance to their exits. The continued diagonal
+// turns once, at a turn or a merger. No future chess move or input is needed.
+function transitionLocks(store,line,instance,connectorState) {
+  if(!instance)return lockRoute(null);
+  const state=instance.states[0],target=instance.connections.find(c=>c[0]===state)?.[1];
+  const exits=(line.parts.get(target)??[]).filter(isArrival);
+  if(!instance.line.repeatResumption)return lockRoute(lockBelow(store,exits[0]));
+  const repeat=(line.parts.get(state)??[]).find(isRepeat);
+  const lower=lockBelow(store,repeat);
+  if(connectorState===state || state===target)return lockRoute(lower);
+  const first=instance.square("2");
+  const turn=line.choose(line.routes.get(`${state},${target}`)??[],first);
+  if(!turn || !lower)return lockRoute(null);
+  const after=turn.square("2"),exit=line.choose(exits.filter(p=>!isRepeat(p)),after);
+  const higher=lockBelow(store,exit);
+  if(!higher)return lockRoute(null);
+  const arrival=(from,p,lock)=>[[from,p.square("1"),p],[p.square("1"),p.square("2"),p],
+    [p.square("2"),lockMove(lock).to,null]];
+  const paths={
+    "white-continue":[[first,turn.square("1"),turn],[turn.square("1"),after,turn],...arrival(after,exit,higher)],
+    "white-repeat":arrival(instance.square("4"),repeat,lower),
+  };
+  return {locks:[higher,lower],whiteChoice:{instance,paths,branches:{"white-continue":[higher],"white-repeat":[lower]}}};
 }
 
-// A recorded 1 -> 2 or 1 -> 2' is not a lasting route commitment. Recover
-// both routes from the entrance before that choice, until a lock was passed.
-// This changes only the counterfactual replay, never the live game or input.
-async function reopenWhiteLockChoice(line,locks,rows) {
-  const chapter=line.chapters.findLast(c=>c.playback.instance.line.repeatResumption);
-  if(!chapter?.playback.selectedBranch)return line;
-  const instance=chapter.playback.instance,game=line.game;
-  const index=game.history.findIndex((move,i)=>i>=chapter.playback.baseLength && move.piece==="queensW"
-    && same(move.from,instance.square("1")) && ["repeat","2"].some(name=>same(move.to,instance.square(name))));
-  const entry=game.history[index];
-  if(!entry || game.history.slice(index+1).some(move=>move.piece==="queensW"
-    && crossedLocks(locks,move.from,move.to,rows).length))return line;
-  game.restore(structuredClone(entry.before));game.history=game.history.slice(0,index);
-  return MachinePlayback.attach(game,{validateMoves:false});
+function recordedRouteLocks(game,line,index,progress,connectorState) {
+  const store=game.store;
+  const departure=(state,instruction)=>{
+    if(instruction?.line.id==="halt-traversal")
+      return {issue:"HALT has no further bishop lock. There is no prescribed waiting move here. Continue manually or Undo."};
+    if(!instruction?.line.squares["exit-upper-2"])return lockRoute(null);
+    const entrance=line.choose((line.parts.get(state)??[]).filter(isDeparture),instruction.square("exit-upper-2"));
+    return lockRoute(lockBelow(store,entrance));
+  };
+  if(progress.issue)return progress;
+  if(progress.lock){
+    const {state,outgoing,lock,registers}=progress;
+    if(!outgoing)return departure(state,line.instructionAt(state,registers));
+    const entrance=line.parts.get(state)?.find(p=>isDeparture(p) && lockBelow(store,p)===lock);
+    return transitionLocks(store,line,entrance,connectorState);
+  }
+
+  // No crossing since the deviation. Use the actual chapter at the anchor.
+  // Its first queen move may still have the incoming lock in front of it.
+  const cursor=line.chapters.findLastIndex(c=>c.playback.baseLength<=index);
+  const {context:{state,phase},playback}=line.chapters[cursor];
+  const {instance,baseLength,initialActors}=playback;
+  if(baseLength===index) {
+    const edge=instance.line.nodes[instance.line.start].edges[0];
+    if(edge?.actor==="stateQueen" && typeof edge.to==="string"){
+      const hit=crossedLock(store,initialActors.stateQueen,instance.square(edge.to));
+      if(hit)return lockRoute(hit);
+    }
+  }
+  if(phase==="instruction")return departure(state,instance);
+  if(phase==="gate")return departure(state,line.instructionAt(state,gameMachineSnapshotAt(game,index).registers));
+  // Recover the entrance for a deviation in the turn or arrival chapter,
+  // even when an earlier recorded WHITE move picked a different branch.
+  for(let i=cursor;i>=0;i--){
+    const chapter=line.chapters[i];
+    if(chapter.context.phase==="departure")return transitionLocks(store,line,chapter.playback.instance,connectorState);
+    if(chapter.context.phase!=="arrival" && chapter.context.phase!=="transition")break;
+  }
+  return lockRoute(null);
 }
 
 function liveWhiteRouteLocks(route,queen,templates) {
@@ -266,37 +243,15 @@ function liveWhiteRouteLocks(route,queen,templates) {
   // identifies its route, including the repeat arrival beyond the connector.
   const matches=Object.entries(choice.paths).filter(([,segments])=>segments.some(([from,to,instance])=>{
     if(inComponent(instance))return true;
-    const dx=to[0]-from[0],dy=to[1]-from[1],qx=queen[0]-from[0],qy=queen[1]-from[1];
-    const distance=dx ? qx/Math.sign(dx) : qy/Math.sign(dy);
-    return distance>=0 && distance<=Math.max(Math.abs(dx),Math.abs(dy))
-      && qx===Math.sign(dx)*distance && qy===Math.sign(dy)*distance;
+    return along(from,to,queen)>=0;
   }));
   return matches.length===1 ? choice.branches[matches[0][0]] : route.locks;
 }
 
-// A quiet bishop shuttle can visit the same two squares thousands of
-// times. Keep all departures from the immutable recorded prefix once.
-// Check every reference before extending it and re-read any editable tail
-// and the actual occupancy on every call, including after Undo.
-const recordedDepartures=new WeakMap();
-function vacatedBishopSquares({history,dynamic}){
-  let saved=recordedDepartures.get(history);
-  if(saved){
-    for(let i=0;i<saved.refs.length;i++)if(history[i]!==saved.refs[i]){saved=null;break;}
-  }
-  if(!saved){
-    saved={refs:[],starts:new Set()};
-    recordedDepartures.set(history,saved);
-  }
-  let i=saved.refs.length;
-  for(;i<history.length&&lockedPlaybackMove(history[i]);i++){
-    const m=history[i];
-    if(m.piece==="bishopsB")saved.starts.add(key(m.from));
-    saved.refs.push(m);
-  }
+function vacatedBishopSquares({history,dynamic},prefix){
   const result=new Set();
-  for(const start of saved.starts)if(!dynamic.has(start))result.add(start);
-  for(;i<history.length;i++){
+  prefix?.departures(dynamic,result);
+  for(let i=prefix?.end??0;i<history.length;i++){
     const m=history[i];
     if(m.piece!=="bishopsB")continue;
     const start=key(m.from);
@@ -305,7 +260,19 @@ function vacatedBishopSquares({history,dynamic}){
   return result;
 }
 
-function gateRestorationReady(game,{start,to:blocking,cue}) {
+function originalWhitePawns(initial,history){
+  const prefix=defenseHistory(history);
+  if(!prefix)return trackWhitePawns(initial,history);
+  const live=new Map();
+  for(const p of initial)if(p[2]==="pawnsW"){
+    const at=prefix.position(p,"pawnsW");
+    if(at)live.set(key(at),key(p));
+  }
+  return trackWhitePawns(initial,history.slice(prefix.end),live);
+}
+
+const gatePassages=new WeakMap();
+function gateRestorationReady(game,{start,to:blocking,cue},prefix) {
   if(!cue || same(cue,blocking))return false;
   const direction=cue.map((n,i)=>Math.sign(n-blocking[i]));
   const length=Math.max(...cue.map((n,i)=>Math.abs(n-blocking[i])));
@@ -314,12 +281,19 @@ function gateRestorationReady(game,{start,to:blocking,cue}) {
   const distance=p=>(p[axis]-blocking[axis])/direction[axis];
   const along=p=>p.every((n,i)=>n-blocking[i]===direction[i]*distance(p));
   let bishop=start,queen=game.store.manifest.markers.whiteQueenStart,passed=false;
+  // A passage depends on the named bishop, queen and cue as well as
+  // the exact sequence of moves. Always replay the mutable suffix.
+  const end=prefix?.end;
+  const id=prefix&&[start,blocking,cue,queen].join();
+  const saved=prefix&&gatePassages.get(prefix)?.get(id);
+  if(saved)({bishop,queen,passed}=saved);
   // Restoration on a free tempo is justified only after this opening's
   // forward passage through the bishop's return square. Entrance-pipe moves,
   // stops on that square, and moves on its near side instead give Black time
   // to close the next lock. The authored return cue supplies the orientation;
   // the same test covers horizontal, vertical and diagonal gates.
-  for(const move of game.history) {
+  for(let i=saved?end:0;i<game.history.length;i++) {
+    const move=game.history[i];
     if(move.piece==="bishopsB" && same(move.from,bishop)) {
       if(same(move.from,blocking) || same(move.to,blocking))passed=false;
       bishop=move.to;
@@ -331,19 +305,42 @@ function gateRestorationReady(game,{start,to:blocking,cue}) {
       }
       queen=move.to;
     } else if(move.captured && same(move.to,queen))queen=null;
+    if(i+1===end){
+      let entries=gatePassages.get(prefix);
+      if(!entries||entries.size>=32)gatePassages.set(prefix,entries=new Map());
+      entries.set(id,{bishop:bishop&&[...bishop],queen:queen&&[...queen],passed});
+    }
   }
   return passed;
 }
 
+// Classification is stateless. Keep one idle worker between queries, never
+// a board or a pending task. Concurrent overlay and play requests run apart.
+let idleClassifier,expiry;
+function releaseClassifier(worker){
+  if(idleClassifier)return worker.terminate();
+  idleClassifier=worker;
+  expiry=setTimeout(()=>{worker.terminate();idleClassifier=null;},30000);
+}
 function classifyLocal(args,isCurrent) {
+  if(!isCurrent())return null;
   if(typeof Worker==="undefined") return classifyQueenCapturesCooperatively(args,{isCurrent});
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("./machine-strategy-worker.js",import.meta.url),{type:"module"});
-    const finish=(value,error)=>{clearInterval(poll);worker.terminate();error ? reject(error) : resolve(value);};
+    const worker=idleClassifier??new Worker(new URL("./machine-strategy-worker.js",import.meta.url),{type:"module"});
+    clearTimeout(expiry);idleClassifier=null;
+    const finish=(value,error)=>{
+      clearInterval(poll);
+      worker.onmessage=worker.onerror=worker.onmessageerror=null;
+      if(value)releaseClassifier(worker);
+      else worker.terminate();
+      if(error)reject(error);
+      else resolve(value);
+    };
     const poll=setInterval(()=>{if(!isCurrent())finish(null);},30);
     worker.onmessage=({data})=>finish(isCurrent()?data.classes:null,data.error ? new Error(data.error) : null);
     worker.onerror=event=>finish(null,new Error(event.message || "Local capture analysis failed."));
-    worker.postMessage(args);
+    worker.onmessageerror=()=>finish(null,new Error("Could not read the capture analysis."));
+    try{worker.postMessage(args);}catch(error){finish(null,error);}
   });
 }
 
@@ -384,8 +381,32 @@ function expectedReviewBoard(base,item,core,queen) {
   return board;
 }
 
+// Keep the signed board at its original size. The surrounding file on each
+// side and the next rank supply destinations only. In particular an empty
+// diagonal in a cropped review can be a capture on the assembled board.
+async function pawnWindow(store,game,bounds){
+  const window={...bounds,minX:bounds.minX-1,maxX:bounds.maxX+1,maxY:bounds.maxY+1};
+  const view=await piecesInBounds(store,window,game.removed,game.dynamic,30000);
+  if(view.truncated)return null;
+  // Only occupancy and colour matter here. Keep the extra border on all
+  // three sides, including the first rank or file of the next component.
+  const width=window.maxX-window.minX+1,size=width*(window.maxY-window.minY+1);
+  const dense=Number.isSafeInteger(size)&&size>0&&size<=131072;
+  const board=dense?new Uint8Array(size):Object.create(null);
+  const at=dense?(x,y)=>(y-window.minY)*width+(x-window.minX):(x,y)=>x+","+y;
+  const black=2;
+  for(const [x,y,piece] of view.pieces)board[at(x,y)]=piece.endsWith("B")?black:1;
+  const mobile=[];
+  for(const p of view.pieces){
+    if(p[2]!=="pawnsW"||!inside(p,bounds))continue;
+    const x=p[0],y=p[1]+1;
+    if(!board[at(x,y)]||board[at(x-1,y)]===black||board[at(x+1,y)]===black)mobile.push(p);
+  }
+  return {bounds,mobile,pieces:view.pieces};
+}
+
 // Lazy bridge between the approved finite review diagrams and a sparse live
-// machine. No board-wide piece enumeration; catalogues are built per source.
+// machine. No board-wide piece enumeration. Catalogues are built per source.
 export class MachineStrategy {
   constructor(store,raw,overlay=null) {
     this.store=store;
@@ -507,16 +528,12 @@ export class MachineStrategy {
     // Ordinary placements review pawns inside the template. Include the
     // three possible landing squares across a join before deciding whether
     // any pawn could need an identity or approval lookup.
+    let pawns;
     if(mobilePawnsOnly && !placement.repeat && source!==HORIZONTAL_CONNECTOR) {
       const {width,height}=this.store.templates[placement.part[1]];
       const bounds={minX:origin[0],maxX:origin[0]+width-1,minY:origin[1],maxY:origin[1]+height-1};
-      const window={...bounds,minX:bounds.minX-1,maxX:bounds.maxX+1,maxY:bounds.maxY+1};
-      const view=await piecesInBounds(this.store,window,game.removed,game.dynamic,30000);
-      if(!view.truncated) {
-        const board=new Map(view.pieces.map(([x,y,piece])=>[`${x},${y}`,piece]));
-        if(!view.pieces.some(([x,y,piece])=>piece==="pawnsW" && inside([x,y],bounds)
-          && finiteMoves([x,y],piece,board,window).size))return null;
-      }
+      pawns=await pawnWindow(this.store,game,bounds);
+      if(pawns&&!pawns.mobile.length)return null;
     }
     reactiveFifty=reactiveFifty && fiftySources.has(source) && this.store.manifest.fiftyMoveRule!==false;
     const queen=gameMachineSnapshot(game,this.store.manifest).positions[0];
@@ -536,11 +553,18 @@ export class MachineStrategy {
       const windowKey=[game.positionVersion,bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,...worldOrigin].join();
       let window=windows.get(windowKey);
       if(!window) {
-        const visible=await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
+        if(mobilePawnsOnly){
+          const b=pawns?.bounds;
+          if(!b||b.minX!==bounds.minX||b.minY!==bounds.minY||b.maxX!==bounds.maxX||b.maxY!==bounds.maxY)
+            pawns=await pawnWindow(this.store,game,bounds);
+          if(pawns&&!pawns.mobile.length)continue;
+        }
+        const visible=pawns?{pieces:pawns.pieces.filter(p=>inside(p,bounds))}
+          :await piecesInBounds(this.store,bounds,game.removed,game.dynamic,30000);
         if(visible.truncated) return null;
         const actual=new Map(visible.pieces.map(([x,y,p])=>[`${x-worldOrigin[0]},${y-worldOrigin[1]}`,p]));
         if(queen)actual.delete(key(local(queen)));
-        window={visible,actual};windows.set(windowKey,window);
+        window={visible,actual,mobile:pawns?.mobile};windows.set(windowKey,window);
       }
       const {visible,actual}=window;
       // Include the whole finite preview, even beyond the visible core. A pipe
@@ -557,7 +581,7 @@ export class MachineStrategy {
         const [x,y]=world(point(square));
         if(!this.store.componentContainsPoint(pipeComponents,x,y))initial.push([x,y,"pawnsW"]);
       }
-      const ignoredWorld=new Set(initial.length ? trackWhitePawns(initial,game.history).keys() : []);
+      const ignoredWorld=new Set(initial.length ? originalWhitePawns(initial,game.history).keys() : []);
       const ignored=new Set([...ignoredWorld].map(k=>key(local(point(k)))));
       for(const configuration of cat.configurations??[]) {
         if(!review.phaseReviews[configuration.id])continue;
@@ -601,6 +625,7 @@ export class MachineStrategy {
           if(bishops(expected)!==bishops(actual))continue;
         }
         if(review.phaseReviews[configuration.id]!==await reviewPolicySignature(cat,item,review))continue;
+        if(mobilePawnsOnly)return {ignoredWorld,mobilePawns:window.mobile??visible.pieces.filter(p=>p[2]==="pawnsW")};
         const pieces=visible.pieces.map(([x,y,p])=>[...local([x,y]),p]);
         const probe=queen && inside(local(queen),core) ? local(queen) : cat.manifest.markers.whiteQueenStart;
         if(!pieces.some(p=>same(p,probe) && p[2]==="queensW")) {
@@ -660,8 +685,11 @@ export class MachineStrategy {
     else {
       let threats=blackThreats(pieces.filter(p=>!same(p,probe)),cat.manifest.bounds,review.ignoredBlackPawns);
       // Detailed inspection/opponent analysis is limited to its target square.
-      if(target)threats=new Map([...threats].filter(([k])=>k===key(context.local(target))));
-      classes=await classifyLocal([pieces,cat.manifest.bounds,probe,threats,ignored,options,target?{target:key(context.local(target))}:{}],isCurrent);
+      const square=target&&key(context.local(target));
+      if(target)threats=threats.has(square)?new Map([[square,threats.get(square)]]):new Map();
+      // External guards can add a threat even when the local board has none.
+      classes=!threats.size&&!options?.externalGuards?.length?new Map():
+        await classifyLocal([pieces,cat.manifest.bounds,probe,threats,ignored,options,target?{target:square}:{}],isCurrent);
       if(classes && isCurrent() && !overlay) {
         this.detailCache.set(detailKey,[...classes]);
         if(this.detailCache.size>64)this.detailCache.delete(this.detailCache.keys().next().value);
@@ -673,7 +701,7 @@ export class MachineStrategy {
       this.overlayCache.set(cacheKey,compactCaptureClasses(classes,marks));
       if(this.overlayCache.size>64)this.overlayCache.delete(this.overlayCache.keys().next().value);
     }
-    const hypothetical=overlay && !context.policy?null:cloneGame(game),queen=gameMachineSnapshot(game,this.store.manifest).positions[0];
+    const hypothetical=overlay && !context.policy?null:cloneGame(game,{positionOnly:true}),queen=gameMachineSnapshot(game,this.store.manifest).positions[0];
     if(hypothetical && queen){hypothetical.dynamic.delete(key(queen));hypothetical.removed.add(key(queen));}
     for(const [k,c] of classes) {
       if(!inside(point(k),cat.captureBounds??context.core) || (target && k!==key(context.local(target))) || marks.get(k)==="unsafe") continue;
@@ -762,7 +790,7 @@ export class MachineStrategy {
     const green=new Map();
     if(placement.source!=="state_blocks/jz.txt" || !isCurrent())return green;
     const world=p=>shift(p,placement.origin),local=p=>p.map((v,i)=>v-placement.origin[i]);
-    const snapshot=gameMachineSnapshot(game,this.store.manifest),probe=cloneGame(game);
+    const snapshot=gameMachineSnapshot(game,this.store.manifest),probe=cloneGame(game,{positionOnly:true});
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
     // Explicit author approval, independent of bishop configuration, saved
     // guard selections, and automatic amber exclusions. Only these two pawn
@@ -805,7 +833,7 @@ export class MachineStrategy {
     const world=shift([x,21],context.placement.origin),local=context.local(world);
     if(target && !same(target,world))return null;
     if(context.policy?.actual.get(key(local))?.endsWith("W"))return null;
-    const snapshot=gameMachineSnapshot(game),probe=cloneGame(game);
+    const snapshot=gameMachineSnapshot(game),probe=cloneGame(game,{positionOnly:true});
     if(snapshot.positions[0]){probe.dynamic.delete(key(snapshot.positions[0]));probe.removed.add(key(snapshot.positions[0]));}
     for(const queen of snapshot.positions.slice(1).filter(Boolean)) {
       const delta=queen.map((v,i)=>v-world[i]),distance=Math.abs(delta[0]);
@@ -887,37 +915,27 @@ export class ReviewedBlackOpponent {
   captureKing(game,isCurrent=()=>true) {return findBlackKingCapture(game,isCurrent);}
   async nextLock(game,playback) {
     const index=playback?.deviation?.index;
-    const locks=(from,to)=>locksBetween(game.store,from,to);
     this.lockIssue=null;
-    const rows=[8],progress=Number.isInteger(index)
-      ? lockProgress(game,index,locks,rows) : {retreated:null,passed:new Map(),lastMove:null};
+    if(!Number.isInteger(index) || game.history[index]?.piece?.at(-1)!=="W")return null;
+    const progress=lockProgress(game,index);
     if(progress.retreated)return lockMove(progress.retreated);
-    const snapshot=gameMachineSnapshot(game),queen=snapshot.positions[0];
+    const queen=gameMachineSnapshot(game).positions[0];
     const connector=queen && overviewPlacements(game.store,isConnector,queen[0],queen[0],queen[1],queen[1])
       .sort((a,b)=>a.order-b.order)[0]?.part;
-    if(connector?.[3]?.length===1)progress.connectorState=connector[3][0];
-    // Clock components sit below the preceding transition-exit lock. They
-    // have no enclosing lock of their own: after a quiet clock deviation,
-    // follow the state's route to its next transition-entrance lock. A real
-    // retreat through the preceding lock is already handled above.
-    if(!Number.isInteger(index) || game.history[index]?.piece?.at(-1)!=="W") return null;
     const move=game.history[index];
     let route=this.lockRoute;
     if(this.anchor!==move || this.lockCheckpoint!==progress.lastMove || this.lockConnector!==connector || !route) {
-      let before;
-      if(playback.machine && playback.game===game) {
-        before=forkAtDeviation(game,playback);
-        // Lock selection explores both physical WHITE choices at a fork.
-        // It must not prompt for input while reading the recorded approach.
-        before.requireWhiteInput=false;
-      } else {
-        // A saved deviation anchor may have no live playback chapters.
+      // A wait inside a certificate can share the viewer's recorded chapter
+      // only while its history agrees through the deviation.
+      let line=playback;
+      const source=playback.game;
+      if(!playback.machine || !(source===game || source?.store===game.store &&
+        source.history[index]===move && game.history.every((m,i)=>i>=index||source.history[i]===m))) {
         const probe=new SparseGame(game.store);
-        probe.restore(move.before);probe.history=game.history.slice(0,index);
-        before=await MachinePlayback.attach(probe,{validateMoves:false});
+        probe.restore(readHistoricalPosition(move));forkMachineHistory(game,probe,index);
+        line=await MachinePlayback.attach(probe,{validateMoves:false});
       }
-      const line=await reopenWhiteLockChoice(before,locks,rows);
-      route=await recordedRouteLocks(line,locks,rows,progress);
+      route=recordedRouteLocks(game,line,index,progress,connector?.[3]?.[0]);
       this.anchor=move;this.lockCheckpoint=progress.lastMove;this.lockConnector=connector;this.lockRoute=route;
     }
     if(!route.locks?.length){this.lockIssue=route.issue;return null;}
@@ -925,6 +943,9 @@ export class ReviewedBlackOpponent {
     // changes the remaining route, and the queen/bishop positions determine
     // which still-open WHITE route can be resumed without losing a tempo.
     const liveLocks=liveWhiteRouteLocks(route,queen,game.store.templates),remaining=[];
+    // Only a choice depends on which bishops have already closed. wait()
+    // verifies the selected bishop against the current position in all cases.
+    if(liveLocks.length===1)return lockMove(liveLocks[0]);
     for(const p of liveLocks) {
       const move=lockMove(p);
       if(!await lockBishopAt(game,move,move.to))remaining.push(p);
@@ -943,8 +964,7 @@ export class ReviewedBlackOpponent {
   async closeRetreatedLock(game,playback) {
     const index=playback?.deviation?.index;
     if(!Number.isInteger(index))return null;
-    const locks=(from,to)=>locksBetween(game.store,from,to);
-    const {retreated}=lockProgress(game,index,locks,[8]);
+    const {retreated}=lockProgress(game,index);
     if(!retreated)return null;
     const move=lockMove(retreated);
     // Only an open lock needs this priority. Once closed, ordinary defenses
@@ -962,7 +982,7 @@ export class ReviewedBlackOpponent {
       if(!same(queen,to) && (occupant?.endsWith("W") || !await game.validatePattern("queensW",queen,to,occupant)))continue;
       // Evaluate the threat after resuming: vacating the queen's old square
       // must not uncover a bishop defense and manufacture a forcing tempo.
-      const probe=cloneGame(game);
+      const probe=cloneGame(game,{positionOnly:true});
       if(!same(queen,to))probe.applySparseMove(queen,to,"queensW",occupant);
       if(await probe.pieceAt(...defender)==="bishopsB"
         && await probe.validatePattern("bishopsB",defender,target,"queensW"))continue;
@@ -970,21 +990,18 @@ export class ReviewedBlackOpponent {
     }
     return false;
   }
-  async wait(game,playback) {
+  async wait(game,playback,acceptKing,prefix) {
     const lock=await this.nextLock(game,playback);
     if(!lock) return stop(this.lockIssue ?? "No next bishop lock was identified on the recorded route. No waiting move was invented.");
-    if(await lockBishopAt(game,lock,lock.from) && !await game.pieceAt(...lock.to))
+    if(await lockBishopAt(game,lock,lock.from,prefix) && !await game.pieceAt(...lock.to))
       return {ok:true,...lock,reason:`Close the next bishop lock: (${lock.from}) → (${lock.to}).`};
-    if(!await lockBishopAt(game,lock,lock.to)) return stop("The expected bishop lock is neither open nor verifiably closed.");
-    const king=await this.kingWait(game);if(king)return king;
+    if(!await lockBishopAt(game,lock,lock.to,prefix)) return stop("The expected bishop lock is neither open nor verifiably closed.");
+    const king=await this.kingWait(game,acceptKing);if(king)return king;
     if(await canWaitWithRegister(game))return this.waitWithRegister(game);
     return stop("No concrete enclosed-king waiting move is available.");
   }
   kingWait(game,accept) {
-    return enclosedBlackKingWait(game,accept??(async move=>{
-      const probe=cloneGame(game,{rays:true});
-      return (await probe.move(move.from,move.to)).ok && await this.guarded(probe) && !await findWhiteKingCapture(probe);
-    }));
+    return enclosedBlackKingWait(game,accept??(async move=>(await this.checkWait(game,move)).ok));
   }
   immediateFiftyMoveDraw(game,isCurrent=()=>true) {return immediateBlackDraw(game,isCurrent);}
   async waitWithRegister(game,accept=null) {
@@ -994,7 +1011,7 @@ export class ReviewedBlackOpponent {
       const {from,to}=candidate;
       if(await game.pieceAt(...from)!=="queensB" || await game.pieceAt(...to))continue;
       const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(from,to)).ok || !await this.guarded(probe))continue;
+      if(!(await probe.move(from,to)).ok || !await this.guarded(probe,game))continue;
       // Staying on the same diagonal must also retain any accessible leak
       // that this queen currently guards, and must not offer the queen itself.
       if(queen) {
@@ -1013,16 +1030,25 @@ export class ReviewedBlackOpponent {
     }
     return stop("No HALT king is available, and R1 has no legal same-value residue waiting move that preserves its required defenses.");
   }
-  async safeWait(game,playback) {
-    const response=await this.wait(game,playback);
-    if(response.ok) {
-      const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(response.from,response.to)).ok || !await this.guarded(probe,game))
-        return stop("The proposed lock/king wait would not preserve the required defenses.");
-      if(await findWhiteKingCapture(probe))
-        return stop("The proposed wait would allow White to capture a Black king immediately.");
-    }
-    return response;
+  async checkWait(game,response,prefix) {
+    const version=game.positionVersion,probe=cloneGame(game,{rays:true,positionOnly:true});
+    if(!(await probe.move(response.from,response.to)).ok || !await this.guarded(probe,game,prefix,true))
+      return stop("The proposed lock/king wait would not preserve the required defenses.");
+    if(await findWhiteKingCapture(probe))
+      return stop("The proposed wait would allow White to capture a Black king immediately.");
+    return game.positionVersion===version ? response : stop("Position changed.");
+  }
+  async safeWait(game,playback,prefix) {
+    // A king step must pass the full test before we can select it. Only
+    // reuse that exact accepted move, within this one decision.
+    let checked;
+    const version=game.positionVersion;
+    const response=await this.wait(game,playback,async move=>{
+      checked=await this.checkWait(game,move,prefix);
+      return checked.ok;
+    },prefix);
+    if(game.positionVersion!==version)return stop("Position changed.");
+    return !response.ok||response===checked?response:this.checkWait(game,response,prefix);
   }
   async harmlessWhiteMove(game,isCurrent=()=>true) {
     const history=game.history, end=history.length-1, move=history[end];
@@ -1056,7 +1082,7 @@ export class ReviewedBlackOpponent {
       if(!wait?.ok || !isCurrent())return false;
       const probe=cloneGame(game,{rays:true});
       if(!(await probe.move(wait.from,wait.to,{isCurrent})).ok || !isCurrent()
-        || !await this.guarded(probe) || await findWhiteKingCapture(probe,isCurrent) || !isCurrent())return false;
+        || !await this.guarded(probe,game) || await findWhiteKingCapture(probe,isCurrent) || !isCurrent())return false;
       if(probe.outcome || nodes.every(n=>!n.children.length && !n.handoff))return true;
       return this.verifyCertificate(probe,certificate.preview,certificate.context,playback,isCurrent,
         {afterNodes:nodes,historyStart:certificate.index});
@@ -1073,7 +1099,7 @@ export class ReviewedBlackOpponent {
     return {...response,passCertificate:certificate,whitePass,
       ...(response.ok && complete ? {reason:`The approved refutation is complete. ${response.reason}`} : {})};
   }
-  async criticalThreats(game,queen,rays=null) {
+  async criticalThreats(game,queen,rays=null,prefix) {
     if(!queen)return [];
     const targets=[],kings=[];
     for(const ray of rays??await game.slidingRayLimits(queen,"queensW")) if(ray.capture && Number.isFinite(ray.distance)) {
@@ -1098,17 +1124,17 @@ export class ReviewedBlackOpponent {
     // pawns are harmless or have the author's approved static recapture; a
     // missing green mark for them is not a new guard obligation.
     for(const p of targets)if(this.registerPawnTargets.has(key(p)) || bishops.some(rule=>same(rule.target,p))
-      || await this.fiftyRule(game,p,{requireContext:false}))result.push(p);
+      || await this.fiftyRule(game,p,{requireContext:false,prefix}))result.push(p);
     return result;
   }
-  async pawnGuarded(game,to,isCurrent=()=>true) {
+  async pawnGuarded(game,to,isCurrent=()=>true,prefix) {
     if(await game.pieceAt(...to)!=="pawnsB")return false;
     // A main-line pairing is independent of the whole-component capture
     // snapshot. Harmless captures and ignorable-pawn moves must not erase an
     // already satisfied defense. Still require the original actor, its named
     // endpoint, and a clear live capture line (not merely any nearby bishop).
     for(const pair of await bishopThreatRules(game,bishopRulesForTargets(this.defenseRules??[],[to]),null,[to],{identify:true})) {
-      if(same(trackedActor(pair,game),pair.to)
+      if(same(trackedActor(pair,game,null,prefix),pair.to)
         && await game.pieceAt(...pair.to)==="bishopsB"
         && await game.validatePattern("bishopsB",pair.to,to,"queensW"))return true;
     }
@@ -1131,21 +1157,31 @@ export class ReviewedBlackOpponent {
       }
       if(prescribed && await game.validatePattern("queensB",from,to,"queensW"))return true;
     }
-    const rule=await this.fiftyRule(game,to);
+    const rule=await this.fiftyRule(game,to,{prefix});
     if(rule && same(rule.at,rule.to) && await game.pieceAt(...rule.to)==="bishopsB" && await game.validatePattern("bishopsB",rule.to,to,"queensW"))return true;
     return Boolean(await this.strategy.at(game,to,{isCurrent}));
   }
-  async guarded(game,beforeWait=null) {
+  async guarded(game,beforeWait=null,prefix,waitOnly=false) {
     if(!game.store.manifest.markers?.whiteQueenStart)return true;
-    // A single, noncapturing Black wait cannot move the White queen.
-    // Reuse her position but check all new sight lines on the probe.
-    const prior=beforeWait&&game.history.length===beforeWait.history.length+1&&
-      game.history.at(-2)===beforeWait.history.at(-1)&&!game.history.at(-1).captured;
+    // A noncapturing wait cannot move the White queen. Identifying the
+    // threatened targets uses the resulting board and the original pairings.
+    // Only copy the opening when a defender actually needs to be tracked.
+    const last=game.history.at(-1);
+    const attach=()=>{
+      forkMachineHistory(beforeWait,game);
+      game.history.push(last);
+      waitOnly=false;
+    };
+    if(waitOnly&&last.captured)attach();
+    const prior=waitOnly||beforeWait&&game.history.length===beforeWait.history.length+1&&
+      game.history.at(-2)===beforeWait.history.at(-1)&&!last.captured;
     const queen=gameMachineSnapshot(prior?beforeWait:game).positions[0];
-    for(const to of await this.criticalThreats(game,queen))if(!await this.pawnGuarded(game,to))return false;
+    const threats=await this.criticalThreats(game,queen,null,prefix);
+    if(waitOnly&&threats.length)attach();
+    for(const to of threats)if(!await this.pawnGuarded(game,to,undefined,prefix))return false;
     return true;
   }
-  async fiftyRule(game,pawn,{requireContext=true}={}) {
+  async fiftyRule(game,pawn,{requireContext=true,prefix}={}) {
     if(game.store.manifest.fiftyMoveRule===false)return null;
     for(const p of await this.strategy.placements({minX:pawn[0],maxX:pawn[0],minY:pawn[1],maxY:pawn[1]})) {
       if(!fiftySources.has(p.source))continue;
@@ -1154,23 +1190,24 @@ export class ReviewedBlackOpponent {
       const from=shift(rule.other,p.origin),to=shift(rule.to,p.origin);
       // Defense is a pairing from the construction, not capture-policy
       // approval. Track the named bishop independently of other pawn changes.
+      if(!requireContext)return {from,to,pawn};
       const start=await game.store.staticPieceAt(...from)==="bishopsB"?from:to;
-      const at=trackedActor({start,actor:{piece:"bishopsB"}},game);
-      if(requireContext && (!at || ![from,to].some(p=>same(p,at)) || await game.pieceAt(...at)!=="bishopsB"))continue;
+      const at=trackedActor({start,actor:{piece:"bishopsB"}},game,null,prefix);
+      if(!at || ![from,to].some(p=>same(p,at)) || await game.pieceAt(...at)!=="bishopsB")continue;
       return {from,to,pawn,at};
     }
     return null;
   }
-  async defendFifty(game,queen,isCurrent) {
+  async defendFifty(game,queen,isCurrent,prefix) {
     if(!queen || game.store.manifest.fiftyMoveRule===false)return null;
     for(const ray of await game.slidingRayLimits(queen,"queensW")) {
       if(!ray.capture || !Number.isFinite(ray.distance))continue;
       const pawn=ray.blockerSquare;
       if(await game.pieceAt(...pawn)!=="pawnsB")continue;
-      const rule=await this.fiftyRule(game,pawn);
+      const rule=await this.fiftyRule(game,pawn,{prefix});
       if(!rule || !isCurrent() || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;
       const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe))continue;
+      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe,game,prefix))continue;
       return {ok:true,from:rule.from,to:rule.to,reason:`Guard the 50-move gate pawn at (${pawn}) with the bishop on (${rule.to}). Repeated backtracking does not reset the 50-move clock.`};
     }
     return null;
@@ -1179,18 +1216,21 @@ export class ReviewedBlackOpponent {
     if(!queen)return false;
     for(const placement of await this.strategy.placements({minX:queen[0]-2,maxX:queen[0]+2,minY:queen[1]-2,maxY:queen[1]+2})) {
       const c=await this.strategy.context(game,placement,isCurrent,{mobilePawnsOnly:true});if(!c)continue;
-      const board=new Map(c.pieces.map(p=>[key(p),p[2]]));
-      for(const p of c.pieces) {
-        if(p[2]!=="pawnsW" || c.ignored.has(key(p)))continue;
-        for(const k of finiteMoves(p.slice(0,2),p[2],board,c.cat.manifest.bounds,true)) {
-          const from=c.world(p),to=c.world(point(k)),target=await game.pieceAt(...to);
-          if(!target?.endsWith("W") && await game.validatePattern("pawnsW",from,to,target))return true;
+      // A dense border may exceed the crop limit. In that case check all
+      // local pawns directly, without using the illustrative review queen
+      // as a blocker or assuming that the adjoining files are empty.
+      for(const p of c.mobilePawns){
+        if(c.ignoredWorld.has(key(p)))continue;
+        const from=p.slice(0,2);
+        for(const dx of [0,-1,1]){
+          const to=[from[0]+dx,from[1]+1],target=await game.pieceAt(...to);
+          if(await game.validatePattern("pawnsW",from,to,target))return true;
         }
       }
     }
     return false;
   }
-  async closeFiftyGate(game,isCurrent=()=>true) {
+  async closeFiftyGate(game,isCurrent=()=>true,prefix=defenseHistory(game.history)) {
     if(game.store.manifest.fiftyMoveRule===false)return null;
     if(this.fiftyGateIndex?.store!==game.store) {
       const byOpen=new Map(),initial=[];
@@ -1215,22 +1255,22 @@ export class ReviewedBlackOpponent {
     for(const rule of candidates) {
       if(!isCurrent())return stop("Position changed.");
       if(game.dynamic.has(key(rule.to)))continue;
-      if(!gateRestorationReady(game,rule))continue;
-      if(!same(trackedActor(rule,game),rule.from) || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;
+      if(!gateRestorationReady(game,rule,prefix))continue;
+      if(!same(trackedActor(rule,game,null,prefix),rule.from) || await game.pieceAt(...rule.from)!=="bishopsB" || await game.pieceAt(...rule.to))continue;
       const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe))continue;
+      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe,game,prefix))continue;
       if(!isCurrent())return stop("Position changed.");
       return {ok:true,from:rule.from,to:rule.to,reason:"Close the 50-move component's bishop gate without abandoning a threatened critical square."};
     }
     return null;
   }
-  async prescribedDefense(game,playback,queen,isCurrent) {
+  async prescribedDefense(game,playback,queen,isCurrent,prefix=defenseHistory(game.history)) {
     if(!queen)return null;
     this.defensePlayback=playback;
     const rules=liveDefenseRules(playback),targets=[];
     this.defenseRules=rules;
     const rays=await game.slidingRayLimits(queen,"queensW");
-    for(const target of await this.criticalThreats(game,queen,rays))if(!await this.pawnGuarded(game,target,isCurrent))targets.push(target);
+    for(const target of await this.criticalThreats(game,queen,rays,prefix))if(!await this.pawnGuarded(game,target,isCurrent,prefix))targets.push(target);
     const applicable=candidates=>applicableDefenseRules(playback,game,candidates);
     const bishops=await bishopThreatRules(game,applicable(bishopRulesForTargets(rules,targets)),queen,targets);
     const leaks=alignedLeakSquares(game.store,queen,{rays});
@@ -1240,23 +1280,24 @@ export class ReviewedBlackOpponent {
     // cost White the next lock. Actual pawn threats below remain reactive;
     // never spend a required register-preparation tempo on restoration.
     if(!registers.length) {
-      const fiftyGate=await this.closeFiftyGate(game,isCurrent);if(fiftyGate)return fiftyGate;
+      const fiftyGate=await this.closeFiftyGate(game,isCurrent,prefix);if(fiftyGate)return fiftyGate;
+      if(!isCurrent())return stop("Position changed.");
       const seen=new Set();
       // Only a bishop that left its original square can need restoration.
       // Test the possible origins together before tracing any identity.
-      const departures=vacatedBishopSquares(game);
+      const departures=vacatedBishopSquares(game,prefix);
       const departedRules=applicable(bishopRulesFrom(rules,departures));
       for(const rule of departedRules) {
         if(rule.actor.piece!=="bishopsB" || !same(rule.to,rule.start) || !departures.has(key(rule.start)))continue;
-        const from=trackedActor(rule,game),to=rule.start;
+        const from=trackedActor(rule,game,null,prefix),to=rule.start;
         if(!from || same(from,to))continue;
         const signature=JSON.stringify([from,to]);
         if(seen.has(signature))continue;seen.add(signature);
-        if(!gateRestorationReady(game,rule))continue;
         if(!departedRules.some(r=>same(r.start,rule.start) && same(r.to,from)))continue;
+        if(!gateRestorationReady(game,rule,prefix))continue;
         if(await game.pieceAt(...from)!=="bishopsB" || await game.pieceAt(...to))continue;
         const probe=cloneGame(game,{rays:true});
-        if(!(await probe.move(from,to)).ok || !await this.guarded(probe))continue;
+        if(!(await probe.move(from,to)).ok || !await this.guarded(probe,game,prefix))continue;
         if(!isCurrent())return stop("Position changed.");
         return {ok:true,from,to,reason:"Close the ordinary bishop gate without abandoning a threatened critical square."};
       }
@@ -1273,10 +1314,12 @@ export class ReviewedBlackOpponent {
       }
       if(!rule.to || same(rule.from,rule.to))continue;
       const probe=cloneGame(game,{rays:true});
-      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe))continue;
+      if(!(await probe.move(rule.from,rule.to)).ok || !await this.guarded(probe,game,prefix))continue;
       return {ok:true,from:rule.from,to:rule.to,reason:`Play the main-line defense for (${rule.target}): ${rule.edge.text ?? "restore its designated guard"}`};
     }
-    if(targets.length || registers.length || !await this.guarded(game))return stop("The threatened critical square has no applicable live main-line response. No alternative defender or destination was searched for.");
+    // The target list already accounts for all guards on the live board.
+    // Only the private probes above have changed since that scan.
+    if(targets.length || registers.length)return stop("The threatened critical square has no applicable live main-line response. No alternative defender or destination was searched for.");
     return null;
   }
   async resolveInput(game,proposal,input,{isCurrent=()=>true}={}) {
@@ -1290,7 +1333,7 @@ export class ReviewedBlackOpponent {
       try {to=blackInputDestination(instance,input);}
       catch(error){return retry(error.message);}
     }
-    if(!Array.isArray(to) || to.length!==2 || !to.every(Number.isSafeInteger) || !isBlackInputSquare(instance,to))
+    if(!isBlackInputSquare(instance,to))
       return retry("Choose a permitted outward S square for the input queen.");
     if(await game.pieceAt(...from)!=="queensB" || await game.pieceAt(...to))
       return retry("The input queen needs an empty destination on S.");
@@ -1299,7 +1342,7 @@ export class ReviewedBlackOpponent {
     if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
     if(!moved.ok)return retry(moved.message);
     const queen=gameMachineSnapshot(game).positions[0];
-    if(queen && await probe.validatePattern("queensW",queen,to,"queensB") || !await this.guarded(probe))
+    if(queen && await probe.validatePattern("queensW",queen,to,"queensB") || !await this.guarded(probe,game))
       return retry("That input move would expose the register queen or leave a critical square undefended.");
     if(!current())return {ok:false,cancelled:true,reason:"The input position changed."};
     return {ok:true,from,to:[...to],version:proposal.version,[blackProposalGame]:game,reason:"Move the input queen from X onto the selected S square."};
@@ -1367,7 +1410,7 @@ export class ReviewedBlackOpponent {
         // The arriving pawn can be on local file -1. Use the same physical
         // extent for detecting the attack, checking the chain and replaying it.
         const bounds=including(base.cat.manifest.bounds,base.local(from),target);
-        const origins=trackWhitePawns(base.cat.geometry.pieces.map(([x,y,p])=>[...base.world([x,y-32]),p]),game.history);
+        const origins=originalWhitePawns(base.cat.geometry.pieces.map(([x,y,p])=>[...base.world([x,y-32]),p]),game.history);
         const ignoredWorld=ignoredPawnSquares(origins,new Set([...base.review.ignoredPawns].map(k=>key(base.world(point(k))))));
         const ignored=new Set([...ignoredWorld].map(k=>key(base.local(point(k)))));
         const ignoredBlack=new Set(base.options.ignoredBlackPawns??[]);
@@ -1483,7 +1526,12 @@ export class ReviewedBlackOpponent {
         }
       }
       if(node.endpoint?.includes("not yet certified") && !node.handoff) return invalid("The certificate has an unstructured external obligation.");
-      for(const child of node.children)if(!await walk(cloneGame(probe),child))return false;
+      // Keep the parent for unvisited siblings. The last child can take
+      // over its private board, including along a forced continuation.
+      for(let i=0;i<node.children.length;i++){
+        const branch=i===node.children.length-1?probe:cloneGame(probe);
+        if(!await walk(branch,node.children[i]))return false;
+      }
       if(visited%16===0)await new Promise(resolve=>setTimeout(resolve,0));
       return true;
     };
@@ -1620,11 +1668,14 @@ export class ReviewedBlackOpponent {
       if(!current())return stamped(stop("Position changed."));
       this.defenseRules=rules;
     }
-    const fifty=await this.defendFifty(game,queen,current);
+    // Validate the locked prefix once per decision. Each private defense
+    // probe inherits it and still replays its own complete editable tail.
+    const prefix=defenseHistory(game.history);
+    const fifty=await this.defendFifty(game,queen,current,prefix);
     if(fifty)return stamped(fifty);
-    const defense=await this.prescribedDefense(game,playback,queen,current);
+    const defense=await this.prescribedDefense(game,playback,queen,current,prefix);
     if(defense)return stamped(defense);
-    return stamped(await this.safeWait(game,playback));
+    return stamped(await this.safeWait(game,playback,prefix));
   }
   async play(game,proposal,{isCurrent=()=>true}={}) {
     if(!isCurrent())return {ok:false,cancelled:true,message:"Opponent response cancelled."};

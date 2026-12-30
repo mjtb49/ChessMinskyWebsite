@@ -5,7 +5,7 @@ import {compileWhiteCapturePolicy,chooseWhiteCapture,WhiteStrategy,registerQueen
 import {chooseWhiteQueenReleaseResponse} from "../../../src/strategy/release/white-queen-release-response.js";
 import {chooseWhiteQueenRelease} from "../../../src/strategy/release/white-queen-release.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
 import {BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
 import {createDefenderSafetyContext,originalExposureAt} from "../../../src/strategy/white/exposed-squares.js";
 import {appendPieceHistory,preparePieceHistory} from "../../../src/chess/piece-origins.js";
@@ -183,6 +183,19 @@ test("indexed register defense retains an early rook excursion or capture across
   const capture={from:[104,210],to:origin,piece:"queensW",captured:"rooksB"};
   const branch=appendPieceHistory(history,capture,initial);
   assert.equal(compare(branch.history,branch.lookup).protectedActorCount,0);
+  // A speculative interception and recapture share a read-only history.
+  // No array slice is available, even when the touched actor is in the tail.
+  const game=new SparseGame({manifest:{}});
+  game.compactUndo=true;
+  for(let i=0;i<2048;i++){
+    const [a,b]=i%4<2?[0,1]:[1,0];
+    assert.ok(game.recordedMove([a,i%2],[b,i%2],i%2?"queensB":"queensW").ok);
+    lockPlaybackMove(game.history.at(-1));
+  }
+  const first=appendPieceHistory(game.history,capture,preparePieceHistory(game.history),true);
+  const second=appendPieceHistory(first.history,{from:[104,203],to:origin,piece:"rooksB",captured:"queensW"},first.lookup,true);
+  assert.equal(Array.isArray(second.history),false);
+  assert.equal(compare(second.history,second.lookup).protectedActorCount,0);
   history[4095]={from:origin,to:[105,204],piece:"rooksB",captured:null};
   history[4096]={from:[105,204],to:origin,piece:"rooksB",captured:null};
   const back=compare(history);

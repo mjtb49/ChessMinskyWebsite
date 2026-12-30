@@ -95,7 +95,13 @@ npm run build:pages
 node tools/web/serve.js --built --project-path
 ```
 
-Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks for all presets, smaller viewer manifests for both Collatz machines, Universal and the Halting Game Simulator, and ray indexes for the latter two. It verifies that each compact representation expands to the full original data.
+Open the URL printed by the server. Run `node tools/web/check-browser-guis.js --built` for the browser checks against that artifact. Edit `src/` to change the website. The generated `build/` directory is ignored. The Pages build packages compact spatial chunks for all presets, compact manifests for every preset, and ray indexes for Universal and the Halting Game Simulator. It verifies that each compact representation expands to the full original data.
+
+For the December 30 checks see [first-load transfers](lazy-generation.md#main-viewer-download),
+[Black's lock choice on a WHITE return](white-deviations.md#defenses-locks-and-special-squares)
+and [late-game responses](simulator-response-time.md#late-game-checks).
+The samples include positions beyond a million plies. They provide bounds on
+the tests, without a proof of every continuation or a fixed response time.
 
 The [published manuscript files](manuscript.md#published-paper) live in `papers/`. Each edition has a PDF, a source ZIP and an editable source directory with the same base name. The preview and Pages build serve versioned PDF and ZIP URLs under `papers/`. The original `paper/` links still serve the latest edition. Local drafts in `manuscripts/`, raw audit evidence, development tools and tests stay in the checkout.
 

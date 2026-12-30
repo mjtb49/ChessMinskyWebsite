@@ -6,7 +6,7 @@ import {proposeDeviatorWait} from "../../../src/playback/deviator-wait.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {originalMarchSquare,victoryMarchState} from "../../../src/march/victory-march-state.js";
 import {forkMarchGame,marchHistoryFailure} from "../../../src/march/victory-march-history.js";
-import {marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
+import {horizontalWallDescent,marchTravellingSquares} from "../../../src/march/routes/victory-march-route.js";
 import {continueOutside} from "../../../src/march/routes/victory-march-exterior.js";
 import {presetStore} from "../../helpers/march-replay.js";
 
@@ -29,7 +29,7 @@ async function replay(t,preset,input,attacks,limit,check,{lockHistory=false,setu
     if(game.turn==="B"||setup?.has(ply)){
       const move=game.turn==="B"?attacks.get(ply):setup.get(ply);
       const {from,to}=move?{from:move[0],to:move[1]}:await proposeDeviatorWait(game);
-      const result=await game.move(from,to);assert.ok(result.ok,result.message);
+      const result=await game.move(from,to);assert.ok(result.ok,ply+" "+result.message);
     }else{
       const reply=await white.propose(game);
       assert.ok(reply.ok,ply+" "+reply.reason);
@@ -274,6 +274,206 @@ for(const ply of [900,902])test("a bishop interrupts the nearer exit "+(ply===90
   assert.ok(atLock);
 });
 
+test("a bishop sacrifice above a spent INC entrance opens the lower band through both pawns",async t=>{
+  // Start with a king wait. After the first release, take a floor pawn
+  // with the gate bishop and send the adjacent pawn after the recapturer.
+  const attacks=new Map([
+    [724,null],
+    [742,[[3740,-289325],[3741,-289324]]],
+    [744,[[3739,-289324],[3739,-289325]]],
+    [746,[[3739,-289325],[3739,-289326]]],
+  ]);
+  const moves=[];
+  let first;
+  const game=await replay(t,"universal",1,attacks,950,async(game,reply,ply)=>{
+    if(ply===743)first=await victoryMarchState(game);
+    if(ply>=749 && ply<=759)moves.push([reply.marchStage,...reply.to]);
+    if(ply===761){
+      const current=await victoryMarchState(game);
+      assert.equal(current.sector,first.sector);
+      assert.equal(current.ply,758);
+    }
+  });
+  assert.deepEqual(moves,[
+    ["breach-wall",3745,-289330],["clear-pawn-file",3745,-289329],
+    ["push-wall-pawn",3745,-289330],["push-wall-pawn",3745,-289331],
+    ["clear-guardian",3745,-289332],["activate-wall",3745,-289333],
+  ]);
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("an interposing pawn still needs taking after a new wall activates and a register falls",async t=>{
+  // Cut the diagonal between the first two visitors after the lower
+  // wall's queen has emerged. The register capture takes priority.
+  const attacks=new Map([
+    [724,null],
+    [742,[[3740,-289325],[3741,-289324]]],
+    [772,[[3739,-289324],[3739,-289325]]],
+    [774,[[3739,-289325],[3739,-289326]]],
+  ]);
+  const game=await replay(t,"universal",1,attacks,950,async(game,reply,ply)=>{
+    if(ply===775)assert.equal(reply.captured,"queensB");
+    if(ply===777){
+      assert.equal(reply.marchStage,"restore-escort");
+      assert.deepEqual(reply.to,[3739,-289326]);
+      assert.equal(reply.captured,"pawnsB");
+    }
+  },{lockHistory:true});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("an early bishop attack leaves the state queen away from the receiving pawn",async t=>{
+  const at=(x,y)=>[65868+x,-364053+y];
+  const attacks=new Map([
+    [44,null],
+    [52,[at(131,17),at(131,16)]],[54,[at(132,16),at(130,18)]],
+    [56,[at(131,16),at(131,15)]],[58,[at(44,16),at(45,17)]],
+    [60,[at(43,17),at(43,16)]],[62,[at(43,16),at(43,15)]],
+  ]);
+  const game=await replay(t,"game-simulator",1,attacks,280,async(game,reply,ply)=>{
+    if(ply===65){
+      assert.equal(await game.pieceAt(...at(51,11)),"queensW");
+      assert.deepEqual([reply.from,reply.to],[at(45,17),at(45,15)]);
+    }
+    if(ply===67)assert.deepEqual([reply.from,reply.to,reply.captured],[at(45,15),at(49,11),"pawnsB"]);
+  });
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("after two rook losses the Simulator opens a diagonal to a lower pawn file",async t=>{
+  const at=(x,y)=>[65868+x,-364053+y];
+  const attacks=new Map([
+    [44,null],
+    [62,[at(131,17),at(131,16)]],[64,[at(43,17),at(43,16)]],
+    [66,[at(131,16),at(131,15)]],[68,[at(43,16),at(43,15)]],
+    [70,[at(132,16),at(130,18)]],[72,[at(44,16),at(42,18)]],
+  ]);
+  const game=await replay(t,"game-simulator",1,attacks,280,async(game,reply,ply)=>{
+    if(ply===83)assert.deepEqual(reply.from,at(45,17));
+    if(ply===89)assert.deepEqual([reply.from,reply.to,reply.captured],[at(44,16),at(49,11),"pawnsB"]);
+    if(ply===99)assert.equal(reply.marchStage,"activate-wall");
+  });
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("a side wall refills the diagonal after two registers take successive travellers",async t=>{
+  const attacks=new Map([
+    [1540,[[-1896,-74388],[-25,-72517]]],
+    [1542,[[-94,-364053],[-174,-364053]]],
+    [1544,[[-295,-364174],[-430142,65673]]],
+    [1546,[[-430142,65673],[-26,65673]]],
+    [1548,[[-26,65673],[-26,-72516]]],
+    [1550,[[-174,-364053],[-174,65821]]],
+    [1552,[[-174,65821],[-26,65673]]],
+  ]);
+  const game=await replay(t,"game-simulator",1,attacks,1850,async(game,reply,ply)=>{
+    if(ply===1553){
+      assert.equal(reply.marchStage,"side-wall");
+      assert.deepEqual([reply.from,reply.to],[[-22,-72518],[-24,-72518]]);
+      assert.equal(await game.pieceAt(-23,-72518),null);
+    }
+  });
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+// Keep the state queen at the first approach while the registers deploy.
+function perimeterSetup(...steps){
+  return new Map([[3,[[44964,62],[44946,62]]],[5,[[44946,62],[44964,62]]],...steps]);
+}
+
+test("separated escorts can turn above a long register capture without scanning the roof",async t=>{
+  const attacks=new Map([
+    [2,[[-175,-289342],[-173,-289344]]],
+    [4,[[-256,-289343],[-256,-289501]]],
+    [6,[[-173,-289344],[-25,-289196]]],
+    [10,[[-256,-289501],[-330,-289501]]],
+  ]);
+  const game=await replay(t,"universal",2,attacks,200,(game,reply,ply)=>{
+    if(ply===13){
+      let queries=0;
+      const read=game.store.componentsFor.bind(game.store);
+      t.mock.method(game.store,"componentsFor",bounds=>{
+        if(game.history.length===14)assert.ok(++queries<100,"walked along the whole roof");
+        return read(bounds);
+      });
+    }
+    if(ply===15)assert.equal(reply.marchStage,"exterior");
+  },{setup:perimeterSetup()});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("a replacement pair refills its own perimeter strip two ranks below the opening",async t=>{
+  const attacks=new Map([
+    [2,[[-94,-289341],[156965,-289341]]],
+    [4,[[156965,-289341],[156965,-289382]]],
+    [6,[[156965,-289382],[111301,-243718]]],
+    [8,[[-175,-289342],[111302,-289342]]],
+    [10,[[111302,-289342],[111302,-243717]]],
+    [12,[[-256,-289343],[-332678,43079]]],
+    [16,[[-332678,43079],[111303,43079]]],
+  ]);
+  const setup=perimeterSetup([9,[[111301,-243718],[111302,-243717]]]);
+  const game=await replay(t,"universal",2,attacks,200,(game,reply,ply)=>{
+    if(ply===17){
+      assert.equal(game.history.at(-1).captured,"queensW");
+      assert.deepEqual(reply.to,[111299,-243720]);
+    }
+    if(ply===19)assert.deepEqual([reply.from,reply.to],[[111299,-243720],[111301,-243718]]);
+  },{setup});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("the side escort uses a filled opening before shuffling between blocked roof exits",async t=>{
+  const attacks=new Map([
+    [2,[[-94,-289341],[249003,-289341]]],
+    [4,[[-175,-289342],[-175,-289359]]],
+    [6,[[249003,-289341],[111301,-151639]]],
+    [8,[[-175,-289359],[111302,-289359]]],
+    [20,[[111302,-289359],[111302,-151639]]],
+  ]);
+  const game=await replay(t,"universal",2,attacks,170,(game,reply,ply)=>{
+    if(ply===19)assert.equal(reply.marchStage,"side-wall");
+    if(ply===21)assert.equal(reply.captured,"queensB");
+  },{setup:perimeterSetup()});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("after the last register falls a solo turn does not lead straight back into the side wall",async t=>{
+  const attacks=new Map([
+    [2,[[-175,-289342],[-240219,-289342]]],
+    [4,[[-256,-289343],[-256,-289471]]],
+    [6,[[-240219,-289342],[-25,-49148]]],
+    [10,[[-256,-289471],[-240348,-289471]]],
+    [12,[[-94,-289341],[-240348,-289341]]],
+  ]);
+  const game=await replay(t,"universal",2,attacks,180,(game,reply,ply)=>{
+    if(ply===23)assert.notDeepEqual(reply.to,game.history.at(-2).from);
+  },{setup:perimeterSetup()});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
+test("a surviving visitor can cross from the top corner to a horizontal roof after an interception",async t=>{
+  const attacks=new Map([
+    [2,[[-175,-289342],[-332432,-289342]]],
+    [4,[[-256,-289343],[-256,-289501]]],
+    [6,[[-332432,-289342],[-25,43065]]],
+    [8,[[-256,-289501],[-26,-289501]]],
+    [22,[[-26,-289501],[-332606,43079]]],
+    [24,[[-94,-289341],[-25,-289341]]],
+    [26,[[-25,-289341],[-332445,43079]]],
+    [28,[[-332445,43079],[-26,43079]]],
+    [30,[[-332606,43079],[-26,43079]]],
+  ]);
+  const game=await replay(t,"universal",2,attacks,200,(game,reply,ply)=>{
+    if(ply===31){
+      assert.equal(game.history.at(-1).captured,"queensW");
+      assert.deepEqual(reply.from,[-27,43077]);
+      assert.equal(reply.marchStage,"exterior");
+    }
+  },{setup:perimeterSetup()});
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
 test("a replacement side-wall queen crosses the hole while taking the last register",async t=>{
   const attacks=new Map([
     [6446,[[-215,-289382],[-215,-289365]]],
@@ -393,6 +593,23 @@ test("split escorts check distant roof captures and unfinished openings without 
     assert.deepEqual(reply.move.to,[goal,y]);
     assert.ok((await game.move(reply.move.from,reply.move.to)).ok);
   }
+});
+
+test("a register interception on a long empty diagonal stops the search at the first forbidden pipe",async t=>{
+  const store=await presetStore("universal"),game=new SparseGame(store);
+  const part=store.manifest.overview.components.find(([,x,y])=>x===55660 && y===-177727);
+  const hole=[55791,-177709],travellers=[[55777,-177725],[55776,-233471]];
+  game.removed.add(hole.join());
+  for(const at of travellers)game.dynamic.set(at.join(),"queensW");
+  let probes=0;
+  const ray=store.firstOccupiedOnRay.bind(store);
+  t.mock.method(store,"firstOccupiedOnRay",(...args)=>{
+    assert.ok(++probes<500,"tested receiving files across a forbidden vertical pipe");
+    return ray(...args);
+  });
+  const descent=horizontalWallDescent(game,{part:[null,...part]},travellers);
+  const {value}=await descent.approaches(hole).next();
+  assert.deepEqual(value.to,[55777,-289290]);
 });
 
 test("both side exits admit the lower exterior but exclude squares inside the perimeter",async t=>{

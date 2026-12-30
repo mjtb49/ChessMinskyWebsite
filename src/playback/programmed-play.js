@@ -1,4 +1,6 @@
 import {lockPlaybackMove} from "../chess/game.js";
+import {kingCandidates} from "../chess/sparse-lines.js";
+import {proposeBlackTerminal} from "../strategy/black/terminal.js";
 
 const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 export const sameProgrammedMove=(move,action)=>Boolean(action?.ok&&same(move.from,action.from)&&same(move.to,action.to));
@@ -17,7 +19,7 @@ function mayHaveKing(game, side) {
   // Older/custom stores can lack an index. Their full physical scan still
   // runs, as does the scan for an edited or newly placed king in a sparse game.
   if (game.store?.manifest?.kings?.[side === "B" ? "black" : "white"]?.length !== 0) return true;
-  for (const piece of game.dynamic?.values() ?? []) if (piece === "kings"+side) return true;
+  for (const [,piece] of kingCandidates(game.dynamic)) if (piece === "kings"+side) return true;
   return false;
 }
 
@@ -93,22 +95,24 @@ export class ProgrammedPlay {
         const playback=this.getPlayback();await playback?.prepare?.();playback?.sync?.();
         if(!current())return null;
         const onLine=playback&&!playback.paused&&!playback.complete;
+        const prompt=!game.outcome&&this.getPrompt();
+        const evaluation=!game.outcome&&!prompt&&!onLine&&this.evaluate({ignoreAction:true});
+        // The full White responder already checks every king before any
+        // other policy. Main-line, input and manual stops still need a scan.
+        const whiteReply=evaluation?.kind==="strategy"&&evaluation.firstDeviator==="B";
         let terminalMove=null;
-        if(!game.outcome&&game.turn==="W"&&mayHaveKing(game,"B")) {
+        if(!game.outcome&&game.turn==="W"&&!whiteReply&&mayHaveKing(game,"B")) {
           const opponent=await this.whiteFor(game,{kingCaptureOnly:true,isCurrent:current});if(!current())return null;
           const proposal=await opponent?.proposeKingCapture?.(game,{isCurrent:current});if(!current())return null;
           if(proposal?.ok)terminalMove={...proposal,kind:"response",endsGame:true,opponent,
             execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
         } else if(!game.outcome&&game.turn==="B"&&onLine&&game.store?.manifest&&
             (mayHaveKing(game,"W")||(game.halfmoves>=99&&game.store.manifest.fiftyMoveRule===true))) {
-          const {proposeBlackTerminal}=await import("../strategy/black/terminal.js");
-          if(!current())return null;
           const proposal=await proposeBlackTerminal(game,{isCurrent:current});
           if(!current())return null;
           if(proposal?.ok)terminalMove={...proposal,kind:"response",endsGame:true,
             execute:({isCurrent=current}={})=>game.move(proposal.from,proposal.to,{isCurrent})};
         }
-        const prompt=!terminalMove&&this.getPrompt();
         if(game.outcome)action={ok:false,terminal:true,reason:"The game has ended."};
         else if(terminalMove)action=terminalMove;
         else if(prompt)action={ok:false,input:true,reason:prompt.message??prompt.title};
@@ -119,7 +123,6 @@ export class ProgrammedPlay {
             execute:({isCurrent=current}={})=>playback.next(choice,this.getInput(),{isCurrent})}
             :{ok:false,input:choices.length>1,reason:playback.explanation??"No recorded continuation is available."};
         } else {
-          const evaluation=this.evaluate({ignoreAction:true});
           if(evaluation.marchMilestone)action={ok:false,manual:true,marchMilestone:evaluation.marchMilestone,reason:evaluation.reason};
           else if(evaluation.bothDeviated||evaluation.unverifiedReply)action={ok:false,manual:true,
             reason:`${evaluation.reason} Continue manually or Undo the responding side's move.`};
@@ -135,7 +138,8 @@ export class ProgrammedPlay {
             const opponent=await (game.turn==="B"?this.blackFor(game):this.whiteFor(game));
             if(!current())return null;
             const proposal=game.turn==="B"?await opponent.propose(game,playback,{isCurrent:current}):await opponent.propose(game,{playback,isCurrent:current});
-            action={...proposal,kind:"response",opponent,reason:proposal?.reason??"No supported response is available.",
+            action={...proposal,kind:"response",opponent,...(proposal?.terminalKingCapture&&{endsGame:true}),
+              reason:proposal?.reason??"No supported response is available.",
               execute:({isCurrent=current}={})=>opponent.play(game,proposal,{isCurrent})};
           }
         }

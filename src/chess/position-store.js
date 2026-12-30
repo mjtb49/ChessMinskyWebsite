@@ -5,6 +5,38 @@ import { editKeysOnLine } from "./sparse-lines.js";
 const keyOf = (x, y) => `${x},${y}`;
 const floorDiv = (value, divisor) => Math.floor(value / divisor);
 
+// In a dense view it is cheaper to mark edits once than to build a
+// string key for every piece. Delay the scan until we see enough pieces
+// to justify it. Only the leading entries of the result are moved pieces.
+function visibleEdits(store, bounds, removed, dynamic, pieces, limit) {
+  const moved = pieces.length;
+  if (!removed.size && !moved) return null;
+  const direct = (x, y) => {
+    const key = keyOf(x, y);
+    return removed.has(key) || dynamic.has(key);
+  };
+  const x = Math.ceil(bounds.minX), y = Math.ceil(bounds.minY);
+  const width = Math.floor(bounds.maxX) - x + 1, height = Math.floor(bounds.maxY) - y + 1;
+  let mask, remaining = Math.max(256, removed.size + moved);
+  if (remaining >= limit || width * height > 524288) return direct;
+  return (u, v) => {
+    if (--remaining > 0) return direct(u, v);
+    if (!mask) {
+      mask = new Uint8Array(width * height);
+      for (const key of removed) {
+        const [a, b] = store.coordinatesOf(key);
+        if (a >= x && a <= bounds.maxX && b >= y && b <= bounds.maxY && keyOf(a, b) === key)
+          mask[(b - y) * width + (a - x)] = 1;
+      }
+      for (let i = 0; i < moved; i++) {
+        const [a, b] = pieces[i];
+        if (dynamic.has(keyOf(a, b))) mask[(b - y) * width + (a - x)] = 1;
+      }
+    }
+    return mask[(v - y) * width + (u - x)];
+  };
+}
+
 function rayRange(line, bounds) {
   const [, startX, startY, dx, dy, end] = line;
   return rayBoxRange([startX,startY], [dx,dy], 0, end,
@@ -131,8 +163,10 @@ export class PositionStore {
     this.pipeMasks = new Map();
     this.maskRuns = new WeakMap();
     this.longSegments = new Map();
+    this.segmentVacancies = 0;
     this.lineIndex = new Map();
     this.staticSquares = new Map();
+    this.pointAreas = new Map();
     this.sparseCoordinates = new Map();
     this.maxCachedChunks = 18;
     this.clock = 0;
@@ -241,7 +275,7 @@ export class PositionStore {
     return this.pieceLociForLines(indices.map(id=>lines[id]));
   }
 
-  pipeLinesNear(from,to) {
+  pipeLinesNear(from,to,area=false) {
     // Most moves stay within one placement chunk. Index its relevant pipes
     // on demand so the first local lookup does not prepare a whole machine.
     let axes=this.pipeAxes;
@@ -257,7 +291,8 @@ export class PositionStore {
     axes ??= this.pipeAxes ??= indexPipeLines(this.manifest.lines);
     const hits=[],pad=this.lineReach;
     for (const [axis,rows] of axes.entries()) {
-      const a=pipeAxis(axis,...from),b=pipeAxis(axis,...to);
+      const a=area&&axis===2 ? from[0]-to[1] : pipeAxis(axis,...from);
+      const b=area&&axis===2 ? to[0]-from[1] : pipeAxis(axis,...to);
       // Displacing a piece in both coordinates can change its diagonal by
       // twice the template reach. Above the exact integer range, widen the
       // broad-phase bounds for rounding before the exact ray intersection.
@@ -396,15 +431,25 @@ export class PositionStore {
       return next && {...next, distance: Math.max(Math.abs(next.x - from[0]), Math.abs(next.y - from[1]))};
     }
 
+    const segmentKey=distance>=32 ? keyOf(...from)+">"+keyOf(...direction) : null;
+    const saved=segmentKey&&this.longSegments.get(segmentKey);
+    const cached=saved&&saved.absent.every(key=>removed.has(key))?saved:null;
+    // A cached segment has already checked these first eight squares.
+    // Remember any vacancy used here, even if a yield restores it before
+    // the distant search. Live arrivals are still checked from step one.
     const quickDistance = Math.min(distance - 1, 8);
-    for (let step = 1; step <= quickDistance; step += 1) {
+    let quickVacancies;
+    if(!cached)for (let step = 1; step <= quickDistance; step += 1) {
       if(checkpoint)await checkpoint();
       const x = from[0] + step * direction[0];
       const y = from[1] + step * direction[1];
       const key = keyOf(x, y);
       if (dynamic.has(key)) return { x, y, piece: dynamic.get(key), distance: step };
-      if (!removed.has(key)) {
-        const piece = await this.staticPieceAt(x, y);
+      if (removed.has(key)) {
+        if(segmentKey)(quickVacancies??=[]).push(key);
+      } else {
+        const known=this.staticSquares.get(key);
+        const piece=known===undefined?await this.staticPieceAt(x,y):known;
         if (piece) return { x, y, piece, distance: step };
       }
     }
@@ -413,9 +458,6 @@ export class PositionStore {
     // A verified, still occupied wall also limits the search for new
     // arrivals. A longer query on the same ray often ends at that wall
     // too. Keep the open endpoint and the first unknown square distinct.
-    const segmentKey=distance>=32 ? keyOf(...from)+">"+direction : null;
-    const saved=segmentKey&&this.longSegments.get(segmentKey);
-    const cached=saved&&saved.absent.every(key=>removed.has(key))?saved:null;
     const fixed=cached?.fixed;
     const blocker=fixed&&!removed.has(keyOf(fixed.x,fixed.y))?fixed:null;
     const liveLimit=blocker&&blocker.distance<distance?blocker.distance+1:distance;
@@ -426,7 +468,7 @@ export class PositionStore {
     let nearest=null;
     const arrivals=liveLimit>64?editKeysOnLine(dynamic,from,direction):null;
     if(liveLimit<=4096 && liveLimit<=(arrivals?.length??dynamic.size)){
-      for(let n=quickDistance+1;n<liveLimit;n++){
+      for(let n=cached?1:quickDistance+1;n<liveLimit;n++){
         const x=from[0]+n*direction[0],y=from[1]+n*direction[1],key=keyOf(x,y);
         if(dynamic.has(key)){nearest={x,y,piece:dynamic.get(key),distance:n};break;}
       }
@@ -449,7 +491,7 @@ export class PositionStore {
 
     // A cooperative checkpoint or chunk load may yield to a move or
     // Undo. Keep the removals used by the search and its cache together.
-    const absent=segmentKey?new Set():removed;
+    const absent=segmentKey?new Set(quickVacancies):removed;
     const vacancies=segmentKey&&fixedDistance>64?editKeysOnLine(removed,from,direction):null;
     if(segmentKey && fixedDistance<=4096 && fixedDistance<=(vacancies?.length??removed.size)){
       for(let n=1;n<fixedDistance;n++){
@@ -471,7 +513,10 @@ export class PositionStore {
       if(fixed!==undefined)return fixed??nearest;
     }
     let keys = this.segmentChunkKeys(from, direction, fixedDistance);
-    if (!this.chunks && this.manifest.rayChunkIndex && keys.length>1) {
+    // The index prunes downloads. A ray confined to the opening or already
+    // resident chunks can go straight to their exact geometry.
+    if (!this.chunks && this.manifest.rayChunkIndex && keys.length>1 &&
+        keys.some(key=>!this.chunkCache.has(key)&&!this.manifest.openingPlacements?.[key])) {
       const {publishedRayChunkKeys}=await import("./published-ray-chunks.js");
       const end=nearest ? [nearest.x,nearest.y] : to;
       const withPipes=this.manifest.lines.length<256 ? this.manifest.lines.length>0 : this.pipeLinesNear(from,end).length>0;
@@ -484,6 +529,9 @@ export class PositionStore {
       const [x,y]=this.coordinatesOf(a),[u,v]=this.coordinatesOf(b);
       return x-u || y-v;
     });
+    // A point lookup or loading the ray index can outlive a visual request.
+    // Stop before launching a batch of distant chunk downloads.
+    if(checkpoint)await checkpoint();
     const componentGroups = await Promise.all(keys.map((key) => this.loadChunk(key,true)));
     const fewPlacements=componentGroups.reduce((count,group)=>count+group.length,0)<32;
     const difference=dx && dy && direction[0]===direction[1] ? from[0]-from[1] : null;
@@ -607,8 +655,16 @@ export class PositionStore {
     }
     if(checkpoint)await checkpoint();
     this.evict(new Set(this.originChunkKeys({ minX: to[0] - 4, maxX: to[0] + 4, minY: to[1] - 4, maxY: to[1] + 4 })));
-    if (segmentKey && absent.size<=128) {
-      if (this.longSegments.size>=4096) this.longSegments.clear();
+    if (segmentKey && absent.size<=4096) {
+      // A late march can clear hundreds of pawns from the same rank.
+      // Bound the total retained keys, so a few long passages can share
+      // the space otherwise reserved for many short segments.
+      this.segmentVacancies-=this.longSegments.get(segmentKey)?.absent.length??0;
+      if (this.longSegments.size>=4096 || this.segmentVacancies+absent.size>4096*128) {
+        this.longSegments.clear();
+        this.segmentVacancies=0;
+      }
+      this.segmentVacancies+=absent.size;
       const through=nearest?.distance??distance;
       this.longSegments.set(segmentKey,{through,absent:[...absent],fixed:through<fixedDistance?{...nearest}:null});
     }
@@ -620,12 +676,18 @@ export class PositionStore {
     const direction=[Math.sign(to[0]-from[0]),Math.sign(to[1]-from[1])];
     // Most gadget rays hit a nearby wall/pawn. Don't fetch every distant
     // crossed chunk merely to discover that the first blocker was local.
-    let extent=Math.min(distance,32);
+    // A distant register might be quadrillions of squares outside. Size
+    // the first probe to reach the drawing. Keep the actual start square
+    // so exterior arrivals and overhanging pipe pieces still block it.
+    const box=this.manifest.bounds;
+    const gap=distance>256&&box?Math.max(0,box.minX-from[0],from[0]-box.maxX,box.minY-from[1],from[1]-box.maxY):0;
+    const offset=Number.isSafeInteger(gap)?gap:0;
+    let extent=Math.min(distance,offset+32);
     while(extent>1) {
       const end=extent===distance ? to : from.map((n,i)=>n+extent*direction[i]);
       const blocker=await this.firstOccupiedOnSegment(from,end,removed,dynamic,options);
       if(blocker || extent===distance)return blocker;
-      extent=Math.min(distance,extent*8);
+      extent=Math.min(distance,offset+(extent-offset)*8);
     }
     return null;
   }
@@ -706,8 +768,7 @@ export class PositionStore {
     return promise;
   }
 
-  async ensureBounds(bounds,compact=false) {
-    const keys = this.originChunkKeys(bounds);
+  async ensureBounds(bounds,compact=false,keys=this.originChunkKeys(bounds)) {
     const groups = await Promise.all(keys.map((key) => this.loadChunk(key,compact)));
     this.evict(new Set(keys));
     return groups;
@@ -813,7 +874,23 @@ export class PositionStore {
   // a single generated pipe tile. Use the same precedence and anchor masks.
   async readStaticPiece(x, y, options) {
     const bounds = { minX: x, maxX: x, minY: y, maxY: y };
-    const components = this.nearbyComponents(await this.ensureBounds(bounds,true),[x,y],[0,0],0);
+    // A move and its safety checks often ask about adjacent squares. Share
+    // their candidate placements, never the answer or live occupancy. Keep
+    // the precise origin chunks in the key so a join cannot trigger missing
+    // or speculative downloads. Include both diagonals of the rectangle.
+    let components,area;
+    if(this.manifest.lines.length>=256){
+      const keys=this.originChunkKeys(bounds),u=floorDiv(x,16)*16,v=floorDiv(y,16)*16;
+      const key=u+","+v+":"+keys.join(";");
+      area=this.pointAreas.get(key);
+      if(!area){
+        const groups=await this.ensureBounds(bounds,true,keys);
+        area={u,v,parts:this.componentsInBounds(groups,{minX:u,maxX:u+15,minY:v,maxY:v+15})};
+        if(this.pointAreas.size>=512)this.pointAreas.clear();
+        this.pointAreas.set(key,area);
+      }
+      components=area.parts;
+    }else components=this.nearbyComponents(await this.ensureBounds(bounds,true),[x,y],[0,0],0);
     for (const component of components) {
       const template = this.templates[component[1]];
       const localX = x - component[2], localY = y - component[3];
@@ -821,7 +898,8 @@ export class PositionStore {
       const piece = template.pieceMap.get(keyOf(localX, localY));
       if (piece) return options?.placement ? component : piece;
     }
-    const nearby=this.manifest.lines.length<256 ? this.linesForBounds(bounds) : this.pipeLinesNear([x,y],[x,y]);
+    const nearby=area ? area.lines??=this.pipeLinesNear([area.u,area.v],[area.u+15,area.v+15],true)
+      : this.linesForBounds(bounds);
     for (const lineIndex of nearby) {
       const line = this.manifest.lines[lineIndex];
       const template = this.templates[line[0]];
@@ -841,11 +919,6 @@ export class PositionStore {
 
   visiblePieces(bounds, removed = new Set(), dynamic = new Map(), limit = 220000, components = this.loadedComponents(bounds)) {
     const result = [];
-    const hasOverrides = removed.size > 0 || dynamic.size > 0;
-    const overridden = (x, y) => {
-      const key = keyOf(x, y);
-      return removed.has(key) || dynamic.has(key);
-    };
     // Joined transition components share boundary pawns. Remember only those
     // visible boundary squares, leaving lazy pipe expansion and draw limits intact.
     const boundaryPawns = new Set();
@@ -855,6 +928,7 @@ export class PositionStore {
       if(x>=bounds.minX && x<=bounds.maxX && y>=bounds.minY && y<=bounds.maxY)result.push([x,y,piece]);
       if(result.length>=limit)return {pieces:result,truncated:true};
     }
+    const overridden = visibleEdits(this, bounds, removed, dynamic, result, limit);
     for (const component of components) {
       const template = this.templates[component[1]];
       if (component[2] > bounds.maxX || component[2] + template.width < bounds.minX
@@ -863,7 +937,7 @@ export class PositionStore {
         const x = component[2] + pieceX;
         const y = component[3] + pieceY;
         if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
-          && !(hasOverrides && overridden(x, y))) {
+          && !overridden?.(x, y)) {
           if ((piece === "pawnsW" || piece === "pawnsB")
             && (pieceX === 0 || pieceX === template.width - 1 || pieceY === 0 || pieceY === template.height - 1)) {
             const key = keyOf(x, y);
@@ -912,7 +986,7 @@ export class PositionStore {
           const x = anchorX + (pieceX - line[6]);
           const y = anchorY + (pieceY - line[7]);
           if (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY
-            && !(hasOverrides && overridden(x, y))) result.push([x, y, piece]);
+            && !overridden?.(x, y)) result.push([x, y, piece]);
           if (result.length >= limit) return { pieces: result, truncated: true };
         }
       }

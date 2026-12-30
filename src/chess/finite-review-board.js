@@ -25,32 +25,35 @@ const straight = [[1,0],[-1,0],[0,1],[0,-1]];
 
 // King-capture chess, one-step pawns. Optionally include the first square
 // outside the fixture so a truncated ray cannot masquerade as containment.
-export function finiteMoves(from, piece, board, bounds, boundary = false, ignoredBlack = new Set()) {
-  const found = new Set(), [x,y] = from, kind = kindOf(piece), color = colorOf(piece);
+export function finiteMoves(from, piece, board, bounds, boundary = false, ignoredBlack) {
+  const found = new Set(), [x,y] = from, color = colorOf(piece);
+  const kind = piece==="pawnsW" || piece==="pawnsB" ? "pawn" : kindOf(piece);
   // Review-only asymmetric resource: an expendable pawn cannot act for Black
   // or shield Black from White, but still obstructs Black's own sliding pieces.
-  const transparent = k => color === "W" && ignoredBlack.has(k) && board.get(k) === "pawnsB";
-  if (piece === "pawnsB" && ignoredBlack.has(squareKey(from))) return found;
-  const add = to => {
-    const within = inBounds(to,bounds);
+  if (piece === "pawnsB" && ignoredBlack?.has(squareKey(from))) return found;
+  const inside = (u,v) => u>=bounds.minX && u<=bounds.maxX && v>=bounds.minY && v<=bounds.maxY;
+  const add = (u,v) => {
+    const within = inside(u,v);
     if (!within && !boundary) return false;
-    const occupant = board.get(squareKey(to));
+    const k=u+","+v, occupant=board.get(k);
     if (colorOf(occupant) === color) return false;
-    found.add(squareKey(to)); return within && (!occupant || transparent(squareKey(to)));
+    found.add(k);
+    return within && (!occupant || (color==="W" && occupant==="pawnsB" && ignoredBlack?.has(k)));
   };
   if (kind === "pawn") {
-    const dy = color === "W" ? 1 : -1;
-    if (!board.has(squareKey([x,y+dy]))) add([x,y+dy]);
-    for (const dx of [-1,1]) {
-      const occupant = board.get(squareKey([x+dx,y+dy]));
-      if (occupant && colorOf(occupant) !== color) add([x+dx,y+dy]);
+    const v=y+(color==="W" ? 1 : -1), ahead=x+","+v;
+    if ((boundary || inside(x,v)) && !board.has(ahead)) found.add(ahead);
+    for (const u of [x-1,x+1]) {
+      if (!boundary && !inside(u,v)) continue;
+      const k=u+","+v, occupant=board.get(k);
+      if (occupant && colorOf(occupant) !== color) found.add(k);
     }
   } else if (kind === "knight") {
-    for (const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) add([x+dx,y+dy]);
+    for (const [dx,dy] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) add(x+dx,y+dy);
   } else {
     const directions = kind === "bishop" ? diagonal : kind === "rook" ? straight : [...straight,...diagonal];
     for (const [dx,dy] of directions) for (let n=1;;n++) {
-      if (!add([x+n*dx,y+n*dy]) || kind === "king") break;
+      if (!add(x+n*dx,y+n*dy) || kind === "king") break;
     }
   }
   return found;

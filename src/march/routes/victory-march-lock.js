@@ -1,6 +1,7 @@
-import {SparseGame,readHistoricalPosition} from "../../chess/game.js";
+import {SparseGame,forkMoveHistory,readHistoricalPosition} from "../../chess/game.js";
 import {whitePieceAttackersAfter} from "../../strategy/white/white-mainline-continuation.js";
 import {activeMarchHalt,locksNear,marchDestination} from "./victory-march-destination.js";
+import {marchHistoryRevision} from "../victory-march-state.js";
 
 const same=(a,b)=>a && b && a[0]===b[0] && a[1]===b[1];
 const locate=([x,y],[a,b])=>[x+a,y+b];
@@ -45,7 +46,7 @@ async function formation(game,squares,landing,above) {
 function clone(game) {
   const probe=new SparseGame(game.store);
   probe.restore(game);
-  probe.history=[...game.history];
+  probe.history=forkMoveHistory(game.history);
   return probe;
 }
 
@@ -53,26 +54,26 @@ const starts=new WeakMap();
 
 // Identify the initiation from the actual board before it. Manual exact
 // play and Undo need no role tag or irreversibly stored phase.
-async function beganWithThree(game,index,march,landing,above,owns) {
+async function beganWithThree(game,index,march,landing,above,ownsBefore) {
   const m=game.history[index];
   if(m.piece!=="queensW" || !same(m.to,landing) || !column(m.from,landing,above))return false;
+  const cached=starts.get(m),revision=marchHistoryRevision(game);
+  if(cached?.store===game.store && cached.revision===revision && cached.ply===march.ply)return cached.ok;
   const before=readHistoricalPosition(m);
   if(!before)return false;
-  const cached=starts.get(m);
-  if(cached?.store===game.store && cached.ply===march.ply)return cached.ok;
   const probe=new SparseGame(game.store);
   probe.restore(before);
-  const history=game.history.slice(0,index),queens=[];
+  const queens=[];
   for(const [key,piece] of probe.dynamic)if(piece==="queensW") {
     const at=key.split(",").map(Number);
-    if(column(at,landing,above) && owns(at,history))queens.push(at);
+    if(column(at,landing,above) && ownsBefore(at,index))queens.push(at);
   }
   const ok=await formation(probe,queens,landing,above);
-  starts.set(m,{store:game.store,ply:march.ply,ok});
+  starts.set(m,{store:game.store,ply:march.ply,revision,ok});
   return ok;
 }
 
-export async function choosePipeAssault(game,march,{actors,owns,check,isCurrent},committed) {
+export async function choosePipeAssault(game,march,{actors,ownsBefore,check,isCurrent},committed) {
   if(!actors.length)return null;
   const {locks}=marchDestination(game.store),halt=activeMarchHalt(game.store,march);
   for(const origin of locksNear(locks,actors,2)) {
@@ -86,7 +87,7 @@ export async function choosePipeAssault(game,march,{actors,owns,check,isCurrent}
         for(let n=march.ply;n<game.history.length;n++) {
           const m=game.history[n];
           if(!began && m.piece==="queensW" && same(m.to,p.landing))
-            began=await beganWithThree(game,n,march,p.landing,above,owns);
+            began=await beganWithThree(game,n,march,p.landing,above,ownsBefore);
           else if(began && m.piece==="queensW" && same(m.from,p.edge) && same(m.to,p.exit)){finished=true;break;}
         }
         if(!began||finished)continue;

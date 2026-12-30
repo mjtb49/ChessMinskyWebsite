@@ -1,5 +1,5 @@
 import {SparseGame,kindOf} from "../chess/game.js";
-import {originalPieceAt,preparePieceHistoryForDecision,recordPieceOrigin} from "../chess/piece-origins.js";
+import {appendPieceHistory,originalPieceAt,preparePieceHistoryForDecision,recordPieceOrigin} from "../chess/piece-origins.js";
 import {authoredDeviationGeometry,BLACK_DEVIATION_REGION_VERSION,BLACK_INPUT_VERTICAL_ENTRANCE,originalDeviationRegions,originalDeviationRegionSteps} from "../analysis/components/black-deviation-regions.js";
 import {compileBlackComponentBoundary} from "../analysis/components/black-component-boundary.js";
 import {BLACK_INTERIOR_PARTITION_VERSION,compileBlackInteriorPartition} from "../analysis/components/black-interior-partition.js";
@@ -342,32 +342,43 @@ export function isMarchLockExchangeWitness(v){
     same(v.from,v.occupied?v.to:v.origin));
 }
 
-export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>true,checkRecapture}={}){
+export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>true,checkRecapture,lookup}={}){
   if(!isMarchLockExchangeWitness(v)||typeof checkRecapture!=="function"||!isCurrent())return null;
-  const target=v.to,last=history.at(-1),beforeCapture=v.occupied?history.slice(0,-1):history;
+  if(!lookup?.matches(history))lookup=null;
+  if(!lookup&&!Array.isArray(history))history=[...history];
+  const target=v.to,last=history.at(-1);
+  if(v.occupied&&(last?.piece!=="pawnsB"||last.captured!=="queensW"||!same(last.from,v.origin)||!same(last.to,target)))return null;
+  const prior=v.occupied?lookup?.prefix?.(history.length-1,true):{history,lookup};
+  const beforeCapture=prior?.history??(Array.isArray(history)?history:[...history]).slice(0,-1);
   // Black can decline the invitation more than once. Other pieces may move
   // while the same lead queen holds the square, including her escorts.
-  const lead=beforeCapture.findLast(m=>same(m.to,target)||same(m.from,target));
+  let lead;
+  for(let i=beforeCapture.length-1;i>=0;i--){
+    const move=beforeCapture.at(i);
+    if(same(move.to,target)||same(move.from,target)){lead=move;break;}
+  }
   const upper=target[1]-v.componentOrigin[1]===12;
   if(lead?.piece!=="queensW"||!same(lead.to,target)||lead.from?.[0]!==target[0]||
     Math.sign(lead.from[1]-target[1])!==(upper?1:-1))return null;
-  const native=originalAt(beforeCapture,target,"queensW");
+  const native=prior?.lookup?prior.lookup.originAt(target,"queensW"):originalAt(beforeCapture,target,"queensW");
   if(!native||same(native,board.store.manifest.markers?.whiteQueenStart))return null;
   const pawn=v.occupied?target:v.origin;
-  if(await board.pieceAt(...pawn)!=="pawnsB"||!same(originalAt(history,pawn,"pawnsB"),v.origin))return null;
+  if(await board.pieceAt(...pawn)!=="pawnsB"||!same(lookup?lookup.originAt(pawn,"pawnsB"):originalAt(history,pawn,"pawnsB"),v.origin))return null;
   const parts=await board.store.componentsFor({minX:pawn[0],maxX:pawn[0],minY:pawn[1],maxY:pawn[1]});
   if(!parts.some(([,i,x,y])=>x===v.componentOrigin[0]&&y===v.componentOrigin[1]&&
     board.store.templates[i].source===v.source&&board.store.templates[i].pieceMap.get(key([5,upper?13:5]))==="pawnsB"))return null;
-  const probe=new SparseGame(board.store);probe.restore(board);probe.history=[...history];
-  if(v.occupied){
-    if(last?.piece!=="pawnsB"||last.captured!=="queensW"||!same(last.from,v.origin)||!same(last.to,target))return null;
-  }else{
+  const probe=new SparseGame(board.store);probe.restore(board);
+  if(!v.occupied){
     if(await board.pieceAt(...target)!=="queensW"||!await board.validatePattern("pawnsB",v.origin,target,"queensW"))return null;
     probe.applySparseMove(v.origin,target,"pawnsB","queensW");
-    probe.history.push({from:v.origin,to:target,piece:"pawnsB",captured:"queensW"});
   }
+  // Start with the same verified identities for an offer and for the
+  // actual exchange. Check Black's arrival before simulating a recapture.
+  const capture=v.occupied?last:{from:v.origin,to:target,piece:"pawnsB",captured:"queensW"};
+  const next=appendPieceHistory(beforeCapture,capture,prior?.lookup,true),arrival=next.lookup;
+  probe.history=next.history;
   probe.turn="W";
-  if(!v.occupied&&await marchConfinementViolation(probe,[v.origin,target],probe.history,isCurrent,{[lockBeingVerified]:v}))return null;
+  if(!v.occupied&&await marchConfinementViolation(probe,[v.origin,target],probe.history,isCurrent,{[lockBeingVerified]:v,lookup:arrival}))return null;
   const guards=[];
   for(const ray of await probe.slidingRayLimits(target,"queensB"))if(ray.capture&&Number.isFinite(ray.distance)){
     const from=ray.blockerSquare;
@@ -381,19 +392,15 @@ export async function verifiedMarchLockRecapture(board,v,history,{isCurrent=()=>
   for(const [from,piece] of guards){
     if(!isCurrent())return null;
     const move={from,to:target,piece,captured:"pawnsB"};
-    if(await probe.validatePattern(piece,from,target,"pawnsB")&&await checkRecapture(probe,move))return move;
+    if(await probe.validatePattern(piece,from,target,"pawnsB")&&await checkRecapture(probe,move,arrival))return move;
   }
   return null;
 }
 
-async function violationAt(board,state,history,at,piece,origin,isCurrent,options){
-  if(!origin)return null;
-  const original=await originalActor(state,origin,piece,options.checkpoint);
-  if(!original)return null;
+function confinementTargets(original,joins,at,piece,origin){
   const {actor,t,model,ox,oy}=original,fromArea=model.areas.actorAreas.get(actor.id);
   const placed=area=>area?.replace("@0,0/",`@${ox},${oy}/`)??null;
-  const joins=await adjoining(state,original);
-  function check(to,occupied=false){
+  return function check(to,occupied=false){
     const local=[to[0]-ox,to[1]-oy],toArea=model.areas.areaAt(local);
     let kind,label,foreignArea;
     // At a sloping join, bounding rectangles overlap. The native template
@@ -417,7 +424,36 @@ async function violationAt(board,state,history,at,piece,origin,isCurrent,options
     else return null;
     return {kind,source:t.source,componentOrigin:[ox,oy],piece,origin,from:at,to,fromArea:placed(fromArea),toArea:foreignArea??placed(toArea),occupied,
       reason:`The original Black ${kindOf(piece)} from (${origin}) ${occupied?"occupies":"can move to"} (${to}), ${label}.`};
-  }
+  };
+}
+
+function confinementState(store){
+  let state=worlds.get(store);
+  if(!state){state={store,initial:new SparseGame(store),origins:new Map(),joins:new Map()};worlds.set(store,state);}
+  return state;
+}
+
+// A quiet bend vacates the push square in front of this pawn. If the
+// pawn could then take the queen on a forbidden square, no earlier quiet
+// leg can make that turn safe. The original owner and its neighbours are
+// exactly the ones used for the full check after the projected pawn push.
+export async function forbiddenPawnTurn(game,from,to,lookup,checkpoint){
+  if(to[1]!==from[1]-1||Math.abs(to[0]-from[0])!==1)return false;
+  const pawn=[from[0],from[1]+1],piece="pawnsB";
+  const origin=lookup?.matches(game.history)?lookup.originAt(pawn,piece):originalAt(game.history,pawn,piece);
+  if(!origin)return false;
+  const state=confinementState(game.store),original=await originalActor(state,origin,piece,checkpoint);
+  if(!original)return false;
+  const check=confinementTargets(original,await adjoining(state,original),from,piece,origin);
+  const bad=check(to);
+  return Boolean(bad&&!isMarchLockExchangeWitness(bad));
+}
+
+async function violationAt(board,state,history,at,piece,origin,isCurrent,options){
+  if(!origin)return null;
+  const original=await originalActor(state,origin,piece,options.checkpoint);
+  if(!original)return null;
+  const check=confinementTargets(original,await adjoining(state,original),at,piece,origin);
   const occupied=check(at,true);
   if(occupied){
     if(!isMarchLockExchangeWitness(occupied))return occupied;
@@ -439,7 +475,7 @@ async function violationAt(board,state,history,at,piece,origin,isCurrent,options
   }
   // One step past the original rectangle is already a confinement witness.
   // Exact physical ray lengths include pieces in adjoining templates.
-  const span=Math.max(t.width,t.height)+1;
+  const span=Math.max(original.t.width,original.t.height)+1;
   for(const ray of await board.slidingRayLimits(at,piece,{maxDistance:span})){
     for(let n=1;n<=Math.min(ray.distance,span);n++){
       const bad=check([at[0]+n*ray.dx,at[1]+n*ray.dy]);if(bad)return bad;
@@ -452,8 +488,7 @@ async function violationAt(board,state,history,at,piece,origin,isCurrent,options
 // neighbouring component can block its edge. The final test is always on the
 // assembled sparse board. An original actor's identity follows its history.
 export async function marchConfinementViolation(board,changed,history,isCurrent=()=>true,options={}){
-  let state=worlds.get(board.store);
-  if(!state){state={store:board.store,initial:new SparseGame(board.store),origins:new Map(),joins:new Map()};worlds.set(board.store,state);}
+  const state=confinementState(board.store);
   const candidates=new Map();
   function add(at,piece){if(piece?.endsWith("B"))candidates.set(key(at),[at,piece]);}
   // Moving a distant escort can revoke the only legal answer. Its changed
@@ -495,6 +530,7 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
     // Recorded shuttles leave sparse entries even after original pieces
     // return home. Only a physical change to occupancy or identity can
     // affect the original confinement geometry. Check same-kind swaps too.
+    if(lookup?.prepareOrigins)await lookup.prepareOrigins(board.dynamic.size,isCurrent,options.checkpoint);
     changed=[...state.setup.changes];
     for(const at of new Set([...board.removed,...board.dynamic.keys()])){
       if(!isCurrent())return null;
@@ -562,7 +598,8 @@ export async function marchConfinementViolation(board,changed,history,isCurrent=
     }
   }
   let pending;
-  const checks=options.onPendingRecapture?{...options,onPendingRecapture:(move,violation)=>{pending=[move,violation];}}:options;
+  const checks={...options,lookup};
+  if(options.onPendingRecapture)checks.onPendingRecapture=(move,violation)=>{pending=[move,violation];};
   for(const [at,piece] of candidates.values()){
     if(setup&&options.checkpoint)await options.checkpoint();
     if(!isCurrent())return null;

@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {SparseGame} from "../../src/chess/game.js";
 import {PositionStore} from "../../src/chess/position-store.js";
+import {readViewerManifest as readExampleManifest} from "../../src/chess/placement-codec.js";
 import {MachinePlayback,clockPawnPosition} from "../../src/playback/machine-line.js";
 import {gameClockPawnTarget} from "../../src/chess/clock-pawn.js";
 import {componentLineBindings} from "../../src/playback/component-lines.js";
@@ -24,6 +25,7 @@ const app=(await readFile(new URL("../../src/viewer/app.js",import.meta.url),"ut
 function loadFunctions(scope,names) {
   Object.assign(scope,{roundedBoardAxis,shiftBoardCamera,squareCamera});
   scope.lineRequest??=0;
+  scope.positionLoading??=false;
   scope.lastMoveHighlight??=null;
   scope.programmedPlay??=new ProgrammedPlay({getGame:()=>scope.game,getPlayback:()=>scope.componentPlayback,
     getPrompt:()=>playbackInputPrompt(scope.componentPlayback),
@@ -253,22 +255,26 @@ test("starting a position load cancels a pending manual move without releasing t
   assert.equal(ui.animations.length,0);assert.equal(ui.renderHold,true);
 });
 
-test("a failed position load releases obsolete move holds and animation instead of freezing the old board",async()=>{
+test("a failed position load releases obsolete move holds and animation instead of freezing the old board",async t=>{
   const ui=board();ui.renderHold=true;ui.lineUiBusy=true;ui.moveAnimation={};
   Object.assign(ui,{positionLoadController:null,AbortController,catalog:[],customMachines:[],machineSelect:{value:"old"},
-    finishMoveAnimation(){ui.moveAnimation=null;},fetch:async()=>{throw new Error("Manifest unavailable");}});
-  ui.store.manifest.id="old";loadFunctions(ui,["readData","readExampleManifest","loadPosition"]);
+    finishMoveAnimation(){ui.moveAnimation=null;},readExampleManifest,scheduleLegalRefresh:noop,
+    landmarkAttackController:new AbortController()});
+  t.mock.method(globalThis,"fetch",async()=>{throw new Error("Manifest unavailable");});
+  ui.store.manifest.id="old";loadFunctions(ui,["loadPosition"]);
   await assert.rejects(ui.loadPosition("missing"),/Manifest unavailable/);
+  assert.ok(ui.landmarkAttackController.signal.aborted);
   assert.equal(ui.positionLoading,false);assert.equal(ui.lineUiBusy,false);assert.equal(ui.renderHold,false);
   assert.equal(ui.moveAnimation,null);assert.equal(ui.machineSelect.value,"old");
 });
 
-test("an obsolete manifest failure leaves the newest failure and the last playable board intact",async()=>{
+test("an obsolete manifest failure leaves the newest failure and the last playable board intact",async t=>{
   const ui=board(),original=ui.game;
   const failures=new Map();
   Object.assign(ui,{positionLoadController:null,AbortController,catalog:[],customMachines:[],machineSelect:{},
-    finishMoveAnimation(){},fetch:(url,options)=>new Promise((resolve,reject)=>failures.set(url,{reject,signal:options.signal}))});
-  ui.store.manifest.id="current";loadFunctions(ui,["readData","readExampleManifest","loadPosition"]);
+    finishMoveAnimation(){},readExampleManifest,scheduleLegalRefresh:noop,landmarkAttackController:null});
+  t.mock.method(globalThis,"fetch",(url,options)=>new Promise((resolve,reject)=>failures.set(url,{reject,signal:options.signal})));
+  ui.store.manifest.id="current";loadFunctions(ui,["loadPosition"]);
   const first=ui.loadPosition("superseded"),second=ui.loadPosition("unavailable");
   const earlier=failures.get("./data/positions/superseded/manifest.json");
   assert.ok(earlier.signal.aborted);
@@ -633,13 +639,14 @@ test("shared clipboard fallback handles both exports, denial, and a changed posi
 });
 
 test("landmark attack refreshes cancel obsolete work and publish only the latest position",async()=>{
-  let release,queries=0,active=0,maxActive=0,renders=0,cancelled=0;
+  let release,queries=0,active=0,maxActive=0,renders=0,cancelled=0,enter;
+  const started=new Promise(resolve=>{enter=resolve;});
   const game={history:[],positionVersion:0,pieceAt:async()=>"queensW",slidingRayLimits:async(from,piece,{background,signal})=>{
     assert.equal(background,true);
     queries++;active++;maxActive=Math.max(maxActive,active);
     try {
       if(queries===1) await new Promise((resolve,reject)=>{
-        release=resolve;
+        release=resolve;enter();
         signal.addEventListener("abort",()=>{cancelled++;reject(signal.reason);},{once:true});
       });
     } finally {active--;}
@@ -651,7 +658,8 @@ test("landmark attack refreshes cancel obsolete work and publish only the latest
     landmarkAttackRays:[],landmarkPositions:()=>[{index:0,position:[game.history.length,0]}],
     kindOf:()=>"queen",scheduleRender:()=>renders++},["refreshLandmarkAttackRays"]);
   const first=ui.refreshLandmarkAttackRays();
-  while(!release) await new Promise(resolve=>setImmediate(resolve));
+  await Promise.race([first,started]);
+  assert.ok(release);
   game.history.push({});
   game.positionVersion++;
   const queued=[ui.refreshLandmarkAttackRays(),ui.refreshLandmarkAttackRays()];
@@ -693,12 +701,13 @@ test("a manual Black move refreshes the unified White response after animation a
 });
 
 test("local queen rays stay visible and faster full rays don't wait for a slower queen",async()=>{
-  let release;
+  let release,enter;
+  const started=new Promise(resolve=>{enter=resolve;});
   const game={history:[],positionVersion:0,pieceAt:async()=>"queensW",
     slidingRayLimits:async(from,piece,{maxDistance=Infinity})=>{
       if(maxDistance===32)return [{dx:1,dy:0,distance:32,infinite:false}];
       if(from[0]===30)return [{dx:1,dy:0,distance:128,infinite:false}];
-      await new Promise(resolve=>{release=resolve;});
+      await new Promise(resolve=>{release=resolve;enter();});
       return [{dx:1,dy:0,distance:Infinity,infinite:true}];
     }};
   const ui=loadFunctions({store:{},game,landmarkAttackRequest:0,landmarkAttackTask:null,
@@ -707,7 +716,8 @@ test("local queen rays stay visible and faster full rays don't wait for a slower
     landmarkAttackRays:[],landmarkPositions:()=>[{index:0,position:[10,20]},{index:1,position:[30,40]}],
     kindOf:()=>"queen",scheduleRender:noop},["refreshLandmarkAttackRays"]);
   const pending=ui.refreshLandmarkAttackRays();
-  while(!release)await new Promise(resolve=>setImmediate(resolve));
+  await Promise.race([pending,started]);
+  assert.ok(release);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(ui.landmarkAttackRays[0].rays[0].distance,32);
   assert.equal(ui.landmarkAttackRays[1].rays[0].distance,128,

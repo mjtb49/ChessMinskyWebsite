@@ -17,12 +17,23 @@ test("manifest columns preserve tuple order, sparse ownership, exact coordinates
   assert.throws(()=>expandManifestTable([3,["raw","123"]],1),/Incomplete/);
 });
 
-test("the Game Simulator round-trips its entire public manifest with a substantially smaller gzip response",async()=>{
-  const raw=await readFile(new URL("../../src/data/positions/game-simulator/manifest.json",import.meta.url),"utf8");
-  const original=JSON.parse(raw);
-  const compact=JSON.stringify(packViewerManifest(original));
-  assert.deepEqual(expandViewerManifest(JSON.parse(compact),original.id),original);
-  assert.ok(gzipSync(compact).length < gzipSync(raw).length/3);
+test("periodic columns stop at the specified length and give each label an independent list",()=>{
+  const rows=expandManifestTable([5,["delta",[[5,[2,-1]]]],["labels",[[5,["A",null]]]]],2);
+  assert.deepEqual(rows,[[2,["A"]],[1,null],[3,["A"]],[2,null],[4,["A"]]]);
+  rows[0][1].push("B");
+  assert.deepEqual(rows[2][1],["A"]);
+  for(const pattern of [[],[1,2,3]])assert.throws(()=>expandManifestTable([2,["values",[[2,pattern]]]],1),/pattern/);
+});
+
+test("both large machines round-trip their entire manifests with less JSON to transfer and parse",async()=>{
+  for(const id of ["universal","game-simulator"]){
+    const raw=await readFile(new URL("../../src/data/positions/"+id+"/manifest.json",import.meta.url),"utf8");
+    const original=JSON.parse(raw);
+    const compact=JSON.stringify(packViewerManifest(original));
+    assert.deepEqual(expandViewerManifest(JSON.parse(compact),original.id),original);
+    assert.ok(compact.length < raw.length/5);
+    assert.ok(gzipSync(compact).length < gzipSync(raw).length/3);
+  }
 });
 
 test("grid metadata retains chunk order, formats and digests, including fallback for custom metadata",()=>{

@@ -14,6 +14,43 @@ import {exposureDigest} from "../../../src/strategy/white/exposure-asset.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../../src/data/templates.json",import.meta.url)));
 
+test("an outside register can guard the return after a bishop capture without preventing gate clearance",async()=>{
+  for(const [source,start,guard,direction,via,target] of [
+    ["state_blocks/gate_bottom_to_top.txt",[22,17],[13,18],[0,-1],null,[11,14]],
+    ["state_caps/inc_state_top.txt",[110,40],[101,41],[0,-1],[104,40],[107,37]],
+    ["transitions/diagonal_turn_r.txt",[15,15],[20,16],[-1,-1],[17,15],[16,14]],
+    ["transitions/fifty_move_rule_gate.txt",[4,26],[13,27],[0,1],[10,26],[7,23]],
+  ]){
+    const tile=templates.find(t=>t.source===source),abs=([x,y])=>[100+x,200+y],queen=abs(start);
+    const station=n=>queen.map((v,i)=>v+n*direction[i]),register=[station(70)[0]+5,station(70)[1]];
+    const manifest={chunkSize:512,bounds:{minX:0,maxX:500,minY:0,maxY:500},maxComponentWidth:tile.width,maxComponentHeight:tile.height,
+      chunks:{"0,0":{file:"memory"}},lines:[],states:[],markers:{whiteQueenStart:queen,registerQueens:[register]},kings:{white:[],black:[]}};
+    const store=new PositionStore(manifest,[tile],"",{"0,0":[[0,0,100,200]]}),game=new SparseGame(store);
+    game.turn="B";game.dynamic.set(queen.join(),"queensW");game.dynamic.set(register.join(),"queensB");
+    const strategy=new WhiteStrategy(store);
+    assert.ok((await game.move(abs(guard),abs([guard[0],guard[1]-1]))).ok);
+    const bishop=await strategy.propose(game);
+    assert.equal(bishop.captured,"bishopsB",source);
+    assert.ok((await strategy.play(game,bishop)).ok);
+    assert.ok((await game.move(register,station(70))).ok);
+    let alternative=await strategy.propose(game);
+    assert.ok(alternative.ok,alternative.reason);assert.deepEqual(alternative.from,bishop.to);
+    if(via){
+      assert.deepEqual(alternative.to,abs(via),source);
+      assert.ok((await strategy.play(game,alternative)).ok);
+      assert.ok((await game.move(station(70),station(71))).ok);
+      alternative=await strategy.propose(game);
+      game.undo();game.undo();
+    }
+    assert.deepEqual(alternative.to,abs(target),source);assert.equal(alternative.captured,"pawnsB");
+    game.undo();
+    assert.ok((await game.move(register,[register[0]+1,register[1]])).ok);
+    const unguarded=await strategy.propose(game);
+    assert.ok(unguarded.ok,unguarded.reason);assert.deepEqual(unguarded.to,queen,source);
+    strategy.dispose();
+  }
+});
+
 test("published release partitions preserve every square of the original JZ and clock regions",()=>{
   for(const source of ["state_blocks/jz.txt","transitions/fifty_move_rule_gate.txt"]){
     const tile=templates.find(t=>t.source===source),actual=originalDeviationRegions(tile);
@@ -347,6 +384,10 @@ test("live release worker is reused between turns, cancelled promptly, and dispo
   const first=planner.plan(board,{},()=>current);workers[0].reply({ok:false,reason:"First result"});await first;
   planner.cancel();assert.equal(workers[0].terminated,false,"An idle worker retains geometry caches");
   const second=planner.plan(board,{},()=>current);assert.equal(workers.length,1);assert.equal(workers[0].sent,2);
+  // An older request can finish fetching its release geometry after Undo.
+  assert.equal((await planner.plan(board,{},()=>false)).ok,false);
+  assert.equal(workers[0].terminated,false,"A late stale plan cannot cancel the current request");
+  assert.equal(workers[0].sent,2);
   current=false;workers[0].reply({ok:true});assert.equal((await second).ok,false);assert.equal(workers[0].terminated,true);
   current=true;const third=planner.plan(board,{},()=>current);assert.equal(workers.length,2);
   planner.dispose();assert.equal((await third).ok,false);assert.equal(workers[1].terminated,true);

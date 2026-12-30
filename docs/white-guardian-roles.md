@@ -335,7 +335,14 @@ After the immediate captures above, the general release chooser uses this order.
 | 13 | In an ordinary gate, a Black pawn can interpose on the state queen's return after a bishop capture. Start the remaining pawn clearance immediately if it safely opens the original wall. Otherwise, take the interposed pawn and continue to the next named pawn or wall move. If a bishop attacks the state queen on the critical square and prevents the ordinary sidestep, she may vacate it via her approach square. |
 | 14 | A Black pawn can obstruct either final BLACK-input gate, including after the state queen takes a bishop partway across. On the crossing from `(31,33)`, take the intervening pawn on `(22,33)`, continue to `(13,33)` and open the wall on file 18. On the crossing from `(13,17)`, take the pawn on `(18,17)`, continue to `(23,17)` and begin the next clearance with Q×`(20,14)`. |
 
-Every saved move is checked again after Black's actual reply. In INC State
+Every saved move is checked again after Black's actual reply. A distant
+register can guard a proposed state-queen landing from outside the local
+view. When the assembled position rules out the landing, White tries
+the remaining permitted moves in priority order. The rejection applies
+only to that board. On Universal, a register 32,080 ranks away guarded
+the return after a bishop capture in a bottom-to-top gate.
+
+In INC State
 Middle, after `Q(154,17)×P(151,14)` and `B(146,17)–(149,14)`, White takes
 the bishop on `(149,14)`. The queen can then reach the manuscript's next
 square, `(152,14)`, directly. If the bishop instead landed on `(150,13)`,

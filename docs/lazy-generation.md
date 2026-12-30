@@ -5,34 +5,24 @@ needs to draw and play the selected machine.
 
 ## Main viewer download
 
-A cold visit to Small INC through its first playable preview used
-**90,171 gzip bytes**, 639 bytes above the December 9 build. The first
-move and its reply preview required no extra download. The two billion-piece
-presets now encode each regular chunk using its coordinates, counts,
-placement format and full geometry digest. The decoder reconstructs both
-filenames and preserves custom filenames and extra fields. The build
-compares every expanded record with the original.
-Universal's compressed manifest fell from 20,044 to 18,695 bytes and the
-Simulator's from 25,723 to 23,704. The viewer fetches the position
-editor and clipboard worker client on first use. The Pages
-build minifies scripts and styles while preserving module
-and worker URLs. On December 10, 2026, Chrome
-158.0.8127.108 loaded the site at a repository subpath, in a 1280 × 800
-window with its network cache disabled. Each row counts the additional
-HTTP response-body bytes for that action.
+The default four-state machine with the fifty-move rule reached its
+first playable preview in **eight requests and 89,831 gzip bytes**.
+The first move and Black’s reply preview required no additional download
+on any of the ten presets. These are HTTP response bodies measured on
+December 30, 2026 in Chrome 159.0.8154.113 using the local Pages build.
 
 | Action | Requests | Uncompressed bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Open Small INC and wait for the first preview | 31 | 293,362 | 90,171 |
+| Open the default machine and wait for the first preview | 8 | 304,036 | 89,831 |
 | Play the first move and display Black’s reply | 0 | 0 | 0 |
-| Enable reviewed capture squares after that move | 34 | 771,634 | 130,592 |
-| Switch to the four-state preset and play its first move | 5 | 20,599 | 5,123 |
+| Enable reviewed capture squares after that move | 19 | 350,366 | 91,202 |
+| Switch to the unclocked four-state preset and play | 1 | 9,589 | 2,477 |
 
-In the final all-presets pass, switching to Universal transferred a further
-28,595 gzip bytes and playing its first move took 29 ms with no further
-download. Switching to the Simulator transferred 31,453 gzip bytes. Its
-first move and reply took 68 ms and fetched 1,139 gzip bytes. These switches
-reused assets loaded earlier in the session.
+All ten presets use compact manifests. The two billion-piece presets
+also have indexes for locating the first blocker on a ray without
+fetching every intervening chunk. The build compares expanded placements
+with the originals. The editor, clipboard worker and strategy modules
+load as their controls are used.
 
 Assembled machines load the 22 transition and clock bindings they traverse.
 The full catalogue adds eight individual instruction gates and turns for reviews
@@ -113,22 +103,20 @@ Times include local transfers, rendering and calculation through each preview.
 
 | Preset | Switch (ms) | First move and reply preview (ms) | Switch (gzip B) | First move and reply preview (gzip B) |
 | --- | ---: | ---: | ---: | ---: |
-| Small INC | 118 | 23 | 3,404 | 0 |
-| Small DEC | 124 | 28 | 3,708 | 0 |
-| Small BLACK I/O | 153 | 20 | 3,720 | 0 |
-| Small WHITE I/O | 211 | 18 | 3,432 | 0 |
-| Four-state | 190 | 33 | 5,123 | 0 |
-| Four-state with clock | 219 | 20 | 5,236 | 0 |
-| Collatz True | 251 | 33 | 6,891 | 0 |
-| Collatz False | 77 | 70 | 6,072 | 75 |
-| Universal Minsky Machine | 321 | 40 | 28,433 | 0 |
-| Halting Game Simulator | 205 | 149 | 32,747 | 7,056 |
+| Small INC | 40 | 22 | 1,703 | 0 |
+| Small DEC | 29 | 19 | 1,881 | 0 |
+| Small BLACK I/O | 37 | 20 | 1,608 | 0 |
+| Small WHITE I/O | 40 | 21 | 1,734 | 0 |
+| Four-state | 40 | 29 | 2,477 | 0 |
+| Four-state with clock | 52 | 21 | 2,490 | 0 |
+| Collatz True | 74 | 31 | 4,141 | 0 |
+| Collatz False | 71 | 27 | 4,931 | 0 |
+| Universal Minsky Machine | 178 | 26 | 24,364 | 0 |
+| Halting Game Simulator | 107 | 31 | 27,414 | 0 |
 
-These end-to-end timings include other checks on the host. The switch
-and first move together transferred 28,433 bytes on Universal and 39,803
-on the Simulator. The corresponding December 9 measurements were 29,782
-and 35,543 bytes. Each total includes resources requested by the viewer in
-addition to the manifest. [December 10 checks](audit-storage.md#december-10-billion-piece-playback) · [Earlier download evidence](audit-storage.md#december-9-preset-downloads)
+The two large presets transferred 24,364 and 27,414 additional gzip bytes
+in this warm session. The timing includes other work on the host. A cold
+visit or slower network can take longer. [Earlier measurements](audit-storage.md#december-10-billion-piece-playback)
 
 An earlier browser benchmark played 977 plies across the ten machines. It opened the
 capture overlay, switched tabs during a move, resized the board and exercised

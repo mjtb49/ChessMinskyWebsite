@@ -1,4 +1,4 @@
-import {digestText, placementDigest} from "./placement-digest.js";
+import {bundledRuns, digestText, placementDigest} from "./placement-digest.js";
 import {expandManifestTable} from "./viewer-manifest.js";
 
 const indexes = new WeakMap();
@@ -12,7 +12,7 @@ async function loadIndex(store) {
   if (!response.ok) return null;
   const text = await response.text();
   if (await digestText(text) !== hash) return null;
-  const [format,id,geometry,table] = JSON.parse(text);
+  const [format,id,geometry,table,short=[]] = JSON.parse(text);
   const keys = Object.keys(manifest.chunks).sort();
   const identity = keys.map(key => [key,manifest.chunks[key].placementHash]);
   if (format !== "ray-chunks/1" || id !== manifest.id || await placementDigest(identity) !== geometry) return null;
@@ -23,7 +23,11 @@ async function loadIndex(store) {
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key).push([t,x,y,u,v]);
   }
-  sources.set(groups,{file,id,identity});
+  for(const [i,row] of short){
+    const chunk=manifest.chunks[keys[i]];
+    if(chunk&&Array.isArray(row))bundledRuns.set(chunk,row);
+  }
+  sources.set(groups,{file,id,identity,hashes:new Map(identity)});
   return groups;
 }
 
@@ -48,11 +52,12 @@ export async function completePublishedRayGroups(store) {
 export async function publishedRayChunkKeys(store,keys,from,direction,distance,withPipes,rayBoxRange) {
   if (store.chunks || !store.manifest.rayChunkIndex) return keys;
   const groups = await publishedGroups(store);
-  if (!groups) return keys;
+  const source=sources.get(groups);
+  if (!source || store.manifest.id!==source.id || store.manifest.rayChunkIndex!==source.file) return keys;
   const pad = store.lineReach;
   return keys.filter(key => {
     const boxes = groups.get(key);
-    if (!boxes) return true;
+    if (!boxes || source.hashes.get(key)!==store.manifest.chunks[key]?.placementHash) return true;
     for (const [id,x,y,u,v] of boxes) {
       const t = store.templates[id];
       let left, bottom, right, top;

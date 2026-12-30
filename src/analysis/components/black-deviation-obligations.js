@@ -3,6 +3,7 @@
 // guard is deferred; it does not demand an immediate White recapture.
 // main (14).tex:291 explains the n19 pawn; :324 generalizes the gate blueprint.
 import {whiteGeometryFingerprint} from "../../strategy/white/white-strategy.js";
+import {quietHistoryForSquares} from "../../chess/piece-origins.js";
 
 export const BLACK_DEVIATION_OBLIGATION_VERSION=1;
 const records=[
@@ -49,7 +50,7 @@ export function gateGuardPawnRules(template) {
 // sacrifice, capture, or previous pawn displacement preserves the strict test
 // for genuinely released pawns; only the first quiet original guard push is
 // covered. Authored bishop phases and the tracked state queen are permitted.
-export function classifyBlackPawnObligation(template,move,{boardBefore,history=[],historyEnd=history.length,historyOffset=[0,0],stateQueenSquares=[]}={}) {
+export function classifyBlackPawnObligation(template,move,{boardBefore,history=[],historyEnd=history.length,historyOffset=[0,0],stateQueenSquares=[],lookup}={}) {
   if(move?.piece!=="pawnsB" || move.captured || !boardBefore?.get)return null;
   const rule=gateGuardPawnRules(template).find(r=>same(r.from,move.from)&&same(r.to,move.to));
   if(!rule || boardBefore.get(key(rule.from))!=="pawnsB" || boardBefore.get(key(rule.to)))return null;
@@ -80,6 +81,10 @@ export function classifyBlackPawnObligation(template,move,{boardBefore,history=[
       if(!file.has(y))file.set(y,[]);
       file.get(y).push(phase);
     }
+  }
+  if(lookup){
+    const relevant=quietHistoryForSquares(history,lookup,[guard,...phases.flatMap(phase=>phase.squares)],historyEnd);
+    if(relevant){history=relevant;historyEnd=history.length;}
   }
   for(let i=0;i<historyEnd;i++){
     const prior=history[i];

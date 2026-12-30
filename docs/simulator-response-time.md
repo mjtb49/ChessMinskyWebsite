@@ -5,6 +5,25 @@ The December 10, 2026 measurements cover both readings of a 10,000-move
 game. One ply is a single physical move by either side. A game with fewer
 than 10,000 full moves can have nearly 20,000 plies.
 
+## Late-game checks
+
+On December 30, six partial replays in the packed viewer started between
+plies 918,457 and 1,132,539. They used three games on Universal and three
+on the Simulator. Chrome 159.0.8154.113 checked all 1,268 White replies
+against the physical games and verified Undo in each replay. The median
+calculation took 23.4 ms, the 95th percentile 132.9 ms and the slowest
+1,368.1 ms. Five exceeded one second. Applying the move took a median
+3.2 ms and at most 15.9 ms. These timings precede the final changes to
+sharing piece histories during register and bishop-lock exchanges.
+
+During a projected capture the responder needs the victim's identity
+before the move and the capturer's identity afterwards. A read-only
+projection can reuse its preceding private view. An editable history,
+replacement or different branch still requires its own checks. The cost
+of a cold start, validating an old game and trying alternative routes
+can still grow with history or local complexity.
+[Local timings and replay bounds](audit-storage.md#december-30-large-machines)
+
 ## Measured outcome
 
 The one-second target held on the recorded main line, and both long

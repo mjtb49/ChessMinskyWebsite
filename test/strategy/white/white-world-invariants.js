@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
+import {pieceHistoryTrail,preparePieceHistory} from "../../../src/chess/piece-origins.js";
 import {PositionStore} from "../../../src/chess/position-store.js";
 import {BlackDeviationSession} from "../../../src/review/deviations/black-deviation-session.js";
 import {chooseWhiteCapture,compileWhiteCapturePolicy,whiteCaptureViolation} from "../../../src/strategy/white/white-strategy.js";
@@ -75,6 +76,28 @@ test("a lookahead reuses only its checked prefix and still catches a new blockad
   assert.deepEqual(checked.slice(2),[1,2,2]);
 });
 
+test("a second lookahead inherits the checked prefix and audits the pending move before its reply",async()=>{
+  const {game,store,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],[10,2,"pawnsW"]]);
+  assert.ok((await game.move([10,2],[10,3])).ok);
+  assert.ok((await rules.inspect(game)).ok);
+  assert.ok((await game.move([4,5],[4,4])).ok);
+  const branch=new SparseGame(store);
+  branch.restore(game);branch.history=game.history.slice();
+  assert.ok((await branch.move([10,3],[10,4])).ok);
+  const pending=branch.history[1];
+  branch.history[1]={...pending};
+  assert.ok(!rules.inheritCheckedHistory(game,branch),"A different parent move cannot share the branch");
+  branch.history[1]=pending;
+  const checked=[],examine=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=(...args)=>{checked.push(args[2].length);return examine(...args);};
+  assert.ok(rules.inheritCheckedHistory(game,branch));
+  const result=await rules.inspect(branch);
+  assert.equal(result.analysis.recordedPly,2);
+  assert.equal(result.analysis.violations[0].piece,"rooksB");
+  assert.deepEqual(checked,[2]);
+  assert.equal((await rules.inspect(game)).analysis.recordedPly,2);
+});
+
 test("a quiet recorded move with the wrong occupant cannot conceal an unlocked rook",async()=>{
   const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"]]);
   // Fast recorded playback accepts the claimed actor. The invariant audit
@@ -146,6 +169,208 @@ test("a fixed playback move still detects an edited Undo board and a replaced hi
     assert.equal(result.invariantFailure,true);
     assert.equal(result.analysis.recordedPly,replace?19:18);
   }
+});
+
+test("lookahead rechecks early Undo edits after many later boards were opened",async()=>{
+  const {game,rules,store}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  game.compactUndo=true;
+  for(let n=0;n<300;n++){
+    const [x,y,piece]=n%2?[12,12,"queensB"]:[10,10,"queensW"],step=n%4<2?0:1;
+    game.recordedMove([x+step,y],[x+1-step,y],piece);
+    lockPlaybackMove(game.history[n]);
+  }
+  assert.ok((await rules.inspect(game)).ok);
+  const branch=new SparseGame(store);
+  branch.restore(game);
+  branch.history=game.history.slice();
+  assert.ok(rules.inheritCheckedHistory(game,branch));
+  const first=game.history[2].before;
+  for(const move of game.history)void move.before;
+  first.removed.add("6,5");
+  for(const position of [game,branch]){
+    const result=await rules.inspect(position);
+    assert.equal(result.invariantFailure,true);
+    assert.equal(result.analysis.recordedPly,2);
+  }
+});
+
+test("extending the last decision's origin index rechecks the prefix and replaces the tail",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  game.compactUndo=true;
+  for(let n=0;n<516;n++){
+    const [x,y,piece]=n%2?[12,12,"queensB"]:[10,10,"queensW"],step=n%4<2?0:1;
+    assert.ok(game.recordedMove([x+step,y],[x+1-step,y],piece).ok);
+    lockPlaybackMove(game.history[n]);
+  }
+  const {decision}=await rules.inspect(game,{beginDecision:true});
+  const lookup=preparePieceHistory(game.history);
+  const move={from:[10,10],to:[11,10],piece:"queensW",captured:null};
+  assert.ok((await rules.inspect(game,{move,decision,lookup})).ok);
+  assert.ok(rules.finishDecision(game,decision));
+  assert.ok((await game.move(move.from,move.to)).ok);
+  assert.ok((await game.move([12,12],[13,12])).ok);
+  const next=await rules.inspect(game,{beginDecision:true});
+  assert.deepEqual(next.lookup.originAt([11,10],"queensW"),[10,10]);
+  assert.deepEqual(next.lookup.positionOf([12,12],"queensB"),[13,12]);
+  game.history[257].before.removed.add("6,5");
+  assert.equal(rules.finishDecision(game,next.decision),false);
+  const failure=await rules.inspect(game,{beginDecision:true});
+  assert.equal(failure.invariantFailure,true);
+  assert.equal(failure.analysis.recordedPly,257);
+});
+
+function quietPathFixture(extra=[]){
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"],...extra]);
+  game.compactUndo=true;
+  for(let n=0;n<512;n++){
+    const [x,y,piece]=n%2?[12,12,"queensB"]:[10,10,"queensW"],step=n%4<2?0:1;
+    assert.ok(game.recordedMove([x+step,y],[x+1-step,y],piece).ok);
+    lockPlaybackMove(game.history[n]);
+  }
+  return {game,rules};
+}
+
+test("replayed origins follow a capture and stay attached to their own line after Undo",async()=>{
+  const {game,rules}=quietPathFixture([[10,8,"pawnsB"]]);
+  const decisionLookup=async()=>{
+    const result=await rules.inspect(game,{beginDecision:true});
+    assert.ok(result.ok,result.reason);
+    const lookup=preparePieceHistory(game.history);
+    const scan=lookup.originAt;
+    let scans=0;
+    lookup.originAt=(...args)=>{scans++;return scan(...args);};
+    rules.reuseDecisionOrigins(game,result.decision,lookup);
+    assert.ok(rules.finishDecision(game,result.decision));
+    return {lookup,scans:()=>scans};
+  };
+  const initial=await decisionLookup();
+  assert.deepEqual(initial.lookup.originAt([10,8],"pawnsB"),[10,8]);
+  assert.equal(initial.scans(),0);
+  assert.ok((await game.move([10,10],[10,8])).ok);
+  const taken=await decisionLookup();
+  const origin=taken.lookup.originAt([10,8],"queensW");
+  assert.deepEqual(origin,[10,10]);
+  origin[0]=0;
+  assert.equal(taken.lookup.originAt([10,8],"pawnsB"),null);
+  assert.deepEqual(taken.lookup.originAt([10,8],"queensW"),[10,10]);
+  assert.equal(taken.scans(),0);
+  assert.deepEqual(initial.lookup.originAt([10,8],"pawnsB"),[10,8]);
+  assert.ok(game.undo());
+  assert.ok((await game.move([10,10],[11,10])).ok);
+  const other=await decisionLookup();
+  assert.deepEqual(other.lookup.originAt([11,10],"queensW"),[10,10]);
+  assert.deepEqual(other.lookup.originAt([10,8],"pawnsB"),[10,8]);
+  assert.deepEqual(taken.lookup.originAt([10,8],"queensW"),[10,10]);
+});
+
+test("consecutive quiet queen legs share only the matching projected board and still check each move",async()=>{
+  const {game,rules}=quietPathFixture();
+  const {decision}=await rules.inspect(game,{beginDecision:true});
+  const base=preparePieceHistory(game.history),advance=pieceHistoryTrail(game.history,base);
+  const branch=new SparseGame(game.store);branch.restore(game);
+  const checked=[];
+  const afterCandidate=async(board,[from,to],history)=>{
+    assert.equal(await board.pieceAt(...from),null);
+    assert.equal(await board.pieceAt(...to),"queensW");
+    assert.equal(history.length,513+checked.length);
+    checked.push(board);
+  };
+  afterCandidate.readOnlyHistory=true;
+  let board=game,lookup=base,from=[10,10],token=decision;
+  for(const to of [[11,10],[11,11],[6,11]]){
+    const move={from,to,piece:"queensW",captured:null};
+    assert.ok((await rules.inspect(board,{move,decision:token,lookup,afterCandidate})).ok);
+    branch.applySparseMove(from,to,move.piece,null);
+    ({history:branch.history,lookup}=advance(move));
+    if(board===game){
+      const old=branch.history[25];
+      branch.history[25]=game.history[29];
+      assert.equal(rules.pathContinuation(game,decision,branch,lookup),null);
+      branch.history[25]=old;
+      branch.removed.add("6,5");
+      assert.equal(rules.pathContinuation(game,decision,branch,lookup),null);
+      branch.removed.delete("6,5");
+    }
+    token=rules.pathContinuation(game,decision,branch,lookup);
+    assert.ok(token);
+    assert.equal(rules.pathContinuation(game,decision,branch,lookup),null);
+    from=to;board=branch;
+  }
+  assert.equal(checked.length,3);assert.equal(new Set(checked).size,1);
+  const capture={from,to:[6,5],piece:"queensW",captured:"pawnsB"};
+  const rejected=await rules.inspect(branch,{move:capture,decision:token,lookup,afterCandidate});
+  assert.equal(rejected.analysis.violations[0].kind,"static-capture-restriction");
+  assert.equal(checked.length,3);
+  assert.equal(await game.pieceAt(10,10),"queensW");
+  assert.ok(rules.finishDecision(game,decision));
+  assert.equal(rules.pathContinuation(game,decision,branch,lookup),null);
+});
+
+test("editing a private projected board retires its outstanding continuation",async()=>{
+  const {game,rules}=quietPathFixture();
+  const {decision}=await rules.inspect(game,{beginDecision:true});
+  const base=preparePieceHistory(game.history);
+  const move={from:[10,10],to:[11,10],piece:"queensW",captured:null};
+  let saved;
+  const afterCandidate=async board=>{saved=board;};
+  afterCandidate.readOnlyHistory=true;
+  assert.ok((await rules.inspect(game,{move,decision,lookup:base,afterCandidate})).ok);
+  const branch=new SparseGame(game.store);branch.restore(game);
+  branch.applySparseMove(move.from,move.to,move.piece,null);
+  const {history,lookup}=pieceHistoryTrail(game.history,base)(move);
+  branch.history=history;
+  const token=rules.pathContinuation(game,decision,branch,lookup);
+  assert.ok(token);
+  saved.dynamic.set("20,20","pawnsB");
+  const next={from:move.to,to:[11,11],piece:"queensW",captured:null};
+  assert.ok((await rules.inspect(branch,{move:next,decision:token,lookup,afterCandidate})).cancelled);
+});
+
+test("a projected gate release keeps capture identities through the pawn and rook clearance",async()=>{
+  const {game,rules}=quietPathFixture([[10,8,"pawnsB"],[10,7,"pawnsW"],[10,6,"rooksW"],[10,5,"queensW"]]);
+  const {decision}=await rules.inspect(game,{beginDecision:true});
+  const checks=[];
+  const afterCandidate=async(board,changed,history,isCurrent,{lookup})=>{
+    const {piece,to}=history.at(-1);
+    assert.ok(lookup.matches(history));
+    assert.equal(await board.pieceAt(...to),piece);
+    checks.push(lookup.originAt(to,piece));
+  };
+  afterCandidate.readOnlyHistory=true;
+  const landing=[10,8],take={from:[10,10],to:landing,piece:"queensW",captured:"pawnsB"};
+  const steps=[take,{from:landing,to:[11,8],piece:"queensW",captured:null},
+    {from:[10,7],to:landing,piece:"pawnsW",captured:null},
+    {from:[10,6],to:[10,7],piece:"rooksW",captured:null}];
+  let board=game,lookup=preparePieceHistory(game.history),advance,token=decision;
+  for(const move of steps){
+    assert.ok((await rules.inspect(board,{move,lookup,decision:token,afterCandidate})).ok);
+    if(board===game||move.piece==="pawnsW"){
+      advance=pieceHistoryTrail(board.history,lookup);
+      const next=new SparseGame(game.store);next.restore(board);board=next;
+    }
+    board.applySparseMove(move.from,move.to,move.piece,move.captured);
+    ({history:board.history,lookup}=advance(move));
+    // Keep the new length, last move and occupancy, changing an earlier
+    // capture in the private history. It must not be a continuation.
+    if(move!==take){
+      take.captured=null;
+      assert.equal(rules.pathContinuation(game,decision,board,lookup),null);
+      take.captured="pawnsB";
+    }
+    token=rules.pathContinuation(game,decision,board,lookup);
+    assert.ok(token);
+  }
+  assert.deepEqual(checks,[[10,10],[10,10],[10,7],[10,6]]);
+  const forbidden={from:[10,5],to:[6,5],piece:"queensW",captured:"pawnsB"};
+  const result=await rules.inspect(board,{move:forbidden,lookup,decision:token,afterCandidate});
+  assert.equal(result.analysis.violations[0].kind,"static-capture-restriction");
+  assert.equal(checks.length,4);
+  assert.equal(await game.pieceAt(...landing),"pawnsB");
+  assert.equal(game.history.length,512);
+  assert.ok(rules.finishDecision(game,decision));
 });
 
 test("foreground and post-checkpoint moves retain independent witnesses for historical edits",async()=>{
@@ -281,6 +506,68 @@ test("late alternate moves reuse the checked prefix and check a newly freed orig
   const edited=await rules.inspect(game);
   assert.equal(edited.analysis.recordedPly,7);
   assert.equal(edited.analysis.setup,true);
+});
+
+test("cancelling a late inspection preserves only completed checkpoints for playback and Undo",async()=>{
+  const {game,rules}=fixture([[5,5,"rooksB"],[4,5,"pawnsB"],[6,5,"pawnsB"],[5,4,"pawnsB"],[5,6,"pawnsB"],
+    [10,10,"queensW"],[12,12,"queensB"]]);
+  game.compactUndo=true;
+  const play=(...args)=>{
+    assert.ok(game.recordedMove(...args).ok);
+    lockPlaybackMove(game.history.at(-1));
+  };
+  for(let step=0;step<2;step++){
+    for(let i=0;i<32;i++){
+      play([10,10],[11,10],"queensW");play([12,12],[13,12],"queensB");
+      play([11,10],[10,10],"queensW");play([13,12],[12,12],"queensB");
+    }
+    assert.ok(await rules.checkpointHistory(game));
+  }
+  play([10,10],[11,10],"queensW");
+  let current=true;
+  const examined=[],check=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=async(...args)=>{
+    const result=await check(...args);
+    examined.push(args[2].length);current=false;
+    return result;
+  };
+  assert.ok((await rules.inspect(game,{isCurrent:()=>current})).cancelled);
+  assert.ok(await rules.checkpointHistory(game),"A cancelled ply must not disable later background checks");
+  assert.deepEqual(examined,[257,257]);
+  for(let i=0;i<2;i++)assert.ok(game.undo());
+  play([6,5],[6,4],"pawnsB");
+  examined.length=0;
+  assert.equal((await rules.inspect(game)).analysis.recordedPly,256);
+  assert.equal(examined[0],129,"Retry from the preceding checked board");
+});
+
+test("an older in-flight replay cannot rewind the replacement decision",async()=>{
+  const {game,rules}=fixture([[10,10,"queensW"],[12,12,"queensB"]]);
+  for(let turn=0;turn<128;turn++){
+    const dx=turn%2;
+    assert.ok(game.recordedMove([10+dx,10],[11-dx,10],"queensW").ok);
+    assert.ok(game.recordedMove([12+dx,12],[13-dx,12],"queensB").ok);
+  }
+  assert.ok(await rules.checkpointHistory(game));
+  assert.ok(game.recordedMove([10,10],[11,10],"queensW").ok);
+  let current=true,entered,resume;
+  const waiting=new Promise(resolve=>{entered=resolve;}),held=new Promise(resolve=>{resume=resolve;});
+  const examined=[],check=rules.changedPositionViolation.bind(rules);
+  rules.changedPositionViolation=async(...args)=>{
+    examined.push(args[2].length);
+    if(examined.length===1){entered();await held;}
+    return check(...args);
+  };
+  const old=rules.inspect(game,{isCurrent:()=>current});
+  await waiting;
+  current=false;
+  assert.ok(game.undo());
+  assert.ok(game.recordedMove([10,10],[10,11],"queensW").ok);
+  const replacement=await rules.inspect(game,{beginDecision:true});
+  resume();
+  assert.ok((await old).cancelled);
+  assert.ok(rules.finishDecision(game,replacement.decision));
+  assert.deepEqual(examined,[257,257]);
 });
 
 test("a cancelled historical check never promotes a partially checked ply",async()=>{

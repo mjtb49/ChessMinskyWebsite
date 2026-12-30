@@ -10,6 +10,7 @@ import {PositionStore} from "../../src/chess/position-store.js";
 import {SparseGame} from "../../src/chess/game.js";
 import {machineSnapshot} from "../../src/playback/abstract-machine.js";
 import {PlaybackControls} from "../../src/playback/playback-controls.js";
+import {forkPlayback} from "../../src/playback/playback-fork.js";
 import {createCustomPosition} from "../../src/viewer/custom-position.js";
 
 const {templates}=JSON.parse(await readFile(new URL("../../src/data/templates.json",import.meta.url)));
@@ -73,6 +74,31 @@ test("50-move gate demos use the actual START setup and a one-square outside paw
     while(playback.steps) assert.equal(playback.previous(),true);
     if(id==="fifty-gate") game.halfmoves=0;
     assert.deepEqual(game.snapshot(),before);
+  }
+});
+
+test("re-entering a component checks its edges without rescanning distant sparse edits",async()=>{
+  const binding=componentLineBindings.find(b=>b.id==="fifty-gate");
+  const {game,playback}=await createGateDemo(templates,binding,[-5000,8000]);
+  const {instance,initialActors}=playback;
+  const enter=()=>ComponentPlayback.attach(game,instance,initialActors);
+  for(let i=0;i<2000;i++){
+    game.removed.add(i+",1000");
+    game.dynamic.set(i+",1001","pawnsB");
+  }
+  await enter();
+  game.removed[Symbol.iterator]=game.dynamic.keys=()=>assert.fail("scanned unrelated edits");
+  await enter();
+  const {minX,minY,maxX,maxY}=instance.line.bounds;
+  for(const x of [minX,maxX])for(const y of [minY,maxY]){
+    const at=[x+instance.origin[0],y+instance.origin[1]],key=at.join();
+    const piece=await game.pieceAt(...at);
+    if(piece)game.removed.add(key);
+    else game.dynamic.set(key,"pawnsW");
+    await assert.rejects(enter(),/gate has changed/);
+    game.dynamic.delete(key);
+    game.removed.delete(key);
+    await enter();
   }
 });
 
@@ -378,6 +404,35 @@ test("WHITE configured iterations and state checkpoints survive Undo and restart
   assert.equal(p.visit,2);assert.equal(p.whiteIteration,3);
   while(p.visit<3)assert.equal((await p.next()).ok,true);
   assert.equal(p.whiteIteration,1);
+});
+
+test("a forward preview from an earlier WHITE choice retains its original confirmation", async t=>{
+  const game=await fullGame(t,"small-white-io");
+  const live=await MachinePlayback.attach(game,{validateMoves:false,requireWhiteInput:true});
+  assert.ok(live.confirmWhiteInput(5).ok);
+  while(live.whiteIteration<5||live.active.steps===0){
+    assert.ok(game.history.length<800);
+    assert.ok((await live.next()).ok);
+  }
+  const rewind=live.chapters.findLast(c=>c.playback.selectedBranch==="repeat").playback.baseLength;
+  const before=game.snapshot(),entry=live.whiteInputEntry,shadow=new SparseGame(game.store);
+  shadow.restore(game.history[rewind].before);shadow.history=game.history.slice(0,rewind);
+  const route=forkPlayback(live,shadow,{forwardOnly:true});
+  assert.equal(route.chapters.length,2);
+  assert.notEqual(route.whiteInputEntry,entry);
+  assert.equal(route.whiteInputEntry.baseLength,entry.baseLength);
+  assert.equal(route.whiteInputCount,5);
+  assert.equal(route.active.baseLength,rewind);
+  assert.equal(route.whiteIteration,4);
+  while(!route.automaticWhiteChoice()){
+    assert.ok(shadow.history.length<game.history.length);
+    assert.ok((await route.next()).ok);
+  }
+  assert.equal(route.automaticWhiteChoice(),"white-repeat");
+  assert.ok((await route.next("white-continue")).ok);
+  assert.equal(live.whiteIteration,5);
+  assert.equal(live.whiteInputEntry,entry);
+  assert.deepEqual(game.snapshot(),before);
 });
 
 test("interactive WHITE asks at the initial state and once per fresh visit, never between chosen repeats",async t=>{

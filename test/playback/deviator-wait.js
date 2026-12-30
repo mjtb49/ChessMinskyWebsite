@@ -259,6 +259,23 @@ test("the kingless Small INC has a physical register wait and an independent Whi
   assert.ok((await game.move(black.from,black.to)).ok);assert.equal(game.history.at(-1).captured,null);
 });
 
+for(const side of ["W","B"])test(`a loose ${side} queen can wait farther down a blocked pipe when adjacent steps create attacks`,async()=>{
+  const friends=[[9,9],[10,9],[11,9],[9,10],[11,10],[9,11],[11,11],[10,14]].map(p=>[...p,"pawns"+side]);
+  const enemy=side==="W"?"B":"W";
+  const game=position([...friends,[14,15,"pawns"+enemy],[14,12,"pawns"+enemy]]);
+  game.turn=side;game.dynamic.set("10,10","queens"+side);
+  const before=game.snapshot(),wait=await proposeDeviatorWait(game);
+  assert.ok(wait.ok,wait.reason);
+  assert.deepEqual(wait.from,[10,10]);assert.deepEqual(wait.to,[10,13]);
+  assert.deepEqual(game.snapshot(),before);
+  assert.ok((await game.move(wait.from,wait.to)).ok);
+  assert.equal(game.history.at(-1).captured,null);
+  game.undo();
+  // A new guard controlling the only quiet landing rules out that wait.
+  game.restore({...game.snapshot(),dynamic:new Map([...game.dynamic,["12,14","knights"+enemy]])});
+  assert.equal((await proposeDeviatorWait(game)).manual,true);
+});
+
 test("when the only empty king destination is attacked the viewer leaves the deviator in manual control",async()=>{
   const occupied=[[3,4],[5,4],[3,5],[5,5],[3,6],[4,6],[5,6]].map(p=>[...p,"pawnsW"]);
   const game=position([[4,5,"kingsB"],[6,5,"knightsW"],...occupied],{halt:true});

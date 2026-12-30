@@ -58,13 +58,38 @@ export function checkpointReleaseHistory(history,end=history.length){
 // editable field used below. The translated result belongs to the caller.
 function matchesPrefix(history,prior){
   if(history.length<prior.refs.length+2)return false;
-  for(let i=0;i<prior.refs.length;i++)if(history[i]!==prior.refs[i])return false;
+  for(let i=0;i<prior.refs.length;i++)if(!Object.is(history[i],prior.refs[i]))return false;
   for(const [i,from,to,piece,side] of prior.editable){
     const m=history[i];
     if(!validSquare(m.from)||!validSquare(m.to)||!same(m.from,from)||!same(m.to,to)||
       m.piece!==piece||m.side!==side||m.captured||m.pass||m.deploy||m.whiteResponse)return false;
   }
   return true;
+}
+
+// A long playback revisits a small set of squares. Classify each distinct
+// visit once so the linear identity check can stay on compact arrays.
+function indexedVisits(index,inside,stateOrigin){
+  if(!index||index.refs.length<2048||index.size*3>index.refs.length)return null;
+  const local=new Uint8Array(index.size),previous=new Int32Array(index.actors.length);
+  let queen=-1,limit=index.refs.length;
+  for(const actor of index.actors){
+    if(actor.piece==="queensW"){
+      if(!stateOrigin||actor.from!==key(stateOrigin)){limit=actor.start;break;}
+      queen=actor.id;
+    }else if(actor.piece!=="pawnsW"&&actor.piece!=="queensB"&&actor.piece!=="bishopsB"){
+      limit=actor.start;break;
+    }
+    previous[actor.id]=actor.origin;
+    for(const [square,visit] of actor.points){
+      if(typeof square==="string")local[visit]=+inside(square.split(",").map(Number));
+      else{
+        const x=Math.floor((square+half)/(2*half));
+        local[visit]=+inside([x,square-x*(2*half)]);
+      }
+    }
+  }
+  return {local,previous,queen,limit};
 }
 
 // Remove closed exterior excursions from a quiet main-line prefix. Never
@@ -107,6 +132,19 @@ export async function localReleaseHistory(history,offset,bounds,setup,stateOrigi
   const preserve=new Uint8Array(n);
   const editable=[];
   let end=0,queen=stateOrigin;
+  const region=indexedVisits(index,inside,stateOrigin);
+  if(region){
+    let lastQueen;
+    for(;end<region.limit&&end<n;end++){
+      if(checkpoint&&end%2048===0){await checkpoint();if(!isCurrent())return null;}
+      if(index.refs[end]!==history[end])break;
+      const actor=index.movers[end],visit=index.visits[end];
+      if(region.local[visit]||region.local[region.previous[actor]])preserve.fill(1,Math.max(0,end-2),end+1);
+      region.previous[actor]=visit;
+      if(actor===region.queen)lastQueen=end;
+    }
+    if(lastQueen!==undefined)queen=index.refs[lastQueen].to;
+  }
   for(;end<n;end++){
     if(checkpoint&&end%2048===0){await checkpoint();if(!isCurrent())return null;}
     const m=history[end];

@@ -103,6 +103,13 @@ of either endpoint and allowing a final bend to the mark. Black's next reply
 can change the board, so White checks the continuation again on her next turn.
 A longer unfamiliar detour can fall outside these bounds.
 
+If neither route progress, a king move, a clock pawn nor a short quiet
+move is available, the viewer checks longer waits by already mobile
+sliding pieces. It samples near both ends and the middle of a clear
+segment, or near the origin of an unbounded ray. A candidate still has
+to pass the quiet-move checks. This fallback can miss a lone distant
+landing. It never searches every square of a long pipe.
+
 If White reaches a new JZDEC instruction this way, Black's gate defenses use
 the register value at the queen's entry. A register entering with value one
 takes the nonzero branch through its final gate, even after its value falls
@@ -195,13 +202,29 @@ Real critical threats remain reactive throughout. In the 50-move component,
 only the upper and lower gates are optionally restored; its right bishop is
 the alternating critical-pawn defender.
 
-Forward lock discovery follows the actual recorded route, anchored before the
-deviation and updated by crossings and Undo. A clock component's forward target
-is the next transition-entrance lock, not the preceding transition-exit lock.
-WHITE repeat/continue selection uses the queen's current position and reachable
-paired threats, not its initial branch choice. An occupied horizontal
-repeat connector commits that route to repeat. Closed locks are removed from
-the remaining choice; two branches reaching the same lock are unambiguous.
+Black selects the next lock directly from the placed transitions and
+the most recent physical crossing by the original state queen. Before
+her first crossing since the deviation, Black uses the recorded chapter
+where White departed. An upward crossing leads from a state to its
+successor's arrival lock. A downward crossing leads to the current
+state's departure lock, also when a clock gate intervenes. For JZDEC the
+register value at entry determines which departure to use. Beyond the
+last lock at HALT there is no further forward closure. In the absence of
+a higher-priority reply, the viewer leaves that position open for manual
+play. Retreat through an open lock still calls for its closure.
+
+For WHITE, the current corridor, reachable paired threats and actual
+bishop positions decide between repeat and continue. The horizontal
+connector commits to repeat. When both routes remain possible, Black
+excludes an already closed lock from that choice. Two routes to the
+same lock are unambiguous. Undo restores the previous physical choice.
+
+A repeat makes an earlier lock relevant again. In the
+[ply 67 regression](../test/strategy/black/lock-selection.js), the queen
+leaves (330,23), visits (330,51) and (330,65) in either order, then
+visits (330,79), (347,79), (347,96), (453,96), (462,96) and (462,35).
+Both orders leave the same board. Black closes (331,45) to (330,44)
+without playing any hypothetical future instructions.
 
 King waits use only the original enclosure. R1 waits are available only without
 HALT or a Black king: they preserve the encoded value and named guarding

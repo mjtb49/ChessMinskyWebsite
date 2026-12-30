@@ -215,7 +215,7 @@ export function horizontalWallDescent(game,march,travellers=[]) {
       if(extent<0)continue;
       // The envelope can overestimate reach. Only the exact bends below
       // decide legality. Avoid tracing thousands of rays between two pipes.
-      const barrier=ranks.length>32&&await marchPipeBarrier(store,x,dx,dy,extent,ranks);
+      let barrier=ranks.length>32&&await marchPipeBarrier(store,x,dx,dy,extent,ranks);
       let reach=barrier?barrier.reach:-1;
       for(const y of barrier?barrier.outside:ranks){
         const limit=diagonal?Math.min(edge,y-bottom-1):edge;
@@ -223,6 +223,12 @@ export function horizontalWallDescent(game,march,travellers=[]) {
         const beyond=[x+dx*(limit+1),y+dy*(limit+1)];
         const obstruction=await firstDistance([x,y],beyond);
         reach=Math.max(reach,Math.min(limit,obstruction-1));
+      }
+      // After a register interception even one empty diagonal can span
+      // the divider. Clip genuinely long rays before enumerating its files.
+      if(ranks.length<=32 && reach>256){
+        barrier=await marchPipeBarrier(store,x,dx,dy,reach,ranks);
+        if(barrier && !barrier.outside.length)reach=barrier.reach;
       }
       if(reach>=0)ranges.push({launch,ranks,barrier,dy,lo:x+Math.min(0,dx*reach),hi:x+Math.max(0,dx*reach)});
     }

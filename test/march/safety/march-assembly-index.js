@@ -1,4 +1,5 @@
 import {packPlacements} from "../../../src/chess/placement-runs.js";
+import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {PositionStore} from "../../../src/chess/position-store.js";
@@ -6,6 +7,36 @@ import {assemblyLayoutKey,assemblyPlacementKey,readIndexedAssembly,fixedLaneBloc
 import {marchAssemblyIndex} from "../../../src/review/march/departures/march-assembly-index.js";
 import {placementDigest} from "../../../src/chess/placement-digest.js";
 import {marchSetupSignature,possiblePipeOccupant} from "../../../src/march/victory-march-confinement.js";
+import {completePublishedRayGroups} from "../../../src/chess/published-ray-chunks.js";
+
+test("the two large source presets can start a checked march without fetching all placements",async t=>{
+  const data=new URL("../../../src/data/",import.meta.url);
+  const {templates}=JSON.parse(await readFile(new URL("templates.json",data)));
+  const fetched=[];
+  t.mock.method(globalThis,"fetch",async url=>{
+    fetched.push(url);
+    return {ok:true,text:()=>readFile(new URL(url),"utf8")};
+  });
+  for(const id of ["universal","game-simulator"]){
+    const root=new URL("positions/"+id+"/",data);
+    const manifest=JSON.parse(await readFile(new URL("manifest.json",root)));
+    const store=new PositionStore(manifest,templates,root.href.slice(0,-1));
+    store.loadChunk=()=>assert.fail("Unexpected full placement scan");
+    const setup=await readIndexedAssembly(store,marchSetupSignature,()=>true);
+    assert.ok(setup?.origins && setup.changes && setup.approachLimits,id);
+    const groups=await completePublishedRayGroups(store);
+    assert.equal(groups?.size,Object.keys(manifest.chunks).length,id);
+    const [,,,,short]=JSON.parse(await readFile(new URL(manifest.rayChunkIndex,root)));
+    assert.ok(short.length>0);
+    const keys=Object.keys(manifest.chunks).sort();
+    for(const [i] of short){
+      const key=keys[i];
+      const placements=await store.chunkRecords(key);
+      assert.equal(placements.length,manifest.chunks[key].components);
+    }
+    assert.deepEqual(fetched.splice(0),[new URL(manifest.rayChunkIndex,root).href]);
+  }
+});
 
 test("reuse of original assembly candidates requires the exact ordered live chunks, geometry and lines", async t => {
   const pieces = [[0,0,"rooksW"]];
@@ -83,6 +114,31 @@ test("indexed register lanes respect both ends, sparse replacements, Undo and tr
         assert.deepEqual(await ray(a,b),actual);
       }
     }
+  }
+});
+
+test("an exterior register can see back through an open lane without reading the whole diagonal",async()=>{
+  for(const [u,v] of [[0,1],[1,0],[1,1],[1,-1]])for(const sign of [-1,1]){
+    const position=n=>[700+u*n,700+v*n], row=[700,700,u,v,-4096,4096,null,"queensB",null];
+    const start=position(-sign*4_000_000_000_000_000), center=position(0), pawn=position(sign*300);
+    row[sign>0?5:4]=300*sign;
+    row[sign>0?8:6]="pawnsW";
+    const store=new PositionStore({bounds:{minX:0,maxX:2047,minY:0,maxY:2047},chunkSize:2048,
+      maxComponentWidth:1,maxComponentHeight:1,chunks:{"0,0":{}},lines:[]},[],"");
+    store.indexedBlocker=(...args)=>fixedLaneBlocker([row],...args);
+    store.loadChunk=()=>assert.fail("The original lane certifies the first fixed occupant");
+    const removed=new Set([center.join()]),dynamic=new Map();
+    const ray=()=>store.firstOccupiedOnRay(start,position(sign*500),removed,dynamic);
+    assert.deepEqual(await ray(),{x:pawn[0],y:pawn[1],piece:"pawnsW",distance:4_000_000_000_000_300});
+    const near=position(-sign*12000);
+    dynamic.set(near.join(),"bishopsW");
+    assert.deepEqual(await ray(),{x:near[0],y:near[1],piece:"bishopsW",distance:3_999_999_999_988_000});
+    dynamic.clear();
+    removed.clear();
+    assert.equal((await ray()).piece,"queensB");
+    removed.add(center.join());
+    removed.add(pawn.join());
+    assert.equal(store.indexedBlocker(start,[sign*u,sign*v],4_000_000_000_000_500,removed),undefined);
   }
 });
 

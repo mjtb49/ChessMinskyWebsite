@@ -157,6 +157,27 @@ await withBrowser(async ({open,evaluate,call})=>{
       landings.push(el("move-list").lastElementChild.textContent);
     }
     events.push({stage:"BLACK input after Undo",initial,ply:ply(),landings});
+
+    // Keep an old attack highlight pending as a slower board starts loading.
+    // The old decoration must yield the network before the new board appears.
+    const {SparseGame}=await import("./chess/game.js");
+    const rays=SparseGame.prototype.slidingRayLimits;
+    let pendingRay,releaseRay;
+    const gate=new Promise(resolve=>releaseRay=resolve);
+    SparseGame.prototype.slidingRayLimits=async function(from,piece,options){
+      if(this.store.manifest.id==="four-state-machine" && options?.background && options.signal){
+        pendingRay=options.signal;
+        await gate;
+      }
+      return rays.call(this,from,piece,options);
+    };
+    select("four-state-machine");await ready("four-state-machine");
+    await until(()=>pendingRay&&!pendingRay.aborted,"No pending landmark preview");
+    select("game-simulator");
+    events.push({stage:"retire landmark rays",aborted:pendingRay.aborted});
+    SparseGame.prototype.slidingRayLimits=rays;
+    releaseRay();
+    await ready("game-simulator");
     return events;
   })()`);
   console.log((await call("Browser.getVersion")).product,JSON.stringify(result));
@@ -177,6 +198,7 @@ await withBrowser(async ({open,evaluate,call})=>{
   assert.deepEqual(result[3],{stage:"input then Undo and replay",value:"2",ply:"1",machine:"small-white-io"});
   assert.equal(result[4].ply,result[4].initial+1);
   assert.notEqual(result[4].landings[0],result[4].landings[1]);
+  assert.equal(result[5].aborted,true,"Obsolete ray requests survived the next selection");
   await open("victory-march-review.html?collection=gate&game=stock-jzdec-from-start&ply=188");
   const review=await evaluate(`(async()=>{
     const el=id=>document.getElementById(id);

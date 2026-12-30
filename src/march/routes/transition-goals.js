@@ -1,4 +1,6 @@
 import {firstAtLeast} from "../../chess/board-geometry.js";
+import {SparseGame} from "../../chess/game.js";
+import {PositionStore} from "../../chess/position-store.js";
 
 // Goals are immutable for a particular destination. The live blockers, first
 // legs and the order in which the caller wants to try them are position data.
@@ -18,7 +20,7 @@ export function transitionWindow(template) {
 function goalRows(goals, limits) {
   const cached = rowsByGoals.get(goals);
   if (cached && cached.limits === limits) return cached.rows;
-  const rows = new Map();
+  const rows = new Map(), keys=[];
   for (const [order, {to: [x, y]}] of goals.entries()) {
     if (!ordinary(x) || !ordinary(y)) {
       rowsByGoals.set(goals, {limits, rows:null});
@@ -26,7 +28,8 @@ function goalRows(goals, limits) {
     }
     if (!rows.has(y)) rows.set(y, {all:[], groups:new Map(), max:0});
     const row = rows.get(y);
-    const reach = limits?.get(x+","+y) ?? Infinity;
+    keys.push(x+","+y);
+    const reach = limits?.get(keys[order]) ?? Infinity;
     if (Number.isFinite(reach)) row.max = Math.max(row.max, reach);
     row.all.push({x, order, reach});
   }
@@ -37,7 +40,7 @@ function goalRows(goals, limits) {
       groups.get(entry.reach).push(entry);
     }
   }
-  rowsByGoals.set(goals, {limits, rows});
+  rowsByGoals.set(goals, {limits, rows, keys});
   return rows;
 }
 
@@ -80,7 +83,14 @@ export async function reachableTransitionGoals(game, goals, firstLegs, limits) {
   if (!firstLegs.size) return goals;
   const rows = goalRows(goals, limits);
   if (!rows || rows.size > 32) return goals;
-  const selected = new Set();
+  const selected = new Set(), left = new Set(), right = new Set();
+  // Cleared ranks can contain thousands of old waypoints. Only an
+  // occupied Black pawn is a bishop-lock goal, but any live occupant
+  // still ends a horizontal approach. Never infer an unloaded square.
+  const keys=rowsByGoals.get(goals).keys;
+  const cached=game.pieceAt===SparseGame.prototype.pieceAt &&
+    game.store.staticPieceAt===PositionStore.prototype.staticPieceAt;
+  const known=key=>game.dynamic.has(key)?game.dynamic.get(key):game.removed.has(key)?null:game.store.staticSquares.get(key);
   if (limits) includeOpenedRays(game, rows, selected);
   for (const [[x, y], rays] of firstLegs) {
     if (!ordinary(x) || !ordinary(y)) return goals;
@@ -113,17 +123,26 @@ export async function reachableTransitionGoals(game, goals, firstLegs, limits) {
       for (const pivot of pivots) {
         for (const step of [-1, 1]) {
           let i = firstAtLeast(row, "x", pivot + (step > 0 ? 1 : 0)) - (step < 0 ? 1 : 0);
-          while (row[i]) {
+          // Bends on the same rank often share a long opened passage.
+          // A scan in this direction already included its first blocker.
+          const visited = step < 0 ? left : right;
+          while (row[i] && !visited.has(row[i])) {
+            visited.add(row[i]);
             const file = row[i].x;
+            const piece=cached?known(keys[row[i].order]):undefined;
             do {
               selected.add(row[i].order);
               i += step;
             } while (row[i]?.x === file);
-            if (await game.pieceAt(file, rank)) break;
+            if (piece===undefined ? await game.pieceAt(file,rank) : piece) break;
           }
         }
       }
     }
+  }
+  if(cached)for(const i of selected)if(goals[i].stage==="bishop-lock"){
+    const piece=known(keys[i]);
+    if(piece!==undefined&&piece!=="pawnsB")selected.delete(i);
   }
   return [...selected].sort((a, b) => a - b).map(i => goals[i]);
 }

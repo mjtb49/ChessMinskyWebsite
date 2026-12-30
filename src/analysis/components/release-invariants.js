@@ -2,7 +2,7 @@
 // Sliding-piece witnesses stop at one square: a slider has any legal move iff
 // an adjacent ray square is empty or occupied by the other colour.
 import {authoredWhiteCaptureExceptions,isAuthoredWhiteCapture,unrestrictedWhiteCaptureSquares,isUnrestrictedWhiteCaptureSquare} from "../../strategy/white/white-guardian-exceptions.js";
-import {trackReleaseInvariantActors} from "./release-actor-tracking.js";
+import {releasePrefix,trackReleaseInvariantActors} from "./release-actor-tracking.js";
 import {BLUE_ENTRANCE_EXEMPT_ACTORS} from "./black-component-criteria.js";
 const straight=[[1,0],[-1,0],[0,1],[0,-1]];
 const diagonal=[[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -156,7 +156,12 @@ export function releaseHistoryLocations(board,history,baseline){
     const square=key(at);
     if(starts.has(square)&&!initial.has(square))initial.set(square,piece);
   }
-  for(const move of history){
+  const prefix=releasePrefix(history);
+  if(prefix)for(const square of starts.keys()){
+    const piece=prefix.initial(square);
+    if(piece!==undefined)initial.set(square,piece);
+  }
+  for(const move of prefix?history.slice(prefix.length):history){
     remember(move.from,move.piece);
     remember(move.to,move.captured);
   }

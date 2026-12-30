@@ -50,8 +50,9 @@ export async function marchFromSideWall(game,march,options) {
   // A replacement may take the next register beyond the hole in one
   // move, even after the first traveller has been intercepted elsewhere.
   const edge={x:hole[0],y:hole[1],d:step};
+  const native=(at,index)=>nativeMarchQueen(game,march,at,index,options.originBefore);
   const joins=(m,i)=>sidePassage(m,edge) && (equal(m.from,inner) ||
-    (m.from[0]-hole[0])*step<0 && nativeMarchQueen(game,march,m.from,ply+1+i));
+    (m.from[0]-hole[0])*step<0 && native(m.from,ply+1+i));
   const pair=trackMarchVisitors(game.history.slice(ply+1),joins,options.exchange,landing?[landing]:[],marchTravelState(game,march).guardians);
   async function tryMove(from,to,travel,reason) {
     const move={from,to,piece:"queensW",captured:null};
@@ -64,21 +65,32 @@ export async function marchFromSideWall(game,march,options) {
     if(soloAvailable)options=loneTravellerOptions(game,options);
     if(adjoining&&!await game.pieceAt(...hole)){
       const from=game.history[march.ply].to;
-      if(nativeMarchQueen(game,march,from) && sidePassage({from,to:hole,piece:"queensW"},edge)){
+      if(native(from) && sidePassage({from,to:hole,piece:"queensW"},edge)){
         const r=await tryMove(from,hole,true,"Join the earlier side-wall breach from the newly activated strip.");
         if(r)return r;
       }
     }
+    // A diagonal capture can cross several one-rank strips. Refill the
+    // vacancy on the active strip when the square just inside the face
+    // belongs to a different strip and is still empty.
+    const seat=!adjoining && store.templates[part[1]].height===1 && inner[1]!==part[3] &&
+      !await game.pieceAt(...inner)?march.origin:inner;
     if (pair.some(p=>equal(p,hole))) {
       for(const dy of [0,1,-1]){
         const r=await tryMove(hole,[hole[0]+step,hole[1]+dy],true,"Clear the side-wall opening while another wall queen guards it.");
         if(r)return r;
       }
-    } else if (!await game.pieceAt(...inner)) {
-      const r=await tryMove([inner[0]-step,inner[1]],inner,false,"Slide a second queen along the activated wall strip to the breach.");
-      if (r) return r;
+    } else if (!await game.pieceAt(...seat)) {
+      // Successive interceptions can leave several adjacent vacancies.
+      // Only the first piece inside this strip can slide up to the opening.
+      const end=[part[2]+(step>0?-1:store.templates[part[1]].width),seat[1]];
+      const next=await store.firstOccupiedOnSegment(seat,end,game.removed,game.dynamic);
+      if(next?.piece==="queensW" && native([next.x,next.y])){
+        const r=await tryMove([next.x,next.y],seat,false,"Slide a native queen along the activated wall strip to the breach.");
+        if(r)return r;
+      }
     } else {
-      const r=await tryMove(inner,hole,true,"Bring the second queen to the breach beside her escort.");
+      const r=await tryMove(seat,hole,true,"Bring the second queen to the breach beside her escort.");
       if (r) return r;
     }
     // A diagonal row of guardians can occupy the next file behind the
@@ -86,7 +98,7 @@ export async function marchFromSideWall(game,march,options) {
     if(!await game.pieceAt(...hole)){
       const rays=await game.slidingRayLimits(hole,"queensB",{captureType:"queensW"});
       for(const {dx,capture,blockerSquare:from} of rays){
-        if(dx!==-step || !capture || !nativeMarchQueen(game,march,from))continue;
+        if(dx!==-step || !capture || !native(from))continue;
         const r=await tryMove(from,hole,true,"Bring a native queen through the open side pawn file to join the escort.");
         if(r)return r;
       }

@@ -137,6 +137,21 @@ async function* otherCandidates(game) {
       }
     }
   }
+  // With no king or clock pawn, the state queen can be stranded above a
+  // closed lock. The neighbouring steps may all create new attacks. Try
+  // farther quiet landing squares for the same mobile sliders, sampling
+  // both ends and the middle without enumerating a long or infinite ray.
+  for(const {from,piece} of loose){
+    if(piece.startsWith("knights")||await game.pieceAt(...from)!==piece)continue;
+    for(const {dx,dy,distance,capture} of await game.slidingRayLimits(from,piece)){
+      const end=distance-Number(capture);
+      if(end<2)continue;
+      for(const n of [2,3,4,Math.ceil(end/2),end-2,end-1,end]){
+        if(n<2||n>end||!Number.isSafeInteger(n))continue;
+        yield {from,to:offset(from,[dx,dy],n),piece,reason:"Make a quiet waiting move with a mobile piece."};
+      }
+    }
+  }
 }
 
 // Only the first deviator receives a dummy move. This is a physical waiting

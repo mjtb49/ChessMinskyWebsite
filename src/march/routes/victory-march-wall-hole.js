@@ -14,8 +14,9 @@ export async function marchFromWallHole(game,march,options,offer){
   if(!breach)return null;
   const {d,front,flank,foot,back,vacancy,mouth,outside}=breach;
   const history=game.history.slice(ply+1);
-  const atSeat=async at=>await game.pieceAt(...at)==="queensW" && nativeMarchQueen(game,march,at);
-  const ready=trackMarchVisitors(history,(m,i)=>exitsWallHole(m,breach)&&nativeMarchQueen(game,march,m.from,ply+1+i),options.exchange);
+  const native=(at,index)=>nativeMarchQueen(game,march,at,index,options.originBefore);
+  const atSeat=async at=>await game.pieceAt(...at)==="queensW" && native(at);
+  const ready=trackMarchVisitors(history,(m,i)=>exitsWallHole(m,breach)&&native(m.from,ply+1+i),options.exchange);
   if(ready.length>=2 || ready.length===1&&mayMarchSolo(game,ready[0],options.exchange)){
     if(!game.store.manifest.overview?.walls?.some(w=>w[0]==="v"))return null;
     if(outwardWallFace(game.store,part,d))return continueOutside(game,march,{...options,hole:mouth,travellers:ready,sideExit:d});
@@ -49,7 +50,7 @@ export async function marchFromWallHole(game,march,options,offer){
     const guards=rays.filter(r=>r.capture&&r.dy>=0).sort((a,b)=>
       a.distance-b.distance || b.dy-a.dy || Math.abs(a.dx)-Math.abs(b.dx) || d*(b.dx-a.dx));
     for(const {blockerSquare:from} of guards){
-      if(!nativeMarchQueen(game,march,from) || same(from,front) || ready.some(p=>same(p,from)))continue;
+      if(!native(from) || same(from,front) || ready.some(p=>same(p,from)))continue;
       const guard=await offer(game,from,back,options,"guard-side-wall","Place a native queen behind the register breach to guard the exit.");
       if(guard)return guard;
     }

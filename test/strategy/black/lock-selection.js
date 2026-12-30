@@ -53,6 +53,69 @@ test(`WHITE entrance 1 → ${repeatFirst?"2 → 2′":"2′ → 2"} closes the l
   for(const lock of [expected,other])assert.equal(await game.pieceAt(...lock.to),"bishopsB","Both state locks eventually close");
 });
 
+test("WHITE returns below the exit lock at ply 67 in either order of the two entrance stops",async t=>{
+  const definition={name:"WHITE return",start:"white",registers:[["0",0],["1",0],["2",0]],fiftyMoveRule:false,
+    states:[{name:"inc",instruction:["increment","0",["white"]]},
+      {name:"white",instruction:["readwhite","0",["halt"]]},{name:"halt",instruction:["halt"]}]};
+  const p=await createCustomPosition(definition,"return",pieces);
+  const store=new PositionStore(p.manifest,p.templates,"",p.chunks);
+  const opponent=new ReviewedBlackOpponent(new MachineStrategy(store,reviews));
+  const game=new SparseGame(store),playback=await MachinePlayback.attach(game,{requireWhiteInput:true,lockHistory:true});
+  for(let i=0;i<52;i++){
+    if(playback.needsWhiteInput)assert.ok(playback.confirmWhiteInput(2).ok);
+    const step=await playback.next();assert.ok(step.ok,step.message);
+  }
+  assert.deepEqual(playback.choices[0].from,[330,23]);
+  const next=t.mock.method(MachinePlayback.prototype,"next");
+  let board;
+  for(const [a,b] of [[51,65],[65,51]]){
+    let from=[330,23];
+    for(const to of [[330,a],[330,b],[330,79],[347,79],[347,96],[453,96],[462,96],[462,35]]){
+      const step=await game.move(from,to);assert.ok(step.ok,step.message);
+      await playback.prepare();
+      if(game.history.length===67)break;
+      if(playback.paused){
+        const reply=await opponent.propose(game,playback);assert.ok(reply.ok,reply.reason);
+        assert.ok((await opponent.play(game,reply)).ok);
+      }else assert.ok((await playback.next()).ok);
+      from=to;
+    }
+    assert.equal(game.history.length,67);
+    assert.equal(playback.deviation.index,a===65?54:52);
+    board??=game.snapshot();assert.deepEqual(game.snapshot(),board);
+    next.mock.resetCalls();
+    const reply=await opponent.propose(game,playback);assert.ok(reply.ok,reply.reason);
+    assert.deepEqual({from:reply.from,to:reply.to},{from:[331,45],to:[330,44]});
+    assert.equal(next.mock.callCount(),0,"Selecting a lock must not play future instructions");
+    assert.deepEqual(game.snapshot(),board);
+    assert.ok((await opponent.play(game,reply)).ok);
+    assert.equal(await game.pieceAt(330,44),"bishopsB");
+    game.undo();await playback.prepare();
+    assert.deepEqual(await opponent.nextLock(game,playback),{from:reply.from,to:reply.to});
+    while(game.history.length>52)game.undo();
+    await playback.prepare();
+    assert.equal(playback.whiteInputCount,2);
+  }
+});
+
+test("after entering HALT there is no further lock, but a retreat still closes its entrance",async()=>{
+  const definition={name:"HALT",start:"h",registers:[["0",0],["1",0],["2",0]],fiftyMoveRule:false,
+    states:[{name:"h",instruction:["halt"]}]};
+  const p=await createCustomPosition(definition,"halt",pieces);
+  const store=new PositionStore(p.manifest,p.templates,"",p.chunks);
+  const opponent=new ReviewedBlackOpponent(new MachineStrategy(store,reviews));
+  const game=new SparseGame(store),playback=await MachinePlayback.attach(game);
+  const lock=moveFor(store.manifest.overview.components.find(part=>store.templates[part[0]].source==="transitions/bishop_lock.txt"));
+  const above=playback.choices[0].from,below=[lock.to[0],lock.to[1]-6];
+  assert.ok((await game.move(above,below)).ok);await playback.prepare();
+  const reply=await opponent.propose(game,playback);
+  assert.equal(reply.ok,false);assert.match(reply.reason,/HALT has no further bishop lock/);
+  const king=await opponent.kingWait(game);
+  assert.ok((await game.move(king.from,king.to)).ok);
+  assert.ok((await game.move(below,above)).ok);await playback.prepare();
+  assert.deepEqual(await opponent.nextLock(game,playback),lock);
+});
+
 test("WHITE entrance cached candidates follow a later queen switch and Undo before either lock closes",async()=>{
   const {game,playback,opponent,locks}=await fixture(true,false,false,true);await reachChoice(playback);
   const instance=playback.active.instance,repeat=instance.square("repeat"),continueSquare=instance.square("2");
@@ -234,6 +297,25 @@ for(const fifty of [false,true])test(`WHITE closes the continue lock when no for
   assert.ok(locks.some(p=>!p[3].includes(whiteState) && JSON.stringify(moveFor(p))===JSON.stringify(lock)));
   assert.deepEqual(game.snapshot(),before);assert.deepEqual(game.history,history);
   assert.deepEqual(await opponent.nextLock(game,playback),lock,"Repeated lookup uses the same route");
+});
+
+test("a certificate wait can fork the live route only through the same deviation prefix",async t=>{
+  const {game,playback,opponent}=await fixture();await reachChoice(playback);
+  const queen=playback.choices[0].from;
+  assert.ok((await game.move(queen,[queen[0],queen[1]+1])).ok);
+  await playback.prepare();
+  const expected=await opponent.nextLock(game,playback);
+  assert.ok(expected);
+  const before=game.snapshot(),probe=new SparseGame(game.store);
+  probe.restore(game);probe.history=game.history.slice();
+  const attach=t.mock.method(MachinePlayback,"attach");
+  const select=()=>new ReviewedBlackOpponent(opponent.strategy).nextLock(probe,playback);
+  assert.deepEqual(await select(),expected);
+  assert.equal(attach.mock.callCount(),0,"the hypothetical wait should not replay the machine from ply zero");
+  probe.history[0]={...probe.history[0]};
+  assert.deepEqual(await select(),expected);
+  assert.equal(attach.mock.callCount(),1,"a different prefix requires independent playback");
+  assert.deepEqual(game.snapshot(),before);
 });
 
 test("a WHITE clock reset still selects a route, or closes the only remaining lock",async()=>{

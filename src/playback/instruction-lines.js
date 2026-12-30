@@ -295,6 +295,9 @@ export function blackInputDestination(instance,value) {
 }
 
 export function isBlackInputSquare(instance,point) {
+  // A file outside the exact range can still give an exact distance from
+  // the S ray's origin and a valid return square on R.
+  if(!Array.isArray(point)||point.length!==2||!point.every(Number.isSafeInteger))return false;
   const ray=instructionRegisterRay(instance,"S");
   const t=ray && (point[0]-ray[0])/ray[2];
   if (!Number.isSafeInteger(t) || t<=0 || point[1]!==ray[1]+t*ray[3]) return false;

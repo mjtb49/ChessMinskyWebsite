@@ -31,7 +31,7 @@ async function start(id,prefix=0,whiteCount=null){
     if(playback.needsWhiteInput)assert.ok(playback.confirmWhiteInput(whiteCount).ok);
     const result=await playback.next();assert.ok(result.ok,result.message);
   }
-  return {game,playback,controls};
+  return {game,playback,controls,black};
 }
 
 async function playAs(f,kind,from,to){
@@ -115,6 +115,24 @@ for(const [id,prefix,firstMove,marks,fallbackPiece] of [
     }
     assert.equal(f.game.outcome?.reason,"fifty-move");
     assert.equal(f.controls.evaluate().kind,"outcome");
+  }
+});
+
+test("crossing the JZDEC entrance commits its nonzero exit even after R3 becomes zero",async()=>{
+  const f=await start("four-state-machine");
+  const {game,playback,black}=f,register=()=>machineSnapshot(game.store.manifest,game.history).registers[2];
+  assert.equal(register(),1);
+  await manual(f,queen(f),[506,66]);
+  const lock=await playAs(f,"response");
+  assert.deepEqual(lock.to,[330,44]);
+  for(let n=0;n<40&&register()!==0;n++){
+    await playAs(f,"dummy");
+    await playAs(f,"response");
+  }
+  assert.equal(register(),0);
+  await playAs(f,"dummy");
+  for(const opponent of [black,new ReviewedBlackOpponent(black.strategy)]){
+    assert.deepEqual(await opponent.nextLock(game,playback),{from:lock.from,to:lock.to});
   }
 });
 

@@ -1,4 +1,4 @@
-import {lockedPlaybackMove} from "./game.js";
+import {forkMoveHistory,lockedPlaybackMove} from "./game.js";
 
 // A map covers only squares touched by the supplied physical history. An
 // untouched square still represents its own original occupant. A vacated
@@ -26,6 +26,8 @@ const prefixes=new WeakMap();
 const prefixInterval=512;
 const blockLength=2048;
 const recordedBlocks=new WeakMap();
+const lockedBases=new WeakMap();
+const fixedMove=Symbol("verified playback move");
 const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
 function physical(move) {
   return move && !move.deploy && Array.isArray(move.from) && Array.isArray(move.to)
@@ -37,7 +39,7 @@ function sameRows({rows,fixed,start},history) {
   for(let i=0;i<rows.length;i++){
     const m=history[i+start];
     if(fixed[i]!==null){
-      if(fixed[i]!==m)return false;
+      if(!Object.is(fixed[i],m))return false;
       continue;
     }
     const r=rows[i];
@@ -60,7 +62,7 @@ function indexInterval(history,start,end){
     return entry===undefined?point.at:entry?.piece===piece?entry.origin:null;
   }
   for(let i=start;i<end;i++){
-    const move=history[i];if(!physical(move))return null;
+    const move=history.at(i);if(!physical(move))return null;
     if(move.piece==="kingsB")lastKing=i;
     const from=coordinate(move.from),to=coordinate(move.to),piece=move.piece;
     const origin=lookup(origins,from,piece);
@@ -87,7 +89,7 @@ function indexInterval(history,start,end){
     if(m.captured)positions.set(m.to.key,null);
     positions.set(m.from.key,{piece:m.piece,origin:destination});
   }
-  return {rows,fixed,origins,positions,lastKing,matching:new Map(),start,quietEnd,firstQueen,queen};
+  return {rows,fixed,locked:fixed.every(Boolean),origins,positions,lastKing,matching:new Map(),start,quietEnd,firstQueen,queen};
 }
 
 // Build at most one complete interval per background checkpoint. Late
@@ -98,7 +100,7 @@ function blockAt(history,start,end){
   const last=history[end-1],saved=recordedBlocks.get(last);
   if(saved&&saved.start===start&&sameRows(saved,history))return saved;
   const block=indexInterval(history,start,end);
-  if(block&&block.fixed.every(Boolean))recordedBlocks.set(last,block);
+  if(block?.locked)recordedBlocks.set(last,block);
   return block;
 }
 
@@ -129,8 +131,8 @@ function followMatching(index,at,piece){
 }
 
 function scopeFor(history,end){
-  const last=history[end-1];
-  return candidate=>candidate===history&&candidate.length===end&&candidate[end-1]===last;
+  const last=history.at(end-1);
+  return candidate=>candidate===history&&candidate.length===end&&candidate.at(-1)===last;
 }
 
 // Compose translations in the direction in which the piece is being
@@ -196,7 +198,7 @@ function* prepareHistory(history,end,cooperative=false){
       blocks.push(block);
     }
     if(cooperative&&!blocks.every(block=>sameRows(block,history)))return null;
-    base={...compose(blocks),blocks,lastKing:blocks.findLast(b=>b.lastKing>=0)?.lastKing??-1};
+    base={...compose(blocks),blocks,locked:blocks.every(b=>b.locked),lastKing:blocks.findLast(b=>b.lastKing>=0)?.lastKing??-1};
     prefixes.set(root,cache);
   }
   cache.delete(boundary);
@@ -209,15 +211,43 @@ function indexedHistory(history,end,base,boundary){
   const tail=indexInterval(history,boundary,end);
   if(!tail)return null;
   const matches=scopeFor(history,end);
-  return {
+  function blockAtIndex(index){
+    return index>=boundary?tail:base.blocks[Math.floor(index/blockLength)];
+  }
+  const index={
     matches,
+    [fixedMove]:base.locked&&tail.locked?index=>{
+      const block=blockAtIndex(index);
+      return block.fixed[index-block.start];
+    }:null,
     // Confinement checks both plies of the last exchange during the same
     // decision. Slice our own verified history, never a caller's branch.
     // If the cut crosses a block boundary the ordinary lookup rebuilds it.
-    prefix(length){
+    prefix(length,readOnly=false){
       if(!Number.isInteger(length)||length<boundary||length>=end||!matches(history))return null;
-      const prefix=history.slice(0,length);
+      const read=readOnly&&index[fixedMove];
+      const prefix=read?historyView(length,read):Array.isArray(history)?history.slice(0,length):[...history].slice(0,length);
       return {history:prefix,lookup:indexedHistory(prefix,length,base,boundary)};
+    },
+    // A first march scan can check thousands of pieces after a long
+    // opening. Combine the prefix once when walking every block for each
+    // query would cost more than reading all their touched squares twice.
+    async prepareOrigins(count,isCurrent,checkpoint){
+      if(base.origins || count*base.blocks.length<=2*base.blocks.reduce((n,b)=>n+b.origins.size,0))return;
+      const origins=new Map();
+      for(const block of base.blocks){
+        if(checkpoint)await checkpoint();
+        if(!isCurrent())return;
+        // All translations refer to the board at the start of this block,
+        // including swaps and moves onto another actor's departure square.
+        const changes=[];
+        for(const [square,entry] of block.origins){
+          const origin=entry&&originalPieceAt(origins,entry.origin,entry.piece);
+          changes.push(square,entry&&origin!==entry.origin?{piece:entry.piece,origin}:entry);
+        }
+        for(let i=0;i<changes.length;i+=2)origins.set(changes[i],changes[i+1]);
+      }
+      base.origins=origins;
     },
     // Both endpoints of every physical move are in its block's origin
     // map, even if a piece subsequently returned to its original square.
@@ -227,15 +257,39 @@ function indexedHistory(history,end,base,boundary){
       for(const block of base.blocks)if(keys.some(key=>block.origins.has(key)))return block.start;
       return boundary;
     },
+    touched(at){
+      const key=at.join(",");
+      return tail.origins.has(key)||base.blocks.some(block=>block.origins.has(key));
+    },
     quietPrefix:(origin,limit)=>quietPrefix([...base.blocks,tail],origin,limit),
     hasLockedMove(index,move){
-      const block=index>=boundary?tail:base.blocks[Math.floor(index/blockLength)];
+      const block=blockAtIndex(index);
       return !!move&&block?.fixed[index-block.start]===move;
     },
     lastKing:Math.max(base.lastKing,tail.lastKing),
+    // A gate or wall departure needs the actor *before* that move. Use
+    // the same checked blocks as the current board. Only a partial block
+    // needs to be walked, including any earlier replacement at the seat.
+    originBefore(at,piece,stop=end){
+      if(stop===end)return index.originAt(at,piece);
+      if(!Number.isInteger(stop)||stop<0||stop>end)return null;
+      while(at&&stop>0){
+        const {start,rows,origins}=blockAtIndex(stop-1);
+        if(stop===start+rows.length)at=originalPieceAt(origins,at,piece);
+        else for(let j=stop-start-1;j>=0;j--){
+          const m=rows[j];
+          if(same(at,m.to.at)){
+            if(piece!==m.piece)return null;
+            at=m.from.at;
+          }else if(same(at,m.from.at))return null;
+        }
+        stop=start;
+      }
+      return at&&[...at];
+    },
     originAt(at,piece){
       const present=originalPieceAt(tail.origins,at,piece);
-      const origin=base.origin?base.origin(present,piece):originalPieceAt(base.origins,present,piece);
+      const origin=base.origins?originalPieceAt(base.origins,present,piece):base.origin(present,piece);
       return origin&&[...origin];
     },
     positionOf(origin,piece){
@@ -249,22 +303,103 @@ function indexedHistory(history,end,base,boundary){
       return at&&[...at];
     },
   };
+  if(base.locked)lockedBases.set(index,{base,boundary,history,end});
+  return index;
+}
+
+// Retain the full tail and every move touching the given squares in a
+// verified quiet prefix. A changed slot or any earlier capture, deployment
+// or editable interval requires the caller's ordinary history scan.
+export function quietHistoryForSquares(history,lookup,squares,end){
+  const saved=lockedBases.get(lookup);
+  if(!saved||saved.history!==history||saved.boundary>end||end>history.length)return null;
+  const keys=squares.map(at=>at.join(",")),wanted=new Set(keys),moves=[];
+  for(const block of saved.base.blocks){
+    if(block.quietEnd!==block.start+block.rows.length||!sameRows(block,history))return null;
+    if(!keys.some(key=>block.origins.has(key)))continue;
+    for(let i=0;i<block.rows.length;i++){
+      const row=block.rows[i];
+      if(wanted.has(row.from.key)||wanted.has(row.to.key))moves.push(block.fixed[i]);
+    }
+  }
+  for(let i=saved.boundary;i<end;i++)moves.push(history[i]);
+  return moves;
+}
+
+// Only the physical replay that matched every earlier move and Undo board
+// may extend its previously verified prefix. Re-index the editable tail
+// even on an unchanged board. Forks and new blocks take the ordinary path.
+export function extendCheckedPieceHistory(prior,history){
+  const saved=lockedBases.get(prior);
+  if(!saved || saved.history!==history || history.length<saved.end ||
+      history.length>=saved.boundary+prefixInterval)return null;
+  return indexedHistory(history,history.length,saved.base,saved.boundary);
+}
+
+// A one- or two-ply invariant check needs the last move, the last king
+// move and occasionally a full replay. Only share the index's frozen moves,
+// never the editable public history array. Normal forks still own an array.
+function historyView(length,read){
+  return {
+    length,
+    at(i){
+      if(i<0)i+=length;
+      return i>=0&&i<length?read(i):undefined;
+    },
+    *[Symbol.iterator](){
+      for(let i=0;i<length;i++)yield read(i);
+    },
+  };
 }
 
 // Append the move here so a lookahead cannot supply another branch with the
 // same length and last move. Synthetic deployments retain their direct replay.
-export function appendPieceHistory(history,move,lookup){
+export function appendPieceHistory(history,move,lookup,readOnly=false){
+  const indexed=lookup?.matches(history)&&physical(move);
+  const read=readOnly&&indexed&&lookup[fixedMove];
   // Allocate the full result in one step. Spreading a long history and
   // then adding one move can allocate and copy its prefix twice.
-  const next=Array.isArray(history)?history.concat([move]):[...history,move];
-  if(!lookup?.matches(history)||!physical(move))return {history:next,lookup:null};
+  const length=history.length;
+  const next=read?historyView(length+1,i=>i===length?move:read(i)):
+    Array.isArray(history)?history.concat([move]):[...history,move];
+  const result=appended(next,move,indexed&&lookup,read);
+  // A reply to a projected move can need the identity of its victim just
+  // before capture. Only share our private read-only view, never the public
+  // history or a trail that will be extended in place.
+  if(read&&!Array.isArray(history))result.lookup.prefix=(end,readOnly=false)=>
+    readOnly&&end===length&&lookup.matches(history)?{history,lookup}:null;
+  return result;
+}
+
+// A multi-step route advances one private board. Give it one private history
+// too. Sibling routes and the live game keep their own arrays. Each new lookup
+// is valid only for the current length and last move of this trail.
+export function pieceHistoryTrail(history,lookup){
+  let trail;
+  return move=>{
+    const valid=lookup?.matches(history)&&physical(move);
+    if(!trail)trail=forkMoveHistory(history);
+    trail.push(move);
+    history=trail;
+    const result=appended(history,move,valid&&lookup,valid&&lookup[fixedMove]);
+    lookup=result.lookup;
+    return result;
+  };
+}
+
+function appended(next,move,lookup,read){
+  if(!lookup)return {history:next,lookup:null};
+  const last=next.length-1;
   const from=[...move.from],to=[...move.to],moved=move.piece,captured=move.captured;
   const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
   return {history:next,lookup:{
     matches:scopeFor(next,next.length),
+    [fixedMove]:read?i=>i===last?move:read(i):null,
+    touched:lookup.touched?at=>same(at,from)||same(at,to)||lookup.touched(at):undefined,
+    prepareOrigins:lookup.prepareOrigins,
     firstTouchBlock:lookup.firstTouchBlock,
     quietPrefix:lookup.quietPrefix,
-    lastKing:moved==="kingsB"?history.length:lookup.lastKing,
+    lastKing:moved==="kingsB"?last:lookup.lastKing,
     originAt(at,piece){
       if(same(at,to))return piece===moved?lookup.originAt(from,piece):null;
       return same(at,from)?null:lookup.originAt(at,piece);

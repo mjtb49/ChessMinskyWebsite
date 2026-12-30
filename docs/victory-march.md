@@ -18,6 +18,28 @@ BLACK instruction after 239,317 plies. [Component starts](march-component-starts
 · [BLACK Input games](black-input-march-starts.md)
 · [Simulator timings and the transition-lock search](simulator-response-time.md)
 
+### December 30 counterplay
+
+Two batches started from long machine runs. Black combined register
+interceptions and sacrifices, local pawn and bishop interference, attacks
+on the clock and repeated pressure on escorts. Each reported win ended
+with a physical king capture.
+
+| Machine | Starting ply range sampled | Completed wins | Extra plies | Black attacks | Longest game after departure |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Universal | 825,000–1,070,000 | 32 | 29,002 | 2,017 | 5,068 |
+| Simulator | 825,000–1,070,000 | 32 | 30,348 | 2,189 | 9,134 |
+| Universal | 1,100,000–1,495,000 | 20 | 15,762 | 1,628 | 4,984 |
+| Simulator | 1,100,000–1,495,000 | 21 | 37,372 | 1,908 | 9,200 |
+
+White won all 105 completed games. The second batch stopped early with
+23 of its 64 planned games unfinished or unstarted. The probes sampled
+Black's choices on development snapshots. They establish neither an
+exhaustive win nor a deadline for the next move.
+[Bounds, commands and evidence](audit-storage.md#december-30-large-machines)
+
+### Transition routes
+
 After a crossing in the transition area has released its queens, ordinary
 wall moves and lock approaches retain priority. If those routes run out, a
 native queen can take an existing open diagonal to the entrance or exit gate

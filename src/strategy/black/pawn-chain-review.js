@@ -29,25 +29,51 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
       return (x===w.x && y>=w.startY) || (p.endsWith("B") && Math.abs(x-w.x)===1 && y>w.startY);
     }));
   if(wallProblem(baseline)) return unknown("The continuing vertical pipe wall is not intact or inert");
-  for (const [k,p] of baseline) if (p.endsWith("W") && p !== "pawnsW") oldMoves.set(k,finiteMoves(point(k),p,occupancy(baseline),b,true));
+  const original=occupancy(baseline);
+  // Only a piece with a move on the new board can have gained one. In
+  // particular, avoid expanding the original moves of the captured queen.
+  const beforeMoves=(k,at)=>{
+    if(!oldMoves.has(k)){
+      const p=baseline.get(k);
+      oldMoves.set(k,p?.endsWith("W")&&p!=="pawnsW"?finiteMoves(at,p,original,b,true):null);
+    }
+    return oldMoves.get(k);
+  };
   let nodes = 0;
   let depthLimit = Math.min(4,maxDepth);
   let hitDepthLimit = false;
   const memo = new Map();
   const success = result => ["contained","pipe-handoff"].includes(result.status);
-  const inspect = board => {
+  const aligned=([x,y],[u,v])=>{
+    const dx=Math.abs(x-u),dy=Math.abs(y-v);
+    return !dx || !dy || dx===dy || dx*dy===2;
+  };
+  const inspect = (board,previous,move) => {
+    if(previous&&!move)return previous; // An external wait leaves the board intact.
     if(wallProblem(board)) return {error:unknown("Pawn chain disturbs the continuing vertical pipe wall; adjoining context needs review")};
-    const pawns = [];
+    // The parent passed inspection. Retest its mobile pawns, the mover,
+    // and every actor whose moves can depend on either changed square.
+    // Iterate in the board's order to keep the certificate deterministic.
+    const candidates=move&&new Set(previous.pawns.map(pawn=>key(pawn.from)));
+    if (move) {
+      candidates.add(key(move.to));
+      for(const [x,y] of [move.from,move.to])for(const dx of [-1,0,1])candidates.add((x+dx)+","+(y-1));
+    }
+    const pawns = [],view=occupancy(board);
     for (const [k,p] of board) {
-      if (!p.endsWith("W") || (p === "pawnsW" && ignored.has(k))) continue;
-      const moves = finiteMoves(point(k),p,occupancy(board),b,true,ignoredBlack);
+      if (!p.endsWith("W") || (p === "pawnsW" && (ignored.has(k) || candidates&&!candidates.has(k)))) continue;
+      const at=point(k);
+      if (move && p!=="pawnsW" && !aligned(at,move.from) && !aligned(at,move.to)) continue;
+      const moves=finiteMoves(at,p,view,b,true,ignoredBlack);
+      if (!moves.size) continue;
       if (p !== "pawnsW") {
-        if ([...moves].some(m => !oldMoves.get(k)?.has(m))) return {error:fail(`Non-pawn ${p} at (${k}) gains a move`)};
-      } else if (moves.size) pawns.push({from:point(k),moves:[...moves].map(point)});
+        const old=beforeMoves(k,at);
+        for (const m of moves) if (!old?.has(m)) return {error:fail(`Non-pawn ${p} at (${k}) gains a move`)};
+      } else pawns.push({from:at,moves:[...moves].map(point)});
     }
     return {pawns};
   };
-  const search = (board,depth,lockClosed,consecutiveWaits) => {
+  const search = (board,depth,lockClosed,consecutiveWaits,previous,move) => {
     // Pawn move orders often converge. Include remaining depth and the external
     // lock obligation; never reuse an exhausted/partial search as a proof.
     const changes = [];
@@ -55,21 +81,21 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
     for (const [k,p] of board) if (!baseline.has(k)) changes.push([k,p]);
     const signature=JSON.stringify([depthLimit-depth,lockClosed,consecutiveWaits,changes.sort((a,b)=>a[0].localeCompare(b[0]))]);
     if (memo.has(signature)) return memo.get(signature);
-    const result=visit(board,depth,lockClosed,consecutiveWaits);
+    const result=visit(board,depth,lockClosed,consecutiveWaits,previous,move);
     if (result.status!=="unresolved") memo.set(signature,result);
     return result;
   };
-  const visit = (board,depth,lockClosed,consecutiveWaits) => {
+  const visit = (board,depth,lockClosed,consecutiveWaits,previous,move) => {
     if (nodes >= maxNodes) return unknown("Pawn-chain search limit reached");
     if (depth > depthLimit) { hitDepthLimit=true; return unknown("Pawn-chain search limit reached"); }
     nodes++;
-    const state = inspect(board);
+    const state = inspect(board,previous,move);
     if (state.error) return state.error;
     if (!state.pawns.length) return {status:"contained",reason:"No non-ignorable free White pawns remain",moves:[]};
     if (state.pawns.length > maxActivePawns) return unknown(`More than ${maxActivePawns} non-ignorable White pawns are free; outside this search's scope`);
     const branches=[];
     for (const pawn of state.pawns) for (const to of pawn.moves) {
-      const response=reply(board,depth,lockClosed,pawn,to,state.pawns.length,consecutiveWaits);
+      const response=reply(board,depth,lockClosed,pawn,to,state,consecutiveWaits);
       // White chooses: EVERY legal move of EVERY relevant pawn must work.
       if (!success(response)) return response;
       branches.push(response);
@@ -78,7 +104,7 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
     return {status:branches.some(r=>r.status==="pipe-handoff") ? "pipe-handoff" : "contained",
       reason:`All ${branches.length} White pawn choices have certified Black replies`,moves:[],branches};
   };
-  const reply = (board,depth,lockClosed,pawn,to,activeCount,consecutiveWaits) => {
+  const reply = (board,depth,lockClosed,pawn,to,state,consecutiveWaits) => {
     if(options.sequenceBounds && (!inBounds(pawn.from,bounds) || !inBounds(to,bounds)))
       return unknown("Pawn chain leaves the approved component bounds");
     const cb=options.contextBoundary;
@@ -86,14 +112,14 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
       return unknown("Pawn chain reaches the cut boundary of adjoining context");
     const handoff = handoffs.find(h => key(h.from) === key(pawn.from) && key(h.to) === key(to)
       && h.required.every(([x,y,p]) => board.get(key([x,y])) === p));
-    if (handoff) return activeCount===1 && pawn.moves.length===1
+    if (handoff) return state.pawns.length===1 && pawn.moves.length===1
       ? {status:"pipe-handoff",reason:`Forced chain enters ${handoff.id}`,handoff,moves:[]}
       : unknown("Pipe handoff with other pawn choices requires a combined receiving strategy");
     if (!inBounds(to,bounds)) return unknown("Pawn chain leaves the known component without a certified pipe handoff");
     const white = boardMove(board,pawn.from,to);
     if (white.move.captured === "kingsB") return fail("White captures Black's king");
     // Do not allow a recapture to hide a non-pawn released by White's move.
-    const released = inspect(white.board);
+    const released = inspect(white.board,state,white.move);
     if (released.error) return released.error;
     const waitResponse = () => {
       // A completed containment needs no Black tempo. Otherwise bound runs of
@@ -113,7 +139,7 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
         const closure = boardMove(nextBoard,waitingLock.from,waitingLock.to);
         nextBoard = closure.board; response = closure.move;
       }
-      const continuation = search(nextBoard,depth+1,true,consecutiveWaits+1);
+      const continuation = search(nextBoard,depth+1,true,consecutiveWaits+1,released,response);
       if (success(continuation)) {
         // No tempo is needed to establish containment if the White move has
         // already left no relevant mobility; future waiting remains external.
@@ -127,17 +153,24 @@ export function analyzePawnChain(before, after, bounds, ignored = new Set(), opt
     const replies=[];
     // Always explore Black recaptures before waiting, even with two active
     // pawns. A recapture resets the consecutive-unanswered-move budget.
+    const target=key(to),view=occupancy(white.board);
+    const left=(to[0]-1)+","+(to[1]+1),right=(to[0]+1)+","+(to[1]+1);
     for (const [k,p] of white.board) {
-      if (!p.endsWith("B") || !guardedMoves(point(k),p,occupancy(white.board),b,externalGuards,ignoredBlack).has(key(to))) continue;
+      if (!p.endsWith("B") || (p==="pawnsB" && k!==left && k!==right)) continue;
+      const from=point(k);
+      // Preserve board order and the actual guard check. Skip generating
+      // whole move sets for pieces that cannot reach the recapture square.
+      if (p!=="queensB" && !aligned(from,to)) continue;
+      if (!guardedMoves(from,p,view,b,externalGuards,ignoredBlack).has(target)) continue;
       replies.push(() => {
-        if(options.sequenceBounds && !inBounds(point(k),bounds))return unknown("Recapture needs a piece outside the approved component bounds");
-        if(cb && [point(k),to].some(([x,y])=>x<=cb.minX+1 || x>=cb.maxX-1 || y<=cb.minY+1 || y>=cb.maxY-1))
+        if(options.sequenceBounds && !inBounds(from,bounds))return unknown("Recapture needs a piece outside the approved component bounds");
+        if(cb && [from,to].some(([x,y])=>x<=cb.minX+1 || x>=cb.maxX-1 || y<=cb.minY+1 || y>=cb.maxY-1))
           return unknown("Recapture disturbs the cut boundary of adjoining context");
         const guard=externalGuards.find(g=>key(g.from)===k);
-        if (!inBounds(point(k),bounds) && !guard) return unknown("Recapture needs an unmodeled external pipe piece");
-        const black = boardMove(white.board,point(k),to);
+        if (!inBounds(from,bounds) && !guard) return unknown("Recapture needs an unmodeled external pipe piece");
+        const black = boardMove(white.board,from,to);
         if(guard) black.move.externalGuard=guard.name;
-        const continuation = search(black.board,depth+1,lockClosed,0);
+        const continuation = search(black.board,depth+1,lockClosed,0,released,black.move);
         return success(continuation) ? {...continuation,moves:[white.move,black.move,...continuation.moves]} : continuation;
       });
     }

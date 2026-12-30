@@ -4,15 +4,16 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 
 // Bundle the fixed viewer dependencies and the common march code separately.
-// Keep strategy, workers, reviews, large position decoders and editor lazy.
+// Keep strategy, workers, reviews and editor lazy.
 // Keep a single copy of each engine class, cache and registry even when a
 // lazy module imports it later by its original URL.
 const engineGroups = [
-  ["chess/game", "chess/position-store", "chess/clock-pawn", "chess/placement-codec", "chess/template-rows",
-    "chess/board-geometry", "chess/sparse-lines"],
+  ["chess/game", "chess/position-store", "chess/clock-pawn", "chess/king-squares", "chess/placement-codec", "chess/template-rows",
+    "chess/board-geometry", "chess/sparse-lines", "chess/viewer-manifest"],
+  ["chess/placement-runs", "chess/placement-digest"],
   ["playback/machine-line", "playback/machine-components", "playback/inc-line",
     "playback/instruction-lines", "playback/playback-outcome", "playback/abstract-machine",
-    "playback/playback-controls", "playback/programmed-play", "ui/guide-math"],
+    "playback/playback-controls", "playback/programmed-play", "strategy/black/terminal", "ui/guide-math"],
   ["strategy/white/exposed-squares", "analysis/components/release-invariants", "analysis/components/release-actor-tracking",
     "analysis/components/black-component-criteria", "strategy/white/white-guardian-exceptions"],
   ["analysis/components/black-deviation-regions", "analysis/components/black-interior-partition",
@@ -33,8 +34,11 @@ const engineGroups = [
   ["strategy/white/white-continuation", "strategy/white/release-region-geometry"],
   ["strategy/release/jz-guardian-priority", "strategy/release/repeat-gate-clearance"],
   ["strategy/release/white-queen-release", "strategy/release/jz-dual-gate", "strategy/release/release-interior-targets",
-    "strategy/release/release-position-map", "strategy/release/release-ray-index", "strategy/release/white-release-lookup"],
+    "strategy/release/release-position-map", "strategy/release/release-ray-index", "strategy/release/white-release-lookup",
+    "strategy/release/white-release-lines"],
   ["strategy/release/white-queen-release-response", "strategy/release/release-planning-budget"],
+  ["march/victory-march-assembly-index", "review/march/departures/march-assembly-index"],
+  ["march/clock/victory-march-halt-clock", "march/clock/victory-march-clock-defense", "march/clock/victory-march-halt-finish"],
   ["march/victory-march", "march/victory-march-interiors", "march/victory-march-escort",
     "march/victory-march-history", "march/victory-march-confinement",
     "march/routes/victory-march-route", "march/routes/victory-march-exterior",
@@ -49,10 +53,9 @@ function relative(dir, file) {
   return name.startsWith(".") ? name : "./" + name;
 }
 
-// Named imports in the rest of the site can go straight to a shared
-// bundle. Leave module namespaces and dynamic imports at the narrower,
-// public URLs. Use the resolver, so strings, comments and data URLs cannot
-// be affected by this rewrite.
+// Use the shared bundle for named imports, including the named helpers
+// read from lazy imports. This avoids a separate forwarding request just
+// when a march starts. Keep each public module URL for external callers.
 export function viewerImports(source) {
   const owner = new Map(engineGroups.flatMap(([entry,...names]) => names.map(name =>
     [path.join(source,name+".js"),path.join(source,entry+".js")])));
@@ -61,7 +64,7 @@ export function viewerImports(source) {
     name:"viewer-named-imports",
     setup(builder) {
       builder.onResolve({filter:/.*/}, args=>{
-        const mapped=args.kind==="import-statement" && owner.get(path.resolve(args.resolveDir,args.path));
+        const mapped=owner.get(path.resolve(args.resolveDir,args.path));
         return {external:true,path:mapped?relative(args.resolveDir,mapped):args.path};
       });
     },
@@ -88,7 +91,7 @@ export async function bundleViewer(build, options, source, output) {
         builder.onResolve({filter: /^\./}, args => {
           const target = path.resolve(args.resolveDir, args.path);
           if (args.kind !== "dynamic-import" && files.has(target)) return {path:target};
-          const url = args.kind === "dynamic-import" ? target : owner.get(target) ?? target;
+          const url = owner.get(target) ?? target;
           return {path:relative(dir, url), external:true};
         });
       },

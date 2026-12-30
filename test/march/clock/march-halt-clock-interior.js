@@ -64,6 +64,65 @@ for(const [id,prefix,origin,via,closed,guard] of [
   });
 }
 
+test("an earlier wall queen at the HALT landing continues when the next queen reaches mark 5",async t=>{
+  const f=await haltClockFixture(189),game=f.base,at=f.world;
+  t.after(()=>f.policy.dispose());
+  const flank=game.history.at(-1);
+  game.undo();game.undo();
+  // Before the lock breach, an earlier release sends a second queen down
+  // the open file. A later march reaches the same clock from above.
+  const path=[[11,16],[10,17],[9,16],[8,17],[7,16],[6,17],[5,17],[4,16],[4,15],[5,16]];
+  const landing=at([4,-20]);
+  const setup=[[at([11,16]),at([11,15])],...path.slice(1).map((from,i)=>[at(from),at(path[i])]),
+    [at([4,15]),landing],[flank.from,flank.to]];
+  for(const [i,[from,to]] of setup.entries()){
+    const b=i===0?{from:at([10,14]),to:at([11,15])}:await clockKingWait(f,game);
+    assert.ok((await game.move(b.from,b.to)).ok);
+    assert.ok((await game.move(from,to)).ok);
+  }
+  let advanced=false;
+  for(let turn=0;turn<60&&!game.outcome;turn++){
+    const black=await clockKingWait(f,game);
+    assert.ok((await game.move(black.from,black.to)).ok);
+    const w=await f.policy.propose(game);assert.ok(w.ok,w.reason);assert.ok(!w.priorInvariantFailure);
+    if(square(w.from,landing))advanced=true;
+    assert.ok((await f.policy.play(game,w)).ok);
+  }
+  assert.ok(advanced);
+  assert.equal(game.history.at(-1).captured,"kingsB");
+  const marks=checkClockMarks(game.store,game.history,f.record.activationPly);
+  assert.ok(marks.ok&&marks.visited.length===5);
+});
+
+test("a rook that recaptured on the lower clock route clears it before the queen continues",async t=>{
+  const f=await haltClockFixture(189),game=f.base,at=f.world;
+  t.after(()=>f.policy.dispose());
+  // The bishop sacrifice and two shifts expose a rook. A Black pawn
+  // then steps onto the segment between marks 4 and 5.
+  const attacks=[[[10,14],[11,15]],null,null,[[9,15],[9,14]]];
+  const shifts=[null,[[10,17],[11,16]],[[9,16],[10,17]]];
+  let cleared=false;
+  for(let turn=0;turn<40&&!game.outcome;turn++){
+    const attack=attacks[turn],black=attack?{from:at(attack[0]),to:at(attack[1])}:await clockKingWait(f,game);
+    assert.ok((await game.move(black.from,black.to)).ok);
+    if(shifts[turn]){
+      assert.ok((await game.move(...shifts[turn].map(at))).ok);
+      continue;
+    }
+    const w=await f.policy.propose(game);
+    assert.ok(w.ok,w.reason);assert.ok(!w.priorInvariantFailure);
+    if(turn===3)assert.deepEqual([w.piece,w.to,w.captured],["rooksW",at([9,14]),"pawnsB"]);
+    if(w.marchStage==="halt-clock-clearance"&&w.piece==="rooksW"){
+      assert.deepEqual(w.from,at([9,14]));
+      assert.notEqual(w.to[1],w.from[1]);
+      cleared=true;
+    }
+    assert.ok((await f.policy.play(game,w)).ok);
+  }
+  assert.ok(cleared);
+  assert.deepEqual(game.outcome,{result:"win",winner:"W",reason:"king-capture"});
+});
+
 test("the upper bishop recloses while the other two bishops and both guards interfere",async()=>{
   const f=await haltClockFixture(189),game=f.base,local=f.local;
   const openings=[[[12,26],[9,23]],[[9,15],[9,14]],[[10,14],[11,15]],[[9,14],[9,13]],

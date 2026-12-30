@@ -2,7 +2,7 @@ import {compileBlackComponentBoundary} from "../../analysis/components/black-com
 import {compileBlackInteriorPartition} from "../../analysis/components/black-interior-partition.js";
 import {deviationRegions} from "../../analysis/components/black-deviation-regions.js";
 import {finiteMoves,squareKey,squarePoint} from "../../chess/finite-review-board.js";
-import {trackReleaseInvariantActors} from "../../analysis/components/release-actor-tracking.js";
+import {releasePrefix,trackReleaseInvariantActors} from "../../analysis/components/release-actor-tracking.js";
 import {compileReleaseInvariants,releaseInvariantActorLocations,releaseSetupBoard} from "../../analysis/components/release-invariants.js";
 import {authoredGateBishopGroups} from "../white/white-strategy.js";
 
@@ -45,14 +45,19 @@ export function createReleaseInteriorTargetChecker(initialBoard,{boundary,interi
       dependencies.get(square).push(actor);
     }
   }
+  const affectedPrefixes=new WeakMap();
   return (board,history=[])=>{
-    const candidates=new Set(initialThreats);
+    const prefix=releasePrefix(history),saved=prefix&&affectedPrefixes.get(prefix);
+    const candidates=new Set(saved??initialThreats);
     function affected(at){
       if(!at||at[0]<minX||at[0]>maxX||at[1]<minY||at[1]>maxY)return;
       const actors=dependencies.get(squareKey(at));
       if(actors)for(const actor of actors)candidates.add(actor);
     }
-    for(const move of history){affected(move.from);affected(move.to);}
+    for(let i=saved?prefix.length:0;i<history.length;i++){
+      affected(history[i].from);affected(history[i].to);
+      if(i+1===prefix?.length)affectedPrefixes.set(prefix,[...candidates]);
+    }
     const violations=[];
     for(const {actor,at} of trackReleaseInvariantActors([...candidates],boundary.actorLocations,history))
       if(at)violations.push(...targets(board,actor,at));

@@ -3,10 +3,11 @@ import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {publishedFourStateBoard} from "../../../tools/march/probes/probe-four-state-interiors.js";
 import {expandFourStateMarch} from "../../../src/review/march/games/march-four-interiors.js";
-import {SparseGame} from "../../../src/chess/game.js";
+import {SparseGame,lockPlaybackMove} from "../../../src/chess/game.js";
+import {preparePieceHistory} from "../../../src/chess/piece-origins.js";
 import {WhiteStrategy} from "../../../src/strategy/white/white-strategy.js";
 import {marchMoveAllowed} from "../../../src/march/victory-march.js";
-import {marchHistoryFailure} from "../../../src/march/victory-march-history.js";
+import {marchConfinementCheck,marchHistoryFailure} from "../../../src/march/victory-march-history.js";
 import {victoryMarchState} from "../../../src/march/victory-march-state.js";
 
 const lead=[242,86],entrance=[242,84],pawn=[243,85];
@@ -65,6 +66,41 @@ for(const wait of [false,true])test(`a lock pawn taking on (242,84) must be imme
     }else assert.ok((await policy.play(game,reply)).ok);
     assert.equal(await game.pieceAt(...entrance),reply.piece);
   }finally{policy.dispose();}
+});
+
+test("the predicted and played lock captures check both physical identities after a long approach",async()=>{
+  const game=await playedFormation();
+  while(game.history.length<512){
+    for(const [from,to] of [[lead,[242,87]],[[242,87],lead]]){
+      assert.ok((await game.move(from,to)).ok);
+      await blackWait(game);
+    }
+  }
+  assert.ok((await game.move(lead,entrance)).ok);
+  for(const ply of game.history)lockPlaybackMove(ply);
+  for(const played of [false,true]){
+    if(played){
+      assert.ok((await game.move(pawn,entrance)).ok);
+      lockPlaybackMove(game.history.at(-1));
+    }
+    const lookup=preparePieceHistory(game.history),seen=[];
+    const witness=marchConfinementCheck({
+      async changedPositionViolation(board,changed,history,isCurrent,strict,setup,index){
+        const {piece,from,to}=history.at(-1);
+        assert.ok(index?.matches(history));
+        assert.deepEqual(changed,[from,to]);
+        assert.equal(await board.pieceAt(...to),piece);
+        assert.deepEqual(index.originAt(to,piece),piece==="pawnsB"?pawn:lookup.originAt(from,piece));
+        seen.push(piece);
+      },
+      captureViolation(){},actorMoveViolation(){},newlyEnabledPawnViolation(){}
+    });
+    const length=game.history.length;
+    assert.equal(await witness(game,[played?pawn:lead,entrance],game.history,()=>true,{lookup}),null);
+    assert.deepEqual(seen,["pawnsB","queensW"]);
+    assert.equal(game.history.length,length);
+    assert.equal(await game.pieceAt(...entrance),played?"pawnsB":"queensW");
+  }
 });
 
 test("a distant escort must keep the original lock exchange defended while Black waits",async()=>{

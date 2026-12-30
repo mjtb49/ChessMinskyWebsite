@@ -1,4 +1,5 @@
 import {firstAtLeast} from "../../chess/board-geometry.js";
+import {marchHistoryRevision} from "../victory-march-state.js";
 
 const layouts = new WeakMap();
 const lockIndexes = new WeakMap();
@@ -22,6 +23,36 @@ function lockIndex(locks){
 export function locksInRange(locks,low,high=low){
   const index=lockIndex(locks);
   return index.slice(firstAtLeast(index,"file",low),firstAtLeast(index,"file",high+1)).map(e=>e.lock);
+}
+
+// A staggered passage needs only the two extreme flank ranks between
+// its endpoints. Build this range tree lazily for machines that use it.
+const flankRanges=new WeakMap();
+export function lockFlankRange(locks,low,high){
+  const entries=lockIndex(locks),n=entries.length;
+  let start=n+firstAtLeast(entries,"file",low),end=n+firstAtLeast(entries,"file",high+1);
+  if(start>=end)return [];
+  let tree=flankRanges.get(locks);
+  if(!tree){
+    tree=new Array(2*n);
+    for(let i=0;i<n;i++){
+      const rank=entries[i].lock[1]+4;
+      tree[n+i]=[rank,rank];
+    }
+    for(let i=n-1;i>0;i--){
+      const a=tree[2*i],b=tree[2*i+1];
+      tree[i]=[Math.min(a[0],b[0]),Math.max(a[1],b[1])];
+    }
+    flankRanges.set(locks,tree);
+  }
+  let min=Infinity,max=-Infinity;
+  const include=([a,b])=>{min=Math.min(min,a);max=Math.max(max,b);};
+  while(start<end){
+    if(start%2)include(tree[start++]);
+    if(end%2)include(tree[--end]);
+    start/=2;end/=2;
+  }
+  return [min,max];
 }
 
 export function locksNear(locks,actors,radius){
@@ -60,13 +91,14 @@ export function lockFlankProgress(game,lock,first,lookup){
   if(!byLock){byLock=new Map();flankHistories.set(game,byLock);}
   const k=[...lock,first].join(),h=game.history,center=lock[0]+4,below=lock[1]+3;
   let state=byLock.get(k);
-  if(!state||state.length>h.length||state.last!==h[state.length-1]){
+  const revision=marchHistoryRevision(game);
+  if(!state||state.revision!==revision||state.length>h.length||state.last!==h[state.length-1]){
     const origin=game.store.manifest.markers?.whiteQueenStart;
     const pawns=[3,5].map(dx=>[lock[0]+dx,lock[1]+4]);
     // A continuous state-queen path cannot enter as a traveller. A quiet
     // Black pawn can still move, so stop before either flank was touched.
     const quiet=lookup?.matches(h)&&lookup.quietPrefix?.(origin,Math.min(first,lookup.firstTouchBlock(pawns)));
-    state={length:quiet?.length??0,last:undefined,stateQueen:quiet?.queen??origin,pawns,capture:-1,contact:-1};
+    state={revision,length:quiet?.length??0,last:undefined,stateQueen:quiet?.queen??origin,pawns,capture:-1,contact:-1};
     byLock.set(k,state);
   }
   for(let i=state.length;i<h.length;i++){
@@ -172,8 +204,8 @@ export function marchLockCapture(game, move, index = game.history.length) {
 export function firstMarchLockCapture(game, march) {
   if (!march?.part || marchDestination(game.store).halts.length) return null;
   const start = march.activations?.[0]?.ply ?? march.ply;
-  const cached = checkedHistories.get(game);
-  const previous = cached && cached.start === start && cached.length <= game.history.length
+  const cached = checkedHistories.get(game),revision=marchHistoryRevision(game);
+  const previous = cached && cached.revision===revision && cached.start === start && cached.length <= game.history.length
     && game.history[cached.length - 1] === cached.last ? cached : null;
   if (previous?.capture) return previous.capture;
   let capture = null;
@@ -181,7 +213,7 @@ export function firstMarchLockCapture(game, march) {
     capture = marchLockCapture(game, game.history[i], i);
     if (capture) break;
   }
-  checkedHistories.set(game, {start, capture, length:game.history.length, last:game.history.at(-1)});
+  checkedHistories.set(game, {revision, start, capture, length:game.history.length, last:game.history.at(-1)});
   return capture;
 }
 

@@ -102,7 +102,7 @@ export async function activateMarchSide(game,part,face,travellers,options,offer)
   if(await game.pieceAt(x,row))return null;
   for(const dy of [0,1,-1])for(const step of [2,1]){
     const from=[x-d,row+dy],to=[x+(step-1)*d,row-(step-1)*dy];
-    if(await game.pieceAt(...from)!=="queensW" || !unmovedWallQueen(game,part,from))continue;
+    if(await game.pieceAt(...from)!=="queensW" || !unmovedWallQueen(game,part,from,options.lookup))continue;
     const result=await offer(game,from,to,options,"activate-wall","Activate the wall by bringing a native queen through its exterior side.",true);
     if(result)return result;
   }

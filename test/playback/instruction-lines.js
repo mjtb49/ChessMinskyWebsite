@@ -216,6 +216,17 @@ test("S reservations come from the R2/R3 value-zero rows without loading pieces"
       const point=base.map((n,i)=>n+(value*40+offset)*ray[i+2]);
       assert.equal(isBlackInputSquare(instance,point),![1,2,...blocked].includes(offset),`${id}, ${value}, ${offset}`);
     }
+    // At the outer end of S, a still-exact rank and distance can hide a
+    // file outside the playable range. Manual and recorded inputs agree.
+    for(let x=Number.MAX_SAFE_INTEGER-1;x<=Number.MAX_SAFE_INTEGER;x++){
+      const d=x-base[0],value=Math.floor(d/40),squareOffset=d%40,point=[x,base[1]-d];
+      const valid=![1,2,...blocked].includes(squareOffset);
+      assert.equal(isBlackInputSquare(instance,point),valid);
+      if(valid)assert.deepEqual(blackInputDestination(instance,{value,squareOffset}),point);
+    }
+    const distance=Number.MAX_SAFE_INTEGER+1-base[0];
+    assert.equal(isBlackInputSquare(instance,[Number.MAX_SAFE_INTEGER+1,base[1]-distance]),false);
+    assert.throws(()=>blackInputDestination(instance,{value:Math.floor(distance/40),squareOffset:distance%40}));
     // Alter the value-zero row families to ensure the policy is not hardcoded
     // to a particular board origin, initial register value, or numeric residue.
     const guides=registerGuidesFor(store.manifest);
